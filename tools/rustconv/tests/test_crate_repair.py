@@ -3980,6 +3980,22 @@ def test_a_cast_is_never_wrapped_around_a_binding_pattern():
     assert {s.reason for s in skipped} == {"pattern_position"} and len(skipped) == 2
 
 
+def test_a_binding_is_never_rewritten_to_a_value_either():
+    """usbhub3: a module enum's bare `Device` shadowed the parameter `Device: WDFDEVICE`, and
+    object_deref rewrote the BINDING to `core::ptr::null_mut()` -- 55 signatures broken."""
+    from rustconv.crate_repair import Edit, drop_pattern_position_casts
+
+    src = b"fn FromDevice(Device: WDFDEVICE) { g(Device); }"
+    i, j = src.index(b"Device:"), src.rindex(b"Device")
+    edits = [
+        Edit("x.rs", k, k + 6, "core::ptr::null_mut()", "object_deref", "t", "Device")
+        for k in (i, j)
+    ]
+    kept, skipped = drop_pattern_position_casts(edits, lambda _n: src)
+    assert [e.byte_start for e in kept] == [j]
+    assert [s.reason for s in skipped] == ["pattern_position"]
+
+
 def test_an_arm_that_already_matches_everything_becomes_the_wildcard():
     """shlwapi UrlIsA: C `case`s falling into `default:` lowered to `A | B | _`. The guard
     form wrote `__c == _ as _`, a parse error; the arm is `_`."""
@@ -5022,3 +5038,43 @@ def test_anon_union_autoref_through_any_pointer_place(src):
     )
     edits, _, _ = _anon_union_autoref(diag, lambda f: src, ctx)
     assert b".__bindgen_anon_1.FormatSize" in _apply_one(src, edits)
+
+
+def test_a_bare_scoped_enum_member_is_named_through_its_enum(tmp_path):
+    """usbhub3: `Container` for `HubIdKind::Container`. cppapp defines only HubIdKind_Container;
+    rustc's E0425 proves no binding named Container is in scope there."""
+    from rustconv.crate_repair import RULE_SCOPED_ENUM_MEMBER, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "cpp_classes.rs").write_text(
+        "pub type HubIdKind = ULONG;\npub const HubIdKind_Device: HubIdKind = 0;\n"
+        "pub const HubIdKind_Container: HubIdKind = 3;\npub const Device: u32 = 9;\n"
+    )
+    src = b"fn f() -> u32 { g(Container, Device) }"
+    diags = [
+        {
+            "level": "error",
+            "code": {"code": "E0425"},
+            "message": f"cannot find value `{n}` in this scope",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": src.index(n.encode()),
+                    "byte_end": src.index(n.encode()) + len(n),
+                    "is_primary": True,
+                }
+            ],
+        }
+        for n in ("Container", "Device")
+    ]
+    plan = propose_edits(
+        diags,
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_MEMBER,),
+        crate_dir=tmp_path,
+    )
+    # Device has a bare definition too, so it is not this rule's to decide.
+    assert [(e.original, e.replacement) for e in plan.edits] == [
+        ("Container", "HubIdKind_Container")
+    ]

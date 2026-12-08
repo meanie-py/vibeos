@@ -25,7 +25,7 @@ unsafe extern "system" fn HubOpenThrottleKey(Device: WDFDEVICE, WerKey: *mut WDF
         Device,
         PLUGPLAY_REGKEY_DEVICE,
         KEY_CREATE_SUB_KEY,
-        WDF_NO_OBJECT_ATTRIBUTES,
+        core::ptr::null_mut(),
         core::ptr::addr_of_mut!(HardwareKey),
     );
     if !NT_SUCCESS!(Status) {
@@ -39,7 +39,7 @@ unsafe extern "system" fn HubOpenThrottleKey(Device: WDFDEVICE, WerKey: *mut WDF
         KEY_READ | KEY_WRITE,
         REG_OPTION_VOLATILE,
         core::ptr::null_mut(),
-        WDF_NO_OBJECT_ATTRIBUTES,
+        core::ptr::null_mut(),
         WerKey,
     );
     if !NT_SUCCESS!(Status) {
@@ -110,7 +110,7 @@ unsafe extern "system" fn HubEvtReportWorkItem(WorkItem: WDFWORKITEM) {
     let Work: *mut HubReportWork = HubGetReportWork(WorkItem);
 
     HubCreateReport(WdfWorkItemGetParentObject(WorkItem) as WDFDEVICE, (*Work).Type, (*Work).SubReason);
-    WdfObjectDelete(WorkItem);
+    WdfObjectDelete((WorkItem).cast());
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubCreateReport(HubFdo: WDFDEVICE, Type: HubReport, SubReason: ULONG) -> NTSTATUS {
@@ -119,13 +119,13 @@ pub unsafe extern "system" fn HubCreateReport(HubFdo: WDFDEVICE, Type: HubReport
     let mut WorkItem: WDFWORKITEM = core::ptr::null_mut();
     let mut Status: NTSTATUS;
 
-    if KeGetCurrentIrql() < DISPATCH_LEVEL {
+    if KeGetCurrentIrql() < (DISPATCH_LEVEL as u8) {
         return HubSubmitLiveDump(HubFdo, HubReportCode(Type), SubReason);
     }
 
     WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubEvtReportWorkItem);
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubReportWork);
-    Attributes.ParentObject = HubFdo;
+    Attributes.ParentObject = (HubFdo).cast();
 
     Status = WdfWorkItemCreate(core::ptr::addr_of_mut!(Config), core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(WorkItem));
     if !NT_SUCCESS!(Status) {

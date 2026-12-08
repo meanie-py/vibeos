@@ -8,7 +8,7 @@ use core::ffi::c_void;
 
 #[no_mangle]
 pub unsafe extern "system" fn HubLinkState(Status: u16) -> u16 {
-    return (Status & PS_LINK_MASK) >> PS_LINK_SHIFT;
+    return (Status & (PS_LINK_MASK as u16)) >> PS_LINK_SHIFT;
 }
 
 impl HubControlRequest {

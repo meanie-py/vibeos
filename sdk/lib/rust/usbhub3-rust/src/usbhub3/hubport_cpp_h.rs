@@ -77,8 +77,8 @@ impl PortMachine {
         let this_: *mut Self = self;
         (*(*(*this_).m_Port).m_Hub).EnqueueWorkItem(
             (*(*this_).m_Port).m_WorkItem,
-            HubPort::MachineWorkItem,
-            (*this_).m_Port,
+            Some(HubPort::MachineWorkItem),
+            ((*this_).m_Port).cast(),
             (*(*(*this_).m_Port).m_Hub).NeedsForwardProgress(),
         );
     }
@@ -111,7 +111,7 @@ impl PortMachine {
         let Hub: *mut HubFdo = (*(*this_).m_Port).m_Hub;
         let mut Status: NTSTATUS;
 
-        if !(*Hub).HasFlag(HubFlag_PowerReferenceAllowed) {
+        if (((*Hub).HasFlag(HubFlag_PowerReferenceAllowed)) == 0) {
             return FALSE;
         }
 
@@ -119,7 +119,7 @@ impl PortMachine {
         if !NT_SUCCESS!(Status) {
             DPRINT1!(
                 "Port %u could not take a hub power reference 0x%lx\n",
-                (*(*this_).m_Port).Number(),
+                (*(*this_).m_Port).Number() as core::ffi::c_uint,
                 Status
             );
             return FALSE;
@@ -130,7 +130,7 @@ impl PortMachine {
     }
     pub unsafe fn HubPowerDrop(&mut self) {
         let this_: *mut Self = self;
-        if !(*(*this_).m_Port).HasMuxFlag(PortMuxFlag_WdfPowerReference) {
+        if (((*(*this_).m_Port).HasMuxFlag(PortMuxFlag_WdfPowerReference)) == 0) {
             return;
         }
 
@@ -174,7 +174,7 @@ impl PortMachine {
 
             PsmTimerOverCurrent => {
                 Time = PORT_OVERCURRENT_TIME;
-                DPRINT1!(b"Port %u over current, waiting %lu ms\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number(), Time);
+                DPRINT1!(b"Port %u over current, waiting %lu ms\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number() as core::ffi::c_uint, Time);
             }
 
             PsmTimerResetCompletion => {
@@ -228,14 +228,14 @@ impl PortMachine {
                 );
 
                 if Queued != 0 {
-                    DPRINT1!(b"Port %u reset poll timer was already queued\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number());
+                    DPRINT1!(b"Port %u reset poll timer was already queued\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number() as core::ffi::c_uint);
                 }
                 NT_ASSERT!(Queued == 0);
                 return;
             }
 
             _ => {
-                DPRINT1!(b"Port %u asked for unknown timer %d\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number(), Timer as i32);
+                DPRINT1!(b"Port %u asked for unknown timer %d\n\0".as_ptr() as *const i8, (*(*this_).m_Port).Number() as core::ffi::c_uint, Timer as i32);
                 NT_ASSERT!(FALSE);
                 return;
             }
@@ -258,7 +258,7 @@ impl PortMachine {
         (*(*(*this_).m_Port).m_Child).Post(DsmEvent_PortDetached);
 
         if (*(*this_).m_Port).HasFlag(PortFlag_SupportsReattach) == 0 {
-            ((*Hub).m_Stack.DeviceDisconnect)((*Hub).UsbDevice(), (*(*this_).m_Port).Number());
+            (((*Hub).m_Stack.DeviceDisconnect).unwrap_unchecked())((*Hub).UsbDevice(), ((*(*this_).m_Port).Number()) as _);
         }
     }
     pub unsafe fn ReattachBootDevice(&mut self) {
@@ -273,7 +273,7 @@ impl PortMachine {
 
         if (*(*this_).m_Port).HasFlag(PortFlag_SupportsReattach) == 0
             || (*(*(*this_).m_Port).m_Hub).IsHubResetInProgress() != 0
-            || ((*(*this_).m_Port).m_PreviousStatus & PS_CONNECTED) != 0
+            || ((*(*this_).m_Port).m_PreviousStatus & (PS_CONNECTED as u16)) != 0
             || Child.is_null()
             || InterlockedExchange(core::ptr::addr_of_mut!((*Child).m_BootReportedMissing), 1) != 0
         {
@@ -301,11 +301,11 @@ impl PortMachine {
     }
     pub unsafe fn RecordPortDisabled(&mut self) {
         let this_: *mut Self = self;
-        (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 &= !PS_ENABLED;
+        (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 &= (!PS_ENABLED) as u16;
     }
     pub unsafe fn RecordPortSuspended(&mut self) {
         let this_: *mut Self = self;
-        (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 |= PS_SUSPENDED;
+        (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 |= (PS_SUSPENDED as u16);
     }
     pub unsafe fn CancelUserOverCurrentReset(&mut self) {
         let this_: *mut Self = self;
@@ -314,16 +314,16 @@ impl PortMachine {
     pub unsafe fn NotifyUserOfOverCurrent(&mut self) {
         let this_: *mut Self = self;
         (*(*this_).m_Port).SetFlag(PortFlag_OverCurrentResetArmed);
-        DPRINT1!("Hub %p port %u over current persists, notifying user\n", (*(*this_).m_Port).m_Hub, (*(*this_).m_Port).Number());
-        HubWmiNotifyOverCurrent((*(*this_).m_Port).m_Hub, (*(*this_).m_Port).Number());
+        DPRINT1!("Hub %p port %u over current persists, notifying user\n", (*(*this_).m_Port).m_Hub, (*(*this_).m_Port).Number() as core::ffi::c_uint);
+        HubWmiNotifyOverCurrent((*(*this_).m_Port).m_Hub, ((*(*this_).m_Port).Number()) as ULONG);
     }
     pub unsafe fn LogLinkStateError(&mut self) {
         let this_: *mut Self = self;
         let Link: USHORT = HubLinkState((*(*this_).m_Port).m_PreviousStatus);
 
-        if Link == LINK_SS_INACTIVE {
+        if Link == (LINK_SS_INACTIVE as USHORT) {
             (*(*(*this_).m_Port).m_Child).m_EnumMessageId = HUB_ENUM_LINK_SS_INACTIVE;
-        } else if Link == LINK_COMPLIANCE {
+        } else if Link == (LINK_COMPLIANCE as USHORT) {
             (*(*(*this_).m_Port).m_Child).m_EnumMessageId = HUB_ENUM_LINK_COMPLIANCE;
         }
     }
@@ -333,18 +333,18 @@ impl PortMachine {
     }
     pub unsafe fn DeviceConnected(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return ((((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16) & PS_CONNECTED) != 0) as BOOLEAN;
+        return ((((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16) & (PS_CONNECTED as u16)) != 0) as BOOLEAN;
     }
     pub unsafe fn DevicePresent(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         let Status: USHORT = (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16;
         let Link: USHORT = HubLinkState(Status);
 
-        return ((Status & PS_CONNECTED) != 0 || Link == LINK_COMPLIANCE || Link == LINK_SS_INACTIVE) as BOOLEAN;
+        return ((Status & (PS_CONNECTED as USHORT)) != 0 || Link == (LINK_COMPLIANCE as USHORT) || Link == (LINK_SS_INACTIVE as USHORT)) as BOOLEAN;
     }
     pub unsafe fn OverCurrentActive(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        if ((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 & PS_OVER_CURRENT) == 0 {
+        if ((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 & (PS_OVER_CURRENT as u16)) == 0 {
             return FALSE;
         }
 
@@ -365,8 +365,8 @@ impl PortMachine {
 
         (*Child).Post(DsmEvent_PortAttached);
 
-        if !(*Child).HasState(ChildState_AttachSucceeded) {
-            DPRINT1!("Port %u device %p attach failed\n", (*(*this_).m_Port).Number(), Child);
+        if (((*Child).HasState(ChildState_AttachSucceeded)) == 0) {
+            DPRINT1!("Port %u device %p attach failed\n", (*(*this_).m_Port).Number() as core::ffi::c_uint, Child);
             (*(*this_).m_Port).m_ConnectionStatus = DeviceGeneralFailure;
             return FALSE;
         }
@@ -387,17 +387,17 @@ impl PortMachine {
         let this_: *mut Self = self;
         let Change: *mut USHORT = core::ptr::addr_of_mut!((*(*this_).m_Port).m_Current.StatusChange.PortChange.AsUshort16);
 
-        if (*Change & PC_CONNECT) != 0
+        if (*Change & (PC_CONNECT as u16)) != 0
         {
-            *Change &= !PC_CONNECT;
-            (*(*this_).m_Port).m_SelectedFeature = PORT_C_CONNECTION;
+            *Change &= (!PC_CONNECT) as u16;
+            (*(*this_).m_Port).m_SelectedFeature = (PORT_C_CONNECTION as u16);
             return TRUE;
         }
 
-        if (*Change & PC_SUSPEND) != 0
+        if (*Change & (PC_SUSPEND as u16)) != 0
         {
-            *Change &= !PC_SUSPEND;
-            (*(*this_).m_Port).m_SelectedFeature = PORT_C_SUSPEND;
+            *Change &= (!PC_SUSPEND) as u16;
+            (*(*this_).m_Port).m_SelectedFeature = (PORT_C_SUSPEND as u16);
             return TRUE;
         }
 
@@ -421,7 +421,7 @@ impl PortMachine {
     }
     pub unsafe fn NeedsDebounce(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return (!HubDriver.HasFlag(HubGlobal_PreventSuperSpeedDebounce)
+        return (((HubDriver.HasFlag(HubGlobal_PreventSuperSpeedDebounce)) == 0)
             && HubDriver.SuperSpeedDebounceVotes > 0) as BOOLEAN;
     }
     pub unsafe fn LinkInU0(&mut self) -> BOOLEAN {
@@ -430,21 +430,21 @@ impl PortMachine {
     }
     pub unsafe fn PortPowered(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return (((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 & PS_POWER_30) != 0) as BOOLEAN;
+        return (((*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 & (PS_POWER_30 as u16)) != 0) as BOOLEAN;
     }
     pub unsafe fn PollResetCompletion(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return ((((*(*this_).m_Port).m_ChangeAccumulator & PC_RESET) != 0) && ((*(*(*this_).m_Port).m_Hub).HasFlag(HubFlag_DelayAfterResetComplete) != 0)) as BOOLEAN;
+        return ((((*(*this_).m_Port).m_ChangeAccumulator & (PC_RESET as u16)) != 0) && ((*(*(*this_).m_Port).m_Hub).HasFlag(HubFlag_DelayAfterResetComplete) != 0)) as BOOLEAN;
     }
     pub unsafe fn ReadPortBits(&mut self, Bits: PPSM_PORT_BITS) {
         let this_: *mut Self = self;
         let Status: USHORT = (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16;
         let Change: USHORT = (*(*this_).m_Port).m_Current.StatusChange.PortChange.AsUshort16;
 
-        (*Bits).Connected = ((Status & PS_CONNECTED) != 0) as BOOLEAN;
-        (*Bits).Enabled = ((Status & PS_ENABLED) != 0) as BOOLEAN;
-        (*Bits).OverCurrent = ((Status & PS_OVER_CURRENT) != 0) as BOOLEAN;
-        (*Bits).OverCurrentChanged = ((Change & PC_OVER_CURRENT) != 0) as BOOLEAN;
+        (*Bits).Connected = ((Status & (PS_CONNECTED as USHORT)) != 0) as BOOLEAN;
+        (*Bits).Enabled = ((Status & (PS_ENABLED as USHORT)) != 0) as BOOLEAN;
+        (*Bits).OverCurrent = ((Status & (PS_OVER_CURRENT as USHORT)) != 0) as BOOLEAN;
+        (*Bits).OverCurrentChanged = ((Change & (PC_OVER_CURRENT as USHORT)) != 0) as BOOLEAN;
     }
 }
 
@@ -505,31 +505,31 @@ impl HubPort {
 
         PAGED_CODE!();
 
-        WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<HubPort>(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = (*Hub).m_Device;
+        WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubPort);
+        Attributes.ParentObject = ((*Hub).m_Device).cast();
         Attributes.ExecutionLevel = 1; // WdfExecutionLevelPassive
-        Attributes.EvtCleanupCallback = HubPort::EvtCleanup;
-        Attributes.EvtDestroyCallback = HubPort::EvtDestroy;
+        Attributes.EvtCleanupCallback = Some(HubPort::EvtCleanup);
+        Attributes.EvtDestroyCallback = Some(HubPort::EvtDestroy);
 
         Status = WdfObjectCreate(core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(Object));
         if !NT_SUCCESS!(Status) {
-            DPRINT1!("Hub %p port %u object creation failed 0x%lx\n", Hub, (*Info).PortNumber, Status);
+            DPRINT1!("Hub %p port %u object creation failed 0x%lx\n", Hub, (*Info).PortNumber as core::ffi::c_uint, Status);
             return core::ptr::null_mut();
         }
 
-        WdfObjectReferenceWithTag((*Hub).m_Device, core::ptr::addr_of!(HubTagPort) as PVOID);
+        WdfObjectReferenceWithTag(((*Hub).m_Device).cast(), core::ptr::addr_of!(HubTagPort) as PVOID);
 
         Port = HubPort__new_in_0((HubGetPortContext(Object)) as *mut HubPort);
         (*Port).m_Object = Object;
         (*Port).m_Hub = Hub;
         (*Port).m_Info = *Info;
-        (*Port).m_SelectedFeature = HUB_FEATURE_NONE;
+        (*Port).m_SelectedFeature = (HUB_FEATURE_NONE as u16);
         (*Port).m_D3ColdReconnectTimeout = PORT_RECONNECT_TIME;
         HubClearListEntry(core::ptr::addr_of_mut!((*Port).m_HubLink));
 
         Status = (*Port).m_Control.Create(Object, WdfDeviceGetIoTarget((*Hub).m_Device));
         if !NT_SUCCESS!(Status) {
-            DPRINT1!("Port %u control request creation failed 0x%lx\n", (*Port).Number(), Status);
+            DPRINT1!("Port %u control request creation failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
             // goto Failed
             'failed: {
                 break 'failed;
@@ -539,9 +539,9 @@ impl HubPort {
         }
 
         (*Port).m_Machine.Initialize(Port, (*Port).IsUsb30());
-        (*Port).m_Timer.Initialize(HubPort::TimerFired, Port);
+        (*Port).m_Timer.Initialize(HubPort::TimerFired, (Port).cast());
 
-        if (*Hub).HasFlag(HubFlag_DelayAfterResetComplete) {
+        if (((*Hub).HasFlag(HubFlag_DelayAfterResetComplete)) != 0) {
             WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), HubPort::ResetPollFired);
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
             Attributes.ParentObject = Object;
@@ -552,7 +552,7 @@ impl HubPort {
                 core::ptr::addr_of_mut!((*Port).m_ResetPollTimer),
             );
             if !NT_SUCCESS!(Status) {
-                DPRINT1!("Port %u reset poll timer creation failed 0x%lx\n", (*Port).Number(), Status);
+                DPRINT1!("Port %u reset poll timer creation failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
                 // goto Failed
                 break_failed_placeholder();
             }
@@ -560,7 +560,7 @@ impl HubPort {
 
         (*Port).m_WorkItem = (*Hub).AllocateWorkItem();
         if (*Port).m_WorkItem.is_null() {
-            DPRINT1!("Port %u work item allocation failed\n", (*Port).Number());
+            DPRINT1!("Port %u work item allocation failed\n", (*Port).Number() as core::ffi::c_uint);
             // goto Failed
             break_failed_placeholder();
         }
@@ -597,7 +597,7 @@ impl HubPort {
         (*Port).m_Timer.Cancel();
         KeFlushQueuedDpcs();
 
-        WdfObjectDereferenceWithTag((*(*Port).m_Hub).m_Device, HubTagPort.as_ptr() as PVOID);
+        WdfObjectDereferenceWithTag(((*(*Port).m_Hub).m_Device).cast(), HubTagPort.as_ptr() as PVOID);
     }
     pub unsafe extern "system" fn MachineWorkItem(DeviceObject: PDEVICE_OBJECT, Context: *mut core::ffi::c_void, WorkItem: PUCXHUB_WORKITEM) {
         let _ = DeviceObject;

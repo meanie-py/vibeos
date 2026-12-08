@@ -18,7 +18,7 @@ unsafe extern "system" fn HubMailboxComplete(
     Context: WDFCONTEXT,
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
-    let Status: NTSTATUS = (*Params).IoStatus.Status;
+    let Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
 
     UNREFERENCED_PARAMETER!(Request);
     UNREFERENCED_PARAMETER!(Target);
@@ -29,7 +29,7 @@ unsafe extern "system" fn HubMailboxComplete(
         DPRINT1!(
             "Hub %p mailbox register %u access failed 0x%lx, URB status 0x%lx\n",
             Hub,
-            (*Hub).m_Control.Urb.SetupPacket[4 as usize],
+            (*Hub).m_Control.Urb.SetupPacket[4 as usize] as core::ffi::c_uint,
             Status,
             (*Hub).m_Control.Urb.Hdr.Status
         );
@@ -44,19 +44,19 @@ unsafe extern "system" fn HubMailboxTransfer(this_: *mut HubFdo, Write: BOOLEAN,
     let mut Status: NTSTATUS;
 
     (*this_).m_Control.SetSetup(
-        if Write != 0 { HUB_MAILBOX_WRITE_TYPE } else { HUB_MAILBOX_READ_TYPE },
-        if Write != 0 { HUB_MAILBOX_WRITE_REQUEST } else { HUB_MAILBOX_READ_REQUEST },
-        HUB_MAILBOX_SPACE,
+        if Write != 0 { (HUB_MAILBOX_WRITE_TYPE as u8) } else { (HUB_MAILBOX_READ_TYPE as u8) },
+        if Write != 0 { (HUB_MAILBOX_WRITE_REQUEST as u8) } else { (HUB_MAILBOX_READ_REQUEST as u8) },
+        (HUB_MAILBOX_SPACE) as USHORT,
         Register,
-        core::mem::size_of::<ULONG>() as ULONG,
+        (core::mem::size_of::<ULONG>() as ULONG) as USHORT,
     );
 
     Status = (*this_).m_Control.Send(
         (*this_).m_RootHubTarget,
         (*this_).UsbDevice(),
-        HubMailboxComplete,
-        this_,
-        core::ptr::addr_of_mut!((*this_).m_DromMailbox),
+        Some(HubMailboxComplete),
+        (this_).cast(),
+        (core::ptr::addr_of_mut!((*this_).m_DromMailbox)).cast(),
         core::mem::size_of::<ULONG>() as ULONG,
         FALSE,
         (*this_).NeedsForwardProgress(),
@@ -65,7 +65,7 @@ unsafe extern "system" fn HubMailboxTransfer(this_: *mut HubFdo, Write: BOOLEAN,
         DPRINT1!(
             "Hub %p mailbox register %u %s not sent 0x%lx\n",
             this_,
-            Register,
+            Register as core::ffi::c_uint,
             if Write != 0 { "write" } else { "read" },
             Status
         );
@@ -85,7 +85,7 @@ pub unsafe extern "system" fn HubDromReportFirmwareUpdateDevice(Hub: *mut HubFdo
     }
 
     DPRINT1!("Hub %p firmware update device USB\\VID_%04X&PID_%04X&BCD_%04X&REV_%04X&GFU is not supported\n",
-            Hub, (*Identity).VendorId, (*Identity).ProductId, (*Identity).BcdDevice, (*Identity).Revision);
+            Hub, (*Identity).VendorId as core::ffi::c_uint, (*Identity).ProductId as core::ffi::c_uint, (*Identity).BcdDevice as core::ffi::c_uint, (*Identity).Revision as core::ffi::c_uint);
 }
 
 impl HubMachine {
@@ -109,7 +109,7 @@ impl HubMachine {
     pub unsafe fn ReleaseDromBuffer(&mut self) {
         let this_: *mut Self = self;
         if !(*(*this_).m_Hub).m_DromPool.is_null() {
-            ExFreePoolWithTag((*(*this_).m_Hub).m_DromPool, HUB_TAG_HUB);
+            ExFreePoolWithTag(((*(*this_).m_Hub).m_DromPool).cast(), HUB_TAG_HUB);
         }
 
         (*(*this_).m_Hub).m_DromPool = core::ptr::null_mut();
@@ -185,16 +185,16 @@ impl HubMachine {
     }
     pub unsafe fn DromDataLength(&mut self) -> ULONG {
         let this_: *mut Self = self;
-        let Header: *const UCHAR = (*(*this_).m_Hub).m_DromHeader as *const UCHAR;
+        let Header: *const UCHAR = ((*(*this_).m_Hub).m_DromHeader).as_ptr() as *const UCHAR;
 
         return (HubDromReadUshort(Header.add(DROM_LENGTH_OFFSET as usize) as *const UCHAR) as ULONG) & DROM_LENGTH_MASK;
     }
     pub unsafe fn AllocateDromBuffer(&mut self, Length: ULONG) -> BOOLEAN {
         let this_: *mut Self = self;
-        let Bytes: ULONG = ALIGN_UP_BY(Length, core::mem::size_of::<ULONG>() as ULONG);
+        let Bytes: ULONG = (ALIGN_UP_BY((Length) as _, (core::mem::size_of::<ULONG>() as ULONG) as _)) as ULONG;
         let Buffer: *mut ULONG;
 
-        Buffer = ExAllocatePoolZero(NonPagedPool, Bytes, HUB_TAG_HUB) as *mut ULONG;
+        Buffer = ExAllocatePoolZero(NonPagedPool, (Bytes) as _, HUB_TAG_HUB) as *mut ULONG;
         if Buffer.is_null() {
             DPRINT1!("Hub %p no memory for a %lu byte router DROM\n", (*this_).m_Hub, Length);
             return FALSE;

@@ -46,11 +46,11 @@ unsafe extern "system" fn HubOpenRegistryKey(Path: PCWSTR, Access: ACCESS_MASK, 
     let mut KeyName: _UNICODE_STRING = core::mem::zeroed();
 
     RtlInitUnicodeString(core::ptr::addr_of_mut!(KeyName), Path);
-    return WdfRegistryOpenKey(core::ptr::null_mut(), core::ptr::addr_of_mut!(KeyName), Access, WDF_NO_OBJECT_ATTRIBUTES, Key);
+    return WdfRegistryOpenKey(core::ptr::null_mut(), core::ptr::addr_of_mut!(KeyName), Access, core::ptr::null_mut(), Key);
 }
 pub unsafe extern "system" fn HubApplyDisableSelectiveSuspendUI(Value: ULONG) {
     if Value != 0 {
-        (HubDriver.SetFlag)(HubGlobal_DisableSelectiveSuspendUI);
+        HubDriver.SetFlag(HubGlobal_DisableSelectiveSuspendUI);
     }
 }
 
@@ -131,7 +131,7 @@ unsafe extern "system" fn HubReadGlobalPolicy() {
                 break;
             }
 
-            (HubGlobalPolicy[Index as usize].Apply)(Value);
+            ((HubGlobalPolicy[Index as usize].Apply).unwrap_unchecked())(Value);
         }
         Index += 1;
     }
@@ -196,7 +196,7 @@ unsafe extern "system" fn HubReadKseGlobalFlags() {
     (HubDriver.KseQueryDeviceFlags.unwrap_unchecked())(CPP_COM_WSTR_53F4D415F3CD.as_ptr(), CPP_COM_WSTR_6491AF0EC6F2.as_ptr(), &mut Flags as *mut u64);
 
     if (Flags & 1) != 0 {
-        (HubDriver.SetFlag)(HubGlobal_AlwaysSecondReset);
+        HubDriver.SetFlag(HubGlobal_AlwaysSecondReset);
     }
 }
 #[no_mangle]
@@ -240,7 +240,7 @@ pub unsafe extern "system" fn HubReadUxdPolicy() -> NTSTATUS {
 
 #[no_mangle]
 pub unsafe extern "system" fn HubIsWinPe() -> BOOLEAN {
-    return NT_SUCCESS!(RtlCheckRegistryKey(RTL_REGISTRY_CONTROL, CPP_COM_WSTR_D8CE4EE2D528.as_ptr() as PWSTR));
+    return (NT_SUCCESS!(RtlCheckRegistryKey(RTL_REGISTRY_CONTROL, CPP_COM_WSTR_D8CE4EE2D528.as_ptr() as PWSTR))) as u8;
 }
 
 #[no_mangle]
@@ -285,7 +285,7 @@ pub unsafe extern "system" fn DriverEntry(
     Config.DriverPoolTag = HUB_TAG_DRIVER;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.EvtCleanupCallback = HubEvtDriverCleanup;
+    Attributes.EvtCleanupCallback = Some(HubEvtDriverCleanup);
 
     Status = WdfDriverCreate(
         DriverObject,
@@ -300,7 +300,7 @@ pub unsafe extern "system" fn DriverEntry(
     }
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = HubDriver.Driver;
+    Attributes.ParentObject = (HubDriver.Driver).cast();
 
     Status = WdfWaitLockCreate(
         core::ptr::addr_of_mut!(Attributes),

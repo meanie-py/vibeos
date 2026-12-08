@@ -12,21 +12,21 @@ unsafe extern "system" fn HubSendUcxIoctl(Hub: *mut HubFdo, Target: WDFIOTARGET,
     let mut Status: NTSTATUS;
 
     RtlZeroMemory!(core::ptr::addr_of_mut!(Stack) as PVOID, core::mem::size_of::<IO_STACK_LOCATION>());
-    Stack.MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+    Stack.MajorFunction = (IRP_MJ_INTERNAL_DEVICE_CONTROL as u8);
     Stack.Parameters.DeviceIoControl.IoControlCode = IoControlCode;
     Stack.Parameters.Others.Argument1 = Payload;
     WdfRequestWdmFormatUsingStackLocation(Request, core::ptr::addr_of_mut!(Stack));
 
     WdfRequestSetCompletionRoutine(Request, Completion, Hub as PVOID);
 
-    if WdfRequestSend(Request, Target, WDF_NO_SEND_OPTIONS) != 0 {
+    if WdfRequestSend(Request, Target, core::ptr::null_mut()) != 0 {
         return;
     }
 
     Status = WdfRequestGetStatus(Request);
     DPRINT1!("Hub %p UCX request 0x%lx not sent 0x%lx\n", Hub, IoControlCode, Status);
 
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
     (*Hub).Post(HubEvent_IoctlFailed);
 }
 
@@ -39,7 +39,7 @@ unsafe extern "system" fn HubCreateUcxRequest(
     let mut Status: NTSTATUS;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     *Request = core::ptr::null_mut();
     Status = WdfRequestCreate(core::ptr::addr_of_mut!(Attributes), Target, Request);
@@ -60,12 +60,12 @@ unsafe extern "system" fn HubIoctlComplete(
 
     UNREFERENCED_PARAMETER!(Target);
 
-    (*Hub).Post(if NT_SUCCESS!((*Params).IoStatus.Status) {
+    (*Hub).Post(if NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
         HubEvent_IoctlDone
     } else {
         HubEvent_IoctlFailed
     });
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
 }
 
 unsafe extern "system" fn HubRoot20PortsComplete(
@@ -74,8 +74,8 @@ unsafe extern "system" fn HubRoot20PortsComplete(
     Params: PWDF_REQUEST_COMPLETION_PARAMS,
     Context: WDFCONTEXT,
 ) {
-    if !NT_SUCCESS!((*Params).IoStatus.Status) {
-        DPRINT1!("Hub %p root hub 2.0 port info failed 0x%lx\n", Context, (*Params).IoStatus.Status);
+    if !NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
+        DPRINT1!("Hub %p root hub 2.0 port info failed 0x%lx\n", Context, (*Params).IoStatus.__bindgen_anon_1.Status);
     }
 
     HubIoctlComplete(Request, Target, Params, Context);
@@ -86,8 +86,8 @@ unsafe extern "system" fn HubRoot30PortsComplete(
     Params: PWDF_REQUEST_COMPLETION_PARAMS,
     Context: WDFCONTEXT,
 ) {
-    if !NT_SUCCESS!((*Params).IoStatus.Status) {
-        DPRINT1!("Hub %p root hub 3.0 port info failed 0x%lx\n", Context, (*Params).IoStatus.Status);
+    if !NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
+        DPRINT1!("Hub %p root hub 3.0 port info failed 0x%lx\n", Context, (*Params).IoStatus.__bindgen_anon_1.Status);
     }
 
     HubIoctlComplete(Request, Target, Params, Context);
@@ -99,8 +99,8 @@ unsafe extern "system" fn HubControllerHubInfoComplete(
     Params: PWDF_REQUEST_COMPLETION_PARAMS,
     Context: WDFCONTEXT,
 ) {
-    if !NT_SUCCESS!((*Params).IoStatus.Status) {
-        DPRINT1!("Hub %p hub info update in UCX failed 0x%lx\n", Context, (*Params).IoStatus.Status);
+    if !NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
+        DPRINT1!("Hub %p hub info update in UCX failed 0x%lx\n", Context, (*Params).IoStatus.__bindgen_anon_1.Status);
     }
 
     HubIoctlComplete(Request, Target, Params, Context);
@@ -113,7 +113,7 @@ unsafe extern "system" fn HubRootHubInfoComplete(
     Context: WDFCONTEXT,
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
-    let Succeeded: BOOLEAN = NT_SUCCESS!((*Params).IoStatus.Status);
+    let Succeeded: BOOLEAN = (NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status)) as u8;
 
     UNREFERENCED_PARAMETER!(Target);
 
@@ -131,7 +131,7 @@ unsafe extern "system" fn HubRootHubInfoComplete(
         DPRINT1!(
             "Hub %p root hub info failed 0x%lx\n",
             Hub,
-            (*Params).IoStatus.Status
+            (*Params).IoStatus.__bindgen_anon_1.Status
         );
     }
 
@@ -140,7 +140,7 @@ unsafe extern "system" fn HubRootHubInfoComplete(
     } else {
         HubEvent_IoctlFailed
     });
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
 }
 
 unsafe extern "system" fn HubHasMultiTtInterface(Config: PUSB_CONFIGURATION_DESCRIPTOR) -> BOOLEAN {
@@ -155,12 +155,12 @@ unsafe extern "system" fn HubHasMultiTtInterface(Config: PUSB_CONFIGURATION_DESC
             break;
         }
 
-        if (*Common).bDescriptorType == USB_INTERFACE_DESCRIPTOR_TYPE
+        if (*Common).bDescriptorType == (USB_INTERFACE_DESCRIPTOR_TYPE as u8)
             && Current.add(core::mem::size_of::<USB_INTERFACE_DESCRIPTOR>()) <= End
         {
             Interface = Current as PUSB_INTERFACE_DESCRIPTOR;
-            if (*Interface).bInterfaceClass == HUB_INTERFACE_CLASS
-                && (*Interface).bInterfaceProtocol == HUB_PROTOCOL_MULTI_TT
+            if (*Interface).bInterfaceClass == (HUB_INTERFACE_CLASS as u8)
+                && (*Interface).bInterfaceProtocol == (HUB_PROTOCOL_MULTI_TT as u8)
             {
                 return TRUE;
             }
@@ -188,12 +188,12 @@ pub unsafe extern "system" fn HubRequestReservedIo(Hub: *mut HubFdo) {
     Info.Device = (*Hub).UsbDevice();
     Info.ControlPipeMaxTransferSize = HUB_FORWARD_PROGRESS_CONTROL;
     Info.NumberOfPipes = 1;
-    Info.Pipes[0 as usize].PipeHandle = (*Hub).m_Interrupt.Pipe;
-    Info.Pipes[0 as usize].ReservedTransferLimit =
+    (*Info.Pipes.as_mut_ptr().add(0 as usize)).PipeHandle = (*Hub).m_Interrupt.Pipe;
+    (*Info.Pipes.as_mut_ptr().add(0 as usize)).ReservedTransferLimit =
         if (*Hub).IsRootHub() != 0 {
             (*Hub).m_Interrupt.BitmapMaxBytes
         } else {
-            (*Hub).m_InterruptMaxPacket
+            ((*Hub).m_InterruptMaxPacket) as _
         };
 
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(
@@ -242,12 +242,12 @@ impl HubMachine {
             IOCTL_UCXHUB_ROOTHUB_GET_INFO,
             core::ptr::addr_of_mut!((*(*this_).m_Hub).m_RootHubInfo) as PVOID,
             Request,
-            HubRootHubInfoComplete,
+            Some(HubRootHubInfoComplete),
         );
     }
     pub unsafe fn GetRootHub20Ports(&mut self) {
         let this_: *mut Self = self;
-        let mut Count: ULONG = (*(*this_).m_Hub).m_RootHubInfo.Info.NumberOf20Ports;
+        let mut Count: ULONG = ((*(*this_).m_Hub).m_RootHubInfo.Info.NumberOf20Ports) as ULONG;
         let mut Target: WDFIOTARGET = WdfDeviceGetIoTarget((*(*this_).m_Hub).m_Device);
         let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
         let mut Payload: PROOTHUB_20PORTS_INFO = core::ptr::null_mut();
@@ -273,7 +273,7 @@ impl HubMachine {
 
         'failed: {
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-            Attributes.ParentObject = (*(*this_).m_Hub).m_Device;
+            Attributes.ParentObject = ((*(*this_).m_Hub).m_Device).cast();
 
             if !NT_SUCCESS!(WdfMemoryCreate(
                 core::ptr::addr_of_mut!(Attributes),
@@ -301,7 +301,7 @@ impl HubMachine {
             }
 
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-            Attributes.ParentObject = Request;
+            Attributes.ParentObject = (Request).cast();
 
             if !NT_SUCCESS!(WdfMemoryCreate(
                 core::ptr::addr_of_mut!(Attributes),
@@ -321,22 +321,22 @@ impl HubMachine {
             (*Payload).PortInfoSize = core::mem::size_of::<ROOTHUB_20PORT_INFO>() as _;
             (*Payload).PortInfoArray = (*(*this_).m_Hub).m_Root20Ports;
 
-            HubSendUcxIoctl((*this_).m_Hub, Target, IOCTL_UCXHUB_ROOTHUB_GET_20PORT_INFO, Payload as PVOID, Request, HubRoot20PortsComplete);
+            HubSendUcxIoctl((*this_).m_Hub, Target, IOCTL_UCXHUB_ROOTHUB_GET_20PORT_INFO, Payload as PVOID, Request, Some(HubRoot20PortsComplete));
             return;
         }
 
         // Failed:
-        WdfObjectDelete(Request);
+        WdfObjectDelete((Request).cast());
         if !Block.is_null()
         {
-            WdfObjectDelete(Block);
+            WdfObjectDelete((Block).cast());
             (*(*this_).m_Hub).m_Root20Ports = core::ptr::null_mut();
         }
         (*(*this_).m_Hub).Post(HubEvent_IoctlFailed);
     }
     pub unsafe fn GetRootHub30Ports(&mut self) {
         let this_: *mut Self = self;
-        let Count: ULONG = (*(*this_).m_Hub).m_RootHubInfo.Info.NumberOf30Ports;
+        let Count: ULONG = ((*(*this_).m_Hub).m_RootHubInfo.Info.NumberOf30Ports) as ULONG;
         let Target: WDFIOTARGET = WdfDeviceGetIoTarget((*(*this_).m_Hub).m_Device);
         let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
         let mut Payload: PROOTHUB_30PORTS_INFO = core::ptr::null_mut();
@@ -362,14 +362,14 @@ impl HubMachine {
         }
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = (*(*this_).m_Hub).m_Device;
+        Attributes.ParentObject = ((*(*this_).m_Hub).m_Device).cast();
 
         'failed: {
             if !NT_SUCCESS!(WdfMemoryCreate(core::ptr::addr_of_mut!(Attributes),
                                             NonPagedPool,
                                             HUB_TAG_PORT,
                                             Count as usize * (core::mem::size_of::<PVOID>() + core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>() +
-                                                     HUB_ROOT_PORT_MAX_SPEEDS * core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>()),
+                                                     (HUB_ROOT_PORT_MAX_SPEEDS * (core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>()) as u32) as _),
                                             core::ptr::addr_of_mut!(Block),
                                             core::ptr::addr_of_mut!(Buffer)))
             {
@@ -389,12 +389,12 @@ impl HubMachine {
                 (*Entries.add(Index as usize)).Info.HubDepth = 0;
                 (*Entries.add(Index as usize)).Speeds = Speeds.add((Index * HUB_ROOT_PORT_MAX_SPEEDS) as usize);
                 (*Entries.add(Index as usize)).SpeedsCount = 0;
-                (*Entries.add(Index as usize)).MaxSpeedsCount = HUB_ROOT_PORT_MAX_SPEEDS;
+                (*Entries.add(Index as usize)).MaxSpeedsCount = (HUB_ROOT_PORT_MAX_SPEEDS as u16);
                 Index += 1;
             }
 
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-            Attributes.ParentObject = Request;
+            Attributes.ParentObject = (Request).cast();
 
             if !NT_SUCCESS!(WdfMemoryCreate(core::ptr::addr_of_mut!(Attributes),
                                             NonPagedPool,
@@ -412,15 +412,15 @@ impl HubMachine {
             (*Payload).PortInfoSize = core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>() as _;
             (*Payload).PortInfoArray = (*(*this_).m_Hub).m_Root30Ports as PROOTHUB_30PORT_INFO;
 
-            HubSendUcxIoctl((*this_).m_Hub, Target, IOCTL_UCXHUB_ROOTHUB_GET_30PORT_INFO, Payload as PVOID, Request, HubRoot30PortsComplete);
+            HubSendUcxIoctl((*this_).m_Hub, Target, IOCTL_UCXHUB_ROOTHUB_GET_30PORT_INFO, Payload as PVOID, Request, Some(HubRoot30PortsComplete));
             return;
         }
 
         // Failed:
-        WdfObjectDelete(Request);
+        WdfObjectDelete((Request).cast());
         if !Block.is_null()
         {
-            WdfObjectDelete(Block);
+            WdfObjectDelete((Block).cast());
             (*(*this_).m_Hub).m_Root30Ports = core::ptr::null_mut();
         }
         (*(*this_).m_Hub).Post(HubEvent_IoctlFailed);
@@ -439,7 +439,7 @@ impl HubMachine {
         }
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = Request;
+        Attributes.ParentObject = (Request).cast();
 
         if !NT_SUCCESS!(WdfMemoryCreate(
             core::ptr::addr_of_mut!(Attributes),
@@ -450,7 +450,7 @@ impl HubMachine {
             core::ptr::addr_of_mut!(Payload) as *mut PVOID,
         )) {
             DPRINT1!("Hub %p no memory for the UCX hub info request\n", (*this_).m_Hub);
-            WdfObjectDelete(Request);
+            WdfObjectDelete((Request).cast());
             (*(*this_).m_Hub).Post(HubEvent_IoctlFailed);
             return;
         }
@@ -466,7 +466,7 @@ impl HubMachine {
             (*Payload).NumberOfTTs = 1;
 
             if !(*(*this_).m_Hub).m_ConfigDescriptor.is_null()
-                && HubHasMultiTtInterface((*(*this_).m_Hub).m_ConfigDescriptor)
+                && ((HubHasMultiTtInterface((*(*this_).m_Hub).m_ConfigDescriptor)) != 0)
             {
                 (*(*this_).m_Hub).SetFlag(HubFlag_MultiTtHub);
                 (*Payload).NumberOfTTs = Ports;
@@ -485,9 +485,9 @@ impl HubMachine {
             (*this_).m_Hub,
             (*(*this_).m_Hub).m_RootHubTarget,
             IOCTL_UCXHUB_DEVICE_HUB_INFO,
-            Payload,
+            (Payload).cast(),
             Request,
-            HubControllerHubInfoComplete,
+            Some(HubControllerHubInfoComplete),
         );
     }
 }

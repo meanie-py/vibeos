@@ -22,7 +22,7 @@ unsafe extern "system" fn HubSendToParent(
         core::ptr::addr_of_mut!(Stack) as PVOID,
         core::mem::size_of::<IO_STACK_LOCATION>(),
     );
-    Stack.MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+    Stack.MajorFunction = (IRP_MJ_INTERNAL_DEVICE_CONTROL as u8);
     Stack.Parameters.DeviceIoControl.IoControlCode = IoControlCode;
     Stack.Parameters.Others.Argument1 = Payload;
     WdfRequestWdmFormatUsingStackLocation(Request, core::ptr::addr_of_mut!(Stack));
@@ -32,7 +32,7 @@ unsafe extern "system" fn HubSendToParent(
     if WdfRequestSend(
         Request,
         WdfDeviceGetIoTarget((*Hub).m_Device),
-        WDF_NO_SEND_OPTIONS,
+        core::ptr::null_mut(),
     ) != 0
     {
         return TRUE;
@@ -49,7 +49,7 @@ unsafe extern "system" fn HubSendToParent(
         );
     }
 
-    return NT_SUCCESS!(Status);
+    return (NT_SUCCESS!(Status)) as u8;
 }
 
 unsafe extern "system" fn HubCreateParentRequest(Hub: *mut HubFdo, Request: *mut WDFREQUEST) -> NTSTATUS {
@@ -69,8 +69,8 @@ unsafe extern "system" fn HubCreateParentRequest(Hub: *mut HubFdo, Request: *mut
 }
 
 unsafe extern "system" fn HubFindHubInterface(Hub: *mut HubFdo) -> PUSB_INTERFACE_DESCRIPTOR {
-    let HighSpeedOrder: [LONG; 4] = [HUB_PROTOCOL_MULTI_TT, HUB_PROTOCOL_SINGLE_TT, 0, HUB_PROTOCOL_ANY];
-    let OtherOrder: [LONG; 3] = [HUB_PROTOCOL_SINGLE_TT, 0, HUB_PROTOCOL_ANY];
+    let HighSpeedOrder: [LONG; 4] = [(HUB_PROTOCOL_MULTI_TT as i32), (HUB_PROTOCOL_SINGLE_TT as i32), 0, HUB_PROTOCOL_ANY];
+    let OtherOrder: [LONG; 3] = [(HUB_PROTOCOL_SINGLE_TT as i32), 0, HUB_PROTOCOL_ANY];
     let mut Config: PUSB_CONFIGURATION_DESCRIPTOR = (*Hub).m_ConfigDescriptor;
     let mut Interface: PUSB_INTERFACE_DESCRIPTOR;
     let mut Order: *const LONG;
@@ -90,7 +90,7 @@ unsafe extern "system" fn HubFindHubInterface(Hub: *mut HubFdo) -> PUSB_INTERFAC
 
     Index = 0;
     while Index < Count {
-        Interface = USBD_ParseConfigurationDescriptorEx(Config as PVOID, Config as PVOID, -1, -1, HUB_CLASS_CODE, -1, *Order.add(Index as usize));
+        Interface = USBD_ParseConfigurationDescriptorEx((Config as PVOID).cast(), Config as PVOID, -1, -1, (HUB_CLASS_CODE) as LONG, -1, *Order.add(Index as usize));
         if Interface != core::ptr::null_mut() {
             return Interface;
         }
@@ -108,24 +108,24 @@ unsafe extern "system" fn HubConfigurationComplete(
 ) {
     let Urb: PURB = Context as PURB;
     let Hub: *mut HubFdo = HubFdo::FromDevice(WdfIoTargetGetDevice(Target));
-    let mut Status: NTSTATUS = (*Params).IoStatus.Status;
+    let mut Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
     let mut Pipe: PUSBD_PIPE_INFORMATION;
 
     if NT_SUCCESS!(Status) {
-        Pipe = core::ptr::addr_of_mut!((*Urb).UrbSelectConfiguration.Interface.Pipes[0]);
+        Pipe = core::ptr::addr_of_mut!((*Urb).__bindgen_anon_1.UrbSelectConfiguration.Interface.Pipes[0]);
 
         (*Hub).m_Interrupt.Pipe = (*Pipe).PipeHandle;
-        (*Hub).m_ConfigurationHandle = (*Urb).UrbSelectConfiguration.ConfigurationHandle;
+        (*Hub).m_ConfigurationHandle = (*Urb).__bindgen_anon_1.UrbSelectConfiguration.ConfigurationHandle;
         (*Hub).m_InterruptMaxPacket = (*Pipe).MaximumPacketSize;
 
         if (*Hub).m_ParentInfo.DeviceDescriptor.bcdUSB >= 0x0300 &&
-            (*Pipe).MaximumPacketSize != HUB_30_MAX_STATUS_PACKET
+            (*Pipe).MaximumPacketSize != (HUB_30_MAX_STATUS_PACKET as u16)
         {
-            DPRINT1!("Hub %p SuperSpeed status endpoint packet size %u\n", Hub, (*Pipe).MaximumPacketSize);
+            DPRINT1!("Hub %p SuperSpeed status endpoint packet size %u\n", Hub, (*Pipe).MaximumPacketSize as core::ffi::c_uint);
         }
 
         if (*Hub).m_ParentInfo.DeviceDescriptor.bcdUSB >= 0x0300 &&
-            (*Pipe).MaximumPacketSize > HUB_30_MAX_STATUS_PACKET
+            (*Pipe).MaximumPacketSize > (HUB_30_MAX_STATUS_PACKET as u16)
         {
             Status = STATUS_INVALID_HW_PROFILE;
         }
@@ -133,11 +133,11 @@ unsafe extern "system" fn HubConfigurationComplete(
 
     if !NT_SUCCESS!(Status) {
         DPRINT1!("Hub %p set configuration failed 0x%lx, URB status 0x%lx\n",
-                Hub, Status, (*Urb).UrbHeader.Status);
+                Hub, Status, (*Urb).__bindgen_anon_1.UrbHeader.Status);
     }
 
-    WdfObjectDelete(Request);
-    ExFreePool(Urb);
+    WdfObjectDelete((Request).cast());
+    ExFreePool((Urb).cast());
 
     (*Hub).Post(if NT_SUCCESS!(Status) { HubEvent_ConfigurationSet } else { HubEvent_ConfigurationFailed });
 }
@@ -153,17 +153,17 @@ unsafe extern "system" fn HubPipeResetComplete(
     UNREFERENCED_PARAMETER!(Request);
     UNREFERENCED_PARAMETER!(Target);
 
-    if !NT_SUCCESS!((*Params).IoStatus.Status) {
+    if !NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
         DPRINT1!(
             "Hub %p status change pipe reset failed 0x%lx, URB status 0x%lx\n",
             Hub,
-            (*Params).IoStatus.Status,
+            (*Params).IoStatus.__bindgen_anon_1.Status,
             (*Hub).m_PipeUrb.Hdr.Status
         );
     }
 
     (*Hub).m_Control.Reuse();
-    (*Hub).Post(if NT_SUCCESS!((*Params).IoStatus.Status) {
+    (*Hub).Post(if NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
         HubEvent_PipeResetDone
     } else {
         HubEvent_PipeResetFailed
@@ -177,7 +177,7 @@ unsafe extern "system" fn HubResetComplete(
     Context: WDFCONTEXT,
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
-    let Status: NTSTATUS = (*Params).IoStatus.Status;
+    let Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
     let mut Flags: UCXHUB_RESET_FLAGS = core::mem::zeroed();
 
     UNREFERENCED_PARAMETER!(Target);
@@ -189,11 +189,11 @@ unsafe extern "system" fn HubResetComplete(
     }
 
     Flags.AsUlong = (*Hub).m_ResetFlags;
-    if NT_SUCCESS!(Status) && Flags.HostContextLost != 0 {
+    if NT_SUCCESS!(Status) && Flags.HostContextLost() != 0 {
         (*Hub).MarkDevicesProgrammingLost();
     }
 
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
 
     if NT_SUCCESS!(Status) {
         (*Hub).Post(HubEvent_ResetDone);
@@ -211,7 +211,7 @@ unsafe extern "system" fn HubParentInfoComplete(
     Context: WDFCONTEXT,
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
-    let mut Status: NTSTATUS = (*Params).IoStatus.Status;
+    let mut Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
     let mut Open: WDF_IO_TARGET_OPEN_PARAMS = core::mem::zeroed();
     let mut RootTarget: WDFIOTARGET = core::ptr::null_mut();
 
@@ -222,7 +222,7 @@ unsafe extern "system" fn HubParentInfoComplete(
     } else {
         Status = WdfIoTargetCreate(
             (*Hub).m_Device,
-            WDF_NO_OBJECT_ATTRIBUTES,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(RootTarget),
         );
         if !NT_SUCCESS!(Status) {
@@ -241,10 +241,10 @@ unsafe extern "system" fn HubParentInfoComplete(
                 (*Hub).m_ParentInfo.RootHubPdo,
                 Status
             );
-            WdfObjectDelete(RootTarget);
+            WdfObjectDelete((RootTarget).cast());
         } else {
             if !(*Hub).m_RootHubTarget.is_null() {
-                WdfObjectDelete((*Hub).m_RootHubTarget);
+                WdfObjectDelete(((*Hub).m_RootHubTarget).cast());
             }
             (*Hub).m_RootHubTarget = RootTarget;
         }
@@ -254,7 +254,7 @@ unsafe extern "system" fn HubParentInfoComplete(
         (*Hub).SetFlag(HubFlag_DisableLpm);
     }
 
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
     (*Hub).Post(if NT_SUCCESS!(Status) {
         HubEvent_IoctlDone
     } else {
@@ -280,25 +280,25 @@ impl HubMachine {
             Request,
             IOCTL_UCXHUB_RESET_PORT_ASYNC,
             core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ResetFlags) as PVOID,
-            HubResetComplete,
+            Some(HubResetComplete),
             (*this_).m_Hub as WDFCONTEXT,
         ) == 0
         {
-            WdfObjectDelete(Request);
+            WdfObjectDelete((Request).cast());
             (*(*this_).m_Hub).Post(HubEvent_ResetFailed);
         }
     }
     pub unsafe fn ResetStatusChangePipe(&mut self) {
         let this_: *mut Self = self;
-        let Urb: *mut _URB_PIPE_REQUEST = core::ptr::addr_of_mut!((*(*(*this_).m_Hub)).m_PipeUrb);
+        let Urb: *mut _URB_PIPE_REQUEST = core::ptr::addr_of_mut!(((*(*this_).m_Hub)).m_PipeUrb);
 
         RtlZeroMemory!(Urb as *mut _, core::mem::size_of::<_URB_PIPE_REQUEST>());
         (*Urb).Hdr.Length = core::mem::size_of::<_URB_PIPE_REQUEST>() as _;
         (*Urb).Hdr.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as _;
-        (*Urb).Hdr.UsbdDeviceHandle = (*(*this_).m_Hub).UsbDevice();
+        (*Urb).Hdr.UsbdDeviceHandle = ((*(*this_).m_Hub).UsbDevice()).cast();
         (*Urb).PipeHandle = (*(*this_).m_Hub).m_Interrupt.Pipe;
 
-        if HubSendToParent((*this_).m_Hub, (*(*this_).m_Hub).m_Control.Request, IOCTL_INTERNAL_USB_SUBMIT_URB as _, Urb as *mut _, HubPipeResetComplete, (*this_).m_Hub) == 0
+        if HubSendToParent((*this_).m_Hub, (*(*this_).m_Hub).m_Control.Request, IOCTL_INTERNAL_USB_SUBMIT_URB as _, Urb as *mut _, Some(HubPipeResetComplete), ((*this_).m_Hub).cast()) == 0
         {
             (*(*this_).m_Hub).m_Control.Reuse();
             (*(*this_).m_Hub).Post(HubEvent_PipeResetFailed as _);
@@ -314,7 +314,7 @@ impl HubMachine {
         'Failed: {
             Interface = HubFindHubInterface((*this_).m_Hub);
             if Interface.is_null()
-                || (*Interface).bInterfaceClass != HUB_CLASS_CODE
+                || (*Interface).bInterfaceClass != (HUB_CLASS_CODE as u8)
                 || (*Interface).bNumEndpoints == 0
             {
                 DPRINT1!("Hub %p has no usable hub interface\n", (*this_).m_Hub);
@@ -352,7 +352,7 @@ impl HubMachine {
                 Request,
                 IOCTL_INTERNAL_USB_SUBMIT_URB,
                 Urb as PVOID,
-                HubConfigurationComplete,
+                Some(HubConfigurationComplete),
                 Urb as WDFCONTEXT,
             ) != 0
             {
@@ -362,7 +362,7 @@ impl HubMachine {
 
         // Failed:
         if !Request.is_null() {
-            WdfObjectDelete(Request);
+            WdfObjectDelete((Request).cast());
         }
         if !Urb.is_null() {
             ExFreePool(Urb as PVOID);
@@ -387,11 +387,11 @@ impl HubMachine {
             Request,
             IOCTL_UCXHUB_GET_HUB_INFO,
             core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ParentInfo) as PVOID,
-            HubParentInfoComplete,
+            Some(HubParentInfoComplete),
             (*this_).m_Hub as WDFCONTEXT,
         ) == 0
         {
-            WdfObjectDelete(Request);
+            WdfObjectDelete((Request).cast());
             (*(*this_).m_Hub).Post(HubEvent_IoctlFailed);
         }
     }
@@ -399,11 +399,11 @@ impl HubMachine {
         let this_: *mut Self = self;
         let Context = (*(*this_).m_Hub).m_Parent.Header.Context;
 
-        if ((*(*this_).m_Hub).m_Parent.ParentResetDuringResume)(Context) == 0 {
+        if (((*(*this_).m_Hub).m_Parent.ParentResetDuringResume).unwrap_unchecked())(Context) == 0 {
             return FALSE;
         }
 
-        if ((*(*this_).m_Hub).m_Parent.ParentLostStateDuringResume)(Context) != 0 {
+        if (((*(*this_).m_Hub).m_Parent.ParentLostStateDuringResume).unwrap_unchecked())(Context) != 0 {
             DPRINT!("Hub %p lost controller programming on resume\n", (*this_).m_Hub);
             (*(*this_).m_Hub).MarkDevicesProgrammingLost();
         }

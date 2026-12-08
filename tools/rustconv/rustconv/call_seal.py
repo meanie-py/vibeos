@@ -528,6 +528,39 @@ def call_contract(sealed: SealedCalls) -> str:
     )
 
 
+#: Rust constructors cppapp's lowering already writes into the C++ the model reads
+#: (`Some(&DeviceMachine::AbortDeviceIo)`, a member-function address for an Option slot).
+#: The sealer tokenizes them like any call, and wrapping one twice is never the meaning.
+_SEALED_CONSTRUCTORS = frozenset({"Some"})
+
+
+def _collapse_constructor_wrap(rust: str, sealed: SealedCalls) -> str:
+    """`Some(<token for Some>(x))` -> `<token>(x)`: the model kept the `Some` it was shown AND
+    the token standing for it. usbhub3's devsm_power / devsm_stopped lost every body to the
+    doubled-callee check -- four correct functions, identically in every sample, the tell of
+    a wrong checker. An Option of an Option is never a C pointer's type, so the outer wrap is
+    the duplicate; dropping it restores exactly what the C passes. $0: replayed from the
+    bodies already bought."""
+    toks = {c.placeholder for c in sealed.calls if c.original in _SEALED_CONSTRUCTORS}
+    for tok in toks:
+        out, i = [], 0
+        for m in re.finditer(rf"(?<![\w])Some\s*\(\s*(?={re.escape(tok)}\s*\()", rust):
+            if m.start() < i:
+                continue
+            open_paren = rust.index("(", m.start())
+            try:
+                close = _match_paren(rust, open_paren)
+                inner_close = _match_paren(rust, rust.index("(", m.end()))
+            except ValueError:
+                continue
+            if rust[inner_close + 1 : close].strip():
+                continue  # `Some(tok(x) + 1)`: the token is not the whole argument
+            out.append(rust[i : m.start()] + rust[m.end() : inner_close + 1])
+            i = close + 1
+        rust = "".join(out) + rust[i:]
+    return rust
+
+
 def _doubled_after_unseal(rust: str, sealed: SealedCalls) -> list[str]:
     """Callees the model wrote by NAME *around* the sealed token, doubling the call.
 
@@ -1079,6 +1112,7 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         raise CallSealError(
             "model damaged deterministic call envelope (" + "; ".join(findings) + ")"
         )
+    rust = _collapse_constructor_wrap(rust, sealed)
     doubled = _doubled_after_unseal(rust, sealed)
     if doubled:
         raise CallSealError(

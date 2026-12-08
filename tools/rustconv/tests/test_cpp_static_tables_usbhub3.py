@@ -143,3 +143,27 @@ def test_a_base_static_called_in_an_impl_names_that_impls_base():
     # A receiver that is not a plain place is never dropped.
     odd = "impl HubMachine {\n    fn f() { next().SmHandled(); }\n}\n"
     assert cpp_app.inherited_static_calls(odd, _sm_model()) == odd
+
+
+def test_enum_constants_in_initializers_are_spelled_enum_member():
+    m = ModuleModel()
+    m.enums.append(
+        EnumModel("DsmEvent", "UCHAR", [("HubStopping", 0), ("Count", 1)], "devsm.h", True)
+    )
+    assert cpp_app.enum_members_in("[DsmEvent::HubStopping, DsmEvent::Count]", m) == (
+        "[DsmEvent_HubStopping, DsmEvent_Count]"
+    )
+    # Not an enum of the module, or not its member: left as written.
+    assert cpp_app.enum_members_in("Other::X DsmEvent::Nope", m) == "Other::X DsmEvent::Nope"
+
+
+def test_an_uncalled_prelude_named_member_is_the_enum_constant():
+    m = ModuleModel()
+    m.enums.append(EnumModel("Verdict", "int", [("Ok", 0), ("Bad", 1)], "x.cpp", False))
+    m.enums.append(EnumModel("Gate", "UCHAR", [("None", 0), ("Some", 1)], "x.cpp", True))
+    rust = "let mut R: Verdict = Ok; if R != Ok { f(Some(Some)); } let o: Option<i32> = Some(3);"
+    assert cpp_app.prelude_named_enum_members(rust, m) == (
+        "let mut R: Verdict = Verdict_Ok; if R != Verdict_Ok { f(Some(Gate_Some)); }"
+        " let o: Option<i32> = Some(3);"
+    )
+    assert cpp_app.prelude_named_enum_members("x = None;", m) == "x = None;"

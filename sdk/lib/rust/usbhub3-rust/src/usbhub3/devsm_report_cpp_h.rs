@@ -32,7 +32,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__StoppedAddressed);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__StoppedAddressed);
             }
             DsmEvent_PortDetached => {
                 return (*this_).DisableAndDelete(Some(DeviceMachine__EndAfterDetach));
@@ -146,7 +146,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_Succeeded => {
                 (*this_).m_FailedPoweredUp = FALSE;
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__FailedDevice);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__FailedDevice);
             }
 
             DsmEvent_PortDetached => {
@@ -167,7 +167,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_PdoCleanup => {
                 (*this_).SignalPnpWaiter();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__RemovedPortOn);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__RemovedPortOn);
             }
 
             DsmEvent_PdoPowerUp => {
@@ -177,15 +177,15 @@ impl DeviceMachine {
 
                 (*this_).SignalPnpWaiter();
                 (*this_).m_FailedPoweredUp = TRUE;
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__FailedDevice);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__FailedDevice);
             }
 
             DsmEvent_PortDetached => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__FailedDeviceGone);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__FailedDeviceGone);
             }
 
             DsmEvent_PortNowEnabledOnReconnect => {
-                return (*this_).Wait(DeviceMachine__DisablingPort, Some(DeviceMachine::FailedPortDisabledAgain));
+                return (*this_).Wait(&DeviceMachine__DisablingPort, Some(DeviceMachine::FailedPortDisabledAgain));
             }
 
             _ => {
@@ -287,7 +287,7 @@ impl DeviceMachine {
                 return (*this_).EndWith(DsmEvent_PortDetached);
             }
             DsmEvent_PortDisableDone | DsmEvent_PortFault => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__FailedHubSuspended as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__FailedHubSuspended) as _);
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
@@ -366,7 +366,7 @@ impl DeviceMachine {
             | DsmEvent_HubResumedWithReset
             | DsmEvent_HubResumedInS0 => {
                 (*this_).ReferenceDevicePower();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__PortOffEvents as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__PortOffEvents) as _);
             }
 
             DsmEvent_PdoPowerDownFinal
@@ -374,22 +374,22 @@ impl DeviceMachine {
             | DsmEvent_PdoInstallMsOsExt
             | DsmEvent_PdoPowerDown => {
                 (*this_).SignalPnpPowerFailure();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__PortOffEvents as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__PortOffEvents) as _);
             }
 
             DsmEvent_HubStopping
             | DsmEvent_HubSuspending => {
                 (*this_).DereferenceDevicePower();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__PortOffEvents as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__PortOffEvents) as _);
             }
 
             DsmEvent_HubStoppingAfterSuspend => {
                 (*this_).ConfirmStopWhileSuspended();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__PortOffEvents as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__PortOffEvents) as _);
             }
 
             DsmEvent_ClientStreams => {
-                return (*this_).ForwardStreams(DeviceMachine__PortOffEvents as *const SmState_DeviceMachine_DsmEvent);
+                return (*this_).ForwardStreams(core::ptr::addr_of!(DeviceMachine__PortOffEvents) as _);
             }
 
             _ => {

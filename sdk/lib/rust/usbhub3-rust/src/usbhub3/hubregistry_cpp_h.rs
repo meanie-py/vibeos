@@ -96,14 +96,14 @@ pub unsafe extern "system" fn HubFormatIdStrings(
 unsafe extern "system" fn HubFormatControllerIds(Info: *const UCXHUB_CONTROLLER_INFO_V2, Ids: *mut HubIdStrings) {
     match (*Info).Type {
         t if t == UcxControllerParentBusTypePci => {
-            RtlStringCbPrintfA!((*Ids).Vendor.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).Pci.VendorId);
-            RtlStringCbPrintfA!((*Ids).Product.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).Pci.DeviceId);
-            RtlStringCbPrintfA!((*Ids).Revision.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).Pci.RevisionId);
+            RtlStringCbPrintfA!((*Ids).Vendor.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).__bindgen_anon_1.Pci.VendorId);
+            RtlStringCbPrintfA!((*Ids).Product.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).__bindgen_anon_1.Pci.DeviceId);
+            RtlStringCbPrintfA!((*Ids).Revision.as_mut_ptr(), core::mem::size_of::<[CHAR; 5]>(), b"%04X\0".as_ptr() as *const i8, (*Info).__bindgen_anon_1.Pci.RevisionId as core::ffi::c_uint);
         }
         t if t == UcxControllerParentBusTypeAcpi => {
-            RtlCopyMemory!((*Ids).Vendor.as_mut_ptr() as *mut core::ffi::c_void, (*Info).Acpi.VendorId as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
-            RtlCopyMemory!((*Ids).Product.as_mut_ptr() as *mut core::ffi::c_void, (*Info).Acpi.DeviceId as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
-            RtlCopyMemory!((*Ids).Revision.as_mut_ptr() as *mut core::ffi::c_void, (*Info).Acpi.RevisionId as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
+            RtlCopyMemory!((*Ids).Vendor.as_mut_ptr() as *mut core::ffi::c_void, ((*Info).__bindgen_anon_1.Acpi.VendorId).as_ptr() as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
+            RtlCopyMemory!((*Ids).Product.as_mut_ptr() as *mut core::ffi::c_void, ((*Info).__bindgen_anon_1.Acpi.DeviceId).as_ptr() as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
+            RtlCopyMemory!((*Ids).Revision.as_mut_ptr() as *mut core::ffi::c_void, ((*Info).__bindgen_anon_1.Acpi.RevisionId).as_ptr() as *const core::ffi::c_void, core::mem::size_of::<[CHAR; 5]>());
             (*Ids).Vendor[core::mem::size_of::<[CHAR; 5]>() - 1] = ANSI_NULL;
             (*Ids).Product[core::mem::size_of::<[CHAR; 5]>() - 1] = ANSI_NULL;
             (*Ids).Revision[core::mem::size_of::<[CHAR; 5]>() - 1] = ANSI_NULL;
@@ -159,7 +159,7 @@ unsafe extern "system" fn HubRegOpen(
     Access: ACCESS_MASK,
     Key: *mut WDFKEY,
 ) -> NTSTATUS {
-    return WdfRegistryOpenKey(Parent, Name, Access, WDF_NO_OBJECT_ATTRIBUTES, Key);
+    return WdfRegistryOpenKey(Parent, Name, Access, core::ptr::null_mut(), Key);
 }
 unsafe extern "system" fn HubRegOpenPath(
     Path: PCWSTR,
@@ -192,7 +192,7 @@ unsafe extern "system" fn HubRegOpenOrCreate(
         CreateAccess,
         REG_OPTION_NON_VOLATILE,
         core::ptr::null_mut(),
-        WDF_NO_OBJECT_ATTRIBUTES,
+        core::ptr::null_mut(),
         Key,
     );
 }
@@ -204,11 +204,11 @@ unsafe extern "system" fn HubOpenDeviceKey(Child: *mut HubChild, Access: ACCESS_
         return STATUS_INVALID_DEVICE_STATE;
     }
 
-    return WdfDeviceOpenRegistryKey((*(*Child).m_Pdo).m_Device, PLUGPLAY_REGKEY_DEVICE, Access, WDF_NO_OBJECT_ATTRIBUTES, Key);
+    return WdfDeviceOpenRegistryKey((*(*Child).m_Pdo).m_Device, PLUGPLAY_REGKEY_DEVICE, Access, core::ptr::null_mut(), Key);
 }
 
 unsafe extern "system" fn HubOpenHubKey(Hub: *mut HubFdo, Access: ACCESS_MASK, Key: *mut WDFKEY) -> NTSTATUS {
-    return WdfDeviceOpenRegistryKey((*Hub).m_Device, PLUGPLAY_REGKEY_DEVICE, Access, WDF_NO_OBJECT_ATTRIBUTES, Key);
+    return WdfDeviceOpenRegistryKey((*Hub).m_Device, PLUGPLAY_REGKEY_DEVICE, Access, core::ptr::null_mut(), Key);
 }
 
 unsafe extern "system" fn HubOpenUsbflagsKeys(Ids: *const HubIdStrings, Access: ACCESS_MASK, RootKey: *mut WDFKEY, DeviceKey: *mut WDFKEY) -> NTSTATUS {
@@ -220,7 +220,7 @@ unsafe extern "system" fn HubOpenUsbflagsKeys(Ids: *const HubIdStrings, Access: 
     *RootKey = core::ptr::null_mut();
     *DeviceKey = core::ptr::null_mut();
 
-    RtlInitUnicodeString(core::ptr::addr_of_mut!(Name), HubUsbflagsPath);
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(Name), (HubUsbflagsPath).as_ptr());
     Status = HubRegOpenOrCreate(core::ptr::null_mut(), core::ptr::addr_of_mut!(Name), Access, Access, core::ptr::addr_of_mut!(Root));
     if !NT_SUCCESS!(Status) {
         return Status;
@@ -313,14 +313,14 @@ unsafe extern "system" fn HubApplyDeviceErrata(
                 core::mem::size_of::<ULONG>() as ULONG,
                 core::ptr::addr_of_mut!(Value) as PVOID,
             );
-            if NT_SUCCESS!(Status) != 0 {
+            if NT_SUCCESS!(Status) != false {
                 Apply = (Value != 0) as BOOLEAN;
             } else if Status != STATUS_OBJECT_NAME_NOT_FOUND {
                 return Status;
             }
-        } else if (*Entry).Gate == BehindExternalHub {
+        } else if (*Entry).Gate == HubErrataGate_BehindExternalHub {
             Apply = (Apply != 0 && (*(*Child).m_Hub).IsRootHub() == 0) as BOOLEAN;
-        } else if (*Entry).Gate == NotHub {
+        } else if (*Entry).Gate == HubErrataGate_NotHub {
             Apply = (Apply != 0 && (*Child).HasProperty(ChildProperty_IsHub) == 0) as BOOLEAN;
         }
 
@@ -358,7 +358,7 @@ unsafe extern "system" fn HubReadAlternateSettingFilter(Child: *mut HubChild, Ke
 
     Filter = ExAllocatePoolZero(
         NonPagedPool,
-        core::mem::offset_of!(HubAltSettingFilter, Entries) + Size as usize,
+        (core::mem::offset_of!(HubAltSettingFilter, Entries) + Size as usize) as _,
         HUB_TAG_DEVICE,
     ) as *mut HubAltSettingFilter;
     if Filter.is_null() {
@@ -413,7 +413,7 @@ unsafe extern "system" fn HubQueryDeviceErrata(Child: *mut HubChild, Ids: *const
     }
 
     Value = 0;
-    Status = WdfRegistryQueryValue(Root, core::ptr::addr_of_mut!(Name), core::mem::size_of::<ULONG>() as ULONG, core::ptr::addr_of_mut!(Value), core::ptr::null_mut(), core::ptr::null_mut());
+    Status = WdfRegistryQueryValue(Root, core::ptr::addr_of_mut!(Name), core::mem::size_of::<ULONG>() as ULONG, (core::ptr::addr_of_mut!(Value)).cast(), core::ptr::null_mut(), core::ptr::null_mut());
     if NT_SUCCESS!(Status) {
         if Value != 0 {
             (*Child).m_Hacks |= (ChildHack_DisableSerialNumber) as ULONG;
@@ -426,7 +426,7 @@ unsafe extern "system" fn HubQueryDeviceErrata(Child: *mut HubChild, Ids: *const
     }
 
     /* osvc: byte 1 is the vendor code; two zero bytes mean no MS OS descriptor */
-    Status = HubRegReadValue(Key, CPP_COM_WSTR_DDBB1D897503.as_ptr(), core::mem::size_of::<USHORT>() as ULONG, core::ptr::addr_of_mut!(Value));
+    Status = HubRegReadValue(Key, CPP_COM_WSTR_DDBB1D897503.as_ptr(), core::mem::size_of::<USHORT>() as ULONG, (core::ptr::addr_of_mut!(Value)).cast());
     if NT_SUCCESS!(Status) {
         if (Value as USHORT) != 0 {
             (*Child).m_MsOsVendorCode = ((Value >> 8) as UCHAR);
@@ -461,7 +461,7 @@ unsafe extern "system" fn HubQueryDeviceErrata(Child: *mut HubChild, Ids: *const
     /* On by default for every device; only an explicit zero or the shim turns it off */
     (*Child).m_Hacks |= (ChildHack_DisableOnSoftRemove) as ULONG;
 
-    Status = HubRegReadValue(Key, CPP_COM_WSTR_DE7DFBE89384.as_ptr(), core::mem::size_of::<ULONG>() as ULONG, core::ptr::addr_of_mut!(Value));
+    Status = HubRegReadValue(Key, CPP_COM_WSTR_DE7DFBE89384.as_ptr(), core::mem::size_of::<ULONG>() as ULONG, (core::ptr::addr_of_mut!(Value)).cast());
     if NT_SUCCESS!(Status) {
         if Value == 0 {
             (*Child).m_Hacks &= !(ChildHack_DisableOnSoftRemove as ULONG);
@@ -490,7 +490,7 @@ unsafe extern "system" fn HubQueryDeviceErrata(Child: *mut HubChild, Ids: *const
     }
 
     /* Set info cached by an earlier start: the alternate enumeration command can go out before the descriptors */
-    Status = HubRegReadValue(Key, CPP_COM_WSTR_79AD314D6DFF.as_ptr(), core::mem::size_of::<HubMsOs20SetInfo>() as ULONG, core::ptr::addr_of_mut!(SetInfo));
+    Status = HubRegReadValue(Key, CPP_COM_WSTR_79AD314D6DFF.as_ptr(), core::mem::size_of::<HubMsOs20SetInfo>() as ULONG, (core::ptr::addr_of_mut!(SetInfo)).cast());
     if NT_SUCCESS!(Status) {
         (*Child).m_AltEnumCached = TRUE;
         (*Child).m_MsOs20.Flags |= HUB_MSOS20_ALT_ENUM;
@@ -535,7 +535,7 @@ unsafe extern "system" fn HubQueryVerifierFlags(Descriptor: *const USB_DEVICE_DE
         Version = CPP_COM_WSTR_42FE1CAAAFA1.as_ptr();
     }
 
-    Status = HubRegOpenPath(HubVerifierPath, KEY_READ, core::ptr::addr_of_mut!(Root));
+    Status = HubRegOpenPath((HubVerifierPath).as_ptr(), KEY_READ, core::ptr::addr_of_mut!(Root));
     if !NT_SUCCESS!(Status) {
         if Status != STATUS_OBJECT_NAME_NOT_FOUND {
             DPRINT1!("Opening the hardware verifier key failed 0x%lx\n", Status);
@@ -546,7 +546,7 @@ unsafe extern "system" fn HubQueryVerifierFlags(Descriptor: *const USB_DEVICE_DE
 
     Try = 0;
     while Try < 3 {
-        RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(Path), Buffer.as_mut_ptr(), core::mem::size_of_val(&Buffer));
+        RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(Path), Buffer.as_mut_ptr(), (core::mem::size_of_val(&Buffer)) as u16);
 
         if Try == 0 {
             Status = RtlUnicodeStringPrintf!(core::ptr::addr_of_mut!(Path), CPP_COM_WSTR_628D24251D40.as_ptr(), (*Ids).Vendor.as_ptr(), (*Ids).Product.as_ptr(), (*Ids).Revision.as_ptr(), Version);
@@ -562,7 +562,7 @@ unsafe extern "system" fn HubQueryVerifierFlags(Descriptor: *const USB_DEVICE_DE
 
         Status = HubRegOpen(Root, core::ptr::addr_of_mut!(Path), KEY_READ, core::ptr::addr_of_mut!(Key));
         if NT_SUCCESS!(Status) {
-            Status = HubRegReadValue(Key, ValueName, core::mem::size_of::<ULONG>() as ULONG, Flags);
+            Status = HubRegReadValue(Key, ValueName, core::mem::size_of::<ULONG>() as ULONG, (Flags).cast());
             WdfRegistryClose(Key);
         }
 
@@ -594,7 +594,7 @@ unsafe extern "system" fn HubApplyHubErrata(Hub: *mut HubFdo, Key: WDFKEY, Kse: 
     Index = 0;
     while Index < Count {
         'body: {
-            Apply = HubKseBit(Kse, (*Table.add(Index as usize)).KseBit);
+            Apply = HubKseBit(Kse, ((*Table.add(Index as usize)).KseBit) as _);
 
             if !(*Table.add(Index as usize)).Value.is_null() {
                 Status = HubRegReadValue(Key, (*Table.add(Index as usize)).Value, core::mem::size_of::<ULONG>() as ULONG, core::ptr::addr_of_mut!(Value) as PVOID);
@@ -640,7 +640,7 @@ unsafe extern "system" fn HubQueryHubErrata(Hub: *mut HubFdo, Ids: *const HubIdS
 
         /* Either bit turns LPM off for the whole subtree below this hub */
         if HubKseBit(Kse, KSE_LPM_OFF_DOWNSTREAM) != 0 {
-            InterlockedOr(core::ptr::addr_of_mut!((*Hub).m_ParentInfo.Flags) as PLONG, HUB_PARENT_DISABLE_LPM);
+            InterlockedOr(core::ptr::addr_of_mut!((*Hub).m_ParentInfo.Flags) as PLONG, (HUB_PARENT_DISABLE_LPM as i32));
             (*Hub).SetFlag(HubFlag_DisableLpm);
         }
 
@@ -705,7 +705,7 @@ pub unsafe extern "system" fn HubReadHubRegistryValues(Hub: *mut HubFdo) {
             break 'Done;
         }
         if Present != 0 {
-            (*Hub).m_LifetimeRecoveryCount = Value as USHORT;
+            (*Hub).m_LifetimeRecoveryCount = (Value as USHORT) as _;
         }
 
         if HubRegWalkDword(Key, CPP_COM_WSTR_253C28A8DE32.as_ptr(), core::ptr::addr_of_mut!(Value), core::ptr::addr_of_mut!(Present), core::ptr::addr_of_mut!(Status)) == 0 {
@@ -753,7 +753,7 @@ pub unsafe extern "system" fn HubReadUsb4HostName(Hub: *mut HubFdo) {
         }
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = (*Hub).m_Device;
+        Attributes.ParentObject = ((*Hub).m_Device).cast();
 
         Status = WdfStringCreate(core::ptr::null_mut(), core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(Name));
         if !NT_SUCCESS!(Status) {
@@ -766,7 +766,7 @@ pub unsafe extern "system" fn HubReadUsb4HostName(Hub: *mut HubFdo) {
             if Status != STATUS_OBJECT_NAME_NOT_FOUND {
                 DPRINT1!("Hub %p Usb4HostName read failed 0x%lx\n", Hub, Status);
             }
-            WdfObjectDelete(Name);
+            WdfObjectDelete((Name).cast());
             break 'done;
         }
 
@@ -811,7 +811,7 @@ unsafe extern "system" fn HubEvtOverCurrentWorkItem(WorkItem: WDFWORKITEM) {
         );
     }
 
-    WdfObjectDelete(WorkItem);
+    WdfObjectDelete((WorkItem).cast());
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubNoteHubOverCurrent(Hub: *mut HubFdo) {
@@ -828,7 +828,7 @@ pub unsafe extern "system" fn HubNoteHubOverCurrent(Hub: *mut HubFdo) {
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     Status = WdfWorkItemCreate(
         core::ptr::addr_of_mut!(Config),
@@ -993,7 +993,7 @@ unsafe extern "system" fn HubReadFriendlyName(Child: *mut HubChild, Key: WDFKEY,
         return STATUS_SUCCESS;
     }
 
-    Copy = ExAllocatePoolWithTag(NonPagedPool, Text.Length as usize, HUB_TAG_DEVICE) as PWCHAR;
+    Copy = ExAllocatePoolWithTag(NonPagedPool, (Text.Length) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
     if Copy == core::ptr::null_mut() {
         /* The remaining reads are skipped, yet the caller sees success */
         DPRINT1!("Device %p friendly name could not be allocated\n", Child);
@@ -1044,7 +1044,7 @@ pub unsafe extern "system" fn HubReadDeviceHardwareValues(Child: *mut HubChild) 
 
         Status = WdfStringCreate(
             core::ptr::null_mut(),
-            WDF_NO_OBJECT_ATTRIBUTES,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(String),
         );
         if !NT_SUCCESS!(Status) {
@@ -1056,7 +1056,7 @@ pub unsafe extern "system" fn HubReadDeviceHardwareValues(Child: *mut HubChild) 
             break 'Done;
         }
 
-        RtlInitUnicodeString(core::ptr::addr_of_mut!(SubkeyName), HubD3ColdSubkey);
+        RtlInitUnicodeString(core::ptr::addr_of_mut!(SubkeyName), (HubD3ColdSubkey).as_ptr());
         Status = HubRegOpen(
             Key,
             core::ptr::addr_of_mut!(SubkeyName),
@@ -1129,7 +1129,7 @@ pub unsafe extern "system" fn HubReadDeviceHardwareValues(Child: *mut HubChild) 
     }
     WdfRegistryClose(Key);
     if !String.is_null() {
-        WdfObjectDelete(String);
+        WdfObjectDelete((String).cast());
     }
 
     return Status;
@@ -1153,7 +1153,7 @@ pub unsafe extern "system" fn HubWriteEnumerationFailureCode(Child: *mut HubChil
 
 unsafe extern "system" fn HubFormatUxdPortName(PortNumber: USHORT, Buffer: PWCHAR, Count: ULONG, Name: PUNICODE_STRING) -> NTSTATUS {
     RtlInitEmptyUnicodeString(Name, Buffer, Count.wrapping_mul(core::mem::size_of::<WCHAR>() as ULONG) as USHORT);
-    return RtlUnicodeStringPrintf!(Name, CPP_COM_WSTR_67C887DE2F65.as_ptr(), PortNumber);
+    return RtlUnicodeStringPrintf!(Name, CPP_COM_WSTR_67C887DE2F65.as_ptr(), PortNumber as core::ffi::c_uint);
 }
 
 unsafe extern "system" fn HubFormatUxdDeviceName(Child: *mut HubChild, Buffer: PWCHAR, Count: ULONG, Name: PUNICODE_STRING) -> NTSTATUS {
@@ -1162,14 +1162,14 @@ unsafe extern "system" fn HubFormatUxdDeviceName(Child: *mut HubChild, Buffer: P
     RtlInitEmptyUnicodeString(Name, Buffer, (Count as usize * core::mem::size_of::<WCHAR>()) as USHORT);
     return RtlUnicodeStringPrintf!(Name,
                                   CPP_COM_WSTR_535DA49734DA.as_ptr(),
-                                  (*Descriptor).idVendor,
-                                  (*Descriptor).idProduct,
-                                  (*Descriptor).bcdDevice);
+                                  (*Descriptor).idVendor as core::ffi::c_uint,
+                                  (*Descriptor).idProduct as core::ffi::c_uint,
+                                  (*Descriptor).bcdDevice as core::ffi::c_uint);
 }
 
 unsafe extern "system" fn HubReadUxdRecord(Key: WDFKEY, Name: PCUNICODE_STRING, Record: *mut HubUxdSettings) -> NTSTATUS {
     RtlZeroMemory!(Record as *mut core::ffi::c_void, core::mem::size_of::<HubUxdSettings>());
-    return WdfRegistryQueryValue(Key, Name, core::mem::size_of::<HubUxdSettings>(), Record as *mut core::ffi::c_void, core::ptr::null_mut(), core::ptr::null_mut());
+    return WdfRegistryQueryValue(Key, Name, (core::mem::size_of::<HubUxdSettings>()) as _, Record as *mut core::ffi::c_void, core::ptr::null_mut(), core::ptr::null_mut());
 }
 unsafe extern "system" fn HubReadUxdPortRecord(Hub: *mut HubFdo, PortNumber: USHORT, Record: *mut HubUxdSettings) -> NTSTATUS {
     let mut UxdName: _UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(UxdName, CPP_COM_WSTR_FE56EA4A8C40.as_ptr());
@@ -1188,7 +1188,7 @@ unsafe extern "system" fn HubReadUxdPortRecord(Hub: *mut HubFdo, PortNumber: USH
 
     Status = HubRegOpen(HubKey, core::ptr::addr_of!(UxdName), KEY_READ, core::ptr::addr_of_mut!(UxdKey));
     if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-        Status = WdfRegistryCreateKey(HubKey, core::ptr::addr_of!(UxdName), KEY_READ, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), WDF_NO_OBJECT_ATTRIBUTES, core::ptr::addr_of_mut!(UxdKey));
+        Status = WdfRegistryCreateKey(HubKey, core::ptr::addr_of!(UxdName), KEY_READ, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(UxdKey));
         if NT_SUCCESS!(Status) {
             WdfRegistryClose(UxdKey);
         }
@@ -1218,7 +1218,7 @@ unsafe extern "system" fn HubReadUxdDeviceRecord(Child: *mut HubChild, Record: *
 
     RtlZeroMemory!(Record as *mut core::ffi::c_void, core::mem::size_of::<HubUxdSettings>());
 
-    Status = HubRegOpenPath(HubUxdDevicesPath, KEY_READ, core::ptr::addr_of_mut!(Key));
+    Status = HubRegOpenPath((HubUxdDevicesPath).as_ptr(), KEY_READ, core::ptr::addr_of_mut!(Key));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
@@ -1274,7 +1274,7 @@ pub unsafe extern "system" fn HubSaveUxdState(Hub: *mut HubFdo, Child: *mut HubC
             core::ptr::addr_of!(Current) as *const _,
             core::ptr::addr_of!(Previous) as *const _,
             core::mem::size_of::<HubUxdSettings>(),
-        ) == 0
+        ) == false
         && (*Child).HasProperty(ChildProperty_IsHub) == 0
     {
         *UpdateRequired = TRUE;
@@ -1316,7 +1316,7 @@ pub unsafe extern "system" fn HubPurgeUxdState(Child: *mut HubChild, Event: HubU
     if NT_SUCCESS!(HubOpenHubKey((*Child).m_Hub, KEY_ALL_ACCESS, core::ptr::addr_of_mut!(HubKey))) {
         Status = HubRegOpen(HubKey, core::ptr::addr_of!(UxdName), KEY_ALL_ACCESS, core::ptr::addr_of_mut!(Key));
         if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-            if NT_SUCCESS!(WdfRegistryCreateKey(HubKey, core::ptr::addr_of!(UxdName), KEY_ALL_ACCESS, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), WDF_NO_OBJECT_ATTRIBUTES, core::ptr::addr_of_mut!(Key))) {
+            if NT_SUCCESS!(WdfRegistryCreateKey(HubKey, core::ptr::addr_of!(UxdName), KEY_ALL_ACCESS, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(Key))) {
                 WdfRegistryClose(Key);
             }
         } else if NT_SUCCESS!(Status) {
@@ -1329,7 +1329,7 @@ pub unsafe extern "system" fn HubPurgeUxdState(Child: *mut HubChild, Event: HubU
         WdfRegistryClose(HubKey);
     }
 
-    if NT_SUCCESS!(HubRegOpenPath(HubUxdDevicesPath, KEY_READ | KEY_SET_VALUE, core::ptr::addr_of_mut!(Key))) {
+    if NT_SUCCESS!(HubRegOpenPath((HubUxdDevicesPath).as_ptr(), KEY_READ | KEY_SET_VALUE, core::ptr::addr_of_mut!(Key))) {
         if NT_SUCCESS!(HubFormatUxdDeviceName(Child, Buffer.as_mut_ptr(), RTL_NUMBER_OF!(Buffer), core::ptr::addr_of_mut!(Name))) {
             WdfRegistryRemoveValue(Key, core::ptr::addr_of!(Name));
         }
@@ -1359,7 +1359,7 @@ pub unsafe extern "system" fn HubQueryUxdDeviceValue(
     }
 
     Status = HubRegOpenPath(
-        HubUxdPnpPath,
+        (HubUxdPnpPath).as_ptr(),
         KEY_READ,
         core::ptr::addr_of_mut!(Key),
     );
@@ -1423,7 +1423,7 @@ unsafe extern "system" fn HubPurgeUxdRecords(Key: WDFKEY) {
             break;
         }
 
-        if Record.DeleteOnShutdown != 1 && !HubDriver.HasFlag(HubGlobal_UxdDeleteOnShutdown) {
+        if Record.DeleteOnShutdown != 1 && ((HubDriver.HasFlag(HubGlobal_UxdDeleteOnShutdown)) == 0) {
             continue;
         }
 
@@ -1445,7 +1445,7 @@ pub unsafe extern "system" fn HubUxdShutdownCleanup(Hub: *mut HubFdo) {
 
     HubReadUxdPolicy();
 
-    if NT_SUCCESS!(HubRegOpenPath(HubUxdDevicesPath, KEY_ALL_ACCESS, core::ptr::addr_of_mut!(Key))) {
+    if NT_SUCCESS!(HubRegOpenPath((HubUxdDevicesPath).as_ptr(), KEY_ALL_ACCESS, core::ptr::addr_of_mut!(Key))) {
         HubPurgeUxdRecords(Key);
         WdfRegistryClose(Key);
     }
@@ -1456,7 +1456,7 @@ pub unsafe extern "system" fn HubUxdShutdownCleanup(Hub: *mut HubFdo) {
 
     Status = HubRegOpen(HubKey, core::ptr::addr_of_mut!(UxdName), KEY_ALL_ACCESS, core::ptr::addr_of_mut!(Key));
     if Status == STATUS_OBJECT_NAME_NOT_FOUND {
-        if NT_SUCCESS!(WdfRegistryCreateKey(HubKey, core::ptr::addr_of_mut!(UxdName), KEY_ALL_ACCESS, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), WDF_NO_OBJECT_ATTRIBUTES, core::ptr::addr_of_mut!(Key))) {
+        if NT_SUCCESS!(WdfRegistryCreateKey(HubKey, core::ptr::addr_of_mut!(UxdName), KEY_ALL_ACCESS, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(Key))) {
             WdfRegistryClose(Key);
         }
     } else if NT_SUCCESS!(Status) {
@@ -1489,7 +1489,7 @@ pub unsafe extern "system" fn HubFlushSqmFlags(Child: *mut HubChild) {
     }
 
     'close_key: {
-        Status = WdfRegistryCreateKey(Key, core::ptr::addr_of_mut!(CeipName), KEY_READ | KEY_WRITE, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), WDF_NO_OBJECT_ATTRIBUTES, core::ptr::addr_of_mut!(Ceip));
+        Status = WdfRegistryCreateKey(Key, core::ptr::addr_of_mut!(CeipName), KEY_READ | KEY_WRITE, REG_OPTION_NON_VOLATILE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(Ceip));
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Device %p telemetry: Ceip key not created 0x%lx\n", Child, Status);
             break 'close_key;
@@ -1510,7 +1510,7 @@ pub unsafe extern "system" fn HubFlushSqmFlags(Child: *mut HubChild) {
                 break 'close_ceip;
             }
 
-            Status = WdfRegistryAssignULong(Ceip, core::ptr::addr_of_mut!(InterconnectName), (*(*Child).m_Port).m_InterconnectType);
+            Status = WdfRegistryAssignULong(Ceip, core::ptr::addr_of_mut!(InterconnectName), ((*(*Child).m_Port).m_InterconnectType) as _);
             if !NT_SUCCESS!(Status) {
                 break 'close_ceip;
             }
@@ -1537,7 +1537,7 @@ pub unsafe extern "system" fn HubFlushSqmFlags(Child: *mut HubChild) {
                                                       core::ptr::addr_of_mut!(Name),
                                                       REG_DWORD,
                                                       core::mem::size_of::<ULONG>() as ULONG,
-                                                      core::ptr::addr_of_mut!((*Child).m_ValidationBits[Index as usize]))) {
+                                                      (core::ptr::addr_of_mut!((*Child).m_ValidationBits[Index as usize])).cast())) {
                     DPRINT1!("Device %p telemetry: %wZ not written\n", Child, core::ptr::addr_of_mut!(Name));
                     break;
                 }
@@ -1576,7 +1576,7 @@ unsafe extern "system" fn HubEvtSelectiveSuspendWorkItem(WorkItem: WDFWORKITEM) 
         },
     );
 
-    WdfObjectDelete(WorkItem);
+    WdfObjectDelete((WorkItem).cast());
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubRecordSelectiveSuspend(Child: *mut HubChild) {
@@ -1595,7 +1595,7 @@ pub unsafe extern "system" fn HubRecordSelectiveSuspend(Child: *mut HubChild) {
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*(*Child).m_Pdo).m_Device;
+    Attributes.ParentObject = ((*(*Child).m_Pdo).m_Device).cast();
 
     Status = WdfWorkItemCreate(
         core::ptr::addr_of_mut!(Config),
@@ -1619,14 +1619,14 @@ pub unsafe extern "system" fn HubBumpBootSurpriseRemovalCount() {
 
     PAGED_CODE!();
 
-    RtlInitUnicodeString(core::ptr::addr_of_mut!(Path), HubGlobalCeipPath);
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(Path), (HubGlobalCeipPath).as_ptr());
     Status = WdfRegistryCreateKey(
         core::ptr::null_mut(),
         core::ptr::addr_of_mut!(Path),
         KEY_READ | KEY_WRITE,
         REG_OPTION_NON_VOLATILE,
         core::ptr::null_mut(),
-        WDF_NO_OBJECT_ATTRIBUTES,
+        core::ptr::null_mut(),
         core::ptr::addr_of_mut!(Key),
     );
     if !NT_SUCCESS!(Status) {
@@ -1733,18 +1733,18 @@ unsafe extern "system" fn HubZwReadData(Path: PCUNICODE_STRING, Name: PCWSTR) ->
         core::ptr::addr_of_mut!(Size),
     );
     if (Status == STATUS_BUFFER_TOO_SMALL || Status == STATUS_BUFFER_OVERFLOW) && Size != 0 {
-        Info = ExAllocatePoolWithTag(PagedPool, Size, HUB_TAG_DEVICE) as PKEY_VALUE_PARTIAL_INFORMATION;
+        Info = ExAllocatePoolWithTag(PagedPool, (Size) as SIZE_T, HUB_TAG_DEVICE) as PKEY_VALUE_PARTIAL_INFORMATION;
         if !Info.is_null()
             && !NT_SUCCESS!(ZwQueryValueKey(
                 Handle,
                 core::ptr::addr_of_mut!(ValueName),
                 KeyValuePartialInformation,
-                Info,
+                (Info).cast(),
                 Size,
                 core::ptr::addr_of_mut!(Size),
             ))
         {
-            ExFreePoolWithTag(Info, HUB_TAG_DEVICE);
+            ExFreePoolWithTag((Info).cast(), HUB_TAG_DEVICE);
             Info = core::ptr::null_mut();
         }
     }
@@ -1801,7 +1801,7 @@ unsafe extern "system" fn HubAddConfiguredFunctions(Features: PULONG) {
     PathSize = (core::mem::size_of_val(&HubUsbFnConfigPath) as USHORT).wrapping_add(Text.Length);
 
     'free_current: {
-        PathBuffer = ExAllocatePoolWithTag(PagedPool, PathSize as usize, HUB_TAG_DEVICE) as PWCHAR;
+        PathBuffer = ExAllocatePoolWithTag(PagedPool, (PathSize) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
         if PathBuffer.is_null() {
             break 'free_current;
         }
@@ -1858,12 +1858,12 @@ pub unsafe extern "system" fn HubQueryLocalDualRoleFeatures(Features: PULONG) {
 
     PAGED_CODE!();
 
-    if !NT_SUCCESS!(HubZwReadULong(HubUsbControlPath, CPP_COM_WSTR_1CDE53556A7B.as_ptr(), Features)) {
+    if !NT_SUCCESS!(HubZwReadULong((HubUsbControlPath).as_ptr(), CPP_COM_WSTR_1CDE53556A7B.as_ptr(), Features)) {
         *Features = 0;
-        HubZwReadULong(HubUsbControlPath, CPP_COM_WSTR_5ACBE6E4A90C.as_ptr(), Features);
+        HubZwReadULong((HubUsbControlPath).as_ptr(), CPP_COM_WSTR_5ACBE6E4A90C.as_ptr(), Features);
 
-        HubZwReadULong(HubUsbFnDefaultPath, CPP_COM_WSTR_8B93EE4BAE61.as_ptr(), core::ptr::addr_of_mut!(IncludeDefault));
-        if NT_SUCCESS!(HubZwReadULong(HubUsbFnPath, CPP_COM_WSTR_8B93EE4BAE61.as_ptr(), core::ptr::addr_of_mut!(Value))) {
+        HubZwReadULong((HubUsbFnDefaultPath).as_ptr(), CPP_COM_WSTR_8B93EE4BAE61.as_ptr(), core::ptr::addr_of_mut!(IncludeDefault));
+        if NT_SUCCESS!(HubZwReadULong((HubUsbFnPath).as_ptr(), CPP_COM_WSTR_8B93EE4BAE61.as_ptr(), core::ptr::addr_of_mut!(Value))) {
             IncludeDefault = Value;
         }
 
@@ -1873,7 +1873,7 @@ pub unsafe extern "system" fn HubQueryLocalDualRoleFeatures(Features: PULONG) {
         }
     }
 
-    if NT_SUCCESS!(HubZwReadULong(HubUsbControlPath, CPP_COM_WSTR_BD73816FF38D.as_ptr(), core::ptr::addr_of_mut!(Value))) {
+    if NT_SUCCESS!(HubZwReadULong((HubUsbControlPath).as_ptr(), CPP_COM_WSTR_BD73816FF38D.as_ptr(), core::ptr::addr_of_mut!(Value))) {
         if Value != 0 {
             *Features |= HUB_DUAL_ROLE_UCM_PRESENT;
         } else {
@@ -1906,7 +1906,7 @@ impl HubMachine {
         let mut Ids: HubIdStrings = HubIdStrings__make_0();
         let mut Status: NTSTATUS;
 
-        if (*(*this_).m_Hub).IsRootHub() {
+        if (((*(*this_).m_Hub).IsRootHub()) != 0) {
             HubFormatControllerIds(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ControllerInfo), core::ptr::addr_of_mut!(Ids));
         } else {
             HubFormatIdStrings(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ParentInfo.DeviceDescriptor), core::ptr::addr_of_mut!(Ids));

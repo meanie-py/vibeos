@@ -186,7 +186,7 @@ impl DeviceMachine {
         (*this_).UnregisterFromHub();
         (*this_).DiscardHubEvents();
         (*this_).m_Unregistered = TRUE;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__AwaitingRemove as *const ());
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__AwaitingRemove) as _);
     }
     pub unsafe fn RemovalAckHubStop(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -202,7 +202,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).m_Unregistered = FALSE;
         (*this_).m_ChildForgotten = FALSE;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__AwaitingRemove);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__AwaitingRemove);
     }
     pub unsafe fn OnAwaitingRemove(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -276,7 +276,7 @@ impl DeviceMachine {
 
             DsmEvent_PdoPowerDownFinal => {
                 (*this_).SignalPnpWaiter();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__AwaitingDetachOrRemove);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__AwaitingDetachOrRemove);
             }
 
             DsmEvent_HubStoppingAfterSuspend => {
@@ -310,13 +310,13 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).DereferenceDevicePower();
         (*this_).m_PortMayResume = TRUE;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ParkedPortOff);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ParkedPortOff);
     }
     pub unsafe fn RemovalAckAndPark(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).ConfirmStopWhileSuspended();
         (*this_).m_PortMayResume = TRUE;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ParkedPortOff);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ParkedPortOff);
     }
     pub unsafe fn OnParkedPortOff(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -330,11 +330,11 @@ impl DeviceMachine {
             }
 
             DsmEvent_PortResumeDone | DsmEvent_PortNowEnabledOnReconnect => {
-                if !(*this_).m_PortMayResume {
+                if (((*this_).m_PortMayResume) == 0) {
                     return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
                 }
 
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ParkedPortOn);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ParkedPortOn);
             }
 
             _ => {
@@ -347,7 +347,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_PortOffForHubSuspend => {
                 (*this_).m_PortMayResume = TRUE;
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ParkedPortOff);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ParkedPortOff);
             }
             DsmEvent_PdoCleanup => {
                 return (*this_).AtPassive(Some(DeviceMachine::RemovalDeleteForgetPortOn));
@@ -387,7 +387,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortOffForHubSuspend => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__RemovedPortOff);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__RemovedPortOff);
             }
             DsmEvent_PortDetached => {
                 return (*this_).EndAfterDetach();

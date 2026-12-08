@@ -109,6 +109,7 @@ RULE_ZERO_FILL_LEN = "zero_fill_array_len"
 RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
 RULE_FN_DEF_ABI = "fn_definition_abi"
 RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
+RULE_SCOPED_ENUM_MEMBER = "scoped_enum_member"
 RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
@@ -181,6 +182,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     # so the definition is fixed first and the wrap follows on the next pass.
     RULE_FN_DEF_ABI,
     RULE_UNQUALIFIED_ASSOC,
+    RULE_SCOPED_ENUM_MEMBER,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -5597,6 +5599,69 @@ def _local_assoc_fns(
     return {k: tuple(v) for k, v in fns.items()}, bases
 
 
+_RE_ENUM_MEMBER_CONST = re.compile(r"(?m)^pub const ([A-Za-z_]\w*?)_(\w+): \1 = ")
+
+
+@functools.cache
+def _scoped_enum_members(crate_dir: Path) -> dict[str, str]:
+    """Bare member -> its `Enum_Member` constant, for members the crate defines ONLY under the
+    enum's name (cppapp's scoped enums), and only one enum has. From the crate's own source."""
+    found: dict[str, set[str]] = {}
+    bare: set[str] = set()
+    for path in sorted((crate_dir / "src").rglob("*.rs")):
+        text = path.read_text(errors="replace")
+        for m in _RE_ENUM_MEMBER_CONST.finditer(text):
+            found.setdefault(m.group(2), set()).add(f"{m.group(1)}_{m.group(2)}")
+        bare |= set(re.findall(r"(?m)^pub const (\w+):", text))
+    return {n: next(iter(c)) for n, c in found.items() if len(c) == 1 and n not in bare}
+
+
+def _scoped_enum_member_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """A bare scoped-enum member -> ``Enum_Member``. C++ names an ``enum class`` member only
+    through its enum, and a translation dropped the qualifier (usbhub3's `Container` for
+    `HubIdKind::Container`). cppapp never emits a scoped member bare -- it would shadow every
+    parameter of that name (`Device: WDFDEVICE` became a constant pattern) -- so the use is
+    E0425. rustc's E0425 is the scope proof: no binding of that name is visible here, so the
+    only meaning left is the one member of that name the crate defines."""
+    if ctx.crate_dir is None or (diagnostic.get("code") or {}).get("code") != "E0425":
+        return [], [], False
+    m = re.search(r"cannot find value `(\w+)` in this scope", str(diagnostic.get("message") or ""))
+    if m is None:
+        return [], [], False
+    full = _scoped_enum_members(ctx.crate_dir).get(m.group(1))
+    span = _primary(diagnostic)
+    if full is None or span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None or data[start:end] != m.group(1).encode():
+        return [], [], False
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=full,
+                rule=RULE_SCOPED_ENUM_MEMBER,
+                authority=(
+                    f"rustc E0425: no `{m.group(1)}` in scope; the crate's one such member is "
+                    f"`{full}` (a C++ enum class member, named only through its enum)"
+                ),
+                original=m.group(1),
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
 def _single_arg_type(data: bytes, start: int, end: int) -> str | None:
     """The static type of the ONE argument of the call whose name spans ``start:end``: an
     `x as T` cast's T, or the declared type of an identifier (a parameter or `let`)."""
@@ -8057,6 +8122,7 @@ _RULE_TABLE: dict[
     RULE_ASSOC_FN_CALL: _assoc_fn_call_rule,
     RULE_FN_DEF_ABI: _fn_def_abi_rule,
     RULE_UNQUALIFIED_ASSOC: _unqualified_assoc_rule,
+    RULE_SCOPED_ENUM_MEMBER: _scoped_enum_member_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_POINTER_INDEX: _pointer_index_rule,
     RULE_SPLIT_CALL: _split_call_rule,
@@ -8542,7 +8608,7 @@ _IDENT_RE = re.compile(r"[A-Za-z_]\w*")
 def drop_pattern_position_casts(
     edits: Sequence[Edit], load: FileReader
 ) -> tuple[list[Edit], list[Skipped]]:
-    """Refuse a cast wrapped around a bare identifier in PATTERN position.
+    """Refuse any rewrite of a bare identifier in PATTERN position (a cast, or a value).
 
     shlwapi: c2rust turned `#define szWebLen (sizeof(szWeb)/sizeof(WCHAR))` into a file-scope
     `const szWebLen: usize`, and the body's `let szWebLen: DWORD = ..` became a refutable
@@ -8555,7 +8621,11 @@ def drop_pattern_position_casts(
     kept: list[Edit] = []
     skipped: list[Skipped] = []
     for edit in edits:
-        if _IDENT_RE.fullmatch(edit.original.strip()) and " as " in edit.replacement:
+        # ANY replacement, not only a cast: usbhub3's `enum class HubIdKind { Device, .. }`
+        # made a parameter `Device: WDFDEVICE` a constant pattern, and object_deref rewrote
+        # the binding itself to `core::ptr::null_mut()` -- 55 functions whose signature no
+        # longer parsed. The fix is the shadowing constant, never the binding.
+        if _IDENT_RE.fullmatch(edit.original.strip()):
             data = load(edit.file_name)
             if data is not None:
                 masked = _mask_lexical(data)
@@ -8571,7 +8641,7 @@ def drop_pattern_position_casts(
                             edit.file_name,
                             edit.line,
                             f"`{edit.original}` is a binding (a `const` of that name is in "
-                            "scope): a cast cannot apply to a pattern",
+                            "scope): no rewrite of the name applies to a pattern",
                         )
                     )
                     continue

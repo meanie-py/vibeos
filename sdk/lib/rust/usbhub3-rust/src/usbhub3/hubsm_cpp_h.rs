@@ -235,10 +235,10 @@ impl HubMachine {
         match Event {
             HubEvent_TransferDone => {
                 DPRINT!("Hub %p router mailbox status 0x%02lx\n", (*this_).m_Hub, ((*this_).MailboxValue() >> 24) & 0x3F);
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DromWritingMetadata as *const core::ffi::c_void);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__DromWritingMetadata) as _);
             }
             HubEvent_TransferFailed => {
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DromWritingMetadata as *const core::ffi::c_void);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__DromWritingMetadata) as _);
             }
             _ => {
                 return SmMachine_HubMachine_HubEvent::SmUnhandled();
@@ -248,7 +248,7 @@ impl HubMachine {
     pub unsafe fn OnDromWritingMetadata(&mut self, Event: HubEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == HubEvent_TransferDone {
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DromSendingCommand);
+            return SmMachine_HubMachine_HubEvent::SmTransition(&HubMachine__DromSendingCommand);
         }
 
         return SmMachine_HubMachine_HubEvent::SmUnhandled();
@@ -380,7 +380,7 @@ impl HubMachine {
     pub unsafe fn OnSurpriseRemoved(&mut self, Event: HubEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == HubEvent_DeviceCleanup {
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__Deleted as *const ());
+            return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__Deleted) as _);
         }
 
         return SmMachine_HubMachine_HubEvent::SmUnhandled();
@@ -415,7 +415,7 @@ impl HubMachine {
             }
         }
 
-        return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DevicesAcquiring as usize as *const core::ffi::c_void);
+        return SmMachine_HubMachine_HubEvent::SmTransition((HubMachine__DevicesAcquiring as usize as *const core::ffi::c_void).cast());
     }
     pub unsafe fn OnDevicesAcquiring(&mut self, Event: HubEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -431,12 +431,12 @@ impl HubMachine {
             HubMachine_PowerUp_ResumeInS0 => {
                 (*this_).QueueFakeStatusChangeToPorts();
                 (*this_).SignalPnpEvent();
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__NotListening as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__NotListening) as _);
             }
             HubMachine_PowerUp_ResumeResetFailed => {
                 (*this_).QueueStopToPorts();
                 (*this_).m_Teardown = HubMachine_Teardown_ResumeFailed;
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__PortsReleasing as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__PortsReleasing) as _);
             }
             _ => {
                 return (*this_).ReadStatus(HubMachine_StatusRead_LostChanges);
@@ -479,7 +479,7 @@ impl HubMachine {
 
             HubEvent_InterruptFailed => {
                 (*this_).AcquirePowerReference();
-                if (*this_).IsDepthZero() || (*this_).PipeResetLimitReached() {
+                if (((*this_).IsDepthZero()) != 0) || (((*this_).PipeResetLimitReached()) != 0) {
                     return (*this_).QuiesceWithoutInterrupt(HubMachine_Teardown_Recover);
                 }
 
@@ -501,19 +501,19 @@ impl HubMachine {
         match Event {
             HubEvent_ResetRequested => {
                 (*this_).m_Teardown = HubMachine_Teardown_Recover;
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AwaitingInterruptEnable as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AwaitingInterruptEnable) as _);
             }
 
             HubEvent_D0Exit => {
                 (*this_).ReleasePowerReference();
                 (*this_).m_Teardown = HubMachine_Teardown_Suspend;
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AwaitingInterruptEnable as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AwaitingInterruptEnable) as _);
             }
 
             HubEvent_D0ExitFinal => {
                 (*this_).ReleasePowerReference();
                 (*this_).m_Teardown = HubMachine_Teardown_Stop;
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AwaitingInterruptEnable as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AwaitingInterruptEnable) as _);
             }
 
             HubEvent_PortsEnableInterrupt => {
@@ -521,7 +521,7 @@ impl HubMachine {
             }
 
             HubEvent_PortStatusRequest => {
-                return (*this_).ReadPortStatus(HubMachine__NotListening as *const SmState_HubMachine_HubEvent);
+                return (*this_).ReadPortStatus(core::ptr::addr_of!(HubMachine__NotListening) as _);
             }
 
             _ => {
@@ -564,7 +564,7 @@ impl HubMachine {
                 match (*this_).SelectHubChange() {
                     HubCheck_Yes => {
                         (*this_).AckHubChange();
-                        return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AckingHubChange as *const ());
+                        return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AckingHubChange) as _);
                     }
 
                     HubCheck_Error => {
@@ -757,10 +757,10 @@ impl HubMachine {
         match Event {
             HubEvent_TimerFired => {
                 if (*this_).ResetLimitReached() != 0 {
-                    return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__ReportingFailure as *const ());
+                    return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__ReportingFailure) as _);
                 }
 
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__HubResetting as *const ());
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__HubResetting) as _);
             }
             HubEvent_PortStatusRequest => {
                 (*this_).FailPortStatus(TRUE);
@@ -792,7 +792,7 @@ impl HubMachine {
         let this_: *mut Self = self;
         match Event {
             HubEvent_ResetDone => {
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__ReconfiguringAfterResume);
+                return SmMachine_HubMachine_HubEvent::SmTransition(&HubMachine__ReconfiguringAfterResume);
             }
             HubEvent_ResetFailed | HubEvent_ResetFailedOnRemoval => {
                 return (*this_).ResumeResetFailed();
@@ -947,7 +947,7 @@ impl HubMachine {
                 }
 
                 (*this_).m_FullConfigRead = FALSE;
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__ReadingConfigDescriptor as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__ReadingConfigDescriptor) as _);
             }
 
             HubEvent_TransferFailed => {
@@ -1002,7 +1002,7 @@ impl HubMachine {
             HubEvent_ConfigurationSet => {
                 if (*this_).m_Kind == HubKind_Usb30 {
                     return SmMachine_HubMachine_HubEvent::SmTransition(
-                        HubMachine__FinishingConfiguration as *const SmState_HubMachine_HubEvent,
+                        core::ptr::addr_of!(HubMachine__FinishingConfiguration) as _,
                     );
                 }
 
@@ -1100,7 +1100,7 @@ impl HubMachine {
     pub unsafe fn EnterReconfiguring(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).m_Kind == HubKind_Root {
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AwaitingD0 as *const ());
+            return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AwaitingD0) as _);
         }
 
         return (*this_).StartHubConfiguration();
@@ -1137,7 +1137,7 @@ impl HubMachine {
         let this_: *mut Self = self;
         (*this_).QueryErrataFlags();
 
-        if !(*this_).CreateChildPorts() {
+        if (((*this_).CreateChildPorts()) == 0) {
             return (*this_).FailStart(TRUE);
         }
 
@@ -1152,14 +1152,14 @@ impl HubMachine {
         let this_: *mut Self = self;
         if (*this_).RecoveryLimitReached() == 0 {
             (*this_).InitializeResetCount();
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__HubResetting as *const ());
+            return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__HubResetting) as _);
         }
 
         if (*this_).IsInBootPath() != 0 {
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__Halted as *const ());
+            return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__Halted) as _);
         }
 
-        return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__ReportingFailure as *const ());
+        return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__ReportingFailure) as _);
     }
     pub unsafe fn EnterReportingFailure(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1228,7 +1228,7 @@ impl HubMachine {
     }
     pub unsafe fn EnterFinishingConfiguration(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return SmMachine_HubMachine_HubEvent::SmCall(HubMachine__ProgrammingHubDepth as *const ());
+        return SmMachine_HubMachine_HubEvent::SmCall(core::ptr::addr_of!(HubMachine__ProgrammingHubDepth) as _);
     }
     pub unsafe fn EnterReadingRootHubInfo(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1254,7 +1254,7 @@ impl HubMachine {
     pub unsafe fn StartHubConfiguration(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).InitializeDescriptorRetries();
-        return SmMachine_HubMachine_HubEvent::SmCall(HubMachine__ReadingHubDescriptor as *const SmState_HubMachine_HubEvent);
+        return SmMachine_HubMachine_HubEvent::SmCall(core::ptr::addr_of!(HubMachine__ReadingHubDescriptor) as _);
     }
     pub unsafe fn FailStart(&mut self, FirstStart: BOOLEAN) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1309,7 +1309,7 @@ impl HubMachine {
         (*this_).m_DromIndex = 0;
         (*this_).m_DromWords = (TotalBytes + core::mem::size_of::<ULONG>() as ULONG - 1)
             / core::mem::size_of::<ULONG>() as ULONG;
-        return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DromWritingMetadata as *const SmState_HubMachine_HubEvent);
+        return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__DromWritingMetadata) as _);
     }
     pub unsafe fn StoreDromWordAndContinue(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1378,7 +1378,7 @@ impl HubMachine {
         match Change {
             HubChange_OverCurrent => {
                 (*this_).ArmOverCurrentTimer();
-                return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__AwaitingOverCurrentTimer as *const ());
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__AwaitingOverCurrentTimer) as _);
             }
 
             HubChange_OverCurrentCleared => {
@@ -1481,7 +1481,7 @@ impl HubMachine {
         (*this_).LogResetOnResume();
         (*this_).QueueResumeWithResetToDevices();
         (*this_).m_PowerUp = HubMachine_PowerUp_ResumeResetFailed;
-        return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__DevicesAcquiring as *const core::ffi::c_void);
+        return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__DevicesAcquiring) as _);
     }
     pub unsafe fn CheckPowerLoss(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1495,7 +1495,7 @@ impl HubMachine {
     pub unsafe fn CallHubDepthOr(&mut self, Kind: PowerUp) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).m_Kind == HubKind_Usb30 {
-            return SmMachine_HubMachine_HubEvent::SmCall(HubMachine__ProgrammingHubDepth as *const ());
+            return SmMachine_HubMachine_HubEvent::SmCall(core::ptr::addr_of!(HubMachine__ProgrammingHubDepth) as _);
         }
 
         return (*this_).StartPowerUp(Kind);

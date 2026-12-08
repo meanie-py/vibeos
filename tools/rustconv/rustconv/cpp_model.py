@@ -228,6 +228,7 @@ class EnumModel:
     underlying: str  # the C type, `int` when unspecified
     members: list[tuple[str, int]]
     file: str
+    scoped: bool = False  # `enum class`: members are reached only through the enum's name
 
 
 @dataclass
@@ -299,7 +300,13 @@ class ModuleModel:
         out.globals = [GlobalVar(**g) for g in raw["globals"]]
         out.functions = [FreeFunc(**f) for f in raw.get("functions", [])]
         out.enums = [
-            EnumModel(e["name"], e["underlying"], [tuple(m) for m in e["members"]], e["file"])
+            EnumModel(
+                e["name"],
+                e["underlying"],
+                [tuple(m) for m in e["members"]],
+                e["file"],
+                e.get("scoped", False),
+            )
             for e in raw.get("enums", [])
         ]
         out.allocators = raw.get("allocators", {})
@@ -1839,6 +1846,7 @@ class _Extractor:
                 n.get("fixedUnderlyingType", {}).get("qualType", "int"),
                 members,
                 self.rel(_file_of(n) or ""),
+                n.get("scopedEnumTag") is not None,
             )
         )
 
@@ -2258,6 +2266,13 @@ class _Extractor:
         if k == "DeclRefExpr":
             ref = e.get("referencedDecl", {})
             if ref.get("kind") == "EnumConstantDecl":
+                # Qualified by its enum when it has a name: cpp_app.enum_member spells it as
+                # the renderer named it. Bare, usbhub3's `DsmEvent::Count` became `Count`,
+                # which names no constant (bindgen's is `DsmEvent_Count`).
+                ty = ref.get("type", {}).get("qualType", "")
+                ty = re.sub(r"^(?:const\s+|enum\s+)+", "", ty).strip()
+                if re.fullmatch(r"[A-Za-z_]\w*", ty):
+                    return f"{ty}::{ref.get('name')}"
                 return ref.get("name")
             return None
         if k == "UnaryOperator":

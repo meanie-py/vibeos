@@ -35,11 +35,11 @@ impl DeviceMachine {
         (*this_).CalcU1Timeout();
         (*this_).CalcU2Timeout();
         (*this_).ComputeExitLatency();
-        if !(*this_).ExitLatencyMustRise() {
+        if (((*this_).ExitLatencyMustRise()) == 0) {
             return (*this_).LpmU1();
         }
 
-        if (*this_).EndpointsNeedProgramming() {
+        if (((*this_).EndpointsNeedProgramming()) != 0) {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingCritical),
                 Some(DeviceMachine::ProgramEndpoints),

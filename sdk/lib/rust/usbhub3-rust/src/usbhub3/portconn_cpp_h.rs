@@ -23,7 +23,7 @@ unsafe extern "system" fn HubConnectorIdsEqual(First: *const HubConnectorId, Sec
             (*First).Location.as_ptr() as *const core::ffi::c_void,
             (*Second).Location.as_ptr() as *const core::ffi::c_void,
             core::mem::size_of::<[UCHAR; 16]>(),
-        ) == 0
+        ) == false
     {
         return FALSE;
     }
@@ -76,13 +76,13 @@ unsafe extern "system" fn HubConnectorAddUsb20(Node: *mut HubConnectorNode, Port
     let TypeC: BOOLEAN = (*Port).HasProperty(PortProperty_TypeCWithoutSwitch);
 
     if !(*Node).Usb20.is_null() {
-        DPRINT1!("Port %u: connector already has a USB 2 port (platform compliance)\n", (*Port).Number());
+        DPRINT1!("Port %u: connector already has a USB 2 port (platform compliance)\n", (*Port).Number() as core::ffi::c_uint);
         return STATUS_UNSUCCESSFUL;
     }
 
     if TypeC != 0 && !(*Node).Usb30.is_null() && (*(*Node).Usb30).HasProperty(PortProperty_TypeCWithoutSwitch) == 0 {
         DPRINT1!("Port %u: Type-C USB 2 port paired with a different USB 3 connector type (platform compliance)\n",
-                (*Port).Number());
+                (*Port).Number() as core::ffi::c_uint);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -101,7 +101,7 @@ unsafe extern "system" fn HubConnectorAddUsb30(Node: *mut HubConnectorNode, Port
     if (*Node).Usb30.is_null() {
         if TypeC != 0 && !(*Node).Usb20.is_null() && (*(*Node).Usb20).HasProperty(PortProperty_TypeCWithoutSwitch) == 0 {
             DPRINT1!("Port %u: Type-C USB 3 port paired with a different USB 2 connector type (platform compliance)\n",
-                    (*Port).Number());
+                    (*Port).Number() as core::ffi::c_uint);
             return STATUS_UNSUCCESSFUL;
         }
 
@@ -117,7 +117,7 @@ unsafe extern "system" fn HubConnectorAddUsb30(Node: *mut HubConnectorNode, Port
         !(*Node).Usb30Second.is_null() ||
         (*(*Node).Usb30).HasProperty(PortProperty_TypeCWithoutSwitch) == 0
     {
-        DPRINT1!("Port %u: connector has no room for another USB 3 port (platform compliance)\n", (*Port).Number());
+        DPRINT1!("Port %u: connector has no room for another USB 3 port (platform compliance)\n", (*Port).Number() as core::ffi::c_uint);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -137,11 +137,11 @@ pub unsafe extern "system" fn HubConnectorRegisterPort(Port: *mut HubPort) -> NT
     if Node.is_null() {
         Node = ExAllocatePoolZero(
             NonPagedPool,
-            core::mem::size_of::<HubConnectorNode>(),
+            (core::mem::size_of::<HubConnectorNode>()) as _,
             HUB_TAG_PORT,
         ) as *mut HubConnectorNode;
         if Node.is_null() {
-            DPRINT1!("Port %u: connector node could not be allocated\n", (*Port).Number());
+            DPRINT1!("Port %u: connector node could not be allocated\n", (*Port).Number() as core::ffi::c_uint);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
@@ -152,7 +152,7 @@ pub unsafe extern "system" fn HubConnectorRegisterPort(Port: *mut HubPort) -> NT
         );
     }
 
-    match (*Port).m_Info.Protocol {
+    match ((*Port).m_Info.Protocol) as u32 {
         HUB_PROTOCOL_USB20 => {
             Status = HubConnectorAddUsb20(Node, Port);
         }
@@ -162,8 +162,8 @@ pub unsafe extern "system" fn HubConnectorRegisterPort(Port: *mut HubPort) -> NT
         _ => {
             DPRINT1!(
                 "Port %u has unknown protocol 0x%x\n",
-                (*Port).Number(),
-                (*Port).m_Info.Protocol
+                (*Port).Number() as core::ffi::c_uint,
+                (*Port).m_Info.Protocol as core::ffi::c_uint
             );
             return STATUS_SUCCESS;
         }
@@ -189,7 +189,7 @@ pub unsafe extern "system" fn HubConnectorUnregisterPort(Port: *mut HubPort) -> 
     HubClearPortProperty(Port, PortProperty_InConnectorMap);
 
     if Node.is_null() {
-        DPRINT1!("Port %u: registered port has no connector\n", (*Port).Number());
+        DPRINT1!("Port %u: registered port has no connector\n", (*Port).Number() as core::ffi::c_uint);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -204,7 +204,7 @@ pub unsafe extern "system" fn HubConnectorUnregisterPort(Port: *mut HubPort) -> 
 
     if (*Node).Usb20.is_null() && (*Node).Usb30.is_null() && (*Node).Usb30Second.is_null() {
         RemoveEntryList(core::ptr::addr_of_mut!((*Node).Link));
-        ExFreePoolWithTag(Node, HUB_TAG_PORT);
+        ExFreePoolWithTag((Node).cast(), HUB_TAG_PORT);
     }
 
     STATUS_SUCCESS
@@ -221,7 +221,7 @@ pub unsafe extern "system" fn HubConnectorFindCompanion(Port: *mut HubPort, Inde
     Node = HubConnectorFindByPort(Port);
     if Node.is_null() {
         if (*Port).HasProperty(PortProperty_InConnectorMap) != 0 {
-            DPRINT1!("Port %u: registered port has no connector\n", (*Port).Number());
+            DPRINT1!("Port %u: registered port has no connector\n", (*Port).Number() as core::ffi::c_uint);
         }
 
         return core::ptr::null_mut();
@@ -291,7 +291,7 @@ unsafe extern "system" fn HubConnectorMapAcpiPorts(Hub: *mut HubFdo) -> NTSTATUS
     while Entry != core::ptr::addr_of_mut!((*Hub).m_Mux.Ports) {
         Port = ((Entry as *mut u8).sub(core::mem::offset_of!(HubPort, m_HubLink))) as *mut HubPort;
         'body: {
-            if !(*Port).HasProperty(PortProperty_AcpiPldValid) || !(*Port).HasProperty(PortProperty_Removable) {
+            if (((*Port).HasProperty(PortProperty_AcpiPldValid)) == 0) || (((*Port).HasProperty(PortProperty_Removable)) == 0) {
                 break 'body;
             }
 
@@ -303,8 +303,8 @@ unsafe extern "system" fn HubConnectorMapAcpiPorts(Hub: *mut HubFdo) -> NTSTATUS
                 core::ptr::addr_of!((*Port).m_AcpiPld) as PVOID,
                 core::mem::size_of::<[UCHAR; 16]>(),
             );
-            (*Id).TypeCConnectorId = (((*Port).m_AcpiPld.GroupToken as ULONG64) << 8)
-                | ((*Port).m_AcpiPld.GroupPosition as ULONG64);
+            (*Id).TypeCConnectorId = (((*Port).m_AcpiPld.GroupToken() as ULONG64) << 8)
+                | ((*Port).m_AcpiPld.GroupPosition() as ULONG64);
 
             Status = HubConnectorRegisterPort(Port);
             if !NT_SUCCESS!(Status) {
@@ -409,7 +409,7 @@ unsafe extern "system" fn HubConnectorMapIntegratedHubPorts(Hub: *mut HubFdo) {
         HubConnectorCopyParentId(Hub, core::ptr::addr_of_mut!((*Port).m_ConnectorId));
         (*Port).m_ConnectorId.Path[0] = Port30 as _;
 
-        if (*Port).HasProperty(PortProperty_Removable) && !NT_SUCCESS!(HubConnectorRegisterPort(Port)) {
+        if (((*Port).HasProperty(PortProperty_Removable)) != 0) && !NT_SUCCESS!(HubConnectorRegisterPort(Port)) {
             return;
         }
 
@@ -433,7 +433,7 @@ unsafe extern "system" fn HubConnectorMapExternalHubPorts(Hub: *mut HubFdo) {
         HubConnectorCopyParentId(Hub, Id);
 
         /* USB allows five tiers below the root, so this never runs past Path[5] */
-        if (*Id).Depth + 1 >= HUB_CONNECTOR_MAX_PATH {
+        if (*Id).Depth + 1 >= (HUB_CONNECTOR_MAX_PATH as u16) {
             DPRINT1!("Hub %p is nested too deep for the connector map\n", Hub);
             return;
         }
@@ -481,7 +481,7 @@ pub unsafe extern "system" fn HubConnectorMapPorts(Hub: *mut HubFdo) {
 
     PAGED_CODE!();
 
-    if (*Hub).HasFlag(HubFlag_InAcpiNamespace) {
+    if (((*Hub).HasFlag(HubFlag_InAcpiNamespace)) != 0) {
         Status = HubConnectorMapAcpiPorts(Hub);
         if NT_SUCCESS!(Status) {
             DPRINT!("Hub %p connectors mapped from ACPI\n", Hub);
@@ -494,7 +494,7 @@ pub unsafe extern "system" fn HubConnectorMapPorts(Hub: *mut HubFdo) {
         (*Hub).ClearFlag(HubFlag_InAcpiNamespace);
     }
 
-    if (*Hub).IsRootHub() {
+    if (((*Hub).IsRootHub()) != 0) {
         HubConnectorMapRootPorts(Hub);
     } else if (*Hub).m_Parent.FirstCompanionPort != 0 {
         HubConnectorMapIntegratedHubPorts(Hub);

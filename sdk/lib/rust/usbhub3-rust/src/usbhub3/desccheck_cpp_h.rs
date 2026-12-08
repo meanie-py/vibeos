@@ -280,7 +280,7 @@ pub unsafe extern "system" fn HubDescCodeName(Code: HubDescCode) -> PCSTR {
         PlatformLengthTooSmall => HUB_DESC_NAME!(PlatformLengthTooSmall),
         PlatformBufferTooSmall => HUB_DESC_NAME!(PlatformBufferTooSmall),
 
-        _ => b"Unknown\0".as_ptr(),
+        _ => (b"Unknown\0".as_ptr()).cast(),
     }
 }
 #[no_mangle]
@@ -300,10 +300,10 @@ pub unsafe extern "system" fn HubDescLog(Context: *const HubDescContext, Code: H
     /* Warning also covers findings whose gate does not apply to this device */
     if Warning != 0 {
         DPRINT!("%s %p descriptor check %s (%lu) ignored\n",
-               if (*Context).ForHub { "Hub" } else { "Device" }, (*Context).LogContext, HubDescCodeName(Code), Bit);
+               if (((*Context).ForHub) != 0) { "Hub" } else { "Device" }, (*Context).LogContext, HubDescCodeName(Code), Bit);
     } else {
         DPRINT1!("%s %p descriptor check %s (%lu) failed\n",
-                if (*Context).ForHub { "Hub" } else { "Device" }, (*Context).LogContext, HubDescCodeName(Code), Bit);
+                if (((*Context).ForHub) != 0) { "Hub" } else { "Device" }, (*Context).LogContext, HubDescCodeName(Code), Bit);
     }
 }
 unsafe extern "system" fn GateApplies(Ctx: *const HubDescContext, Kind: Gate) -> BOOLEAN {
@@ -373,7 +373,7 @@ unsafe extern "system" fn NoteFatal(Ctx: *const HubDescContext, Result: *mut Ver
 }
 unsafe extern "system" fn StartCheck(this_: *mut HubDescContext, Ctx: *const HubDescContext, Result: *mut Verdict) {
     if (*Ctx).Win8Behavior != 0 {
-        *Result = Ok;
+        *Result = Verdict_Ok;
     }
 }
 unsafe extern "system" fn AssumeSize(Ctx: *const HubDescContext, Result: *mut Verdict, Code: HubDescCode, Kind: Gate, Size: ULONG, Left: ULONG, Advance: PULONG) -> BOOLEAN {
@@ -439,25 +439,25 @@ unsafe extern "system" fn CheckHeader(
 
     *Advance = (*Desc).bLength as ULONG;
     if ((*Desc).bLength as ULONG) > Left {
-        Note(Ctx, Result, HubDescCode_HeaderPastBuffer, Always);
+        Note(Ctx, Result, HubDescCode_HeaderPastBuffer, Gate_Always);
         *Advance = Left;
     }
 
     if ((*Desc).bLength as ULONG) > (End.offset_from(Desc as PUCHAR) as ULONG) {
-        Note(Ctx, Result, HubDescCode_HeaderPastTotalLength, Always);
+        Note(Ctx, Result, HubDescCode_HeaderPastTotalLength, Gate_Always);
     }
 
     if ((*Desc).bLength as usize) < core::mem::size_of::<USB_COMMON_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_HeaderLengthTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_HeaderLengthTooSmall, Gate_NewRule);
     }
 
     if ((*Desc).bLength as ULONG) == 0 {
         HubDescLog(
             Ctx,
             HubDescCode_HeaderLengthZero,
-            (GateApplies(Ctx, NewRule) == 0) as BOOLEAN,
+            (GateApplies(Ctx, Gate_NewRule) == 0) as BOOLEAN,
         );
-        if GateApplies(Ctx, NewRule) != 0 {
+        if GateApplies(Ctx, Gate_NewRule) != 0 {
             *Result = Fatal;
         }
     }
@@ -473,32 +473,32 @@ unsafe extern "system" fn CheckConfigFixedPart(this_: *mut ConfigWalk, Result: *
     }
 
     if ((*Config).bLength as usize) > core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_ConfigLengthTooLarge, NewRule);
+        Note(Ctx, Result, HubDescCode_ConfigLengthTooLarge, Gate_NewRule);
     }
 
-    if (*Config).bDescriptorType != USB_CONFIGURATION_DESCRIPTOR_TYPE {
+    if (*Config).bDescriptorType != (USB_CONFIGURATION_DESCRIPTOR_TYPE as u8) {
         NoteFatal(Ctx, Result, HubDescCode_ConfigWrongType);
     }
 
     if (*this_).BufferLength < core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>() as ULONG {
-        Note(Ctx, Result, HubDescCode_ConfigBufferTooSmall, Legacy);
+        Note(Ctx, Result, HubDescCode_ConfigBufferTooSmall, Gate_Legacy);
         return;
     }
 
     Needed = (core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>() as ULONG)
         + ((*Config).bNumInterfaces as ULONG) * ((core::mem::size_of::<USB_INTERFACE_DESCRIPTOR>()) as ULONG);
     if Needed > (*this_).BufferLength {
-        Note(Ctx, Result, HubDescCode_ConfigBufferTooSmallForInterfaces, Legacy);
+        Note(Ctx, Result, HubDescCode_ConfigBufferTooSmallForInterfaces, Gate_Legacy);
     }
 
     (*this_).End = (*this_).Base.add((*Config).wTotalLength as usize);
     if (*Config).wTotalLength as ULONG > (*this_).BufferLength {
-        Note(Ctx, Result, HubDescCode_ConfigTotalLengthTooLarge, Legacy);
+        Note(Ctx, Result, HubDescCode_ConfigTotalLengthTooLarge, Gate_Legacy);
         (*this_).End = (*this_).Base.add((*this_).BufferLength as usize);
     }
 
     if ((*Config).wTotalLength as ULONG) < Needed {
-        Note(Ctx, Result, HubDescCode_ConfigTotalLengthTooSmall, Legacy);
+        Note(Ctx, Result, HubDescCode_ConfigTotalLengthTooSmall, Gate_Legacy);
         (*this_).End = (*this_).Base.add((*this_).BufferLength as usize);
     }
 }
@@ -510,11 +510,11 @@ unsafe extern "system" fn CheckPreviousEndpoint(this_: *mut ConfigWalk, Result: 
         (*this_).HadEndpoint = TRUE;
     } else if (*Ctx).Speed == UsbSuperSpeed {
         if (*this_).GotCompanion == 0 {
-            Note(Ctx, Result, HubDescCode_ConfigMissingCompanion, Always);
+            Note(Ctx, Result, HubDescCode_ConfigMissingCompanion, Gate_Always);
         }
 
         if (*this_).WantSspCompanion != 0 && (*this_).GotSspCompanion == 0 {
-            Note(Ctx, Result, HubDescCode_ConfigMissingSspCompanion, Always);
+            Note(Ctx, Result, HubDescCode_ConfigMissingSspCompanion, Gate_Always);
         }
     }
 
@@ -537,7 +537,7 @@ unsafe extern "system" fn CheckPreviousInterface(Walk: *mut ConfigWalk, Result: 
 
     /* QUIRK: one code for too few and too many endpoints */
     if (*Walk).EndpointsCounted != (*Walk).EndpointsDeclared {
-        Note((*Walk).Ctx, Result, HubDescCode_EndpointCountMismatch, Legacy);
+        Note((*Walk).Ctx, Result, HubDescCode_EndpointCountMismatch, Gate_Legacy);
     }
 }
 unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTERFACE_DESCRIPTOR, Advance: PULONG, Result: *mut Verdict) {
@@ -556,7 +556,7 @@ unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTER
             Ctx,
             Result,
             HubDescCode_InterfaceLengthTooSmall,
-            Legacy,
+            Gate_Legacy,
             core::mem::size_of::<USB_INTERFACE_DESCRIPTOR>() as ULONG,
             Left,
             Advance,
@@ -566,11 +566,11 @@ unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTER
     }
 
     if ((*Desc).bLength as ULONG) > (core::mem::size_of::<USB_INTERFACE_DESCRIPTOR>() as ULONG) {
-        Note(Ctx, Result, HubDescCode_InterfaceLengthTooLarge, Legacy);
+        Note(Ctx, Result, HubDescCode_InterfaceLengthTooLarge, Gate_Legacy);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_InterfaceBufferTooSmall, Legacy);
+        Note(Ctx, Result, HubDescCode_InterfaceBufferTooSmall, Gate_Legacy);
         return;
     }
 
@@ -587,15 +587,15 @@ unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTER
 
     if NewNumber != 0 {
         if BitIsSet(core::ptr::addr_of!((*Walk).InterfaceSeen) as *const ULONG, Number) != 0 {
-            Note(Ctx, Result, HubDescCode_DuplicateInterface, Legacy);
+            Note(Ctx, Result, HubDescCode_DuplicateInterface, Gate_Legacy);
         }
 
         if First == 0 && (*Walk).Interface > Number {
-            Note(Ctx, Result, HubDescCode_InterfaceOutOfOrder, Legacy);
+            Note(Ctx, Result, HubDescCode_InterfaceOutOfOrder, Gate_Legacy);
         }
 
         if Alternate != 0 {
-            Note(Ctx, Result, HubDescCode_FirstAlternateNotZero, Legacy);
+            Note(Ctx, Result, HubDescCode_FirstAlternateNotZero, Gate_Legacy);
         }
 
         RtlZeroMemory!(
@@ -607,11 +607,11 @@ unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTER
         (*Walk).Interface = Number;
     } else {
         if BitIsSet(core::ptr::addr_of!((*Walk).AlternateSeen) as *const ULONG, Alternate) != 0 {
-            Note(Ctx, Result, HubDescCode_DuplicateAlternate, Legacy);
+            Note(Ctx, Result, HubDescCode_DuplicateAlternate, Gate_Legacy);
         }
 
         if (*Walk).Alternate >= Alternate {
-            Note(Ctx, Result, HubDescCode_AlternateOutOfOrder, Legacy);
+            Note(Ctx, Result, HubDescCode_AlternateOutOfOrder, Gate_Legacy);
         }
     }
 
@@ -635,122 +635,122 @@ unsafe extern "system" fn CheckEndpointType(Walk: *mut ConfigWalk, Desc: PUSB_EN
     let Spare: ULONG = Packet >> 13;
     let Extra: UCHAR = (*Desc).bmAttributes & !(USB_ENDPOINT_TYPE_MASK as UCHAR);
     let BadInterval: BOOLEAN = ((*Desc).bInterval == 0 || (*Desc).bInterval > 16) as BOOLEAN;
-    let Sw: UCHAR = (*Desc).bmAttributes & USB_ENDPOINT_TYPE_MASK;
+    let Sw: UCHAR = (*Desc).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8);
 
     'sw: {
-        if Sw == USB_ENDPOINT_TYPE_CONTROL {
+        if Sw == (USB_ENDPOINT_TYPE_CONTROL as UCHAR) {
             if Extra != 0 {
-                Note(Ctx, Result, HubDescCode_ControlAttributesReserved, Reserved);
+                Note(Ctx, Result, HubDescCode_ControlAttributesReserved, Gate_Reserved);
             }
 
             if Speed == UsbLowSpeed && Packet != 8 {
                 Note(Ctx, Result, HubDescCode_ControlMaxPacket,
-                    if Packet > 8 || Packet == 0 { Always } else { Versioned });
+                    if Packet > 8 || Packet == 0 { Gate_Always } else { Gate_Versioned });
             } else if Speed == UsbFullSpeed && IsSmallPacket(Packet) == 0 {
                 Note(Ctx, Result, HubDescCode_ControlMaxPacket,
-                    if Packet == 0 { Always } else { Versioned });
+                    if Packet == 0 { Gate_Always } else { Gate_Versioned });
             } else if (Speed == UsbHighSpeed && Packet != 64)
                 || (Speed == UsbSuperSpeed && Packet != 512) {
-                Note(Ctx, Result, HubDescCode_ControlMaxPacket, Versioned);
+                Note(Ctx, Result, HubDescCode_ControlMaxPacket, Gate_Versioned);
             }
             break 'sw;
         }
 
-        if Sw == USB_ENDPOINT_TYPE_INTERRUPT {
+        if Sw == (USB_ENDPOINT_TYPE_INTERRUPT as UCHAR) {
             /* SuperSpeed interrupt attribute bits are not looked at */
             if Speed != UsbSuperSpeed && Extra != 0 {
-                Note(Ctx, Result, HubDescCode_InterruptAttributesReserved, Reserved);
+                Note(Ctx, Result, HubDescCode_InterruptAttributesReserved, Gate_Reserved);
             }
 
             if Speed == UsbLowSpeed {
                 if Packet > 8 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Always);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Always);
                 }
 
                 if Packet == 0 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Always);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Always);
                 }
             } else if Speed == UsbFullSpeed {
                 if Packet > 64 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Always);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Always);
                 }
             } else if Speed == UsbHighSpeed {
                 if Size > 1024 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Versioned);
                 }
 
                 if Spare != 0 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Versioned);
                 }
 
                 if Mult == 3 {
-                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Versioned);
                 }
             } else if Speed == UsbSuperSpeed && Packet > 1024 {
-                Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Versioned);
+                Note(Ctx, Result, HubDescCode_InterruptMaxPacket, Gate_Versioned);
             }
 
             /* High speed intervals are not looked at */
             if (Speed == UsbLowSpeed || Speed == UsbFullSpeed) && (*Desc).bInterval == 0 {
-                Note(Ctx, Result, HubDescCode_InterruptInterval, Versioned);
+                Note(Ctx, Result, HubDescCode_InterruptInterval, Gate_Versioned);
             }
             break 'sw;
         }
 
-        if Sw == USB_ENDPOINT_TYPE_BULK {
+        if Sw == (USB_ENDPOINT_TYPE_BULK as UCHAR) {
             if Extra != 0 {
-                Note(Ctx, Result, HubDescCode_BulkAttributesReserved, Reserved);
+                Note(Ctx, Result, HubDescCode_BulkAttributesReserved, Gate_Reserved);
             }
 
             if Speed == UsbLowSpeed {
-                Note(Ctx, Result, HubDescCode_BulkAtLowSpeed, Always);
+                Note(Ctx, Result, HubDescCode_BulkAtLowSpeed, Gate_Always);
             } else if Speed == UsbFullSpeed && IsSmallPacket(Packet) == 0 {
                 Note(Ctx, Result, HubDescCode_BulkMaxPacket,
-                    if Packet == 0 { Always } else { Versioned });
+                    if Packet == 0 { Gate_Always } else { Gate_Versioned });
             } else if (Speed == UsbHighSpeed && Packet != 512)
                 || (Speed == UsbSuperSpeed && Packet != 1024) {
-                Note(Ctx, Result, HubDescCode_BulkMaxPacket, Versioned);
+                Note(Ctx, Result, HubDescCode_BulkMaxPacket, Gate_Versioned);
             }
             break 'sw;
         }
 
-        if Sw == USB_ENDPOINT_TYPE_ISOCHRONOUS {
+        if Sw == (USB_ENDPOINT_TYPE_ISOCHRONOUS as UCHAR) {
             /* Logged, never enforced */
             if (*Walk).Alternate == 0 && Packet > 0 {
-                Note(Ctx, Result, HubDescCode_IsochPacketInAlternate0, LogOnly);
+                Note(Ctx, Result, HubDescCode_IsochPacketInAlternate0, Gate_LogOnly);
             }
 
             if Speed == UsbLowSpeed {
-                Note(Ctx, Result, HubDescCode_IsochAtLowSpeed, Always);
+                Note(Ctx, Result, HubDescCode_IsochAtLowSpeed, Gate_Always);
                 break 'sw;
             }
 
             if Speed == UsbFullSpeed {
                 if Packet > 1023 {
-                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Always);
+                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Gate_Always);
                 }
             } else if Speed == UsbHighSpeed {
                 if Size > 1024 {
-                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Gate_Versioned);
                 }
 
                 if Spare != 0 {
-                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Gate_Versioned);
                 }
 
                 if Mult == 3 {
-                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Gate_Versioned);
                 }
             } else if Speed == UsbSuperSpeed {
                 if Packet > 1024 {
-                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Versioned);
+                    Note(Ctx, Result, HubDescCode_IsochMaxPacket, Gate_Versioned);
                 }
             } else {
                 break 'sw;
             }
 
             if BadInterval != 0 {
-                Note(Ctx, Result, HubDescCode_IsochInterval, Versioned);
+                Note(Ctx, Result, HubDescCode_IsochInterval, Gate_Versioned);
             }
             break 'sw;
         }
@@ -773,7 +773,7 @@ unsafe extern "system" fn CheckEndpoint(Walk: *mut ConfigWalk, Desc: PUSB_ENDPOI
             Ctx,
             Result,
             HubDescCode_EndpointLengthTooSmall,
-            Legacy,
+            Gate_Legacy,
             core::mem::size_of::<USB_ENDPOINT_DESCRIPTOR>() as ULONG,
             Left,
             Advance,
@@ -784,35 +784,35 @@ unsafe extern "system" fn CheckEndpoint(Walk: *mut ConfigWalk, Desc: PUSB_ENDPOI
 
     /* Audio class endpoints are 9 bytes long */
     if ((*Desc).bLength as usize) > core::mem::size_of::<USB_ENDPOINT_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_EndpointLengthTooLarge, Warning);
+        Note(Ctx, Result, HubDescCode_EndpointLengthTooLarge, Gate_Warning);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_EndpointBufferTooSmall, Legacy);
+        Note(Ctx, Result, HubDescCode_EndpointBufferTooSmall, Gate_Legacy);
         return;
     }
 
     if (*Walk).HadInterface == 0 {
-        Note(Ctx, Result, HubDescCode_EndpointBeforeInterface, Legacy);
+        Note(Ctx, Result, HubDescCode_EndpointBeforeInterface, Gate_Legacy);
         return;
     }
 
     if ((*Desc).bEndpointAddress & 0x0F) == 0 {
-        Note(Ctx, Result, HubDescCode_EndpointNumberZero, NewRule);
+        Note(Ctx, Result, HubDescCode_EndpointNumberZero, Gate_NewRule);
     }
 
     if (*Desc).bEndpointAddress & 0x70 != 0 {
-        Note(Ctx, Result, HubDescCode_EndpointAddressReserved, Versioned);
+        Note(Ctx, Result, HubDescCode_EndpointAddressReserved, Gate_Versioned);
     }
 
     if (*Desc).bmAttributes & 0xC0 != 0 {
-        Note(Ctx, Result, HubDescCode_EndpointAttributesReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_EndpointAttributesReserved, Gate_Reserved);
     }
 
     CheckEndpointType(Walk, Desc, Result);
 
     if BitIsSet((*Walk).EndpointSeen.as_mut_ptr(), (*Desc).bEndpointAddress) != 0 {
-        Note(Ctx, Result, HubDescCode_DuplicateEndpoint, Legacy);
+        Note(Ctx, Result, HubDescCode_DuplicateEndpoint, Gate_Legacy);
     }
 
     BitSet((*Walk).EndpointSeen.as_mut_ptr(), (*Desc).bEndpointAddress);
@@ -841,22 +841,22 @@ unsafe extern "system" fn CheckCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SUPER
 
     /* USB 2.0 PHDC class descriptors share this type */
     if ((*Ctx).Speed as ULONG) != UsbSuperSpeed {
-        Note(Ctx, Result, HubDescCode_CompanionNotSuperSpeed, LogOnly);
+        Note(Ctx, Result, HubDescCode_CompanionNotSuperSpeed, Gate_LogOnly);
         return;
     }
 
     if (((*Desc).bLength as ULONG) < (core::mem::size_of::<USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG))
-        && AssumeSize(Ctx, Result, HubDescCode_CompanionLengthTooSmall, Always, core::mem::size_of::<USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_CompanionLengthTooSmall, Gate_Always, core::mem::size_of::<USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if ((*Desc).bLength as ULONG) > (core::mem::size_of::<USB_SUPERSPEED_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG) {
-        Note(Ctx, Result, HubDescCode_CompanionLengthTooLarge, Versioned);
+        Note(Ctx, Result, HubDescCode_CompanionLengthTooLarge, Gate_Versioned);
     }
 
     if (*Walk).WantCompanion == 0 {
-        Note(Ctx, Result, HubDescCode_CompanionUnexpected, Always);
+        Note(Ctx, Result, HubDescCode_CompanionUnexpected, Gate_Always);
         return;
     }
 
@@ -864,7 +864,7 @@ unsafe extern "system" fn CheckCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SUPER
     (*Walk).WantCompanion = FALSE;
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_CompanionBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_CompanionBufferTooSmall, Gate_NewRule);
         return;
     }
 
@@ -878,21 +878,21 @@ unsafe extern "system" fn CheckCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SUPER
     match ((*Endpoint).bmAttributes as ULONG) & USB_ENDPOINT_TYPE_MASK {
         USB_ENDPOINT_TYPE_CONTROL => {
             if Burst != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionControlBurst, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionControlBurst, Gate_Versioned);
             }
 
             if Attributes != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionControlAttributes, Reserved);
+                Note(Ctx, Result, HubDescCode_CompanionControlAttributes, Gate_Reserved);
             }
 
             if ((*Desc).wBytesPerInterval as ULONG) != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionControlBytesPerInterval, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionControlBytesPerInterval, Gate_Versioned);
             }
         }
 
         USB_ENDPOINT_TYPE_BULK => {
             if Burst > 15 {
-                Note(Ctx, Result, HubDescCode_CompanionBulkBurst, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionBulkBurst, Gate_Versioned);
             }
 
             if (Attributes & 0x1F) != 0 && !(*Walk).SupportsStreams.is_null() {
@@ -900,33 +900,33 @@ unsafe extern "system" fn CheckCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SUPER
             }
 
             if (Attributes & 0x1F) > 16 {
-                Note(Ctx, Result, HubDescCode_CompanionBulkStreams, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionBulkStreams, Gate_Versioned);
             }
 
             if (Attributes & 0xE0) != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionBulkReserved, Reserved);
+                Note(Ctx, Result, HubDescCode_CompanionBulkReserved, Gate_Reserved);
             }
 
             if ((*Desc).wBytesPerInterval as ULONG) != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionBulkBytesPerInterval, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionBulkBytesPerInterval, Gate_Versioned);
             }
         }
 
         USB_ENDPOINT_TYPE_INTERRUPT => {
             if Burst > 15 {
-                Note(Ctx, Result, HubDescCode_CompanionInterruptBurst, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionInterruptBurst, Gate_Versioned);
             }
 
             if Burst != 0 && Packet != 1024 {
-                Note(Ctx, Result, HubDescCode_CompanionInterruptBurstPacket, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionInterruptBurstPacket, Gate_Versioned);
             }
 
             if Attributes != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionInterruptAttributes, Reserved);
+                Note(Ctx, Result, HubDescCode_CompanionInterruptAttributes, Gate_Reserved);
             }
 
             if ((*Desc).wBytesPerInterval as ULONG) > Ceiling {
-                Note(Ctx, Result, HubDescCode_CompanionInterruptBytesPerInterval, Warning);
+                Note(Ctx, Result, HubDescCode_CompanionInterruptBytesPerInterval, Gate_Warning);
             }
         }
 
@@ -936,27 +936,27 @@ unsafe extern "system" fn CheckCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SUPER
             (*Walk).WantSspCompanion = SspFollows;
 
             if Burst > 15 {
-                Note(Ctx, Result, HubDescCode_CompanionIsochBurst, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionIsochBurst, Gate_Versioned);
             }
 
             if Burst != 0 && Packet != 1024 {
-                Note(Ctx, Result, HubDescCode_CompanionIsochBurstPacket, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionIsochBurstPacket, Gate_Versioned);
             }
 
             if SspFollows == 0 && Mult > 2 {
-                Note(Ctx, Result, HubDescCode_CompanionIsochMult, Versioned);
+                Note(Ctx, Result, HubDescCode_CompanionIsochMult, Gate_Versioned);
             }
 
             if (Attributes & 0x7C) != 0 {
-                Note(Ctx, Result, HubDescCode_CompanionIsochReserved, Reserved);
+                Note(Ctx, Result, HubDescCode_CompanionIsochReserved, Gate_Reserved);
             }
 
             if SspFollows == 0 && ((*Desc).wBytesPerInterval as ULONG) > Ceiling {
-                Note(Ctx, Result, HubDescCode_CompanionIsochBytesPerInterval, Warning);
+                Note(Ctx, Result, HubDescCode_CompanionIsochBytesPerInterval, Gate_Warning);
             }
 
             if SspFollows != 0 && ((*Desc).wBytesPerInterval as ULONG) != 1 {
-                Note(Ctx, Result, HubDescCode_CompanionIsochBytesNotOne, Reserved);
+                Note(Ctx, Result, HubDescCode_CompanionIsochBytesNotOne, Gate_Reserved);
             }
         }
 
@@ -972,22 +972,22 @@ unsafe extern "system" fn CheckSspCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SU
 
     if (*Ctx).Speed != UsbSuperSpeed || (*Ctx).SspIsochBurstCount == 0
     {
-        Note(Ctx, Result, HubDescCode_SspCompanionNotSuperSpeed, Always);
+        Note(Ctx, Result, HubDescCode_SspCompanionNotSuperSpeed, Gate_Always);
         return;
     }
 
     if (*Desc).bLength < core::mem::size_of::<USB_SUPERSPEEDPLUS_ISOCH_ENDPOINT_COMPANION_DESCRIPTOR>() as UCHAR &&
-        AssumeSize(Ctx, Result, HubDescCode_SspCompanionLengthTooSmall, Always, core::mem::size_of::<USB_SUPERSPEEDPLUS_ISOCH_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        AssumeSize(Ctx, Result, HubDescCode_SspCompanionLengthTooSmall, Gate_Always, core::mem::size_of::<USB_SUPERSPEEDPLUS_ISOCH_ENDPOINT_COMPANION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if (*Desc).bLength > core::mem::size_of::<USB_SUPERSPEEDPLUS_ISOCH_ENDPOINT_COMPANION_DESCRIPTOR>() as UCHAR {
-        Note(Ctx, Result, HubDescCode_SspCompanionLengthTooLarge, Versioned);
+        Note(Ctx, Result, HubDescCode_SspCompanionLengthTooLarge, Gate_Versioned);
     }
 
     if (*Walk).WantSspCompanion == 0 {
-        Note(Ctx, Result, HubDescCode_SspCompanionUnexpected, Always);
+        Note(Ctx, Result, HubDescCode_SspCompanionUnexpected, Gate_Always);
         return;
     }
 
@@ -995,16 +995,16 @@ unsafe extern "system" fn CheckSspCompanion(Walk: *mut ConfigWalk, Desc: PUSB_SU
     (*Walk).WantSspCompanion = FALSE;
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_SspCompanionBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_SspCompanionBufferTooSmall, Gate_NewRule);
         return;
     }
 
     if (*Desc).wReserved != 0 {
-        Note(Ctx, Result, HubDescCode_SspCompanionReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_SspCompanionReserved, Gate_Reserved);
     }
 
     if (*Desc).dwBytesPerInterval < 0xC001 || (*Desc).dwBytesPerInterval > 0xFFFFFF {
-        Note(Ctx, Result, HubDescCode_SspCompanionBytesRange, Reserved);
+        Note(Ctx, Result, HubDescCode_SspCompanionBytesRange, Gate_Reserved);
     }
 }
 unsafe extern "system" fn CheckIad(Walk: *mut ConfigWalk, Desc: PUSB_INTERFACE_ASSOCIATION_DESCRIPTOR, Advance: PULONG, Result: *mut Verdict) {
@@ -1016,35 +1016,35 @@ unsafe extern "system" fn CheckIad(Walk: *mut ConfigWalk, Desc: PUSB_INTERFACE_A
     *Advance = (*Desc).bLength as ULONG;
 
     if ((*Desc).bLength as usize) < core::mem::size_of::<USB_INTERFACE_ASSOCIATION_DESCRIPTOR>()
-        && AssumeSize(Ctx, Result, HubDescCode_IadLengthTooSmall, Legacy, core::mem::size_of::<USB_INTERFACE_ASSOCIATION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_IadLengthTooSmall, Gate_Legacy, core::mem::size_of::<USB_INTERFACE_ASSOCIATION_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if ((*Desc).bLength as usize) > core::mem::size_of::<USB_INTERFACE_ASSOCIATION_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_IadLengthTooLarge, Legacy);
+        Note(Ctx, Result, HubDescCode_IadLengthTooLarge, Gate_Legacy);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_IadBufferTooSmall, Legacy);
+        Note(Ctx, Result, HubDescCode_IadBufferTooSmall, Gate_Legacy);
         return;
     }
 
     if ((*Desc).bFirstInterface as ULONG + (*Desc).bInterfaceCount as ULONG) > 256 {
-        Note(Ctx, Result, HubDescCode_IadFirstInterfaceTooLarge, Legacy);
+        Note(Ctx, Result, HubDescCode_IadFirstInterfaceTooLarge, Gate_Legacy);
     }
 
     if (*Desc).bInterfaceCount as ULONG > Declared {
-        Note(Ctx, Result, HubDescCode_IadCountTooLarge, Legacy);
+        Note(Ctx, Result, HubDescCode_IadCountTooLarge, Gate_Legacy);
     }
 
     /* Same test USBCCGP makes */
     if (*Desc).bInterfaceCount as ULONG + (*Walk).InterfacesFound > Declared {
-        Note(Ctx, Result, HubDescCode_IadCountTooLarge, NewRule);
+        Note(Ctx, Result, HubDescCode_IadCountTooLarge, Gate_NewRule);
     }
 
     if (*Desc).bInterfaceCount as ULONG == 0 {
-        Note(Ctx, Result, HubDescCode_IadCountZero, Legacy);
+        Note(Ctx, Result, HubDescCode_IadCountZero, Gate_Legacy);
     }
 }
 #[no_mangle]
@@ -1076,13 +1076,13 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
     Walk.Config = Descriptor;
     Walk.SupportsStreams = SupportsStreams;
 
-    Result = Ok;
+    Result = Verdict_Ok;
     CheckConfigFixedPart(core::ptr::addr_of_mut!(Walk), core::ptr::addr_of_mut!(Result));
     if Result == Fatal {
         return FALSE;
     }
 
-    if Result != Ok {
+    if Result != Verdict_Ok {
         Valid = FALSE;
     }
 
@@ -1092,7 +1092,7 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
         let Desc: PUSB_COMMON_DESCRIPTOR = Cursor as PUSB_COMMON_DESCRIPTOR;
         let mut Advance: ULONG = 0;
 
-        Result = Ok;
+        Result = Verdict_Ok;
         CheckHeader(Context, Walk.Base, Length, Walk.End, Desc, core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
         if Result == Fatal {
             return FALSE;
@@ -1103,8 +1103,8 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
             Valid = FALSE;
         }
 
-        Result = Ok;
-        match (*Desc).bDescriptorType {
+        Result = Verdict_Ok;
+        match ((*Desc).bDescriptorType) as u32 {
             USB_INTERFACE_DESCRIPTOR_TYPE => {
                 Walk.WantCompanion = FALSE;
                 Walk.WantSspCompanion = FALSE;
@@ -1156,17 +1156,17 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
         Cursor = Cursor.add(Advance as usize);
     }
 
-    Result = Ok;
+    Result = Verdict_Ok;
     CheckPreviousInterface(core::ptr::addr_of_mut!(Walk), core::ptr::addr_of_mut!(Result));
-    if Result != Ok {
+    if Result != Verdict_Ok {
         Valid = FALSE;
     }
 
     /* No validation code for this one */
-    if Walk.InterfacesFound != (*Descriptor).bNumInterfaces as ULONG && GateApplies(Context, Legacy) != 0 {
+    if Walk.InterfacesFound != (*Descriptor).bNumInterfaces as ULONG && GateApplies(Context, Gate_Legacy) != 0 {
         DPRINT1!("%s %p configuration has %lu interfaces, bNumInterfaces %u\n",
                 if (*Context).ForHub != 0 { "Hub" } else { "Device" }, (*Context).LogContext,
-                Walk.InterfacesFound, (*Descriptor).bNumInterfaces);
+                Walk.InterfacesFound, (*Descriptor).bNumInterfaces as core::ffi::c_uint);
         Valid = FALSE;
     }
 
@@ -1174,7 +1174,7 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext, Descriptor: *mut USB_DEVICE_DESCRIPTOR, Length: ULONG, IsBillboard: PBOOLEAN) -> BOOLEAN {
-    let mut Result = Ok;
+    let mut Result = Verdict_Ok;
     let mut Version: USHORT = 0;
     let mut Packet0: ULONG = 0;
     let mut i: ULONG = 0;
@@ -1190,11 +1190,11 @@ pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext,
     }
 
     if ((*Descriptor).bLength as usize) < core::mem::size_of::<USB_DEVICE_DESCRIPTOR>() {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceLengthTooSmall, Always);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceLengthTooSmall, Gate_Always);
     }
 
-    if (*Descriptor).bDescriptorType != USB_DEVICE_DESCRIPTOR_TYPE {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceWrongType, Always);
+    if (*Descriptor).bDescriptorType != (USB_DEVICE_DESCRIPTOR_TYPE as u8) {
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceWrongType, Gate_Always);
     }
 
     if Length < 8 {
@@ -1207,7 +1207,7 @@ pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext,
         i = 0;
         while i < 16 {
             if (((*Descriptor).bcdDevice >> i) & 0xF) > 9 {
-                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceVersionNotBcd, Warning);
+                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceVersionNotBcd, Gate_Warning);
                 break;
             }
             i += 4;
@@ -1216,7 +1216,7 @@ pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext,
 
     /* The gates use the context version; this one is the descriptor's own */
     Version = (*Descriptor).bcdUSB;
-    if (*Descriptor).bDeviceClass == USB_DEVICE_CLASS_BILLBOARD &&
+    if (*Descriptor).bDeviceClass == (USB_DEVICE_CLASS_BILLBOARD as u8) &&
         (*Descriptor).bDeviceSubClass == 0 &&
         (*Descriptor).bDeviceProtocol == 0
     {
@@ -1226,7 +1226,7 @@ pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext,
             }
         } else {
             /* QUIRK: a USB 3.x Billboard device fails enumeration */
-            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_BillboardDeviceVersion, Always);
+            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_BillboardDeviceVersion, Gate_Always);
         }
     }
 
@@ -1235,29 +1235,29 @@ pub unsafe extern "system" fn HubDescCheckDevice(Context: *const HubDescContext,
         /* QUIRK: low and high speed can log the code twice */
         UsbLowSpeed | UsbHighSpeed => {
             if Packet0 != (if (*Context).Speed == UsbLowSpeed { 8 } else { 64 }) {
-                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Versioned);
+                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Gate_Versioned);
                 if IsSmallPacket(Packet0) == 0 {
-                    Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Always);
+                    Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Gate_Always);
                 }
             }
         }
 
         UsbFullSpeed => {
             if IsSmallPacket(Packet0) == 0 {
-                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Always);
+                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Gate_Always);
             }
         }
 
         UsbSuperSpeed => {
             if Packet0 != 9 {
-                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Versioned);
+                Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_DeviceMaxPacket0, Gate_Versioned);
             }
         }
 
         _ => {}
     }
 
-    return (Result == Ok) as BOOLEAN;
+    return (Result == Verdict_Ok) as BOOLEAN;
 }
 unsafe extern "system" fn CheckBosFixedPart(Ctx: *const HubDescContext, Bos: PUSB_BOS_DESCRIPTOR, Length: ULONG, End: *mut PUCHAR, Advance: PULONG, Result: *mut Verdict) {
     let mut Minimum: ULONG;
@@ -1277,34 +1277,34 @@ unsafe extern "system" fn CheckBosFixedPart(Ctx: *const HubDescContext, Bos: PUS
         return;
     }
 
-    if (*Bos).bDescriptorType != USB_BOS_DESCRIPTOR_TYPE {
-        Note(Ctx, Result, HubDescCode_BosWrongType, Always);
+    if (*Bos).bDescriptorType != (USB_BOS_DESCRIPTOR_TYPE as u8) {
+        Note(Ctx, Result, HubDescCode_BosWrongType, Gate_Always);
     }
 
     if ((*Bos).bLength as ULONG) < core::mem::size_of::<USB_BOS_DESCRIPTOR>() as ULONG {
-        Note(Ctx, Result, HubDescCode_BosLengthTooSmall, Always);
+        Note(Ctx, Result, HubDescCode_BosLengthTooSmall, Gate_Always);
     }
 
     *End = (Bos as PUCHAR).add((*Bos).wTotalLength as usize);
     if ((*Bos).bLength as ULONG) > core::mem::size_of::<USB_BOS_DESCRIPTOR>() as ULONG {
-        Note(Ctx, Result, HubDescCode_BosLengthTooLarge, Versioned);
+        Note(Ctx, Result, HubDescCode_BosLengthTooLarge, Gate_Versioned);
         *Advance = (*Bos).bLength as ULONG;
     }
 
     Minimum = (*Bos).bLength as ULONG + (*Bos).bNumDeviceCaps as ULONG * core::mem::size_of::<USB_COMMON_DESCRIPTOR>() as ULONG;
     if ((*Bos).wTotalLength as ULONG) < core::mem::size_of::<USB_BOS_DESCRIPTOR>() as ULONG {
-        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Always);
+        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Gate_Always);
         *End = (Bos as PUCHAR).add(Length as usize);
     }
 
     if ((*Bos).wTotalLength as ULONG) < Minimum {
-        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Always);
+        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Gate_Always);
         *End = (Bos as PUCHAR).add(Length as usize);
     }
 
     /* QUIRK: reuses the wTotalLength code */
     if (*Bos).bNumDeviceCaps as ULONG == 0 {
-        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Versioned);
+        Note(Ctx, Result, HubDescCode_BosTotalLengthTooSmall, Gate_Versioned);
     }
 }
 unsafe extern "system" fn CheckUsb20Cap(
@@ -1326,7 +1326,7 @@ unsafe extern "system" fn CheckUsb20Cap(
             Ctx,
             Result,
             HubDescCode_Usb20CapLengthTooSmall,
-            Always,
+            Gate_Always,
             core::mem::size_of::<USB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR>() as ULONG,
             Left,
             Advance,
@@ -1336,22 +1336,22 @@ unsafe extern "system" fn CheckUsb20Cap(
     }
 
     if ((*Cap).bLength as usize) > core::mem::size_of::<USB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_Usb20CapLengthTooLarge, Cap20);
+        Note(Ctx, Result, HubDescCode_Usb20CapLengthTooLarge, Gate_Cap20);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_Usb20CapBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_Usb20CapBufferTooSmall, Gate_NewRule);
         return;
     }
 
     Attributes = (*Cap).bmAttributes.AsUlong;
     if (Attributes & USB_DEVICE_CAPABILITY_USB20_EXTENSION_BMATTRIBUTES_RESERVED_MASK) != 0 {
-        Note(Ctx, Result, HubDescCode_Usb20CapReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_Usb20CapReserved, Gate_Reserved);
     }
 
-    if (*Cap).bmAttributes.LPMCapable == 0 {
-        if (*Cap).bmAttributes.BESLAndAlternateHIRDSupported != 0 {
-            Note(Ctx, Result, HubDescCode_BeslWithoutLpm, NewRule);
+    if (*Cap).bmAttributes.LPMCapable() == 0 {
+        if (*Cap).bmAttributes.BESLAndAlternateHIRDSupported() != 0 {
+            Note(Ctx, Result, HubDescCode_BeslWithoutLpm, Gate_NewRule);
         }
         return;
     }
@@ -1359,31 +1359,31 @@ unsafe extern "system" fn CheckUsb20Cap(
     /* QUIRK: written even for a duplicate capability, and never cleared */
     if !Lpm.is_null() {
         (*Lpm).Capable = TRUE;
-        if (*Cap).bmAttributes.BESLAndAlternateHIRDSupported != 0 {
+        if (*Cap).bmAttributes.BESLAndAlternateHIRDSupported() != 0 {
             (*Lpm).BeslAndAltHird = TRUE;
         }
     }
 
-    Baseline = (*Cap).bmAttributes.BaselineBESL as UCHAR;
-    Deep = (*Cap).bmAttributes.DeepBESL as UCHAR;
+    Baseline = (*Cap).bmAttributes.BaselineBESL() as UCHAR;
+    Deep = (*Cap).bmAttributes.DeepBESL() as UCHAR;
 
-    if (*Cap).bmAttributes.BaselineBESLValid != 0 {
+    if (*Cap).bmAttributes.BaselineBESLValid() != 0 {
         if Baseline == 0 {
-            Note(Ctx, Result, HubDescCode_BaselineBeslZero, NewRule);
+            Note(Ctx, Result, HubDescCode_BaselineBeslZero, Gate_NewRule);
         } else if !Lpm.is_null() {
             (*Lpm).BaselineValid = TRUE;
             (*Lpm).Baseline = Baseline;
         }
     }
 
-    if (*Cap).bmAttributes.DeepBESLValid == 0 {
+    if (*Cap).bmAttributes.DeepBESLValid() == 0 {
         return;
     }
 
-    if (*Cap).bmAttributes.BaselineBESLValid != 0 && Deep <= Baseline {
-        Note(Ctx, Result, HubDescCode_DeepBeslNotAboveBaseline, NewRule);
+    if (*Cap).bmAttributes.BaselineBESLValid() != 0 && Deep <= Baseline {
+        Note(Ctx, Result, HubDescCode_DeepBeslNotAboveBaseline, Gate_NewRule);
     } else if Deep == 0 {
-        Note(Ctx, Result, HubDescCode_DeepBeslZero, NewRule);
+        Note(Ctx, Result, HubDescCode_DeepBeslZero, Gate_NewRule);
     } else if !Lpm.is_null() {
         (*Lpm).DeepValid = TRUE;
         (*Lpm).Deep = Deep;
@@ -1402,54 +1402,54 @@ unsafe extern "system" fn CheckSuperSpeedCap(Walk: *mut BosWalk, Cap: PUSB_DEVIC
     }
 
     if ((*Cap).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR>()
-        && AssumeSize(Ctx, Result, HubDescCode_SsCapLengthTooSmall, Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_SsCapLengthTooSmall, Gate_Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if ((*Cap).bLength as usize) > core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_SsCapLengthTooLarge, CapSs);
+        Note(Ctx, Result, HubDescCode_SsCapLengthTooLarge, Gate_CapSs);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_SsCapBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_SsCapBufferTooSmall, Gate_NewRule);
         return;
     }
 
-    if (*Cap).bmAttributes & USB_DEVICE_CAPABILITY_SUPERSPEED_BMATTRIBUTES_RESERVED_MASK != 0 {
-        Note(Ctx, Result, HubDescCode_SsCapAttributesReserved, Reserved);
+    if (*Cap).bmAttributes & (USB_DEVICE_CAPABILITY_SUPERSPEED_BMATTRIBUTES_RESERVED_MASK as u8) != 0 {
+        Note(Ctx, Result, HubDescCode_SsCapAttributesReserved, Gate_Reserved);
     }
 
     Speeds = (*Cap).wSpeedsSupported as ULONG;
     if Speeds & USB_DEVICE_CAPABILITY_SUPERSPEED_SPEEDS_SUPPORTED_RESERVED_MASK != 0 {
-        Note(Ctx, Result, HubDescCode_SsCapSpeedsReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_SsCapSpeedsReserved, Gate_Reserved);
     }
 
     if Speeds == 0 {
-        Note(Ctx, Result, HubDescCode_SsCapNoSpeeds, Always);
+        Note(Ctx, Result, HubDescCode_SsCapNoSpeeds, Gate_Always);
     }
 
     if (*Cap).bFunctionalitySupport > 3 {
-        Note(Ctx, Result, HubDescCode_SsCapFunctionalityReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_SsCapFunctionalityReserved, Gate_Reserved);
     } else if (Speeds & (1 << (*Cap).bFunctionalitySupport)) == 0 {
-        Note(Ctx, Result, HubDescCode_SsCapFunctionalityNotInSpeeds, Always);
+        Note(Ctx, Result, HubDescCode_SsCapFunctionalityNotInSpeeds, Gate_Always);
     }
 
-    if (*Cap).bU1DevExitLat > USB_DEVICE_CAPABILITY_SUPERSPEED_U1_DEVICE_EXIT_MAX_VALUE {
-        Note(Ctx, Result, HubDescCode_SsCapU1TooLarge, CapSs);
+    if (*Cap).bU1DevExitLat > (USB_DEVICE_CAPABILITY_SUPERSPEED_U1_DEVICE_EXIT_MAX_VALUE as u8) {
+        Note(Ctx, Result, HubDescCode_SsCapU1TooLarge, Gate_CapSs);
     } else if !(*Walk).U1.is_null() {
         *(*Walk).U1 = (*Cap).bU1DevExitLat as USHORT;
     }
 
-    if (*Cap).wU2DevExitLat > USB_DEVICE_CAPABILITY_SUPERSPEED_U2_DEVICE_EXIT_MAX_VALUE {
-        Note(Ctx, Result, HubDescCode_SsCapU2TooLarge, CapSs);
+    if (*Cap).wU2DevExitLat > (USB_DEVICE_CAPABILITY_SUPERSPEED_U2_DEVICE_EXIT_MAX_VALUE as u16) {
+        Note(Ctx, Result, HubDescCode_SsCapU2TooLarge, Gate_CapSs);
     } else if !(*Walk).U2.is_null() {
         *(*Walk).U2 = (*Cap).wU2DevExitLat;
     }
 }
 unsafe extern "system" fn CheckSublinkSpeeds(Ctx: *const HubDescContext, Cap: PUSB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, Present: ULONG, Result: *mut Verdict) {
-    let Last: ULONG = (*Cap).bmAttributes.SublinkSpeedAttrCount;
-    let MinimumId: ULONG = (*Cap).wFunctionalitySupport.SublinkSpeedAttrID;
+    let Last: ULONG = (*Cap).bmAttributes.SublinkSpeedAttrCount();
+    let MinimumId: ULONG = ((*Cap).wFunctionalitySupport.SublinkSpeedAttrID()) as ULONG;
     let mut Symmetric: BOOLEAN;
     let mut MinimumFound: BOOLEAN = FALSE;
     let mut SeenIds: ULONG = 0;
@@ -1463,13 +1463,13 @@ unsafe extern "system" fn CheckSublinkSpeeds(Ctx: *const HubDescContext, Cap: PU
             return;
         }
 
-        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeDir != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX {
-            Note(Ctx, Result, HubDescCode_SspAttrNotRx, NewRule);
+        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeDir() != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX {
+            Note(Ctx, Result, HubDescCode_SspAttrNotRx, Gate_NewRule);
             return;
         }
 
         if i == Last {
-            Note(Ctx, Result, HubDescCode_SspAttrTxMissing, NewRule);
+            Note(Ctx, Result, HubDescCode_SspAttrTxMissing, Gate_NewRule);
             return;
         }
 
@@ -1477,89 +1477,89 @@ unsafe extern "system" fn CheckSublinkSpeeds(Ctx: *const HubDescContext, Cap: PU
             return;
         }
 
-        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkTypeDir != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX {
-            Note(Ctx, Result, HubDescCode_SspAttrNotTx, NewRule);
+        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkTypeDir() != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX {
+            Note(Ctx, Result, HubDescCode_SspAttrNotTx, Gate_NewRule);
             return;
         }
 
-        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkSpeedAttrID
-            || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeMode != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkTypeMode
-            || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LinkProtocol != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LinkProtocol
+        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID() != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkSpeedAttrID()
+            || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeMode() != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).SublinkTypeMode()
+            || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LinkProtocol() != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LinkProtocol()
         {
-            Note(Ctx, Result, HubDescCode_SspAttrPairMismatch, NewRule);
+            Note(Ctx, Result, HubDescCode_SspAttrPairMismatch, Gate_NewRule);
         }
 
-        Symmetric = ((*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeMode == USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_MODE_SYMMETRIC) as BOOLEAN;
+        Symmetric = ((*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkTypeMode() == USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_MODE_SYMMETRIC) as BOOLEAN;
         if Symmetric != 0
-            && ((*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LaneSpeedExponent != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LaneSpeedExponent
-                || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LaneSpeedMantissa != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LaneSpeedMantissa)
+            && ((*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LaneSpeedExponent() != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LaneSpeedExponent()
+                || (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).LaneSpeedMantissa() != (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add((i + 1) as usize)).LaneSpeedMantissa())
         {
-            Note(Ctx, Result, HubDescCode_SspAttrSymmetricMismatch, NewRule);
+            Note(Ctx, Result, HubDescCode_SspAttrSymmetricMismatch, Gate_NewRule);
         }
 
-        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID == MinimumId {
+        if (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID() == MinimumId {
             MinimumFound = TRUE;
             if Symmetric != 0
-                && (*Cap).wFunctionalitySupport.MinRxLaneCount != (*Cap).wFunctionalitySupport.MinTxLaneCount
+                && (*Cap).wFunctionalitySupport.MinRxLaneCount() != (*Cap).wFunctionalitySupport.MinTxLaneCount()
             {
-                Note(Ctx, Result, HubDescCode_SspMinLaneMismatch, NewRule);
+                Note(Ctx, Result, HubDescCode_SspMinLaneMismatch, Gate_NewRule);
             }
         }
 
-        if SeenIds & (1 << (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID) != 0 {
-            Note(Ctx, Result, HubDescCode_SspSpeedIdDuplicate, NewRule);
+        if SeenIds & (1 << (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID()) != 0 {
+            Note(Ctx, Result, HubDescCode_SspSpeedIdDuplicate, Gate_NewRule);
         } else {
-            SeenIds |= 1 << (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID;
+            SeenIds |= 1 << (*core::ptr::addr_of!((*Cap).bmSublinkSpeedAttr[0]).add(i as usize)).SublinkSpeedAttrID();
             Unique += 1;
         }
 
         i += 2;
     }
 
-    if (*Cap).bmAttributes.SublinkSpeedIDCount + 1 != Unique {
-        Note(Ctx, Result, HubDescCode_SspSpeedIdCount, NewRule);
+    if (*Cap).bmAttributes.SublinkSpeedIDCount() + 1 != Unique {
+        Note(Ctx, Result, HubDescCode_SspSpeedIdCount, Gate_NewRule);
     }
 
     if MinimumFound == 0 {
-        Note(Ctx, Result, HubDescCode_SspMinSpeedMissing, NewRule);
+        Note(Ctx, Result, HubDescCode_SspMinSpeedMissing, Gate_NewRule);
     }
 }
 unsafe extern "system" fn CheckSuperSpeedPlusCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, Advance: PULONG, Result: *mut Verdict) {
     let Ctx: *const HubDescContext = (*Walk).Ctx;
     let Left: ULONG = BytesLeft((*Walk).Base, (*Walk).BufferLength, Cap as *const VOID);
     let Fixed: ULONG = core::mem::offset_of!(USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, bmSublinkSpeedAttr) as ULONG;
-    let Entry: ULONG = core::mem::size_of_val(&(*Cap).bmSublinkSpeedAttr[0 as usize]) as ULONG;
+    let Entry: ULONG = core::mem::size_of_val(&(*(*Cap).bmSublinkSpeedAttr.as_ptr().add(0 as usize))) as ULONG;
 
     StartCheck(Ctx, Result);
     if (((*Cap).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>())
-        && (AssumeSize(Ctx, Result, HubDescCode_SspCapLengthTooSmall, Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>() as ULONG, Left, Advance) == 0)
+        && (AssumeSize(Ctx, Result, HubDescCode_SspCapLengthTooSmall, Gate_Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>() as ULONG, Left, Advance) == 0)
     {
         return;
     }
 
-    if ((*Cap).bLength as ULONG) != (core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>() as ULONG) + Entry * ((*Cap).bmAttributes.SublinkSpeedAttrCount as ULONG) {
-        Note(Ctx, Result, HubDescCode_SspCapLengthInvalid, CapSsp);
+    if ((*Cap).bLength as ULONG) != (core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>() as ULONG) + Entry * ((*Cap).bmAttributes.SublinkSpeedAttrCount() as ULONG) {
+        Note(Ctx, Result, HubDescCode_SspCapLengthInvalid, Gate_CapSsp);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_SspCapBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_SspCapBufferTooSmall, Gate_NewRule);
         return;
     }
 
-    if (*Cap).bmAttributes.Reserved != 0 {
-        Note(Ctx, Result, HubDescCode_SspCapAttributesReserved, Reserved);
+    if (*Cap).bmAttributes.Reserved() != 0 {
+        Note(Ctx, Result, HubDescCode_SspCapAttributesReserved, Gate_Reserved);
     }
 
-    if (*Cap).wFunctionalitySupport.Reserved != 0 {
-        Note(Ctx, Result, HubDescCode_SspCapFunctionalityReserved, Reserved);
+    if (*Cap).wFunctionalitySupport.Reserved() != 0 {
+        Note(Ctx, Result, HubDescCode_SspCapFunctionalityReserved, Gate_Reserved);
     }
 
     if (*Cap).bReserved != 0 {
-        Note(Ctx, Result, HubDescCode_SspCapReservedByte, Reserved);
+        Note(Ctx, Result, HubDescCode_SspCapReservedByte, Gate_Reserved);
     }
 
     if (*Cap).wReserved != 0 {
-        Note(Ctx, Result, HubDescCode_SspCapReservedWord, Reserved);
+        Note(Ctx, Result, HubDescCode_SspCapReservedWord, Gate_Reserved);
     }
 
     CheckSublinkSpeeds(Ctx, Cap, (*Advance - Fixed) / Entry, Result);
@@ -1570,28 +1570,28 @@ unsafe extern "system" fn CheckContainerIdCap(Walk: *mut BosWalk, Cap: PUSB_DEVI
 
     StartCheck(Ctx, Result);
     if ((*Cap).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR>()
-        && AssumeSize(Ctx, Result, HubDescCode_ContainerIdLengthTooSmall, Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_ContainerIdLengthTooSmall, Gate_Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if ((*Cap).bLength as usize) > core::mem::size_of::<USB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_ContainerIdLengthTooLarge, Versioned);
+        Note(Ctx, Result, HubDescCode_ContainerIdLengthTooLarge, Gate_Versioned);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_ContainerIdBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_ContainerIdBufferTooSmall, Gate_NewRule);
         return;
     }
 
     if (*Cap).bReserved != 0 {
-        Note(Ctx, Result, HubDescCode_ContainerIdReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_ContainerIdReserved, Gate_Reserved);
     }
 
     /* These devices still enumerate; only the ID is dropped */
     if IsAllZero((*Cap).ContainerID.as_ptr() as *const VOID, core::mem::size_of_val(&(*Cap).ContainerID) as ULONG) != 0
     {
-        Note(Ctx, Result, HubDescCode_BosContainerIdZero, Warning);
+        Note(Ctx, Result, HubDescCode_BosContainerIdZero, Gate_Warning);
         (*(*Walk).Info).DiscardContainerId = TRUE;
     }
 }
@@ -1691,18 +1691,18 @@ unsafe extern "system" fn CheckPlatformCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_
 
     StartCheck(Ctx, Result);
     if ((*Cap).bLength as ULONG) < Fixed
-        && AssumeSize(Ctx, Result, HubDescCode_PlatformLengthTooSmall, Always, Fixed, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_PlatformLengthTooSmall, Gate_Always, Fixed, Left, Advance) == 0
     {
         return;
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_PlatformBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_PlatformBufferTooSmall, Gate_NewRule);
         return;
     }
 
     if (*Cap).bReserved != 0 {
-        Note(Ctx, Result, HubDescCode_PlatformReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_PlatformReserved, Gate_Reserved);
     }
 
     if IsAllZero(Uuid, core::mem::size_of::<GUID>() as ULONG) != 0 {
@@ -1711,9 +1711,9 @@ unsafe extern "system" fn CheckPlatformCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_
     }
 
     /* Other platform UUIDs are accepted as they are */
-    if IsEqualGUID!(core::ptr::addr_of!(*(Uuid as *const GUID)), core::ptr::addr_of!(HubMsOs20PlatformUuid)) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(*(Uuid as *const GUID)), core::ptr::addr_of!(HubMsOs20PlatformUuid)) != false {
         CheckMsOs20Platform(Walk, Cap, Result);
-    } else if IsEqualGUID!(core::ptr::addr_of!(*(Uuid as *const GUID)), core::ptr::addr_of!(HubPlatformFeaturesUuid)) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(*(Uuid as *const GUID)), core::ptr::addr_of!(HubPlatformFeaturesUuid)) != false {
         CheckPlatformFeatures(Walk, Cap as *mut HubPlatformFeatures, Result);
     }
 }
@@ -1723,35 +1723,35 @@ unsafe extern "system" fn CheckPowerDeliveryCap(Walk: *mut BosWalk, Cap: PUSB_DE
 
     StartCheck(Ctx, Result);
     if (((*Cap).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_POWER_DELIVERY_DESCRIPTOR>())
-        && AssumeSize(Ctx, Result, HubDescCode_PdLengthTooSmall, Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_POWER_DELIVERY_DESCRIPTOR>() as ULONG, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_PdLengthTooSmall, Gate_Always, core::mem::size_of::<USB_DEVICE_CAPABILITY_POWER_DELIVERY_DESCRIPTOR>() as ULONG, Left, Advance) == 0
     {
         return;
     }
 
     if ((*Cap).bLength as usize) > core::mem::size_of::<USB_DEVICE_CAPABILITY_POWER_DELIVERY_DESCRIPTOR>() {
-        Note(Ctx, Result, HubDescCode_PdLengthTooLarge, Versioned);
+        Note(Ctx, Result, HubDescCode_PdLengthTooLarge, Gate_Versioned);
     }
 
     if *Advance > Left {
-        Note(Ctx, Result, HubDescCode_PdBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_PdBufferTooSmall, Gate_NewRule);
         return;
     }
 
     if (*Cap).bReserved != 0
-        || (*Cap).bmAttributes.Reserved1 != 0
-        || (*Cap).bmAttributes.Reserved2 != 0
-        || (*Cap).bmAttributes.Reserved3 != 0
+        || (*Cap).bmAttributes.Reserved1() != 0
+        || (*Cap).bmAttributes.Reserved2() != 0
+        || (*Cap).bmAttributes.Reserved3() != 0
     {
-        Note(Ctx, Result, HubDescCode_PdReserved, Reserved);
+        Note(Ctx, Result, HubDescCode_PdReserved, Gate_Reserved);
     }
 
-    if (*Cap).bmAttributes.ChargingPolicy != 0 {
+    if (*Cap).bmAttributes.ChargingPolicy() != 0 {
         (*(*Walk).Info).ChargingPolicy = TRUE;
     }
 }
 unsafe extern "system" fn CheckBillboardCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, Advance: PULONG, Result: *mut Verdict) {
     let Ctx: *const HubDescContext = (*Walk).Ctx;
-    let Left: ULONG = BytesLeft((*Walk).Base, (*Walk).BufferLength, Cap);
+    let Left: ULONG = BytesLeft((*Walk).Base, (*Walk).BufferLength, (Cap).cast_const().cast());
     let Mode: ULONG = core::mem::size_of_val(&(*Cap).AlternateMode[0]) as ULONG;
     let Modes: ULONG = (*Cap).bNumberOfAlternateModes as ULONG;
     let mut Expected: ULONG;
@@ -1771,14 +1771,14 @@ unsafe extern "system" fn CheckBillboardCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE
         /* QUIRK: the walk moves by the computed length from here on */
         *Advance = Expected;
         Repaired = (((*Cap).bLength as ULONG) == 40 || ((*Cap).bLength as ULONG) == 44) as BOOLEAN;
-        HubDescLog(Ctx, HubDescCode_BillboardLengthInvalid, (Repaired != 0 || !(GateApplies(Ctx, CapSsp) != 0)) as BOOLEAN);
+        HubDescLog(Ctx, HubDescCode_BillboardLengthInvalid, (Repaired != 0 || !(GateApplies(Ctx, Gate_CapSsp) != 0)) as BOOLEAN);
 
         /* QUIRK: early spec revisions gave the base length; repair it in the caller's buffer */
         if Repaired != 0
         {
             (*Cap).bLength = Expected as UCHAR;
         }
-        else if GateApplies(Ctx, CapSsp) != 0
+        else if GateApplies(Ctx, Gate_CapSsp) != 0
         {
             *Result = Failed;
         }
@@ -1786,7 +1786,7 @@ unsafe extern "system" fn CheckBillboardCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE
 
     if *Advance > Left
     {
-        Note(Ctx, Result, HubDescCode_BillboardBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_BillboardBufferTooSmall, Gate_NewRule);
         return;
     }
 
@@ -1827,18 +1827,18 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
     *Advance = (*Cap).bLength as ULONG;
     let CapSize: ULONG = core::mem::size_of::<USB_DEVICE_CAPABILITY_DESCRIPTOR>() as ULONG;
     if ((*Cap).bLength as ULONG) < CapSize
-        && AssumeSize(Ctx, Result, HubDescCode_CapLengthTooSmall, Always, CapSize, Left, Advance) == 0
+        && AssumeSize(Ctx, Result, HubDescCode_CapLengthTooSmall, Gate_Always, CapSize, Left, Advance) == 0
     {
         return;
     }
 
     if CapSize > Left {
-        Note(Ctx, Result, HubDescCode_CapBufferTooSmall, NewRule);
+        Note(Ctx, Result, HubDescCode_CapBufferTooSmall, Gate_NewRule);
         return;
     }
 
     /* QUIRK: in compatibility mode the specific checks below start over */
-    match (*Cap).bDevCapabilityType {
+    match ((*Cap).bDevCapabilityType) as u32 {
         USB_DEVICE_CAPABILITY_USB20_EXTENSION => {
             CheckUsb20Cap(Walk, Cap as PUSB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR, Advance, Result);
             if *Result == Fatal {
@@ -1846,7 +1846,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
             }
 
             if (*Info).Usb20 != core::ptr::null_mut() {
-                Note(Ctx, Result, HubDescCode_CapMultipleUsb20, Always);
+                Note(Ctx, Result, HubDescCode_CapMultipleUsb20, Gate_Always);
             } else {
                 (*Info).Usb20 = Cap as PUSB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR;
             }
@@ -1860,7 +1860,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
             }
 
             if (*Info).SuperSpeed != core::ptr::null_mut() {
-                Note(Ctx, Result, HubDescCode_CapMultipleSuperSpeed, Always);
+                Note(Ctx, Result, HubDescCode_CapMultipleSuperSpeed, Gate_Always);
             } else {
                 (*Info).SuperSpeed = Cap as PUSB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR;
             }
@@ -1874,7 +1874,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
             }
 
             if (*Info).SuperSpeedPlus != core::ptr::null_mut() {
-                Note(Ctx, Result, HubDescCode_CapMultipleSuperSpeedPlus, Always);
+                Note(Ctx, Result, HubDescCode_CapMultipleSuperSpeedPlus, Gate_Always);
             } else {
                 (*Info).SuperSpeedPlus = Cap as PUSB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR;
             }
@@ -1888,7 +1888,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
             }
 
             if (*Info).ContainerId != core::ptr::null_mut() {
-                Note(Ctx, Result, HubDescCode_CapMultipleContainerId, Always);
+                Note(Ctx, Result, HubDescCode_CapMultipleContainerId, Gate_Always);
             } else if (*Info).DiscardContainerId == 0 {
                 (*Info).ContainerId = Cap as PUSB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR;
             }
@@ -1912,7 +1912,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
             }
 
             if (*Info).Billboard != core::ptr::null_mut() {
-                Note(Ctx, Result, HubDescCode_CapMultipleBillboard, Always);
+                Note(Ctx, Result, HubDescCode_CapMultipleBillboard, Gate_Always);
             } else {
                 (*Info).Billboard = Cap as PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR;
             }
@@ -1927,18 +1927,18 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheckBosHeader(Context: *const HubDescContext, Descriptor: PUSB_BOS_DESCRIPTOR, Length: ULONG) -> BOOLEAN {
-    let mut Result: Verdict = Ok;
+    let mut Result: Verdict = Verdict_Ok;
     let mut End: PUCHAR = core::ptr::null_mut();
     let mut Advance: ULONG = 0;
 
     CheckBosFixedPart(Context, Descriptor, Length, core::ptr::addr_of_mut!(End), core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
-    return (Result == Ok) as BOOLEAN;
+    return (Result == Verdict_Ok) as BOOLEAN;
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, Descriptor: PUSB_BOS_DESCRIPTOR, Length: ULONG, mut Info: *mut HubBosInfo, U1ExitLatency: PUSHORT, U2ExitLatency: PUSHORT, LtmCapable: PBOOLEAN, Lpm: *mut HubLpmInfo, DeviceFlags: PULONG) -> BOOLEAN {
     let mut LocalInfo: HubBosInfo = HubBosInfo__make_0();
     let mut Walk: BosWalk = BosWalk__make_0();
-    let mut Result: Verdict = Ok;
+    let mut Result: Verdict = Verdict_Ok;
     let mut Valid: BOOLEAN = TRUE;
     let mut Cursor: PUCHAR = core::ptr::null_mut();
     let mut End: PUCHAR = core::ptr::null_mut();
@@ -1965,13 +1965,13 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
         return FALSE;
     }
 
-    Result = Ok;
+    Result = Verdict_Ok;
     CheckBosFixedPart(Context, Descriptor, Length, core::ptr::addr_of_mut!(End), core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
     if Result == Fatal {
         return FALSE;
     }
 
-    if Result != Ok {
+    if Result != Verdict_Ok {
         Valid = FALSE;
     }
 
@@ -2006,18 +2006,18 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
             return FALSE;
         }
 
-        Result = Ok;
+        Result = Verdict_Ok;
         CheckHeader(Context, Walk.Base, Length, End, Desc, core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
         if Result == Fatal {
             return FALSE;
         }
 
-        if Result != Ok {
+        if Result != Verdict_Ok {
             Valid = FALSE;
         }
 
-        Result = Ok;
-        if (*Desc).bDescriptorType == USB_DEVICE_CAPABILITY_DESCRIPTOR_TYPE {
+        Result = Verdict_Ok;
+        if (*Desc).bDescriptorType == (USB_DEVICE_CAPABILITY_DESCRIPTOR_TYPE as u8) {
             CheckCapability(core::ptr::addr_of_mut!(Walk), Desc as PUSB_DEVICE_CAPABILITY_DESCRIPTOR, core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
         } else {
             HubDescLog(Context, HubDescCode_BosUnknownType, TRUE);
@@ -2027,7 +2027,7 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
             return FALSE;
         }
 
-        if Result != Ok {
+        if Result != Verdict_Ok {
             Valid = FALSE;
         }
 
@@ -2074,7 +2074,7 @@ unsafe extern "system" fn CheckStringCore(
     Length: ULONG,
     Adjusted: PULONG,
 ) -> Verdict {
-    let mut Result: Verdict = Ok;
+    let mut Result: Verdict = Verdict_Ok;
 
     if Length < core::mem::size_of::<USB_COMMON_DESCRIPTOR>() as ULONG {
         *Adjusted = 0 as ULONG;
@@ -2088,7 +2088,7 @@ unsafe extern "system" fn CheckStringCore(
             Ctx,
             core::ptr::addr_of_mut!(Result),
             HubDescCode_StringLengthTooLarge,
-            Always,
+            Gate_Always,
         );
         *Adjusted = Length;
     }
@@ -2099,17 +2099,17 @@ unsafe extern "system" fn CheckStringCore(
             Ctx,
             core::ptr::addr_of_mut!(Result),
             HubDescCode_StringLengthTooSmall,
-            Always,
+            Gate_Always,
         );
         *Adjusted = Length;
     }
 
-    if (*Desc).bDescriptorType != USB_STRING_DESCRIPTOR_TYPE {
+    if (*Desc).bDescriptorType != (USB_STRING_DESCRIPTOR_TYPE as u8) {
         Note(
             Ctx,
             core::ptr::addr_of_mut!(Result),
             HubDescCode_StringWrongType,
-            Always,
+            Gate_Always,
         );
     }
 
@@ -2118,7 +2118,7 @@ unsafe extern "system" fn CheckStringCore(
             Ctx,
             core::ptr::addr_of_mut!(Result),
             HubDescCode_StringLengthOdd,
-            Always,
+            Gate_Always,
         );
         *Adjusted &= !1;
     }
@@ -2128,7 +2128,7 @@ unsafe extern "system" fn CheckStringCore(
             Ctx,
             core::ptr::addr_of_mut!(Result),
             HubDescCode_StringLengthVsBytes,
-            LogOnly,
+            Gate_LogOnly,
         );
     }
 
@@ -2142,16 +2142,16 @@ pub unsafe extern "system" fn HubDescCheckString(Context: *const HubDescContext,
         *AdjustedLength = Adjusted;
     }
 
-    return (Result == Ok) as BOOLEAN;
+    return (Result == Verdict_Ok) as BOOLEAN;
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheckSerialNumber(Context: *const HubDescContext, Descriptor: PUSB_STRING_DESCRIPTOR, Length: PULONG) -> BOOLEAN {
-    let mut Adjusted: ULONG;
+    let mut Adjusted: ULONG = core::mem::zeroed();
     let mut Chars: ULONG;
     let mut i: ULONG;
     let mut Valid: BOOLEAN = TRUE;
 
-    if CheckStringCore(Context, Descriptor, *Length, core::ptr::addr_of_mut!(Adjusted)) != Ok {
+    if CheckStringCore(Context, Descriptor, *Length, core::ptr::addr_of_mut!(Adjusted)) != Verdict_Ok {
         return FALSE;
     }
 
@@ -2211,7 +2211,7 @@ pub unsafe extern "system" fn HubDescCheckMsOsString(Context: *const HubDescCont
         core::ptr::addr_of!((*Descriptor).Signature) as *const core::ffi::c_void,
         core::ptr::addr_of!(Expected) as *const core::ffi::c_void,
         core::mem::size_of::<[WCHAR; 7]>(),
-    ) != 0 {
+    ) != false {
         return TRUE;
     }
 
@@ -2298,11 +2298,11 @@ pub unsafe extern "system" fn HubDescCheckMsOsExtConfig(
     Length: ULONG,
 ) -> BOOLEAN {
     let Function: *const HubMsOsExtConfigFunction =
-        core::ptr::addr_of!((*Descriptor).Function[0 as usize]);
-    let mut Result: Verdict = Ok;
+        core::ptr::addr_of!((*(*Descriptor).Function.as_ptr().add(0 as usize)));
+    let mut Result: Verdict = Verdict_Ok;
 
     if Length != (*Descriptor).Header.dwLength {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_MsOsExtConfigBufferVsLength, NewRule);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_MsOsExtConfigBufferVsLength, Gate_NewRule);
     }
 
     /* Interface numbers are not compared with the configuration */
@@ -2316,7 +2316,7 @@ pub unsafe extern "system" fn HubDescCheckMsOsExtConfig(
         return FALSE;
     }
 
-    return (Result == Ok) as BOOLEAN;
+    return (Result == Verdict_Ok) as BOOLEAN;
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescNextMsOs20(End: PUCHAR, Current: *mut *mut HubMsOs20Common) -> BOOLEAN {
@@ -2331,8 +2331,8 @@ pub unsafe extern "system" fn HubDescNextMsOs20(End: PUCHAR, Current: *mut *mut 
         return FALSE;
     }
 
-    if (*Desc).wDescriptorType == HUB_MSOS20_TYPE_CONFIG_SUBSET ||
-        (*Desc).wDescriptorType == HUB_MSOS20_TYPE_FUNCTION_SUBSET
+    if (*Desc).wDescriptorType == (HUB_MSOS20_TYPE_CONFIG_SUBSET as u16) ||
+        (*Desc).wDescriptorType == (HUB_MSOS20_TYPE_FUNCTION_SUBSET as u16)
     {
         let Subset: *mut HubMsOs20Subset = Desc as *mut HubMsOs20Subset;
 
@@ -2396,7 +2396,7 @@ unsafe extern "system" fn MsOs20AllowedIn(Function: BOOLEAN, Type: ULONG) -> BOO
 }
 unsafe extern "system" fn CheckMsOs20Subset(Ctx: *const HubDescContext, Info: *mut HubMsOs20Info, Desc: *mut HubMsOs20Common, End: PUCHAR, Depth: ULONG) -> BOOLEAN {
     let Subset: *mut HubMsOs20Subset = Desc as *mut HubMsOs20Subset;
-    let Function: BOOLEAN = ((*Desc).wDescriptorType == HUB_MSOS20_TYPE_FUNCTION_SUBSET) as BOOLEAN;
+    let Function: BOOLEAN = ((*Desc).wDescriptorType == (HUB_MSOS20_TYPE_FUNCTION_SUBSET as u16)) as BOOLEAN;
     let LengthCode: HubDescCode = if Function != 0 { HubDescCode_FunctionSubsetLength } else { HubDescCode_ConfigSubsetLength };
     let SmallCode: HubDescCode = if Function != 0 { HubDescCode_FunctionSubsetTotalTooSmall } else { HubDescCode_ConfigSubsetTotalTooSmall };
     let LargeCode: HubDescCode = if Function != 0 { HubDescCode_FunctionSubsetTotalTooLarge } else { HubDescCode_ConfigSubsetTotalTooLarge };
@@ -2555,7 +2555,7 @@ unsafe extern "system" fn CheckMsOs20Registry(Ctx: *const HubDescContext, Info: 
         return FALSE;
     }
 
-    if (*Reg).wPropertyDataType < REG_SZ || (*Reg).wPropertyDataType > REG_MULTI_SZ {
+    if (*Reg).wPropertyDataType < (REG_SZ as u16) || (*Reg).wPropertyDataType > (REG_MULTI_SZ as u16) {
         HubDescLog(Ctx, HubDescCode_MsOs20RegistryType, FALSE);
         return FALSE;
     }
@@ -2643,7 +2643,7 @@ unsafe extern "system" fn CheckMsOs20Ccgp(Ctx: *const HubDescContext, Info: *mut
 }
 unsafe extern "system" fn CheckMsOs20Feature(Ctx: *const HubDescContext, Info: *mut HubMsOs20Info, Desc: *mut HubMsOs20Common, End: PUCHAR, Depth: ULONG) -> BOOLEAN {
     unsafe {
-        match (*Desc).wDescriptorType {
+        match ((*Desc).wDescriptorType) as u32 {
             HUB_MSOS20_TYPE_SET_HEADER => {
                 return CheckMsOs20SetHeader(Ctx, Info, Desc);
             }
@@ -2750,7 +2750,7 @@ pub unsafe extern "system" fn HubDescCheckMsOs20Set(Context: *const HubDescConte
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheck20Hub(Context: *const HubDescContext, Descriptor: PUSB_HUB_DESCRIPTOR, Length: ULONG) -> BOOLEAN {
-    let mut Result: Verdict = Ok;
+    let mut Result: Verdict = Verdict_Ok;
     let Fixed: ULONG = core::mem::offset_of!(USB_HUB_DESCRIPTOR, bRemoveAndPowerMask) as ULONG;
     let mut Ports: ULONG = 0;
     let mut RemovableBytes: ULONG = 0;
@@ -2772,7 +2772,7 @@ pub unsafe extern "system" fn HubDescCheck20Hub(Context: *const HubDescContext, 
 
     Ports = (*Descriptor).bNumberOfPorts as ULONG;
     if Ports == 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20NoPorts, Always);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20NoPorts, Gate_Always);
     }
 
     /* DeviceRemovable has a reserved bit 0 plus one bit per port; the power mask is legacy */
@@ -2781,27 +2781,27 @@ pub unsafe extern "system" fn HubDescCheck20Hub(Context: *const HubDescContext, 
     Expected = Fixed + RemovableBytes + PowerBytes;
 
     if ((*Descriptor).bDescriptorLength as ULONG) < Expected {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20LengthTooSmall, NewRule);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20LengthTooSmall, Gate_NewRule);
     }
 
     if ((*Descriptor).bDescriptorLength as ULONG) > Expected {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20LengthTooLarge, Versioned);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20LengthTooLarge, Gate_Versioned);
     }
 
     if (*Descriptor).bDescriptorType as ULONG != USB_20_HUB_DESCRIPTOR_TYPE {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20WrongType, NewRule);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20WrongType, Gate_NewRule);
     }
 
     if ((*Descriptor).wHubCharacteristics as ULONG & 0x0002) != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20CharacteristicsReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20CharacteristicsReserved, Gate_Reserved);
     }
 
     if ((*Descriptor).wHubCharacteristics as ULONG & 0xFF00) != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20CharacteristicsReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20CharacteristicsReserved, Gate_Reserved);
     }
 
     if ((*Descriptor).bRemoveAndPowerMask[0 as usize] as ULONG & 0x01) != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20RemovableReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20RemovableReserved, Gate_Reserved);
     }
 
     /* Bits past the last port in the last DeviceRemovable byte */
@@ -2809,19 +2809,19 @@ pub unsafe extern "system" fn HubDescCheck20Hub(Context: *const HubDescContext, 
     if Used != 0 {
         Spare = ((0xFF << Used) as UCHAR);
         if ((*Descriptor).bRemoveAndPowerMask[(RemovableBytes - 1) as usize] & Spare) != 0 {
-            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20RemovableMissingPort, Versioned);
+            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20RemovableMissingPort, Gate_Versioned);
         }
     }
 
     i = 0;
     while i < PowerBytes {
         if (*Descriptor).bRemoveAndPowerMask[(RemovableBytes + i) as usize] as ULONG != 0xFF {
-            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20PowerMaskNotOnes, Versioned);
+            Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub20PowerMaskNotOnes, Gate_Versioned);
         }
         i += 1;
     }
 
-    return (Result == Ok) as BOOLEAN;
+    return (Result == Verdict_Ok) as BOOLEAN;
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescCheck30Hub(
@@ -2829,7 +2829,7 @@ pub unsafe extern "system" fn HubDescCheck30Hub(
     Descriptor: PUSB_30_HUB_DESCRIPTOR,
     Length: ULONG,
 ) -> BOOLEAN {
-    let mut Result = Ok;
+    let mut Result = Verdict_Ok;
     let mut Ports: ULONG;
     let mut Spare: ULONG;
 
@@ -2844,40 +2844,40 @@ pub unsafe extern "system" fn HubDescCheck30Hub(
     }
 
     if ((*Descriptor).bLength as usize) < core::mem::size_of::<USB_30_HUB_DESCRIPTOR>() {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30LengthTooSmall, Always);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30LengthTooSmall, Gate_Always);
     }
 
     if ((*Descriptor).bLength as usize) > core::mem::size_of::<USB_30_HUB_DESCRIPTOR>() {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30LengthTooLarge, Versioned);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30LengthTooLarge, Gate_Versioned);
     }
 
-    if (*Descriptor).bDescriptorType != USB_30_HUB_DESCRIPTOR_TYPE {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30WrongType, Always);
+    if (*Descriptor).bDescriptorType != (USB_30_HUB_DESCRIPTOR_TYPE as u8) {
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30WrongType, Gate_Always);
     }
 
     Ports = (*Descriptor).bNumberOfPorts as ULONG;
     if Ports > 15 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30TooManyPorts, Always);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30TooManyPorts, Gate_Always);
     }
 
     if Ports == 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30NoPorts, Always);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30NoPorts, Gate_Always);
     }
 
     if (*Descriptor).wHubCharacteristics & 0x0002 != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30CharacteristicsReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30CharacteristicsReserved, Gate_Reserved);
     }
 
     if (*Descriptor).wHubCharacteristics & 0xFFE0 != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30CharacteristicsReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30CharacteristicsReserved, Gate_Reserved);
     }
 
     if (*Descriptor).bHubHdrDecLat >= 11 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30DecodeLatencyReserved, Versioned);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30DecodeLatencyReserved, Gate_Versioned);
     }
 
     if (*Descriptor).DeviceRemovable & 0x0001 != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30RemovableReserved, Reserved);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30RemovableReserved, Gate_Reserved);
     }
 
     /* Bits above the last port; with 15 or more ports none are left */
@@ -2887,10 +2887,10 @@ pub unsafe extern "system" fn HubDescCheck30Hub(
         0
     };
     if (*Descriptor).DeviceRemovable as ULONG & Spare != 0 {
-        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30RemovableMissingPort, Versioned);
+        Note(Context, core::ptr::addr_of_mut!(Result), HubDescCode_Hub30RemovableMissingPort, Gate_Versioned);
     }
 
-    (Result == Ok) as BOOLEAN
+    (Result == Verdict_Ok) as BOOLEAN
 }
 
 #[no_mangle]
@@ -2939,7 +2939,7 @@ pub unsafe extern "system" fn HubDescFindInterface(
     }
 
     if ((*Config).bLength as usize) < core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>()
-        || (*Config).bDescriptorType != USB_CONFIGURATION_DESCRIPTOR_TYPE
+        || (*Config).bDescriptorType != (USB_CONFIGURATION_DESCRIPTOR_TYPE as u8)
         || ((*Config).wTotalLength as usize) < core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>()
     {
         return core::ptr::null_mut();
@@ -2950,7 +2950,7 @@ pub unsafe extern "system" fn HubDescFindInterface(
             Config as PVOID,
             (*Config).wTotalLength as ULONG,
             At as PVOID,
-            USB_INTERFACE_DESCRIPTOR_TYPE,
+            (USB_INTERFACE_DESCRIPTOR_TYPE) as UCHAR,
         ) as PUSB_INTERFACE_DESCRIPTOR;
         if Match.is_null() {
             return core::ptr::null_mut();
@@ -2990,7 +2990,7 @@ pub unsafe extern "system" fn HubDescFindInterface(
             Config as PVOID,
             (*Config).wTotalLength as ULONG,
             At as PVOID,
-            USB_INTERFACE_DESCRIPTOR_TYPE,
+            (USB_INTERFACE_DESCRIPTOR_TYPE) as UCHAR,
         ) as PUSB_INTERFACE_DESCRIPTOR;
         if !Next.is_null()
             && Number != -1

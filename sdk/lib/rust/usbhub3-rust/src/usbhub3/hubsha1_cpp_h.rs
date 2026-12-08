@@ -84,7 +84,7 @@ pub unsafe extern "system" fn HubSha1Update(this_: *mut HubSha1, Data: *const VO
     (*this_).TotalBytes += Length as ULONG64;
 
     while Length != 0 {
-        Chunk = min(Length, core::mem::size_of::<[UCHAR; 64]>() - (*this_).BlockUsed as usize);
+        Chunk = min(Length, (core::mem::size_of::<[UCHAR; 64]>() - (*this_).BlockUsed as usize) as _);
         RtlCopyMemory!(
             core::ptr::addr_of_mut!((*this_).Block).cast::<UCHAR>().add((*this_).BlockUsed as usize) as *mut VOID,
             Bytes as *const VOID,
@@ -144,5 +144,5 @@ pub unsafe extern "system" fn HubSha1Final(Context: *mut HubSha1, Digest: PUCHAR
         Index += 1;
     }
 
-    RtlSecureZeroMemory(Context as PVOID, core::mem::size_of::<HubSha1>());
+    RtlSecureZeroMemory(Context as PVOID, (core::mem::size_of::<HubSha1>()) as _);
 }

@@ -48,8 +48,8 @@ unsafe extern "system" fn HubInstallMsOs20Property(Child: *mut HubChild, Propert
     return HubWriteDeviceValue(
         Child,
         core::ptr::addr_of_mut!(ValueName),
-        (*Property).wPropertyDataType,
-        DataLength,
+        ((*Property).wPropertyDataType) as ULONG,
+        (DataLength) as ULONG,
         Tail.add(core::mem::size_of::<USHORT>()) as PVOID,
     );
 }
@@ -89,7 +89,7 @@ unsafe extern "system" fn HubCustomPropertyValid(Buffer: *const UCHAR, Total: UL
     RtlCopyMemory!(
         core::ptr::addr_of_mut!(DataLength) as *mut _,
         (Name as *const UCHAR).add(NameLength as usize) as *const _,
-        core::mem::size_of::<ULONG>() as _,
+        core::mem::size_of::<ULONG>(),
     );
 
     return (DataLength <= (*Size).wrapping_sub(MSOS_CUSTOM_PROPERTY_FIXED).wrapping_sub(NameLength)) as BOOLEAN;
@@ -157,7 +157,7 @@ impl DeviceMachine {
 
         PAGED_CODE!();
 
-        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_DDBB1D897503.as_ptr(), Record.as_mut_ptr(), core::mem::size_of::<[UCHAR; 2]>());
+        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_DDBB1D897503.as_ptr(), (Record.as_mut_ptr()).cast(), (core::mem::size_of::<[UCHAR; 2]>()) as ULONG);
         (*(*this_).m_Device).SetProperty(ChildProperty_MsOsNotSupported);
     }
     pub unsafe fn StoreMsOsVendorCode(&mut self) {
@@ -168,17 +168,17 @@ impl DeviceMachine {
 
         Record[0] = 1;
         Record[1] = (*(*this_).m_Device).m_MsOsVendorCode;
-        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_DDBB1D897503.as_ptr(), Record.as_mut_ptr(), core::mem::size_of_val(&Record));
+        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_DDBB1D897503.as_ptr(), (Record.as_mut_ptr()).cast(), (core::mem::size_of_val(&Record)) as ULONG);
     }
     pub unsafe fn MsOsContainerIdSupported(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return (((*(*this_).m_Device).m_MsOsString.bPad & MSOS_FLAG_CONTAINER_ID) != 0) as BOOLEAN;
+        return (((*(*this_).m_Device).m_MsOsString.bPad & (MSOS_FLAG_CONTAINER_ID as u8)) != 0) as BOOLEAN;
     }
     pub unsafe fn MarkContainerIdUnsupported(&mut self) {
         let this_: *mut Self = self;
         let mut Record: USHORT = 1;
 
-        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_605C6073F84E.as_ptr(), core::ptr::addr_of_mut!(Record), core::mem::size_of::<USHORT>());
+        HubWriteUsbflagsValue((*this_).m_Device, CPP_COM_WSTR_605C6073F84E.as_ptr(), (core::ptr::addr_of_mut!(Record)).cast(), (core::mem::size_of::<USHORT>()) as ULONG);
         (*(*this_).m_Device).m_Hacks |= (ChildHack_SkipContainerIdQuery) as ULONG;
     }
     pub unsafe fn MsOsExtendedConfigSupported(&mut self) -> BOOLEAN {
@@ -259,7 +259,7 @@ impl DeviceMachine {
             core::ptr::addr_of_mut!(Name),
             REG_DWORD,
             core::mem::size_of::<ULONG>() as ULONG,
-            core::ptr::addr_of_mut!(Value),
+            (core::ptr::addr_of_mut!(Value)).cast(),
         )) as BOOLEAN;
     }
     pub unsafe fn MsOs20ValuesWanted(&mut self) -> BOOLEAN {
@@ -290,7 +290,7 @@ impl DeviceMachine {
         Current = Header as *mut HubMsOs20Common;
 
         while !Current.is_null() {
-            if (*Current).wDescriptorType == MSOS20_TYPE_REGISTRY_PROPERTY {
+            if (*Current).wDescriptorType == (MSOS20_TYPE_REGISTRY_PROPERTY as u16) {
                 /* The registry write reports its own failure */
                 Status = HubInstallMsOs20Property(Child, Current as *const HubMsOs20Registry);
                 if !NT_SUCCESS!(Status) {
@@ -316,8 +316,8 @@ impl DeviceMachine {
                 LOCALE_NEUTRAL,
                 0,
                 DEVPROP_TYPE_GUID,
-                core::mem::size_of_val(&*core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId)),
-                core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId) as *const u8,
+                (core::mem::size_of_val(&*core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId))) as ULONG,
+                (core::ptr::addr_of!((*(*Child).m_MsOs20.ModelId).ModelId) as *mut u8).cast(),
             );
             if !NT_SUCCESS!(Status) {
                 DPRINT1!("Setting the model id failed 0x%lx\n", Status);
@@ -337,8 +337,8 @@ impl DeviceMachine {
         }
 
         if (*Header).dwLength as usize >= core::mem::size_of::<HubMsOsExtPropHeader>() &&
-            (*Header).bcdVersion == MSOS_EXT_PROPERTIES_VERSION &&
-            (*Header).wIndex == MSOS_EXT_PROPERTIES_INDEX &&
+            (*Header).bcdVersion == (MSOS_EXT_PROPERTIES_VERSION as u16) &&
+            (*Header).wIndex == (MSOS_EXT_PROPERTIES_INDEX as u16) &&
             (*Header).wCount != 0 {
             return TRUE;
         }
@@ -379,7 +379,7 @@ impl DeviceMachine {
             return FALSE;
         }
 
-        if RtlEqualMemory(Buffer as *const core::ffi::c_void, Header as *const core::ffi::c_void, core::mem::size_of::<HubMsOsExtPropHeader>()) == 0 {
+        if RtlEqualMemory(Buffer as *const core::ffi::c_void, Header as *const core::ffi::c_void, core::mem::size_of::<HubMsOsExtPropHeader>()) == false {
             DPRINT1!("Device %p extended properties header changed between reads\n", Child);
             return FALSE;
         }
@@ -404,7 +404,7 @@ impl DeviceMachine {
         }
 
         if Found != (*Header).wCount as ULONG {
-            DPRINT1!("Device %p has %lu custom properties, header says %u\n", Child, Found, (*Header).wCount);
+            DPRINT1!("Device %p has %lu custom properties, header says %u\n", Child, Found, (*Header).wCount as core::ffi::c_uint);
             return FALSE;
         }
 
@@ -419,7 +419,7 @@ impl DeviceMachine {
         let mut Property: *const HubMsOsCustomProperty = core::ptr::null();
         let mut Name: _UNICODE_STRING = core::mem::zeroed();
         let mut Tail: *const UCHAR;
-        let mut DataLength: ULONG;
+        let mut DataLength: ULONG = core::mem::zeroed();
         let mut Index: USHORT;
 
         PAGED_CODE!();
@@ -467,7 +467,7 @@ impl DeviceMachine {
     }
     pub unsafe fn AltEnumNeededOnReenum(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        if !(*this_).AltEnumNeededAfterBos() {
+        if (((*this_).AltEnumNeededAfterBos()) == 0) {
             return FALSE;
         }
 

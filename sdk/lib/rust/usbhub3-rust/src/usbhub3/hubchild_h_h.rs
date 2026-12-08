@@ -82,7 +82,7 @@ impl HubChild {
     }
     pub unsafe fn HasState(&mut self, Flag: ChildState) -> BOOLEAN {
         let this_: *mut Self = self;
-        return ((*this_).m_StateFlags & (Flag as LONG)) != 0;
+        return (((*this_).m_StateFlags & (Flag as LONG)) != 0) as u8;
     }
     pub unsafe fn SetState(&mut self, Flag: ChildState) {
         let this_: *mut Self = self;

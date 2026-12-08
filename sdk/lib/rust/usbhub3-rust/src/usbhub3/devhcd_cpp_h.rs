@@ -145,9 +145,9 @@ pub unsafe extern "system" fn HubChildSubmitUcxIoctl(Child: *mut HubChild, IoCon
         core::ptr::null_mut(),
     );
     if NT_SUCCESS!(Status) {
-        WdfRequestSetCompletionRoutine(Request, HubChildUcxIoctlComplete, Child);
+        WdfRequestSetCompletionRoutine(Request, Some(HubChildUcxIoctlComplete), (Child).cast());
 
-        if WdfRequestSend(Request, Target, WDF_NO_SEND_OPTIONS) != 0 {
+        if WdfRequestSend(Request, Target, core::ptr::null_mut()) != 0 {
             return STATUS_SUCCESS;
         }
 
@@ -162,8 +162,8 @@ pub unsafe extern "system" fn HubChildSubmitUcxIoctl(Child: *mut HubChild, IoCon
 unsafe extern "system" fn HubChildEnableDone(Child: *mut HubChild, Status: NTSTATUS) -> NTSTATUS {
     let Enable: *mut USBDEVICE_ENABLE = core::ptr::addr_of_mut!((*(*Child).m_UcxPayload).Enable);
 
-    if (*Enable).FailureFlags.InsufficientHardwareResourcesForDefaultEndpoint != 0 ||
-        (*Enable).FailureFlags.InsufficientHardwareResourcesForDevice != 0
+    if (*Enable).FailureFlags.InsufficientHardwareResourcesForDefaultEndpoint() != 0 ||
+        (*Enable).FailureFlags.InsufficientHardwareResourcesForDevice() != 0
     {
         DPRINT!("Device {:p} enable ran out of controller resources\n", Child);
         (*Child).m_LastUsbdStatus = USBD_STATUS_NO_BANDWIDTH;
@@ -171,7 +171,7 @@ unsafe extern "system" fn HubChildEnableDone(Child: *mut HubChild, Status: NTSTA
         return STATUS_UNSUCCESSFUL;
     }
 
-    if NT_SUCCESS!(Status) != 0
+    if NT_SUCCESS!(Status) != false
     {
         HubChildStopBandwidthTimer(Child);
         return Status;
@@ -197,21 +197,21 @@ unsafe extern "system" fn HubChildConfigureDone(Child: *mut HubChild, Status: *m
 
     if (*Configure).ExitLatencyDelta != 0 {
         /* The ELD exit latency is cleared either way */
-        if (*Configure).FailureFlags.MaxExitLatencyTooLarge != 0 {
+        if (*Configure).FailureFlags.MaxExitLatencyTooLarge() != 0 {
             DPRINT1!("Device %p exit latency delta %lu rejected, effective latency %u\n",
-                    Child, (*Configure).ExitLatencyDelta, (*Child).m_EffectiveExitLatency);
+                    Child, (*Configure).ExitLatencyDelta, (*Child).m_EffectiveExitLatency as core::ffi::c_uint);
             (*Child).m_MaxExitLatencyFromEld = 0;
         } else if NT_SUCCESS!(*Status) {
-            (*Child).m_MaxExitLatencyFromEld = (*Child).m_EffectiveExitLatency + (*Configure).ExitLatencyDelta;
+            (*Child).m_MaxExitLatencyFromEld = ((*Child).m_EffectiveExitLatency + ((*Configure).ExitLatencyDelta) as u16) as _;
             DPRINT!("Device %p max exit latency from delta is %lu\n", Child, (*Child).m_MaxExitLatencyFromEld);
         } else {
             (*Child).m_MaxExitLatencyFromEld = 0;
         }
     }
 
-    Failed = (((*Configure).FailureFlags.InsufficientBandwidth != 0)
-        || ((*Configure).FailureFlags.InsufficientHardwareResourcesForEndpoints != 0)
-        || ((*Configure).FailureFlags.MaxExitLatencyTooLarge != 0)) as BOOLEAN;
+    Failed = (((*Configure).FailureFlags.InsufficientBandwidth() != 0)
+        || ((*Configure).FailureFlags.InsufficientHardwareResourcesForEndpoints() != 0)
+        || ((*Configure).FailureFlags.MaxExitLatencyTooLarge() != 0)) as BOOLEAN;
 
     if Failed != 0 {
         DPRINT!("Device %p endpoint configure ran out of bandwidth or resources\n", Child);
@@ -221,7 +221,7 @@ unsafe extern "system" fn HubChildConfigureDone(Child: *mut HubChild, Status: *m
         /* Older controllers report a latency problem as a resource problem; retry without U1 and U2 */
         if (*Child).m_EffectiveExitLatency != 0 {
             DPRINT1!("Device %p endpoint configure failed at exit latency %u, retrying without U1 and U2\n",
-                    Child, (*Child).m_EffectiveExitLatency);
+                    Child, (*Child).m_EffectiveExitLatency as core::ffi::c_uint);
             HubChildKeepUnchanged(Child, (*Child).m_EndpointsToDisable, (*Child).m_DisableCount);
             (*Child).m_DisableCount = 0;
 
@@ -284,12 +284,12 @@ unsafe extern "system" fn HubChildTakeTunnelState(Child: *mut HubChild) {
     let Update: PUSBDEVICE_UPDATE = core::ptr::addr_of_mut!((*(*Child).m_UcxPayload).Update);
     let State: UCHAR;
 
-    if (*Update).Flags.UpdateTunnelState == 0 {
+    if (*Update).Flags.UpdateTunnelState() == 0 {
         return;
     }
 
     State = (*UcxHubUpdateTunnelAnswer(Update)).TunnelState;
-    if State == HUB_TUNNEL_STATE_NONE {
+    if State == (HUB_TUNNEL_STATE_NONE as UCHAR) {
         DPRINT1!("Device %p controller gave no USB4 tunnel state\n", Child);
         return;
     }
@@ -300,7 +300,7 @@ unsafe extern "system" fn HubChildTakeTunnelState(Child: *mut HubChild) {
 
 unsafe extern "system" fn HubChildUcxIoctlComplete(Request: WDFREQUEST, Target: WDFIOTARGET, Params: PWDF_REQUEST_COMPLETION_PARAMS, Context: WDFCONTEXT) {
     let Child: *mut HubChild = Context as *mut HubChild;
-    let mut Status: NTSTATUS = (*Params).IoStatus.Status;
+    let mut Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
 
     UNREFERENCED_PARAMETER!(Request);
     UNREFERENCED_PARAMETER!(Target);
@@ -329,9 +329,9 @@ unsafe extern "system" fn HubChildUcxIoctlComplete(Request: WDFREQUEST, Target: 
             if NT_SUCCESS!(Status) {
                 (*Child).m_EffectiveExitLatency = (*Child).m_TargetExitLatency;
                 HubChildTakeTunnelState(Child);
-            } else if (*(*Child).m_UcxPayload).Update.FailureFlags.MaxExitLatencyTooLarge != 0 {
+            } else if (*(*Child).m_UcxPayload).Update.FailureFlags.MaxExitLatencyTooLarge() != 0 {
                 DPRINT1!("Device %p exit latency %u too large for the controller 0x%lx\n",
-                        Child, (*Child).m_TargetExitLatency, Status);
+                        Child, (*Child).m_TargetExitLatency as core::ffi::c_uint, Status);
                 (*Child).Post(DsmEvent_ControllerExitLatencyTooLarge);
                 return;
             }
@@ -385,32 +385,32 @@ unsafe extern "system" fn HubChildReadUsb20Lpm(this_: *mut HubChild, Lpm: *mut H
 
             Extension = Current as PUSB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR;
 
-            if (*Common).bDescriptorType != USB_DEVICE_CAPABILITY_DESCRIPTOR_TYPE
+            if (*Common).bDescriptorType != (USB_DEVICE_CAPABILITY_DESCRIPTOR_TYPE as u8)
                 || ((*Common).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR>()
                 || Current.add(core::mem::size_of::<USB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR>()) > End
-                || (*Extension).bDevCapabilityType != USB_DEVICE_CAPABILITY_USB20_EXTENSION
-                || (*Extension).bmAttributes.LPMCapable == 0
+                || (*Extension).bDevCapabilityType != (USB_DEVICE_CAPABILITY_USB20_EXTENSION as u8)
+                || (*Extension).bmAttributes.LPMCapable() == 0
             {
                 break 'body;
             }
 
-            Baseline = (*Extension).bmAttributes.BaselineBESL as UCHAR;
-            Deep = (*Extension).bmAttributes.DeepBESL as UCHAR;
+            Baseline = (*Extension).bmAttributes.BaselineBESL() as UCHAR;
+            Deep = (*Extension).bmAttributes.DeepBESL() as UCHAR;
 
             (*Lpm).Capable = TRUE;
-            if (*Extension).bmAttributes.BESLAndAlternateHIRDSupported != 0 {
+            if (*Extension).bmAttributes.BESLAndAlternateHIRDSupported() != 0 {
                 (*Lpm).Besl = TRUE;
             }
 
-            if (*Extension).bmAttributes.BaselineBESLValid != 0 && Baseline != 0 {
+            if (*Extension).bmAttributes.BaselineBESLValid() != 0 && Baseline != 0 {
                 (*Lpm).BaselineValid = TRUE;
                 (*Lpm).Baseline = Baseline;
             }
 
             /* A deep value not above a valid baseline is ignored */
-            if (*Extension).bmAttributes.DeepBESLValid != 0
+            if (*Extension).bmAttributes.DeepBESLValid() != 0
                 && Deep != 0
-                && !((*Extension).bmAttributes.BaselineBESLValid != 0 && Deep <= Baseline)
+                && !((*Extension).bmAttributes.BaselineBESLValid() != 0 && Deep <= Baseline)
             {
                 (*Lpm).DeepValid = TRUE;
                 (*Lpm).Deep = Deep;
@@ -444,23 +444,22 @@ unsafe extern "system" fn HubChildComputeLpm20(this_: *mut HubChild, Update: PUS
     }
 
     if Result == HubLpm20Status_Enabled {
-        (*Update).Flags.Update20HardwareLpmParameters = 1;
-        (*Update).Usb20HardwareLpmParameters.HardwareLpmEnable = 1;
-        (*Update).Usb20HardwareLpmParameters.L1Timeout = HubDriver.Usb20LpmTimeout;
-        (*Update).Usb20HardwareLpmParameters.RemoteWakeEnable =
-            if (*this_).HasHack(ChildHack_DisableRemoteWakeForUsb20Lpm) != 0 { 0 } else { 1 };
-        (*Update).Usb20HardwareLpmParameters.BestEffortServiceLatency = LPM20_DEFAULT_BESL;
-        (*Update).Usb20HardwareLpmParameters.BestEffortServiceLatencyDeep = 0;
-        (*Update).Usb20HardwareLpmParameters.HostInitiatedResumeDurationMode = 0;
+        (*Update).Flags.set_Update20HardwareLpmParameters((1) as _);
+        (*Update).Usb20HardwareLpmParameters.set_HardwareLpmEnable((1) as _);
+        (*Update).Usb20HardwareLpmParameters.set_L1Timeout((HubDriver.Usb20LpmTimeout) as _);
+        (*Update).Usb20HardwareLpmParameters.set_RemoteWakeEnable((if (*this_).HasHack(ChildHack_DisableRemoteWakeForUsb20Lpm) != 0 { 0 } else { 1 }) as _);
+        (*Update).Usb20HardwareLpmParameters.set_BestEffortServiceLatency((LPM20_DEFAULT_BESL) as _);
+        (*Update).Usb20HardwareLpmParameters.set_BestEffortServiceLatencyDeep((0) as _);
+        (*Update).Usb20HardwareLpmParameters.set_HostInitiatedResumeDurationMode((0) as _);
 
         if (*(*this_).m_Port).HasProperty(PortProperty_BeslCapable) != 0 {
             if Lpm.BaselineValid != 0 {
-                (*Update).Usb20HardwareLpmParameters.BestEffortServiceLatency = Lpm.Baseline;
+                (*Update).Usb20HardwareLpmParameters.set_BestEffortServiceLatency((Lpm.Baseline) as _);
             }
 
             if Lpm.DeepValid != 0 {
-                (*Update).Usb20HardwareLpmParameters.BestEffortServiceLatencyDeep = Lpm.Deep;
-                (*Update).Usb20HardwareLpmParameters.HostInitiatedResumeDurationMode = 1;
+                (*Update).Usb20HardwareLpmParameters.set_BestEffortServiceLatencyDeep((Lpm.Deep) as _);
+                (*Update).Usb20HardwareLpmParameters.set_HostInitiatedResumeDurationMode((1) as _);
             }
         }
     }
@@ -477,7 +476,7 @@ unsafe extern "system" fn HubChildComputeLpm20(this_: *mut HubChild, Update: PUS
 }
 
 unsafe extern "system" fn HubChildResetTargetEndpoint(Child: *mut HubChild, Flags: ULONG) {
-    let Payload: *mut HubUcxPayload = HubChildNewPayload(Child, UCX_SIZE_EP_RESET);
+    let Payload: *mut HubUcxPayload = HubChildNewPayload(Child, (UCX_SIZE_EP_RESET) as ULONG);
 
     if (*Child).m_TargetPipe.is_null() {
         DPRINT1!("Device %p endpoint reset without a target pipe\n", Child);
@@ -509,7 +508,7 @@ pub unsafe extern "system" fn HubChildDeleteInterface(Child: *mut HubChild, Inte
         Index += 1;
     }
 
-    WdfObjectDelete((*Interface).Memory);
+    WdfObjectDelete(((*Interface).Memory).cast());
 }
 unsafe extern "system" fn HubChildDeleteConfiguration(Child: *mut HubChild, Slot: *mut *mut HubConfiguration) {
     let mut Config: *mut HubConfiguration = core::ptr::null_mut();
@@ -530,7 +529,7 @@ unsafe extern "system" fn HubChildDeleteConfiguration(Child: *mut HubChild, Slot
         HubChildDeleteInterface(Child, CONTAINING_RECORD!(Entry, HubInterface, Link));
     }
 
-    WdfObjectDelete((*Config).Memory);
+    WdfObjectDelete(((*Config).Memory).cast());
 }
 
 unsafe extern "system" fn HubChildClientRequestComplete(Request: WDFREQUEST, Target: WDFIOTARGET, Params: PWDF_REQUEST_COMPLETION_PARAMS, Context: WDFCONTEXT) {
@@ -538,7 +537,7 @@ unsafe extern "system" fn HubChildClientRequestComplete(Request: WDFREQUEST, Tar
 
     UNREFERENCED_PARAMETER!(Target);
 
-    WdfRequestCompleteWithInformation(Request, (*Params).IoStatus.Status, (*Params).IoStatus.Information);
+    WdfRequestCompleteWithInformation(Request, (*Params).IoStatus.__bindgen_anon_1.Status, (*Params).IoStatus.Information);
     (*Child).Post(DsmEvent_ControllerRequestDone);
 }
 #[no_mangle]
@@ -546,9 +545,9 @@ pub unsafe extern "system" fn HubChildForwardToController(Child: *mut HubChild) 
     let Request: WDFREQUEST = (*Child).m_ClientRequest;
 
     WdfRequestFormatRequestUsingCurrentType(Request);
-    WdfRequestSetCompletionRoutine(Request, HubChildClientRequestComplete, Child);
+    WdfRequestSetCompletionRoutine(Request, Some(HubChildClientRequestComplete), (Child).cast());
 
-    if WdfRequestSend(Request, (*(*Child).m_Hub).m_RootHubTarget, WDF_NO_SEND_OPTIONS) == 0 {
+    if WdfRequestSend(Request, (*(*Child).m_Hub).m_RootHubTarget, core::ptr::null_mut()) == 0 {
         DPRINT1!("Device %p client request not sent 0x%lx\n", Child, WdfRequestGetStatus(Request));
         WdfRequestComplete(Request, WdfRequestGetStatus(Request));
         (*Child).Post(DsmEvent_ControllerRequestDone);
@@ -574,24 +573,24 @@ unsafe extern "system" fn HubQueryBusInformation(
 
     *Result = core::ptr::null_mut();
 
-    Buffer = ExAllocatePoolWithTag(PagedPool, Length, HUB_TAG_HUB) as PUSB_BUS_INFORMATION_LEVEL_1;
+    Buffer = ExAllocatePoolWithTag(PagedPool, (Length) as SIZE_T, HUB_TAG_HUB) as PUSB_BUS_INFORMATION_LEVEL_1;
     if Buffer.is_null() {
         DPRINT1!("Hub %p no memory for bus information\n", Hub);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    Status = ((*Hub).m_Usbdi.QueryBusInformation.unwrap_unchecked())(BusContext, 1, Buffer, &mut Length, &mut Actual);
+    Status = ((*Hub).m_Usbdi.QueryBusInformation.unwrap_unchecked())(BusContext, 1, (Buffer).cast(), &mut Length, &mut Actual);
     if Status == STATUS_BUFFER_TOO_SMALL {
         ExFreePoolWithTag(Buffer as PVOID, HUB_TAG_HUB);
 
         Length = Actual;
-        Buffer = ExAllocatePoolWithTag(PagedPool, Length, HUB_TAG_HUB) as PUSB_BUS_INFORMATION_LEVEL_1;
+        Buffer = ExAllocatePoolWithTag(PagedPool, (Length) as SIZE_T, HUB_TAG_HUB) as PUSB_BUS_INFORMATION_LEVEL_1;
         if Buffer.is_null() {
             DPRINT1!("Hub %p no memory for %lu bytes of bus information\n", Hub, Length);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
-        Status = ((*Hub).m_Usbdi.QueryBusInformation.unwrap_unchecked())(BusContext, 1, Buffer, &mut Length, &mut Actual);
+        Status = ((*Hub).m_Usbdi.QueryBusInformation.unwrap_unchecked())(BusContext, 1, (Buffer).cast(), &mut Length, &mut Actual);
     }
 
     if !NT_SUCCESS!(Status) {
@@ -624,7 +623,7 @@ pub unsafe extern "system" fn HubQueryControllerName(Hub: *mut HubFdo, Name: PUS
             Length - (core::mem::offset_of!(USB_HUB_NAME, HubName) as ULONG),
         );
         RtlCopyMemory!(
-            (*Name).HubName.as_mut_ptr() as *mut core::ffi::c_void,
+            core::ptr::addr_of_mut!((*Name).HubName).cast() as *mut core::ffi::c_void,
             (*Info).ControllerNameUnicodeString.as_ptr() as *const core::ffi::c_void,
             Copy as usize,
         );
@@ -638,7 +637,7 @@ pub unsafe extern "system" fn HubQueryDeviceBusInfo(Child: *mut HubChild, Notifi
     let mut Info: PUSB_BUS_INFORMATION_LEVEL_1 = core::ptr::null_mut();
     let mut Status: NTSTATUS;
 
-    Status = HubQueryBusInformation((*Child).m_Hub, (*Child).m_UsbDevice, core::ptr::addr_of_mut!(Info));
+    Status = HubQueryBusInformation((*Child).m_Hub, ((*Child).m_UsbDevice).cast(), core::ptr::addr_of_mut!(Info));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
@@ -694,7 +693,7 @@ impl DeviceMachine {
     }
     pub unsafe fn ClaimAddressZero(&mut self) {
         let this_: *mut Self = self;
-        HubChildNewPayload((*this_).m_Device, UCX_SIZE_ADDRESS0);
+        HubChildNewPayload((*this_).m_Device, (UCX_SIZE_ADDRESS0) as ULONG);
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_ADDRESS0_OWNERSHIP_ACQUIRE);
     }
     pub unsafe fn ReleaseAddressZero(&mut self) {
@@ -716,7 +715,7 @@ impl DeviceMachine {
     pub unsafe fn UpdateDeviceInController(&mut self) {
         let this_: *mut Self = self;
         let Child: *mut HubChild = (*this_).m_Device;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload(Child, UCX_SIZE_UPDATE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload(Child, (UCX_SIZE_UPDATE) as ULONG);
         let Update: *mut USBDEVICE_UPDATE = core::ptr::addr_of_mut!((*Payload).Update);
         let IsHub: BOOLEAN = (*Child).HasProperty(ChildProperty_IsHub);
 
@@ -725,21 +724,21 @@ impl DeviceMachine {
         if (*(*Child).m_Port).HasFlag(PortFlag_Usb4Host) != 0
         {
             (*Child).m_TunnelState = HUB_TUNNEL_STATE_UNKNOWN;
-            (*Update).Flags.UpdateTunnelState = 1;
+            (*Update).Flags.set_UpdateTunnelState((1) as _);
         }
 
-        (*Update).Flags.UpdateDeviceDescriptor = 1;
-        (*Update).Flags.UpdateBosDescriptor = 1;
-        (*Update).Flags.UpdateMaxExitLatency = 1;
-        (*Update).Flags.UpdateIsHub = 1;
+        (*Update).Flags.set_UpdateDeviceDescriptor((1) as _);
+        (*Update).Flags.set_UpdateBosDescriptor((1) as _);
+        (*Update).Flags.set_UpdateMaxExitLatency((1) as _);
+        (*Update).Flags.set_UpdateIsHub((1) as _);
         if (*Child).HasHack(ChildHack_TolerateStalePipes) != 0 {
-            (*Update).Flags.UpdateAllowIoOnInvalidPipeHandles = 1;
+            (*Update).Flags.set_UpdateAllowIoOnInvalidPipeHandles((1) as _);
         }
 
         (*Update).DeviceDescriptor = core::ptr::addr_of_mut!((*Child).m_DeviceDescriptor);
         (*Update).BosDescriptor = (*Child).m_Bos;
         (*Update).MaxExitLatency = if HubChildU2ForEnumerated(Child) != 0 {
-            (*Child).m_HostU2ExitLatency
+            ((*Child).m_HostU2ExitLatency) as _
         } else {
             0
         };
@@ -753,11 +752,11 @@ impl DeviceMachine {
             && IsHub == 0
             && (*(*Child).m_Port).m_Info.Protocol == 0x200
         {
-            (*Update).Flags.UpdateRootPortResumeTime = 1;
+            (*Update).Flags.set_UpdateRootPortResumeTime((1) as _);
             (*Update).RootPortResumeTime = if (*(*Child).m_Hub).IsRootHub() != 0 {
-                (*Child).m_ResumeSignalingTime
+                ((*Child).m_ResumeSignalingTime) as _
             } else {
-                HUB_ROOT_RESUME_SIGNAL_MS
+                (HUB_ROOT_RESUME_SIGNAL_MS as u16)
             };
         }
 
@@ -765,7 +764,7 @@ impl DeviceMachine {
     }
     pub unsafe fn DisableDeviceInController(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_DISABLE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_DISABLE) as ULONG);
 
         (*Payload).Disable.DefaultEndpoint = (*(*this_).m_Device).m_DefaultEndpoint;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_DISABLE);
@@ -774,7 +773,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         let Hub: *mut HubFdo = (*(*this_).m_Device).m_Hub;
 
-        ((*Hub).m_Stack.EndpointDelete)(
+        (((*Hub).m_Stack.EndpointDelete).unwrap_unchecked())(
             (*Hub).UsbDevice(),
             (*(*this_).m_Device).m_UsbDevice,
             (*(*this_).m_Device).m_DefaultEndpoint,
@@ -799,19 +798,19 @@ impl DeviceMachine {
 
         if ((*Child).m_Kind & DSM_KIND_SUPER_SPEED) != 0 {
             (*Info).DeviceSpeed = UsbSuperSpeed;
-            (*Child).m_MaxPacketSize0 = EP0_PACKET_SUPER;
+            (*Child).m_MaxPacketSize0 = (EP0_PACKET_SUPER as u16);
         } else if ((*Child).m_Kind & DSM_KIND_HIGH_SPEED) != 0 {
             (*Info).DeviceSpeed = UsbHighSpeed;
-            (*Child).m_MaxPacketSize0 = EP0_PACKET_HIGH_FULL;
+            (*Child).m_MaxPacketSize0 = (EP0_PACKET_HIGH_FULL as u16);
         } else if ((*Child).m_Kind & DSM_KIND_LOW_SPEED) != 0 {
             (*Info).DeviceSpeed = UsbLowSpeed;
-            (*Child).m_MaxPacketSize0 = EP0_PACKET_LOW;
+            (*Child).m_MaxPacketSize0 = (EP0_PACKET_LOW as u16);
         } else {
             (*Info).DeviceSpeed = UsbFullSpeed;
-            (*Child).m_MaxPacketSize0 = EP0_PACKET_HIGH_FULL;
+            (*Child).m_MaxPacketSize0 = (EP0_PACKET_HIGH_FULL as u16);
         }
 
-        (*Info).PortNumber = (*(*Child).m_Port).Number();
+        (*Info).PortNumber = ((*(*Child).m_Port).Number()) as _;
         (*Info).HubDeviceContext = Child as UCXHUB_DEVICE_CONTEXT;
 
         Status = ((*Hub).m_Stack.DeviceCreate.unwrap_unchecked())(
@@ -822,7 +821,7 @@ impl DeviceMachine {
         if !NT_SUCCESS!(Status) {
             DPRINT1!(
                 "Port %u controller device create failed 0x%lx\n",
-                (*(*Child).m_Port).Number(),
+                (*(*Child).m_Port).Number() as core::ffi::c_uint,
                 Status
             );
             HubChildFailStatus(Child, STATUS_INSUFFICIENT_RESOURCES, USBD_STATUS_INSUFFICIENT_RESOURCES);
@@ -839,10 +838,10 @@ impl DeviceMachine {
         let mut Endpoint: UCXENDPOINT = core::mem::zeroed();
         let mut Status: NTSTATUS;
 
-        Status = ((*Hub).m_Stack.CreateControlEndpoint)(
+        Status = (((*Hub).m_Stack.CreateControlEndpoint).unwrap_unchecked())(
             (*Hub).UsbDevice(),
             (*Child).m_UsbDevice,
-            (*Child).m_MaxPacketSize0,
+            ((*Child).m_MaxPacketSize0) as _,
             core::ptr::addr_of_mut!(Endpoint),
         );
         if !NT_SUCCESS!(Status) {
@@ -856,17 +855,17 @@ impl DeviceMachine {
     }
     pub unsafe fn EnableDeviceInController(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_ENABLE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_ENABLE) as ULONG);
 
         (*Payload).Enable.DefaultEndpoint = (*(*this_).m_Device).m_DefaultEndpoint;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_ENABLE);
     }
     pub unsafe fn UpdateDefaultEndpoint(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_EP0_UPDATE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_EP0_UPDATE) as ULONG);
 
         (*Payload).DefaultEndpoint.DefaultEndpoint = (*(*this_).m_Device).m_DefaultEndpoint;
-        (*Payload).DefaultEndpoint.MaxPacketSize = (*(*this_).m_Device).m_MaxPacketSize0;
+        (*Payload).DefaultEndpoint.MaxPacketSize = ((*(*this_).m_Device).m_MaxPacketSize0) as _;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEFAULT_ENDPOINT_UPDATE);
     }
     pub unsafe fn NotifyDeviceReset(&mut self) {
@@ -927,7 +926,7 @@ impl DeviceMachine {
 
         if NT_SUCCESS!(Status)
         {
-            Payload = HubChildNewPayload(Child, UCX_SIZE_RESET);
+            Payload = HubChildNewPayload(Child, (UCX_SIZE_RESET) as ULONG);
             (*Payload).Reset.DefaultEndpoint = (*Child).m_DefaultEndpoint;
             (*Payload).Reset.EndpointsToDisableCount = Count;
             (*Payload).Reset.EndpointsToDisable = Endpoints;
@@ -942,26 +941,26 @@ impl DeviceMachine {
     }
     pub unsafe fn SetDeviceAddress(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_ADDRESS);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_ADDRESS) as ULONG);
 
         (*Payload).Address.Address = 0;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_ADDRESS);
     }
     pub unsafe fn AbortDeviceIo(&mut self) {
         let this_: *mut Self = self;
-        HubChildNewPayload((*this_).m_Device, UCX_SIZE_ABORT);
+        HubChildNewPayload((*this_).m_Device, (UCX_SIZE_ABORT) as ULONG);
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_ABORT_IO);
     }
     pub unsafe fn PurgeIoForSuspend(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_PURGE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_PURGE) as ULONG);
 
         (*Payload).Purge.OnSuspend = TRUE;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_PURGE_IO);
     }
     pub unsafe fn StartDeviceIo(&mut self) {
         let this_: *mut Self = self;
-        HubChildNewPayload((*this_).m_Device, UCX_SIZE_START);
+        HubChildNewPayload((*this_).m_Device, (UCX_SIZE_START) as ULONG);
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_START_IO);
     }
     pub unsafe fn ResetEndpoint(&mut self) {
@@ -1023,7 +1022,7 @@ impl DeviceMachine {
                     }
 
                     (*Pipe).State = PipeState_PendingCreate;
-                    Status = ((*Hub).m_Stack.EndpointCreate)(
+                    Status = (((*Hub).m_Stack.EndpointCreate).unwrap_unchecked())(
                         (*Hub).UsbDevice(),
                         (*Child).m_UsbDevice,
                         (*Pipe).Descriptor,
@@ -1035,7 +1034,7 @@ impl DeviceMachine {
                         DPRINT1!(
                             "Device %p endpoint 0x%x create failed 0x%lx\n",
                             Child,
-                            (*(*Pipe).Descriptor).bEndpointAddress,
+                            (*(*Pipe).Descriptor).bEndpointAddress as core::ffi::c_uint,
                             Status
                         );
                         (*Pipe).State = PipeState_NotCreated;
@@ -1078,7 +1077,7 @@ impl DeviceMachine {
                         (*Pipe).State = PipeState_PendingEnable;
                     } else {
                         (*Pipe).State = PipeState_NotCreated;
-                        ((*Hub).m_Stack.EndpointDelete)(
+                        (((*Hub).m_Stack.EndpointDelete).unwrap_unchecked())(
                             (*Hub).UsbDevice(),
                             (*Child).m_UsbDevice,
                             (*Pipe).Endpoint,
@@ -1130,7 +1129,7 @@ impl DeviceMachine {
             return;
         }
 
-        Configure = core::ptr::addr_of_mut!((*HubChildNewPayload(Child, UCX_SIZE_CONFIGURE)).Configure);
+        Configure = core::ptr::addr_of_mut!((*HubChildNewPayload(Child, (UCX_SIZE_CONFIGURE) as ULONG)).Configure);
 
         if FailAlternate == 0
         {
@@ -1225,21 +1224,21 @@ impl DeviceMachine {
         let Payload: *mut HubUcxPayload;
 
         if (*Child).m_MaxExitLatencyFromEld != 0
-            && (*Child).m_TargetExitLatency > (*Child).m_MaxExitLatencyFromEld
+            && ((*Child).m_TargetExitLatency) as u32 > (*Child).m_MaxExitLatencyFromEld
         {
             DPRINT1!(
                 "Device %p exit latency %u is above the controller limit %lu\n",
                 Child,
-                (*Child).m_TargetExitLatency,
+                (*Child).m_TargetExitLatency as core::ffi::c_uint,
                 (*Child).m_MaxExitLatencyFromEld
             );
             (*Child).Post(DsmEvent_ControllerExitLatencyTooLarge);
             return;
         }
 
-        Payload = HubChildNewPayload(Child, UCX_SIZE_UPDATE);
-        (*Payload).Update.Flags.UpdateMaxExitLatency = 1;
-        (*Payload).Update.MaxExitLatency = (*Child).m_TargetExitLatency;
+        Payload = HubChildNewPayload(Child, (UCX_SIZE_UPDATE) as ULONG);
+        (*Payload).Update.Flags.set_UpdateMaxExitLatency((1) as _);
+        (*Payload).Update.MaxExitLatency = ((*Child).m_TargetExitLatency) as _;
         HubChildSubmitUcxIoctl(Child, IOCTL_UCXHUB_DEVICE_UPDATE);
     }
     pub unsafe fn EndpointsNeedDisableOnFailure(&mut self) -> BOOLEAN {
@@ -1256,14 +1255,14 @@ impl DeviceMachine {
     }
     pub unsafe fn PurgeDeviceIo(&mut self) {
         let this_: *mut Self = self;
-        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, UCX_SIZE_PURGE);
+        let Payload: *mut HubUcxPayload = HubChildNewPayload((*this_).m_Device, (UCX_SIZE_PURGE) as ULONG);
 
         (*Payload).Purge.OnSuspend = FALSE;
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_PURGE_IO);
     }
     pub unsafe fn PurgeDeviceTreeIo(&mut self) {
         let this_: *mut Self = self;
-        HubChildNewPayload((*this_).m_Device, UCX_SIZE_PURGE);
+        HubChildNewPayload((*this_).m_Device, (UCX_SIZE_PURGE) as ULONG);
         HubChildSubmitUcxIoctl((*this_).m_Device, IOCTL_UCXHUB_DEVICE_TREE_PURGE_IO);
     }
     pub unsafe fn UpdateLpm20(&mut self) -> BOOLEAN {
@@ -1282,7 +1281,7 @@ impl DeviceMachine {
             return FALSE;
         }
 
-        HubChildSetPayloadHeader(Child, UCX_SIZE_UPDATE);
+        HubChildSetPayloadHeader(Child, (UCX_SIZE_UPDATE) as ULONG);
         HubChildSubmitUcxIoctl(Child, IOCTL_UCXHUB_DEVICE_UPDATE);
         return TRUE;
     }

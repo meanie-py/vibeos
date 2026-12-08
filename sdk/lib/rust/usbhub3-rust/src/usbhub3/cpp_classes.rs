@@ -37,51 +37,56 @@ pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize 
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { __km_no_operator_delete_array(p as *mut _); } }
 
 pub type HubLpmSlot = i32;
+pub const HubLpmSlot_HubLpmU1Enable: HubLpmSlot = 0;
 pub const HubLpmU1Enable: HubLpmSlot = 0;
+pub const HubLpmSlot_HubLpmU2Enable: HubLpmSlot = 1;
 pub const HubLpmU2Enable: HubLpmSlot = 1;
+pub const HubLpmSlot_HubLpmU1Timeout: HubLpmSlot = 2;
 pub const HubLpmU1Timeout: HubLpmSlot = 2;
+pub const HubLpmSlot_HubLpmU2Timeout: HubLpmSlot = 3;
 pub const HubLpmU2Timeout: HubLpmSlot = 3;
+pub const HubLpmSlot_HubLpmPolicy: HubLpmSlot = 4;
 pub const HubLpmPolicy: HubLpmSlot = 4;
 
 pub type Verdict = UCHAR;
-pub const Ok: Verdict = 0;
-pub const Failed: Verdict = 1;
-pub const Fatal: Verdict = 2;
+pub const Verdict_Ok: Verdict = 0;
+pub const Verdict_Failed: Verdict = 1;
+pub const Verdict_Fatal: Verdict = 2;
 
 pub type Gate = UCHAR;
-pub const Always: Gate = 0;
-pub const Legacy: Gate = 1;
-pub const NewRule: Gate = 2;
-pub const Versioned: Gate = 3;
-pub const Cap20: Gate = 4;
-pub const CapSs: Gate = 5;
-pub const CapSsp: Gate = 6;
-pub const Reserved: Gate = 7;
-pub const LogOnly: Gate = 8;
-pub const Warning: Gate = 9;
+pub const Gate_Always: Gate = 0;
+pub const Gate_Legacy: Gate = 1;
+pub const Gate_NewRule: Gate = 2;
+pub const Gate_Versioned: Gate = 3;
+pub const Gate_Cap20: Gate = 4;
+pub const Gate_CapSs: Gate = 5;
+pub const Gate_CapSsp: Gate = 6;
+pub const Gate_Reserved: Gate = 7;
+pub const Gate_LogOnly: Gate = 8;
+pub const Gate_Warning: Gate = 9;
 
 pub type HubU2Verdict = i32;
-pub const Computed: HubU2Verdict = 0;
-pub const Off: HubU2Verdict = 1;
-pub const AcceptOnly: HubU2Verdict = 2;
+pub const HubU2Verdict_Computed: HubU2Verdict = 0;
+pub const HubU2Verdict_Off: HubU2Verdict = 1;
+pub const HubU2Verdict_AcceptOnly: HubU2Verdict = 2;
 
 pub type HubIdKind = i32;
-pub const Device: HubIdKind = 0;
-pub const Hardware: HubIdKind = 1;
-pub const Compatible: HubIdKind = 2;
-pub const Container: HubIdKind = 3;
+pub const HubIdKind_Device: HubIdKind = 0;
+pub const HubIdKind_Hardware: HubIdKind = 1;
+pub const HubIdKind_Compatible: HubIdKind = 2;
+pub const HubIdKind_Container: HubIdKind = 3;
 
 pub type HubErrataGate = UCHAR;
-pub const None: HubErrataGate = 0;
-pub const BehindExternalHub: HubErrataGate = 1;
-pub const NotHub: HubErrataGate = 2;
+pub const HubErrataGate_None: HubErrataGate = 0;
+pub const HubErrataGate_BehindExternalHub: HubErrataGate = 1;
+pub const HubErrataGate_NotHub: HubErrataGate = 2;
 
 pub type HubUsb4TargetState = ULONG;
-pub const Idle: HubUsb4TargetState = 0;
-pub const Opening: HubUsb4TargetState = 1;
-pub const Open: HubUsb4TargetState = 2;
-pub const Closing: HubUsb4TargetState = 3;
-pub const Closed: HubUsb4TargetState = 4;
+pub const HubUsb4TargetState_Idle: HubUsb4TargetState = 0;
+pub const HubUsb4TargetState_Opening: HubUsb4TargetState = 1;
+pub const HubUsb4TargetState_Open: HubUsb4TargetState = 2;
+pub const HubUsb4TargetState_Closing: HubUsb4TargetState = 3;
+pub const HubUsb4TargetState_Closed: HubUsb4TargetState = 4;
 
 // ---- HubSpinLockGuard (drivers/usb/usbhub3/hubutil.h)
 #[repr(C)]
@@ -2714,66 +2719,66 @@ pub static mut HubLpmHubSettings: [GUID; 5] = [
 pub static mut HubMsOs20PlatformUuid: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (3638386911i64) as _; __lit.Data2 = (17801i64) as _; __lit.Data3 = (19655i64) as _; __lit.Data4[0] = (156i64) as _; __lit.Data4[1] = (210i64) as _; __lit.Data4[2] = (101i64) as _; __lit.Data4[3] = (157i64) as _; __lit.Data4[4] = (158i64) as _; __lit.Data4[5] = (100i64) as _; __lit.Data4[6] = (138i64) as _; __lit.Data4[7] = (159i64) as _; } __lit };
 pub static mut HubPlatformFeaturesUuid: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (2797669737i64) as _; __lit.Data2 = (24111i64) as _; __lit.Data3 = (18445i64) as _; __lit.Data4[0] = (165i64) as _; __lit.Data4[1] = (35i64) as _; __lit.Data4[2] = (82i64) as _; __lit.Data4[3] = (192i64) as _; __lit.Data4[4] = (86i64) as _; __lit.Data4[5] = (250i64) as _; __lit.Data4[6] = (212i64) as _; __lit.Data4[7] = (180i64) as _; } __lit };
 pub static mut HubEventDiscards: [DsmEvent; 3] = [
-    (HubStopping) as _,
-    (HubSuspending) as _,
-    (Count) as _,
+    (DsmEvent_HubStopping) as _,
+    (DsmEvent_HubSuspending) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut BootDiscards: [DsmEvent; 3] = [
-    (LpmSettingChanged) as _,
-    (NoPingResponse) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_NoPingResponse) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut ConfigLpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut DeleteDiscards: [DsmEvent; 4] = [
-    (PdoReportedMissing) as _,
-    (LpmSettingChanged) as _,
-    (NoPingResponse) as _,
-    (Count) as _,
+    (DsmEvent_PdoReportedMissing) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_NoPingResponse) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut LpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut PowerLpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut ReenumLpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut ReenumQuietDiscards: [DsmEvent; 3] = [
-    (LpmSettingChanged) as _,
-    (NoPingResponse) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_NoPingResponse) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut DetachedEventDiscards: [DsmEvent; 5] = [
-    (PortResetAbortedForSuspend) as _,
-    (PortDisableDone) as _,
-    (PortSuspendDone) as _,
-    (PortResetDone) as _,
-    (Count) as _,
+    (DsmEvent_PortResetAbortedForSuspend) as _,
+    (DsmEvent_PortDisableDone) as _,
+    (DsmEvent_PortSuspendDone) as _,
+    (DsmEvent_PortResetDone) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut ReportLpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut MissingDiscards: [DsmEvent; 2] = [
-    (PdoReportedMissing) as _,
-    (Count) as _,
+    (DsmEvent_PdoReportedMissing) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut PortOffDiscards: [DsmEvent; 4] = [
-    (PortResetDone) as _,
-    (PortNowDisabled) as _,
-    (NoPingResponse) as _,
-    (Count) as _,
+    (DsmEvent_PortResetDone) as _,
+    (DsmEvent_PortNowDisabled) as _,
+    (DsmEvent_NoPingResponse) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut StoppedLpmDiscards: [DsmEvent; 2] = [
-    (LpmSettingChanged) as _,
-    (Count) as _,
+    (DsmEvent_LpmSettingChanged) as _,
+    (DsmEvent_Count) as _,
 ];
 pub static mut HubDriver: HubDriverState = unsafe { core::mem::zeroed() };
 static HUBGLOBALPOLICY__W0: [u16; 26] = [68, 105, 115, 97, 98, 108, 101, 83, 101, 108, 101, 99, 116, 105, 118, 101, 83, 117, 115, 112, 101, 110, 100, 85, 73, 0];
@@ -2810,7 +2815,7 @@ pub static HubD3ColdSubkey: [u16; 37] = [101, 53, 98, 51, 98, 53, 97, 99, 45, 57
 static HUBDEVICEERRATABEFORESOFTREMOVE__W0: [u16; 15] = [73, 103, 110, 111, 114, 101, 72, 87, 83, 101, 114, 78, 117, 109, 0];
 static HUBDEVICEERRATABEFORESOFTREMOVE__W1: [u16; 28] = [85, 115, 101, 87, 105, 110, 56, 68, 101, 115, 99, 114, 105, 112, 116, 111, 114, 86, 97, 108, 105, 100, 97, 116, 105, 111, 110, 0];
 static HUBDEVICEERRATABEFORESOFTREMOVE__W2: [u16; 14] = [82, 101, 115, 101, 116, 79, 110, 82, 101, 115, 117, 109, 101, 0];
-pub static HubDeviceErrataBeforeSoftRemove: [HubDeviceErrata; 3] = [
+pub static mut HubDeviceErrataBeforeSoftRemove: [HubDeviceErrata; 3] = [
     HubDeviceErrata { Value: HUBDEVICEERRATABEFORESOFTREMOVE__W0.as_ptr() as _, KseBit: (6) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_DisableSerialNumber) as _ },
     HubDeviceErrata { Value: HUBDEVICEERRATABEFORESOFTREMOVE__W1.as_ptr() as _, KseBit: (31) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_UseWin8DescriptorValidation) as _ },
     HubDeviceErrata { Value: HUBDEVICEERRATABEFORESOFTREMOVE__W2.as_ptr() as _, KseBit: (2) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_ResetAfterSystemResume) as _ },
@@ -2819,7 +2824,7 @@ static HUBDEVICEERRATAAFTERSOFTREMOVE__W0: [u16; 25] = [82, 101, 113, 117, 101, 
 static HUBDEVICEERRATAAFTERSOFTREMOVE__W1: [u16; 21] = [83, 107, 105, 112, 67, 111, 110, 116, 97, 105, 110, 101, 114, 73, 100, 81, 117, 101, 114, 121, 0];
 static HUBDEVICEERRATAAFTERSOFTREMOVE__W2: [u16; 11] = [68, 105, 115, 97, 98, 108, 101, 76, 80, 77, 0];
 static HUBDEVICEERRATAAFTERSOFTREMOVE__W3: [u16; 23] = [83, 107, 105, 112, 66, 79, 83, 68, 101, 115, 99, 114, 105, 112, 116, 111, 114, 81, 117, 101, 114, 121, 0];
-pub static HubDeviceErrataAfterSoftRemove: [HubDeviceErrata; 16] = [
+pub static mut HubDeviceErrataAfterSoftRemove: [HubDeviceErrata; 16] = [
     HubDeviceErrata { Value: HUBDEVICEERRATAAFTERSOFTREMOVE__W0.as_ptr() as _, KseBit: (4) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_RequestConfigDescOnReset) as _ },
     HubDeviceErrata { Value: HUBDEVICEERRATAAFTERSOFTREMOVE__W1.as_ptr() as _, KseBit: (5) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_SkipContainerIdQuery) as _ },
     HubDeviceErrata { Value: HUBDEVICEERRATAAFTERSOFTREMOVE__W2.as_ptr() as _, KseBit: (12) as _, Gate: (HubErrataGate_None) as _, Hack: (ChildHack_DisableLpm) as _ },
@@ -2840,7 +2845,7 @@ pub static HubDeviceErrataAfterSoftRemove: [HubDeviceErrata; 16] = [
 static HUBHUBERRATAFIRST__W0: [u16; 16] = [82, 101, 115, 101, 116, 84, 84, 79, 110, 67, 97, 110, 99, 101, 108, 0];
 static HUBHUBERRATAFIRST__W1: [u16; 24] = [78, 111, 67, 108, 101, 97, 114, 84, 84, 66, 117, 102, 102, 101, 114, 79, 110, 67, 97, 110, 99, 101, 108, 0];
 static HUBHUBERRATAFIRST__W2: [u16; 11] = [68, 105, 115, 97, 98, 108, 101, 76, 80, 77, 0];
-pub static HubHubErrataFirst: [HubHubErrata; 10] = [
+pub static mut HubHubErrataFirst: [HubHubErrata; 10] = [
     HubHubErrata { Value: HUBHUBERRATAFIRST__W0.as_ptr() as _, KseBit: (8) as _, Set: (HubFlag_ResetTtOnCancel) as _, Clear: (0) as _ },
     HubHubErrata { Value: HUBHUBERRATAFIRST__W1.as_ptr() as _, KseBit: (9) as _, Set: (HubFlag_NoClearTtOnCancel) as _, Clear: ((HubFlag_ResetTtOnCancel as ULONG)) as _ },
     HubHubErrata { Value: (NULL) as _, KseBit: (11) as _, Set: (HubFlag_PowerOnPortsOnStart) as _, Clear: (0) as _ },
@@ -2852,7 +2857,7 @@ pub static HubHubErrataFirst: [HubHubErrata; 10] = [
     HubHubErrata { Value: (NULL) as _, KseBit: (22) as _, Set: (HubFlag_DisableSuperSpeed) as _, Clear: (0) as _ },
     HubHubErrata { Value: (NULL) as _, KseBit: (25) as _, Set: (HubFlag_DiscardEnableDuringReset) as _, Clear: (0) as _ },
 ];
-pub static HubHubErrataSecond: [HubHubErrata; 2] = [
+pub static mut HubHubErrataSecond: [HubHubErrata; 2] = [
     HubHubErrata { Value: (NULL) as _, KseBit: (28) as _, Set: (HubFlag_NoSelectiveSuspendIntegrated) as _, Clear: (0) as _ },
     HubHubErrata { Value: (NULL) as _, KseBit: (29) as _, Set: (HubFlag_DisallowU2AcceptOnly) as _, Clear: (0) as _ },
 ];
@@ -2864,121 +2869,121 @@ pub static mut HubWmiSurpriseRemovalGuid: GUID = { let mut __lit: GUID = unsafe 
 pub static mut HubUsbDsmGuid: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (3459179397i64) as _; __lit.Data2 = (230i64) as _; __lit.Data3 = (18635i64) as _; __lit.Data4[0] = (159i64) as _; __lit.Data4[1] = (5i64) as _; __lit.Data4[2] = (46i64) as _; __lit.Data4[3] = (219i64) as _; __lit.Data4[4] = (146i64) as _; __lit.Data4[5] = (124i64) as _; __lit.Data4[6] = (72i64) as _; __lit.Data4[7] = (153i64) as _; } __lit };
 pub static mut HubDsdPropertiesGuid: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (3674200084i64) as _; __lit.Data2 = (28346i64) as _; __lit.Data3 = (19852i64) as _; __lit.Data4[0] = (138i64) as _; __lit.Data4[1] = (145i64) as _; __lit.Data4[2] = (188i64) as _; __lit.Data4[3] = (155i64) as _; __lit.Data4[4] = (191i64) as _; __lit.Data4[5] = (74i64) as _; __lit.Data4[6] = (163i64) as _; __lit.Data4[7] = (1i64) as _; } __lit };
 pub static mut IdleRequests: [PortEvent; 14] = [
-    (HubRemoved) as _,
-    (HubStopping) as _,
-    (DeviceGone) as _,
-    (HibernateRequest) as _,
-    (CycleRequest) as _,
-    (DisableRequest) as _,
-    (DisableSuperSpeedRequest) as _,
-    (ResetRequest) as _,
-    (WarmResetRequest) as _,
-    (ResumeRequest) as _,
-    (SuspendRequest) as _,
-    (SetU1Timeout) as _,
-    (SetU2Timeout) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_HubStopping) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_HibernateRequest) as _,
+    (PortEvent_CycleRequest) as _,
+    (PortEvent_DisableRequest) as _,
+    (PortEvent_DisableSuperSpeedRequest) as _,
+    (PortEvent_ResetRequest) as _,
+    (PortEvent_WarmResetRequest) as _,
+    (PortEvent_ResumeRequest) as _,
+    (PortEvent_SuspendRequest) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut OffAttachedDrops: [PortEvent; 13] = [
-    (HubRemoved) as _,
-    (StatusChanged) as _,
-    (HubStopping) as _,
-    (HibernateRequest) as _,
-    (DisableRequest) as _,
-    (DisableSuperSpeedRequest) as _,
-    (ResetRequest) as _,
-    (WarmResetRequest) as _,
-    (ResumeRequest) as _,
-    (SuspendRequest) as _,
-    (SetU1Timeout) as _,
-    (SetU2Timeout) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_StatusChanged) as _,
+    (PortEvent_HubStopping) as _,
+    (PortEvent_HibernateRequest) as _,
+    (PortEvent_DisableRequest) as _,
+    (PortEvent_DisableSuperSpeedRequest) as _,
+    (PortEvent_ResetRequest) as _,
+    (PortEvent_WarmResetRequest) as _,
+    (PortEvent_ResumeRequest) as _,
+    (PortEvent_SuspendRequest) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut RemovedAndStopped: [PortEvent; 3] = [
-    (HubRemoved) as _,
-    (HubStopping) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_HubStopping) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut StatusAndRemoved: [PortEvent; 3] = [
-    (StatusChanged) as _,
-    (HubRemoved) as _,
-    (Count) as _,
+    (PortEvent_StatusChanged) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut GoneOnly: [PortEvent; 2] = [
-    (DeviceGone) as _,
-    (Count) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut FrameGoneOnly: [PortEvent; 2] = [
-    (DeviceGone) as _,
-    (Count) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut FrameRemovedOnly: [PortEvent; 2] = [
-    (HubRemoved) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut DrainDrops: [PortEvent; 4] = [
-    (CycleRequest) as _,
-    (SetU1Timeout) as _,
-    (SetU2Timeout) as _,
-    (Count) as _,
+    (PortEvent_CycleRequest) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut DrainEmptyDrops20: [PortEvent; 8] = [
-    (SuspendRequest) as _,
-    (ResetRequest) as _,
-    (ResumeRequest) as _,
-    (DisableRequest) as _,
-    (DeviceGone) as _,
-    (CycleRequest) as _,
-    (HibernateRequest) as _,
-    (Count) as _,
+    (PortEvent_SuspendRequest) as _,
+    (PortEvent_ResetRequest) as _,
+    (PortEvent_ResumeRequest) as _,
+    (PortEvent_DisableRequest) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_CycleRequest) as _,
+    (PortEvent_HibernateRequest) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut DrainEmptyDrops30: [PortEvent; 11] = [
-    (ResumeRequest) as _,
-    (CycleRequest) as _,
-    (SetU2Timeout) as _,
-    (ResetRequest) as _,
-    (DisableRequest) as _,
-    (SuspendRequest) as _,
-    (SetU1Timeout) as _,
-    (DeviceGone) as _,
-    (WarmResetRequest) as _,
-    (DisableSuperSpeedRequest) as _,
-    (Count) as _,
+    (PortEvent_ResumeRequest) as _,
+    (PortEvent_CycleRequest) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_ResetRequest) as _,
+    (PortEvent_DisableRequest) as _,
+    (PortEvent_SuspendRequest) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_WarmResetRequest) as _,
+    (PortEvent_DisableSuperSpeedRequest) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut DisconnectedDrops: [PortEvent; 13] = [
-    (HubRemoved) as _,
-    (DeviceGone) as _,
-    (HibernateRequest) as _,
-    (CycleRequest) as _,
-    (DisableRequest) as _,
-    (DisableSuperSpeedRequest) as _,
-    (ResetRequest) as _,
-    (WarmResetRequest) as _,
-    (ResumeRequest) as _,
-    (SuspendRequest) as _,
-    (SetU1Timeout) as _,
-    (SetU2Timeout) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_HibernateRequest) as _,
+    (PortEvent_CycleRequest) as _,
+    (PortEvent_DisableRequest) as _,
+    (PortEvent_DisableSuperSpeedRequest) as _,
+    (PortEvent_ResetRequest) as _,
+    (PortEvent_WarmResetRequest) as _,
+    (PortEvent_ResumeRequest) as _,
+    (PortEvent_SuspendRequest) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut RemovedOnly: [PortEvent; 2] = [
-    (HubRemoved) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut RemovedAndGone: [PortEvent; 3] = [
-    (HubRemoved) as _,
-    (DeviceGone) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_DeviceGone) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut RemovedAndLpm: [PortEvent; 4] = [
-    (HubRemoved) as _,
-    (SetU1Timeout) as _,
-    (SetU2Timeout) as _,
-    (Count) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_SetU1Timeout) as _,
+    (PortEvent_SetU2Timeout) as _,
+    (PortEvent_Count) as _,
 ];
 pub static mut PortStatusAndRemoved: [PortEvent; 3] = [
-    (StatusChanged) as _,
-    (HubRemoved) as _,
-    (Count) as _,
+    (PortEvent_StatusChanged) as _,
+    (PortEvent_HubRemoved) as _,
+    (PortEvent_Count) as _,
 ];
 pub static PortChanges: [PortChangeOrder; 6] = [
     PortChangeOrder { Bit20: (PC_CONNECT) as _, Feature20: (PORT_C_CONNECTION) as _, Bit30: (PC_CONNECT) as _, Feature30: (PORT_C_CONNECTION) as _ },

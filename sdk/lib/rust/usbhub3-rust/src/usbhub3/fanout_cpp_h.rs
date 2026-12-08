@@ -77,7 +77,7 @@ unsafe extern "system" fn HubAddPort(Hub: *mut HubFdo, Info: *const HubPortInfo)
     let mut Port: *mut HubPort = HubPort::Create(Hub, Info);
 
     if Port.is_null() {
-        DPRINT1!("Hub %p port %u create failed\n", (*Hub).m_Device, (*Info).PortNumber);
+        DPRINT1!("Hub %p port %u create failed\n", (*Hub).m_Device, (*Info).PortNumber as core::ffi::c_uint);
         return FALSE;
     }
 
@@ -256,7 +256,7 @@ impl HubFdo {
         Entry = (*this_).m_Mux.Ports.Flink;
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
             Port = (Entry as *mut u8).sub(core::mem::offset_of!(HubPort, m_HubLink)) as *mut HubPort;
-            if (*Port).Number() == PortNumber {
+            if ((*Port).Number()) as u32 == PortNumber {
                 return Port;
             }
             Entry = (*Entry).Flink;
@@ -274,8 +274,8 @@ impl HubFdo {
     pub unsafe fn CreateChildPorts(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         let mut Info: HubPortInfo = HubPortInfo__make_0();
-        let mut Count20: ULONG = if (*this_).IsRootHub() != 0 { (*this_).m_RootHubInfo.Info.NumberOf20Ports } else { 0 };
-        let mut Count30: ULONG = if (*this_).IsRootHub() != 0 { (*this_).m_RootHubInfo.Info.NumberOf30Ports } else { 0 };
+        let mut Count20: ULONG = if (*this_).IsRootHub() != 0 { ((*this_).m_RootHubInfo.Info.NumberOf20Ports) as _ } else { 0 };
+        let mut Count30: ULONG = if (*this_).IsRootHub() != 0 { ((*this_).m_RootHubInfo.Info.NumberOf30Ports) as _ } else { 0 };
         let mut BitmapBytes: ULONG = 0;
         let mut Index: ULONG = 0;
         let mut Entry: PLIST_ENTRY = core::ptr::null_mut();
@@ -313,22 +313,22 @@ impl HubFdo {
                     if (*Root).IntegratedHubImplemented == TriStateTrue {
                         Info.Properties |= PortProperty_IntegratedHub as ULONG;
                     }
-                    if (*Root).ControllerUsb20HardwareLpmFlags.Flags.L1CapabilitySupported != 0 {
+                    if (*Root).ControllerUsb20HardwareLpmFlags.Flags.L1CapabilitySupported() != 0 {
                         Info.Properties |= PortProperty_Usb20LpmCapable as ULONG;
                     }
-                    if (*Root).ControllerUsb20HardwareLpmFlags.Flags.BeslLpmCapabilitySupported != 0 {
+                    if (*Root).ControllerUsb20HardwareLpmFlags.Flags.BeslLpmCapabilitySupported() != 0 {
                         Info.Properties |= PortProperty_BeslCapable as ULONG;
                     }
-                    Info.TotalHubDepth = HubClampTierDepth((*Root).HubDepth);
+                    Info.TotalHubDepth = HubClampTierDepth(((*Root).HubDepth) as ULONG);
                 } else {
                     Info.PortNumber = (Index + 1) as USHORT;
                     if HubDescriptorSaysFixed(
                         addr_of!((*this_).m_HubDescriptor.Usb20.bRemoveAndPowerMask[0 as usize]),
-                        Info.PortNumber,
+                        (Info.PortNumber) as ULONG,
                     ) != 0 {
                         Info.Properties &= !(PortProperty_Removable as ULONG);
                     }
-                    Info.TotalHubDepth = (*this_).m_ParentInfo.TotalHubDepth;
+                    Info.TotalHubDepth = ((*this_).m_ParentInfo.TotalHubDepth) as _;
                 }
 
                 HubTrackPortRange(Info.PortNumber, addr_of_mut!((*this_).m_First20Port), addr_of_mut!((*this_).m_Last20Port));
@@ -362,13 +362,13 @@ impl HubFdo {
                         Info.SspIsochBurstCount = (*this_).m_SspIsochBurstCount;
                     }
                     Info.SublinkSpeedAttr = (*Root).Speeds;
-                    Info.SublinkSpeedAttrCount = (*Root).SpeedsCount;
-                    Info.TotalHubDepth = HubClampTierDepth((*Root).Info.HubDepth);
+                    Info.SublinkSpeedAttrCount = ((*Root).SpeedsCount) as _;
+                    Info.TotalHubDepth = HubClampTierDepth(((*Root).Info.HubDepth) as ULONG);
                 } else {
                     Info.PortNumber = (Index + 1) as USHORT;
                     if HubDescriptorSaysFixed(
                         addr_of!((*this_).m_HubDescriptor.Usb30.DeviceRemovable) as *const UCHAR,
-                        Info.PortNumber,
+                        (Info.PortNumber) as ULONG,
                     ) != 0 {
                         Info.Properties &= !(PortProperty_Removable as ULONG);
                     }
@@ -378,7 +378,7 @@ impl HubFdo {
                     }
                     Info.SublinkSpeedAttr = (*this_).m_ParentInfo.SublinkSpeedAttr;
                     Info.SublinkSpeedAttrCount = (*this_).m_ParentInfo.SublinkSpeedAttrCount;
-                    Info.TotalHubDepth = (*this_).m_ParentInfo.TotalHubDepth;
+                    Info.TotalHubDepth = ((*this_).m_ParentInfo.TotalHubDepth) as _;
                 }
 
                 HubTrackPortRange(Info.PortNumber, addr_of_mut!((*this_).m_First30Port), addr_of_mut!((*this_).m_Last30Port));
@@ -388,7 +388,7 @@ impl HubFdo {
                 Index += 1;
             }
 
-            (*this_).m_PortCount = max((*this_).m_Last20Port, (*this_).m_Last30Port);
+            (*this_).m_PortCount = max(((*this_).m_Last20Port) as _, ((*this_).m_Last30Port) as _);
             if (*this_).m_PortCount == 0 {
                 DPRINT1!("Hub %p reports no ports\n", (*this_).m_Device);
             }
@@ -399,13 +399,13 @@ impl HubFdo {
             BitmapBytes = max(BitmapBytes, (*this_).m_InterruptMaxPacket as ULONG);
 
             WDF_OBJECT_ATTRIBUTES_INIT(addr_of_mut!(Attributes));
-            Attributes.ParentObject = (*this_).m_Device;
+            Attributes.ParentObject = ((*this_).m_Device).cast();
 
             Status = WdfMemoryCreate(
                 addr_of_mut!(Attributes),
                 NonPagedPool,
                 HUB_TAG_HUB,
-                ALIGN_UP_BY(BitmapBytes, core::mem::size_of::<ULONG>() as ULONG),
+                ALIGN_UP_BY((BitmapBytes) as _, (core::mem::size_of::<ULONG>() as ULONG) as _),
                 addr_of_mut!((*this_).m_Interrupt.BitmapMemory),
                 addr_of_mut!(Buffer),
             );
@@ -426,7 +426,7 @@ impl HubFdo {
         while IsListEmpty(addr_of_mut!((*this_).m_Mux.Ports)) == 0 {
             Entry = RemoveHeadList(addr_of_mut!((*this_).m_Mux.Ports));
             (*this_).m_Mux.PortCount -= 1;
-            WdfObjectDelete(CONTAINING_RECORD!(Entry, HubPort, m_HubLink).m_Object);
+            WdfObjectDelete((*CONTAINING_RECORD!(Entry, HubPort, m_HubLink)).m_Object);
         }
 
         return FALSE;
@@ -448,7 +448,7 @@ impl HubFdo {
             return;
         }
 
-        (*this_).m_Mux.OutstandingPnpOperations = (*this_).m_Mux.PortCount;
+        (*this_).m_Mux.OutstandingPnpOperations = ((*this_).m_Mux.PortCount) as i32;
 
         Entry = (*this_).m_Mux.Ports.Flink;
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
@@ -496,7 +496,7 @@ impl HubFdo {
             return;
         }
 
-        (*this_).m_Mux.OutstandingPnpOperations = (*this_).m_Mux.PortCount;
+        (*this_).m_Mux.OutstandingPnpOperations = ((*this_).m_Mux.PortCount) as i32;
 
         Entry = (*this_).m_Mux.Ports.Flink;
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
@@ -523,7 +523,7 @@ impl HubFdo {
         }
 
         InterlockedExchange(core::ptr::addr_of_mut!((*this_).m_Mux.HubResetInProgress), 1);
-        (*this_).m_Mux.OutstandingResetOperations = (*this_).m_Mux.PortCount;
+        (*this_).m_Mux.OutstandingResetOperations = ((*this_).m_Mux.PortCount) as i32;
 
         Entry = (*this_).m_Mux.Ports.Flink;
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
@@ -586,7 +586,7 @@ impl HubFdo {
             DPRINT1!("Hub %p status recheck with no ports will not finish\n", (*this_).m_Device);
         }
 
-        (*this_).m_Mux.OutstandingPortChanges = (*this_).m_Mux.PortCount;
+        (*this_).m_Mux.OutstandingPortChanges = ((*this_).m_Mux.PortCount) as i32;
 
         Entry = (*this_).m_Mux.Ports.Flink;
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
@@ -765,8 +765,8 @@ impl HubFdo {
         {
             let mut Guard: HubSpinLockGuard = HubSpinLockGuard__make_0(core::ptr::addr_of_mut!((*this_).m_Mux.Lock));
 
-            if !(*Port).HasMuxFlag(PortMuxFlag_InterruptReference) {
-                DPRINT1!("Port %u dropped an interrupt reference it did not hold\n", (*Port).Number());
+            if (((*Port).HasMuxFlag(PortMuxFlag_InterruptReference)) == 0) {
+                DPRINT1!("Port %u dropped an interrupt reference it did not hold\n", (*Port).Number() as core::ffi::c_uint);
             }
             NT_ASSERT!((*Port).HasMuxFlag(PortMuxFlag_InterruptReference));
             (*Port).ClearMuxFlag(PortMuxFlag_InterruptReference);
@@ -837,7 +837,7 @@ impl HubFdo {
         {
             let mut Guard: HubSpinLockGuard = HubSpinLockGuard__make_0(core::ptr::addr_of_mut!((*this_).m_Mux.Lock));
 
-            if (*this_).m_Mux.FailDeviceRegistration {
+            if (((*this_).m_Mux.FailDeviceRegistration) != 0) {
                 DPRINT!("Hub %p refused device %p, hub is going down\n", (*this_).m_Device, Child);
                 return FALSE;
             }

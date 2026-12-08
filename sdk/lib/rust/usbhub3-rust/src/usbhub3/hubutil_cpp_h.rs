@@ -8,7 +8,7 @@ pub unsafe extern "system" fn HubWaitForPnpEvent(Event: PKEVENT, What: PCSTR, Ob
 
     PAGED_CODE!();
 
-    while KeWaitForSingleObject(Event, _KWAIT_REASON_Executive, 0i32, FALSE, core::ptr::addr_of_mut!(Timeout)) == STATUS_TIMEOUT {
+    while KeWaitForSingleObject((Event).cast(), _KWAIT_REASON_Executive, (0i32) as KPROCESSOR_MODE, FALSE, core::ptr::addr_of_mut!(Timeout)) == STATUS_TIMEOUT {
         Minutes += 1;
         DbgPrint(b"USBHUB3 Watchdog: Thread 0x%p has waited %lu minutes for %s to complete for WDF object 0x%p\n\0".as_ptr() as PCSTR,
                  KeGetCurrentThread(), Minutes, What, Object);

@@ -173,7 +173,7 @@ impl PortMachine {
                 return (*this_).ReturnFromFrame(PortEvent_ChangeConnect);
             }
             PortEvent_ChangeNone | PortEvent_ChangeResumed => {
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__ChangeIdle30 as *const ());
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ChangeIdle30) as _);
             }
             _ => {
                 return SmMachine_PortMachine_PortEvent::SmUnhandled();
@@ -232,7 +232,7 @@ impl PortMachine {
 
             PortEvent_ChangeResetBusy => {
                 return SmMachine_PortMachine_PortEvent::SmTransition(
-                    PortMachine__ResetChangeChecking as *const (),
+                    core::ptr::addr_of!(PortMachine__ResetChangeChecking) as _,
                 );
             }
 
@@ -291,7 +291,7 @@ impl PortMachine {
 
         match (*this_).PendingChange() {
             PsmPendingChange => {
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__StatusAcking as *const core::ffi::c_void);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__StatusAcking) as _);
             }
             PsmPendingError => {
                 return (*this_).StatusFailed();
@@ -414,7 +414,7 @@ impl PortMachine {
     pub unsafe fn OnDrainAcking(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event == PortEvent_TransferDone) || (Event == PortEvent_TransferFailed) {
-            return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__DrainRearming as *const ());
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DrainRearming) as _);
         }
 
         return SmMachine_PortMachine_PortEvent::SmUnhandled();
@@ -707,7 +707,7 @@ impl PortMachine {
                 }
                 (*this_).StartTimer(PsmTimerReconnect);
                 return SmMachine_PortMachine_PortEvent::SmTransition(
-                    PortMachine__SystemReconnectWait as *const core::ffi::c_void,
+                    core::ptr::addr_of!(PortMachine__SystemReconnectWait) as _,
                 );
             }
 
@@ -738,15 +738,15 @@ impl PortMachine {
                     return (*this_).ReturnFromFrame(PortEvent_HubStopping);
                 }
                 (*this_).m_ReconnectFlushOnStop = TRUE;
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__ReconnectFlush as *const ());
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ReconnectFlush) as _);
             }
 
             PortEvent_StatusChanged => {
                 if (*this_).StopTimer() != 0 {
-                    return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__SystemResumeRereading as *const ());
+                    return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SystemResumeRereading) as _);
                 }
                 (*this_).m_ReconnectFlushOnStop = FALSE;
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__ReconnectFlush as *const ());
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ReconnectFlush) as _);
             }
 
             PortEvent_TimerExpired => {
@@ -826,7 +826,7 @@ impl PortMachine {
 
         let PendingChange_ = (*this_).PendingChange();
         if PendingChange_ == PsmPendingChange {
-            return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__SuspendAcking as *const ());
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SuspendAcking) as _);
         } else if PendingChange_ == PsmPendingError {
             return (*this_).ParkChange20(TRUE);
         } else {
@@ -843,7 +843,7 @@ impl PortMachine {
             }
             return (*this_).ReportSuspendChange(PortEvent_ChangeError);
         } else if change == PortEvent_ChangeResumed {
-            return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__SuspendRecovery as *const ());
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SuspendRecovery) as _);
         } else if change == PortEvent_ChangeOverCurrentCleared || change == PortEvent_ChangeConnect || change == PortEvent_ChangeOverCurrent {
             return (*this_).ReportSuspendChange(change);
         } else {
@@ -1034,7 +1034,7 @@ impl PortMachine {
 
             PortEvent_HubStopping => {
                 (*this_).m_D3FlushReturn = PortEvent_HubStopping;
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__D3FlushThenReturn as *const ());
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__D3FlushThenReturn) as _);
             }
 
             PortEvent_HubSuspending => {
@@ -1042,7 +1042,7 @@ impl PortMachine {
                     return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 (*this_).m_D3FlushReturn = PortEvent_HubSuspending;
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__D3FlushThenReturn as *const ());
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__D3FlushThenReturn) as _);
             }
 
             _ => {
@@ -1073,7 +1073,7 @@ impl PortMachine {
                     return (*this_).D3ConnectCheck(FALSE);
                 }
                 if (*this_).DevicePresent() != 0 {
-                    return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__D3ResumeAckWait as *const core::ffi::c_void);
+                    return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__D3ResumeAckWait) as _);
                 }
                 return (*this_).ReturnFromFrame(PortEvent_ChangeConnect);
             }
@@ -1121,7 +1121,7 @@ impl PortMachine {
                     return (*this_).D3StopReconnectTimer(PortMachine_D3_PENDING_D3PendingReattach);
                 }
                 return SmMachine_PortMachine_PortEvent::SmTransition(
-                    PortMachine__D3ReconnectWait as *const () as *const SmState_PortMachine_PortEvent,
+                    core::ptr::addr_of!(PortMachine__D3ReconnectWait) as *const SmState_PortMachine_PortEvent,
                 );
             }
 
@@ -1135,7 +1135,7 @@ impl PortMachine {
                     return (*this_).D3StopReconnectTimer(PortMachine_D3_PENDING_D3PendingReattach);
                 }
                 return SmMachine_PortMachine_PortEvent::SmTransition(
-                    PortMachine__D3ReconnectWait as *const () as *const SmState_PortMachine_PortEvent,
+                    core::ptr::addr_of!(PortMachine__D3ReconnectWait) as *const SmState_PortMachine_PortEvent,
                 );
             }
 
@@ -1183,7 +1183,7 @@ impl PortMachine {
         /* Only the hub stop flush has nothing more to wait for */
         if (Event == PortEvent_HubStopping) && ((*this_).m_D3Pending != PortMachine_D3_PENDING_D3PendingStop) {
             (*this_).m_D3Pending = PortMachine_D3_PENDING_D3PendingStop;
-            return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__D3ReconnectFlush as *const core::ffi::c_void);
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__D3ReconnectFlush) as _);
         }
 
         return SmMachine_PortMachine_PortEvent::SmUnhandled();
@@ -1340,7 +1340,7 @@ impl PortMachine {
             return (*this_).D3ConnectCheck((*this_).m_D3AfterResume);
         }
 
-        return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__D3DebounceFlush as *const SmState_PortMachine_PortEvent);
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__D3DebounceFlush) as _);
     }
     pub unsafe fn SystemResumeFailed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1356,7 +1356,7 @@ impl PortMachine {
     pub unsafe fn StatusFailed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).m_ReadKind == PortMachine_READ_KIND_ReadPlain {
-            return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__StatusFailing as *const SmState_PortMachine_PortEvent);
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__StatusFailing) as _);
         }
 
         if (*this_).m_ReadKind == PortMachine_READ_KIND_ReadStartResume {

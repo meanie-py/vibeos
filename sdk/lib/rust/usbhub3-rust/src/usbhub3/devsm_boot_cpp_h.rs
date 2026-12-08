@@ -23,7 +23,7 @@ use core::ffi::c_void;
 impl DeviceMachine {
     pub unsafe fn EnterBootDeviceEvents(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__BootDeviceEvents as *const ());
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__BootDeviceEvents) as _);
     }
     pub unsafe fn PurgeOnDetach(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -227,15 +227,15 @@ impl DeviceMachine {
             }
             DsmEvent_HubResumed | DsmEvent_HubResumedWithReset | DsmEvent_HubResumedInS0 => {
                 (*this_).ReferenceDevicePower();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__BootDeviceEvents);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BootDeviceEvents);
             }
             DsmEvent_PdoInstallMsOsExt | DsmEvent_PdoPowerDown | DsmEvent_PdoPowerUp => {
                 (*this_).SignalPnpWaiter();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__BootDeviceEvents);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BootDeviceEvents);
             }
             DsmEvent_HubSuspending => {
                 (*this_).DereferenceDevicePower();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__BootDeviceEvents);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BootDeviceEvents);
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();

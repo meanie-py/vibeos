@@ -32,7 +32,7 @@ pub unsafe extern "system" fn HubDeviceDescContext(Child: *mut HubChild, Context
                              (*Child).Speed(),
                              (*Child).HasHack(ChildHack_UseWin8DescriptorValidation),
                              (*(*Child).m_Port).m_Info.SspIsochBurstCount,
-                             (*Child).m_ValidationBits);
+                             ((*Child).m_ValidationBits).as_mut_ptr());
 
     /* Only names the device in the validator's debug prints */
     (*Context).LogContext = Child as PVOID;
@@ -54,9 +54,9 @@ unsafe extern "system" fn HubIsCompositeLayout(
         return TRUE;
     }
 
-    return (((*Device).bDeviceClass == DESC_CLASS_MISCELLANEOUS)
-        && ((*Device).bDeviceSubClass == DESC_SUBCLASS_COMMON)
-        && ((*Device).bDeviceProtocol == DESC_PROTOCOL_IAD)) as BOOLEAN;
+    return (((*Device).bDeviceClass == (DESC_CLASS_MISCELLANEOUS as u8))
+        && ((*Device).bDeviceSubClass == (DESC_SUBCLASS_COMMON as u8))
+        && ((*Device).bDeviceProtocol == (DESC_PROTOCOL_IAD as u8))) as BOOLEAN;
 }
 unsafe extern "system" fn HubPickCompatIdInterface(Child: *mut HubChild, Config: PUSB_CONFIGURATION_DESCRIPTOR) {
     let mut Interface: PUSB_INTERFACE_DESCRIPTOR;
@@ -64,13 +64,13 @@ unsafe extern "system" fn HubPickCompatIdInterface(Child: *mut HubChild, Config:
     let Speed: USB_DEVICE_SPEED = (*Child).Speed();
     let mut FastEnough: BOOLEAN;
 
-    Interface = HubDescFindInterface(Config, Config, -1, -1, -1, -1, -1, core::ptr::null_mut());
+    Interface = HubDescFindInterface(Config, (Config).cast(), -1, -1, -1, -1, -1, core::ptr::null_mut());
     (*Child).m_CompatIdInterface = Interface;
     if Interface.is_null() {
         return;
     }
 
-    if (*Interface).bInterfaceClass == USB_DEVICE_CLASS_HUB {
+    if (*Interface).bInterfaceClass == (USB_DEVICE_CLASS_HUB as u8) {
         (*Child).SetProperty(ChildProperty_IsHub);
         (*Child).SetState(ChildState_PrefixedSerial);
         return;
@@ -88,12 +88,12 @@ unsafe extern "system" fn HubPickCompatIdInterface(Child: *mut HubChild, Config:
     }
 
     Uas = HubDescFindInterface(Config,
-                               Config,
-                               (*Interface).bInterfaceNumber,
+                               (Config).cast(),
+                               ((*Interface).bInterfaceNumber) as LONG,
                                -1,
-                               USB_DEVICE_CLASS_STORAGE,
-                               DESC_SUBCLASS_SCSI,
-                               DESC_PROTOCOL_UAS,
+                               (USB_DEVICE_CLASS_STORAGE) as LONG,
+                               (DESC_SUBCLASS_SCSI) as LONG,
+                               (DESC_PROTOCOL_UAS) as LONG,
                                core::ptr::null_mut());
     if !Uas.is_null() {
         (*Child).SetState(ChildState_PrefixedSerial);
@@ -134,13 +134,13 @@ unsafe extern "system" fn HubKeepBillboardData(Child: *mut HubChild, Caps: PUSB_
 
     HubFreeBillboardInfo(Child);
 
-    Billboard = ExAllocatePoolZero(NonPagedPool, core::mem::size_of::<HubBillboardInfo>(), HUB_TAG_HUB) as *mut HubBillboardInfo;
+    Billboard = ExAllocatePoolZero(NonPagedPool, (core::mem::size_of::<HubBillboardInfo>()) as _, HUB_TAG_HUB) as *mut HubBillboardInfo;
     if Billboard.is_null() {
         DPRINT1!("Device %p no memory for the billboard record\n", Child);
         return;
     }
 
-    (*Billboard).CurrentMode = HUB_BILLBOARD_NO_MODE;
+    (*Billboard).CurrentMode = (HUB_BILLBOARD_NO_MODE as u8);
 
     /* Readers walk every mode the descriptor claims, which may run past bLength */
     Size = core::mem::offset_of!(USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, AlternateMode) as ULONG
@@ -149,7 +149,7 @@ unsafe extern "system" fn HubKeepBillboardData(Child: *mut HubChild, Caps: PUSB_
     Size = max(Size, (*Caps).bLength as ULONG);
 
     (*Billboard).Descriptor = ExAllocatePoolZero(NonPagedPool,
-                                                    Size,
+                                                    (Size) as _,
                                                     HUB_TAG_HUB) as PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR;
     if (*Billboard).Descriptor.is_null() {
         DPRINT1!("Device %p no memory for a %lu byte billboard copy\n", Child, Size);
@@ -166,7 +166,7 @@ unsafe extern "system" fn HubCacheSublinkSpeeds(
     Caps: PUSB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR,
 ) -> BOOLEAN {
     let First: ULONG = core::mem::offset_of!(USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, bmSublinkSpeedAttr) as ULONG;
-    let mut Count: ULONG = (*Caps).bmAttributes.SublinkSpeedAttrCount as ULONG + 1;
+    let mut Count: ULONG = (*Caps).bmAttributes.SublinkSpeedAttrCount() as ULONG + 1;
     let Room: ULONG = if (*Caps).bLength as ULONG > First {
         ((*Caps).bLength as ULONG - First)
             / core::mem::size_of_val(&(*Caps).bmSublinkSpeedAttr[0]) as ULONG
@@ -300,7 +300,7 @@ unsafe extern "system" fn HubNoteAltMode(Billboard: *mut HubBillboardInfo) {
 
     DPRINT!("Billboard %p alternate mode %u configuration state %u\n", Billboard, Mode, Configured);
 
-    if Configured == DESC_MODE_CONFIGURED {
+    if Configured == (DESC_MODE_CONFIGURED as UCHAR) {
         (*Billboard).ModeSuccess = TRUE;
     } else {
         (*Billboard).ModeError = TRUE;
@@ -320,9 +320,9 @@ unsafe extern "system" fn HubCacheString(Child: *mut HubChild, BadReason: ULONG,
         return FALSE;
     }
 
-    Copy = ExAllocatePoolZero(NonPagedPool, (*String).bLength as usize, HUB_TAG_DEVICE) as PUSB_STRING_DESCRIPTOR;
+    Copy = ExAllocatePoolZero(NonPagedPool, ((*String).bLength as usize) as _, HUB_TAG_DEVICE) as PUSB_STRING_DESCRIPTOR;
     if Copy.is_null() {
-        DPRINT1!("Device %p no memory for a %u byte string\n", Child, (*String).bLength);
+        DPRINT1!("Device %p no memory for a %u byte string\n", Child, (*String).bLength as core::ffi::c_uint);
         return FALSE;
     }
 
@@ -366,14 +366,14 @@ impl DeviceMachine {
             return FALSE;
         }
 
-        (*Child).m_MaxPacketSize0 = (*Descriptor).bMaxPacketSize0;
+        (*Child).m_MaxPacketSize0 = ((*Descriptor).bMaxPacketSize0) as _;
         RtlCopyMemory!(
             core::ptr::addr_of_mut!((*Child).m_DeviceDescriptor) as *mut core::ffi::c_void,
             Descriptor as *const core::ffi::c_void,
             DESC_FIRST_READ_KEEP,
         );
 
-        if (*Descriptor).idVendor == DESC_SLOW_ENUM_VENDOR && (*Descriptor).idProduct == DESC_SLOW_ENUM_PRODUCT {
+        if (*Descriptor).idVendor == (DESC_SLOW_ENUM_VENDOR as u16) && (*Descriptor).idProduct == (DESC_SLOW_ENUM_PRODUCT as u16) {
             (*Child).m_Hacks |= (ChildHack_AlwaysSecondReset) as ULONG;
         }
 
@@ -413,9 +413,9 @@ impl DeviceMachine {
     }
     pub unsafe fn ConfigLongerThanRead(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        let Header: PUSB_CONFIGURATION_DESCRIPTOR = (*(*this_).m_Device).m_ScratchBuffer as PUSB_CONFIGURATION_DESCRIPTOR;
+        let Header: PUSB_CONFIGURATION_DESCRIPTOR = ((*(*this_).m_Device).m_ScratchBuffer).as_mut_ptr() as PUSB_CONFIGURATION_DESCRIPTOR;
 
-        return ((*Header).bDescriptorType == USB_CONFIGURATION_DESCRIPTOR_TYPE
+        return ((*Header).bDescriptorType == (USB_CONFIGURATION_DESCRIPTOR_TYPE as u8)
             && (HubDeviceBytesReturned((*this_).m_Device) as u32) < ((*Header).wTotalLength as u32)) as BOOLEAN;
     }
     pub unsafe fn ConfigDescriptorValid(&mut self) -> BOOLEAN {
@@ -460,10 +460,10 @@ impl DeviceMachine {
             /* A lax USB 2.0 device may report a wTotalLength shorter than the header; allocate at least a header */
             let mut Size: ULONG = max((*Header).wTotalLength as ULONG, core::mem::size_of::<USB_CONFIGURATION_DESCRIPTOR>() as ULONG);
 
-            Config = ExAllocatePoolWithTag(NonPagedPool, Size, HUB_TAG_DEVICE) as PUSB_CONFIGURATION_DESCRIPTOR;
+            Config = ExAllocatePoolWithTag(NonPagedPool, (Size) as SIZE_T, HUB_TAG_DEVICE) as PUSB_CONFIGURATION_DESCRIPTOR;
             if Config.is_null()
             {
-                DPRINT1!(b"Device %p no memory for a %u byte configuration\n\0".as_ptr() as *const i8, Child, (*Header).wTotalLength);
+                DPRINT1!(b"Device %p no memory for a %u byte configuration\n\0".as_ptr() as *const i8, Child, (*Header).wTotalLength as core::ffi::c_uint);
                 return FALSE;
             }
 
@@ -478,7 +478,7 @@ impl DeviceMachine {
             DPRINT1!(b"Device %p is a composite hub\n\0".as_ptr() as *const i8, Child);
         }
 
-        if ((*Config).bmAttributes & USB_CONFIG_REMOTE_WAKEUP) != 0 {
+        if ((*Config).bmAttributes & (USB_CONFIG_REMOTE_WAKEUP as u8)) != 0 {
             (*Child).SetProperty(ChildProperty_RemoteWakeCapable);
         }
 
@@ -524,7 +524,7 @@ impl DeviceMachine {
     }
     pub unsafe fn BosComplete(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        let Header: *mut USB_BOS_DESCRIPTOR = (*(*this_).m_Device).m_ScratchBuffer as *mut USB_BOS_DESCRIPTOR;
+        let Header: *mut USB_BOS_DESCRIPTOR = ((*(*this_).m_Device).m_ScratchBuffer).as_mut_ptr() as *mut USB_BOS_DESCRIPTOR;
 
         return (HubDeviceBytesReturned((*this_).m_Device) >= (*Header).wTotalLength as u32) as BOOLEAN;
     }
@@ -620,10 +620,10 @@ impl DeviceMachine {
 
         if (*Child).m_Bos.is_null()
         {
-            Bos = ExAllocatePoolWithTag(NonPagedPool, (*Header).wTotalLength, HUB_TAG_DEVICE) as PUSB_BOS_DESCRIPTOR;
+            Bos = ExAllocatePoolWithTag(NonPagedPool, ((*Header).wTotalLength) as SIZE_T, HUB_TAG_DEVICE) as PUSB_BOS_DESCRIPTOR;
             if Bos.is_null()
             {
-                DPRINT1!("Device %p no memory for a %u byte BOS\n", Child, (*Header).wTotalLength);
+                DPRINT1!("Device %p no memory for a %u byte BOS\n", Child, (*Header).wTotalLength as core::ffi::c_uint);
                 return FALSE;
             }
 
@@ -673,12 +673,12 @@ impl DeviceMachine {
         let mut Context: HubDescContext = HubDescContext__make_0();
 
         HubDeviceDescContext(Child, core::ptr::addr_of_mut!(Context));
-        if !(HubDescCheckString(
+        if (((HubDescCheckString(
             core::ptr::addr_of_mut!(Context),
             (*Child).m_ScratchBuffer.as_mut_ptr() as PUSB_STRING_DESCRIPTOR,
             HubDeviceBytesReturned(Child),
             core::ptr::null_mut(),
-        )) {
+        ))) == 0) {
             (*Child).m_EnumMessageId = HUB_ENUM_BAD_BILLBOARD_URL;
             return FALSE;
         }
@@ -697,7 +697,7 @@ impl DeviceMachine {
 
         Count = HubBillboardModeCount((*Billboard).Descriptor);
 
-        if (*Billboard).CurrentMode == HUB_BILLBOARD_NO_MODE {
+        if (*Billboard).CurrentMode == (HUB_BILLBOARD_NO_MODE as u8) {
             (*Billboard).CurrentMode = 0;
         }
 
@@ -709,7 +709,7 @@ impl DeviceMachine {
         }
 
         if (*Billboard).CurrentMode >= Count {
-            (*Billboard).CurrentMode = HUB_BILLBOARD_NO_MODE;
+            (*Billboard).CurrentMode = (HUB_BILLBOARD_NO_MODE as u8);
             return FALSE;
         }
 
@@ -722,7 +722,7 @@ impl DeviceMachine {
         let mut Context: HubDescContext = HubDescContext__make_0();
         let Valid: BOOLEAN;
 
-        if Billboard.is_null() || (*Billboard).CurrentMode == HUB_BILLBOARD_NO_MODE {
+        if Billboard.is_null() || (*Billboard).CurrentMode == (HUB_BILLBOARD_NO_MODE as u8) {
             DPRINT1!("Device %p alternate mode string check without a current mode\n", Child);
             return FALSE;
         }
@@ -795,7 +795,7 @@ impl DeviceMachine {
         }
 
         HubDeviceDescContext(Child, core::ptr::addr_of_mut!(Context));
-        if !HubDescCheckMsOsString(core::ptr::addr_of_mut!(Context), core::ptr::addr_of_mut!((*Child).m_MsOsString)) {
+        if ((HubDescCheckMsOsString(core::ptr::addr_of_mut!(Context), core::ptr::addr_of_mut!((*Child).m_MsOsString))) == 0) {
             return FALSE;
         }
 

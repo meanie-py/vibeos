@@ -20,7 +20,7 @@ use core::ffi::c_void;
 
 
 unsafe extern "system" fn HubChildLpmBlocked(Child: *mut HubChild) -> BOOLEAN {
-    return (*Child).HasHack(ChildHack_DisableLpm) || (*(*Child).m_Hub).HasFlag(HubFlag_DisableLpm);
+    return ((((*Child).HasHack(ChildHack_DisableLpm)) != 0) || (((*(*Child).m_Hub).HasFlag(HubFlag_DisableLpm)) != 0)) as u8;
 }
 
 unsafe extern "system" fn HubChildHasPolicy(Child: *mut HubChild, Bit: ULONG) -> BOOLEAN {
@@ -45,8 +45,8 @@ unsafe extern "system" fn HubChildHasNonControlPipe(Config: *mut HubConfiguratio
 
         Index = 0;
         while Index < (*Interface).PipeCount {
-            if ((*(*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor).bmAttributes & USB_ENDPOINT_TYPE_MASK)
-                != USB_ENDPOINT_TYPE_CONTROL
+            if ((*(*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8))
+                != (USB_ENDPOINT_TYPE_CONTROL as u8)
             {
                 return TRUE;
             }
@@ -77,9 +77,9 @@ pub unsafe extern "system" fn HubChildU2ForEnumerated(Child: *mut HubChild) -> B
     }
 
     (*Child).m_U2Timeout = if HubChildHasPolicy(Child, HUB_LPM_POLICY_U2_INITIATE) != 0 {
-        U2_TIMEOUT_LONGEST
+        (U2_TIMEOUT_LONGEST as u8)
     } else {
-        TIMEOUT_ACCEPT_ONLY
+        (TIMEOUT_ACCEPT_ONLY as u8)
     };
     return TRUE;
 }
@@ -94,7 +94,7 @@ unsafe extern "system" fn HubChildU1FromPipes(Child: *mut HubChild, Timeout: PUC
     let mut Longest: USHORT = 0;
     let mut Index: ULONG;
 
-    *Timeout = TIMEOUT_DISABLED;
+    *Timeout = (TIMEOUT_DISABLED as u8);
     if Config.is_null() {
         return TRUE;
     }
@@ -109,24 +109,24 @@ unsafe extern "system" fn HubChildU1FromPipes(Child: *mut HubChild, Timeout: PUC
         while Index < (*Interface).PipeCount {
             Endpoint = (*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor;
             Latency = if USB_ENDPOINT_DIRECTION_IN!((*Endpoint).bEndpointAddress) != 0 {
-                (*Child).m_Sel.U1Sel
+                ((*Child).m_Sel.U1Sel) as _
             } else {
                 (*Child).m_HostU1ExitLatency
             };
 
-            match (*Endpoint).bmAttributes & USB_ENDPOINT_TYPE_MASK {
+            match ((*Endpoint).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8)) as u32 {
                 USB_ENDPOINT_TYPE_CONTROL => {
                     Value = if NonControl != 0 {
-                        LATENCY_TIMEOUT_FACTOR
+                        (LATENCY_TIMEOUT_FACTOR as u16)
                     } else {
                         (LATENCY_TIMEOUT_FACTOR * Latency as u32) as USHORT
                     };
                 }
                 USB_ENDPOINT_TYPE_ISOCHRONOUS => {
-                    if (Latency as i32) > ((*Endpoint).bInterval as i32) * MICROFRAME_US {
+                    if (Latency as i32) > ((*Endpoint).bInterval as i32) * (MICROFRAME_US as i32) {
                         return FALSE;
                     }
-                    Value = TIMEOUT_SHORTEST;
+                    Value = (TIMEOUT_SHORTEST) as USHORT;
                 }
                 _ => {
                     Value = (LATENCY_TIMEOUT_FACTOR * Latency as u32) as USHORT;
@@ -142,7 +142,7 @@ unsafe extern "system" fn HubChildU1FromPipes(Child: *mut HubChild, Timeout: PUC
     }
 
     /* Only the low byte is kept before capping: 0x105 gives 5 */
-    *Timeout = min(Longest as UCHAR, U1_TIMEOUT_LONGEST);
+    *Timeout = min(Longest as UCHAR, (U1_TIMEOUT_LONGEST as u8));
     return TRUE;
 }
 
@@ -164,7 +164,7 @@ unsafe extern "system" fn HubChildU2FromPipes(
     *Longest = 0;
     *PeriodicInterrupt = FALSE;
     if Config.is_null() {
-        return Computed;
+        return HubU2Verdict_Computed;
     }
 
     NonControl = HubChildHasNonControlPipe(Config);
@@ -184,10 +184,10 @@ unsafe extern "system" fn HubChildU2FromPipes(
             Value = (LATENCY_TIMEOUT_FACTOR as u32 * Latency as u32) as USHORT;
 
             'sw: {
-                match (*Endpoint).bmAttributes & USB_ENDPOINT_TYPE_MASK {
+                match ((*Endpoint).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8)) as u32 {
                     USB_ENDPOINT_TYPE_CONTROL => {
                         if NonControl != 0 {
-                            Value = TIMEOUT_SHORTEST;
+                            Value = (TIMEOUT_SHORTEST) as USHORT;
                         }
                         break 'sw;
                     }
@@ -196,15 +196,15 @@ unsafe extern "system" fn HubChildU2FromPipes(
                         if Latency as i32
                             > (*Endpoint).bInterval as i32 * MICROFRAME_US as i32
                         {
-                            return Off;
+                            return HubU2Verdict_Off;
                         }
-                        Value = TIMEOUT_SHORTEST;
+                        Value = (TIMEOUT_SHORTEST) as USHORT;
                         break 'sw;
                     }
 
                     USB_ENDPOINT_TYPE_INTERRUPT => {
-                        if ((*Endpoint).bmAttributes & USB_30_ENDPOINT_TYPE_INTERRUPT_USAGE_MASK)
-                            != INTERRUPT_USAGE_PERIODIC
+                        if ((*Endpoint).bmAttributes & (USB_30_ENDPOINT_TYPE_INTERRUPT_USAGE_MASK as u8))
+                            != (INTERRUPT_USAGE_PERIODIC as u8)
                         {
                             break 'sw;
                         }
@@ -214,7 +214,7 @@ unsafe extern "system" fn HubChildU2FromPipes(
                             > (*Endpoint).bInterval as i32 * MICROFRAME_US as i32
                         {
                             NoHostInitiate = TRUE;
-                            Value = TIMEOUT_ACCEPT_ONLY;
+                            Value = (TIMEOUT_ACCEPT_ONLY) as USHORT;
                         }
                         break 'sw;
                     }
@@ -234,14 +234,14 @@ unsafe extern "system" fn HubChildU2FromPipes(
     }
 
     if NoHostInitiate != 0 {
-        AcceptOnly
+        HubU2Verdict_AcceptOnly
     } else {
-        Computed
+        HubU2Verdict_Computed
     }
 }
 
 unsafe extern "system" fn HubLinkStateOff(Timeout: UCHAR, Target: BOOLEAN) -> BOOLEAN {
-    if Timeout == TIMEOUT_DISABLED || (Target == 0 && Timeout == TIMEOUT_ACCEPT_ONLY) {
+    if Timeout == (TIMEOUT_DISABLED as UCHAR) || (Target == 0 && Timeout == (TIMEOUT_ACCEPT_ONLY as UCHAR)) {
         1
     } else {
         0
@@ -264,7 +264,7 @@ unsafe extern "system" fn HubTpDelayFromAttribute(
     static Scale: [u64; 4] = [1, 1000, 1000000, 1000000000];
     let mut Speed: u64;
 
-    Speed = Scale[(*Attribute).LaneSpeedExponent as usize] * ((*Attribute).LaneSpeedMantissa as u64) * ((LaneCount + 1) as u64);
+    Speed = Scale[(*Attribute).LaneSpeedExponent() as usize] * ((*Attribute).LaneSpeedMantissa() as u64) * ((LaneCount + 1) as u64);
     if Speed < MIN_LINK_SPEED_BPS {
         return FALSE;
     }
@@ -278,9 +278,9 @@ unsafe extern "system" fn HubPortFindSpeed(Port: *mut HubPort, SpeedId: ULONG, D
 
     Index = 0;
     while Index < (*Port).m_Info.SublinkSpeedAttrCount {
-        Attribute = core::ptr::addr_of!((*Port).m_Info.SublinkSpeedAttr[Index as usize]);
+        Attribute = core::ptr::addr_of!((*((*Port).m_Info.SublinkSpeedAttr).add(Index as usize)));
 
-        if (*Attribute).SublinkSpeedAttrID == SpeedId && (*Attribute).SublinkTypeDir == Direction {
+        if (*Attribute).SublinkSpeedAttrID() == SpeedId && (*Attribute).SublinkTypeDir() == Direction {
             return Attribute;
         }
         Index += 1;
@@ -294,32 +294,32 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         let Child: *mut HubChild = (*this_).m_Device;
         let Port: *mut HubPort = (*Child).m_Port;
-        let Attribute: *const USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED;
+        let mut Attribute: *const USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED;
         let mut Extended: USB_PORT_EXT_STATUS = core::mem::zeroed();
 
-        (*Child).m_RxTpDelay = TP_DELAY_5GBPS_NS;
-        (*Child).m_TxTpDelay = TP_DELAY_5GBPS_NS;
+        (*Child).m_RxTpDelay = (TP_DELAY_5GBPS_NS as u16);
+        (*Child).m_TxTpDelay = (TP_DELAY_5GBPS_NS as u16);
 
-        if !(*Port).HasProperty(PortProperty_EnhancedSuperSpeed) {
+        if (((*Port).HasProperty(PortProperty_EnhancedSuperSpeed)) == 0) {
             return TRUE;
         }
 
         Extended.AsUlong32 = (*Port).m_Current.ExtendedStatus;
 
         /* No matching attribute keeps the Gen 1 value; a bad Rx one leaves Tx untouched */
-        Attribute = HubPortFindSpeed(Port, Extended.RxSublinkSpeedID, USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX);
+        Attribute = HubPortFindSpeed(Port, Extended.RxSublinkSpeedID(), USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX);
         if !Attribute.is_null()
-            && HubTpDelayFromAttribute(Attribute, Extended.RxLaneCount, core::ptr::addr_of_mut!((*Child).m_RxTpDelay)) == 0
+            && HubTpDelayFromAttribute(Attribute, Extended.RxLaneCount(), core::ptr::addr_of_mut!((*Child).m_RxTpDelay)) == 0
         {
-            DPRINT1!("Port %u receive sublink speed %u is unusable\n", (*Port).Number(), Extended.RxSublinkSpeedID);
+            DPRINT1!("Port %u receive sublink speed %u is unusable\n", (*Port).Number() as core::ffi::c_uint, Extended.RxSublinkSpeedID());
             return FALSE;
         }
 
-        Attribute = HubPortFindSpeed(Port, Extended.TxSublinkSpeedID, USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX);
+        Attribute = HubPortFindSpeed(Port, Extended.TxSublinkSpeedID(), USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX);
         if !Attribute.is_null()
-            && HubTpDelayFromAttribute(Attribute, Extended.TxLaneCount, core::ptr::addr_of_mut!((*Child).m_TxTpDelay)) == 0
+            && HubTpDelayFromAttribute(Attribute, Extended.TxLaneCount(), core::ptr::addr_of_mut!((*Child).m_TxTpDelay)) == 0
         {
-            DPRINT1!("Port %u transmit sublink speed %u is unusable\n", (*Port).Number(), Extended.TxSublinkSpeedID);
+            DPRINT1!("Port %u transmit sublink speed %u is unusable\n", (*Port).Number() as core::ffi::c_uint, Extended.TxSublinkSpeedID());
             return FALSE;
         }
 
@@ -335,7 +335,7 @@ impl DeviceMachine {
         let mut Doubled: ULONG;
 
         if (*Child).m_LatencyAdjustPercent == 0 {
-            (*Child).m_LatencyAdjustPercent = NO_PING_FIRST_PERCENT;
+            (*Child).m_LatencyAdjustPercent = (NO_PING_FIRST_PERCENT as u8);
             return TRUE;
         }
 
@@ -345,7 +345,7 @@ impl DeviceMachine {
             return TRUE;
         }
 
-        if (*Child).m_U1Timeout == TIMEOUT_DISABLED && (*Child).m_U2Timeout == TIMEOUT_DISABLED {
+        if (*Child).m_U1Timeout == (TIMEOUT_DISABLED as u8) && (*Child).m_U2Timeout == (TIMEOUT_DISABLED as u8) {
             DPRINT1!("Device %p misses pings with link power already off\n", Child);
             return FALSE;
         }
@@ -367,7 +367,7 @@ impl DeviceMachine {
         if (HubChildLpmBlocked(Child) != 0)
             || (((*Child).m_LinkFlags & (HUB_LINK_U1_OFF_FOR_LATENCY | HUB_LINK_OFF_FOR_NO_PING)) != 0)
         {
-            Timeout = TIMEOUT_DISABLED;
+            Timeout = (TIMEOUT_DISABLED) as UCHAR;
             HubChildSetLink(Child, HUB_LINK_TARGET_U1, FALSE);
         } else {
             HubChildSetLink(
@@ -377,13 +377,13 @@ impl DeviceMachine {
             );
 
             if HubChildHasPolicy(Child, HUB_LPM_POLICY_U1_ACCEPT) == 0 {
-                Timeout = TIMEOUT_DISABLED;
+                Timeout = (TIMEOUT_DISABLED) as UCHAR;
             } else if HubChildHasPolicy(Child, HUB_LPM_POLICY_U1_INITIATE) == 0 {
-                Timeout = TIMEOUT_ACCEPT_ONLY;
+                Timeout = (TIMEOUT_ACCEPT_ONLY) as UCHAR;
             } else if HubChildHasPolicy(Child, HUB_LPM_POLICY_AGGRESSIVE) != 0 {
-                Timeout = TIMEOUT_SHORTEST;
+                Timeout = (TIMEOUT_SHORTEST) as UCHAR;
             } else if HubChildHasPolicy(Child, HUB_LPM_POLICY_CONSERVATIVE) != 0 {
-                Timeout = U1_TIMEOUT_LONGEST;
+                Timeout = (U1_TIMEOUT_LONGEST) as UCHAR;
             } else if HubChildU1FromPipes(Child, core::ptr::addr_of_mut!(Timeout)) == 0 {
                 HubChildSetLink(Child, HUB_LINK_TARGET_U1, FALSE);
             }
@@ -392,9 +392,9 @@ impl DeviceMachine {
         /* Some hubs cannot take U2 accept only unless U1 is fully on; hubs as devices get accept only */
         if (*(*Child).m_Hub).HasFlag(HubFlag_DisallowU2AcceptOnly) != 0
             && (*Child).HasProperty(ChildProperty_IsHub) != 0
-            && Timeout != TIMEOUT_DISABLED
+            && Timeout != (TIMEOUT_DISABLED as UCHAR)
         {
-            Timeout = TIMEOUT_ACCEPT_ONLY;
+            Timeout = (TIMEOUT_ACCEPT_ONLY) as UCHAR;
         }
 
         (*Child).m_TargetU1Timeout = Timeout;
@@ -411,7 +411,7 @@ impl DeviceMachine {
         if (HubChildLpmBlocked(Child) != 0)
             || (((*Child).m_LinkFlags & (HUB_LINK_U2_OFF_FOR_LATENCY | HUB_LINK_OFF_FOR_NO_PING)) != 0)
         {
-            Timeout = TIMEOUT_DISABLED;
+            Timeout = (TIMEOUT_DISABLED) as UCHAR;
             HubChildSetLink(Child, HUB_LINK_TARGET_U2, FALSE);
         } else {
             HubChildSetLink(
@@ -421,15 +421,15 @@ impl DeviceMachine {
             );
 
             if HubChildHasPolicy(Child, HUB_LPM_POLICY_U2_ACCEPT) == 0 {
-                Timeout = TIMEOUT_DISABLED;
+                Timeout = (TIMEOUT_DISABLED) as UCHAR;
             } else if ((*Child).HasProperty(ChildProperty_IsHub) != 0)
                 || (HubChildHasPolicy(Child, HUB_LPM_POLICY_U2_INITIATE) == 0)
             {
-                Timeout = TIMEOUT_ACCEPT_ONLY;
+                Timeout = (TIMEOUT_ACCEPT_ONLY) as UCHAR;
             } else if HubChildHasPolicy(Child, HUB_LPM_POLICY_AGGRESSIVE) != 0 {
-                Timeout = TIMEOUT_SHORTEST;
+                Timeout = (TIMEOUT_SHORTEST) as UCHAR;
             } else if HubChildHasPolicy(Child, HUB_LPM_POLICY_CONSERVATIVE) != 0 {
-                Timeout = U2_TIMEOUT_LONGEST;
+                Timeout = (U2_TIMEOUT_LONGEST) as UCHAR;
             } else {
                 Verdict = HubChildU2FromPipes(
                     Child,
@@ -437,20 +437,20 @@ impl DeviceMachine {
                     core::ptr::addr_of_mut!(Periodic),
                 );
 
-                if Verdict == Off {
-                    Timeout = TIMEOUT_DISABLED;
+                if Verdict == HubU2Verdict_Off {
+                    Timeout = (TIMEOUT_DISABLED) as UCHAR;
                     HubChildSetLink(Child, HUB_LINK_TARGET_U2, FALSE);
-                } else if Verdict == AcceptOnly {
-                    Timeout = TIMEOUT_ACCEPT_ONLY;
+                } else if Verdict == HubU2Verdict_AcceptOnly {
+                    Timeout = (TIMEOUT_ACCEPT_ONLY) as UCHAR;
                 } else {
-                    if (Periodic != 0) && ((*Child).m_TargetU1Timeout != TIMEOUT_DISABLED) {
-                        (*Child).m_TargetU1Timeout = TIMEOUT_ACCEPT_ONLY;
+                    if (Periodic != 0) && ((*Child).m_TargetU1Timeout != (TIMEOUT_DISABLED as u8)) {
+                        (*Child).m_TargetU1Timeout = (TIMEOUT_ACCEPT_ONLY as u8);
                     }
 
-                    if Longest < (U2_TIMEOUT_LONGEST * U2_TIMEOUT_UNIT) {
-                        Timeout = (Longest / U2_TIMEOUT_UNIT + 1) as UCHAR;
+                    if ((Longest) as u32) < (U2_TIMEOUT_LONGEST * U2_TIMEOUT_UNIT) {
+                        Timeout = (Longest / (U2_TIMEOUT_UNIT as USHORT) + 1) as UCHAR;
                     } else {
-                        Timeout = U2_TIMEOUT_LONGEST;
+                        Timeout = (U2_TIMEOUT_LONGEST) as UCHAR;
                     }
                 }
             }
@@ -459,11 +459,11 @@ impl DeviceMachine {
         /* Accept only U2 next to a host initiated U1 upsets some hubs; turn U2 off instead */
         if ((*(*Child).m_Hub).HasFlag(HubFlag_DisallowU2AcceptOnly) != 0)
             && ((*Child).HasProperty(ChildProperty_IsHub) == 0)
-            && ((*Child).m_TargetU1Timeout != TIMEOUT_DISABLED)
-            && ((*Child).m_TargetU1Timeout != TIMEOUT_ACCEPT_ONLY)
-            && (Timeout == TIMEOUT_ACCEPT_ONLY)
+            && ((*Child).m_TargetU1Timeout != (TIMEOUT_DISABLED as u8))
+            && ((*Child).m_TargetU1Timeout != (TIMEOUT_ACCEPT_ONLY as u8))
+            && (Timeout == (TIMEOUT_ACCEPT_ONLY as UCHAR))
         {
-            Timeout = TIMEOUT_DISABLED;
+            Timeout = (TIMEOUT_DISABLED) as UCHAR;
             HubChildSetLink(Child, HUB_LINK_TARGET_U2, FALSE);
         }
 
@@ -515,12 +515,12 @@ impl DeviceMachine {
     }
     pub unsafe fn DisableLinkStatesForLatency(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        if (*(*this_).m_Device).m_TargetU2Timeout != TIMEOUT_DISABLED {
+        if (*(*this_).m_Device).m_TargetU2Timeout != (TIMEOUT_DISABLED as u8) {
             (*(*this_).m_Device).m_LinkFlags |= HUB_LINK_U2_OFF_FOR_LATENCY;
             return TRUE;
         }
 
-        if (*(*this_).m_Device).m_TargetU1Timeout != TIMEOUT_DISABLED {
+        if (*(*this_).m_Device).m_TargetU1Timeout != (TIMEOUT_DISABLED as u8) {
             (*(*this_).m_Device).m_LinkFlags |= HUB_LINK_U1_OFF_FOR_LATENCY;
             return TRUE;
         }
@@ -568,7 +568,7 @@ impl DeviceMachine {
     }
     pub unsafe fn U1Change(&mut self) -> DSM_FEATURE_CHANGE {
         let this_: *mut Self = self;
-        return HubLinkChange(((*(*this_).m_Device).m_LinkFlags & HUB_LINK_TARGET_U1) != 0,
+        return HubLinkChange((((*(*this_).m_Device).m_LinkFlags & HUB_LINK_TARGET_U1) != 0) as u8,
                              (*(*this_).m_Device).HasState(ChildState_U1EnabledUpstream));
     }
     pub unsafe fn U2Change(&mut self) -> DSM_FEATURE_CHANGE {

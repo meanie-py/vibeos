@@ -31,7 +31,7 @@ pub unsafe extern "system" fn HubUsb4Initialize(Hub: *mut HubFdo) -> NTSTATUS {
     PAGED_CODE!();
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     Status = WdfCollectionCreate(core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!((*Hub).m_Usb4Hosts));
     if !NT_SUCCESS!(Status) {
@@ -117,7 +117,7 @@ unsafe extern "system" fn HubUsb4CreateHost(Hub: *mut HubFdo, Name: WDFSTRING) -
     let mut Status: NTSTATUS = 0;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     Status = WdfMemoryCreate(
         core::ptr::addr_of_mut!(Attributes),
@@ -138,7 +138,7 @@ unsafe extern "system" fn HubUsb4CreateHost(Hub: *mut HubFdo, Name: WDFSTRING) -
         core::ptr::addr_of_mut!(Attributes),
         HubUsb4TargetContext,
     );
-    Attributes.ParentObject = Memory;
+    Attributes.ParentObject = (Memory).cast();
 
     'Failed: {
         Status = WdfIoTargetCreate(
@@ -154,7 +154,7 @@ unsafe extern "system" fn HubUsb4CreateHost(Hub: *mut HubFdo, Name: WDFSTRING) -
         (*HubUsb4GetTargetContext((*Host).Target)).Hub = Hub;
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = Memory;
+        Attributes.ParentObject = (Memory).cast();
 
         Status = WdfWaitLockCreate(
             core::ptr::addr_of_mut!(Attributes),
@@ -169,7 +169,7 @@ unsafe extern "system" fn HubUsb4CreateHost(Hub: *mut HubFdo, Name: WDFSTRING) -
 
         {
             let mut Guard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Hub).m_Usb4HostsLock);
-            Status = WdfCollectionAdd((*Hub).m_Usb4Hosts, Memory);
+            Status = WdfCollectionAdd((*Hub).m_Usb4Hosts, (Memory).cast());
         }
 
         if !NT_SUCCESS!(Status) {
@@ -181,7 +181,7 @@ unsafe extern "system" fn HubUsb4CreateHost(Hub: *mut HubFdo, Name: WDFSTRING) -
     }
 
     // Failed:
-    WdfObjectDelete(Memory);
+    WdfObjectDelete((Memory).cast());
     return Status;
 }
 #[no_mangle]
@@ -223,7 +223,7 @@ pub unsafe extern "system" fn HubUsb4BindPort(Hub: *mut HubFdo, Port: *mut HubPo
 pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
     let mut Property: WDF_DEVICE_PROPERTY_DATA = core::mem::zeroed();
     let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut Buffer: [WCHAR; HUB_USB4_DVSEC_NAME_CHARS] = [0; HUB_USB4_DVSEC_NAME_CHARS];
+    let mut Buffer: [WCHAR; (HUB_USB4_DVSEC_NAME_CHARS as _)] = [0; (HUB_USB4_DVSEC_NAME_CHARS as _)];
     let mut Text: _UNICODE_STRING = core::mem::zeroed();
     let mut Memory: WDFMEMORY = core::mem::zeroed();
     let mut Name: WDFSTRING = core::mem::zeroed();
@@ -267,7 +267,7 @@ pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
         (*Hub).m_Device,
         core::ptr::addr_of_mut!(Property),
         PagedPool,
-        WDF_NO_OBJECT_ATTRIBUTES,
+        core::ptr::null_mut(),
         core::ptr::addr_of_mut!(Memory),
         core::ptr::addr_of_mut!(Type),
     );
@@ -279,7 +279,7 @@ pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
     Nibbles = WdfMemoryGetBuffer(Memory, core::ptr::addr_of_mut!(Bytes)) as PUCHAR;
     if Nibbles.is_null() {
         DPRINT1!("Hub %p USB4 port attributes are empty\n", Hub);
-        WdfObjectDelete(Memory);
+        WdfObjectDelete((Memory).cast());
         return;
     }
 
@@ -311,7 +311,7 @@ pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
             RtlInitEmptyUnicodeString(
                 core::ptr::addr_of_mut!(Text),
                 core::ptr::addr_of_mut!(Buffer) as *mut WCHAR,
-                core::mem::size_of::<[WCHAR; HUB_USB4_DVSEC_NAME_CHARS]>() as USHORT,
+                core::mem::size_of::<[WCHAR; (HUB_USB4_DVSEC_NAME_CHARS as _)]>() as USHORT,
             );
             Status = RtlUnicodeStringPrintf!(
                 core::ptr::addr_of_mut!(Text),
@@ -326,7 +326,7 @@ pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
 
             /* Parented to the hub so a restart does not leak them */
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-            Attributes.ParentObject = (*Hub).m_Device;
+            Attributes.ParentObject = ((*Hub).m_Device).cast();
 
             Status = WdfStringCreate(
                 core::ptr::addr_of_mut!(Text),
@@ -341,14 +341,14 @@ pub unsafe extern "system" fn HubUsb4MapDvsecHosts(Hub: *mut HubFdo) {
             Status = HubUsb4BindPort(Hub, Port, Name);
             if !NT_SUCCESS!(Status) {
                 DPRINT1!("Port %lu not bound to its USB4 host 0x%lx\n", PortNumber, Status);
-                WdfObjectDelete(Name);
+                WdfObjectDelete((Name).cast());
                 break 'ports;
             }
         }
         PortNumber += 1;
     }
 
-    WdfObjectDelete(Memory);
+    WdfObjectDelete((Memory).cast());
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubUsb4AssignPortMappings(Hub: *mut HubFdo) -> NTSTATUS {
@@ -391,7 +391,7 @@ pub unsafe extern "system" fn HubUsb4AssignPortMappings(Hub: *mut HubFdo) -> NTS
     }
 
     Total += core::mem::size_of::<WCHAR>() as SIZE_T;
-    if Total > MAXULONG {
+    if Total > (MAXULONG as SIZE_T) {
         DPRINT1!("Hub %p USB4 port mapping is too large\n", Hub);
         return STATUS_INTEGER_OVERFLOW;
     }
@@ -423,11 +423,11 @@ pub unsafe extern "system" fn HubUsb4AssignPortMappings(Hub: *mut HubFdo) -> NTS
                 core::ptr::addr_of_mut!(Remaining),
                 0,
                 CPP_COM_WSTR_6ECFA115A5E7.as_ptr(),
-                (*Port).Number(),
+                (*Port).Number() as core::ffi::c_uint,
                 core::ptr::addr_of_mut!(Name),
             );
             if !NT_SUCCESS!(Status) {
-                DPRINT1!("Port %u USB4 port mapping for %wZ not formatted 0x%lx\n", (*Port).Number(), core::ptr::addr_of_mut!(Name), Status);
+                DPRINT1!("Port %u USB4 port mapping for %wZ not formatted 0x%lx\n", (*Port).Number() as core::ffi::c_uint, core::ptr::addr_of_mut!(Name), Status);
                 break 'Done;
             }
 
@@ -497,13 +497,13 @@ pub unsafe extern "system" fn HubUsb4AcquireHostPower(Port: *mut HubPort) {
 
     PAGED_CODE!();
 
-    if !(*Port).HasFlag(PortFlag_Usb4Host) {
+    if (((*Port).HasFlag(PortFlag_Usb4Host)) == 0) {
         return;
     }
 
     Host = HubUsb4FindPortHost(Port);
     if Host.is_null() {
-        DPRINT1!("Port %u has no USB4 host record\n", (*Port).Number());
+        DPRINT1!("Port %u has no USB4 host record\n", (*Port).Number() as core::ffi::c_uint);
         return;
     }
 
@@ -522,7 +522,7 @@ pub unsafe extern "system" fn HubUsb4ReleaseHostPower(Port: *mut HubPort) {
 
     PAGED_CODE!();
 
-    if !(*Port).HasFlag(PortFlag_Usb4Host) {
+    if (((*Port).HasFlag(PortFlag_Usb4Host)) == 0) {
         return;
     }
 
@@ -573,8 +573,8 @@ unsafe extern "system" fn HubUsb4CloseHost(Context: *mut HubUsb4TargetContext) {
         HubUsb4RemovePowerRelation((*Context).Hub, Host);
         (*Host).PowerPdo = core::ptr::null_mut();
 
-        if (*Host).State != Closing {
-            (*Host).State = Closing;
+        if (*Host).State != HubUsb4TargetState_Closing {
+            (*Host).State = HubUsb4TargetState_Closing;
             Close = TRUE;
         }
     }
@@ -586,7 +586,7 @@ unsafe extern "system" fn HubUsb4CloseHost(Context: *mut HubUsb4TargetContext) {
     WdfIoTargetClose((*Host).Target);
 
     let mut Guard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
-    (*Host).State = Closed;
+    (*Host).State = HubUsb4TargetState_Closed;
 }
 
 unsafe extern "system" fn HubUsb4TargetQueryRemove(Target: WDFIOTARGET) -> NTSTATUS {
@@ -615,12 +615,12 @@ unsafe extern "system" fn HubUsb4OpenWorkItem(WorkItem: WDFWORKITEM) {
     let mut Open: *mut HubUsb4OpenContext = HubUsb4GetOpenContext(WorkItem);
     let mut Hub: *mut HubFdo = HubFdo::FromDevice(WdfWorkItemGetParentObject(WorkItem) as WDFDEVICE);
     let mut Host: *mut HubUsb4Host = (*Open).Host;
-    let mut Buffer: [WCHAR; HUB_USB4_OPEN_NAME_CHARS] = [0; HUB_USB4_OPEN_NAME_CHARS];
+    let mut Buffer: [WCHAR; (HUB_USB4_OPEN_NAME_CHARS) as _] = [0; (HUB_USB4_OPEN_NAME_CHARS) as _];
     let mut Params: WDF_IO_TARGET_OPEN_PARAMS = core::mem::zeroed();
     let mut Name: _UNICODE_STRING = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
-    RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(Name), Buffer.as_mut_ptr(), core::mem::size_of::<[WCHAR; HUB_USB4_OPEN_NAME_CHARS]>() as USHORT);
+    RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(Name), Buffer.as_mut_ptr(), core::mem::size_of::<[WCHAR; (HUB_USB4_OPEN_NAME_CHARS) as _]>() as USHORT);
     Status = RtlUnicodeStringPrintf!(core::ptr::addr_of_mut!(Name), CPP_COM_WSTR_4C9BCC00262F.as_ptr(), (*Open).SymbolicLink.as_ptr(), Hub);
     'failed: {
         if !NT_SUCCESS!(Status) {
@@ -631,9 +631,9 @@ unsafe extern "system" fn HubUsb4OpenWorkItem(WorkItem: WDFWORKITEM) {
         WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(core::ptr::addr_of_mut!(Params), core::ptr::addr_of_mut!(Name), FILE_READ_DATA);
         Params.ShareAccess = FILE_SHARE_READ;
         Params.CreateOptions = FILE_NON_DIRECTORY_FILE;
-        Params.EvtIoTargetQueryRemove = HubUsb4TargetQueryRemove;
-        Params.EvtIoTargetRemoveCanceled = HubUsb4TargetRemoveCanceled;
-        Params.EvtIoTargetRemoveComplete = HubUsb4TargetRemoveComplete;
+        Params.EvtIoTargetQueryRemove = Some(HubUsb4TargetQueryRemove);
+        Params.EvtIoTargetRemoveCanceled = Some(HubUsb4TargetRemoveCanceled);
+        Params.EvtIoTargetRemoveComplete = Some(HubUsb4TargetRemoveComplete);
 
         Status = WdfIoTargetOpen((*Host).Target, core::ptr::addr_of_mut!(Params));
         if !NT_SUCCESS!(Status) {
@@ -645,7 +645,7 @@ unsafe extern "system" fn HubUsb4OpenWorkItem(WorkItem: WDFWORKITEM) {
             let mut ListGuard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Hub).m_Usb4HostsLock);
             let mut HostGuard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
 
-            if (*Host).State == Opening {
+            if (*Host).State == HubUsb4TargetState_Opening {
                 (*Host).State = Open;
             }
 
@@ -656,17 +656,17 @@ unsafe extern "system" fn HubUsb4OpenWorkItem(WorkItem: WDFWORKITEM) {
         HubUsb4UpdatePowerRelations(Hub, Host);
 
         DPRINT!("Hub %p opened USB4 host target %wZ, PDO %p\n", Hub, core::ptr::addr_of_mut!(Name), (*Host).PowerPdo);
-        WdfObjectDelete(WorkItem);
+        WdfObjectDelete((WorkItem).cast());
         return;
     }
 
     // Failed:
     {
         let mut Guard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
-        (*Host).State = Idle;
+        (*Host).State = HubUsb4TargetState_Idle;
     }
 
-    WdfObjectDelete(WorkItem);
+    WdfObjectDelete((WorkItem).cast());
 }
 unsafe extern "system" fn HubUsb4QueueOpen(Hub: *mut HubFdo, Host: *mut HubUsb4Host, SymbolicLink: PCUNICODE_STRING) {
     let mut Config: WDF_WORKITEM_CONFIG = core::mem::zeroed();
@@ -680,7 +680,7 @@ unsafe extern "system" fn HubUsb4QueueOpen(Hub: *mut HubFdo, Host: *mut HubUsb4H
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubUsb4OpenContext);
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     'Failed: {
         Status = WdfWorkItemCreate(core::ptr::addr_of_mut!(Config), core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(WorkItem));
@@ -712,11 +712,11 @@ unsafe extern "system" fn HubUsb4QueueOpen(Hub: *mut HubFdo, Host: *mut HubUsb4H
         }
 
         DPRINT1!("Hub %p USB4 host symbolic link %wZ not copied 0x%lx\n", Hub, SymbolicLink, Status);
-        WdfObjectDelete(WorkItem);
+        WdfObjectDelete((WorkItem).cast());
     }
 
     let Guard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
-    (*Host).State = Idle;
+    (*Host).State = HubUsb4TargetState_Idle;
 }
 
 unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, Context: PVOID) -> NTSTATUS {
@@ -736,7 +736,7 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
 
     PAGED_CODE!();
 
-    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).InterfaceClassGuid), core::ptr::addr_of_mut!(HubUsb4PowerPdoInterface)) == 0 {
+    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).InterfaceClassGuid), core::ptr::addr_of_mut!(HubUsb4PowerPdoInterface)) == false {
         DPRINT!("Hub %p ignores an interface change of another class\n", Hub);
         return STATUS_SUCCESS;
     }
@@ -751,7 +751,7 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
                                             LOCALE_NEUTRAL,
                                             0,
                                             core::mem::size_of_val(&Reference) as ULONG,
-                                            Reference.as_mut_ptr(),
+                                            (Reference.as_mut_ptr()).cast(),
                                             core::ptr::addr_of_mut!(Required),
                                             core::ptr::addr_of_mut!(Type));
     if !NT_SUCCESS!(Status) {
@@ -764,9 +764,9 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
         return STATUS_SUCCESS;
     }
 
-    Reference[RTL_NUMBER_OF!(Reference) - 1] = UNICODE_NULL;
+    Reference[(RTL_NUMBER_OF!(Reference) - 1) as usize] = UNICODE_NULL;
 
-    if _wcsnicmp(Reference.as_mut_ptr(), HUB_USB4_REFERENCE_PREFIX, HUB_USB4_REFERENCE_PREFIX_CHARS) != 0 {
+    if _wcsnicmp(Reference.as_mut_ptr(), HUB_USB4_REFERENCE_PREFIX, (HUB_USB4_REFERENCE_PREFIX_CHARS as _)) != 0 {
         DPRINT1!("Hub %p USB4 power interface has an invalid reference string %ws\n", Hub, Reference.as_mut_ptr());
         return STATUS_SUCCESS;
     }
@@ -810,7 +810,7 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
     }
 
     /* Removal is handled by the target's remove callbacks */
-    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).Event), core::ptr::addr_of_mut!(GUID_DEVICE_INTERFACE_ARRIVAL)) == 0 {
+    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).Event), core::ptr::addr_of_mut!(GUID_DEVICE_INTERFACE_ARRIVAL)) == false {
         DPRINT!("Hub %p USB4 host %p power interface removed\n", Hub, Host);
         return STATUS_SUCCESS;
     }
@@ -820,8 +820,8 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
     {
         let mut Guard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
 
-        if (*Host).State == Idle || (*Host).State == Closed {
-            (*Host).State = Opening;
+        if (*Host).State == HubUsb4TargetState_Idle || (*Host).State == HubUsb4TargetState_Closed {
+            (*Host).State = HubUsb4TargetState_Opening;
             Open = TRUE;
         }
     }
@@ -846,8 +846,8 @@ pub unsafe extern "system" fn HubUsb4RegisterNotification(Hub: *mut HubFdo) {
                                             PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,
                                             core::ptr::addr_of_mut!(HubUsb4PowerPdoInterface) as PVOID,
                                             WdfDriverWdmGetDriverObject(WdfGetDriver()),
-                                            HubUsb4InterfaceChange,
-                                            (*Hub).m_Device,
+                                            Some(HubUsb4InterfaceChange),
+                                            ((*Hub).m_Device).cast(),
                                             core::ptr::addr_of_mut!((*Hub).m_Usb4Notification));
     if !NT_SUCCESS!(Status) {
         DPRINT1!("Hub %p USB4 power interface notification not registered 0x%lx\n", Hub, Status);

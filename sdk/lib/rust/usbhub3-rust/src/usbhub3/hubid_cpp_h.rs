@@ -104,7 +104,7 @@ static HUB_UNKNOWN_DEVICE_NAME: [u16; 19] = [
     0,
 ];
 
-pub static HubFailureIds: [HubFailureId; 8] = [
+pub static mut HubFailureIds: [HubFailureId; 8] = [
     HubFailureId { Id: HUB_ENUM_DEVICE_DESCRIPTOR_FAILED, Code: 0x0002, Name: HUB_FAILURE_NAME_0.as_ptr() },
     HubFailureId { Id: HUB_ENUM_SET_ADDRESS_FAILED, Code: 0x0004, Name: HUB_FAILURE_NAME_1.as_ptr() },
     HubFailureId { Id: HUB_ENUM_PORT_RESET_FAILED, Code: 0x0001, Name: HUB_FAILURE_NAME_2.as_ptr() },
@@ -115,8 +115,8 @@ pub static HubFailureIds: [HubFailureId; 8] = [
     HubFailureId { Id: HUB_ENUM_LINK_COMPLIANCE, Code: 0x0008, Name: HUB_FAILURE_NAME_7.as_ptr() },
 ];
 
-pub static HubUnknownDeviceId: HubFailureId = HubFailureId {
-    Id: 0,
+pub static mut HubUnknownDeviceId: HubFailureId = HubFailureId {
+    Id: core::ptr::null(),
     Code: 0x0000,
     Name: HUB_UNKNOWN_DEVICE_NAME.as_ptr(),
 };
@@ -155,10 +155,10 @@ unsafe extern "system" fn HubIdListAppend(List: PUSB_ID_STRING, Id: PCUNICODE_ST
     } else {
         0
     };
-    let mut Total: ULONG = Kept + (*Id).Length + 2 * (core::mem::size_of::<WCHAR>() as ULONG);
+    let mut Total: ULONG = Kept + ((*Id).Length) as ULONG + 2 * (core::mem::size_of::<WCHAR>() as ULONG);
     let mut Buffer: PWCHAR;
 
-    Buffer = ExAllocatePoolZero(NonPagedPool, Total, HUB_TAG_DEVICE) as PWCHAR;
+    Buffer = ExAllocatePoolZero(NonPagedPool, (Total) as _, HUB_TAG_DEVICE) as PWCHAR;
     if Buffer.is_null() {
         DPRINT1!("Id list of %lu bytes could not be allocated\n", Total);
         return STATUS_INSUFFICIENT_RESOURCES;
@@ -200,7 +200,7 @@ pub unsafe extern "system" fn HubIdListCopy(Destination: PUSB_ID_STRING, Source:
     }
 
     *Destination = *Source;
-    (*Destination).Buffer = ExAllocatePoolWithTag(NonPagedPool, (*Source).LengthInBytes as usize, HUB_TAG_DEVICE) as PWCHAR;
+    (*Destination).Buffer = ExAllocatePoolWithTag(NonPagedPool, ((*Source).LengthInBytes) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
     if (*Destination).Buffer.is_null() {
         DPRINT1!("Id list copy of %lu bytes could not be allocated\n", (*Source).LengthInBytes);
         return STATUS_INSUFFICIENT_RESOURCES;
@@ -305,7 +305,7 @@ unsafe extern "system" fn HubIdWidenMsOsField(Field: *const UCHAR, Text: PWCHAR)
     *Text.add(Index as usize) = UNICODE_NULL;
 }
 unsafe extern "system" fn HubIdBuildDeviceId(Child: *mut HubChild, DeviceInit: PWDFDEVICE_INIT) -> NTSTATUS {
-    let Sink = HubIdSink { Kind: Device, Init: DeviceInit, List: core::ptr::null_mut() };
+    let Sink = HubIdSink { Kind: HubIdKind_Device, Init: DeviceInit, List: core::ptr::null_mut() };
     let mut Text: HubIdText = HubIdText__make_0();
     let mut VendorId: USHORT = (*Child).m_DeviceDescriptor.idVendor;
     let mut ProductId: USHORT = (*Child).m_DeviceDescriptor.idProduct;
@@ -328,7 +328,7 @@ unsafe extern "system" fn HubIdBuildDeviceId(Child: *mut HubChild, DeviceInit: P
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubIdBuildHardwareIds(Child: *mut HubChild, DeviceInit: PWDFDEVICE_INIT, Ids: PUSB_ID_STRING) -> NTSTATUS {
-    let mut Sink: HubIdSink = HubIdSink { Kind: Hardware, Init: DeviceInit, List: Ids };
+    let mut Sink: HubIdSink = HubIdSink { Kind: HubIdKind_Hardware, Init: DeviceInit, List: Ids };
     let Descriptor: *const USB_DEVICE_DESCRIPTOR = core::ptr::addr_of!((*Child).m_DeviceDescriptor);
     let mut Text: HubIdText = HubIdText__make_0();
     let mut Revision: [WCHAR; 5] = [0; 5];
@@ -361,7 +361,7 @@ pub unsafe extern "system" fn HubIdBuildHardwareIds(Child: *mut HubChild, Device
 }
 
 unsafe extern "system" fn HubIdBuildCompositeIds(Child: *mut HubChild, Sink: *const HubIdSink) -> NTSTATUS {
-    static Plain: [PCWSTR; 4] = [
+    static mut Plain: [PCWSTR; 4] = [
         CPP_COM_WSTR_A55B0A32F2BA.as_ptr(),
         CPP_COM_WSTR_79743C08DEBE.as_ptr(),
         CPP_COM_WSTR_EAA2DB21A85F.as_ptr(),
@@ -426,8 +426,8 @@ unsafe extern "system" fn HubIdBuildMsOsIds(Child: *mut HubChild, Sink: *const H
     let mut Status: NTSTATUS;
 
     if ((*Child).m_MsOs20.Flags & HUB_MSOS20_COMPATIBLE_ID) != 0 && !(*Child).m_MsOs20.CompatibleId.is_null() {
-        CompatibleId = (*(*Child).m_MsOs20.CompatibleId).CompatibleId;
-        SubCompatibleId = (*(*Child).m_MsOs20.CompatibleId).SubCompatibleId;
+        CompatibleId = ((*(*Child).m_MsOs20.CompatibleId).CompatibleId).as_ptr();
+        SubCompatibleId = ((*(*Child).m_MsOs20.CompatibleId).SubCompatibleId).as_ptr();
 
         if *SubCompatibleId.add(0 as usize) != 0 && *CompatibleId.add(0 as usize) != 0 {
             Status = HubIdEmitMsComp(Sink, CompatibleId, SubCompatibleId);
@@ -436,8 +436,8 @@ unsafe extern "system" fn HubIdBuildMsOsIds(Child: *mut HubChild, Sink: *const H
             }
         }
     } else if !(*Child).m_MsOsExtConfig.is_null() {
-        CompatibleId = (*(*Child).m_MsOsExtConfig).Function[0 as usize].CompatibleId;
-        SubCompatibleId = (*(*Child).m_MsOsExtConfig).Function[0 as usize].SubCompatibleId;
+        CompatibleId = ((*(*Child).m_MsOsExtConfig).Function[0 as usize].CompatibleId).as_ptr();
+        SubCompatibleId = ((*(*Child).m_MsOsExtConfig).Function[0 as usize].SubCompatibleId).as_ptr();
 
         /* Only the sub compatible id is checked, so the compatible id can come out empty */
         if *SubCompatibleId.add(0 as usize) != 0 {
@@ -512,7 +512,7 @@ unsafe extern "system" fn HubIdBuildClassIds(Child: *mut HubChild, Sink: *const 
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubIdBuildCompatibleIds(Child: *mut HubChild, DeviceInit: PWDFDEVICE_INIT, Ids: PUSB_ID_STRING) -> NTSTATUS {
-    let mut Sink: HubIdSink = HubIdSink { Kind: Compatible, Init: DeviceInit, List: Ids };
+    let mut Sink: HubIdSink = HubIdSink { Kind: HubIdKind_Compatible, Init: DeviceInit, List: Ids };
     let mut Text: HubIdText = HubIdText__make_0();
 
     if !Ids.is_null() {
@@ -567,7 +567,7 @@ unsafe extern "system" fn HubIdGenerateContainerId(Child: *mut HubChild) {
     let mut NameLength: size_t = 0;
     let mut Status: NTSTATUS;
 
-    Name = ExAllocatePoolWithTag(NonPagedPool, NameBytes, HUB_TAG_DEVICE) as PWCHAR;
+    Name = ExAllocatePoolWithTag(NonPagedPool, (NameBytes) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
     if Name.is_null() {
         DPRINT1!("Container id name for device %p could not be allocated\n", Child);
         return;
@@ -576,17 +576,17 @@ unsafe extern "system" fn HubIdGenerateContainerId(Child: *mut HubChild) {
     if (*Descriptor).bcdUSB > 0x0200 {
         /* bcdUSB, not bcdDevice, and space padded */
         Status = RtlStringCbPrintfW!(Name, NameBytes, CPP_COM_WSTR_F0BB0ED086F3.as_ptr(),
-                                    (*Descriptor).idVendor, (*Descriptor).idProduct, (*Descriptor).bcdUSB);
+                                    (*Descriptor).idVendor as core::ffi::c_uint, (*Descriptor).idProduct as core::ffi::c_uint, (*Descriptor).bcdUSB as core::ffi::c_uint);
     } else {
         HubIdRevisionText((*Descriptor).bcdUSB, (*Descriptor).bcdDevice, Revision.as_mut_ptr());
-        Status = RtlStringCbPrintfW!(Name, NameBytes, CPP_COM_WSTR_8C3779F66ECD.as_ptr(), (*Descriptor).idVendor, (*Descriptor).idProduct);
+        Status = RtlStringCbPrintfW!(Name, NameBytes, CPP_COM_WSTR_8C3779F66ECD.as_ptr(), (*Descriptor).idVendor as core::ffi::c_uint, (*Descriptor).idProduct as core::ffi::c_uint);
         if NT_SUCCESS!(Status) {
-            Status = RtlStringCbCatW(Name, NameBytes, Revision.as_mut_ptr());
+            Status = RtlStringCbCatW(Name, (NameBytes) as _, Revision.as_mut_ptr());
         }
     }
 
     if NT_SUCCESS!(Status) {
-        Status = RtlStringCbCatW(Name, NameBytes, (*Child).m_SerialNumber.add(((*Child).m_SerialPrefixLength / core::mem::size_of::<WCHAR>() as ULONG) as usize));
+        Status = RtlStringCbCatW(Name, (NameBytes) as _, (*Child).m_SerialNumber.add(((*Child).m_SerialPrefixLength / core::mem::size_of::<WCHAR>() as ULONG) as usize));
     }
 
     if NT_SUCCESS!(Status) {
@@ -595,15 +595,15 @@ unsafe extern "system" fn HubIdGenerateContainerId(Child: *mut HubChild) {
 
     if !NT_SUCCESS!(Status) {
         DPRINT1!("Container id name for device %p failed: 0x%lx\n", Child, Status);
-        ExFreePoolWithTag(Name, HUB_TAG_DEVICE);
+        ExFreePoolWithTag((Name).cast(), HUB_TAG_DEVICE);
         return;
     }
 
     HubSha1Init(core::ptr::addr_of_mut!(Sha));
-    HubSha1Update(core::ptr::addr_of_mut!(Sha), core::ptr::addr_of!(HubContainerIdNamespace) as PVOID, core::mem::size_of_val(&HubContainerIdNamespace));
-    HubSha1Update(core::ptr::addr_of_mut!(Sha), Name, NameLength);
+    HubSha1Update(core::ptr::addr_of_mut!(Sha), core::ptr::addr_of!(HubContainerIdNamespace) as PVOID, (core::mem::size_of_val(&HubContainerIdNamespace)) as SIZE_T);
+    HubSha1Update(core::ptr::addr_of_mut!(Sha), Name, (NameLength) as SIZE_T);
     HubSha1Final(core::ptr::addr_of_mut!(Sha), Digest.as_mut_ptr());
-    ExFreePoolWithTag(Name, HUB_TAG_DEVICE);
+    ExFreePoolWithTag((Name).cast(), HUB_TAG_DEVICE);
 
     RtlCopyMemory!(core::ptr::addr_of_mut!((*Child).m_ContainerId) as PVOID, Digest.as_ptr() as *const core::ffi::c_void, core::mem::size_of::<GUID>());
     (*Child).m_ContainerId.Data3 = ((*Child).m_ContainerId.Data3 & 0x0FFF) | 0x5000;
@@ -617,7 +617,7 @@ unsafe extern "system" fn HubIdHasContainerId(Child: *mut HubChild) -> BOOLEAN {
 }
 
 unsafe extern "system" fn HubIdBuildContainerId(Child: *mut HubChild, DeviceInit: PWDFDEVICE_INIT) {
-    let Sink: HubIdSink = HubIdSink { Kind: Container, Init: DeviceInit, List: core::ptr::null_mut() };
+    let Sink: HubIdSink = HubIdSink { Kind: HubIdKind_Container, Init: DeviceInit, List: core::ptr::null_mut() };
     let Id: *const GUID = core::ptr::addr_of!((*Child).m_ContainerId);
     let mut Text: HubIdText = HubIdText__make_0();
     let Status: NTSTATUS;
@@ -672,7 +672,7 @@ unsafe extern "system" fn HubIdLoadVmReservedId(Child: *mut HubChild) -> NTSTATU
         core::mem::size_of::<_UNICODE_STRING>(),
     );
 
-    Status = WdfStringCreate(core::ptr::null_mut(), WDF_NO_OBJECT_ATTRIBUTES, core::ptr::addr_of_mut!(String));
+    Status = WdfStringCreate(core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(String));
     if !NT_SUCCESS!(Status) {
         DPRINT1!("VM reserved id string for device %p failed 0x%lx\n", Child, Status);
         return Status;
@@ -683,12 +683,12 @@ unsafe extern "system" fn HubIdLoadVmReservedId(Child: *mut HubChild) -> NTSTATU
 
     Buffer = ExAllocatePoolZero(
         NonPagedPool,
-        Value.Length as usize + core::mem::size_of::<WCHAR>(),
+        (Value.Length as usize + core::mem::size_of::<WCHAR>()) as _,
         HUB_TAG_DEVICE,
     ) as PWCHAR;
     if Buffer == core::ptr::null_mut() {
         DPRINT1!("VM reserved id for device %p could not be allocated\n", Child);
-        WdfObjectDelete(String);
+        WdfObjectDelete((String).cast());
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -698,7 +698,7 @@ unsafe extern "system" fn HubIdLoadVmReservedId(Child: *mut HubChild) -> NTSTATU
     (*Child).m_VmReservedId.Length = (Value.Length as usize + core::mem::size_of::<WCHAR>()) as USHORT;
     (*Child).m_VmReservedId.MaximumLength = (*Child).m_VmReservedId.Length;
 
-    WdfObjectDelete(String);
+    WdfObjectDelete((String).cast());
     return STATUS_SUCCESS;
 }
 
@@ -715,7 +715,7 @@ pub unsafe extern "system" fn HubIdFreeDeviceIds(Child: *mut HubChild) {
 }
 unsafe extern "system" fn HubIdAssignInstanceId(Child: *mut HubChild, DeviceInit: PWDFDEVICE_INIT) -> NTSTATUS {
     let mut Port: *mut HubPort = (*Child).m_Port;
-    let mut Digits: [WCHAR; HUB_INSTANCE_ID_CHARS] = [0; HUB_INSTANCE_ID_CHARS];
+    let mut Digits: [WCHAR; (HUB_INSTANCE_ID_CHARS as _)] = [0; (HUB_INSTANCE_ID_CHARS as _)];
     let mut Id: _UNICODE_STRING = core::mem::zeroed();
     let mut Number: ULONG;
     let mut Status: NTSTATUS;
@@ -741,7 +741,7 @@ unsafe extern "system" fn HubIdAssignInstanceId(Child: *mut HubChild, DeviceInit
     RtlInitEmptyUnicodeString(
         core::ptr::addr_of_mut!(Id),
         core::ptr::addr_of_mut!(Digits) as PWCH,
-        core::mem::size_of::<[WCHAR; HUB_INSTANCE_ID_CHARS]>() as USHORT,
+        core::mem::size_of::<[WCHAR; (HUB_INSTANCE_ID_CHARS as _)]>() as USHORT,
     );
 
     Status = RtlIntegerToUnicodeString(Number, 10, core::ptr::addr_of_mut!(Id));
@@ -763,7 +763,7 @@ pub unsafe extern "system" fn HubIdAssignPdoIds(Child: *mut HubChild, DeviceInit
 
     HubSaveUxdState((*Child).m_Hub, Child, core::ptr::null_mut());
 
-    if (*Child).HasProperty(ChildProperty_UxdReserved) {
+    if (((*Child).HasProperty(ChildProperty_UxdReserved)) != 0) {
         Status = HubIdLoadVmReservedId(Child);
         if !NT_SUCCESS!(Status) {
             return Status;
@@ -825,17 +825,17 @@ unsafe extern "system" fn HubIdLocationText(Child: *mut HubChild, Irp: PIRP) -> 
     let mut Text: PWCHAR;
     let mut Status: NTSTATUS;
 
-    Text = ExAllocatePoolWithTag(NonPagedPool, HUB_LOCATION_TEXT_BYTES, HUB_TAG_DEVICE) as PWCHAR;
+    Text = ExAllocatePoolWithTag(NonPagedPool, (HUB_LOCATION_TEXT_BYTES) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
     if Text.is_null() {
         DPRINT1!("Location text for device %p could not be allocated\n", Child);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     Status = RtlStringCbPrintfW!(Text, HUB_LOCATION_TEXT_BYTES, CPP_COM_WSTR_B30794A4133F.as_ptr(),
-                                (*(*Child).m_Port).Number(), (*(*Child).m_Hub).m_HubNumber);
+                                (*(*Child).m_Port).Number() as core::ffi::c_uint, (*(*Child).m_Hub).m_HubNumber);
     if !NT_SUCCESS!(Status) {
         DPRINT1!("Location text for device %p failed 0x%lx\n", Child, Status);
-        ExFreePoolWithTag(Text, HUB_TAG_DEVICE);
+        ExFreePoolWithTag((Text).cast(), HUB_TAG_DEVICE);
         return Status;
     }
 
@@ -856,7 +856,7 @@ unsafe extern "system" fn HubIdDescriptionText(Child: *mut HubChild, Irp: PIRP, 
     (*Irp).IoStatus.Information = 0;
 
     if Language == 0 || HubIdLanguageSupported(Child, Language) == 0 {
-        Language = HUB_DEFAULT_LANGUAGE;
+        Language = (HUB_DEFAULT_LANGUAGE) as USHORT;
     }
 
     if Language != (*Child).m_LanguageId {
@@ -870,12 +870,12 @@ unsafe extern "system" fn HubIdDescriptionText(Child: *mut HubChild, Irp: PIRP, 
     }
 
     if (*Child).m_ProductString.is_null() {
-        if Language == HUB_DEFAULT_LANGUAGE {
+        if Language == (HUB_DEFAULT_LANGUAGE as USHORT) {
             DPRINT!("Device %p has no product string\n", Child);
             return STATUS_NOT_SUPPORTED;
         }
 
-        (*Child).m_LanguageId = HUB_DEFAULT_LANGUAGE;
+        (*Child).m_LanguageId = (HUB_DEFAULT_LANGUAGE as u16);
         HubIdReadProductString(Child);
 
         if (*Child).m_ProductString.is_null() {
@@ -887,16 +887,16 @@ unsafe extern "system" fn HubIdDescriptionText(Child: *mut HubChild, Irp: PIRP, 
     Product = (*Child).m_ProductString;
     Characters = (((*Product).bLength as ULONG) - 2) / (core::mem::size_of::<u16>() as ULONG) + 1;
 
-    Text = ExAllocatePoolWithTag(NonPagedPool, (Characters as usize) * core::mem::size_of::<u16>(), HUB_TAG_DEVICE) as PWCHAR;
+    Text = ExAllocatePoolWithTag(NonPagedPool, ((Characters as usize) * core::mem::size_of::<u16>()) as SIZE_T, HUB_TAG_DEVICE) as PWCHAR;
     if Text.is_null() {
         DPRINT1!("Description text for device %p could not be allocated\n", Child);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    RtlCopyMemory!(Text as *mut _, (*Product).bString.as_ptr() as *const _, ((Characters - 1) as usize) * core::mem::size_of::<u16>());
+    RtlCopyMemory!(Text as *mut _, core::ptr::addr_of!((*Product).bString).cast() as *const _, ((Characters - 1) as usize) * core::mem::size_of::<u16>());
     *Text.add((Characters - 1) as usize) = UNICODE_NULL as u16;
 
-    (*Irp).IoStatus.Information = Text as usize;
+    (*Irp).IoStatus.Information = (Text as usize) as _;
     return STATUS_SUCCESS;
 }
 
@@ -921,8 +921,8 @@ pub unsafe extern "system" fn HubIdQueryDeviceText(Child: *mut HubChild, Irp: PI
         }
     }
 
-    (*Irp).IoStatus.Status = Status;
-    IoCompleteRequest(Irp, IO_NO_INCREMENT);
+    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
+    IoCompleteRequest(Irp, (IO_NO_INCREMENT as i8));
     return Status;
 }
 
@@ -970,7 +970,7 @@ impl DeviceMachine {
             return;
         }
 
-        ExFreePoolWithTag((*(*this_).m_Device).m_SerialNumber, HUB_TAG_DEVICE);
+        ExFreePoolWithTag(((*(*this_).m_Device).m_SerialNumber).cast(), HUB_TAG_DEVICE);
         (*(*this_).m_Device).m_SerialNumber = core::ptr::null_mut();
     }
     pub unsafe fn IgnoreSerialNumber(&mut self) -> BOOLEAN {
@@ -1023,7 +1023,7 @@ impl DeviceMachine {
 
         Buffer = ExAllocatePoolZero(
             NonPagedPool,
-            Returned + PrefixBytes,
+            (Returned + PrefixBytes) as _,
             HUB_TAG_DEVICE,
         ) as PWCHAR;
         if Buffer.is_null() {
@@ -1083,7 +1083,7 @@ impl DeviceMachine {
                 core::ptr::addr_of!((*Descriptor).bString) as *const core::ffi::c_void,
                 Stored as *const core::ffi::c_void,
                 StoredLength as usize,
-            ) != 0
+            ) != false
         {
             return TRUE;
         }

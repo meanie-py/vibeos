@@ -36,7 +36,7 @@ pub unsafe extern "system" fn HubIsListEntryLinked(Entry: *const LIST_ENTRY) -> 
 pub unsafe extern "system" fn HubDereferenceDeferred(Object: WDFOBJECT) {
     let mut Irql: KIRQL = 0;
 
-    KeRaiseIrql(DISPATCH_LEVEL, core::ptr::addr_of_mut!(Irql));
+    KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(Irql));
     WdfObjectDereference(Object);
     KeLowerIrql(Irql);
 }
@@ -44,7 +44,7 @@ pub unsafe extern "system" fn HubDereferenceDeferred(Object: WDFOBJECT) {
 pub unsafe extern "system" fn HubDeleteDeferred(Object: WDFOBJECT) {
     let mut Irql: KIRQL = 0;
 
-    KeRaiseIrql(DISPATCH_LEVEL, core::ptr::addr_of_mut!(Irql));
+    KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(Irql));
     WdfObjectDelete(Object);
     KeLowerIrql(Irql);
 }
@@ -83,7 +83,7 @@ impl HubTimer {
         (*this_).m_Fired = Fired;
         (*this_).m_Context = Context;
         KeInitializeTimer(core::ptr::addr_of_mut!((*this_).m_Timer));
-        KeInitializeDpc(core::ptr::addr_of_mut!((*this_).m_Dpc), HubTimer::DpcRoutine, this_ as PVOID);
+        KeInitializeDpc(core::ptr::addr_of_mut!((*this_).m_Dpc), Some(HubTimer::DpcRoutine), this_ as PVOID);
     }
     pub unsafe fn Start(&mut self, Milliseconds: ULONG) {
         let this_: *mut Self = self;

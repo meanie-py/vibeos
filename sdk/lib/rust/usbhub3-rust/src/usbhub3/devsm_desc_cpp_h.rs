@@ -130,7 +130,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ReadingDeviceDescriptor as *const ());
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingDeviceDescriptor) as _);
             }
             DsmEvent_TransferFailed => {
                 return (*this_).EndWith(DsmEvent_Failed);
@@ -199,7 +199,7 @@ impl DeviceMachine {
             return (*this_).CallStep(Some(DeviceMachine::BosStart));
         }
 
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ReadingMsOs);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReadingMsOs);
     }
     pub unsafe fn OnReadingBos(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -435,7 +435,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                if !(*this_).DeviceDescriptorValid() {
+                if (((*this_).DeviceDescriptorValid()) == 0) {
                     return (*this_).EndWith(DsmEvent_Failed);
                 }
 
@@ -622,7 +622,7 @@ impl DeviceMachine {
     pub unsafe fn MsOsStoreVendorCode(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).StoreMsOsVendorCode();
-        if !(*this_).MsOsContainerIdSupported() {
+        if (((*this_).MsOsContainerIdSupported()) == 0) {
             (*this_).MarkContainerIdUnsupported();
         }
 
@@ -681,7 +681,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                if !(*this_).ExtendedConfigHeaderValid() {
+                if (((*this_).ExtendedConfigHeaderValid()) == 0) {
                     return (*this_).MsOsError(Some(DeviceMachine::MsOsContainerId));
                 }
 
@@ -789,11 +789,11 @@ impl DeviceMachine {
             }
 
             DsmEvent_TransferDone => {
-                if !(*this_).LanguageIdsValid() {
+                if (((*this_).LanguageIdsValid()) == 0) {
                     return (*this_).StringError();
                 }
 
-                if (*this_).ProductNameWanted() {
+                if (((*this_).ProductNameWanted()) != 0) {
                     return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReadingProductName as *const _);
                 }
 

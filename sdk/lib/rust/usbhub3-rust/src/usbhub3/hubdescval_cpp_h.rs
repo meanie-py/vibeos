@@ -21,7 +21,7 @@ unsafe extern "system" fn HubLogHubFinding(Context: PVOID, Code: HubDescCode, Wa
 
 unsafe extern "system" fn HubBuildDescContext(Hub: *mut HubFdo, Context: *mut HubDescContext) {
     HubDescInitHubContext(Context, (*Hub).m_ParentInfo.DeviceDescriptor.bcdUSB, (*Hub).m_Parent.HubSpeed);
-    (*Context).Log = HubLogHubFinding;
+    (*Context).Log = Some(HubLogHubFinding);
     (*Context).LogContext = Hub as PVOID;
 }
 

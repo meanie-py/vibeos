@@ -161,6 +161,7 @@ def _init_tree_static(g, model: ModuleModel) -> str | None:
 
     def value(v: str) -> str:
         v = re.sub(r"@@T:(.*?)@@", lambda m: ty(m.group(1)), v)
+        v = enum_members_in(v, model)
         # A bare literal under `as _` is typed i32 BEFORE the cast, so a GUID's
         # `Data1 = 3878015840` overflowed (overflowing_literals, deny). i64 holds every
         # C integer constant the fields can take; the cast then narrows exactly as C does.
@@ -833,6 +834,15 @@ def render_classes(
         _KM_HELPERS if kernel else _HELPERS,
         _allocator_helpers(model, kernel=kernel),
     ]
+    # A plain enum's member is bare in C++ and here. A SCOPED one never is: C++ names it only
+    # through its enum, and a glob-exported bare constant shadows every binding of that name
+    # in the crate -- usbhub3's `enum class HubIdKind { Device, .. }` made each parameter
+    # `Device: WDFDEVICE` a constant pattern, and `HubErrataGate { None }` turned every
+    # `None` into a u8. A translation that dropped the qualifier is E0425, which crate-repair's
+    # scoped_enum_member resolves where rustc proves no binding shadows it.
+    bare_unsafe = {
+        id(e): {n for n, _ in e.members if e.scoped or n in RUST_PRELUDE_NAMES} for e in model.enums
+    }
     for e in model.enums:
         if e.name and re.search(rf"^\s*pub type {re.escape(e.name)}\b", island, re.M):
             # The island has it (mspaint's HITTEST, as c_uint): an i32 copy here made every
@@ -842,6 +852,11 @@ def render_classes(
         if e.name:
             out.append(f"pub type {e.name} = {ty};")
         for name, val in e.members:
+            if e.name:
+                # `Enum_Member`, the name enum_member spells `Enum::Member` with (bindgen's).
+                out.append(f"pub const {e.name}_{name}: {e.name} = {val};")
+            if name in bare_unsafe.get(id(e), ()):
+                continue
             if not e.name and re.search(rf"^\s*pub const {re.escape(name)}\b", island, re.M):
                 continue
             # The value is clang's, from the module's OWN header -- authoritative for this
@@ -2783,11 +2798,11 @@ def _static_element(
         return f"({' | '.join(parts)}) as _"
     # A module enum's constant, scoped (`HubEvent::ResetRequested`) or not: cppapp renders
     # its members as `Enum_Member` consts (ucx01000's `CrEvent_ControllerLost`).
-    e = re.fullmatch(r"(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)", v)
-    if e is not None and model is not None and e.group(1):
-        en = next((x for x in model.enums if short(x.name) == e.group(1)), None)
-        if en is not None and any(n == e.group(2) for n, _ in en.members):
-            return f"{short(en.name)}_{e.group(2)} as _"
+    e = re.fullmatch(r"([A-Za-z_]\w*)::([A-Za-z_]\w*)", v)
+    if e is not None and model is not None:
+        named = enum_member(e.group(1), e.group(2), model)
+        if named is not None:
+            return f"{named} as _"
     m = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
     if m is not None:
         return f"({m.group(1)}{m.group(2)}i64) as _"
@@ -3559,17 +3574,57 @@ def _allocator_exports(model: ModuleModel) -> str:
     return "\n".join(out) + "\n" if out else ""
 
 
+#: Names a bare enum constant must not take: a glob-exported `pub const None` shadows
+#: `Option::None` in every module of the crate (usbhub3's `enum class HubErrataGate {None}`).
+RUST_PRELUDE_NAMES = frozenset(
+    {"None", "Some", "Ok", "Err", "Option", "Result", "Box", "Vec", "String", "Default",
+     "Drop", "Copy", "Clone", "Send", "Sync", "Sized", "Fn", "FnMut", "FnOnce", "Iterator"}
+)  # fmt: skip
+
+
+def enum_member(enum: str, member: str, model: ModuleModel) -> str | None:
+    """How the crate names `Enum::Member`: `Enum_Member`, which every named enum carries --
+    bindgen's name for a header enum, and the renderer emits it for a module one. None when
+    `enum` is no enum of the module, or has no such member."""
+    e = next((x for x in model.enums if x.name and short(x.name) == enum), None)
+    if e is None or member not in {m for m, _ in e.members}:
+        return None
+    return f"{enum}_{member}"
+
+
+def enum_members_in(text: str, model: ModuleModel) -> str:
+    """Every `Enum::Member` of a module enum in `text`, spelled by `enum_member`."""
+    return re.sub(
+        r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",
+        lambda m: enum_member(m.group(1), m.group(2), model) or m.group(0),
+        text,
+    )
+
+
+def prelude_named_enum_members(rust: str, model: ModuleModel) -> str:
+    """A bare `Ok` / `Some` / `Err` that is not called is an ENUM MEMBER, never Rust's
+    constructor (uncalled, that is a fn item): usbhub3's `enum Verdict { Ok, .. }` is
+    written `Result = Ok;`, `== Ok`. The renderer withholds those bare names (they would
+    shadow Rust's prelude), so the use is spelled `Verdict_Ok` -- when exactly one module
+    enum has the member. `None` is left alone: bare, it is Option's as often as not."""
+    owners: dict[str, list[str]] = {}
+    for e in model.enums:
+        if e.name:
+            for n, _ in e.members:
+                if n in ("Ok", "Some", "Err"):
+                    owners.setdefault(n, []).append(short(e.name))
+    for n, es in owners.items():
+        if len(es) == 1:
+            rust = re.sub(rf"(?<![\w.:]){n}\b(?!\s*[(!:])", f"{es[0]}_{n}", rust)
+    return rust
+
+
 def _c_scalar(text: str, model: ModuleModel) -> str:
     """A C++ scalar initializer as Rust: a module enum's scoped constant as cppapp renders it
     (`HubFlag::ResetTtOnCancel` -> `HubFlag_ResetTtOnCancel`), and a C cast of one operand as
     an `as` cast that keeps the cast's narrowing (`(ULONG)HubFlag::X` -> `(HubFlag_X as
     ULONG)`), from usbhub3's hubregistry.cpp errata tables."""
-    enums = {e.name for e in model.enums}
-    text = re.sub(
-        r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",
-        lambda m: f"{m.group(1)}_{m.group(2)}" if m.group(1) in enums else m.group(0),
-        text,
-    )
+    text = enum_members_in(text, model)
     return re.sub(
         r"\(\s*([A-Z][A-Z0-9_]*)\s*\)\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)\b",
         r"(\2 as \1)",

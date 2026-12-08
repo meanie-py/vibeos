@@ -68,10 +68,10 @@ unsafe extern "system" fn HubTtClearValue(Child: *mut HubChild, Endpoint: UCXEND
                     break 'body;
                 }
 
-                let bm = (*(*Pipe).Descriptor).bmAttributes & USB_ENDPOINT_TYPE_MASK;
-                if bm == USB_ENDPOINT_TYPE_BULK {
+                let bm = (*(*Pipe).Descriptor).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8);
+                if bm == (USB_ENDPOINT_TYPE_BULK as u8) {
                     Type = 2;
-                } else if bm == USB_ENDPOINT_TYPE_CONTROL {
+                } else if bm == (USB_ENDPOINT_TYPE_CONTROL as u8) {
                     Type = 0;
                 } else {
                     return STATUS_UNSUCCESSFUL;
@@ -103,19 +103,19 @@ unsafe extern "system" fn HubTtClearComplete(
 
     UNREFERENCED_PARAMETER!(Target);
 
-    if !NT_SUCCESS!((*Params).IoStatus.Status) {
+    if !NT_SUCCESS!((*Params).IoStatus.__bindgen_anon_1.Status) {
         DPRINT1!(
             "Hub %p TT clear for endpoint %p failed 0x%lx, URB status 0x%lx\n",
             Hub,
             (*Clear).Endpoint,
-            (*Params).IoStatus.Status,
+            (*Params).IoStatus.__bindgen_anon_1.Status,
             (*Clear).Control.Urb.Hdr.Status
         );
     }
 
-    ((*Hub).m_Stack.ClearTtBufferComplete)((*Hub).m_Stack.Hub, (*Clear).Endpoint);
+    (((*Hub).m_Stack.ClearTtBufferComplete).unwrap_unchecked())((*Hub).m_Stack.Hub, (*Clear).Endpoint);
 
-    WdfObjectDelete(Request);
+    WdfObjectDelete((Request).cast());
     ExFreePoolWithTag(Clear as PVOID, HUB_TAG_HUB);
 }
 #[no_mangle]
@@ -129,7 +129,7 @@ pub unsafe extern "system" fn HubClearTtBuffer(HubContext: UCXHUB_HUB_CONTEXT, D
     let mut Status: NTSTATUS = 0;
 
     'Done: {
-        if !(*Hub).HasFlag(HubFlag_TtHub) || Child.is_null() || (*Hub).HasFlag(HubFlag_NoClearTtOnCancel) {
+        if (((*Hub).HasFlag(HubFlag_TtHub)) == 0) || Child.is_null() || (((*Hub).HasFlag(HubFlag_NoClearTtOnCancel)) != 0) {
             break 'Done;
         }
 
@@ -141,7 +141,7 @@ pub unsafe extern "system" fn HubClearTtBuffer(HubContext: UCXHUB_HUB_CONTEXT, D
             break 'Done;
         }
 
-        Clear = ExAllocatePoolZero(NonPagedPool, core::mem::size_of::<HubTtClear>(), HUB_TAG_HUB) as *mut HubTtClear;
+        Clear = ExAllocatePoolZero(NonPagedPool, (core::mem::size_of::<HubTtClear>()) as _, HUB_TAG_HUB) as *mut HubTtClear;
         if Clear.is_null() {
             DPRINT1!("Hub %p no memory for a TT clear\n", Hub);
             break 'Done;
@@ -150,24 +150,24 @@ pub unsafe extern "system" fn HubClearTtBuffer(HubContext: UCXHUB_HUB_CONTEXT, D
         (*Clear).Hub = Hub;
         (*Clear).Endpoint = Endpoint;
 
-        if !NT_SUCCESS!((*Clear).Control.Create((*Hub).m_Device, WdfDeviceGetIoTarget((*Hub).m_Device))) {
+        if !NT_SUCCESS!((*Clear).Control.Create(((*Hub).m_Device).cast(), WdfDeviceGetIoTarget((*Hub).m_Device))) {
             break 'Done;
         }
         Request = (*Clear).Control.Request;
 
         (*Clear).Control.SetSetup(
             0x23,
-            if ResetTt { HUB_REQUEST_RESET_TT } else { HUB_REQUEST_CLEAR_TT_BUFFER },
-            if ResetTt { 0 } else { Value },
-            if (*Hub).HasFlag(HubFlag_MultiTtHub) { TtPortNumber as USHORT } else { 1 },
+            if ((ResetTt) != 0) { (HUB_REQUEST_RESET_TT as u8) } else { (HUB_REQUEST_CLEAR_TT_BUFFER as u8) },
+            if ((ResetTt) != 0) { 0 } else { Value },
+            if (((*Hub).HasFlag(HubFlag_MultiTtHub)) != 0) { TtPortNumber as USHORT } else { 1 },
             0,
         );
 
         Status = (*Clear).Control.Send(
             (*Hub).m_RootHubTarget,
             (*Hub).UsbDevice(),
-            HubTtClearComplete,
-            Clear,
+            Some(HubTtClearComplete),
+            (Clear).cast(),
             core::ptr::null_mut(),
             0,
             FALSE,
@@ -180,7 +180,7 @@ pub unsafe extern "system" fn HubClearTtBuffer(HubContext: UCXHUB_HUB_CONTEXT, D
 
     // Done:
     if !Request.is_null() {
-        WdfObjectDelete(Request);
+        WdfObjectDelete((Request).cast());
     }
     if !Clear.is_null() {
         ExFreePoolWithTag(Clear as PVOID, HUB_TAG_HUB);
@@ -196,7 +196,7 @@ unsafe extern "system" fn HubControlComplete(
     Context: WDFCONTEXT,
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
-    let Status: NTSTATUS = (*Params).IoStatus.Status;
+    let Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
 
     UNREFERENCED_PARAMETER!(Request);
     UNREFERENCED_PARAMETER!(Target);
@@ -207,7 +207,7 @@ unsafe extern "system" fn HubControlComplete(
         DPRINT1!(
             "Hub %p control request 0x%x failed 0x%lx, URB status 0x%lx\n",
             Hub,
-            (*Hub).m_Control.Urb.SetupPacket[1],
+            (*Hub).m_Control.Urb.SetupPacket[1] as core::ffi::c_uint,
             Status,
             (*Hub).m_Control.Urb.Hdr.Status
         );
@@ -223,8 +223,8 @@ unsafe extern "system" fn HubSendControl(Hub: *mut HubFdo, Buffer: PVOID, Length
     let Status: NTSTATUS = (*Hub).m_Control.Send(
         (*Hub).m_RootHubTarget,
         (*Hub).UsbDevice(),
-        HubControlComplete,
-        Hub,
+        Some(HubControlComplete),
+        (Hub).cast(),
         Buffer,
         Length,
         ShortOk,
@@ -242,7 +242,7 @@ unsafe extern "system" fn HubInterruptComplete(
 ) {
     let Hub: *mut HubFdo = Context as *mut HubFdo;
     let Interrupt: *mut HubInterruptRequest = core::ptr::addr_of_mut!((*Hub).m_Interrupt);
-    let Status: NTSTATUS = (*Params).IoStatus.Status;
+    let Status: NTSTATUS = (*Params).IoStatus.__bindgen_anon_1.Status;
 
     UNREFERENCED_PARAMETER!(Request);
     UNREFERENCED_PARAMETER!(Target);
@@ -301,18 +301,18 @@ impl HubMachine {
             core::mem::size_of::<_URB_BULK_OR_INTERRUPT_TRANSFER>(),
         );
         (*Interrupt).Urb.Hdr.Length = core::mem::size_of::<_URB_BULK_OR_INTERRUPT_TRANSFER>() as _;
-        (*Interrupt).Urb.Hdr.Function = URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER;
-        (*Interrupt).Urb.Hdr.UsbdDeviceHandle = (*(*this_).m_Hub).UsbDevice();
+        (*Interrupt).Urb.Hdr.Function = (URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER as u16);
+        (*Interrupt).Urb.Hdr.UsbdDeviceHandle = ((*(*this_).m_Hub).UsbDevice()).cast();
         (*Interrupt).Urb.TransferFlags = USBD_SHORT_TRANSFER_OK;
         if (*(*this_).m_Hub).NeedsForwardProgress() != 0 {
             (*Interrupt).Urb.TransferFlags |= USB3_URB_RESERVED_RESOURCES;
         }
 
-        (*Interrupt).Urb.TransferBuffer = (*Interrupt).BitmapBuffer;
+        (*Interrupt).Urb.TransferBuffer = ((*Interrupt).BitmapBuffer).cast();
         (*Interrupt).Urb.TransferBufferLength = if (*(*this_).m_Hub).IsRootHub() != 0 {
             (*Interrupt).BitmapMaxBytes
         } else {
-            (*(*this_).m_Hub).m_InterruptMaxPacket
+            ((*(*this_).m_Hub).m_InterruptMaxPacket) as _
         };
         (*Interrupt).Urb.PipeHandle = (*Interrupt).Pipe;
 
@@ -325,17 +325,17 @@ impl HubMachine {
             core::ptr::addr_of_mut!(Stack) as *mut core::ffi::c_void,
             core::mem::size_of::<IO_STACK_LOCATION>(),
         );
-        Stack.MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+        Stack.MajorFunction = (IRP_MJ_INTERNAL_DEVICE_CONTROL as u8);
         Stack.Parameters.DeviceIoControl.IoControlCode = IOCTL_INTERNAL_USB_SUBMIT_URB;
         Stack.Parameters.Others.Argument1 = core::ptr::addr_of_mut!((*Interrupt).Urb) as *mut core::ffi::c_void;
         WdfRequestWdmFormatUsingStackLocation((*Interrupt).Request, core::ptr::addr_of_mut!(Stack));
 
-        WdfRequestSetCompletionRoutine((*Interrupt).Request, HubInterruptComplete, (*this_).m_Hub);
+        WdfRequestSetCompletionRoutine((*Interrupt).Request, Some(HubInterruptComplete), ((*this_).m_Hub).cast());
 
         if WdfRequestSend(
             (*Interrupt).Request,
             WdfDeviceGetIoTarget((*(*this_).m_Hub).m_Device),
-            WDF_NO_SEND_OPTIONS,
+            core::ptr::null_mut(),
         ) != 0
         {
             return;
@@ -345,7 +345,7 @@ impl HubMachine {
         Status = WdfRequestGetStatus((*Interrupt).Request);
         WdfRequestReuse((*Interrupt).Request, core::ptr::addr_of_mut!(Reuse));
 
-        if NT_SUCCESS!(Status) == 0 {
+        if NT_SUCCESS!(Status) == false {
             DPRINT1!("Hub %p status change read not sent 0x%lx\n", (*this_).m_Hub, Status);
             (*(*this_).m_Hub).Post(HubEvent_InterruptFailed);
         }
@@ -354,7 +354,7 @@ impl HubMachine {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).m_PreviousHubStatus = (*(*this_).m_Hub).m_HubStatus;
 
-        (*(*this_).m_Hub).m_Control.SetSetup(0xA0, HUB_REQUEST_GET_STATUS, 0, 0, core::mem::size_of_val(&(*(*this_).m_Hub).m_HubStatus) as ULONG);
+        (*(*this_).m_Hub).m_Control.SetSetup(0xA0, (HUB_REQUEST_GET_STATUS) as UCHAR, 0, 0, (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubStatus) as ULONG) as USHORT);
         DPRINT!("Hub %p reading hub status\n", (*this_).m_Hub);
         HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubStatus) as PVOID, core::mem::size_of_val(&(*(*this_).m_Hub).m_HubStatus) as ULONG, FALSE);
     }
@@ -370,15 +370,15 @@ impl HubMachine {
 
         (*(*this_).m_Hub).m_Control.SetSetup(
             0xA3,
-            HUB_REQUEST_GET_STATUS,
+            (HUB_REQUEST_GET_STATUS) as UCHAR,
             if Extended != 0 { 2 } else { 0 },
             (*Port).Number(),
             Length,
         );
         HubSendControl(
             (*this_).m_Hub,
-            core::ptr::addr_of_mut!((*Port).m_Current),
-            Length,
+            (core::ptr::addr_of_mut!((*Port).m_Current)).cast(),
+            (Length) as ULONG,
             FALSE,
         );
     }
@@ -394,32 +394,32 @@ impl HubMachine {
         let mut Bits: *mut ULONG = core::ptr::null_mut();
         let mut Pdo: *mut HubPdo = core::ptr::null_mut();
 
-        match Params.Parameters.DeviceIoControl.IoControlCode {
+        match Params.Parameters.DeviceIoControl.as_ref().IoControlCode {
             IOCTL_USB_GET_PORT_STATUS => {
                 Result = WdfRequestRetrieveOutputMemory(Request, core::ptr::addr_of_mut!(Memory));
                 if !NT_SUCCESS!(Result) {
-                    DPRINT1!("Hub %p port %u status output buffer missing 0x%lx\n", (*this_).m_Hub, (*Port).Number(), Result);
+                    DPRINT1!("Hub %p port %u status output buffer missing 0x%lx\n", (*this_).m_Hub, (*Port).Number() as core::ffi::c_uint, Result);
                     WdfRequestComplete(Request, Result);
                     return;
                 }
 
                 *((WdfMemoryGetBuffer(Memory, core::ptr::null_mut()) as *mut u8).add(HUB_USER_PORT_STATUS_OFFSET as usize) as *mut USHORT) = Status;
-                WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_USER_PORT_STATUS_SIZE);
+                WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_USER_PORT_STATUS_SIZE as _));
                 return;
             }
 
             IOCTL_INTERNAL_USB_GET_PORT_STATUS => {
-                Bits = Params.Parameters.Others.Arg1 as *mut ULONG;
-                Pdo = Params.Parameters.Others.Arg2 as *mut HubPdo;
+                Bits = Params.Parameters.Others.as_ref().Arg1 as *mut ULONG;
+                Pdo = Params.Parameters.Others.as_ref().Arg2 as *mut HubPdo;
                 Result = STATUS_SUCCESS;
 
-                if Status & PS_CONNECTED != 0 {
+                if Status & (PS_CONNECTED as USHORT) != 0 {
                     *Bits |= USBD_PORT_CONNECTED;
                 } else {
                     Result = STATUS_NO_SUCH_DEVICE;
                 }
 
-                if Status & PS_ENABLED != 0 {
+                if Status & (PS_ENABLED as USHORT) != 0 {
                     if (*Pdo).m_Flags & (PdoFlag_ReportPortDisabled as LONG) != 0 {
                         InterlockedAnd(core::ptr::addr_of_mut!((*Pdo).m_Flags), !(PdoFlag_ReportPortDisabled as LONG));
                     } else {
@@ -427,13 +427,13 @@ impl HubMachine {
                     }
                 }
 
-                if Change & PC_CONNECT != 0 {
+                if Change & (PC_CONNECT as USHORT) != 0 {
                     Result = STATUS_NO_SUCH_DEVICE;
                 }
 
                 if !NT_SUCCESS!(Result) {
                     DPRINT1!("Hub %p port %u status 0x%x change 0x%x reported as no device\n",
-                            (*this_).m_Hub, (*Port).Number(), Status, Change);
+                            (*this_).m_Hub, (*Port).Number() as core::ffi::c_uint, Status as core::ffi::c_uint, Change as core::ffi::c_uint);
                 }
 
                 WdfRequestComplete(Request, Result);
@@ -442,7 +442,7 @@ impl HubMachine {
 
             _ => {
                 DPRINT1!("Hub %p port status request with IOCTL 0x%lx\n",
-                        (*this_).m_Hub, Params.Parameters.DeviceIoControl.IoControlCode);
+                        (*this_).m_Hub, Params.Parameters.DeviceIoControl.as_ref().IoControlCode);
                 WdfRequestComplete(Request, STATUS_ADAPTER_HARDWARE_ERROR);
                 return;
             }
@@ -453,18 +453,18 @@ impl HubMachine {
         let mut Params: WDF_REQUEST_PARAMETERS = core::mem::zeroed();
         let Request: WDFREQUEST = HubTakePortStatusRequest((*this_).m_Hub, core::ptr::addr_of_mut!(Params));
 
-        if Params.Parameters.DeviceIoControl.IoControlCode == IOCTL_INTERNAL_USB_GET_PORT_STATUS {
-            *(Params.Parameters.Others.Arg1 as *mut ULONG) = 0;
+        if Params.Parameters.DeviceIoControl.as_ref().IoControlCode == IOCTL_INTERNAL_USB_GET_PORT_STATUS {
+            *(Params.Parameters.Others.as_ref().Arg1 as *mut ULONG) = 0;
         }
 
         DPRINT1!("Hub %p port %u status request failed, hardware error %u\n",
-                (*this_).m_Hub, (*(*(*this_).m_Hub).m_PortStatusTarget).Number(), HardwareError);
+                (*this_).m_Hub, (*(*(*this_).m_Hub).m_PortStatusTarget).Number() as core::ffi::c_uint, HardwareError as core::ffi::c_uint);
 
         WdfRequestComplete(Request, if HardwareError != 0 { STATUS_ADAPTER_HARDWARE_ERROR } else { STATUS_NO_SUCH_DEVICE });
     }
     pub unsafe fn AckHubChange(&mut self) {
         let this_: *mut Self = self;
-        (*(*this_).m_Hub).m_Control.SetSetup(0x20, HUB_REQUEST_CLEAR_FEATURE, (*(*this_).m_Hub).m_SelectedFeature, 0, 0);
+        (*(*this_).m_Hub).m_Control.SetSetup(0x20, (HUB_REQUEST_CLEAR_FEATURE) as UCHAR, (*(*this_).m_Hub).m_SelectedFeature, 0, 0);
         DPRINT!("Hub %p acking hub change %u\n", (*this_).m_Hub, (*(*this_).m_Hub).m_SelectedFeature);
         HubSendControl((*this_).m_Hub, core::ptr::null_mut(), 0, FALSE);
     }
@@ -474,14 +474,14 @@ impl HubMachine {
             UsbFullSpeed | UsbHighSpeed => {
                 (*(*this_).m_Hub).m_Control.SetSetup(
                     0xA0,
-                    HUB_REQUEST_GET_DESCRIPTOR,
-                    USB_20_HUB_DESCRIPTOR_TYPE << 8,
+                    (HUB_REQUEST_GET_DESCRIPTOR) as UCHAR,
+                    (USB_20_HUB_DESCRIPTOR_TYPE << 8) as USHORT,
                     0,
                     core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20) as _,
                 );
                 HubSendControl(
                     (*this_).m_Hub,
-                    core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor),
+                    (core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor)).cast(),
                     core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20) as _,
                     TRUE,
                 );
@@ -490,14 +490,14 @@ impl HubMachine {
             UsbSuperSpeed => {
                 (*(*this_).m_Hub).m_Control.SetSetup(
                     0xA0,
-                    HUB_REQUEST_GET_DESCRIPTOR,
-                    USB_30_HUB_DESCRIPTOR_TYPE << 8,
+                    (HUB_REQUEST_GET_DESCRIPTOR) as UCHAR,
+                    (USB_30_HUB_DESCRIPTOR_TYPE << 8) as USHORT,
                     0,
                     core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30) as _,
                 );
                 HubSendControl(
                     (*this_).m_Hub,
-                    core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor),
+                    (core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor)).cast(),
                     core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30) as _,
                     TRUE,
                 );
@@ -515,7 +515,7 @@ impl HubMachine {
     }
     pub unsafe fn GetStandardStatus(&mut self) {
         let this_: *mut Self = self;
-        (*(*this_).m_Hub).m_Control.SetSetup(0x80, USB_REQUEST_GET_STATUS, 0, 0, core::mem::size_of_val(&(*(*this_).m_Hub).m_DeviceStatus) as _);
+        (*(*this_).m_Hub).m_Control.SetSetup(0x80, (USB_REQUEST_GET_STATUS) as UCHAR, 0, 0, core::mem::size_of_val(&(*(*this_).m_Hub).m_DeviceStatus) as _);
         DPRINT!("Hub %p reading device status\n", (*this_).m_Hub);
         HubSendControl((*this_).m_Hub, core::ptr::addr_of_mut!((*(*this_).m_Hub).m_DeviceStatus) as *mut _, core::mem::size_of_val(&(*(*this_).m_Hub).m_DeviceStatus) as _, FALSE);
     }
@@ -546,12 +546,12 @@ impl HubMachine {
             DPRINT!("Hub %p reading %lu bytes of configuration descriptor\n", (*this_).m_Hub, Length);
             (*(*this_).m_Hub).m_ConfigDescriptor = Buffer;
 
-            (*(*this_).m_Hub).m_Control.SetSetup(0x80, USB_REQUEST_GET_DESCRIPTOR, USB_CONFIGURATION_DESCRIPTOR_TYPE << 8, 0, Length as USHORT);
+            (*(*this_).m_Hub).m_Control.SetSetup(0x80, (USB_REQUEST_GET_DESCRIPTOR) as UCHAR, (USB_CONFIGURATION_DESCRIPTOR_TYPE << 8) as USHORT, 0, Length as USHORT);
             Status = (*(*this_).m_Hub).m_Control.Send((*(*this_).m_Hub).m_RootHubTarget,
                                            (*(*this_).m_Hub).UsbDevice(),
-                                           HubControlComplete,
-                                           (*this_).m_Hub,
-                                           Buffer,
+                                           Some(HubControlComplete),
+                                           ((*this_).m_Hub).cast(),
+                                           (Buffer).cast(),
                                            Length,
                                            TRUE,
                                            (*(*this_).m_Hub).NeedsForwardProgress());
@@ -576,7 +576,7 @@ impl HubMachine {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).m_Control.SetSetup(
             0x20,
-            HUB_REQUEST_SET_HUB_DEPTH,
+            (HUB_REQUEST_SET_HUB_DEPTH) as UCHAR,
             ((*(*this_).m_Hub).m_Parent.HubDepth - 1) as USHORT,
             0,
             0,
@@ -595,7 +595,7 @@ impl HubMachine {
     }
     pub unsafe fn OverCurrentCleared(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return (((*(*this_).m_Hub).m_HubStatus.HubStatus.AsUshort16 & HS_OVER_CURRENT) == 0) as BOOLEAN;
+        return (((*(*this_).m_Hub).m_HubStatus.HubStatus.AsUshort16 & (HS_OVER_CURRENT as u16)) == 0) as BOOLEAN;
     }
     pub unsafe fn IsErrorFatal(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -614,7 +614,7 @@ impl HubMachine {
                     break 'body;
                 }
 
-                if (*this_).m_Hub.FindPort(Bit) == core::ptr::null_mut() {
+                if (*(*this_).m_Hub).FindPort(Bit) == core::ptr::null_mut() {
                     DPRINT1!("Hub %p reports a change on missing port %lu\n", (*this_).m_Hub, Bit);
                     return HubCheck_Error;
                 }
@@ -629,31 +629,31 @@ impl HubMachine {
         let Status: USHORT = (*(*this_).m_Hub).m_HubStatus.HubStatus.AsUshort16;
         let Change: USHORT = (*(*this_).m_Hub).m_HubStatus.HubChange.AsUshort16;
 
-        if (Change & HS_OVER_CURRENT) != 0 {
-            DPRINT1!("Hub %p over current change, hub status 0x%x\n", (*this_).m_Hub, Status);
+        if (Change & (HS_OVER_CURRENT as USHORT)) != 0 {
+            DPRINT1!("Hub %p over current change, hub status 0x%x\n", (*this_).m_Hub, Status as core::ffi::c_uint);
             HubNoteHubOverCurrent((*this_).m_Hub);
-            (*(*this_).m_Hub).m_SelectedChange = if (Status & HS_OVER_CURRENT) != 0 {
+            (*(*this_).m_Hub).m_SelectedChange = if (Status & (HS_OVER_CURRENT as USHORT)) != 0 {
                 HubChange_OverCurrent
             } else {
                 HubChange_OverCurrentCleared
             };
-            (*(*this_).m_Hub).m_SelectedFeature = HUB_C_OVER_CURRENT;
+            (*(*this_).m_Hub).m_SelectedFeature = (HUB_C_OVER_CURRENT as u16);
             return HubCheck_Yes;
         }
 
-        if (Change & HS_LOCAL_POWER_LOST) != 0 {
+        if (Change & (HS_LOCAL_POWER_LOST as USHORT)) != 0 {
             DPRINT!("Hub %p local power change, hub status 0x%x\n", (*this_).m_Hub, Status);
-            (*(*this_).m_Hub).m_SelectedChange = if (Status & HS_LOCAL_POWER_LOST) != 0 {
+            (*(*this_).m_Hub).m_SelectedChange = if (Status & (HS_LOCAL_POWER_LOST as USHORT)) != 0 {
                 HubChange_PowerLost
             } else {
                 HubChange_PowerGood
             };
-            (*(*this_).m_Hub).m_SelectedFeature = HUB_C_LOCAL_POWER;
+            (*(*this_).m_Hub).m_SelectedFeature = (HUB_C_LOCAL_POWER as u16);
             return HubCheck_Yes;
         }
 
         if Change != 0 {
-            DPRINT1!("Hub %p reports unknown hub change 0x%x\n", (*this_).m_Hub, Change);
+            DPRINT1!("Hub %p reports unknown hub change 0x%x\n", (*this_).m_Hub, Change as core::ffi::c_uint);
         }
 
         return if Change != 0 {
@@ -668,12 +668,12 @@ impl HubMachine {
     }
     pub unsafe fn LostHubChange(&mut self) -> HubChange {
         let this_: *mut Self = self;
-        return HubChange::HubChange_None;
+        return HubChange_HubChange_None;
     }
     pub unsafe fn ConfigDescriptorTruncated(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).m_ConfigTotalLength = (*(*(*this_).m_Hub).m_ConfigDescriptor).wTotalLength;
-        return ((*(*this_).m_Hub).m_ConfigTotalLength > MAXUCHAR) as BOOLEAN;
+        return ((*(*this_).m_Hub).m_ConfigTotalLength > (MAXUCHAR as u16)) as BOOLEAN;
     }
     pub unsafe fn ParseHubDescriptor(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -685,13 +685,13 @@ impl HubMachine {
                 if HubCheckUsb2HubDescriptor(
                     (*this_).m_Hub,
                     core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor.Usb20),
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20),
+                    (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb20)) as ULONG,
                 ) == 0
                 {
                     return FALSE;
                 }
 
-                (*(*this_).m_Hub).m_PortCount = (*(*this_).m_Hub).m_HubDescriptor.Usb20.bNumberOfPorts;
+                (*(*this_).m_Hub).m_PortCount = ((*(*this_).m_Hub).m_HubDescriptor.Usb20.bNumberOfPorts) as _;
                 Characteristics = (*(*this_).m_Hub).m_HubDescriptor.Usb20.wHubCharacteristics;
 
                 if Characteristics & 0x0001 != 0 {
@@ -707,13 +707,13 @@ impl HubMachine {
                 if HubCheckUsb3HubDescriptor(
                     (*this_).m_Hub,
                     core::ptr::addr_of_mut!((*(*this_).m_Hub).m_HubDescriptor.Usb30),
-                    core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30),
+                    (core::mem::size_of_val(&(*(*this_).m_Hub).m_HubDescriptor.Usb30)) as ULONG,
                 ) == 0
                 {
                     return FALSE;
                 }
 
-                (*(*this_).m_Hub).m_PortCount = (*(*this_).m_Hub).m_HubDescriptor.Usb30.bNumberOfPorts;
+                (*(*this_).m_Hub).m_PortCount = ((*(*this_).m_Hub).m_HubDescriptor.Usb30.bNumberOfPorts) as _;
                 Characteristics = (*(*this_).m_Hub).m_HubDescriptor.Usb30.wHubCharacteristics;
                 OverCurrentMode = ((Characteristics >> 3) & 0x3) as ULONG;
 
@@ -740,7 +740,7 @@ impl HubMachine {
     }
     pub unsafe fn ParsePowerStatus(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        (*(*this_).m_Hub).m_MaxPortPower = if (*(*this_).m_Hub).m_DeviceStatus.SelfPowered != 0 { 500 } else { 100 };
+        (*(*this_).m_Hub).m_MaxPortPower = if (*(*this_).m_Hub).m_DeviceStatus.SelfPowered() != 0 { 500 } else { 100 };
         return TRUE;
     }
     pub unsafe fn CacheConfigDescriptor(&mut self) -> BOOLEAN {
@@ -759,7 +759,7 @@ impl HubMachine {
                     "Hub %p configuration descriptor too short, %lu bytes, wTotalLength %u\n",
                     (*this_).m_Hub,
                     (*(*this_).m_Hub).m_Control.Urb.TransferBufferLength,
-                    TotalLength
+                    TotalLength as core::ffi::c_uint
                 );
                 break 'Exit;
             }
@@ -773,7 +773,7 @@ impl HubMachine {
             if (TotalLength as usize) < (MAXUCHAR as usize) {
                 Copy = ExAllocatePoolWithTag(
                     NonPagedPool,
-                    TotalLength as usize,
+                    (TotalLength) as SIZE_T,
                     HUB_TAG_HUB,
                 ) as PUSB_CONFIGURATION_DESCRIPTOR;
                 if Copy.is_null() {
@@ -784,14 +784,14 @@ impl HubMachine {
                     break 'Exit;
                 }
 
-                RtlCopyMemory!(Copy as _, Held as _, TotalLength as usize);
+                RtlCopyMemory!(Copy, Held, TotalLength as usize);
                 (*(*this_).m_Hub).m_ConfigDescriptor = Copy;
             }
 
             if HubValidateHubConfiguration(
                 (*this_).m_Hub,
                 (*(*this_).m_Hub).m_ConfigDescriptor,
-                TotalLength,
+                (TotalLength) as ULONG,
             ) == 0
             {
                 break 'Exit;
@@ -847,8 +847,8 @@ impl HubControlRequest {
         let mut Status: NTSTATUS;
 
         (*this_).Urb.Hdr.Length = core::mem::size_of::<_URB_CONTROL_TRANSFER_EX>() as _;
-        (*this_).Urb.Hdr.Function = URB_FUNCTION_CONTROL_TRANSFER_EX;
-        (*this_).Urb.Hdr.UsbdDeviceHandle = Device;
+        (*this_).Urb.Hdr.Function = (URB_FUNCTION_CONTROL_TRANSFER_EX as u16);
+        (*this_).Urb.Hdr.UsbdDeviceHandle = (Device).cast();
         (*this_).Urb.Hdr.UsbdFlags = (*this_).UsbdFlags;
 
         (*this_).Urb.TransferFlags = USBD_DEFAULT_PIPE_TRANSFER;
@@ -868,20 +868,20 @@ impl HubControlRequest {
         (*this_).Urb.Timeout = HUB_SETUP_REQUEST_TIMEOUT_MS;
 
         RtlZeroMemory!(core::ptr::addr_of_mut!(Stack) as PVOID, core::mem::size_of::<IO_STACK_LOCATION>());
-        Stack.MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+        Stack.MajorFunction = (IRP_MJ_INTERNAL_DEVICE_CONTROL as u8);
         Stack.Parameters.DeviceIoControl.IoControlCode = IOCTL_INTERNAL_USB_SUBMIT_URB;
         Stack.Parameters.Others.Argument1 = core::ptr::addr_of_mut!((*this_).Urb) as _;
         WdfRequestWdmFormatUsingStackLocation((*this_).Request, core::ptr::addr_of_mut!(Stack));
 
         WdfRequestSetCompletionRoutine((*this_).Request, Completion, Context);
 
-        if WdfRequestSend((*this_).Request, Target, WDF_NO_SEND_OPTIONS) != 0 {
+        if WdfRequestSend((*this_).Request, Target, core::ptr::null_mut()) != 0 {
             return STATUS_SUCCESS;
         }
 
         Status = WdfRequestGetStatus((*this_).Request);
         if !NT_SUCCESS!(Status) {
-            DPRINT1!("Control request 0x%x to device %p not sent 0x%lx\n", (*this_).Urb.SetupPacket[1 as usize], Device, Status);
+            DPRINT1!("Control request 0x%x to device %p not sent 0x%lx\n", (*this_).Urb.SetupPacket[1 as usize] as core::ffi::c_uint, Device, Status);
             (*this_).Reuse();
         }
 

@@ -203,7 +203,7 @@ impl DeviceMachine {
     pub unsafe fn CallAtPassive(&mut self, Then: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Then;
-        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__PassiveStep);
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(&DeviceMachine__PassiveStep);
     }
     pub unsafe fn DeleteThen(&mut self, After: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -294,7 +294,7 @@ impl DeviceMachine {
     pub unsafe fn CallStep(&mut self, Then: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Then;
-        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__Starting);
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(&DeviceMachine__Starting);
     }
     pub unsafe fn EnterRequesting(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;

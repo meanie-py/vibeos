@@ -121,7 +121,7 @@ pub unsafe extern "system" fn HubMakeUsb2StyleDescriptor(Hub: *mut HubFdo, Descr
 
     /* Always 9, even when more than 7 ports need a longer mask */
     (*Descriptor).bDescriptorLength = 9;
-    (*Descriptor).bDescriptorType = USB_20_HUB_DESCRIPTOR_TYPE;
+    (*Descriptor).bDescriptorType = (USB_20_HUB_DESCRIPTOR_TYPE as u8);
     (*Descriptor).bNumberOfPorts = (*Hub).m_PortCount as UCHAR;
 
     /* All ports removable, followed by an all ones power control mask */
@@ -157,7 +157,7 @@ unsafe extern "system" fn HubWmiPortEntry(
         }
 
         if !(*Pdo).m_Child.is_null() {
-            *DeviceAddress = (*(*Pdo).m_Child).m_Address;
+            *DeviceAddress = ((*(*Pdo).m_Child).m_Address) as _;
         }
         break;
     }
@@ -195,20 +195,20 @@ unsafe extern "system" fn HubWmiQueryHubNode(WmiInstance: WDFWMIINSTANCE, OutBuf
     (*Info).BusAddress = (*Hub).m_Parent.HubTopologyAddress;
 
     HubMakeUsb2StyleDescriptor(Hub, core::ptr::addr_of_mut!(Descriptor));
-    (*Info).HubDeviceInfo.HubDescriptor = Descriptor;
-    (*Info).HubDeviceInfo.HubNumber = (*Hub).m_HubNumber;
-    (*Info).HubDeviceInfo.HubIsSelfPowered = ((*Hub).m_MaxPortPower != 100) as BOOLEAN;
-    (*Info).HubDeviceInfo.HubIsRootHub = (*Hub).IsRootHub();
-    (*Info).HubDeviceInfo.NumberOfHubPorts = PortCount;
+    (*Info).__bindgen_anon_1.HubDeviceInfo.HubDescriptor = Descriptor;
+    (*Info).__bindgen_anon_1.HubDeviceInfo.HubNumber = (*Hub).m_HubNumber;
+    (*Info).__bindgen_anon_1.HubDeviceInfo.HubIsSelfPowered = ((*Hub).m_MaxPortPower != 100) as BOOLEAN;
+    (*Info).__bindgen_anon_1.HubDeviceInfo.HubIsRootHub = (*Hub).IsRootHub();
+    (*Info).__bindgen_anon_1.HubDeviceInfo.NumberOfHubPorts = (PortCount) as _;
 
     /* Entries are numbered from 0 while ports start at 1: entry 0 stays empty and the last port is left out */
-    Entry = HUB_WMI_FIELD!(Info, HubDeviceInfo.PortInfo) as PUSB_HUB_PORT_INFORMATION;
+    Entry = HUB_WMI_FIELD!(Info, __bindgen_anon_1.HubDeviceInfo.PortInfo) as PUSB_HUB_PORT_INFORMATION;
     Index = 0;
     while Index < PortCount
     {
         'body: {
             (*Entry).PortNumber = Index;
-            (*Entry).ConnectionIndex = Index;
+            (*Entry).ConnectionIndex = (Index) as _;
 
             Port = (*Hub).FindPort(Index as ULONG);
             if Port.is_null() {
@@ -237,7 +237,7 @@ unsafe extern "system" fn HubWmiCopyProperty(
     let mut Data: PVOID = core::ptr::null_mut();
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    (*core::ptr::addr_of_mut!(Attributes)).ParentObject = Device;
+    (*core::ptr::addr_of_mut!(Attributes)).ParentObject = (Device).cast();
 
     if !NT_SUCCESS!(WdfDeviceAllocAndQueryProperty(
         Device,
@@ -251,7 +251,7 @@ unsafe extern "system" fn HubWmiCopyProperty(
 
     Data = WdfMemoryGetBuffer(Memory, core::ptr::addr_of_mut!(Length));
     RtlCopyMemory!(Destination as PVOID, Data, min(Length, Size as size_t));
-    WdfObjectDelete(Memory);
+    WdfObjectDelete((Memory).cast());
 }
 unsafe extern "system" fn HubWmiCopyPipes(Config: *mut HubConfiguration, Pipes: PUSB_PIPE_INFO) {
     let mut Interface: *mut HubInterface;
@@ -306,16 +306,16 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
 
         if (*Child).HasState(ChildState_ConfigurationValid) != 0 && !Config.is_null() {
             /* With no endpoints this is less than the unconfigured size */
-            Length = core::mem::offset_of!(USB_DEVICE_NODE_INFO, UsbDeviceInfo.PipeList) as ULONG
+            Length = core::mem::offset_of!(USB_DEVICE_NODE_INFO, __bindgen_anon_1.UsbDeviceInfo.PipeList) as ULONG
                 + (*Config).EndpointCount * core::mem::size_of::<USB_PIPE_INFO>() as ULONG;
             *BufferUsed = Length;
             if Length > OutBufferSize {
                 return STATUS_BUFFER_TOO_SMALL;
             }
 
-            (*Info).UsbDeviceInfo.CurrentConfigurationValue = (*Config).Descriptor.bConfigurationValue;
-            (*Info).UsbDeviceInfo.NumberOfOpenPipes = (*Config).EndpointCount;
-            HubWmiCopyPipes(Config, core::ptr::addr_of_mut!((*Info).UsbDeviceInfo.PipeList) as PUSB_PIPE_INFO);
+            (*Info).__bindgen_anon_1.UsbDeviceInfo.CurrentConfigurationValue = (*Config).Descriptor.bConfigurationValue;
+            (*Info).__bindgen_anon_1.UsbDeviceInfo.NumberOfOpenPipes = (*Config).EndpointCount;
+            HubWmiCopyPipes(Config, core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PipeList) as PUSB_PIPE_INFO);
         }
         let _ = &mut Guard;
     }
@@ -324,11 +324,11 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
     (*Info).LengthInBytes = *BufferUsed;
     (*Info).NodeType = _USB_WMI_DEVICE_NODE_TYPE_UsbDevice;
 
-    (*Info).UsbDeviceInfo.DeviceDescriptor = (*Child).m_DeviceDescriptor;
-    (*Info).UsbDeviceInfo.Speed = (*Child).Speed();
-    (*Info).UsbDeviceInfo.PortNumber = (*Pdo).m_PortNumber;
-    (*Info).UsbDeviceInfo.ConnectionIndex = (*Pdo).m_PortNumber;
-    (*Info).UsbDeviceInfo.ConnectionStatus = (*(*Child).m_Port).m_ConnectionStatus;
+    (*Info).__bindgen_anon_1.UsbDeviceInfo.DeviceDescriptor = (*Child).m_DeviceDescriptor;
+    (*Info).__bindgen_anon_1.UsbDeviceInfo.Speed = (*Child).Speed();
+    (*Info).__bindgen_anon_1.UsbDeviceInfo.PortNumber = (*Pdo).m_PortNumber;
+    (*Info).__bindgen_anon_1.UsbDeviceInfo.ConnectionIndex = ((*Pdo).m_PortNumber) as _;
+    (*Info).__bindgen_anon_1.UsbDeviceInfo.ConnectionStatus = (*(*Child).m_Port).m_ConnectionStatus;
 
     /* The device sits one tier below its hub */
     (*Info).BusAddress = (*Hub).m_Parent.HubTopologyAddress;
@@ -346,20 +346,20 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
                        core::mem::size_of_val(&(*Info).DeviceDescription) as ULONG);
     HubWmiCopyProperty(Device,
                        DevicePropertyHardwareID,
-                       core::ptr::addr_of_mut!((*Info).UsbDeviceInfo.PnpHardwareId) as PUCHAR,
-                       core::mem::size_of_val(&(*Info).UsbDeviceInfo.PnpHardwareId) as ULONG);
+                       core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpHardwareId) as PUCHAR,
+                       core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpHardwareId) as ULONG);
     HubWmiCopyProperty(Device,
                        DevicePropertyCompatibleIDs,
-                       core::ptr::addr_of_mut!((*Info).UsbDeviceInfo.PnpCompatibleId) as PUCHAR,
-                       core::mem::size_of_val(&(*Info).UsbDeviceInfo.PnpCompatibleId) as ULONG);
+                       core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpCompatibleId) as PUCHAR,
+                       core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpCompatibleId) as ULONG);
 
     if !(*Child).m_SerialNumber.is_null() {
         core::ptr::copy_nonoverlapping(
             (*Child).m_SerialNumber as *const u8,
-            core::ptr::addr_of_mut!((*Info).UsbDeviceInfo.SerialNumberId) as *mut u8,
+            core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.SerialNumberId) as *mut u8,
             core::cmp::min(
                 (*Child).m_SerialNumberLength as usize,
-                core::mem::size_of_val(&(*Info).UsbDeviceInfo.SerialNumberId),
+                core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.SerialNumberId),
             ),
         );
     }
@@ -367,10 +367,10 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
     if !(*Child).m_FriendlyName.is_null() {
         core::ptr::copy_nonoverlapping(
             (*Child).m_FriendlyName as *const u8,
-            core::ptr::addr_of_mut!((*Info).UsbDeviceInfo.PnpDeviceDescription) as *mut u8,
+            core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpDeviceDescription) as *mut u8,
             core::cmp::min(
                 (*Child).m_FriendlyNameLength as ULONG as usize,
-                core::mem::size_of_val(&(*Info).UsbDeviceInfo.PnpDeviceDescription),
+                core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpDeviceDescription),
             ),
         );
     }
@@ -467,7 +467,7 @@ unsafe extern "system" fn HubWmiHubNameRequest(
 ) -> NTSTATUS {
     let Text: PUCHAR = (Request as PUCHAR).add(core::mem::offset_of!(USB_ACQUIRE_INFO, Buffer));
     let mut Room: ULONG;
-    let mut NameLength: ULONG;
+    let mut NameLength: ULONG = core::mem::zeroed();
     let mut Name: PCWSTR;
     let mut Copy: ULONG;
 
@@ -524,7 +524,7 @@ unsafe extern "system" fn HubWmiExecuteMethod(
     UNREFERENCED_PARAMETER!(InBufferSize);
 
     *BufferUsed = 0;
-    if OutBufferSize < core::mem::size_of::<USB_NOTIFICATION>() {
+    if OutBufferSize < (core::mem::size_of::<USB_NOTIFICATION>()) as u32 {
         DPRINT1!("WMI method buffer of %lu bytes too small\n", OutBufferSize);
         return STATUS_BUFFER_TOO_SMALL;
     }
@@ -533,7 +533,7 @@ unsafe extern "system" fn HubWmiExecuteMethod(
 
     match (*(Buffer as PUSB_NOTIFICATION)).NotificationType {
         ResetOvercurrent => {
-            if OutBufferSize < core::mem::size_of::<USB_CONNECTION_NOTIFICATION>() {
+            if OutBufferSize < (core::mem::size_of::<USB_CONNECTION_NOTIFICATION>()) as u32 {
                 DPRINT1!("Hub %p over current reset buffer of %lu bytes too small\n", Hub, OutBufferSize);
                 return STATUS_BUFFER_TOO_SMALL;
             }
@@ -579,7 +579,7 @@ pub unsafe extern "system" fn HubWmiRegister(Hub: *mut HubFdo) {
     Status = HubWmiCreateInstance((*Hub).m_Device,
                                   core::ptr::addr_of!(GUID_USB_WMI_NODE_INFO),
                                   0,
-                                  HubWmiQueryHubNode,
+                                  Some(HubWmiQueryHubNode),
                                   core::ptr::null_mut(),
                                   WDF_NO_OBJECT_ATTRIBUTES,
                                   core::ptr::null_mut());
@@ -594,7 +594,7 @@ pub unsafe extern "system" fn HubWmiRegisterDevice(Pdo: WDFDEVICE) {
     Status = HubWmiCreateInstance(Pdo,
                                   core::ptr::addr_of!(GUID_USB_WMI_NODE_INFO),
                                   0,
-                                  HubWmiQueryDeviceNode,
+                                  Some(HubWmiQueryDeviceNode),
                                   core::ptr::null_mut(),
                                   WDF_NO_OBJECT_ATTRIBUTES,
                                   core::ptr::null_mut());
@@ -617,13 +617,13 @@ pub unsafe extern "system" fn HubWmiRegisterBootSurpriseRemoval(Pdo: WDFDEVICE) 
     let mut Status: NTSTATUS;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.EvtCleanupCallback = HubWmiEvtSurpriseRemovalCleanup;
+    Attributes.EvtCleanupCallback = Some(HubWmiEvtSurpriseRemovalCleanup);
 
     Status = HubWmiCreateInstance(
         Pdo,
         core::ptr::addr_of!(HubWmiSurpriseRemovalGuid),
         1, // WdfWmiProviderEventOnly
-        core::ptr::null_mut(),
+        None,
         None,
         core::ptr::addr_of_mut!(Attributes),
         core::ptr::addr_of_mut!(Instance),
@@ -654,7 +654,7 @@ pub unsafe extern "system" fn HubWmiNotifyBootSurpriseRemoval() {
         WdfObjectReference(Instance as *mut core::ffi::c_void);
     }
 
-    if WdfWmiProviderIsEnabled(WdfWmiInstanceGetProvider(Instance), 1i32 /* WdfWmiEventControl */) != 0 {
+    if WdfWmiProviderIsEnabled(WdfWmiInstanceGetProvider(Instance), (1i32) as u32 /* WdfWmiEventControl */) != 0 {
         Status = WdfWmiInstanceFireEvent(Instance, 0, core::ptr::null_mut());
         if !NT_SUCCESS!(Status) {
             DPRINT1!("WMI surprise removal event failed 0x%lx\n", Status);

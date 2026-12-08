@@ -61,7 +61,7 @@ unsafe extern "system" fn HubCreateDeviceRequest(Port: *mut HubPort, Request: *m
         Request,
     );
     if NT_SUCCESS!(Status) {
-        WdfObjectReferenceWithTag(*Request, HubTagDevice.as_ptr() as PVOID);
+        WdfObjectReferenceWithTag((*Request).cast(), HubTagDevice.as_ptr() as PVOID);
     }
 
     return Status;
@@ -80,8 +80,8 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*(*(*this_).m_Device).m_Hub).EnqueueWorkItem(
             (*(*this_).m_Device).m_WorkItem,
-            HubChild::MachineWorkItem,
-            (*this_).m_Device,
+            Some(HubChild::MachineWorkItem),
+            ((*this_).m_Device).cast(),
             (*(*this_).m_Device).m_NeedsForwardProgress,
         );
     }
@@ -160,7 +160,7 @@ impl HubChild {
 
         Status = WdfObjectCreate(core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(Object));
         if !NT_SUCCESS!(Status) {
-            DPRINT1!("Port %u device object creation failed 0x%lx\n", (*Port).Number(), Status);
+            DPRINT1!("Port %u device object creation failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
             return core::ptr::null_mut();
         }
 
@@ -171,7 +171,7 @@ impl HubChild {
         (*Child).m_Port = Port;
         (*Child).m_Hub = Hub;
 
-        if !(*Port).HasProperty(PortProperty_Removable) {
+        if (((*Port).HasProperty(PortProperty_Removable)) == 0) {
             (*Child).SetProperty(ChildProperty_NotRemovable);
         } else {
             (*Child).ClearProperty(ChildProperty_NotRemovable);
@@ -187,7 +187,7 @@ impl HubChild {
                 break 'failed;
             };
         }
-        WdfObjectReferenceWithTag((*Child).m_Control.Request, HubTagDevice.as_ptr() as PVOID);
+        WdfObjectReferenceWithTag(((*Child).m_Control.Request).cast(), HubTagDevice.as_ptr() as PVOID);
 
         Status = HubCreateDeviceRequest(Port, core::ptr::addr_of_mut!((*Child).m_UcxRequest));
         if !NT_SUCCESS!(Status) {
@@ -195,12 +195,12 @@ impl HubChild {
             break_failed_placeholder();
         }
 
-        (*Child).m_LanguageId = DEVICE_DEFAULT_LANGUAGE;
+        (*Child).m_LanguageId = (DEVICE_DEFAULT_LANGUAGE as u16);
         (*Child).m_Kind = 0;
-        (*Child).m_ValidationBitmap.SizeOfBitMap = RTL_BITS_OF!((*Child).m_ValidationBits);
+        (*Child).m_ValidationBitmap.SizeOfBitMap = (RTL_BITS_OF!((*Child).m_ValidationBits)) as u32;
         (*Child).m_ValidationBitmap.Buffer = (*Child).m_ValidationBits.as_mut_ptr();
 
-        (*Child).m_Timer.Initialize(HubChild::TimerFired, Child);
+        (*Child).m_Timer.Initialize(HubChild::TimerFired, (Child).cast());
 
         WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), HubEvtBandwidthRetryTimer);
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
@@ -216,7 +216,7 @@ impl HubChild {
             DPRINT1!("Device %p out of bandwidth timer creation failed 0x%lx\n", Child, Status);
             break_failed_placeholder();
         }
-        WdfObjectReferenceWithTag((*Child).m_BandwidthRetryTimer, HubTagDevice.as_ptr() as PVOID);
+        WdfObjectReferenceWithTag(((*Child).m_BandwidthRetryTimer).cast(), HubTagDevice.as_ptr() as PVOID);
 
         KeInitializeEvent(core::ptr::addr_of_mut!((*Child).m_PnpEvent), _EVENT_TYPE_NotificationEvent, FALSE);
         KeInitializeEvent(core::ptr::addr_of_mut!((*Child).m_PreStartEvent), _EVENT_TYPE_NotificationEvent, FALSE);
@@ -243,7 +243,7 @@ impl HubChild {
             DPRINT1!("Device %p UCX payload allocation failed 0x%lx\n", Child, Status);
             break_failed_placeholder();
         }
-        WdfObjectReferenceWithTag((*Child).m_UcxPayloadMemory, HubTagDevice.as_ptr() as PVOID);
+        WdfObjectReferenceWithTag(((*Child).m_UcxPayloadMemory).cast(), HubTagDevice.as_ptr() as PVOID);
         (*Child).m_UcxPayload = Payload as *mut HubUcxPayload;
 
         KeInitializeSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock));

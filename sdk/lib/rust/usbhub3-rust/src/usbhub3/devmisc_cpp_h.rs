@@ -97,9 +97,9 @@ impl DeviceMachine {
         Serial.Buffer = (*Child).m_SerialNumber;
 
         Result = USBD_AddDeviceToGlobalList(
-            Child,
-            (*Child).m_Hub,
-            (*(*Child).m_Port).Number(),
+            (Child).cast(),
+            ((*Child).m_Hub).cast(),
+            ((*(*Child).m_Port).Number()) as ULONG,
             HubConnectorNodeForPort((*Child).m_Port),
             (*Child).m_DeviceDescriptor.idVendor,
             (*Child).m_DeviceDescriptor.idProduct,
@@ -151,13 +151,13 @@ impl DeviceMachine {
     pub unsafe fn ForgetChild(&mut self) {
         let this_: *mut Self = self;
         if !(*(*this_).m_Device).m_SerialNumber.is_null() {
-            USBD_RemoveDeviceFromGlobalList((*this_).m_Device);
+            USBD_RemoveDeviceFromGlobalList(((*this_).m_Device).cast());
         }
     }
     pub unsafe fn MarkDisconnected(&mut self) {
         let this_: *mut Self = self;
         if !(*(*this_).m_Device).m_SerialNumber.is_null() {
-            USBD_MarkDeviceAsDisconnected((*this_).m_Device);
+            USBD_MarkDeviceAsDisconnected(((*this_).m_Device).cast());
         }
     }
     pub unsafe fn StartEnumRetries(&mut self) {
@@ -196,7 +196,7 @@ impl DeviceMachine {
         let mut Interface: *mut HubInterface;
         let mut Index: ULONG;
 
-        if !(*(*this_).m_Device).HasState(ChildState_ReprogrammingPending) {
+        if (((*(*this_).m_Device).HasState(ChildState_ReprogrammingPending)) == 0) {
             return FALSE;
         }
 
@@ -238,10 +238,10 @@ impl DeviceMachine {
         let OldSpeed: ULONG = (*(*this_).m_Device).m_Kind & DSM_KIND_ANY_SPEED;
         let NewSpeed: ULONG;
 
-        if (Status & PS_HIGH_SPEED) != 0 {
+        if (Status & (PS_HIGH_SPEED as USHORT)) != 0 {
             NewSpeed = DSM_KIND_HIGH_SPEED;
             (*(*this_).m_Device).SetProperty(ChildProperty_HighSpeedCapable);
-        } else if (Status & PS_LOW_SPEED) != 0 {
+        } else if (Status & (PS_LOW_SPEED as USHORT)) != 0 {
             NewSpeed = DSM_KIND_LOW_SPEED;
         } else {
             NewSpeed = DSM_KIND_FULL_SPEED;
@@ -267,7 +267,7 @@ impl DeviceMachine {
             Version = DSM_KIND_USB10;
         } else if BcdUsb < 0x0200 {
             if BcdUsb < 0x0100 {
-                DPRINT1!("Device %p reports bad bcdUSB 0x%x\n", (*this_).m_Device, BcdUsb);
+                DPRINT1!("Device %p reports bad bcdUSB 0x%x\n", (*this_).m_Device, BcdUsb as core::ffi::c_uint);
             }
             Version = DSM_KIND_USB1X;
         } else if BcdUsb == 0x0200 {
@@ -277,7 +277,7 @@ impl DeviceMachine {
         } else if (*(*this_).m_Device).m_Kind & DSM_KIND_PORT30 != 0 {
             Version = DSM_KIND_USB3X;
         } else {
-            DPRINT1!("Device %p on a USB 2 port reports bcdUSB 0x%x\n", (*this_).m_Device, BcdUsb);
+            DPRINT1!("Device %p on a USB 2 port reports bcdUSB 0x%x\n", (*this_).m_Device, BcdUsb as core::ffi::c_uint);
             Version = DSM_KIND_USB2X;
         }
 
@@ -309,7 +309,7 @@ impl DeviceMachine {
     }
     pub unsafe fn RecordResetTimeout(&mut self) {
         let this_: *mut Self = self;
-        DPRINT1!("Device %p port %u reset timed out\n", (*this_).m_Device, (*(*(*this_).m_Device).m_Port).Number());
+        DPRINT1!("Device %p port %u reset timed out\n", (*this_).m_Device, (*(*(*this_).m_Device).m_Port).Number() as core::ffi::c_uint);
         (*(*this_).m_Device).m_EnumMessageId = HUB_ENUM_PORT_RESET_FAILED;
     }
     pub unsafe fn ResetKindNeeded(&mut self) -> DSM_RESET_KIND {
@@ -335,10 +335,10 @@ impl DeviceMachine {
 
             if Now.QuadPart - (*Child).m_LastResetTime.QuadPart < DEVICE_FAST_RESET_WINDOW {
                 Kind = DsmResetWarm;
-            } else if (*Child).HasState(ChildState_WarmResetOnEnumeration) {
+            } else if (((*Child).HasState(ChildState_WarmResetOnEnumeration)) != 0) {
                 Kind = DsmResetWarm;
-            } else if (*Child).HasState(ChildState_HotResetOnEnumeration) {
-                Kind = if (*Child).HasHack(ChildHack_DisableHotReset) {
+            } else if (((*Child).HasState(ChildState_HotResetOnEnumeration)) != 0) {
+                Kind = if (((*Child).HasHack(ChildHack_DisableHotReset)) != 0) {
                     DsmResetWarm
                 } else {
                     DsmResetHot
@@ -371,7 +371,7 @@ impl DeviceMachine {
     }
     pub unsafe fn ProductNameWanted(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        if (*(*this_).m_Device).HasHack(ChildHack_DisableSerialNumber) {
+        if (((*(*this_).m_Device).HasHack(ChildHack_DisableSerialNumber)) != 0) {
             return FALSE;
         }
 
@@ -401,13 +401,13 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         let Pdo: *mut HubPdo = (*(*this_).m_Device).m_Pdo;
 
-        return (!Pdo.is_null() && (*Pdo).HasFlag(PdoFlag_WakeArmRequested)) as BOOLEAN;
+        return (!Pdo.is_null() && (((*Pdo).HasFlag(PdoFlag_WakeArmRequested)) != 0)) as BOOLEAN;
     }
     pub unsafe fn DeviceArmedForWake(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         let Pdo: *mut HubPdo = (*(*this_).m_Device).m_Pdo;
 
-        return (!Pdo.is_null() && (*Pdo).HasFlag(PdoFlag_ArmedForWake)) as BOOLEAN;
+        return (!Pdo.is_null() && (((*Pdo).HasFlag(PdoFlag_ArmedForWake)) != 0)) as BOOLEAN;
     }
     pub unsafe fn DisarmOnResume(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -441,10 +441,10 @@ impl DeviceMachine {
             return FALSE;
         }
 
-        if (Status & PS_HIGH_SPEED) != 0 {
+        if (Status & (PS_HIGH_SPEED as USHORT)) != 0 {
             return (Speed != UsbHighSpeed) as BOOLEAN;
         }
-        if (Status & PS_LOW_SPEED) != 0 {
+        if (Status & (PS_LOW_SPEED as USHORT)) != 0 {
             return (Speed != UsbLowSpeed) as BOOLEAN;
         }
         return (Speed != UsbFullSpeed) as BOOLEAN;
@@ -459,10 +459,10 @@ impl DeviceMachine {
         }
 
         if RtlEqualMemory(
-            (*(*this_).m_Device).m_ScratchBuffer as *const core::ffi::c_void,
+            ((*(*this_).m_Device).m_ScratchBuffer).as_ptr() as *const core::ffi::c_void,
             Known as *const core::ffi::c_void,
             core::mem::size_of::<USB_DEVICE_DESCRIPTOR>(),
-        ) == 0
+        ) == false
         {
             DPRINT!("Device %p descriptor differs from the cached one\n", (*this_).m_Device);
             return FALSE;
@@ -478,9 +478,9 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         DPRINT1!("Boot device %p failed to enumerate again\n", (*this_).m_Device);
         KeBugCheckEx(HUB_BUGCHECK_USB3,
-                     HUB_USB3_BOOT_DEVICE_FAILED,
-                     WdfDeviceWdmGetDeviceObject((*(*(*this_).m_Device).m_Pdo).m_Device) as usize,
-                     if (*(*this_).m_Device).HasProperty(ChildProperty_IsHub) { HUB_BOOT_DEVICE_IS_HUB } else { HUB_BOOT_DEVICE_IS_STORAGE },
+                     (HUB_USB3_BOOT_DEVICE_FAILED) as ULONG_PTR,
+                     (WdfDeviceWdmGetDeviceObject((*(*(*this_).m_Device).m_Pdo).m_Device)) as ULONG_PTR,
+                     if (((*(*this_).m_Device).HasProperty(ChildProperty_IsHub)) != 0) { (HUB_BOOT_DEVICE_IS_HUB as _) } else { (HUB_BOOT_DEVICE_IS_STORAGE as _) },
                      0);
     }
 }

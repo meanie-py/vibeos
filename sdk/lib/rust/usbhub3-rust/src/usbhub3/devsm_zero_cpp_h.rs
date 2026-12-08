@@ -235,7 +235,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_PortResetDone => {
                 return (*this_).Delay(
-                    if (*this_).IsFirstEnumTry() { DsmDelayPostReset } else { DsmDelayPostResetLong },
+                    if (((*this_).IsFirstEnumTry()) != 0) { DsmDelayPostReset } else { DsmDelayPostResetLong },
                     Some(DeviceMachine__Zero20SecondDelayEnded),
                 );
             }
@@ -344,7 +344,7 @@ impl DeviceMachine {
             return (*this_).EndWith(DsmEvent_Failed);
         }
 
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ResettingSuperSpeed);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ResettingSuperSpeed);
     }
     pub unsafe fn EnterResettingSuperSpeed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -354,7 +354,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                if !(*this_).SetSpeedFor30() {
+                if (((*this_).SetSpeedFor30()) == 0) {
                     return (*this_).DeleteThen(Some(DeviceMachine::EndFailed));
                 }
 

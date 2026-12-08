@@ -183,7 +183,7 @@ impl SmMachine_HubMachine_HubEvent {
             core::ptr::addr_of_mut!((*this_).m_Trace) as *mut core::ffi::c_void,
             core::mem::size_of::<[SM_TRACE; 32 as usize]>(),
         );
-        (*this_).Trace(SmTraceEntered, SM_NO_EVENT);
+        (*this_).Trace(SmTraceEntered, (SM_NO_EVENT) as USHORT);
     }
     pub unsafe fn SmPost(&mut self, Ev: HubEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -240,7 +240,7 @@ impl SmMachine_HubMachine_HubEvent {
             /* The drainer stopped after entering a state, the entry runs once the timer is done */
             if Ev as USHORT != SmMachine_HubMachine_HubEvent__SmTimerEventId
             {
-                NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < SM_QUEUE_DEPTH);
+                NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < (SM_QUEUE_DEPTH as u8));
                 (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
                 (*this_).m_Count += 1;
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -263,7 +263,7 @@ impl SmMachine_HubMachine_HubEvent {
             return TRUE;
         }
 
-        NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < SM_QUEUE_DEPTH);
+        NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < (SM_QUEUE_DEPTH as u8));
         (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
         (*this_).m_Count += 1;
 
@@ -308,7 +308,7 @@ impl SmMachine_HubMachine_HubEvent {
         } else {
             SmMachine_HubMachine_HubEvent::SmHandled()
         };
-        if (*this_).Run(PASSIVE_LEVEL, SM_NO_EVENT, result, current) == 0 {
+        if (*this_).Run((PASSIVE_LEVEL as u8), (SM_NO_EVENT as u16), result, current) == 0 {
             (*(*this_).Self_()).SmDereference();
         }
     }
@@ -318,23 +318,23 @@ impl SmMachine_HubMachine_HubEvent {
     }
     pub unsafe fn SmDepth(&mut self) -> ULONG {
         let this_: *mut Self = self;
-        (*this_).m_Depth
+        ((*this_).m_Depth) as _
     }
     pub unsafe fn SmMakeResult(Kind: SM_RESULT_KIND, Ev: USHORT, Target: *const core::ffi::c_void) -> SM_RESULT {
         let result = SM_RESULT { Kind: Kind as UCHAR, Flags: SM_FRAME_INNERMOST, Ev: Ev, Target: Target };
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
-        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultHandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultUnhandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_HubMachine_HubEvent) -> SM_RESULT {
-        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultTransition, (SM_NO_EVENT) as USHORT, (Target).cast());
     }
     pub unsafe fn SmCall(Start: *const SmState_HubMachine_HubEvent) -> SM_RESULT {
-        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultCall, SM_NO_EVENT, Start);
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultCall, (SM_NO_EVENT) as USHORT, (Start).cast());
     }
     pub unsafe fn SmReturn(Ev: HubEvent) -> SM_RESULT {
         return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultReturn, Ev as USHORT, core::ptr::null_mut());
@@ -525,7 +525,7 @@ impl SmMachine_HubMachine_HubEvent {
         (*entry).Event = Ev;
         (*entry).Kind = Kind as UCHAR;
         (*entry).Depth = (*this_).m_Depth;
-        (*this_).m_TraceIndex = ((((*this_).m_TraceIndex as i32) + 1) & SM_TRACE_MASK) as UCHAR;
+        (*this_).m_TraceIndex = ((((*this_).m_TraceIndex as i32) + 1) & (SM_TRACE_MASK as i32)) as UCHAR;
 
         /* Define SM_DEBUG_TRANSITIONS to log every state a machine enters */
 
@@ -559,7 +559,7 @@ impl SmMachine_HubMachine_HubEvent {
                     None => {}
                     Some(h) => {
                         result = h(&mut *(*this_).Self_(), Ev);
-                        if result.Kind != SmResultUnhandled { // SmResultUnhandled: enum constant, defined by caller
+                        if (result.Kind) as u32 != SmResultUnhandled { // SmResultUnhandled: enum constant, defined by caller
                             result.Frame = frame as UCHAR;
                             return result;
                         }
@@ -590,19 +590,19 @@ impl SmMachine_HubMachine_HubEvent {
 
         loop {
             /* Whoever posts the resume event owns the machine now, touch nothing */
-            if Result.Kind == SmResultPaused {
+            if (Result.Kind) as u32 == SmResultPaused {
                 return FALSE;
             }
 
             KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-            if (!Entered.is_null()) && (Result.Kind != SmResultCall) {
+            if (!Entered.is_null()) && ((Result.Kind) as u32 != SmResultCall) {
                 (*this_).Purge(Entered, core::ptr::addr_of_mut!(irql));
             }
             Entered = core::ptr::null();
 
-            if Result.Kind == SmResultReturn {
-                NT_ASSERTMSG("Return from the outermost frame", (*this_).m_Depth > 0);
+            if (Result.Kind) as u32 == SmResultReturn {
+                NT_ASSERTMSG!("Return from the outermost frame", (*this_).m_Depth > 0);
                 (*this_).m_Depth = (*this_).m_Depth.wrapping_sub(1);
                 (*this_).Trace(SmTraceReturned, Result.Event);
                 (*this_).Purge((*this_).SmCurrent(), core::ptr::addr_of_mut!(irql));
@@ -612,16 +612,16 @@ impl SmMachine_HubMachine_HubEvent {
                 continue;
             }
 
-            if (Result.Kind == SmResultTransition) || (Result.Kind == SmResultCall) {
+            if ((Result.Kind) as u32 == SmResultTransition) || ((Result.Kind) as u32 == SmResultCall) {
                 target = Result.Target as *const SmState_HubMachine_HubEvent;
 
-                if Result.Kind == SmResultCall {
-                    NT_ASSERTMSG("State machine frames exhausted", (*this_).m_Depth + 1 < SM_MAX_DEPTH);
+                if (Result.Kind) as u32 == SmResultCall {
+                    NT_ASSERTMSG!("State machine frames exhausted", (*this_).m_Depth + 1 < (SM_MAX_DEPTH as u8));
                     (*this_).m_Depth = (*this_).m_Depth.wrapping_add(1);
                     (*this_).m_Frames[(*this_).m_Depth as usize] = target;
                     (*this_).Trace(SmTraceCalled, traced);
                 } else {
-                    frame = if Result.Frame == SM_FRAME_INNERMOST { (*this_).m_Depth as ULONG } else { Result.Frame };
+                    frame = if Result.Frame == (SM_FRAME_INNERMOST as u8) { (*this_).m_Depth as ULONG } else { (Result.Frame) as _ };
                     while ((*this_).m_Depth as ULONG) > frame {
                         if SmMachine_HubMachine_HubEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
                             SM_BREAK!("Caller left a frame that does not yield to it");
@@ -652,7 +652,7 @@ impl SmMachine_HubMachine_HubEvent {
                     }
                 }
 
-                if (SmMachine_HubMachine_HubEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > PASSIVE_LEVEL) {
+                if (SmMachine_HubMachine_HubEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > (PASSIVE_LEVEL as KIRQL)) {
                     (*this_).m_WaitingForPassive = TRUE;
                     (*this_).Trace(SmTraceWaitPassive, traced);
                     KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -670,7 +670,7 @@ impl SmMachine_HubMachine_HubEvent {
                 continue;
             }
 
-            if Result.Kind == SmResultUnhandled {
+            if (Result.Kind) as u32 == SmResultUnhandled {
                 (*this_).m_UnexpectedCount = (*this_).m_UnexpectedCount.wrapping_add(1);
                 (*this_).Trace(SmTraceUnhandled, traced);
                 SM_BREAK!("State machine got an event no state handles");
@@ -713,7 +713,7 @@ impl SmMachine_PortMachine_PortEvent {
             core::ptr::addr_of_mut!((*this_).m_Trace) as *mut core::ffi::c_void,
             core::mem::size_of_val(&(*this_).m_Trace),
         );
-        (*this_).Trace(SmTraceEntered, SM_NO_EVENT);
+        (*this_).Trace(SmTraceEntered, (SM_NO_EVENT) as USHORT);
     }
     pub unsafe fn SmPost(&mut self, Ev: PortEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -763,9 +763,9 @@ impl SmMachine_PortMachine_PortEvent {
         if (*this_).m_WaitingForTimer != 0 {
             /* The drainer stopped after entering a state, the entry runs once the timer is done */
             if Ev as USHORT != SmMachine_PortMachine_PortEvent__SmTimerEventId {
-                NT_ASSERTMSG(
+                NT_ASSERTMSG!(
                     b"State machine queue overflow\0".as_ptr() as *const i8,
-                    (*this_).m_Count < SM_QUEUE_DEPTH,
+                    (*this_).m_Count < (SM_QUEUE_DEPTH as u8),
                 );
                 (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
                 (*this_).m_Count += 1;
@@ -787,9 +787,9 @@ impl SmMachine_PortMachine_PortEvent {
             return TRUE;
         }
 
-        NT_ASSERTMSG(
+        NT_ASSERTMSG!(
             b"State machine queue overflow\0".as_ptr() as *const i8,
-            (*this_).m_Count < SM_QUEUE_DEPTH,
+            (*this_).m_Count < (SM_QUEUE_DEPTH as u8),
         );
         (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
         (*this_).m_Count += 1;
@@ -833,7 +833,7 @@ impl SmMachine_PortMachine_PortEvent {
         } else {
             SmMachine_PortMachine_PortEvent::SmHandled()
         };
-        if (*this_).Run(PASSIVE_LEVEL, SM_NO_EVENT, result, current) == 0 {
+        if (*this_).Run((PASSIVE_LEVEL as u8), (SM_NO_EVENT as u16), result, current) == 0 {
             (*(*this_).Self_()).SmDereference();
         }
     }
@@ -843,7 +843,7 @@ impl SmMachine_PortMachine_PortEvent {
         }
     pub unsafe fn SmDepth(&mut self) -> ULONG {
         let this_: *mut Self = self;
-        (*this_).m_Depth
+        ((*this_).m_Depth) as _
     }
     pub unsafe fn SmFrame(&mut self, Index: ULONG) -> *const SmState_PortMachine_PortEvent {
         let this_: *mut Self = self;
@@ -859,16 +859,16 @@ impl SmMachine_PortMachine_PortEvent {
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
-        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultHandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultUnhandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_PortMachine_PortEvent) -> SM_RESULT {
-        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
+        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultTransition, (SM_NO_EVENT) as USHORT, (Target).cast());
     }
     pub unsafe fn SmCall(Start: *const SmState_PortMachine_PortEvent) -> SM_RESULT {
-        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultCall, SM_NO_EVENT, Start);
+        return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultCall, (SM_NO_EVENT) as USHORT, (Start).cast());
     }
     pub unsafe fn SmReturn(Ev: PortEvent) -> SM_RESULT {
         return SmMachine_PortMachine_PortEvent::SmMakeResult(SmResultReturn, Ev as USHORT, core::ptr::null_mut());
@@ -995,7 +995,7 @@ impl SmMachine_PortMachine_PortEvent {
                 if eventClass == SmEventCritical {
                     eligible = TRUE != 0;
                 } else if eventClass == SmEventRequest {
-                    eligible = (takesRequests != 0) && (!PortMachine__SmCompletionsFirst || (pass == 1));
+                    eligible = (takesRequests != 0) && (((PortMachine__SmCompletionsFirst) == 0) || (pass == 1));
                 } else {
                     eligible = criticalOnly == 0;
                 }
@@ -1007,7 +1007,7 @@ impl SmMachine_PortMachine_PortEvent {
                 index += 1;
             }
 
-            if !PortMachine__SmCompletionsFirst {
+            if ((PortMachine__SmCompletionsFirst) == 0) {
                 break;
             }
             pass += 1;
@@ -1087,7 +1087,7 @@ impl SmMachine_PortMachine_PortEvent {
             walk = (*this_).m_Frames[frame as usize];
             while !walk.is_null() {
                 'body: {
-                    if SmMachine_PortMachine_PortEvent::Discards(walk, Ev) {
+                    if ((SmMachine_PortMachine_PortEvent::Discards(walk, Ev)) != 0) {
                         return SmMachine_PortMachine_PortEvent::SmHandled();
                     }
 
@@ -1096,7 +1096,7 @@ impl SmMachine_PortMachine_PortEvent {
                         None => break 'body,
                     };
                     result = handler(&mut *(*this_).Self_(), Ev);
-                    if result.Kind != SmResultUnhandled {
+                    if (result.Kind) as u32 != SmResultUnhandled {
                         result.Frame = frame as UCHAR;
                         return result;
                     }
@@ -1125,19 +1125,19 @@ impl SmMachine_PortMachine_PortEvent {
 
         loop {
             /* Whoever posts the resume event owns the machine now, touch nothing */
-            if Result.Kind == SmResultPaused {
+            if (Result.Kind) as u32 == SmResultPaused {
                 return FALSE;
             }
 
             KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-            if (!Entered.is_null()) && (Result.Kind != SmResultCall) {
+            if (!Entered.is_null()) && ((Result.Kind) as u32 != SmResultCall) {
                 (*this_).Purge(Entered, core::ptr::addr_of_mut!(irql));
             }
             Entered = core::ptr::null();
 
-            if Result.Kind == SmResultReturn {
-                NT_ASSERTMSG("Return from the outermost frame", (*this_).m_Depth > 0);
+            if (Result.Kind) as u32 == SmResultReturn {
+                NT_ASSERTMSG!("Return from the outermost frame", (*this_).m_Depth > 0);
                 (*this_).m_Depth -= 1;
                 (*this_).Trace(SmTraceReturned, Result.Event);
                 (*this_).Purge((*this_).SmCurrent(), core::ptr::addr_of_mut!(irql));
@@ -1147,19 +1147,19 @@ impl SmMachine_PortMachine_PortEvent {
                 continue;
             }
 
-            if (Result.Kind == SmResultTransition) || (Result.Kind == SmResultCall) {
+            if ((Result.Kind) as u32 == SmResultTransition) || ((Result.Kind) as u32 == SmResultCall) {
                 target = Result.Target as *const SmState_PortMachine_PortEvent;
 
-                if Result.Kind == SmResultCall {
-                    NT_ASSERTMSG("State machine frames exhausted", (((*this_).m_Depth as u32 + 1) < SM_MAX_DEPTH));
+                if (Result.Kind) as u32 == SmResultCall {
+                    NT_ASSERTMSG!("State machine frames exhausted", (((*this_).m_Depth as u32 + 1) < SM_MAX_DEPTH));
                     (*this_).m_Depth += 1;
                     (*this_).m_Frames[(*this_).m_Depth as usize] = target;
                     (*this_).Trace(SmTraceCalled, traced);
                 } else {
-                    frame = if Result.Frame == SM_FRAME_INNERMOST {
+                    frame = if Result.Frame == (SM_FRAME_INNERMOST as u8) {
                         (*this_).m_Depth as ULONG
                     } else {
-                        Result.Frame
+                        (Result.Frame) as _
                     };
                     while ((*this_).m_Depth as ULONG) > frame {
                         if SmMachine_PortMachine_PortEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
@@ -1192,7 +1192,7 @@ impl SmMachine_PortMachine_PortEvent {
                     }
                 }
 
-                if (SmMachine_PortMachine_PortEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > PASSIVE_LEVEL) {
+                if (SmMachine_PortMachine_PortEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > (PASSIVE_LEVEL as KIRQL)) {
                     (*this_).m_WaitingForPassive = TRUE;
                     (*this_).Trace(SmTraceWaitPassive, traced);
                     KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -1209,7 +1209,7 @@ impl SmMachine_PortMachine_PortEvent {
                 continue;
             }
 
-            if Result.Kind == SmResultUnhandled {
+            if (Result.Kind) as u32 == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
                 SM_BREAK!("State machine got an event no state handles");
@@ -1252,7 +1252,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
             core::ptr::addr_of_mut!((*this_).m_Trace) as *mut _,
             core::mem::size_of::<[SM_TRACE; 32]>(),
         );
-        (*this_).Trace(SmTraceEntered, SM_NO_EVENT);
+        (*this_).Trace(SmTraceEntered, (SM_NO_EVENT) as USHORT);
     }
     pub unsafe fn SmPost(&mut self, Ev: DsmEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -1263,7 +1263,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
 
         KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-        if !(*(*this_).Self_()).__base0.SmAccepts(Ev) || ((*info).Coalesce != 0 && (*this_).IsQueued(Ev) != 0) {
+        if (((*(*this_).Self_()).__base0.SmAccepts(Ev)) == 0) || ((*info).Coalesce != 0 && (*this_).IsQueued(Ev) != 0) {
             (*this_).Trace(SmTraceRejected, Ev as USHORT);
             KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
             return FALSE;
@@ -1302,7 +1302,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
         if (*this_).m_WaitingForTimer != 0 {
             /* The drainer stopped after entering a state, the entry runs once the timer is done */
             if (Ev as USHORT) != DeviceMachine__SmTimerEventId {
-                NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < SM_QUEUE_DEPTH);
+                NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < (SM_QUEUE_DEPTH as u8));
                 (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
                 (*this_).m_Count += 1;
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -1324,7 +1324,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
             return TRUE;
         }
 
-        NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < SM_QUEUE_DEPTH);
+        NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, (*this_).m_Count < (SM_QUEUE_DEPTH as u8));
         (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
         (*this_).m_Count += 1;
 
@@ -1367,7 +1367,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
         } else {
             SmMachine_DeviceMachine_DsmEvent::SmHandled()
         };
-        if (*this_).Run(PASSIVE_LEVEL, SM_NO_EVENT, result, current) == 0 {
+        if (*this_).Run((PASSIVE_LEVEL as u8), (SM_NO_EVENT as u16), result, current) == 0 {
             (*(*this_).Self_()).SmDereference();
         }
     }
@@ -1385,16 +1385,16 @@ impl SmMachine_DeviceMachine_DsmEvent {
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
-        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultHandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultUnhandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_DeviceMachine_DsmEvent) -> SM_RESULT {
-        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
+        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultTransition, (SM_NO_EVENT) as USHORT, (Target).cast());
     }
     pub unsafe fn SmCall(Start: *const SmState_DeviceMachine_DsmEvent) -> SM_RESULT {
-        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultCall, SM_NO_EVENT, Start);
+        return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultCall, (SM_NO_EVENT) as USHORT, (Start).cast());
     }
     pub unsafe fn SmReturn(Ev: DsmEvent) -> SM_RESULT {
         return SmMachine_DeviceMachine_DsmEvent::SmMakeResult(SmResultReturn, Ev as USHORT, core::ptr::null_mut());
@@ -1526,19 +1526,19 @@ impl SmMachine_DeviceMachine_DsmEvent {
                 if eventClass == SmEventCritical {
                     eligible = TRUE;
                 } else if eventClass == SmEventRequest {
-                    eligible = takesRequests && (!DeviceMachine__SmCompletionsFirst || (pass == 1));
+                    eligible = (((takesRequests) != 0) && (((DeviceMachine__SmCompletionsFirst) == 0) || (pass == 1))) as u8;
                 } else {
                     eligible = !criticalOnly;
                 }
 
-                if eligible {
+                if ((eligible) != 0) {
                     found = index;
                     break;
                 }
                 index += 1;
             }
 
-            if !DeviceMachine__SmCompletionsFirst {
+            if ((DeviceMachine__SmCompletionsFirst) == 0) {
                 break;
             }
             pass += 1;
@@ -1618,7 +1618,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
         loop {
             walk = (*this_).m_Frames[frame as usize];
             while !walk.is_null() {
-                if SmMachine_DeviceMachine_DsmEvent::Discards(walk, Ev) {
+                if ((SmMachine_DeviceMachine_DsmEvent::Discards(walk, Ev)) != 0) {
                     return SmMachine_DeviceMachine_DsmEvent::SmHandled();
                 }
 
@@ -1629,7 +1629,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
 
                 let handler = (*walk).Handler.unwrap();
                 result = handler(&mut *(*this_).Self_(), Ev);
-                if result.Kind != SmResultUnhandled {
+                if (result.Kind) as u32 != SmResultUnhandled {
                     result.Frame = frame as UCHAR;
                     return result;
                 }
@@ -1658,19 +1658,19 @@ impl SmMachine_DeviceMachine_DsmEvent {
 
         loop {
             /* Whoever posts the resume event owns the machine now, touch nothing */
-            if Result.Kind == SmResultPaused {
+            if (Result.Kind) as u32 == SmResultPaused {
                 return FALSE;
             }
 
             KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-            if (!Entered.is_null()) && (Result.Kind != SmResultCall) {
+            if (!Entered.is_null()) && ((Result.Kind) as u32 != SmResultCall) {
                 (*this_).Purge(Entered, core::ptr::addr_of_mut!(irql));
             }
             Entered = core::ptr::null();
 
-            if Result.Kind == SmResultReturn {
-                NT_ASSERTMSG("Return from the outermost frame", (*this_).m_Depth > 0);
+            if (Result.Kind) as u32 == SmResultReturn {
+                NT_ASSERTMSG!("Return from the outermost frame", (*this_).m_Depth > 0);
                 (*this_).m_Depth -= 1;
                 (*this_).Trace(SmTraceReturned, Result.Event);
                 (*this_).Purge((*this_).SmCurrent(), core::ptr::addr_of_mut!(irql));
@@ -1680,16 +1680,16 @@ impl SmMachine_DeviceMachine_DsmEvent {
                 continue;
             }
 
-            if (Result.Kind == SmResultTransition) || (Result.Kind == SmResultCall) {
+            if ((Result.Kind) as u32 == SmResultTransition) || ((Result.Kind) as u32 == SmResultCall) {
                 target = Result.Target as *const SmState_DeviceMachine_DsmEvent;
 
-                if Result.Kind == SmResultCall {
-                    NT_ASSERTMSG("State machine frames exhausted", (*this_).m_Depth + 1 < SM_MAX_DEPTH);
+                if (Result.Kind) as u32 == SmResultCall {
+                    NT_ASSERTMSG!("State machine frames exhausted", (*this_).m_Depth + 1 < (SM_MAX_DEPTH as u8));
                     (*this_).m_Depth += 1;
                     (*this_).m_Frames[(*this_).m_Depth as usize] = target;
                     (*this_).Trace(SmTraceCalled, traced);
                 } else {
-                    frame = if Result.Frame == SM_FRAME_INNERMOST { (*this_).m_Depth as ULONG } else { Result.Frame };
+                    frame = if Result.Frame == (SM_FRAME_INNERMOST as u8) { (*this_).m_Depth as ULONG } else { (Result.Frame) as _ };
                     while (*this_).m_Depth as ULONG > frame {
                         if SmMachine_DeviceMachine_DsmEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
                             SM_BREAK!("Caller left a frame that does not yield to it");
@@ -1721,7 +1721,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                     }
                 }
 
-                if (SmMachine_DeviceMachine_DsmEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > PASSIVE_LEVEL) {
+                if (SmMachine_DeviceMachine_DsmEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) != 0) && (CallerIrql > (PASSIVE_LEVEL as KIRQL)) {
                     (*this_).m_WaitingForPassive = TRUE;
                     (*this_).Trace(SmTraceWaitPassive, traced);
                     KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -1738,7 +1738,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                 continue;
             }
 
-            if Result.Kind == SmResultUnhandled {
+            if (Result.Kind) as u32 == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
                 SM_BREAK!("State machine got an event no state handles");
@@ -1838,7 +1838,7 @@ impl SmMachine_IdleMachine_IdleEvent {
             /* The drainer stopped after entering a state, the entry runs once the timer is done */
             if Ev as USHORT != SmMachine_IdleMachine_IdleEvent__SmTimerEventId
             {
-                NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, ((*this_).m_Count as usize) < SM_QUEUE_DEPTH as usize);
+                NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, ((*this_).m_Count as usize) < SM_QUEUE_DEPTH as usize);
                 (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
                 (*this_).m_Count += 1;
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -1862,7 +1862,7 @@ impl SmMachine_IdleMachine_IdleEvent {
             return TRUE;
         }
 
-        NT_ASSERTMSG(b"State machine queue overflow\0".as_ptr() as *const i8, ((*this_).m_Count as usize) < SM_QUEUE_DEPTH as usize);
+        NT_ASSERTMSG!(b"State machine queue overflow\0".as_ptr() as *const i8, ((*this_).m_Count as usize) < SM_QUEUE_DEPTH as usize);
         (*this_).m_Queue[(*this_).m_Count as usize] = Ev;
         (*this_).m_Count += 1;
 
@@ -1891,13 +1891,13 @@ impl SmMachine_IdleMachine_IdleEvent {
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
-        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultHandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultUnhandled, (SM_NO_EVENT) as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_IdleMachine_IdleEvent) -> SM_RESULT {
-        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
+        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultTransition, (SM_NO_EVENT) as USHORT, (Target).cast());
     }
     pub unsafe fn SmAccepts(&mut self, Ev: IdleEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -2127,7 +2127,7 @@ impl SmMachine_IdleMachine_IdleEvent {
                     };
 
                     result = h(&mut *(*this_).Self_(), Ev);
-                    if result.Kind != SmResultUnhandled {
+                    if (result.Kind) as u32 != SmResultUnhandled {
                         result.Frame = frame as UCHAR;
                         return result;
                     }
@@ -2156,19 +2156,19 @@ impl SmMachine_IdleMachine_IdleEvent {
 
         loop {
             /* Whoever posts the resume event owns the machine now, touch nothing */
-            if Result.Kind == SmResultPaused {
+            if (Result.Kind) as u32 == SmResultPaused {
                 return FALSE;
             }
 
             KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-            if (!Entered.is_null()) && (Result.Kind != SmResultCall) {
+            if (!Entered.is_null()) && ((Result.Kind) as u32 != SmResultCall) {
                 (*this_).Purge(Entered, core::ptr::addr_of_mut!(irql));
             }
             Entered = core::ptr::null();
 
-            if Result.Kind == SmResultReturn {
-                NT_ASSERTMSG("Return from the outermost frame", ((*this_).m_Depth as ULONG) > 0);
+            if (Result.Kind) as u32 == SmResultReturn {
+                NT_ASSERTMSG!("Return from the outermost frame", ((*this_).m_Depth as ULONG) > 0);
                 (*this_).m_Depth -= 1;
                 (*this_).Trace(SmTraceReturned, Result.Event);
                 (*this_).Purge((*this_).SmCurrent(), core::ptr::addr_of_mut!(irql));
@@ -2178,22 +2178,22 @@ impl SmMachine_IdleMachine_IdleEvent {
                 continue;
             }
 
-            if (Result.Kind == SmResultTransition) || (Result.Kind == SmResultCall) {
+            if ((Result.Kind) as u32 == SmResultTransition) || ((Result.Kind) as u32 == SmResultCall) {
                 target = Result.Target as *const SmState_IdleMachine_IdleEvent;
 
-                if Result.Kind == SmResultCall {
-                    NT_ASSERTMSG("State machine frames exhausted", (((*this_).m_Depth as ULONG) + 1) < SM_MAX_DEPTH);
+                if (Result.Kind) as u32 == SmResultCall {
+                    NT_ASSERTMSG!("State machine frames exhausted", (((*this_).m_Depth as ULONG) + 1) < SM_MAX_DEPTH);
                     (*this_).m_Depth += 1;
                     (*this_).m_Frames[(*this_).m_Depth as usize] = target;
                     (*this_).Trace(SmTraceCalled, traced);
                 } else {
-                    frame = if Result.Frame == SM_FRAME_INNERMOST {
+                    frame = if Result.Frame == (SM_FRAME_INNERMOST as u8) {
                         (*this_).m_Depth as ULONG
                     } else {
-                        Result.Frame
+                        (Result.Frame) as _
                     };
                     while ((*this_).m_Depth as ULONG) > frame {
-                        if !SmMachine_IdleMachine_IdleEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) {
+                        if ((SmMachine_IdleMachine_IdleEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER)) == 0) {
                             SM_BREAK!("Caller left a frame that does not yield to it");
                         }
                         (*this_).m_Depth -= 1;
@@ -2206,13 +2206,13 @@ impl SmMachine_IdleMachine_IdleEvent {
                     KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
                     (*(*this_).Self_()).__base0.SmStateChanged();
 
-                    if SmMachine_IdleMachine_IdleEvent::HasFlag(previous, SM_STATE_STOP_TIMER_ON_EXIT)
+                    if ((SmMachine_IdleMachine_IdleEvent::HasFlag(previous, SM_STATE_STOP_TIMER_ON_EXIT)) != 0)
                         && (traced != SmMachine_IdleMachine_IdleEvent__SmTimerEventId)
                     {
                         canceled = (*(*this_).Self_()).__base0.SmCancelTimer();
                         KeAcquireSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), core::ptr::addr_of_mut!(irql));
 
-                        if !canceled && !(*this_).RemoveQueued(SmMachine_IdleMachine_IdleEvent__SmTimerEventId as IdleEvent) {
+                        if ((canceled) == 0) && (((*this_).RemoveQueued(SmMachine_IdleMachine_IdleEvent__SmTimerEventId as IdleEvent)) == 0) {
                             (*this_).m_WaitingForTimer = TRUE;
                             (*this_).Trace(SmTraceWaitTimer, traced);
                             KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -2223,7 +2223,7 @@ impl SmMachine_IdleMachine_IdleEvent {
                     }
                 }
 
-                if SmMachine_IdleMachine_IdleEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE) && (CallerIrql > PASSIVE_LEVEL) {
+                if ((SmMachine_IdleMachine_IdleEvent::HasFlag(target, SM_STATE_NEEDS_PASSIVE)) != 0) && (CallerIrql > (PASSIVE_LEVEL as KIRQL)) {
                     (*this_).m_WaitingForPassive = TRUE;
                     (*this_).Trace(SmTraceWaitPassive, traced);
                     KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
@@ -2240,13 +2240,13 @@ impl SmMachine_IdleMachine_IdleEvent {
                 continue;
             }
 
-            if Result.Kind == SmResultUnhandled {
+            if (Result.Kind) as u32 == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
                 SM_BREAK!("State machine got an event no state handles");
             }
 
-            if !(*this_).Dequeue(core::ptr::addr_of_mut!(ev)) {
+            if (((*this_).Dequeue(core::ptr::addr_of_mut!(ev))) == 0) {
                 (*this_).m_Running = FALSE;
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
                 return FALSE;

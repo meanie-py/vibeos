@@ -39,7 +39,7 @@ unsafe extern "system" fn HubBootIsExternal(Device: WDFDEVICE) -> BOOLEAN {
         return TRUE;
     }
 
-    return (InMachine == DEVPROP_FALSE) as BOOLEAN;
+    return ((InMachine) as i32 == (DEVPROP_FALSE) as i32) as BOOLEAN;
 }
 
 unsafe extern "system" fn HubBootRecoveryWorkItem(WorkItem: WDFWORKITEM) {
@@ -55,7 +55,7 @@ unsafe extern "system" fn HubBootAfterRecovery(Child: *mut HubChild) {
     let mut WorkItem: WDFWORKITEM = core::mem::zeroed();
     let mut Status: NTSTATUS = core::mem::zeroed();
 
-    if !(*(*Child).m_Port).HasFlag(PortFlag_PendingRecoveryUpdate) {
+    if (((*(*Child).m_Port).HasFlag(PortFlag_PendingRecoveryUpdate)) == 0) {
         return;
     }
 
@@ -63,7 +63,7 @@ unsafe extern "system" fn HubBootAfterRecovery(Child: *mut HubChild) {
 
     WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubBootRecoveryWorkItem);
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*(*Child).m_Pdo).m_Device;
+    Attributes.ParentObject = ((*(*Child).m_Pdo).m_Device).cast();
 
     Status = WdfWorkItemCreate(
         core::ptr::addr_of_mut!(Config),
@@ -103,14 +103,14 @@ unsafe extern "system" fn HubBootDeviceReady(Pdo: PDEVICE_OBJECT, Context: PVOID
         /* A failed status read answers not ready; a hub reset follows */
         ReadStatus = HubReadPortStatusForBootDevice(Child, core::ptr::addr_of_mut!(PortStatus));
         if !NT_SUCCESS!(ReadStatus) {
-            DPRINT1!("Boot device port %u status read failed 0x%lx\n", (*Port).Number(), ReadStatus);
+            DPRINT1!("Boot device port %u status read failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, ReadStatus);
             break 'Done;
         }
 
         Status = (PortStatus & 0xFFFF) as USHORT;
         Change = (PortStatus >> 16) as USHORT;
 
-        if (*Child).HasState(ChildState_DifferentDeviceOnBootPort) != 0 && (Change & PC_CONNECT) == 0 {
+        if (*Child).HasState(ChildState_DifferentDeviceOnBootPort) != 0 && (Change & (PC_CONNECT as USHORT)) == 0 {
             DPRINT!("Boot port %u still holds a different device\n", (*Port).Number());
             break 'Done;
         }
@@ -120,14 +120,14 @@ unsafe extern "system" fn HubBootDeviceReady(Pdo: PDEVICE_OBJECT, Context: PVOID
             break 'Done;
         }
 
-        if (Status & PS_CONNECTED) != 0 {
+        if (Status & (PS_CONNECTED as USHORT)) != 0 {
             DPRINT!("Boot device on port %u is connected\n", (*Port).Number());
             Ready = TRUE;
             break 'Done;
         }
 
         /* A real disconnect passes through SS.Inactive for at most about 20 ms */
-        if ((*Child).m_Kind & DSM_KIND_SUPER_SPEED) != 0 && HubLinkState(Status) == LINK_SS_INACTIVE {
+        if ((*Child).m_Kind & DSM_KIND_SUPER_SPEED) != 0 && HubLinkState(Status) == (LINK_SS_INACTIVE as u16) {
             if (*Port).HasFlag(PortFlag_SsInactiveSeenForBoot) != 0 {
                 DPRINT!("Boot port %u stayed in SS.Inactive, device counted present\n", (*Port).Number());
                 Ready = TRUE;
@@ -163,7 +163,7 @@ unsafe extern "system" fn HubBootRegister(Child: *mut HubChild) -> NTSTATUS {
 
     PAGED_CODE!();
 
-    if (HubDriver.RegisterBootDevice as usize) == 0 {
+    if (HubDriver.RegisterBootDevice).map_or(0, |f| f as usize) as usize == 0 {
         RtlInitUnicodeString(core::ptr::addr_of_mut!(Name), CPP_COM_WSTR_8ED7A38BEFF4.as_ptr());
         HubDriver.RegisterBootDevice = core::mem::transmute(
             MmGetSystemRoutineAddress(core::ptr::addr_of_mut!(Name)),
@@ -175,7 +175,7 @@ unsafe extern "system" fn HubBootRegister(Child: *mut HubChild) -> NTSTATUS {
         );
     }
 
-    if (HubDriver.RegisterBootDevice as usize) == 0 {
+    if (HubDriver.RegisterBootDevice).map_or(0, |f| f as usize) as usize == 0 {
         return STATUS_NOT_SUPPORTED;
     }
 
@@ -185,11 +185,11 @@ unsafe extern "system" fn HubBootRegister(Child: *mut HubChild) -> NTSTATUS {
     );
     Registration.Version = HUB_BOOT_REGISTRATION_VERSION;
     Registration.DriverObject = HubDriver.DriverObject;
-    Registration.IsBootDeviceReady = HubBootDeviceReady;
+    Registration.IsBootDeviceReady = Some(HubBootDeviceReady);
     Registration.Context = Child as PVOID;
 
-    (HubDriver.RegisterBootDevice)(
-        core::ptr::addr_of_mut!(Registration),
+    ((HubDriver.RegisterBootDevice).unwrap_unchecked())(
+        (core::ptr::addr_of_mut!(Registration)).cast(),
         core::ptr::addr_of_mut!((*Child).m_BootHandle),
     )
 }
@@ -200,20 +200,20 @@ unsafe extern "system" fn HubBootAddToPath(Pdo: *mut HubPdo, WinPe: BOOLEAN, Ext
 
     PAGED_CODE!();
 
-    if (*Pdo).HasFlag(PdoFlag_InBootPath) {
+    if (((*Pdo).HasFlag(PdoFlag_InBootPath)) != 0) {
         return STATUS_SUCCESS;
     }
 
     if (*Child).m_BootControl.Request.is_null() {
         Status = (*Child).m_BootControl.Create((*Child).m_Object, WdfDeviceGetIoTarget((*Hub).m_Device));
         if !NT_SUCCESS!(Status) {
-            DPRINT1!("Boot request on port %u not created 0x%lx\n", (*Pdo).m_PortNumber, Status);
+            DPRINT1!("Boot request on port %u not created 0x%lx\n", (*Pdo).m_PortNumber as core::ffi::c_uint, Status);
             return Status;
         }
     }
 
-    if !(*(*Child).m_Port).HasFlag(PortFlag_DeviceConnected) {
-        DPRINT1!("Boot device on port %u left before its usage notice\n", (*Pdo).m_PortNumber);
+    if (((*(*Child).m_Port).HasFlag(PortFlag_DeviceConnected)) == 0) {
+        DPRINT1!("Boot device on port %u left before its usage notice\n", (*Pdo).m_PortNumber as core::ffi::c_uint);
         return STATUS_NO_SUCH_DEVICE;
     }
 
@@ -225,11 +225,11 @@ unsafe extern "system" fn HubBootAddToPath(Pdo: *mut HubPdo, WinPe: BOOLEAN, Ext
                 DPRINT1!("Boot device registration failed 0x%lx\n", Status);
             }
 
-            if !(*Child).HasProperty(ChildProperty_IsHub) {
+            if (((*Child).HasProperty(ChildProperty_IsHub)) == 0) {
                 HubWmiRegisterBootSurpriseRemoval((*Pdo).m_Device);
             }
         } else {
-            DPRINT1!("Boot device on port %u is internal, not registered\n", (*Pdo).m_PortNumber);
+            DPRINT1!("Boot device on port %u is internal, not registered\n", (*Pdo).m_PortNumber as core::ffi::c_uint);
         }
 
         (*Pdo).SetFlag(PdoFlag_InBootPath);
@@ -270,7 +270,7 @@ pub unsafe extern "system" fn HubPdoEvtUsageNotificationEx(Device: WDFDEVICE, No
                         return STATUS_SUCCESS;
                     }
 
-                    DPRINT1!("Paging refused on external port %u device\n", (*Pdo).m_PortNumber);
+                    DPRINT1!("Paging refused on external port %u device\n", (*Pdo).m_PortNumber as core::ffi::c_uint);
                     return STATUS_NOT_SUPPORTED;
                 }
             }
@@ -300,7 +300,7 @@ pub unsafe extern "system" fn HubPdoEvtUsageNotificationEx(Device: WDFDEVICE, No
 impl DeviceMachine {
     pub unsafe fn NotifyWrongDevice(&mut self) {
         let this_: *mut Self = self;
-        DPRINT1!("A different device is on boot port %u\n", (*(*(*this_).m_Device).m_Port).Number());
+        DPRINT1!("A different device is on boot port %u\n", (*(*(*this_).m_Device).m_Port).Number() as core::ffi::c_uint);
         (*(*this_).m_Device).SetState(ChildState_DifferentDeviceOnBootPort);
         HubNotifyBootDeviceRemoval((*(*this_).m_Device).m_BootHandle);
     }

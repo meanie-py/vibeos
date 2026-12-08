@@ -25,7 +25,7 @@ unsafe extern "system" fn HubAcpiAllocate(Hub: *mut HubFdo, Bytes: usize, Memory
     let mut Status: NTSTATUS;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     Status = WdfMemoryCreate(core::ptr::addr_of_mut!(Attributes), NonPagedPool, HUB_TAG_HUB, Bytes, Memory, Buffer);
     if !NT_SUCCESS!(Status) {
@@ -41,7 +41,7 @@ unsafe extern "system" fn HubAcpiAllocate(Hub: *mut HubFdo, Bytes: usize, Memory
 
 unsafe extern "system" fn HubAcpiFree(Memory: WDFMEMORY) {
     if !Memory.is_null() {
-        WdfObjectDelete(Memory);
+        WdfObjectDelete((Memory).cast());
     }
 }
 unsafe extern "system" fn HubAcpiSend(
@@ -80,7 +80,7 @@ unsafe extern "system" fn HubAcpiEvaluate(
     let mut Status: NTSTATUS;
 
     Status = HubAcpiSend(Hub, IOCTL_ACPI_EVAL_METHOD_EX, Input, Output, core::ptr::addr_of_mut!(Information));
-    if NT_SUCCESS!(Status) == 0 && !(CheckResultOnNoDevice != 0 && Status == STATUS_NO_SUCH_DEVICE) {
+    if NT_SUCCESS!(Status) == false && !(CheckResultOnNoDevice != 0 && Status == STATUS_NO_SUCH_DEVICE) {
         if Status != STATUS_OBJECT_NAME_NOT_FOUND {
             DPRINT1!("Hub %p ACPI %s failed 0x%lx\n", Hub, (*Method).MethodName, Status);
         }
@@ -101,7 +101,7 @@ unsafe extern "system" fn HubAcpiPrepareInput(
     Method: PCSTR,
     ArgumentCount: ULONG,
 ) -> NTSTATUS {
-    if ((*Device).Length as usize + HUB_ACPI_METHOD_SUFFIX)
+    if ((*Device).Length as usize + (HUB_ACPI_METHOD_SUFFIX as usize))
         > core::mem::size_of_val_raw(core::ptr::addr_of!((*Input).MethodName))
     {
         DPRINT1!("ACPI device path %Z is too long for a method name\n", Device);
@@ -161,7 +161,7 @@ unsafe extern "system" fn HubAcpiEvaluateDsm(
 
     Status = HubAcpiAllocate(
         Hub,
-        HUB_DSM_INPUT_BYTES,
+        (HUB_DSM_INPUT_BYTES) as _,
         core::ptr::addr_of_mut!(InputMemory),
         core::ptr::addr_of_mut!(Input) as *mut PVOID,
     );
@@ -180,27 +180,27 @@ unsafe extern "system" fn HubAcpiEvaluateDsm(
         return Status;
     }
 
-    Argument = (*Input).Argument;
-    (*Argument).Type = ACPI_METHOD_ARGUMENT_BUFFER;
-    (*Argument).DataLength = core::mem::size_of::<GUID>() as ULONG;
+    Argument = ((*Input).Argument).as_mut_ptr();
+    (*Argument).Type = (ACPI_METHOD_ARGUMENT_BUFFER as u16);
+    (*Argument).DataLength = (core::mem::size_of::<GUID>() as ULONG) as u16;
     core::ptr::copy_nonoverlapping(
         core::ptr::addr_of!(HubUsbDsmGuid) as *const u8,
-        core::ptr::addr_of_mut!((*Argument).Data) as *mut u8,
+        core::ptr::addr_of_mut!((*Argument).__bindgen_anon_1.Data) as *mut u8,
         core::mem::size_of::<GUID>(),
     );
 
     Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
-    (*Argument).Type = ACPI_METHOD_ARGUMENT_INTEGER;
-    (*Argument).DataLength = core::mem::size_of::<ULONG>() as ULONG;
-    (*Argument).Argument = HUB_DSM_REVISION;
+    (*Argument).Type = (ACPI_METHOD_ARGUMENT_INTEGER as u16);
+    (*Argument).DataLength = (core::mem::size_of::<ULONG>() as ULONG) as u16;
+    (*Argument).__bindgen_anon_1.Argument = HUB_DSM_REVISION;
 
     Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
-    (*Argument).Type = ACPI_METHOD_ARGUMENT_INTEGER;
-    (*Argument).DataLength = core::mem::size_of::<ULONG>() as ULONG;
-    (*Argument).Argument = Function;
+    (*Argument).Type = (ACPI_METHOD_ARGUMENT_INTEGER as u16);
+    (*Argument).DataLength = (core::mem::size_of::<ULONG>() as ULONG) as u16;
+    (*Argument).__bindgen_anon_1.Argument = Function;
 
     Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
-    (*Argument).Type = ACPI_METHOD_ARGUMENT_PACKAGE;
+    (*Argument).Type = (ACPI_METHOD_ARGUMENT_PACKAGE as u16);
     (*Argument).DataLength = 0;
 
     core::ptr::write_bytes(
@@ -261,7 +261,7 @@ unsafe extern "system" fn HubAcpiEnumChildren(Hub: *mut HubFdo, Output: WDFMEMOR
 
     if (*Children).Signature != ACPI_ENUM_CHILDREN_OUTPUT_BUFFER_SIGNATURE
         || (*Children).NumberOfChildren == 0
-        || Information != OutputBytes
+        || Information != (OutputBytes) as _
     {
         DPRINT1!("Hub %p ACPI child enumeration returned no children\n", Hub);
         return STATUS_ACPI_INVALID_DATA;
@@ -274,11 +274,11 @@ unsafe extern "system" fn HubAcpiResultInteger(Output: WDFMEMORY, Value: PULONG)
     let Result: PACPI_EVAL_OUTPUT_BUFFER = WdfMemoryGetBuffer(Output, core::ptr::null_mut()) as PACPI_EVAL_OUTPUT_BUFFER;
 
     *Value = 0;
-    if (*Result).Count == 0 || (*Result).Argument[0 as usize].Type != ACPI_METHOD_ARGUMENT_INTEGER {
+    if (*Result).Count == 0 || (*(*Result).Argument.as_ptr().add(0 as usize)).Type != (ACPI_METHOD_ARGUMENT_INTEGER as u16) {
         return FALSE;
     }
 
-    *Value = (*Result).Argument[0 as usize].Argument;
+    *Value = (*(*Result).Argument.as_ptr().add(0 as usize)).__bindgen_anon_1.Argument;
     return TRUE;
 }
 unsafe extern "system" fn HubAcpiReadInterconnect(Hub: *mut HubFdo, Port: *mut HubPort, Device: PCANSI_STRING, Output: WDFMEMORY) {
@@ -289,14 +289,14 @@ unsafe extern "system" fn HubAcpiReadInterconnect(Hub: *mut HubFdo, Port: *mut H
         return;
     }
 
-    if !(HubAcpiResultInteger(Output, core::ptr::addr_of_mut!(Value))) {
-        DPRINT1!("Port %u: _DSM interconnect type is not an integer (platform compliance)\n", (*Port).Number());
+    if (((HubAcpiResultInteger(Output, core::ptr::addr_of_mut!(Value)))) == 0) {
+        DPRINT1!("Port %u: _DSM interconnect type is not an integer (platform compliance)\n", (*Port).Number() as core::ffi::c_uint);
         return;
     }
 
     (*Port).m_InterconnectType = Value as USHORT;
     if (*Port).m_InterconnectType > 2 {
-        DPRINT1!("Port %u: unknown interconnect type %u\n", (*Port).Number(), (*Port).m_InterconnectType);
+        DPRINT1!("Port %u: unknown interconnect type %u\n", (*Port).Number() as core::ffi::c_uint, (*Port).m_InterconnectType as core::ffi::c_uint);
     } else if (*Port).m_InterconnectType != 0 {
         DPRINT!("Port %u is %s\n", (*Port).Number(), if (*Port).m_InterconnectType == 1 {
             b"HSIC\0".as_ptr() as *const i8
@@ -314,7 +314,7 @@ unsafe extern "system" fn HubAcpiReadNoU2(Hub: *mut HubFdo, Port: *mut HubPort, 
     }
 
     if HubAcpiResultInteger(Output, core::ptr::addr_of_mut!(Value)) == 0 {
-        DPRINT1!("Port %u: _DSM U2 setting is not an integer (platform compliance)\n", (*Port).Number());
+        DPRINT1!("Port %u: _DSM U2 setting is not an integer (platform compliance)\n", (*Port).Number() as core::ffi::c_uint);
         return;
     }
 
@@ -323,7 +323,7 @@ unsafe extern "system" fn HubAcpiReadNoU2(Hub: *mut HubFdo, Port: *mut HubPort, 
     }
 
     if Value != 1 {
-        DPRINT1!("Port %u: unknown _DSM U2 setting %lu\n", (*Port).Number(), Value);
+        DPRINT1!("Port %u: unknown _DSM U2 setting %lu\n", (*Port).Number() as core::ffi::c_uint, Value);
         return;
     }
 
@@ -332,15 +332,15 @@ unsafe extern "system" fn HubAcpiReadNoU2(Hub: *mut HubFdo, Port: *mut HubPort, 
 }
 
 unsafe extern "system" fn HubAcpiArgumentFits(Argument: PACPI_METHOD_ARGUMENT, End: PUCHAR) -> BOOLEAN {
-    let Data: PUCHAR = (Argument as PUCHAR).add(FIELD_OFFSET!(ACPI_METHOD_ARGUMENT, Data) as usize);
+    let Data: PUCHAR = (Argument as PUCHAR).add(FIELD_OFFSET!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data) as usize);
 
-    return (Data <= End && (*Argument).DataLength <= (End.offset_from(Data) as ULONG)) as BOOLEAN;
+    return (Data <= End && (((*Argument).DataLength) as u32) <= (End.offset_from(Data) as ULONG)) as BOOLEAN;
 }
 
 unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PACPI_METHOD_ARGUMENT) -> NTSTATUS {
     let Result: PACPI_EVAL_OUTPUT_BUFFER = WdfMemoryGetBuffer(Output, core::ptr::null_mut()) as PACPI_EVAL_OUTPUT_BUFFER;
     let End: PUCHAR = (Result as PUCHAR).add(min((*Result).Length, HUB_ACPI_RESULT_BYTES as ULONG) as usize);
-    let mut Argument: PACPI_METHOD_ARGUMENT = (*Result).Argument;
+    let mut Argument: PACPI_METHOD_ARGUMENT = ((*Result).Argument).as_mut_ptr();
     let mut Package: PACPI_METHOD_ARGUMENT = core::ptr::null_mut();
     let mut Entry: PACPI_METHOD_ARGUMENT;
     let mut Name: PACPI_METHOD_ARGUMENT;
@@ -358,18 +358,18 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
         }
         'body: {
             if (Index & 1) != 0
-                || (*Argument).Type != ACPI_METHOD_ARGUMENT_BUFFER
+                || (*Argument).Type != (ACPI_METHOD_ARGUMENT_BUFFER as u16)
                 || (*Argument).DataLength as usize != core::mem::size_of::<GUID>()
                 || IsEqualGUID!(
-                    (addr_of_mut!((*Argument).Data) as PUCHAR) as *const GUID,
+                    (addr_of_mut!((*Argument).__bindgen_anon_1.Data) as PUCHAR) as *const GUID,
                     core::ptr::addr_of!(HubDsdPropertiesGuid),
-                ) == 0
+                ) == false
             {
                 break 'body;
             }
 
             Next = ACPI_METHOD_NEXT_ARGUMENT(Argument);
-            if HubAcpiArgumentFits(Next, End) != 0 && (*Next).Type == ACPI_METHOD_ARGUMENT_PACKAGE {
+            if HubAcpiArgumentFits(Next, End) != 0 && (*Next).Type == (ACPI_METHOD_ARGUMENT_PACKAGE as u16) {
                 Package = Next;
                 break 'scan;
             }
@@ -382,26 +382,26 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
         return STATUS_UNSUCCESSFUL;
     }
 
-    PackageEnd = (addr_of_mut!((*Package).Data) as PUCHAR).add((*Package).DataLength as usize);
+    PackageEnd = (addr_of_mut!((*Package).__bindgen_anon_1.Data) as PUCHAR).add((*Package).DataLength as usize);
 
-    Entry = addr_of_mut!((*Package).Data) as PACPI_METHOD_ARGUMENT;
+    Entry = addr_of_mut!((*Package).__bindgen_anon_1.Data) as PACPI_METHOD_ARGUMENT;
     'scan2: loop {
         if !(HubAcpiArgumentFits(Entry, PackageEnd) != 0) {
             break 'scan2;
         }
         'body2: {
-            if (*Entry).Type != ACPI_METHOD_ARGUMENT_PACKAGE || (*Entry).DataLength < HUB_DSD_ENTRY_MIN_BYTES {
+            if (*Entry).Type != (ACPI_METHOD_ARGUMENT_PACKAGE as u16) || (*Entry).DataLength < (HUB_DSD_ENTRY_MIN_BYTES as u16) {
                 break 'body2;
             }
 
-            Name = addr_of_mut!((*Entry).Data) as PACPI_METHOD_ARGUMENT;
-            EntryEnd = (addr_of_mut!((*Entry).Data) as PUCHAR).add((*Entry).DataLength as usize);
+            Name = addr_of_mut!((*Entry).__bindgen_anon_1.Data) as PACPI_METHOD_ARGUMENT;
+            EntryEnd = (addr_of_mut!((*Entry).__bindgen_anon_1.Data) as PUCHAR).add((*Entry).DataLength as usize);
 
             if HubAcpiArgumentFits(Name, EntryEnd) == 0
-                || (*Name).Type != ACPI_METHOD_ARGUMENT_STRING
+                || (*Name).Type != (ACPI_METHOD_ARGUMENT_STRING as u16)
                 || (*Name).DataLength as usize != core::mem::size_of::<[CHAR; 20]>()
                 || strncmp(
-                    addr_of_mut!((*Name).Data) as PCSTR,
+                    addr_of_mut!((*Name).__bindgen_anon_1.Data) as PCSTR,
                     core::ptr::addr_of!(HubUsb4HostProperty) as PCSTR,
                     core::mem::size_of::<[CHAR; 20]>() - (1 as usize),
                 ) != 0
@@ -415,7 +415,7 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
                 return STATUS_ACPI_FATAL;
             }
 
-            if (*Next).Type != ACPI_METHOD_ARGUMENT_STRING {
+            if (*Next).Type != (ACPI_METHOD_ARGUMENT_STRING as u16) {
                 return STATUS_ACPI_INVALID_OBJTYPE;
             }
 
@@ -440,7 +440,7 @@ unsafe extern "system" fn HubAcpiCreateHostName(
     let mut Index: ULONG;
     let mut Status: NTSTATUS;
 
-    while Chars < (*Value).DataLength && (*Value).Data[Chars as usize] != ANSI_NULL {
+    while Chars < ((*Value).DataLength) as _ && ((*(*Value).__bindgen_anon_1.Data.as_ptr().add(Chars as usize))) as i32 != (ANSI_NULL) as i32 {
         Chars += 1;
     }
 
@@ -450,7 +450,7 @@ unsafe extern "system" fn HubAcpiCreateHostName(
 
     Wide = ExAllocatePoolWithTag(
         PagedPool,
-        Chars * (core::mem::size_of::<WCHAR>() as ULONG),
+        (Chars * (core::mem::size_of::<WCHAR>() as ULONG)) as SIZE_T,
         HUB_TAG_PORT,
     ) as PWCHAR;
     if Wide.is_null() {
@@ -459,7 +459,7 @@ unsafe extern "system" fn HubAcpiCreateHostName(
 
     Index = 0;
     while Index < Chars {
-        *Wide.add(Index as usize) = (*Value).Data[Index as usize] as WCHAR;
+        *Wide.add(Index as usize) = (*(*Value).__bindgen_anon_1.Data.as_ptr().add(Index as usize)) as WCHAR;
         Index += 1;
     }
 
@@ -468,7 +468,7 @@ unsafe extern "system" fn HubAcpiCreateHostName(
     Text.MaximumLength = Text.Length;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Hub).m_Device;
+    Attributes.ParentObject = ((*Hub).m_Device).cast();
 
     Status = WdfStringCreate(
         core::ptr::addr_of_mut!(Text),
@@ -501,7 +501,7 @@ unsafe extern "system" fn HubAcpiBindUsb4Host(
 
         if !NT_SUCCESS!(Status) {
             if Status != STATUS_UNSUCCESSFUL {
-                DPRINT1!("Port %u: _DSD USB4 host is unusable 0x%lx\n", (*Port).Number(), Status);
+                DPRINT1!("Port %u: _DSD USB4 host is unusable 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
             }
             return STATUS_SUCCESS;
         }
@@ -509,7 +509,7 @@ unsafe extern "system" fn HubAcpiBindUsb4Host(
 
     Status = HubUsb4BindPort(Hub, Port, Name);
     if !NT_SUCCESS!(Status) {
-        DPRINT1!("Port %u not bound to its USB4 host 0x%lx\n", (*Port).Number(), Status);
+        DPRINT1!("Port %u not bound to its USB4 host 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
     }
 
     return Status;
@@ -527,32 +527,32 @@ unsafe extern "system" fn HubAcpiStoreUpc(Port: *mut HubPort, Output: WDFMEMORY)
 
     Index = 0;
     while Index < (*Result).Count
-        && ((Element as *mut UCHAR).add(core::mem::offset_of!(ACPI_METHOD_ARGUMENT, Data)) as *mut UCHAR) <= End
+        && ((Element as *mut UCHAR).add(core::mem::offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data)) as *mut UCHAR) <= End
         && ((ACPI_METHOD_NEXT_ARGUMENT(Element) as *mut UCHAR) <= End)
     {
         if Index >= HUB_UPC_ELEMENTS {
             return STATUS_ACPI_INCORRECT_ARGUMENT_COUNT;
         }
 
-        if (*Element).Type != ACPI_METHOD_ARGUMENT_INTEGER {
+        if (*Element).Type != (ACPI_METHOD_ARGUMENT_INTEGER as u16) {
             return STATUS_ACPI_INVALID_ARGTYPE;
         }
 
         match Index {
             0 => {
-                (*Port).m_AcpiUpc.Connectable = (*Element).Argument as UCHAR;
+                (*Port).m_AcpiUpc.Connectable = (*Element).__bindgen_anon_1.Argument as UCHAR;
             }
 
             1 => {
-                (*Port).m_AcpiUpc.ConnectorType = (*Element).Argument as UCHAR;
+                (*Port).m_AcpiUpc.ConnectorType = (*Element).__bindgen_anon_1.Argument as UCHAR;
             }
 
             2 => {
-                (*Port).m_AcpiUpc.Reserved0 = (*Element).Argument;
+                (*Port).m_AcpiUpc.Reserved0 = (*Element).__bindgen_anon_1.Argument;
             }
 
             _ => {
-                (*Port).m_AcpiUpc.Reserved1 = (*Element).Argument;
+                (*Port).m_AcpiUpc.Reserved1 = (*Element).__bindgen_anon_1.Argument;
             }
         }
 
@@ -576,7 +576,7 @@ unsafe extern "system" fn HubAcpiReadUpc(
     }
 
     if !NT_SUCCESS!(Status) {
-        DPRINT1!("Port %u: _UPC unusable: 0x%lx\n", (*Port).Number(), Status);
+        DPRINT1!("Port %u: _UPC unusable: 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
         return FALSE;
     }
 
@@ -588,7 +588,7 @@ unsafe extern "system" fn HubAcpiReadUpc(
         HubSetPortProperty(Port, PortProperty_Removable);
     }
 
-    if (*Port).m_AcpiUpc.ConnectorType == HUB_UPC_TYPE_C_NO_SWITCH {
+    if (*Port).m_AcpiUpc.ConnectorType == (HUB_UPC_TYPE_C_NO_SWITCH as u8) {
         HubSetPortProperty(Port, PortProperty_TypeCWithoutSwitch);
     }
 
@@ -601,26 +601,26 @@ unsafe extern "system" fn HubAcpiReadPld(Hub: *mut HubFdo, Port: *mut HubPort, D
 
     Status = HubAcpiEvaluateMethod(Hub, Device, b"_PLD\0".as_ptr() as PCSTR, Output);
     if !NT_SUCCESS!(Status) {
-        DPRINT1!("Port %u: _PLD failed: 0x%lx\n", (*Port).Number(), Status);
+        DPRINT1!("Port %u: _PLD failed: 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
         return;
     }
 
     if (*Result).Count == 0
-        || (*Result).Argument[0 as usize].Type != ACPI_METHOD_ARGUMENT_BUFFER
-        || (*Result).Argument[0 as usize].DataLength < HUB_PLD_BYTES
+        || (*(*Result).Argument.as_ptr().add(0 as usize)).Type != (ACPI_METHOD_ARGUMENT_BUFFER as u16)
+        || (*(*Result).Argument.as_ptr().add(0 as usize)).DataLength < (HUB_PLD_BYTES as u16)
     {
-        DPRINT1!("Port %u: _PLD buffer unusable\n", (*Port).Number());
+        DPRINT1!("Port %u: _PLD buffer unusable\n", (*Port).Number() as core::ffi::c_uint);
         return;
     }
 
     RtlCopyMemory!(
         core::ptr::addr_of_mut!((*Port).m_AcpiPld) as *mut core::ffi::c_void,
-        core::ptr::addr_of_mut!((*Result).Argument[0 as usize].Data) as *const core::ffi::c_void,
+        core::ptr::addr_of_mut!((*(*Result).Argument.as_mut_ptr().add(0 as usize)).__bindgen_anon_1.Data) as *const core::ffi::c_void,
         HUB_PLD_BYTES as usize,
     );
     HubSetPortProperty(Port, PortProperty_AcpiPldValid);
 
-    if (*Port).m_AcpiPld.UserVisible == 0 {
+    if (*Port).m_AcpiPld.UserVisible() == 0 {
         HubClearPortProperty(Port, PortProperty_Removable);
     }
 
@@ -645,7 +645,7 @@ unsafe extern "system" fn HubAcpiReadPort(
 
     PortNumber = Address as USHORT;
     if PortNumber == 0 || PortNumber as ULONG > (*Hub).m_PortCount {
-        DPRINT1!("Hub %p: ACPI port address %u out of range (platform compliance)\n", Hub, PortNumber);
+        DPRINT1!("Hub %p: ACPI port address %u out of range (platform compliance)\n", Hub, PortNumber as core::ffi::c_uint);
         return STATUS_SUCCESS;
     }
 
@@ -731,7 +731,7 @@ pub unsafe extern "system" fn HubAcpiReadPortAttributes(Hub: *mut HubFdo) -> NTS
 
         Status = HubAcpiAllocate(
             Hub,
-            HUB_ACPI_RESULT_BYTES,
+            (HUB_ACPI_RESULT_BYTES) as _,
             core::ptr::addr_of_mut!(ResultMemory),
             core::ptr::addr_of_mut!(Buffer),
         );
@@ -746,7 +746,7 @@ pub unsafe extern "system" fn HubAcpiReadPortAttributes(Hub: *mut HubFdo) -> NTS
             'body: {
                 Child = ACPI_ENUM_CHILD_NEXT!(Child);
 
-                if (Child as PUCHAR).add(FIELD_OFFSET!(ACPI_ENUM_CHILD, Name))
+                if (Child as PUCHAR).add((FIELD_OFFSET!(ACPI_ENUM_CHILD, Name)) as usize)
                     > (Children as PUCHAR).add(ChildBytes as usize)
                     || (ACPI_ENUM_CHILD_NEXT!(Child) as PUCHAR)
                         > (Children as PUCHAR).add(ChildBytes as usize)

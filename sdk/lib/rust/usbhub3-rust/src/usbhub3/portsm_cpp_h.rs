@@ -398,7 +398,7 @@ impl PortMachine {
         }
 
         (*this_).m_AfterTimer = FollowUp;
-        return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__TimerFlush as *const ());
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__TimerFlush) as _);
     }
     pub unsafe fn FollowTimer(&mut self, FollowUp: TIMER_FOLLOW_UP) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -651,7 +651,7 @@ impl PortMachine {
         let this_: *mut Self = self;
         (*this_).DisconnectDevice();
         (*this_).m_OldDevice = if (*this_).m_Usb3 != 0 { PortMachine_OLD_DEVICE_KIND_OldDeviceResetNeeded } else { PortMachine_OLD_DEVICE_KIND_OldDevicePlain };
-        return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__OldDeviceWait as *const SmState_PortMachine_PortEvent);
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__OldDeviceWait) as _);
     }
     pub unsafe fn ResetTransferFailed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;

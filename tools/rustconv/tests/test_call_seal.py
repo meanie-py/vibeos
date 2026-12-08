@@ -359,3 +359,28 @@ def test_a_function_pointer_local_may_be_spelled_twice():
     tok = call.placeholder
     out = unseal_calls(f"if let Some({tok}) = r#fn {{ hr = {tok}(a); }}", sealed)
     assert out == "if let Some(r#fn) = r#fn { hr = r#fn(a); }"
+
+
+def test_a_sealed_some_kept_around_its_own_token_collapses_at_zero_cost():
+    """usbhub3 devsm_power: cppapp's lowering shows `Some(&DeviceMachine::AbortDeviceIo)`, the
+    sealer tokenizes the `Some`, and the model writes `Some(TOK(DeviceMachine::AbortDeviceIo))`.
+    Four bodies were rejected identically in every sample; the outer wrap is the duplicate."""
+    from rustconv.call_seal import SealedCall, SealedCalls, _collapse_constructor_wrap
+
+    sealed = SealedCalls(
+        text="",
+        calls=(
+            SealedCall("__RUSTCONV_CALL_0000__", "Some"),
+            SealedCall("__RUSTCONV_CALL_0001__", "Request"),
+        ),
+    )
+    rust = (
+        "f(Some(__RUSTCONV_CALL_0000__(DeviceMachine::AbortDeviceIo)),\n"
+        "  Some( __RUSTCONV_CALL_0000__(DeviceMachine::B) ), Some(3), "
+        "Some(__RUSTCONV_CALL_0001__(x))); g(Some(__RUSTCONV_CALL_0000__(y) + 1));"
+    )
+    assert _collapse_constructor_wrap(rust, sealed) == (
+        "f(__RUSTCONV_CALL_0000__(DeviceMachine::AbortDeviceIo),\n"
+        "  __RUSTCONV_CALL_0000__(DeviceMachine::B), Some(3), "
+        "Some(__RUSTCONV_CALL_0001__(x))); g(Some(__RUSTCONV_CALL_0000__(y) + 1));"
+    )

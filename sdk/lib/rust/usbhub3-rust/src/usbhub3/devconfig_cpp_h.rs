@@ -13,7 +13,7 @@ unsafe extern "system" fn HubChildClientUrb(Child: *mut HubChild) -> PURB {
 
     WDF_REQUEST_PARAMETERS_INIT(core::ptr::addr_of_mut!(Params));
     WdfRequestGetParameters((*Child).m_ClientRequest, core::ptr::addr_of_mut!(Params));
-    return Params.Parameters.Others.Arg1 as PURB;
+    return Params.Parameters.Others.as_ref().Arg1 as PURB;
 }
 
 unsafe extern "system" fn HubChildSettingFiltered(Child: *mut HubChild, InterfaceNumber: UCHAR, AlternateSetting: UCHAR) -> BOOLEAN {
@@ -75,7 +75,7 @@ unsafe extern "system" fn HubChildSizeEndpointArrays(Child: *mut HubChild, Count
     while (Index as usize) < RTL_NUMBER_OF!(Fresh) {
         Fresh[Index as usize] = ExAllocatePoolZero(
             NonPagedPool,
-            (Count as usize) * core::mem::size_of::<UCXENDPOINT>(),
+            ((Count as usize) * core::mem::size_of::<UCXENDPOINT>()) as _,
             HUB_TAG_DEVICE,
         ) as *mut UCXENDPOINT;
         if Fresh[Index as usize].is_null() {
@@ -127,7 +127,7 @@ pub unsafe extern "system" fn HubChildCollectForDisable(Child: *mut HubChild, In
             }
 
             _ => {
-                DPRINT1!("Device %p pipe %lu in unexpected state %u\n", Child, Index, (*Pipe).State as UCHAR);
+                DPRINT1!("Device %p pipe %lu in unexpected state %u\n", Child, Index, ((*Pipe).State as UCHAR) as core::ffi::c_uint);
             }
         }
 
@@ -144,10 +144,10 @@ unsafe extern "system" fn HubAllocateConfiguration(Source: PUSB_CONFIGURATION_DE
     Size = core::mem::offset_of!(HubConfiguration, Descriptor) as ULONG + (*Source).wTotalLength as ULONG;
     Size = max(Size, core::mem::size_of::<HubConfiguration>() as ULONG);
 
-    Status = WdfMemoryCreate(WDF_NO_OBJECT_ATTRIBUTES,
+    Status = WdfMemoryCreate(core::ptr::null_mut(),
                              NonPagedPool,
                              HUB_TAG_DEVICE,
-                             Size,
+                             (Size) as _,
                              core::ptr::addr_of_mut!(Memory),
                              core::ptr::addr_of_mut!(Config) as *mut PVOID);
     if !NT_SUCCESS!(Status)
@@ -175,15 +175,15 @@ unsafe extern "system" fn HubAllocateInterface(Descriptor: PUSB_INTERFACE_DESCRI
     Size = core::mem::offset_of!(HubInterface, Pipes) as ULONG + ((*Descriptor).bNumEndpoints as ULONG) * (core::mem::size_of::<HubPipe>() as ULONG);
     Size = max(Size, core::mem::size_of::<HubInterface>() as ULONG);
 
-    Status = WdfMemoryCreate(WDF_NO_OBJECT_ATTRIBUTES,
+    Status = WdfMemoryCreate(core::ptr::null_mut(),
                              NonPagedPool,
                              HUB_TAG_DEVICE,
-                             Size,
+                             (Size) as _,
                              core::ptr::addr_of_mut!(Memory),
                              core::ptr::addr_of_mut!(Interface) as *mut PVOID);
     if !NT_SUCCESS!(Status)
     {
-        DPRINT1!("Interface %u record not allocated 0x%lx\n", (*Descriptor).bInterfaceNumber, Status);
+        DPRINT1!("Interface %u record not allocated 0x%lx\n", (*Descriptor).bInterfaceNumber as core::ffi::c_uint, Status);
         *Result = core::ptr::null_mut();
         return Status;
     }
@@ -207,7 +207,7 @@ unsafe extern "system" fn HubFreeConfiguration(Child: *mut HubChild, Config: *mu
         HubChildDeleteInterface(Child, CONTAINING_RECORD!(Entry, HubInterface, Link));
     }
 
-    WdfObjectDelete((*Config).Memory);
+    WdfObjectDelete(((*Config).Memory).cast());
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubTypeFits(Walk: PUCHAR, End: PUCHAR) -> BOOLEAN {
@@ -239,7 +239,7 @@ unsafe extern "system" fn HubPickCompanions(Pipe: *mut HubPipe, Client: PUSBD_PI
         (*Client).MaximumPacketSize = (*Companion).wBytesPerInterval;
     }
 
-    if (*Companion).bmAttributes.Isochronous.SspCompanion == 0 {
+    if (*Companion).bmAttributes.Isochronous.SspCompanion() == 0 {
         return;
     }
 
@@ -278,7 +278,7 @@ unsafe extern "system" fn HubChildInitPipes(
             DPRINT1!(
                 "Device %p interface %u has fewer than %lu endpoint descriptors\n",
                 Child,
-                (*Info).InterfaceNumber,
+                (*Info).InterfaceNumber as core::ffi::c_uint,
                 (*Info).NumberOfPipes
             );
             return STATUS_UNSUCCESSFUL;
@@ -291,17 +291,17 @@ unsafe extern "system" fn HubChildInitPipes(
             DPRINT1!(
                 "Device %p interface %u descriptor runs past the configuration\n",
                 Child,
-                (*Info).InterfaceNumber
+                (*Info).InterfaceNumber as core::ffi::c_uint
             );
             return STATUS_UNSUCCESSFUL;
         }
 
-        while (*(Walk as PUSB_COMMON_DESCRIPTOR)).bDescriptorType != USB_ENDPOINT_DESCRIPTOR_TYPE {
+        while (*(Walk as PUSB_COMMON_DESCRIPTOR)).bDescriptorType != (USB_ENDPOINT_DESCRIPTOR_TYPE as u8) {
             if *Walk.add(0 as usize) == 0 {
                 DPRINT1!(
                     "Device %p interface %u has a zero length descriptor\n",
                     Child,
-                    (*Info).InterfaceNumber
+                    (*Info).InterfaceNumber as core::ffi::c_uint
                 );
                 return STATUS_UNSUCCESSFUL;
             }
@@ -311,7 +311,7 @@ unsafe extern "system" fn HubChildInitPipes(
                 DPRINT1!(
                     "Device %p interface %u has fewer than %lu endpoint descriptors\n",
                     Child,
-                    (*Info).InterfaceNumber,
+                    (*Info).InterfaceNumber as core::ffi::c_uint,
                     (*Info).NumberOfPipes
                 );
                 return STATUS_UNSUCCESSFUL;
@@ -322,7 +322,7 @@ unsafe extern "system" fn HubChildInitPipes(
             DPRINT1!(
                 "Device %p interface %u endpoint descriptor runs past the configuration\n",
                 Child,
-                (*Info).InterfaceNumber
+                (*Info).InterfaceNumber as core::ffi::c_uint
             );
             return STATUS_UNSUCCESSFUL;
         }
@@ -338,16 +338,16 @@ unsafe extern "system" fn HubChildInitPipes(
         (*Pipe).BytesToEnd = End.offset_from(Walk) as ULONG;
 
         Packet = (*Endpoint).wMaxPacketSize;
-        if (*Child).m_DeviceDescriptor.bcdUSB < BCD_USB_25 {
+        if (*Child).m_DeviceDescriptor.bcdUSB < (BCD_USB_25 as u16) {
             Packet = ((Packet & 0x7FF)
                 * (((Packet >> 11) & 3)
                     + 1)) as USHORT;
         }
 
         (*Client).MaximumPacketSize = Packet;
-        (*Client).Interval = min((*Endpoint).bInterval, CLIENT_INTERVAL_CAP);
+        (*Client).Interval = min((*Endpoint).bInterval, (CLIENT_INTERVAL_CAP as u8));
         (*Client).EndpointAddress = (*Endpoint).bEndpointAddress;
-        (*Client).PipeType = ((*Endpoint).bmAttributes & USB_ENDPOINT_TYPE_MASK) as USBD_PIPE_TYPE;
+        (*Client).PipeType = ((*Endpoint).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8)) as USBD_PIPE_TYPE;
 
         if (*Client).MaximumPacketSize == 0 {
             (*Pipe).ZeroBandwidth = TRUE;
@@ -357,7 +357,7 @@ unsafe extern "system" fn HubChildInitPipes(
             DPRINT1!(
                 "Device %p endpoint 0x%x has a zero length\n",
                 Child,
-                (*Endpoint).bEndpointAddress
+                (*Endpoint).bEndpointAddress as core::ffi::c_uint
             );
             return STATUS_UNSUCCESSFUL;
         }
@@ -375,7 +375,7 @@ unsafe extern "system" fn HubInterfaceHasEndpointZero(Interface: *mut HubInterfa
 
     Index = 0;
     while Index < (*Interface).PipeCount {
-        if ((*(*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor).bEndpointAddress & USB_ENDPOINT_ADDRESS_MASK) == 0 {
+        if ((*(*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor).bEndpointAddress & (USB_ENDPOINT_ADDRESS_MASK as u8)) == 0 {
             return TRUE;
         }
         Index += 1;
@@ -418,9 +418,9 @@ unsafe extern "system" fn HubConfigCheckDuplicates(Config: *mut HubConfiguration
                 }
 
                 Endpoint = (*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor;
-                Bit = ((1 << ((*Endpoint).bEndpointAddress & USB_ENDPOINT_ADDRESS_MASK)) as USHORT);
+                Bit = ((1 << ((*Endpoint).bEndpointAddress & (USB_ENDPOINT_ADDRESS_MASK as u8))) as USHORT);
 
-                if ((*Endpoint).bmAttributes & USB_ENDPOINT_TYPE_MASK) == USB_ENDPOINT_TYPE_CONTROL {
+                if ((*Endpoint).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8)) == (USB_ENDPOINT_TYPE_CONTROL as u8) {
                     Map = 0;
                 } else if USB_ENDPOINT_DIRECTION_IN!((*Endpoint).bEndpointAddress) != 0 {
                     Map = 1;
@@ -429,7 +429,7 @@ unsafe extern "system" fn HubConfigCheckDuplicates(Config: *mut HubConfiguration
                 }
 
                 if ((Seen[0 as usize] | Seen[Map as usize]) & Bit) != 0 {
-                    DPRINT1!("Configuration %p uses endpoint 0x%x twice\n", Config, (*Endpoint).bEndpointAddress);
+                    DPRINT1!("Configuration %p uses endpoint 0x%x twice\n", Config, (*Endpoint).bEndpointAddress as core::ffi::c_uint);
                     return STATUS_UNSUCCESSFUL;
                 }
 
@@ -462,9 +462,9 @@ unsafe extern "system" fn HubInterfacesShareEndpoints(First: *mut HubInterface, 
                 (*B).wMaxPacketSize != 0
             {
                 DPRINT1!("Endpoint 0x%x shared by interface %u alternate %u and interface %u alternate %u\n",
-                        (*A).bEndpointAddress,
-                        (*(*First).Descriptor).bInterfaceNumber, (*(*First).Descriptor).bAlternateSetting,
-                        (*(*Second).Descriptor).bInterfaceNumber, (*(*Second).Descriptor).bAlternateSetting);
+                        (*A).bEndpointAddress as core::ffi::c_uint,
+                        (*(*First).Descriptor).bInterfaceNumber as core::ffi::c_uint, (*(*First).Descriptor).bAlternateSetting as core::ffi::c_uint,
+                        (*(*Second).Descriptor).bInterfaceNumber as core::ffi::c_uint, (*(*Second).Descriptor).bAlternateSetting as core::ffi::c_uint);
                 return STATUS_INVALID_PARAMETER;
             }
             J += 1;
@@ -485,12 +485,12 @@ unsafe extern "system" fn HubChildRecordFailure(Child: *mut HubChild, Status: NT
 unsafe extern "system" fn HubChildExposePipe(Child: *mut HubChild, Pipe: *mut HubPipe) -> USBD_PIPE_HANDLE {
     let Stack: *mut UCXHUB_STACK_INTERFACE = core::ptr::addr_of_mut!((*(*Child).m_Hub).m_Stack);
 
-    (*Pipe).PipeHandle = ((*Stack).EndpointGetPipeHandle)((*Pipe).Endpoint);
+    (*Pipe).PipeHandle = (((*Stack).EndpointGetPipeHandle).unwrap_unchecked())((*Pipe).Endpoint);
     if (*Pipe).PipeHandle == core::ptr::null_mut() {
-        DPRINT1!("Endpoint 0x%x has no pipe handle\n", (*(*Pipe).Descriptor).bEndpointAddress);
+        DPRINT1!("Endpoint 0x%x has no pipe handle\n", (*(*Pipe).Descriptor).bEndpointAddress as core::ffi::c_uint);
     }
 
-    ((*Stack).MarkEndpointClientOwned)((*Pipe).Endpoint);
+    (((*Stack).MarkEndpointClientOwned).unwrap_unchecked())((*Pipe).Endpoint);
     return (*Pipe).PipeHandle;
 }
 
@@ -499,7 +499,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         let Child: *mut HubChild = (*this_).m_Device;
         let Urb: PURB = HubChildClientUrb(Child);
-        let Select: *mut _URB_SELECT_CONFIGURATION = addr_of_mut!((*Urb).UrbSelectConfiguration);
+        let Select: *mut _URB_SELECT_CONFIGURATION = addr_of_mut!((*Urb).__bindgen_anon_1.UrbSelectConfiguration);
         let mut Config: *mut HubConfiguration = core::ptr::null_mut();
         let mut Info: PUSBD_INTERFACE_INFORMATION = core::ptr::null_mut();
         let mut Next: PUSBD_INTERFACE_INFORMATION = core::ptr::null_mut();
@@ -534,15 +534,15 @@ impl DeviceMachine {
 
             ConfigEnd = (addr_of_mut!((*Config).Descriptor) as *mut u8)
                 .add((*Config).Descriptor.wTotalLength as usize);
-            UrbEnd = (Urb as *mut u8).add((*Urb).UrbHeader.Length as usize);
+            UrbEnd = (Urb as *mut u8).add((*Urb).__bindgen_anon_1.UrbHeader.Length as usize);
 
             Info = addr_of_mut!((*Select).Interface) as PUSBD_INTERFACE_INFORMATION;
             while (Info as *mut u8).add(core::mem::size_of::<USHORT>()) < UrbEnd {
                 Descriptor = HubDescFindInterface(
                     addr_of_mut!((*Config).Descriptor),
-                    addr_of_mut!((*Config).Descriptor),
-                    (*Info).InterfaceNumber,
-                    (*Info).AlternateSetting,
+                    (addr_of_mut!((*Config).Descriptor)).cast(),
+                    ((*Info).InterfaceNumber) as LONG,
+                    ((*Info).AlternateSetting) as LONG,
                     -1,
                     -1,
                     -1,
@@ -552,8 +552,8 @@ impl DeviceMachine {
                     DPRINT1!(
                         "Device %p SELECT_CONFIGURATION names missing interface %u alternate %u\n",
                         Child,
-                        (*Info).InterfaceNumber,
-                        (*Info).AlternateSetting
+                        (*Info).InterfaceNumber as core::ffi::c_uint,
+                        (*Info).AlternateSetting as core::ffi::c_uint
                     );
                     (*Child).m_LastUsbdStatus = USBD_STATUS_INVALID_CONFIGURATION_DESCRIPTOR;
                     Status = STATUS_UNSUCCESSFUL;
@@ -570,7 +570,7 @@ impl DeviceMachine {
                     (*Child).SetState(ChildState_AltSettingFiltered);
                 }
 
-                (*Info).NumberOfPipes = (*Descriptor).bNumEndpoints;
+                (*Info).NumberOfPipes = ((*Descriptor).bNumEndpoints) as _;
                 Total += (*Descriptor).bNumEndpoints as ULONG;
                 Next = ((Info as *mut u8).add((*Info).Length as usize)) as PUSBD_INTERFACE_INFORMATION;
 
@@ -579,7 +579,7 @@ impl DeviceMachine {
                     break 'quit;
                 }
 
-                (*Info).InterfaceHandle = Interface;
+                (*Info).InterfaceHandle = (Interface).cast();
 
                 KeAcquireSpinLock(addr_of_mut!((*Child).m_ConfigLock), addr_of_mut!(Irql));
                 InsertTailList(
@@ -647,7 +647,7 @@ impl DeviceMachine {
                 }
             }
 
-            (*Select).ConfigurationHandle = Config;
+            (*Select).ConfigurationHandle = (Config).cast();
             return TRUE;
         }
 
@@ -673,7 +673,7 @@ impl DeviceMachine {
         let Config: *mut HubConfiguration = (*Child).m_CurrentConfig;
         let Urb: PURB = HubChildClientUrb(Child);
         let mut Info: PUSBD_INTERFACE_INFORMATION =
-            core::ptr::addr_of_mut!((*Urb).UrbSelectConfiguration.Interface);
+            core::ptr::addr_of_mut!((*Urb).__bindgen_anon_1.UrbSelectConfiguration.Interface);
         let mut Interface: *mut HubInterface;
         let mut Pipe: *mut HubPipe;
         let mut Entry: PLIST_ENTRY;
@@ -717,7 +717,7 @@ impl DeviceMachine {
         let Child: *mut HubChild = (*this_).m_Device;
         let Config: *mut HubConfiguration = (*Child).m_CurrentConfig;
         let Urb: PURB = HubChildClientUrb(Child);
-        let Info: PUSBD_INTERFACE_INFORMATION = core::ptr::addr_of_mut!((*Urb).UrbSelectInterface.Interface);
+        let Info: PUSBD_INTERFACE_INFORMATION = core::ptr::addr_of_mut!((*Urb).__bindgen_anon_1.UrbSelectInterface.Interface);
         let mut Interface: *mut HubInterface;
         let mut Entry: PLIST_ENTRY;
         let mut Index: ULONG;
@@ -755,14 +755,14 @@ impl DeviceMachine {
         DPRINT1!(
             "Device %p selected interface %u is not in the configuration\n",
             Child,
-            (*Info).InterfaceNumber
+            (*Info).InterfaceNumber as core::ffi::c_uint
         );
     }
     pub unsafe fn PrepareInterfaceLists(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         let mut Child: *mut HubChild = (*this_).m_Device;
         let mut Urb: PURB = HubChildClientUrb(Child);
-        let mut Info: PUSBD_INTERFACE_INFORMATION = core::ptr::addr_of_mut!((*Urb).UrbSelectInterface.Interface);
+        let mut Info: PUSBD_INTERFACE_INFORMATION = core::ptr::addr_of_mut!((*Urb).__bindgen_anon_1.UrbSelectInterface.Interface);
         let mut Config: *mut HubConfiguration = (*Child).m_CurrentConfig;
         let mut Descriptor: PUSB_INTERFACE_DESCRIPTOR = core::ptr::null_mut();
         let mut Interface: *mut HubInterface = core::ptr::null_mut();
@@ -788,9 +788,9 @@ impl DeviceMachine {
             if !Config.is_null() {
                 Descriptor = HubDescFindInterface(
                     core::ptr::addr_of_mut!((*Config).Descriptor),
-                    core::ptr::addr_of_mut!((*Config).Descriptor),
-                    (*Info).InterfaceNumber,
-                    (*Info).AlternateSetting,
+                    (core::ptr::addr_of_mut!((*Config).Descriptor)).cast(),
+                    ((*Info).InterfaceNumber) as LONG,
+                    ((*Info).AlternateSetting) as LONG,
                     -1,
                     -1,
                     -1,
@@ -802,8 +802,8 @@ impl DeviceMachine {
                 DPRINT1!(
                     "Device %p SELECT_INTERFACE names missing interface %u alternate %u\n",
                     Child,
-                    (*Info).InterfaceNumber,
-                    (*Info).AlternateSetting
+                    (*Info).InterfaceNumber as core::ffi::c_uint,
+                    (*Info).AlternateSetting as core::ffi::c_uint
                 );
                 (*Child).m_LastUsbdStatus = USBD_STATUS_INTERFACE_NOT_FOUND;
                 Status = STATUS_UNSUCCESSFUL;
@@ -828,7 +828,7 @@ impl DeviceMachine {
             (*Info).Protocol = 0;
             (*Info).Reserved = 0;
             (*Info).InterfaceHandle = core::ptr::null_mut();
-            (*Info).NumberOfPipes = (*Descriptor).bNumEndpoints;
+            (*Info).NumberOfPipes = ((*Descriptor).bNumEndpoints) as _;
 
             Status = HubAllocateInterface(Descriptor, HasAlternates, core::ptr::addr_of_mut!(Interface));
             if !NT_SUCCESS!(Status) {
@@ -858,7 +858,7 @@ impl DeviceMachine {
                 DPRINT1!(
                     "Device %p interface %u has an endpoint zero descriptor\n",
                     Child,
-                    (*Info).InterfaceNumber
+                    (*Info).InterfaceNumber as core::ffi::c_uint
                 );
                 (*Child).m_LastUsbdStatus = USBD_STATUS_BAD_ENDPOINT_ADDRESS;
                 Status = STATUS_UNSUCCESSFUL;
@@ -942,7 +942,7 @@ impl DeviceMachine {
                 (*Child).m_NextInterface = core::ptr::null_mut();
             }
 
-            WdfObjectDelete((*Interface).Memory);
+            WdfObjectDelete(((*Interface).Memory).cast());
         }
 
         (*Info).InterfaceHandle = (-(1) as isize) as USBD_INTERFACE_HANDLE;

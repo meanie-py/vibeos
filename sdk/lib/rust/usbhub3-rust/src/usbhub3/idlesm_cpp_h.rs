@@ -38,7 +38,7 @@ impl IdleMachine {
         (*this_).m_SuspendSupported = FALSE;
         (*this_).m_CancelSeen = FALSE;
 
-        (*this_).__base0.SmInitialize(IdleMachine__Starting);
+        (*this_).__base0.SmInitialize(&IdleMachine__Starting);
     }
     pub unsafe fn Post(&mut self, Event: IdleEvent, Irp: PIRP) -> NTSTATUS {
         let this_: *mut Self = self;
@@ -94,7 +94,7 @@ impl IdleMachine {
         }
 
         (*this_).m_SuspendSupported = (*this_).SelectiveSuspendSupported();
-        return SmMachine_IdleMachine_IdleEvent::SmTransition(if (*this_).m_SuspendSupported != 0 { IdleMachine__Ready as *const () } else { IdleMachine__SuspendUnsupported as *const () });
+        return SmMachine_IdleMachine_IdleEvent::SmTransition(if (*this_).m_SuspendSupported != 0 { core::ptr::addr_of!(IdleMachine__Ready) as _ } else { core::ptr::addr_of!(IdleMachine__SuspendUnsupported) as _ });
     }
     pub unsafe fn OnPresent(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -213,7 +213,7 @@ impl IdleMachine {
         (*this_).m_PowerChange = IdleMachine_IDLE_POWER_CHANGE_PowerUnchanged;
         (*this_).m_CancelSeen = FALSE;
         (*this_).m_FollowUp = IdleMachine_IDLE_FOLLOW_UP_FollowUpCallback;
-        return SmMachine_IdleMachine_IdleEvent::SmTransition(IdleMachine__CallbackRunning as *const core::ffi::c_void);
+        return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__CallbackRunning) as _);
     }
     pub unsafe fn OnCallbackRunning(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -244,7 +244,7 @@ impl IdleMachine {
             }
 
             IdleEvent_Cleanup => {
-                return SmMachine_IdleMachine_IdleEvent::SmTransition(IdleMachine__CallbackRemoved);
+                return SmMachine_IdleMachine_IdleEvent::SmTransition(&IdleMachine__CallbackRemoved);
             }
 
             _ => {

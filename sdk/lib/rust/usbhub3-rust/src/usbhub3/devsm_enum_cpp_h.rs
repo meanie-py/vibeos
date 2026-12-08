@@ -47,7 +47,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        if !(*this_).RegisterWithHub() {
+        if (((*this_).RegisterWithHub()) == 0) {
             (*this_).MarkAttachFailed();
             return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__AwaitingDelete) as *const SmState_DeviceMachine_DsmEvent);
         }
@@ -225,7 +225,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TimerFired => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ClaimingAddressZero);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ClaimingAddressZero);
             }
             DsmEvent_PortDetached => {
                 return (*this_).EnumStopRetryOnDetach();
@@ -339,7 +339,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TimerFired => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__AtAddressZero);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__AtAddressZero);
             }
             DsmEvent_PortDetached => {
                 (*this_).ReleaseAddressZero();
@@ -386,7 +386,7 @@ impl DeviceMachine {
 
             DsmEvent_Succeeded => {
                 (*this_).ReleaseAddressZero();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ReadingDescriptors);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReadingDescriptors);
             }
 
             DsmEvent_HubStopping | DsmEvent_HubSuspending => {
@@ -466,7 +466,7 @@ impl DeviceMachine {
                 return (*this_).DisableAndDelete(Some(DeviceMachine::EnumRetryOrFail));
             }
             DsmEvent_Succeeded => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__UpdatingDevice);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__UpdatingDevice);
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();

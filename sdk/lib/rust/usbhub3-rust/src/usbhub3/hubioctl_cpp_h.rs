@@ -76,7 +76,7 @@ unsafe extern "system" fn HubIoValidate(
 ) -> NTSTATUS {
     let mut PortNumber: ULONG;
 
-    if !(*Hub).HasFlag(HubFlag_Configured) {
+    if (((*Hub).HasFlag(HubFlag_Configured)) == 0) {
         DPRINT1!("Hub %p is not configured, user request refused\n", Hub);
         return STATUS_UNSUCCESSFUL;
     }
@@ -185,7 +185,7 @@ unsafe extern "system" fn HubIoBuild20Descriptor(Hub: *mut HubFdo, Descriptor: P
 
     /* QUIRK: the length stays 9 even when the port masks need more room */
     (*Descriptor).bDescriptorLength = 9;
-    (*Descriptor).bDescriptorType = USB_20_HUB_DESCRIPTOR_TYPE;
+    (*Descriptor).bDescriptorType = (USB_20_HUB_DESCRIPTOR_TYPE as u8);
     (*Descriptor).bNumberOfPorts = (*Hub).m_PortCount as UCHAR;
 
     /* Every port removable, then the legacy power control mask all ones */
@@ -203,9 +203,9 @@ unsafe extern "system" fn HubIoPortSpeedIsPlus(Port: *mut HubPort, SpeedId: ULON
 
     Index = 0;
     while Index < (*Port).m_Info.SublinkSpeedAttrCount {
-        Attribute = core::ptr::addr_of!((*Port).m_Info.SublinkSpeedAttr[Index as usize]);
-        if (*Attribute).SublinkSpeedAttrID == SpeedId && (*Attribute).SublinkTypeDir == Direction {
-            return ((*Attribute).LinkProtocol != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_PROTOCOL_SS) as BOOLEAN;
+        Attribute = core::ptr::addr_of!((*((*Port).m_Info.SublinkSpeedAttr).add(Index as usize)));
+        if (*Attribute).SublinkSpeedAttrID() == SpeedId && (*Attribute).SublinkTypeDir() == Direction {
+            return ((*Attribute).LinkProtocol() != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_PROTOCOL_SS) as BOOLEAN;
         }
         Index += 1;
     }
@@ -222,7 +222,7 @@ unsafe extern "system" fn HubIoDeviceSspCapable(Child: *mut HubChild) -> BOOLEAN
 
     Index = 0;
     while Index < (*Child).m_SublinkSpeedAttrCount {
-        if (*(*Child).m_SublinkSpeedAttr.add(Index as usize)).LinkProtocol != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_PROTOCOL_SS {
+        if (*(*Child).m_SublinkSpeedAttr.add(Index as usize)).LinkProtocol() != USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_PROTOCOL_SS {
             return TRUE;
         }
         Index += 1;
@@ -242,14 +242,14 @@ unsafe extern "system" fn HubIoDeviceRunsSsp(Child: *mut HubChild) -> BOOLEAN {
     Extended.AsUlong32 = (*Port).m_Current.ExtendedStatus;
 
     /* QUIRK: the Tx lookup also uses the Rx sublink speed id */
-    return (HubIoPortSpeedIsPlus(Port, Extended.RxSublinkSpeedID, USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX) != 0
-        || HubIoPortSpeedIsPlus(Port, Extended.RxSublinkSpeedID, USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX) != 0)
+    return (HubIoPortSpeedIsPlus(Port, Extended.RxSublinkSpeedID(), USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_RX) != 0
+        || HubIoPortSpeedIsPlus(Port, Extended.RxSublinkSpeedID(), USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED_DIR_TX) != 0)
         as BOOLEAN;
 }
 
 unsafe extern "system" fn HubIoCompleteDescriptor(Request: WDFREQUEST, Status: NTSTATUS, Size: ULONG) {
     if NT_SUCCESS!(Status) {
-        WdfRequestCompleteWithInformation(Request, Status, Size + HUB_IO_DESCRIPTOR_HEADER);
+        WdfRequestCompleteWithInformation(Request, Status, (Size + (HUB_IO_DESCRIPTOR_HEADER as ULONG)) as _);
     } else {
         WdfRequestComplete(Request, Status);
     }
@@ -278,7 +278,7 @@ unsafe extern "system" fn HubIoGetPortStatus(Hub: *mut HubFdo, Request: WDFREQUE
     Port = (*Hub).FindPort((Index as USHORT) as ULONG);
     if Port.is_null() {
         DPRINT1!("Hub %p port status: no port %lu\n", Hub, Index);
-        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, core::mem::size_of::<HubUserPortStatus>());
+        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, (core::mem::size_of::<HubUserPortStatus>()) as _);
         return;
     }
 
@@ -291,7 +291,7 @@ unsafe extern "system" fn HubIoGetNodeInformation(Hub: *mut HubFdo, Request: WDF
     let mut Info: PUSB_NODE_INFORMATION = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
 
-    Status = HubIoValidate(Hub, 0, InputLength, core::ptr::null_mut(), HUB_IO_NODE_INFO_SIZE, OutputLength);
+    Status = HubIoValidate(Hub, 0, InputLength, core::ptr::null_mut(), (HUB_IO_NODE_INFO_SIZE as _), OutputLength);
     if NT_SUCCESS!(Status)
     {
         Status = WdfRequestRetrieveOutputBuffer(Request, OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID, core::ptr::null_mut());
@@ -310,7 +310,7 @@ unsafe extern "system" fn HubIoGetNodeInformation(Hub: *mut HubFdo, Request: WDF
     }
 
     /* QUIRK: the size is reported on failure too */
-    WdfRequestCompleteWithInformation(Request, Status, HUB_IO_NODE_INFO_SIZE);
+    WdfRequestCompleteWithInformation(Request, Status, (HUB_IO_NODE_INFO_SIZE as _));
 }
 unsafe extern "system" fn HubIoGetDriverKeyName(Hub: *mut HubFdo, Request: WDFREQUEST, OutputLength: usize, InputLength: usize) {
     let mut Name: PUSB_NODE_CONNECTION_DRIVERKEY_NAME = core::ptr::null_mut();
@@ -320,7 +320,7 @@ unsafe extern "system" fn HubIoGetDriverKeyName(Hub: *mut HubFdo, Request: WDFRE
     let mut Status: NTSTATUS;
 
     'fail: {
-        Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, HUB_IO_NAME_SIZE, OutputLength, core::ptr::addr_of_mut!(Name) as *mut PVOID);
+        Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, (HUB_IO_NAME_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Name) as *mut PVOID);
         if !NT_SUCCESS!(Status) {
             break 'fail;
         }
@@ -341,7 +341,7 @@ unsafe extern "system" fn HubIoGetDriverKeyName(Hub: *mut HubFdo, Request: WDFRE
         Status = WdfDeviceQueryProperty(
             (*Pdo).m_Device,
             DevicePropertyDriverKeyName,
-            (OutputLength - HUB_IO_NAME_HEADER) as ULONG,
+            (OutputLength - (HUB_IO_NAME_HEADER as _)) as ULONG,
             core::ptr::addr_of_mut!((*Name).DriverKeyName) as PVOID,
             core::ptr::addr_of_mut!(Returned),
         );
@@ -359,19 +359,19 @@ unsafe extern "system" fn HubIoGetDriverKeyName(Hub: *mut HubFdo, Request: WDFRE
 
         (*Name).ActualLength = Returned + HUB_IO_NAME_SIZE;
         if OutputLength >= (*Name).ActualLength as usize {
-            WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (*Name).ActualLength);
+            WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, ((*Name).ActualLength) as _);
             return;
         }
 
         /* A name that does not fit is returned empty */
-        (*Name).DriverKeyName[0 as usize] = UNICODE_NULL;
-        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_IO_NAME_SIZE);
+        (*(*Name).DriverKeyName.as_mut_ptr().add(0 as usize)) = UNICODE_NULL;
+        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_IO_NAME_SIZE as _));
         return;
     }
 
     /* Some callers read ActualLength without looking at the status */
     if !Name.is_null() && OutputLength >= HUB_IO_NAME_SIZE as usize {
-        (*Name).DriverKeyName[0 as usize] = UNICODE_NULL;
+        (*(*Name).DriverKeyName.as_mut_ptr().add(0 as usize)) = UNICODE_NULL;
         (*Name).ActualLength = HUB_IO_NAME_SIZE;
     }
 
@@ -394,7 +394,7 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
     let mut Irql: KIRQL = 0;
     let mut Status: NTSTATUS = 0;
 
-    Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, HUB_IO_CONNECTION_SIZE, OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
+    Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, (HUB_IO_CONNECTION_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
     if !NT_SUCCESS!(Status) {
         WdfRequestComplete(Request, Status);
         return;
@@ -403,7 +403,7 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
     PortNumber = (*Info).ConnectionIndex as USHORT;
     RtlZeroMemory!(Info as _, OutputLength);
 
-    Port = (*Hub).FindPort(PortNumber);
+    Port = (*Hub).FindPort((PortNumber) as ULONG);
     (*Info).ConnectionStatus = if !Port.is_null() { (*Port).m_ConnectionStatus } else { DeviceGeneralFailure };
 
     Pdo = HubIoLockChild(Hub, PortNumber);
@@ -415,7 +415,7 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
         return;
     }
 
-    (*Info).ConnectionIndex = PortNumber;
+    (*Info).ConnectionIndex = (PortNumber) as _;
     RtlCopyMemory!(core::ptr::addr_of_mut!((*Info).DeviceDescriptor) as _, core::ptr::addr_of!((*Child).m_DeviceDescriptor) as _, core::mem::size_of::<USB_DEVICE_DESCRIPTOR>());
 
     Speed = (*Child).Speed();
@@ -426,10 +426,10 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
         (*(Info as PUSB_NODE_CONNECTION_INFORMATION)).LowSpeed = ((Speed == UsbLowSpeed) as u8) as _;
     }
 
-    (*Info).DeviceAddress = (*Child).m_Address;
+    (*Info).DeviceAddress = ((*Child).m_Address) as _;
     (*Info).DeviceIsHub = (*Child).HasProperty(ChildProperty_IsHub) as _;
 
-    Information = HUB_IO_CONNECTION_SIZE;
+    Information = (HUB_IO_CONNECTION_SIZE as _);
 
     KeAcquireSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock), &mut Irql);
 
@@ -440,8 +440,8 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
         /* QUIRK: the full count even when fewer pipes fit */
         (*Info).NumberOfOpenPipes = (*Config).EndpointCount;
 
-        Remaining = OutputLength - HUB_IO_CONNECTION_SIZE;
-        Pipe = core::ptr::addr_of_mut!((*Info).PipeList[0 as usize]);
+        Remaining = OutputLength - (HUB_IO_CONNECTION_SIZE as _);
+        Pipe = core::ptr::addr_of_mut!((*(*Info).PipeList.as_mut_ptr().add(0 as usize)));
 
         Entry = (*Config).Interfaces.Flink;
         while Entry != core::ptr::addr_of_mut!((*Config).Interfaces) {
@@ -467,7 +467,7 @@ unsafe extern "system" fn HubIoGetConnectionInformation(Hub: *mut HubFdo, Reques
     KeReleaseSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock), Irql);
     HubIoUnlockChildren(Hub);
 
-    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, Information);
+    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (Information) as _);
 }
 
 unsafe extern "system" fn HubIoGetConnectionName(
@@ -492,7 +492,7 @@ unsafe extern "system" fn HubIoGetConnectionName(
         Request,
         core::mem::size_of::<ULONG>(),
         InputLength,
-        HUB_IO_NAME_SIZE,
+        (HUB_IO_NAME_SIZE as _),
         OutputLength,
         core::ptr::addr_of_mut!(Name) as *mut PVOID,
     );
@@ -505,12 +505,12 @@ unsafe extern "system" fn HubIoGetConnectionName(
 
     Pdo = HubIoLockChild(Hub, Index as USHORT);
     Child = if !Pdo.is_null() { (*Pdo).m_Child } else { core::ptr::null_mut() };
-    if Child.is_null() || !(*Child).HasProperty(ChildProperty_IsHub) {
+    if Child.is_null() || (((*Child).HasProperty(ChildProperty_IsHub)) == 0) {
         /* QUIRK: the rest of the buffer is left as the caller sent it */
         HubIoUnlockChildren(Hub);
         (*Name).ActualLength = HUB_IO_NAME_SIZE;
         (*Name).NodeName[0] = UNICODE_NULL;
-        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_IO_NAME_SIZE);
+        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_IO_NAME_SIZE as _));
         return;
     }
 
@@ -518,7 +518,7 @@ unsafe extern "system" fn HubIoGetConnectionName(
     (*Name).ConnectionIndex = Index;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-    Attributes.ParentObject = (*Pdo).m_Device;
+    Attributes.ParentObject = ((*Pdo).m_Device).cast();
 
     Status = WdfStringCreate(
         core::ptr::null_mut(),
@@ -533,7 +533,7 @@ unsafe extern "system" fn HubIoGetConnectionName(
             String,
         );
         if !NT_SUCCESS!(Status) {
-            WdfObjectDelete(String);
+            WdfObjectDelete((String).cast());
         }
     }
 
@@ -552,7 +552,7 @@ unsafe extern "system" fn HubIoGetConnectionName(
     );
     (*Name).ActualLength = TextBytes + HUB_IO_NAME_SIZE;
 
-    if (TextBytes as usize) <= OutputLength - HUB_IO_NAME_HEADER {
+    if (TextBytes as usize) <= OutputLength - (HUB_IO_NAME_HEADER as _) {
         RtlCopyMemory!(
             core::ptr::addr_of_mut!((*Name).NodeName) as PVOID,
             Text as PVOID,
@@ -563,14 +563,14 @@ unsafe extern "system" fn HubIoGetConnectionName(
         WdfRequestCompleteWithInformation(
             Request,
             STATUS_SUCCESS,
-            min((*Name).ActualLength as usize, OutputLength),
+            min(((*Name).ActualLength as usize) as _, (OutputLength) as _),
         );
     } else {
         (*Name).NodeName[0] = UNICODE_NULL;
-        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_IO_NAME_SIZE);
+        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_IO_NAME_SIZE as _));
     }
 
-    WdfObjectDelete(String);
+    WdfObjectDelete((String).cast());
 }
 
 unsafe extern "system" fn HubIoGetDescriptor(
@@ -598,7 +598,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
         Request,
         core::mem::size_of::<ULONG>(),
         InputLength,
-        HUB_IO_DESCRIPTOR_HEADER + 1,
+        (HUB_IO_DESCRIPTOR_HEADER + 1) as usize,
         OutputLength,
         core::ptr::addr_of_mut!(Descriptor) as *mut PVOID,
     );
@@ -607,7 +607,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
         return;
     }
 
-    DataLength = (OutputLength - HUB_IO_DESCRIPTOR_HEADER) as ULONG;
+    DataLength = (OutputLength - (HUB_IO_DESCRIPTOR_HEADER as _)) as ULONG;
     RtlZeroMemory!(
         (*Descriptor).Data.as_mut_ptr() as PVOID,
         DataLength as usize,
@@ -628,10 +628,10 @@ unsafe extern "system" fn HubIoGetDescriptor(
 
     /* Only a standard GET_DESCRIPTOR goes through, whatever the caller asked */
     (*Descriptor).SetupPacket.bmRequest =
-        (BMREQUEST_DEVICE_TO_HOST << 7)
+        ((BMREQUEST_DEVICE_TO_HOST << 7)
             | (BMREQUEST_STANDARD << 5)
-            | BMREQUEST_TO_DEVICE;
-    (*Descriptor).SetupPacket.bRequest = USB_REQUEST_GET_DESCRIPTOR;
+            | BMREQUEST_TO_DEVICE) as u8;
+    (*Descriptor).SetupPacket.bRequest = (USB_REQUEST_GET_DESCRIPTOR as u8);
 
     Type = HIBYTE!((*Descriptor).SetupPacket.wValue);
     Index = LOBYTE!((*Descriptor).SetupPacket.wValue);
@@ -646,7 +646,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
 
     'cached: {
         'sw: {
-            match Type {
+            match (Type) as u32 {
                 USB_DEVICE_DESCRIPTOR_TYPE => {
                     Size = min(
                         core::mem::size_of_val(&(*Child).m_DeviceDescriptor) as ULONG,
@@ -694,7 +694,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
                 USB_STRING_DESCRIPTOR_TYPE => {
                     if Index == 0
                         || Index != (*Child).m_DeviceDescriptor.iSerialNumber
-                        || (*Descriptor).SetupPacket.wIndex != HUB_LANGID_US_ENGLISH
+                        || (*Descriptor).SetupPacket.wIndex != (HUB_LANGID_US_ENGLISH as u16)
                     {
                         break 'sw;
                     }
@@ -726,9 +726,9 @@ unsafe extern "system" fn HubIoGetDescriptor(
 
                     (*Descriptor).Data[0] = Size as UCHAR;
                     if Size >= (core::mem::size_of::<WCHAR>() as ULONG) {
-                        (*Descriptor).Data[1] = USB_STRING_DESCRIPTOR_TYPE;
+                        (*(*Descriptor).Data.as_mut_ptr().add(1)) = (USB_STRING_DESCRIPTOR_TYPE as u8);
                         RtlCopyMemory!(
-                            core::ptr::addr_of_mut!((*Descriptor).Data[2]) as PVOID,
+                            core::ptr::addr_of_mut!((*(*Descriptor).Data.as_mut_ptr().add(2))) as PVOID,
                             Serial as PVOID,
                             (Size - (core::mem::size_of::<WCHAR>() as ULONG)) as usize,
                         );
@@ -755,8 +755,8 @@ unsafe extern "system" fn HubIoGetDescriptor(
             core::mem::size_of_val(&(*Urb).SetupPacket),
         );
         (*Urb).Hdr.Length = core::mem::size_of::<_URB_CONTROL_TRANSFER_EX>() as USHORT;
-        (*Urb).Hdr.Function = URB_FUNCTION_CONTROL_TRANSFER_EX;
-        (*Urb).Hdr.UsbdDeviceHandle = (*Child).m_UsbDevice;
+        (*Urb).Hdr.Function = (URB_FUNCTION_CONTROL_TRANSFER_EX as u16);
+        (*Urb).Hdr.UsbdDeviceHandle = ((*Child).m_UsbDevice).cast();
         (*Urb).TransferFlags = USBD_TRANSFER_DIRECTION_IN | USBD_SHORT_TRANSFER_OK | USBD_DEFAULT_PIPE_TRANSFER;
         (*Urb).TransferBufferLength = DataLength;
         (*Urb).TransferBuffer = (*Descriptor).Data.as_mut_ptr() as PVOID;
@@ -770,7 +770,7 @@ unsafe extern "system" fn HubIoGetDescriptor(
             core::ptr::addr_of_mut!(Stack) as PVOID,
             core::mem::size_of::<IO_STACK_LOCATION>(),
         );
-        Stack.MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+        Stack.MajorFunction = (IRP_MJ_INTERNAL_DEVICE_CONTROL as u8);
         Stack.Parameters.DeviceIoControl.IoControlCode = IOCTL_INTERNAL_USB_SUBMIT_URB;
         Stack.Parameters.Others.Argument1 = Urb as PVOID;
         WdfRequestWdmFormatUsingStackLocation(Request, core::ptr::addr_of_mut!(Stack));
@@ -797,22 +797,22 @@ unsafe extern "system" fn HubIoGetHubCapabilities(Hub: *mut HubFdo, Request: WDF
 
         if Extended == 0
         {
-            (*(Caps as PUSB_HUB_CAPABILITIES)).HubIs2xCapable = HighSpeedCapable;
+            (*(Caps as PUSB_HUB_CAPABILITIES)).set_HubIs2xCapable((HighSpeedCapable) as _);
         }
         else
         {
-            (*Caps).HubIsBusPowered = ((*Hub).m_MaxPortPower == HUB_BUS_POWERED_PORT_POWER) as BOOLEAN;
-            (*Caps).HubIsHighSpeedCapable = HighSpeedCapable;
-            (*Caps).HubIsHighSpeed = (((*Hub).IsRootHub() != 0) || (*Hub).m_Parent.HubSpeed == UsbHighSpeed) as BOOLEAN;
-            (*Caps).HubIsMultiTtCapable = (*Hub).HasFlag(HubFlag_MultiTtHub);
-            (*Caps).HubIsMultiTt = (*Hub).HasFlag(HubFlag_MultiTtHub);
-            (*Caps).HubIsRoot = (*Hub).IsRootHub();
-            (*Caps).HubIsArmedWakeOnConnect = (*Hub).HasFlag(HubFlag_WakeOnConnect);
+            (*Caps).set_HubIsBusPowered((((*Hub).m_MaxPortPower == HUB_BUS_POWERED_PORT_POWER) as BOOLEAN) as _);
+            (*Caps).set_HubIsHighSpeedCapable((HighSpeedCapable) as _);
+            (*Caps).set_HubIsHighSpeed(((((*Hub).IsRootHub() != 0) || (*Hub).m_Parent.HubSpeed == UsbHighSpeed) as BOOLEAN) as _);
+            (*Caps).set_HubIsMultiTtCapable(((*Hub).HasFlag(HubFlag_MultiTtHub)) as _);
+            (*Caps).set_HubIsMultiTt(((*Hub).HasFlag(HubFlag_MultiTtHub)) as _);
+            (*Caps).set_HubIsRoot(((*Hub).IsRootHub()) as _);
+            (*Caps).set_HubIsArmedWakeOnConnect(((*Hub).HasFlag(HubFlag_WakeOnConnect)) as _);
         }
     }
 
     /* QUIRK: the size is reported on failure too */
-    WdfRequestCompleteWithInformation(Request, Status, core::mem::size_of::<USB_HUB_CAP_FLAGS>());
+    WdfRequestCompleteWithInformation(Request, Status, (core::mem::size_of::<USB_HUB_CAP_FLAGS>()) as _);
 }
 unsafe extern "system" fn HubIoGetConnectionAttributes(Hub: *mut HubFdo, Request: WDFREQUEST, OutputLength: usize, InputLength: usize) {
     let mut Attributes: PUSB_NODE_CONNECTION_ATTRIBUTES = core::ptr::null_mut();
@@ -820,25 +820,25 @@ unsafe extern "system" fn HubIoGetConnectionAttributes(Hub: *mut HubFdo, Request
     let mut Port: *mut HubPort;
     let mut Status: NTSTATUS;
 
-    Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, HUB_IO_ATTRIBUTES_SIZE, OutputLength, core::ptr::addr_of_mut!(Attributes) as *mut PVOID);
+    Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, (HUB_IO_ATTRIBUTES_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Attributes) as *mut PVOID);
     if NT_SUCCESS!(Status) {
         PortNumber = (*Attributes).ConnectionIndex as USHORT;
         RtlZeroMemory!(Attributes as PVOID, OutputLength);
 
-        Port = (*Hub).FindPort(PortNumber);
-        (*Attributes).ConnectionIndex = PortNumber;
+        Port = (*Hub).FindPort((PortNumber) as ULONG);
+        (*Attributes).ConnectionIndex = (PortNumber) as _;
         (*Attributes).PortAttributes = 0;
         (*Attributes).ConnectionStatus = if !Port.is_null() { (*Port).m_ConnectionStatus } else { DeviceGeneralFailure };
     }
 
-    WdfRequestCompleteWithInformation(Request, Status, HUB_IO_ATTRIBUTES_SIZE);
+    WdfRequestCompleteWithInformation(Request, Status, (HUB_IO_ATTRIBUTES_SIZE as _));
 }
 unsafe extern "system" fn HubIoGetHubInformationEx(Hub: *mut HubFdo, Request: WDFREQUEST, OutputLength: usize, InputLength: usize) {
     let mut Info: PUSB_HUB_INFORMATION_EX = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
 
-    Status = HubIoPrepare(Hub, Request, 0, InputLength, HUB_IO_HUB_INFO_EX_SIZE, OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
-    if NT_SUCCESS!(Status) != 0 {
+    Status = HubIoPrepare(Hub, Request, 0, InputLength, (HUB_IO_HUB_INFO_EX_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
+    if NT_SUCCESS!(Status) != false {
         RtlZeroMemory!(Info as PVOID, OutputLength);
         (*Info).HighestPortNumber = (*Hub).m_PortCount as USHORT;
 
@@ -853,7 +853,7 @@ unsafe extern "system" fn HubIoGetHubInformationEx(Hub: *mut HubFdo, Request: WD
         }
     }
 
-    WdfRequestCompleteWithInformation(Request, Status, HUB_IO_HUB_INFO_EX_SIZE);
+    WdfRequestCompleteWithInformation(Request, Status, (HUB_IO_HUB_INFO_EX_SIZE as _));
 }
 unsafe extern "system" fn HubIoGetConnectorProperties(
     Hub: *mut HubFdo,
@@ -868,7 +868,7 @@ unsafe extern "system" fn HubIoGetConnectorProperties(
     let mut Companion: *mut HubPort = core::ptr::null_mut();
     let mut Text: PWCHAR = core::ptr::null_mut();
     let mut TextBytes: ULONG = 0;
-    let mut Information: usize = HUB_IO_CONNECTOR_SIZE;
+    let mut Information: usize = (HUB_IO_CONNECTOR_SIZE as _);
     let mut Connector: UCHAR = 0;
     let mut Status: NTSTATUS = 0;
 
@@ -876,9 +876,9 @@ unsafe extern "system" fn HubIoGetConnectorProperties(
     Status = HubIoPrepare(
         Hub,
         Request,
-        HUB_IO_CONNECTOR_SIZE,
+        (HUB_IO_CONNECTOR_SIZE as _),
         InputLength,
-        HUB_IO_CONNECTOR_SIZE,
+        (HUB_IO_CONNECTOR_SIZE as _),
         OutputLength,
         core::ptr::addr_of_mut!(Props) as *mut PVOID,
     );
@@ -891,33 +891,33 @@ unsafe extern "system" fn HubIoGetConnectorProperties(
     CompanionIndex = (*Props).CompanionIndex;
 
     RtlZeroMemory!(Props as PVOID, OutputLength);
-    (*Props).ConnectionIndex = PortNumber;
+    (*Props).ConnectionIndex = (PortNumber) as _;
     (*Props).CompanionIndex = CompanionIndex;
     (*Props).ActualLength = HUB_IO_CONNECTOR_SIZE;
 
-    Port = (*Hub).FindPort(PortNumber);
+    Port = (*Hub).FindPort((PortNumber) as ULONG);
     if Port.is_null() {
-        DPRINT1!("Hub %p connector properties: no port %u\n", Hub, PortNumber);
-        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, HUB_IO_CONNECTOR_SIZE);
+        DPRINT1!("Hub %p connector properties: no port %u\n", Hub, PortNumber as core::ffi::c_uint);
+        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, (HUB_IO_CONNECTOR_SIZE as _));
         return;
     }
 
     Connector = (*Port).m_AcpiUpc.ConnectorType;
-    (*Props).UsbPortProperties.PortIsUserConnectable = (*Port).HasProperty(PortProperty_Removable);
-    (*Props).UsbPortProperties.PortIsDebugCapable = (*Port).HasProperty(PortProperty_DebugCapable);
-    (*Props).UsbPortProperties.PortHasMultipleCompanions = (*Port).HasProperty(PortProperty_TypeCWithoutSwitch);
-    (*Props).UsbPortProperties.PortConnectorIsTypeC = (Connector == HUB_UPC_TYPE_C_USB2
-        || Connector == HUB_UPC_TYPE_C_SWITCH
-        || Connector == HUB_UPC_TYPE_C_NO_SWITCH) as BOOLEAN;
+    (*Props).UsbPortProperties.set_PortIsUserConnectable(((*Port).HasProperty(PortProperty_Removable)) as _);
+    (*Props).UsbPortProperties.set_PortIsDebugCapable(((*Port).HasProperty(PortProperty_DebugCapable)) as _);
+    (*Props).UsbPortProperties.set_PortHasMultipleCompanions(((*Port).HasProperty(PortProperty_TypeCWithoutSwitch)) as _);
+    (*Props).UsbPortProperties.set_PortConnectorIsTypeC(((Connector == (HUB_UPC_TYPE_C_USB2 as UCHAR)
+        || Connector == (HUB_UPC_TYPE_C_SWITCH as UCHAR)
+        || Connector == (HUB_UPC_TYPE_C_NO_SWITCH as UCHAR)) as BOOLEAN) as _);
 
     if CompanionIndex > 1 {
-        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_IO_CONNECTOR_SIZE);
+        WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_IO_CONNECTOR_SIZE as _));
         return;
     }
 
     HubConnectorLock();
 
-    Companion = HubConnectorFindCompanion(Port, CompanionIndex);
+    Companion = HubConnectorFindCompanion(Port, (CompanionIndex) as ULONG);
     if !Companion.is_null() {
         (*Props).CompanionPortNumber = (*Companion).Number();
 
@@ -927,7 +927,7 @@ unsafe extern "system" fn HubIoGetConnectorProperties(
         );
         if !Text.is_null() {
             (*Props).ActualLength = TextBytes + HUB_IO_CONNECTOR_SIZE;
-            if OutputLength.wrapping_sub(HUB_IO_CONNECTOR_SIZE) >= TextBytes as usize {
+            if OutputLength.wrapping_sub((HUB_IO_CONNECTOR_SIZE as _)) >= TextBytes as usize {
                 RtlCopyMemory!(
                     core::ptr::addr_of_mut!((*Props).CompanionHubSymbolicLinkName) as PVOID,
                     Text as PVOID,
@@ -942,7 +942,7 @@ unsafe extern "system" fn HubIoGetConnectorProperties(
 
     HubConnectorUnlock();
 
-    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, Information);
+    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (Information) as _);
 }
 
 unsafe extern "system" fn HubIoGetConnectionInformationV2(Hub: *mut HubFdo, Request: WDFREQUEST, OutputLength: usize, InputLength: usize) {
@@ -954,7 +954,7 @@ unsafe extern "system" fn HubIoGetConnectionInformationV2(Hub: *mut HubFdo, Requ
     let mut Child: *mut HubChild;
     let mut Status: NTSTATUS;
 
-    Status = HubIoPrepare(Hub, Request, HUB_IO_CONNECTION_V2_SIZE, InputLength, HUB_IO_CONNECTION_V2_SIZE, OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
+    Status = HubIoPrepare(Hub, Request, (HUB_IO_CONNECTION_V2_SIZE as _), InputLength, (HUB_IO_CONNECTION_V2_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Info) as *mut PVOID);
     if NT_SUCCESS!(Status) && (*Info).Length < HUB_IO_CONNECTION_V2_SIZE
     {
         DPRINT1!("Hub %p connection information V2 length %lu too small\n", Hub, (*Info).Length);
@@ -973,7 +973,7 @@ unsafe extern "system" fn HubIoGetConnectionInformationV2(Hub: *mut HubFdo, Requ
     RtlZeroMemory!(Info as PVOID, OutputLength);
     (*Info).ConnectionIndex = PortNumber as _;
 
-    if !Wanted.Usb300
+    if ((Wanted.Usb300()) == 0)
     {
         DPRINT1!("Hub %p connection information V2 caller does not claim USB 3\n", Hub);
         WdfRequestComplete(Request, STATUS_INVALID_PARAMETER);
@@ -985,21 +985,21 @@ unsafe extern "system" fn HubIoGetConnectionInformationV2(Hub: *mut HubFdo, Requ
     Port = (*Hub).FindPort(PortNumber as ULONG);
     if Port.is_null()
     {
-        DPRINT1!("Hub %p connection information V2: no port %u\n", Hub, PortNumber);
-        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, HUB_IO_CONNECTION_V2_SIZE);
+        DPRINT1!("Hub %p connection information V2: no port %u\n", Hub, PortNumber as core::ffi::c_uint);
+        WdfRequestCompleteWithInformation(Request, STATUS_INVALID_PARAMETER, (HUB_IO_CONNECTION_V2_SIZE as _));
         return;
     }
 
-    if (*Port).IsUsb30()
+    if (((*Port).IsUsb30()) != 0)
     {
-        (*Info).SupportedUsbProtocols.Usb300 = 1 as _;
+        (*Info).SupportedUsbProtocols.set_Usb300((1 as _) as _);
     }
     else
     {
-        (*Info).SupportedUsbProtocols.Usb110 = 1 as _;
+        (*Info).SupportedUsbProtocols.set_Usb110((1 as _) as _);
         if (*Hub).IsRootHub() != 0 || (*Hub).m_Parent.HubSpeed == UsbHighSpeed
         {
-            (*Info).SupportedUsbProtocols.Usb200 = 1 as _;
+            (*Info).SupportedUsbProtocols.set_Usb200((1 as _) as _);
         }
     }
 
@@ -1007,19 +1007,19 @@ unsafe extern "system" fn HubIoGetConnectionInformationV2(Hub: *mut HubFdo, Requ
     Child = if !Pdo.is_null() { (*Pdo).m_Child } else { core::ptr::null_mut() };
     if !Child.is_null()
     {
-        (*Info).Flags.DeviceIsSuperSpeedCapableOrHigher = (((*Child).m_SqmFlags & (ChildSqm_SuperSpeedCapable as LONG)) != 0) as _;
-        (*Info).Flags.DeviceIsSuperSpeedPlusCapableOrHigher = HubIoDeviceSspCapable(Child) as _;
+        (*Info).Flags.set_DeviceIsSuperSpeedCapableOrHigher(((((*Child).m_SqmFlags & (ChildSqm_SuperSpeedCapable as LONG)) != 0) as _) as _);
+        (*Info).Flags.set_DeviceIsSuperSpeedPlusCapableOrHigher((HubIoDeviceSspCapable(Child) as _) as _);
 
-        if (*Port).IsUsb30()
+        if (((*Port).IsUsb30()) != 0)
         {
-            (*Info).Flags.DeviceIsOperatingAtSuperSpeedOrHigher = 1 as _;
-            (*Info).Flags.DeviceIsOperatingAtSuperSpeedPlusOrHigher = HubIoDeviceRunsSsp(Child) as _;
+            (*Info).Flags.set_DeviceIsOperatingAtSuperSpeedOrHigher((1 as _) as _);
+            (*Info).Flags.set_DeviceIsOperatingAtSuperSpeedPlusOrHigher((HubIoDeviceRunsSsp(Child) as _) as _);
         }
     }
 
     HubIoUnlockChildren(Hub);
 
-    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, HUB_IO_CONNECTION_V2_SIZE);
+    WdfRequestCompleteWithInformation(Request, STATUS_SUCCESS, (HUB_IO_CONNECTION_V2_SIZE as _));
 }
 unsafe extern "system" fn HubIoCyclePort(Hub: *mut HubFdo, Request: WDFREQUEST, OutputLength: usize, InputLength: usize) {
     let mut Params: *mut USB_CYCLE_PORT_PARAMS = core::ptr::null_mut();
@@ -1030,19 +1030,19 @@ unsafe extern "system" fn HubIoCyclePort(Hub: *mut HubFdo, Request: WDFREQUEST, 
     let mut Status: NTSTATUS = 0;
 
     'exit: {
-        Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, HUB_IO_CYCLE_SIZE, OutputLength, core::ptr::addr_of_mut!(Params) as *mut PVOID);
+        Status = HubIoPrepare(Hub, Request, core::mem::size_of::<ULONG>(), InputLength, (HUB_IO_CYCLE_SIZE as _), OutputLength, core::ptr::addr_of_mut!(Params) as *mut PVOID);
         if !NT_SUCCESS!(Status) {
             break 'exit;
         }
 
-        (*Params).StatusReturned = USBD_STATUS_SUCCESS;
+        (*Params).StatusReturned = (USBD_STATUS_SUCCESS as u32);
 
         Pdo = HubIoLockChild(Hub, (*Params).ConnectionIndex as USHORT);
         Child = if !Pdo.is_null() { (*Pdo).m_Child } else { core::ptr::null_mut() };
         if Child.is_null() {
             HubIoUnlockChildren(Hub);
             DPRINT1!("Hub %p cycle: no device on port %lu\n", Hub, (*Params).ConnectionIndex);
-            (*Params).StatusReturned = USBD_STATUS_DEVICE_GONE;
+            (*Params).StatusReturned = (USBD_STATUS_DEVICE_GONE) as u32;
             Status = STATUS_NO_SUCH_DEVICE;
             break 'exit;
         }
@@ -1078,7 +1078,7 @@ unsafe extern "system" fn HubIoCyclePort(Hub: *mut HubFdo, Request: WDFREQUEST, 
         WdfObjectDereferenceWithTag((*Child).m_Object, HubTagUserRequest.as_ptr() as PVOID);
     }
 
-    WdfRequestCompleteWithInformation(Request, Status, HUB_IO_CYCLE_SIZE);
+    WdfRequestCompleteWithInformation(Request, Status, (HUB_IO_CYCLE_SIZE as _));
 }
 unsafe extern "system" fn HubIoResetHub(Hub: *mut HubFdo, Request: WDFREQUEST) {
     let mut Status: NTSTATUS;
@@ -1201,7 +1201,7 @@ pub unsafe extern "system" fn HubEvtIoInternalDeviceControl(
     WDF_REQUEST_PARAMETERS_INIT(&mut Params);
     WdfRequestGetParameters(Request, &mut Params);
 
-    Pdo = Params.Parameters.Others.Arg2 as *mut HubPdo;
+    Pdo = Params.Parameters.Others.as_ref().Arg2 as *mut HubPdo;
     Port = if !(*Pdo).m_Child.is_null() {
         (*(*Pdo).m_Child).m_Port
     } else {
@@ -1209,7 +1209,7 @@ pub unsafe extern "system" fn HubEvtIoInternalDeviceControl(
     };
     if Port.is_null() {
         DPRINT1!("Hub %p port status for PDO %p without a device\n", Hub, Pdo);
-        *(Params.Parameters.Others.Arg1 as PULONG) = 0;
+        *(Params.Parameters.Others.as_ref().Arg1 as PULONG) = 0;
         WdfRequestComplete(Request, STATUS_NO_SUCH_DEVICE);
         return;
     }
@@ -1221,7 +1221,7 @@ pub unsafe extern "system" fn HubEvtIoInternalDeviceControl(
 
 #[no_mangle]
 pub unsafe extern "system" fn HubReportPnpProblem(Device: WDFDEVICE, MessageId: ULONG) {
-    ASSERT!(KeGetCurrentIrql() <= APC_LEVEL);
+    ASSERT!(KeGetCurrentIrql() <= (APC_LEVEL as u8));
 
     /* The problem is only logged; DEVPKEY_Device_DriverProblemDesc is not set */
     if MessageId != 0 {

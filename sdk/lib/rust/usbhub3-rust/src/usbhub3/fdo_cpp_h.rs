@@ -100,7 +100,7 @@ unsafe extern "system" fn HubFdoInSystemContainer(Hub: *mut HubFdo) -> BOOLEAN {
     Status = WdfDeviceAllocAndQueryProperty((*Hub).m_Device,
                                             DevicePropertyContainerID,
                                             PagedPool,
-                                            WDF_NO_OBJECT_ATTRIBUTES,
+                                            core::ptr::null_mut(),
                                             core::ptr::addr_of_mut!(Memory));
     if !NT_SUCCESS!(Status)
     {
@@ -122,7 +122,7 @@ unsafe extern "system" fn HubFdoInSystemContainer(Hub: *mut HubFdo) -> BOOLEAN {
     Result = RtlEqualUnicodeString(core::ptr::addr_of!(ContainerId),
                                     core::ptr::addr_of!(HubSystemContainerId),
                                     TRUE);
-    WdfObjectDelete(Memory);
+    WdfObjectDelete((Memory).cast());
     return Result;
 }
 unsafe extern "system" fn HubFdoApplyTunnelLpmRule(Hub: *mut HubFdo) {
@@ -144,24 +144,24 @@ unsafe extern "system" fn HubFdoApplyTunnelLpmRule(Hub: *mut HubFdo) {
     DPRINT!("Hub %p turns link power management off below it\n", Hub);
     InterlockedOr(
         core::ptr::addr_of_mut!((*Hub).m_ParentInfo.Flags) as PLONG,
-        HUB_PARENT_DISABLE_LPM,
+        (HUB_PARENT_DISABLE_LPM as i32),
     );
 }
 
 impl HubMachine {
     pub unsafe fn ReferenceHub(&mut self) {
         let this_: *mut Self = self;
-        WdfObjectReference((*(*this_).m_Hub).m_Device);
+        WdfObjectReference(((*(*this_).m_Hub).m_Device).cast());
     }
     pub unsafe fn DereferenceHub(&mut self) {
         let this_: *mut Self = self;
-        WdfObjectDereference((*(*this_).m_Hub).m_Device);
+        WdfObjectDereference(((*(*this_).m_Hub).m_Device).cast());
     }
     pub unsafe fn QueuePassiveWork(&mut self) {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).EnqueueWorkItem(
             (*(*this_).m_Hub).m_WorkItem,
-            HubFdo::MachineWorkItem,
+            Some(HubFdo::MachineWorkItem),
             (*this_).m_Hub as PVOID,
             (*(*this_).m_Hub).m_NeedsForwardProgress,
         );
@@ -179,15 +179,15 @@ impl HubMachine {
         DPRINT!("Hub %p PnP event done in %s\n", (*(*this_).m_Hub).m_Device, (*(*this_).__base0.SmCurrent()).Name);
 
         (*(*this_).m_Hub).m_PnpStatus = STATUS_SUCCESS;
-        KeSetEvent(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_PnpEvent), IO_NO_INCREMENT, FALSE);
+        KeSetEvent(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_PnpEvent), (IO_NO_INCREMENT) as KPRIORITY, FALSE);
     }
     pub unsafe fn SignalPnpFailure(&mut self) {
         let this_: *mut Self = self;
         DPRINT1!("Hub %p start failed in state %s, depth %lu\n",
-                (*(*this_).m_Hub).m_Device, (*this_).__base0.SmCurrent().Name, (*this_).__base0.SmDepth());
+                (*(*this_).m_Hub).m_Device, (*(*this_).__base0.SmCurrent()).Name, (*this_).__base0.SmDepth());
 
         (*(*this_).m_Hub).m_PnpStatus = STATUS_UNSUCCESSFUL;
-        KeSetEvent(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_PnpEvent), IO_NO_INCREMENT, FALSE);
+        KeSetEvent(core::ptr::addr_of_mut!((*(*this_).m_Hub).m_PnpEvent), (IO_NO_INCREMENT) as KPRIORITY, FALSE);
     }
     pub unsafe fn ReportFailureToPnp(&mut self) {
         let this_: *mut Self = self;
@@ -205,15 +205,15 @@ impl HubMachine {
         DPRINT1!("Boot path hub %p failed, bugchecking\n", (*(*this_).m_Hub).m_Device);
 
         KeBugCheckEx(HUB_BUGCHECK_USB3,
-                     HUB_USB3_BOOT_DEVICE_FAILED,
-                     (WdfDeviceWdmGetDeviceObject((*(*this_).m_Hub).m_Device)) as usize,
-                     HUB_BOOT_DEVICE_IS_HUB,
+                     (HUB_USB3_BOOT_DEVICE_FAILED) as ULONG_PTR,
+                     (WdfDeviceWdmGetDeviceObject((*(*this_).m_Hub).m_Device)) as ULONG_PTR,
+                     (HUB_BOOT_DEVICE_IS_HUB) as ULONG_PTR,
                      0);
     }
     pub unsafe fn LogResetRecovery(&mut self) {
         let this_: *mut Self = self;
-        let CountName = DECLARE_CONST_UNICODE_STRING!(CPP_COM_WSTR_D031175FFA7B.as_ptr());
-        let StatusName = DECLARE_CONST_UNICODE_STRING!(CPP_COM_WSTR_D5703DADA3B7.as_ptr());
+        let mut CountName = DECLARE_CONST_UNICODE_STRING!(CPP_COM_WSTR_D031175FFA7B.as_ptr());
+        let mut StatusName = DECLARE_CONST_UNICODE_STRING!(CPP_COM_WSTR_D5703DADA3B7.as_ptr());
         let mut Key: WDFKEY = core::mem::zeroed();
 
         (*(*this_).m_Hub).m_LifetimeRecoveryCount += 1;
@@ -224,7 +224,7 @@ impl HubMachine {
         if !NT_SUCCESS!(WdfDeviceOpenRegistryKey((*(*this_).m_Hub).m_Device,
                                                  PLUGPLAY_REGKEY_DEVICE,
                                                  KEY_SET_VALUE,
-                                                 WDF_NO_OBJECT_ATTRIBUTES,
+                                                 core::ptr::null_mut(),
                                                  core::ptr::addr_of_mut!(Key)))
         {
             return;
@@ -303,7 +303,7 @@ impl HubMachine {
         let Previous: USHORT = (*(*this_).m_Hub).m_ResetCount;
         (*(*this_).m_Hub).m_ResetCount = (*(*this_).m_Hub).m_ResetCount.wrapping_add(1);
 
-        if Previous <= HUB_RESET_LIMIT {
+        if Previous <= (HUB_RESET_LIMIT as USHORT) {
             return FALSE;
         }
 
@@ -314,7 +314,7 @@ impl HubMachine {
     pub unsafe fn PipeResetLimitReached(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
         (*(*this_).m_Hub).m_ResetCount = (*(*this_).m_Hub).m_ResetCount.wrapping_add(1);
-        if (*(*this_).m_Hub).m_ResetCount <= HUB_RESET_LIMIT {
+        if (*(*this_).m_Hub).m_ResetCount <= (HUB_RESET_LIMIT as u16) {
             return FALSE;
         }
 
@@ -323,8 +323,8 @@ impl HubMachine {
     }
     pub unsafe fn DescriptorRetriesExhausted(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        let Old: ULONG = (*(*this_).m_Hub).m_DescriptorRetryCount;
-        (*(*this_).m_Hub).m_DescriptorRetryCount = Old.wrapping_add(1);
+        let Old: ULONG = ((*(*this_).m_Hub).m_DescriptorRetryCount) as ULONG;
+        (*(*this_).m_Hub).m_DescriptorRetryCount = (Old.wrapping_add(1)) as u16;
         if Old <= HUB_RESET_LIMIT {
             return FALSE;
         }
@@ -351,22 +351,22 @@ impl HubFdo {
             core::ptr::addr_of_mut!(Attributes),
             core::marker::PhantomData::<HubFdo>,
         );
-        Attributes.EvtCleanupCallback = HubFdo::EvtCleanup;
-        Attributes.EvtDestroyCallback = HubFdo::EvtDestroy;
+        Attributes.EvtCleanupCallback = Some(HubFdo::EvtCleanup);
+        Attributes.EvtDestroyCallback = Some(HubFdo::EvtDestroy);
 
         WDF_PNPPOWER_EVENT_CALLBACKS_INIT(core::ptr::addr_of_mut!(PnpPower));
-        PnpPower.EvtDeviceD0Entry = HubFdo::EvtD0Entry;
-        PnpPower.EvtDeviceD0Exit = HubFdo::EvtD0Exit;
-        PnpPower.EvtDevicePrepareHardware = HubFdo::EvtPrepareHardware;
-        PnpPower.EvtDeviceReleaseHardware = HubFdo::EvtReleaseHardware;
-        PnpPower.EvtDeviceSurpriseRemoval = HubFdo::EvtSurpriseRemoval;
-        PnpPower.EvtDeviceUsageNotification = HubFdo::EvtUsageNotification;
+        PnpPower.EvtDeviceD0Entry = Some(HubFdo::EvtD0Entry);
+        PnpPower.EvtDeviceD0Exit = Some(HubFdo::EvtD0Exit);
+        PnpPower.EvtDevicePrepareHardware = Some(HubFdo::EvtPrepareHardware);
+        PnpPower.EvtDeviceReleaseHardware = Some(HubFdo::EvtReleaseHardware);
+        PnpPower.EvtDeviceSurpriseRemoval = Some(HubFdo::EvtSurpriseRemoval);
+        PnpPower.EvtDeviceUsageNotification = Some(HubFdo::EvtUsageNotification);
         WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, core::ptr::addr_of_mut!(PnpPower));
 
         Status = WdfDeviceInitAssignWdmIrpPreprocessCallback(
             DeviceInit,
             HubFdo::EvtShutdown,
-            IRP_MJ_SHUTDOWN,
+            (IRP_MJ_SHUTDOWN as u8),
             core::ptr::null_mut(),
             0,
         );
@@ -377,9 +377,9 @@ impl HubFdo {
 
         WDF_POWER_POLICY_EVENT_CALLBACKS_INIT(core::ptr::addr_of_mut!(PowerPolicy));
         PowerPolicy.EvtDeviceArmWakeFromS0 = HubFdo::EvtArmWakeFromS0;
-        PowerPolicy.EvtDeviceDisarmWakeFromS0 = HubFdo::EvtDisarmWakeFromS0;
+        PowerPolicy.EvtDeviceDisarmWakeFromS0 = Some(HubFdo::EvtDisarmWakeFromS0);
         PowerPolicy.EvtDeviceArmWakeFromSx = HubFdo::EvtArmWakeFromSx;
-        PowerPolicy.EvtDeviceDisarmWakeFromSx = HubFdo::EvtDisarmWakeFromSx;
+        PowerPolicy.EvtDeviceDisarmWakeFromSx = Some(HubFdo::EvtDisarmWakeFromSx);
         WdfDeviceInitSetPowerPolicyEventCallbacks(DeviceInit, core::ptr::addr_of_mut!(PowerPolicy));
 
         /* Children get release hardware first when D0 entry fails */
@@ -421,7 +421,7 @@ impl HubFdo {
 
         KeClearEvent(core::ptr::addr_of_mut!((*this_).m_PnpEvent));
         (*this_).Post(Event);
-        HubWaitForPnpEvent(core::ptr::addr_of_mut!((*this_).m_PnpEvent), What, (*this_).m_Device);
+        HubWaitForPnpEvent(core::ptr::addr_of_mut!((*this_).m_PnpEvent), What, ((*this_).m_Device).cast());
 
         if !NT_SUCCESS!((*this_).m_PnpStatus) {
             DPRINT1!("Hub %p %s failed 0x%lx\n", (*this_).m_Device, What, (*this_).m_PnpStatus);
@@ -461,7 +461,7 @@ impl HubFdo {
 
         NT_ASSERT!(!(*this_).HasFlag(HubFlag_PowerReferencePending));
 
-        KeRaiseIrql(DISPATCH_LEVEL, core::ptr::addr_of_mut!(OldIrql));
+        KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(OldIrql));
         Status = WdfDeviceStopIdle((*this_).m_Device, FALSE);
         KeLowerIrql(OldIrql);
 
@@ -479,7 +479,7 @@ impl HubFdo {
             return;
         }
 
-        KeRaiseIrql(DISPATCH_LEVEL, core::ptr::addr_of_mut!(OldIrql));
+        KeRaiseIrql((DISPATCH_LEVEL) as KIRQL, core::ptr::addr_of_mut!(OldIrql));
         WdfDeviceResumeIdle((*this_).m_Device);
         KeLowerIrql(OldIrql);
 
@@ -500,7 +500,7 @@ impl HubFdo {
 
         (*this_).m_Device = Device;
         (*this_).m_WdmPdo = WdfDeviceWdmGetPhysicalDevice(Device);
-        (*this_).m_SelectedFeature = HUB_FEATURE_NONE;
+        (*this_).m_SelectedFeature = (HUB_FEATURE_NONE as u16);
         InitializeListHead(core::ptr::addr_of_mut!((*this_).m_HubListEntry));
 
         Status = HubAllocateHubNumber(core::ptr::addr_of_mut!((*this_).m_HubNumber));
@@ -542,15 +542,15 @@ impl HubFdo {
         );
         (*this_).m_Stack.Hub = (*this_).UsbDevice();
         (*this_).m_Stack.HubContext = this_ as UCXHUB_HUB_CONTEXT;
-        (*this_).m_Stack.ClearTtBuffer = HubClearTtBuffer;
-        (*this_).m_Stack.NoPingResponse = HubNoPingResponse;
+        (*this_).m_Stack.ClearTtBuffer = Some(HubClearTtBuffer);
+        (*this_).m_Stack.NoPingResponse = Some(HubNoPingResponse);
 
         Status = WdfFdoQueryForInterface(
             Device,
             &GUID_UCXHUB_STACK_INTERFACE,
             core::ptr::addr_of_mut!((*this_).m_Stack) as PINTERFACE,
             core::mem::size_of::<UCXHUB_STACK_INTERFACE>() as USHORT,
-            UCXHUB_STACK_INTERFACE_VERSION_2,
+            (UCXHUB_STACK_INTERFACE_VERSION_2 as u16),
             core::ptr::null_mut(),
         );
         if !NT_SUCCESS!(Status) {
@@ -560,7 +560,7 @@ impl HubFdo {
                 &GUID_UCXHUB_STACK_INTERFACE,
                 core::ptr::addr_of_mut!((*this_).m_Stack) as PINTERFACE,
                 core::mem::size_of::<UCXHUB_STACK_INTERFACE>() as USHORT,
-                UCXHUB_STACK_INTERFACE_VERSION_1,
+                (UCXHUB_STACK_INTERFACE_VERSION_1 as u16),
                 core::ptr::null_mut(),
             );
         }
@@ -579,7 +579,7 @@ impl HubFdo {
             &USB_BUS_INTERFACE_USBDI_GUID,
             core::ptr::addr_of_mut!((*this_).m_Usbdi) as PINTERFACE,
             core::mem::size_of::<USB_BUS_INTERFACE_USBDI_V3>() as USHORT,
-            USB_BUSIF_USBDI_VERSION_3,
+            (USB_BUSIF_USBDI_VERSION_3 as u16),
             if (*this_).IsRootHub() != 0 {
                 (*this_).UsbDevice() as PVOID
             } else {
@@ -626,7 +626,7 @@ impl HubFdo {
 
         PAGED_CODE!();
 
-        Status = WdfRequestCreate(WDF_NO_OBJECT_ATTRIBUTES, Target, core::ptr::addr_of_mut!(Request));
+        Status = WdfRequestCreate(core::ptr::null_mut(), Target, core::ptr::addr_of_mut!(Request));
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Hub %p capabilities request create failed 0x%lx\n", (*this_).m_Device, Status);
             return Status;
@@ -640,7 +640,7 @@ impl HubFdo {
             core::ptr::addr_of_mut!((*this_).m_Capabilities) as PVOID,
             core::mem::size_of::<DEVICE_CAPABILITIES>(),
         );
-        (*this_).m_Capabilities.Size = core::mem::size_of::<DEVICE_CAPABILITIES>() as ULONG;
+        (*this_).m_Capabilities.Size = (core::mem::size_of::<DEVICE_CAPABILITIES>() as ULONG) as u16;
         (*this_).m_Capabilities.Version = 1;
         (*this_).m_Capabilities.Address = MAXULONG;
         (*this_).m_Capabilities.UINumber = MAXULONG;
@@ -649,7 +649,7 @@ impl HubFdo {
             core::ptr::addr_of_mut!(Stack) as PVOID,
             core::mem::size_of::<IO_STACK_LOCATION>(),
         );
-        Stack.MajorFunction = IRP_MJ_PNP;
+        Stack.MajorFunction = (IRP_MJ_PNP as u8);
         Stack.MinorFunction = IRP_MN_QUERY_CAPABILITIES;
         Stack.Parameters.DeviceCapabilities.Capabilities = core::ptr::addr_of_mut!((*this_).m_Capabilities);
         WdfRequestWdmFormatUsingStackLocation(Request, core::ptr::addr_of_mut!(Stack));
@@ -661,7 +661,7 @@ impl HubFdo {
             DPRINT1!("Hub %p capabilities query failed 0x%lx\n", (*this_).m_Device, Status);
         }
 
-        WdfObjectDelete(Request);
+        WdfObjectDelete((Request).cast());
         return Status;
     }
     pub unsafe fn QueryInterfaces(&mut self) -> NTSTATUS {
@@ -681,7 +681,7 @@ impl HubFdo {
             &GUID_UCXHUB_PARENT_INTERFACE as LPCGUID,
             core::ptr::addr_of_mut!((*this_).m_Parent) as PINTERFACE,
             core::mem::size_of::<UCXHUB_PARENT_INTERFACE>() as USHORT,
-            UCXHUB_PARENT_INTERFACE_VERSION,
+            (UCXHUB_PARENT_INTERFACE_VERSION as u16),
             core::ptr::null_mut(),
         );
         if !NT_SUCCESS!(Status) {
@@ -814,17 +814,17 @@ impl HubFdo {
         /* Most requests return cached data; the ones that need D0 go through a machine */
         WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(core::ptr::addr_of_mut!(Config), WdfIoQueueDispatchSequential);
         (*core::ptr::addr_of_mut!(Config)).PowerManaged = WdfFalse;
-        (*core::ptr::addr_of_mut!(Config)).EvtIoDeviceControl = HubEvtIoDeviceControl;
-        (*core::ptr::addr_of_mut!(Config)).EvtIoInternalDeviceControl = HubEvtIoInternalDeviceControl;
+        (*core::ptr::addr_of_mut!(Config)).EvtIoDeviceControl = Some(HubEvtIoDeviceControl);
+        (*core::ptr::addr_of_mut!(Config)).EvtIoInternalDeviceControl = Some(HubEvtIoInternalDeviceControl);
 
-        WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<HubQueueContext>(core::ptr::addr_of_mut!(Attributes));
+        WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubQueueContext);
         (*core::ptr::addr_of_mut!(Attributes)).ExecutionLevel = WdfExecutionLevelPassive;
 
         return WdfIoQueueCreate(
             (*this_).m_Device,
             core::ptr::addr_of_mut!(Config),
             core::ptr::addr_of_mut!(Attributes),
-            WDF_NO_HANDLE,
+            core::ptr::null_mut(),
         );
     }
     pub unsafe fn InitializeMachine(&mut self) -> NTSTATUS {
@@ -836,14 +836,14 @@ impl HubFdo {
 
         PAGED_CODE!();
 
-        Status = (*this_).m_Control.Create((*this_).m_Device, Target);
+        Status = (*this_).m_Control.Create(((*this_).m_Device).cast(), Target);
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Hub %p control transfer setup failed 0x%lx\n", (*this_).m_Device, Status);
             return Status;
         }
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
-        Attributes.ParentObject = (*this_).m_Device;
+        Attributes.ParentObject = ((*this_).m_Device).cast();
 
         Status = WdfRequestCreate(core::ptr::addr_of_mut!(Attributes), Target, core::ptr::addr_of_mut!((*this_).m_Interrupt.Request));
         if !NT_SUCCESS!(Status) {
@@ -865,7 +865,7 @@ impl HubFdo {
             return STATUS_NOT_SUPPORTED;
         }
 
-        (*this_).m_Timer.Initialize(HubFdo::TimerFired, this_);
+        (*this_).m_Timer.Initialize(HubFdo::TimerFired, (this_).cast());
 
         (*this_).m_WorkItem = (*this_).AllocateWorkItem();
         if (*this_).m_WorkItem.is_null() {
@@ -923,8 +923,8 @@ impl HubFdo {
                     LOCALE_NEUTRAL,
                     PLUGPLAY_PROPERTY_PERSISTENT,
                     DEVPROP_TYPE_STRING,
-                    core::mem::size_of::<HubNonFunctionalDescription>() as ULONG,
-                    HubNonFunctionalDescription as PVOID,
+                    core::mem::size_of_val(&HubNonFunctionalDescription) as ULONG,
+                    (HubNonFunctionalDescription).as_mut_ptr() as PVOID,
                 );
                 if !NT_SUCCESS!(Status) {
                     DPRINT1!("Hub %p description update failed 0x%lx\n", Device, Status);
@@ -932,7 +932,7 @@ impl HubFdo {
             }
 
             RtlZeroMemory!(core::ptr::addr_of_mut!(Name) as PVOID, core::mem::size_of::<_UNICODE_STRING>());
-            ((*Hub).m_Parent.QueryHubLinkName)((*Hub).m_Parent.Header.Context, core::ptr::addr_of_mut!(Name));
+            (((*Hub).m_Parent.QueryHubLinkName).unwrap_unchecked())((*Hub).m_Parent.Header.Context, core::ptr::addr_of_mut!(Name));
             if Name.Length == 0 {
                 DPRINT1!("Hub %p has no symbolic link name\n", Device);
                 Status = STATUS_UNSUCCESSFUL;
@@ -966,7 +966,7 @@ impl HubFdo {
 
             HubWmiRegister(Hub);
 
-            if ((*Hub).m_Stack.StreamsSupported)((*Hub).UsbDevice()) != 0 {
+            if (((*Hub).m_Stack.StreamsSupported).unwrap_unchecked())((*Hub).UsbDevice()) != 0 {
                 (*Hub).m_StreamsSupported = TRUE;
             }
 
@@ -1045,7 +1045,7 @@ impl HubFdo {
         HubUsb4RegisterNotification(Hub);
 
         if (*Hub).m_SelectiveSuspendSetting.is_null()
-            && (*Hub).HasFlag(HubFlag_S0IdleConfigured)
+            && (((*Hub).HasFlag(HubFlag_S0IdleConfigured)) != 0)
             && HubDriver.RegisterPowerSetting.is_some()
             && !NT_SUCCESS!(HubDriver.RegisterPowerSetting.unwrap_unchecked()(
                 WdfDeviceWdmGetDeviceObject(Device),
@@ -1206,7 +1206,7 @@ impl HubFdo {
         HubUsb4CloseAllHosts(Hub);
 
         if !(*Hub).m_IdleTimeoutSetting.is_null() {
-            Status = (HubDriver.UnregisterPowerSetting)((*Hub).m_IdleTimeoutSetting);
+            Status = ((HubDriver.UnregisterPowerSetting).unwrap_unchecked())((*Hub).m_IdleTimeoutSetting);
             if !NT_SUCCESS!(Status) {
                 DPRINT1!(
                     b"Hub %p idle timeout setting unregister failed 0x%lx\n\0".as_ptr() as *const i8,
@@ -1218,7 +1218,7 @@ impl HubFdo {
         }
 
         if !(*Hub).m_SelectiveSuspendSetting.is_null() {
-            Status = (HubDriver.UnregisterPowerSetting)((*Hub).m_SelectiveSuspendSetting);
+            Status = ((HubDriver.UnregisterPowerSetting).unwrap_unchecked())((*Hub).m_SelectiveSuspendSetting);
             if !NT_SUCCESS!(Status) {
                 DPRINT1!(
                     b"Hub %p selective suspend setting unregister failed 0x%lx\n\0".as_ptr() as *const i8,
@@ -1236,7 +1236,7 @@ impl HubFdo {
         (*Hub).FlushAndDeleteWorkItem(core::ptr::addr_of_mut!((*Hub).m_WorkItem));
 
         if !(*Hub).m_ConfigDescriptor.is_null() {
-            ExFreePoolWithTag((*Hub).m_ConfigDescriptor, HUB_TAG_HUB);
+            ExFreePoolWithTag(((*Hub).m_ConfigDescriptor).cast(), HUB_TAG_HUB);
             (*Hub).m_ConfigDescriptor = core::ptr::null_mut();
         }
 
@@ -1248,7 +1248,7 @@ impl HubFdo {
     pub unsafe extern "system" fn EvtDestroy(Object: WDFOBJECT) {
         let Hub: *mut HubFdo = HubGetFdoContext(Object);
 
-        if !(*Hub).HasFlag(HubFlag_Initialized) {
+        if (((*Hub).HasFlag(HubFlag_Initialized)) == 0) {
             return;
         }
 
@@ -1258,8 +1258,8 @@ impl HubFdo {
     pub unsafe extern "system" fn EvtShutdown(Device: WDFDEVICE, Irp: PIRP) {
         HubUxdShutdownCleanup(HubFdo::FromDevice(Device));
 
-        (*Irp).IoStatus.Status = STATUS_SUCCESS;
-        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
+        IoCompleteRequest(Irp, (IO_NO_INCREMENT as i8));
         return STATUS_SUCCESS;
     }
     pub unsafe extern "system" fn PowerSettingChanged(SettingGuid: LPCGUID, Value: PVOID, ValueLength: ULONG, Context: PVOID) {
@@ -1274,7 +1274,7 @@ impl HubFdo {
             return STATUS_INVALID_PARAMETER;
         }
 
-        if IsEqualGUID!(&(*SettingGuid), &(GUID_HUB_SELECTIVE_SUSPEND_POLICY)) != 0 {
+        if IsEqualGUID!(&(*SettingGuid), &(GUID_HUB_SELECTIVE_SUSPEND_POLICY)) != false {
             if ValueLength < core::mem::size_of::<ULONG>() as ULONG || *(Value as PULONG) > 1 {
                 DPRINT1!("Hub %p bad selective suspend setting, length %lu\n", (*Hub).m_Device, ValueLength);
                 return STATUS_INVALID_PARAMETER;
@@ -1300,7 +1300,7 @@ impl HubFdo {
             return STATUS_SUCCESS;
         }
 
-        if IsEqualGUID!(&(*SettingGuid), &(GUID_HUB_IDLE_TIMEOUT_SETTING)) != 0 {
+        if IsEqualGUID!(&(*SettingGuid), &(GUID_HUB_IDLE_TIMEOUT_SETTING)) != false {
             if ValueLength < core::mem::size_of::<ULONG>() as ULONG {
                 DPRINT1!("Hub %p bad idle timeout setting, length %lu\n", (*Hub).m_Device, ValueLength);
                 return STATUS_INVALID_PARAMETER;

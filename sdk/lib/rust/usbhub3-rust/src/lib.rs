@@ -84,6 +84,8 @@ pub mod usbhub3 {
     pub mod hubdescval_cpp_h;
     pub mod hubsha1_cpp_h;
     pub mod hubutil_cpp_h;
+    pub mod devsm_stopped_cpp_h;
+    pub mod devsm_power_cpp_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

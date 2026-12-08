@@ -74,10 +74,10 @@ impl DeviceMachine {
     pub unsafe fn BackToConfigured(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).PdoStarted() != 0 {
-            return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ConfiguredOn);
+            return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredOn);
         }
 
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ConfiguredNotStarted);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredNotStarted);
     }
     pub unsafe fn GoConfiguredOn(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -370,7 +370,7 @@ impl DeviceMachine {
             }
 
             DsmEvent_PortSuspendDone => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ConfiguredHubSuspended);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredHubSuspended);
             }
 
             DsmEvent_PortDetached => {
@@ -405,7 +405,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortSuspendDone => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__BootDeviceSuspended);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BootDeviceSuspended);
             }
             DsmEvent_PortDetached => {
                 return (*this_).AtPassive(Some(DeviceMachine::BootDeviceNotifyDetached));
@@ -565,7 +565,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                if (*this_).AlternateSettingLeft() {
+                if (((*this_).AlternateSettingLeft()) != 0) {
                     return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine::SetInterface),
                                    Some(DeviceMachine::ConfigureInterfaceSet));
                 }
@@ -587,7 +587,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_AfterProgram = Some(DeviceMachine::ConfigureProgrammed);
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ProgrammingEndpoints);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ProgrammingEndpoints);
     }
     pub unsafe fn ConfigureFailed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -757,7 +757,7 @@ impl DeviceMachine {
             return (*this_).CallStep(Some(DeviceMachine::LinkPowerStart));
         }
 
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ConfiguredOn);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredOn);
     }
     pub unsafe fn OnUpdatingLinkPower(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -910,7 +910,7 @@ impl DeviceMachine {
     pub unsafe fn ConfiguredResumed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SignalPnpWaiter();
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ConfiguredOn);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredOn);
     }
     pub unsafe fn ConfiguredRestartWhileSuspended(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
