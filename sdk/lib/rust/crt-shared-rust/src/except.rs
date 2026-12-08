@@ -694,7 +694,7 @@ unsafe extern "C" fn cxx_frame_handler(
             // __TRY { se_translator(..) } __EXCEPT_CTX(se_translation_filter, &ctx) {}: a C++
             // exception the translator throws is run against this frame's catch blocks BY the
             // filter (with ITS exception pointers, not this frame's); any other kind terminates.
-            let _ = ntdll_sys::seh::try_except(
+            let _ = crate::seh::try_except(
                 &mut ctx,
                 |_| {
                     if let Some(xlat) = (*data).se_translator {

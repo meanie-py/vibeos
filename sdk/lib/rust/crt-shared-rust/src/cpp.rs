@@ -874,7 +874,7 @@ pub unsafe extern "C" fn __RTtypeid(cppobj: *mut core::ffi::c_void) -> *const ty
     // __TRY ... __EXCEPT_PAGE_FAULT: an object whose vtable holds no RTTI throws
     // __non_rtti_object instead of faulting. (msvcrt's C built this with DUMMY_PSEH, so
     // its handler never ran and a bad object took the process down; Wine's intent is this.)
-    match ntdll_sys::seh::page_fault_try(|| {
+    match crate::seh::page_fault_try(|| {
         let obj_locator = get_obj_locator(cppobj);
         let base = get_obj_locator_base(obj_locator);
         rtti_rva((*obj_locator).type_descriptor, base) as *const type_info
@@ -904,7 +904,7 @@ pub unsafe extern "C" fn __RTDynamicCast(
 
     // __TRY ... __EXCEPT_PAGE_FAULT: see __RTtypeid. The bad_cast throw is in the C's __TRY
     // too; it is after it here, which is the same thing, since the filter passes a C++ throw.
-    let Some(ret) = ntdll_sys::seh::page_fault_try(|| {
+    let Some(ret) = crate::seh::page_fault_try(|| {
     let mut ret: *mut core::ffi::c_void;
     let obj_locator = get_obj_locator(cppobj);
     let base = get_obj_locator_base(obj_locator);
@@ -956,7 +956,7 @@ pub unsafe extern "C" fn __RTCastToVoid(cppobj: *mut core::ffi::c_void) -> *mut 
     }
 
     // __TRY ... __EXCEPT_PAGE_FAULT: see __RTtypeid.
-    let Some(ret) = ntdll_sys::seh::page_fault_try(|| {
+    let Some(ret) = crate::seh::page_fault_try(|| {
         let obj_locator = get_obj_locator(cppobj);
         (cppobj as *mut u8).offset(-((*obj_locator).base_class_offset as isize)) as *mut core::ffi::c_void
     }) else {
@@ -2084,7 +2084,7 @@ pub unsafe extern "C" fn _is_exception_typeof(ti: *const type_info, ep: *mut EXC
 
     // __TRY ... __EXCEPT_PAGE_FAULT {}: a garbage record leaves `ret` at -1 and terminates
     // below, rather than faulting inside the caller's filter.
-    let _ = ntdll_sys::seh::page_fault_try(|| {
+    let _ = crate::seh::page_fault_try(|| {
     let rec: *mut EXCEPTION_RECORD = (*ep).ExceptionRecord;
 
     if is_cxx_exception(rec) != 0 {
