@@ -43,8 +43,12 @@ extern "system" {
     fn IoCallDriver(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS;
 }
 
-const IOCTL_GET_SYS_BUTTON_EVENT: ULONG = 0x220000;
-const IOCTL_GET_SYS_BUTTON_CAPS: ULONG = 0x220004;
+// poclass.h: CTL_CODE(FILE_DEVICE_BATTERY, 0x51 / 0x50, METHOD_BUFFERED, FILE_READ_ACCESS).
+// These were 0x220000 / 0x220004 (FILE_DEVICE_UNKNOWN functions 0 and 1), codes no button
+// driver answers, so the power manager never learned a power/sleep/lid button's caps.
+// scan_const_contradictions caught it against i8042prt's and mouclass's (clang-derived) values.
+const IOCTL_GET_SYS_BUTTON_EVENT: ULONG = 0x294144;
+const IOCTL_GET_SYS_BUTTON_CAPS: ULONG = 0x294140;
 const SYS_BUTTON_POWER: ULONG = 0x01;
 const SYS_BUTTON_SLEEP: ULONG = 0x02;
 const SYS_BUTTON_LID: ULONG = 0x04;
