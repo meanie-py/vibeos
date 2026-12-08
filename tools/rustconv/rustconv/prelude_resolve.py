@@ -1121,9 +1121,16 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
         }
         - own
     )
+    from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+    # A core-prelude name (`assert`) is forwarded, never named here: see CORE_PRELUDE_MACROS.
+    forward = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if not m or not names:
         return False
     line = f"pub use win32macros_rust::{{{', '.join(names)}}};"
+    if forward:
+        line += "\n" + forward.rstrip("\n")
     if m.group(0) == line:
         return False
     prelude.write_text(text[: m.start()] + line + text[m.end() :])
