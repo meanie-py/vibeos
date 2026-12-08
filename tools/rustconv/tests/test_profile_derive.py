@@ -2264,6 +2264,57 @@ def test_a_body_less_cell_owns_its_shims_sources(tmp_path):
     assert m.name == "ddraw" and m.module_type == "win32dll" and m.unicode
 
 
+def test_a_shims_source_spelled_through_a_variable_resolves_repo_rooted(tmp_path):
+    # d3d10: `add_library(d3d10_shims OBJECT ... ${REACTOS_SOURCE_DIR}/dll/.../blob.c)` kept
+    # the entry raw, joined it under the module dir, and crashed reading a path that does
+    # not exist. A bare `${SOURCE}` list name must still stay a list reference.
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "dll" / "d3d10"
+    mod.mkdir(parents=True)
+    other = tmp_path / "dll" / "d3dcompiler_43"
+    other.mkdir(parents=True)
+    (mod / "main.c").write_text("")
+    (mod / "listed.c").write_text("")
+    (other / "blob.c").write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "list(APPEND SOURCE listed.c)\n"
+        "add_library(d3d10_shims OBJECT main.c ${SOURCE}"
+        " ${REACTOS_SOURCE_DIR}/dll/d3dcompiler_43/blob.c)\n"
+        "add_cargo_module(d3d10 d3d10-cargo d3d10.dll\n    KIND win32dll\n"
+        "    DESTINATION reactos/system32)\n"
+    )
+    m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="d3d10")
+    got = sorted(str(p.resolve().relative_to(tmp_path.resolve())) for p in m.compiled_tus)
+    assert got == ["dll/d3d10/listed.c", "dll/d3d10/main.c", "dll/d3dcompiler_43/blob.c"]
+
+
+def test_a_quoted_define_value_survives_into_a_valid_bash_array(tmp_path):
+    # dwrite: `add_definitions(-DSONAME_LIBFREETYPE="libfreetype")`. str.strip('"') ate the
+    # closing quote, the compile db added a shell-escaped twin, and the emitted VER_DEFS
+    # line was a bash syntax error that broke gen_driver_types.sh for EVERY driver.
+    import shlex
+    import subprocess
+
+    from rustconv.profile_derive import _default_ver_defs, _expand, parse_cmakelists
+
+    assert _expand('-DX="y"', {}) == ['-DX="y"']
+    assert _expand('"a b"', {}) == ["a b"]
+    mod = tmp_path / "dll" / "dw"
+    mod.mkdir(parents=True)
+    (mod / "a.c").write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        'add_definitions(-DSONAME_LIBFREETYPE="libfreetype")\n'
+        "add_library(dw MODULE a.c)\nset_module_type(dw win32dll)\n"
+    )
+    m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64")
+    defs = _default_ver_defs(m, ['-DSONAME_LIBFREETYPE=\\"libfreetype\\"'])
+    assert [d for d in defs if "SONAME" in d] == ['-DSONAME_LIBFREETYPE="libfreetype"']
+    line = "A=( " + " ".join(shlex.quote(d) for d in defs) + ' ); printf "%s\\n" "${A[@]}"'
+    out = subprocess.run(["bash", "-c", line], capture_output=True, text=True, check=True)
+    assert '-DSONAME_LIBFREETYPE="libfreetype"' in out.stdout.splitlines()
+
+
 def test_a_usermode_module_gets_ntdll_sys_opaque_types_whole(tmp_path):
     """shlwapi: ntdll-sys forward-declares IStream/IStreamVtbl/tagSTATSTG as
     `{ _unused: [u8; 0] }`; five arms hand-wrote the UNBLOCK. Derived now, typedefs included."""

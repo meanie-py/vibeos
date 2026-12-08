@@ -231,6 +231,11 @@ def _strip_vtbl_statics(rust: str) -> str:
     for ln in rust.splitlines():
         if not dropping and _VTBL_STATIC_RE.match(ln):
             dropping, depth = True, 0
+            # ...with its attributes: a `#[no_mangle]` left behind lands on the NEXT item
+            # (d3d10 effect.c: on `pub const TAG_FX10`, "const items should never be
+            # #[no_mangle]").
+            while out and re.match(r"\s*#\[", out[-1]):
+                out.pop()
         if dropping:
             depth += ln.count("[") - ln.count("]") + ln.count("{") - ln.count("}")
             if depth <= 0 and ln.rstrip().endswith(";"):
@@ -878,6 +883,16 @@ def _preamble_has_translatable_content(preamble_src: str, tu_text: str | None = 
     """
     src = re.sub(r"/\*.*?\*/", " ", preamble_src, flags=re.S)  # block comments
     src = re.sub(r"//[^\n]*", " ", src)  # line comments
+    # A `static const <X>Vtbl <name> = {..};` COM vtable table is generated from the
+    # bindgen struct, and the preamble prompt tells the model to SKIP it — so a preamble
+    # of nothing else has an empty correct answer. d3d11's decoder.c (debug channel + one
+    # vtable) got exactly that answer three ways: silence, thinking-only, then prose that
+    # does not parse — and each one hard-failed the file after its functions were paid.
+    src = re.sub(
+        r"\bstatic\s+const\s+(?:struct\s+)?\w+Vtbl\s+\w+\s*=\s*\{[^{}]*\}\s*;",
+        " ",
+        src,
+    )
     for line in src.splitlines():
         stripped = line.strip()
         if not stripped:
