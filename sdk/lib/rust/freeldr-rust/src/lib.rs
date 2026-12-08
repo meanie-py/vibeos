@@ -197,6 +197,9 @@ pub mod hwide;
 pub mod uefidisk;
 #[cfg(not(feature = "rosload"))]
 pub mod uefimem;
+// The firmware boot logo (BGRT): pure parsing, host-tested by bgrt-difftest.
+#[cfg(not(feature = "rosload"))]
+pub mod bgrt;
 #[cfg(not(feature = "rosload"))]
 pub mod uefivid;
 #[cfg(not(feature = "rosload"))]

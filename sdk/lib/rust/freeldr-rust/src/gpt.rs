@@ -82,15 +82,18 @@ pub unsafe fn read_header(drive: UCHAR) -> Option<GptHeader> {
 /// Upstream DiskGetGptPartitionEntry, into a PARTITION_TABLE_ENTRY in DISK SECTORS (the
 /// unit every consumer multiplies by the sector size). A partition the ULONG fields cannot
 /// hold is refused, not truncated.
-pub unsafe fn get_entry(drive: UCHAR, number: ULONG, out: PPARTITION_TABLE_ENTRY) -> BOOLEAN {
+pub unsafe fn get_entry(drive: UCHAR, sector: u32, number: ULONG, out: PPARTITION_TABLE_ENTRY) -> BOOLEAN {
     let Some(h) = read_header(drive) else {
         return 0;
     };
+    // The caller's sector size, which may not be the one read_header checked against.
+    if !entry_size_ok(h.SizeOfPartitionEntry, sector) {
+        return 0;
+    }
     let count = h.NumberOfPartitionEntries;
     if number == 0 || number > count {
         return 0;
     }
-    let sector = sector_size(drive);
     let size = h.SizeOfPartitionEntry;
     let per_sector = sector / size;
     let index = number - 1;

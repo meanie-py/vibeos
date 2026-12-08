@@ -352,9 +352,23 @@ pub unsafe extern "C" fn DiskGetBootPartitionEntry(
 #[no_mangle]
 pub unsafe extern "C" fn DiskGetPartitionEntry(
     DriveNumber: UCHAR,
+    SectorSize: ULONG, // 0: ask the drive
     PartitionNumber: ULONG,
     PartitionTableEntry: PPARTITION_TABLE_ENTRY,
 ) -> BOOLEAN {
+    let mut SectorSize = SectorSize;
+    if SectorSize == 0 {
+        let mut Geometry: GEOMETRY = core::mem::zeroed();
+        if MachDiskGetDriveGeometry(DriveNumber, &mut Geometry) == 0 {
+            return 0u8;
+        }
+        SectorSize = Geometry.BytesPerSector;
+    }
+    if SectorSize < 512 {
+        ERR!("Drive 0x%X: Invalid sector size %lu\n", DriveNumber as usize, SectorSize as usize);
+        return 0u8;
+    }
+    // MBR and BRFR tables are in 512-byte sectors by specification; GPT's are the disk's.
     match DiskPartitionType[DriveNumber as usize] {
         PARTITION_STYLE_MBR => {
             return DiskGetMbrPartitionEntry(DriveNumber, PartitionNumber, PartitionTableEntry);
@@ -362,12 +376,13 @@ pub unsafe extern "C" fn DiskGetPartitionEntry(
         PARTITION_STYLE_GPT => {
             #[cfg(feature = "uefi")]
             {
+                let _ = SectorSize; // UefiGetGptPartitionEntry reads the BlockIo's own block size
                 return UefiGetGptPartitionEntry(DriveNumber, PartitionNumber, PartitionTableEntry);
             }
             // The BIOS loader had no GPT at all (a GPT boot disk ended in 0x7B).
             #[cfg(not(feature = "uefi"))]
             {
-                return crate::gpt::get_entry(DriveNumber, PartitionNumber, PartitionTableEntry);
+                return crate::gpt::get_entry(DriveNumber, SectorSize, PartitionNumber, PartitionTableEntry);
             }
         }
         PARTITION_STYLE_RAW => {
