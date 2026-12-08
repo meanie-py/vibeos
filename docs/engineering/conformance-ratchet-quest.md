@@ -2446,6 +2446,13 @@ found these classes. Each has hit at least once and has no static check yet. Owe
    `c_char`, where the C indexes with `unsigned char`; it panicked). Repo-wide it is only
    urlcache today, so this is deferred until mshtml lands and can be measured again.
 
+Third instance of owed check (1), 2026-12-08: jscript-rust compared against
+`IID_IActiveScriptParse64` (and the ParseProcedure 64/2_64 pair) on every arch. activscp.idl
+makes the unsuffixed name the *32 IID unless `_WIN64`, so i386 QueryInterface returned
+E_NOINTERFACE and the engine access-violated (`20261208-144139-XS8Eif-smoke-i386`). The fix is
+cfg'd aliases in the prelude (ieflip batch 5). The lint's fixture set: urlmon's user agent,
+dbghelp's `cpu_arm64`, and these IIDs.
+
 ### 2026-12-08 — owed: a lane's own check must be able to judge struct/const-vs-clang
 
 `scan_struct_vs_clang` and `scan_const_contradictions`' clang probes report "cannot judge:
