@@ -2897,27 +2897,44 @@ def apply_hand_bodies(crate: Path, stem: str) -> list[str]:
     banked body and, if that body does not parse, blinds resolve and crate-repair for the
     whole crate (atapi's AtaCreateIdeDirectory hid 2,100 errors that way). The file holds the
     complete item; it replaces the item of the same name wherever the module defines it.
+
+    `hand/<module>/<Fn>.rs` targets that one module only. Two C files may each define a
+    static function of the same name over different types (mshtml's `impl_from_IEnumVARIANT`
+    in two TUs), and a crate-wide `hand/<Fn>.rs` can only ever replace the first.
     """
     hand = crate / "hand"
     applied: list[str] = []
     if not hand.is_dir():
         return applied
-    modules = sorted((crate / "src" / stem).glob("*.rs"))
+    src = crate / "src" / stem
+    modules = sorted(src.glob("*.rs"))
+
+    def overlay(mod: Path, name: str, body: str) -> bool:
+        text = mod.read_text()
+        span = _fn_item_span(text, name)
+        if span is None:
+            return False
+        new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
+        if new != text:
+            mod.write_text(new)
+        return True
+
     for override in sorted(hand.glob("*.rs")):
         name = override.stem
         body = override.read_text().strip("\n") + "\n"
-        for mod in modules:
-            text = mod.read_text()
-            span = _fn_item_span(text, name)
-            if span is None:
-                continue
-            new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
-            if new != text:
-                mod.write_text(new)
-            applied.append(name)
-            break
-        else:
+        if not any(overlay(mod, name, body) for mod in modules):
             raise PortError(f"hand/{override.name}: no module of {stem} defines `fn {name}`")
+        applied.append(name)
+    for override in sorted(hand.glob("*/*.rs")):
+        module, name = override.parent.name, override.stem
+        mod = src / f"{module}.rs"
+        if not mod.is_file():
+            raise PortError(f"hand/{module}/{override.name}: {stem} has no module `{module}`")
+        if not overlay(mod, name, override.read_text().strip("\n") + "\n"):
+            raise PortError(
+                f"hand/{module}/{override.name}: {module}.rs does not define `fn {name}`"
+            )
+        applied.append(f"{module}::{name}")
     return applied
 
 

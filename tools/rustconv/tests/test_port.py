@@ -2750,8 +2750,7 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     mods = tmp_path / "src"
     mods.mkdir()
     (mods / "shape.rs").write_text(
-        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
-        "pub type Keep = u32;\n"
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\npub type Keep = u32;\n"
     )
     got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
     assert got == {"VowelComponents": ["shape.rs"]}
@@ -3051,3 +3050,24 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     )
     out = port._flip_cell_build_rs(build_rs, state, cml)
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
+
+
+def test_a_per_module_hand_file_targets_only_its_module(tmp_path):
+    # mshtml: `impl_from_IEnumVARIANT` is a static in two TUs over two types; a crate-wide
+    # hand/<Fn>.rs could only ever replace the first module's copy.
+    crate = tmp_path / "m-rust"
+    mods = crate / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "a.rs").write_text("fn impl_from_X() -> *mut A {\n    bought_a()\n}\n")
+    (mods / "b.rs").write_text("fn impl_from_X() -> *mut B {\n    bought_b()\n}\n")
+    (crate / "hand" / "b").mkdir(parents=True)
+    (crate / "hand" / "b" / "impl_from_X.rs").write_text(
+        "fn impl_from_X() -> *mut B {\n    hand_b()\n}\n"
+    )
+    assert port.apply_hand_bodies(crate, "m") == ["b::impl_from_X"]
+    assert "bought_a()" in (mods / "a.rs").read_text()
+    assert "hand_b()" in (mods / "b.rs").read_text()
+    (crate / "hand" / "c").mkdir()
+    (crate / "hand" / "c" / "impl_from_X.rs").write_text("fn impl_from_X() {}\n")
+    with pytest.raises(port.PortError, match="has no module `c`"):
+        port.apply_hand_bodies(crate, "m")
