@@ -1,3 +1,4 @@
+use crate::hand_types::editstream::*;
 use crate::avifil32::api::AVIStreamGetFrame;
 use crate::avifil32::api::AVIStreamGetFrameClose;
 use crate::avifil32::api::AVIStreamGetFrameOpen;
@@ -25,30 +26,7 @@ pub static mut IID_IEditStreamInternal: GUID = _GUID {
     ],
 };
 
-#[repr(C)]
-pub struct _EditStreamTable {
-    pub pStream: PAVISTREAM,
-    pub dwStart: DWORD,
-    pub dwLength: DWORD,
-}
-pub type EditStreamTable = _EditStreamTable;
 
-#[repr(C)]
-pub struct _IAVIEditStreamImpl {
-    pub IAVIEditStream_iface: IAVIEditStream,
-    pub IAVIStream_iface: IAVIStream,
-    pub ref_: LONG,
-    pub sInfo: AVISTREAMINFOW,
-    pub pStreams: *mut EditStreamTable,
-    pub nStreams: DWORD,
-    pub nTableSize: DWORD,
-    pub bDecompress: BOOL,
-    pub pCurStream: PAVISTREAM,
-    pub pg: PGETFRAME,
-    pub lpFrame: LPBITMAPINFOHEADER,
-}
-pub type IAVIEditStreamImpl = _IAVIEditStreamImpl;
-pub type PIAVIEditStreamImpl = *mut IAVIEditStreamImpl;
 unsafe extern "C" fn impl_from_IAVIEditStream(iface: *mut IAVIEditStream) -> *mut IAVIEditStreamImpl {
     CONTAINING_RECORD!(iface, IAVIEditStreamImpl, IAVIEditStream_iface)
 }

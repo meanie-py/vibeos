@@ -1,3 +1,4 @@
+use crate::hand_types::factory::*;
 use crate::avifil32::acmstream::AVIFILE_CreateACMStream;
 use crate::avifil32::avifile::AVIFILE_CreateAVIFile;
 use crate::avifil32::icmstream::AVIFILE_CreateICMStream;
@@ -78,14 +79,7 @@ pub static mut CLSID_ACMStream: GUID = _GUID {
 #[no_mangle]
 pub static mut AVIFILE_hModule: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-#[repr(C)]
-pub struct IClassFactoryImpl {
-    pub IClassFactory_iface: IClassFactory,
-    pub ref_: LONG,
-    pub clsid: CLSID,
-}
 
-pub type PIClassFactoryImpl = *mut IClassFactoryImpl;
 unsafe extern "C" fn impl_from_IClassFactory(iface: *mut IClassFactory) -> *mut IClassFactoryImpl {
     (iface as *mut u8).sub(core::mem::offset_of!(IClassFactoryImpl, IClassFactory_iface)) as *mut IClassFactoryImpl
 }

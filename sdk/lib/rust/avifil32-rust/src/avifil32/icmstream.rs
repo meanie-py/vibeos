@@ -1,3 +1,4 @@
+use crate::hand_types::icmstream::*;
 use crate::avifil32::api::AVIStreamGetFrame;
 use crate::avifil32::api::AVIStreamGetFrameClose;
 use crate::avifil32::api::AVIStreamGetFrameOpen;
@@ -5,37 +6,9 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub const MAX_FRAMESIZE: i32 = 16 * 1024 * 1024;
 
-pub const MAX_FRAMESIZE_DIFF: i32 = 512;
 
-#[repr(C)]
-pub struct _IAVIStreamImpl {
-    pub IAVIStream_iface: IAVIStream,
-    pub ref_: LONG,
-    pub pStream: PAVISTREAM,
-    pub sInfo: AVISTREAMINFOW,
-    pub pg: PGETFRAME,
-    pub hic: HIC,
-    pub dwICMFlags: DWORD,
-    pub lCurrent: LONG,
-    pub lLastKey: LONG,
-    pub lKeyFrameEvery: LONG,
-    pub dwLastQuality: DWORD,
-    pub dwBytesPerFrame: DWORD,
-    pub dwUnusedBytes: DWORD,
-    pub lpbiCur: LPBITMAPINFOHEADER,
-    pub lpCur: LPVOID,
-    pub lpbiPrev: LPBITMAPINFOHEADER,
-    pub lpPrev: LPVOID,
-    pub lpbiOutput: LPBITMAPINFOHEADER,
-    pub cbOutput: LONG,
-    pub lpbiInput: LPBITMAPINFOHEADER,
-    pub cbInput: LONG,
-}
 
-pub type IAVIStreamImpl = _IAVIStreamImpl;
-pub type PIAVIStreamImpl = *mut _IAVIStreamImpl;
 unsafe extern "C" fn impl_from_IAVIStream(iface: *mut IAVIStream) -> *mut IAVIStreamImpl {
     (iface as *mut u8).sub(core::mem::offset_of!(IAVIStreamImpl, IAVIStream_iface)) as *mut IAVIStreamImpl
 }

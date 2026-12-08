@@ -1,3 +1,4 @@
+use crate::hand_types::guid::*;
 use crate::prelude::*;
 use core::ffi::c_void;
 

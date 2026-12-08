@@ -1,3 +1,4 @@
+use crate::hand_types::api::*;
 use crate::avifil32::tmpfile::AVIFILE_CreateAVITempFile;
 use crate::avifil32::getframe::AVIFILE_CreateGetFrame;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
@@ -18,15 +19,6 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct C2RustUnnamed_19 {
-    pub uFlags: UINT,
-    pub nStreams: INT,
-    pub ppavis: *mut PAVISTREAM,
-    pub ppOptions: *mut LPAVICOMPRESSOPTIONS,
-    pub nCurrent: INT,
-}
 
 static mut SaveOpts: C2RustUnnamed_19 = C2RustUnnamed_19 {
     uFlags: 0,
@@ -39,22 +31,7 @@ static mut SaveOpts: C2RustUnnamed_19 = C2RustUnnamed_19 {
 // #define COBJMACROS (flag only, no Rust declaration needed)
 // WINE_DEFAULT_DEBUG_CHANNEL(avifile); (debug channel macro, handled by the crate's DPRINT macros)
 
-pub const MAX_FILTERS: usize = 30; /* 30 => 7kB */
 
-#[repr(C)]
-pub struct AVIFilter {
-    pub szClsid: [WCHAR; 40],
-    pub szExtensions: [WCHAR; MAX_FILTERS * 7],
-}
-
-#[repr(C)]
-pub struct _SaveOpts {
-    pub uFlags: UINT,
-    pub nStreams: INT,
-    pub ppavis: *mut PAVISTREAM,
-    pub ppOptions: *mut LPAVICOMPRESSOPTIONS,
-    pub nCurrent: INT,
-}
 unsafe extern "C" fn AVIFILE_CLSIDFromString(idstr: LPCSTR, id: LPCLSID) -> HRESULT {
     let mut s: *const BYTE;
     let mut p: *mut BYTE;

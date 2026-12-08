@@ -1,3 +1,4 @@
+use crate::hand_types::avifile::*;
 use crate::avifil32::factory::AVIFILE_BasenameW;
 use crate::avifil32::api::AVIStreamTimeToSample;
 use crate::avifil32::extrachunk::FindChunkAndKeepExtras;
@@ -12,60 +13,10 @@ pub static RUSTCONV_WSTR_7ACD95412A8E: [u16; 7] = [0x0025u16, 0x0034, 0x002E, 0x
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub const COBJMACROS: () = ();
 
-pub const IDX_PER_BLOCK: i32 = 2730;
 
-pub type IAVIFileImpl = _IAVIFileImpl;
-pub type PIAVIFileImpl = *mut _IAVIFileImpl;
 
-#[repr(C)]
-pub struct _IAVIStreamImpl {
-    pub IAVIStream_iface: IAVIStream,
-    pub ref_: LONG,
-    pub paf: *mut IAVIFileImpl,
-    pub nStream: DWORD,
-    pub sInfo: AVISTREAMINFOW,
-    pub lpFormat: LPVOID,
-    pub cbFormat: DWORD,
-    pub lpHandlerData: LPVOID,
-    pub cbHandlerData: DWORD,
-    pub extra: EXTRACHUNKS,
-    pub lpBuffer: LPDWORD,
-    pub cbBuffer: DWORD,
-    pub dwCurrentFrame: DWORD,
-    pub lLastFrame: LONG,
-    pub idxFrames: *mut AVIINDEXENTRY,
-    pub nIdxFrames: DWORD,
-    pub idxFmtChanges: *mut AVIINDEXENTRY,
-    pub nIdxFmtChanges: DWORD,
-}
-pub type IAVIStreamImpl = _IAVIStreamImpl;
-pub type PIAVIStreamImpl = *mut _IAVIStreamImpl;
 
-#[repr(C)]
-pub struct _IAVIFileImpl {
-    pub IUnknown_inner: IUnknown,
-    pub IAVIFile_iface: IAVIFile,
-    pub IPersistFile_iface: IPersistFile,
-    pub outer_unk: *mut IUnknown,
-    pub ref_: LONG,
-    pub fInfo: AVIFILEINFOW,
-    pub ppStreams: [*mut IAVIStreamImpl; MAX_AVISTREAMS as usize],
-    pub fileextra: EXTRACHUNKS,
-    pub dwMoviChunkPos: DWORD,
-    pub dwIdxChunkPos: DWORD,
-    pub dwNextFramePos: DWORD,
-    pub dwInitialFrames: DWORD,
-    pub ckLastRecord: MMCKINFO,
-    pub idxRecords: *mut AVIINDEXENTRY,
-    pub nIdxRecords: DWORD,
-    pub cbIdxRecords: DWORD,
-    pub hmmio: HMMIO,
-    pub szFileName: LPWSTR,
-    pub uMode: UINT,
-    pub fDirty: BOOL,
-}
 unsafe extern "C" fn impl_from_IAVIStream(iface: *mut IAVIStream) -> *mut IAVIStreamImpl {
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(IAVIStreamImpl, IAVIStream_iface)) as *mut IAVIStreamImpl
 }

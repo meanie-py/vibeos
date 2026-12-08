@@ -1,3 +1,4 @@
+use crate::hand_types::extrachunk::*;
 use crate::prelude::*;
 use core::ffi::c_void;
 #[no_mangle]

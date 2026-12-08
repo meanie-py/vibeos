@@ -1,20 +1,8 @@
+use crate::hand_types::acmstream::*;
 use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct IAVIStreamImpl {
-    pub IAVIStream_iface: IAVIStream,
-    pub ref_: LONG,
-    pub pStream: PAVISTREAM,
-    pub sInfo: AVISTREAMINFOW,
-    pub has: HACMSTREAM,
-    pub lpInFormat: LPWAVEFORMATEX,
-    pub cbInFormat: LONG,
-    pub lpOutFormat: LPWAVEFORMATEX,
-    pub cbOutFormat: LONG,
-    pub acmStreamHdr: ACMSTREAMHEADER,
-}
 unsafe extern "C" fn AVIFILE_OpenCompressor(This: *mut IAVIStreamImpl) -> HRESULT {
     let mut hr: HRESULT;
 

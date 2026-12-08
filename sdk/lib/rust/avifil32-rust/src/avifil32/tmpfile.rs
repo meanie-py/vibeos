@@ -1,3 +1,4 @@
+use crate::hand_types::tmpfile::*;
 use crate::avifil32::api::AVIStreamAddRef;
 use crate::avifil32::api::AVIStreamInfoW;
 use crate::avifil32::api::AVIStreamRelease;
@@ -6,15 +7,7 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct _ITmpFileImpl {
-    pub IAVIFile_iface: IAVIFile,
-    pub ref_: LONG,
-    pub fInfo: AVIFILEINFOW,
-    pub ppStreams: *mut PAVISTREAM,
-}
 
-pub type ITmpFileImpl = _ITmpFileImpl;
 unsafe extern "C" fn impl_from_IAVIFile(iface: *mut IAVIFile) -> *mut ITmpFileImpl {
     (iface as ULONG_PTR).wrapping_sub(
         core::mem::offset_of!(ITmpFileImpl, IAVIFile_iface) as ULONG_PTR,

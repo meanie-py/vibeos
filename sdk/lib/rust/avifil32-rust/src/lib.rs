@@ -16,6 +16,21 @@ pub mod types; // bindgen island, per arch (gen_driver_types.sh avifil32)
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
 
 #[allow(clippy::module_inception)]
+pub mod hand_types {
+    pub mod acmstream;
+    pub mod api;
+    pub mod avifile;
+    pub mod editstream;
+    pub mod extrachunk;
+    pub mod factory;
+    pub mod getframe;
+    pub mod guid;
+    pub mod icmstream;
+    pub mod tmpfile;
+    pub mod wavfile;
+}
+
+#[allow(clippy::module_inception)]
 pub mod avifil32 {
     pub mod acmstream;
     pub mod api;
