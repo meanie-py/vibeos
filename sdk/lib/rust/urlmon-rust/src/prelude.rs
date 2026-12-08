@@ -280,7 +280,11 @@ pub const Uri_PROPERTY_USER_NAME: __WIDL_urlmon_generated_name_0000001A = __WIDL
 pub const Uri_PROPERTY_ZONE: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_ZONE; // island enum // gen:c6881f6de47a
 pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
 extern "C" {
-    pub fn _recalloc(block: *mut c_void, count: usize, size: usize) -> *mut c_void; // ucrt-rust/src/argv/mod.rs // gen:4243117f5a5e
+    // msvcrt has no `_recalloc` export here: <malloc.h> makes it dllimport, satisfied by
+    // msvcrtex's recalloc.c `__imp__recalloc` pointer to its own `recalloc`. A plain call
+    // links that function directly.
+    #[link_name = "recalloc"]
+    pub fn _recalloc(block: *mut c_void, count: usize, size: usize) -> *mut c_void;
     pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
     pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
     pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14

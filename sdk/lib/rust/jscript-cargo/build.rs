@@ -46,7 +46,16 @@ fn main() {
         "__WINESRC__",
     ];
 
-    Linker::new(target_json)
+    // The body passes floats by value: i386 user code needs SSE (see oleaut32).
+    let body_rustflags = match arch.as_str() {
+        "x86" => Some("-C target-feature=+sse,+sse2"),
+        _ => None,
+    };
+    let mut link = Linker::new(target_json);
+    if let Some(flags) = body_rustflags {
+        link = link.rust_build_rustflags(flags);
+    }
+    link
         .rust_staticlib("jscript-rust")
         .c_from_compile_db("jscript_shims", &["dll/win32/jscript/rust_cohab_stub.c", "dll/win32/jscript/cc_parser.tab.c", "dll/win32/jscript/parser.tab.c"])
         .rc("dll/win32/jscript/rsrc.rc", rc_includes, rc_flags, rc_defines)
