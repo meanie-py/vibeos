@@ -94,13 +94,11 @@ def test_integrate_swaps_a_com_sys_glob_for_the_prelude():
 
 def test_an_address_u8_island_stub_is_opaque():
     """jscript's island writes forward-declared structs as `pub _address: u8`."""
-    import re
-
-    from rustconv.port import _OPAQUE_BODY
+    # master folded port's _OPAQUE_BODY into crate_integrate.OPAQUE_STUB_FIELD / opaque_stubs.
+    from rustconv.crate_integrate import opaque_stubs
 
     isl = "pub struct RECharSet {\n    pub _address: u8,\n}\npub struct Real {\n    pub x: u8,\n}\n"
-    stubs = set(re.findall(rf"^pub struct (\w+) \{{\n{_OPAQUE_BODY}\}}", isl, re.M))
-    assert stubs == {"RECharSet"}
+    assert opaque_stubs(isl) == {"RECharSet"}
 
 
 def test_a_sibling_import_of_a_prelude_name_is_dropped():
