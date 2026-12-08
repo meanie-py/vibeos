@@ -910,3 +910,77 @@ def test_trace_is_still_dropped_when_diagnostics_are_kept():
     )
     assert result is not None
     assert '// TRACE("(%d)\\n", level);' in result.rust
+
+
+def test_containing_record_helper_lowers_for_free():
+    # mshtml: 36 `impl_from_IFoo` helpers were bought (or hand-written) because no shape
+    # covered the Wine COM container-of idiom.
+    result = lower(
+        "static inline HTMLAreaElement *impl_from_IHTMLAreaElement(IHTMLAreaElement *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, IHTMLAreaElement_iface);\n}",
+        name="impl_from_IHTMLAreaElement",
+        ret="HTMLAreaElement *",
+        params=[("IHTMLAreaElement *", "iface")],
+    )
+    assert result is not None and result.shape == "container_of"
+    assert (
+        "(iface as *mut u8).sub(core::mem::offset_of!(HTMLAreaElement, IHTMLAreaElement_iface))"
+        " as *mut HTMLAreaElement"
+    ) in result.rust
+
+
+def test_containing_record_through_a_nested_field():
+    result = lower(
+        "static inline HTMLAreaElement *f(HTMLDOMNode *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, element.node);\n}",
+        name="f",
+        ret="HTMLAreaElement *",
+        params=[("HTMLDOMNode *", "iface")],
+    )
+    assert result is not None
+    assert "offset_of!(HTMLAreaElement, element.node)) as *mut HTMLAreaElement" in result.rust
+
+
+@pytest.mark.parametrize(
+    ("ret", "ptr_type", "body"),
+    [
+        # the record type is not what the function returns: a cast the C implies
+        ("IUnknown *", "IFoo *", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # a typedef'd pointer return: `T *` is not provable from the spelling
+        ("PFOO", "IFoo *", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # the address is not a pointer parameter
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(other, Foo, IFoo_iface)"),
+        ("Foo *", "ULONG", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # an indexed member is outside offset_of!
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(iface, Foo, slots[0])"),
+        # anything extra in the body
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(iface + 1, Foo, IFoo_iface)"),
+    ],
+)
+def test_containing_record_outside_the_proof_pays_the_model(ret, ptr_type, body):
+    source = f"static {ret} f({ptr_type} iface)\n{{\n    return {body};\n}}"
+    assert lower(source, name="f", ret=ret, params=[(ptr_type, "iface")]) is None
+
+
+@pytest.mark.parametrize(
+    ("good", "bad"),
+    [
+        ("IHTMLAreaElement_iface))", "IHTMLOther_iface))"),  # wrong field
+        ("offset_of!(HTMLAreaElement,", "offset_of!(HTMLOther,"),  # wrong record in offset_of
+        ("(iface as *mut u8)", "(other as *mut u8)"),  # wrong pointer
+    ],
+)
+def test_the_oracle_still_sees_through_the_container_of_fold(good, bad):
+    # The verifier folds the expansion to one call; that fold must not blind it.
+    from dataclasses import replace
+
+    source = (
+        "static inline HTMLAreaElement *impl_from_IHTMLAreaElement(IHTMLAreaElement *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, IHTMLAreaElement_iface);\n}"
+    )
+    kwargs = dict(name="impl_from_IHTMLAreaElement", ret="HTMLAreaElement *")
+    result = lower(source, params=[("IHTMLAreaElement *", "iface")], **kwargs)
+    assert result is not None and good in result.rust
+    mutant = replace(result, rust=result.rust.replace(good, bad))
+    c_dep = dep(source, params=[("IHTMLAreaElement *", "iface")], **kwargs)
+    assert verify_trivial_lowering(c_dep, mutant)
