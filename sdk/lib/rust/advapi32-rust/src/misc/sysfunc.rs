@@ -422,8 +422,6 @@ static mut PROCESS_DRBG_LOCK: RTL_SRWLOCK = unsafe { core::mem::zeroed() };
 /// Reseed from the kernel after this much output or this long, as ksecdd's random.rs does. A
 /// reseed that fails (a sandboxed process can no longer open KsecDD) keeps the current key:
 /// fast key erasure still holds.
-const PROCESS_RESEED_BYTES: u64 = 1 << 20;
-const PROCESS_RESEED_MS: u64 = 5 * 60 * 1000;
 /// The process the state was seeded in, and when. A clone (RtlCloneUserProcess) inherits the
 /// state byte for byte, so parent and child would hand out the same bytes: a changed process
 /// id forces a reseed, and a clone that cannot reseed fails rather than repeat its parent.
@@ -507,12 +505,15 @@ pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, dwLen: ULONG) -
     let drbg = &mut *core::ptr::addr_of_mut!(PROCESS_DRBG);
     let pid = GetCurrentProcessId();
     let now = GetTickCount64();
-    let cloned = drbg.seeded && PROCESS_DRBG_PID != pid;
-    if !drbg.seeded
-        || cloned
-        || drbg.since_reseed >= PROCESS_RESEED_BYTES
-        || now.wrapping_sub(PROCESS_DRBG_SEEDED_MS) >= PROCESS_RESEED_MS
-    {
+    let decision = drbg::must_reseed(
+        drbg.seeded,
+        PROCESS_DRBG_PID,
+        pid,
+        PROCESS_DRBG_SEEDED_MS,
+        now,
+        drbg.since_reseed,
+    );
+    if decision != drbg::Reseed::No {
         let mut seed = [0u8; 48];
         let ok = NT_SUCCESS(KsecSeedMaterial(&mut seed));
         if ok {
@@ -521,7 +522,7 @@ pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, dwLen: ULONG) -
             PROCESS_DRBG_SEEDED_MS = now;
         }
         seed.fill(0);
-        if !drbg.seeded || (cloned && !ok) {
+        if !drbg::may_generate(decision, ok) {
             RtlReleaseSRWLockExclusive(lock);
             return 0u8;
         }
