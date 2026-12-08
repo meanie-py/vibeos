@@ -5060,8 +5060,8 @@ unsafe extern "C" fn codeview_process_info(
 }
 #[no_mangle]
 pub unsafe extern "C" fn pe_load_debug_directory(pcs: *const process, module: *mut module, mapping: *const BYTE, sectp: *const IMAGE_SECTION_HEADER, nsect: DWORD, dbg: *const IMAGE_DEBUG_DIRECTORY, nDbg: ::core::ffi::c_int) -> BOOL {
-    let mut ret: BOOL;
-    let mut i: ::core::ffi::c_int;
+    let mut ret: BOOL = FALSE;
+    let mut i: ::core::ffi::c_int = 0;
     let mut msc_dbg: msc_debug_info = msc_debug_info {
         module: core::ptr::null_mut::<module>(),
         nsect: 0,
@@ -5077,71 +5077,74 @@ pub unsafe extern "C" fn pe_load_debug_directory(pcs: *const process, module: *m
     msc_dbg.nomap = 0;
     msc_dbg.omapp = core::ptr::null::<OMAP_DATA>();
 
-    ret = FALSE;
-
-    /* First, watch out for OMAP data */
-    i = 0;
-    while i < nDbg {
-        if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_OMAP_FROM_SRC {
-            msc_dbg.nomap = ((*dbg.offset(i as isize)).SizeOfData as usize)
-                .wrapping_div(core::mem::size_of::<OMAP_DATA>() as usize)
-                as ::core::ffi::c_int as _;
-            msc_dbg.omapp = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize)
-                as *const OMAP_DATA;
-            break;
-        }
-        i += 1;
-    }
-
-    'done: {
-        /* Now, try to parse CodeView debug info */
-        i = 0;
-        while i < nDbg {
-            if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_CODEVIEW {
-                msc_dbg.root = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize);
-                ret = codeview_process_info(pcs, &raw mut msc_dbg);
-                if ret != 0 {
-                    break 'done;
-                }
-            }
-            i += 1;
-        }
-
-        /* If not found, try to parse COFF debug info */
-        i = 0;
-        while i < nDbg {
-            if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_COFF {
-                msc_dbg.root = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize);
-                ret = coff_process_info(&raw mut msc_dbg);
-                if ret != 0 {
-                    break 'done;
-                }
-            }
-            i += 1;
-        }
-    }
-
-    /* FIXME: this should be supported... this is the debug information for
-     * functions compiled without a frame pointer (FPO = frame pointer omission)
-     * the associated data helps finding out the relevant information
-     */
-    i = 0;
-    while i < nDbg {
-        if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_FPO {
-            FIXME!("This guy has FPO information\n");
-        }
-        i += 1;
-    }
-
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
-        ERR!("Got a page fault while loading symbols\n");
+    // msc.c:3406-3476: the whole parse runs under `__TRY ... __EXCEPT_PAGE_FAULT`, so a
+    // debug directory whose PointerToRawData lies outside the mapping answers FALSE
+    // (with the ERR) instead of faulting the process that called dbghelp.
+    let guarded = ntdll_sys::seh::page_fault_try(|| {
         ret = FALSE;
-    }
 
-    return ret;
+        /* First, watch out for OMAP data */
+        i = 0;
+        while i < nDbg {
+            if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_OMAP_FROM_SRC {
+                msc_dbg.nomap = ((*dbg.offset(i as isize)).SizeOfData as usize)
+                    .wrapping_div(core::mem::size_of::<OMAP_DATA>() as usize)
+                    as ::core::ffi::c_int as _;
+                msc_dbg.omapp = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize)
+                    as *const OMAP_DATA;
+                break;
+            }
+            i += 1;
+        }
+
+        'done: {
+            /* Now, try to parse CodeView debug info */
+            i = 0;
+            while i < nDbg {
+                if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_CODEVIEW {
+                    msc_dbg.root = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize);
+                    ret = codeview_process_info(pcs, &raw mut msc_dbg);
+                    if ret != 0 {
+                        break 'done;
+                    }
+                }
+                i += 1;
+            }
+
+            /* If not found, try to parse COFF debug info */
+            i = 0;
+            while i < nDbg {
+                if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_COFF {
+                    msc_dbg.root = mapping.offset((*dbg.offset(i as isize)).PointerToRawData as isize);
+                    ret = coff_process_info(&raw mut msc_dbg);
+                    if ret != 0 {
+                        break 'done;
+                    }
+                }
+                i += 1;
+            }
+        }
+
+        /* FIXME: this should be supported... this is the debug information for
+         * functions compiled without a frame pointer (FPO = frame pointer omission)
+         * the associated data helps finding out the relevant information
+         */
+        i = 0;
+        while i < nDbg {
+            if (*dbg.offset(i as isize)).Type == IMAGE_DEBUG_TYPE_FPO {
+                FIXME!("This guy has FPO information\n");
+            }
+            i += 1;
+        }
+        ret
+    });
+    match guarded {
+        Some(r) => r,
+        None => {
+            ERR!("Got a page fault while loading symbols\n");
+            FALSE
+        }
+    }
 }
 
 // msc.c:85-89 `struct pdb_module_info` (module-private, translated from its C definition).

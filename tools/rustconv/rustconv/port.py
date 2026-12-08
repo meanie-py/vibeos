@@ -3041,21 +3041,6 @@ def _call_span(lines: list[str], target: str) -> range | None:
     return range(start, len(lines))
 
 
-def _cxx_lane_tus(state: dict) -> list[str]:
-    """C++ TUs of a C port (no `port cppapp`) that have no Rust: the C++ lane's, and they stay
-    compiled through the flip. comdlg32's autocomp.cpp beside nine flipped .c TUs. A C TU
-    without Rust is never in this list -- it still stops the flip."""
-    if state.get("cppapp"):
-        return []
-    return [
-        tu
-        for tu in state.get("tus", [])
-        if tu.lower().endswith((".cpp", ".cc", ".cxx"))
-        and not _flip_output(state, tu).is_file()
-        and not (_flip_output(state, tu).with_suffix("") / "mod.rs").is_file()
-    ]
-
-
 def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
