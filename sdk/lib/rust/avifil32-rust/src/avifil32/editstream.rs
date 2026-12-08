@@ -1,3 +1,4 @@
+use crate::avifil32::guid::IID_IEditStreamInternal;
 use crate::hand_types::editstream::*;
 use crate::avifil32::api::AVIStreamGetFrame;
 use crate::avifil32::api::AVIStreamGetFrameClose;
@@ -9,22 +10,6 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[no_mangle]
-pub static mut IID_IEditStreamInternal: GUID = _GUID {
-    Data1: 0x2000a as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0 as ::core::ffi::c_ushort,
-    Data3: 0 as ::core::ffi::c_ushort,
-    Data4: [
-        0xc0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x46 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
 
 
 unsafe extern "C" fn impl_from_IAVIEditStream(iface: *mut IAVIEditStream) -> *mut IAVIEditStreamImpl {

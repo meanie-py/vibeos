@@ -21,7 +21,6 @@ pub static mut IID_IEditStreamInternal: GUID = _GUID {
     ],
 };
 
-#[no_mangle]
 pub static mut CLSID_ICMStream: GUID = _GUID {
     Data1: 0x20001 as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,
@@ -38,7 +37,6 @@ pub static mut CLSID_ICMStream: GUID = _GUID {
     ],
 };
 
-#[no_mangle]
 pub static mut CLSID_WAVFile: GUID = _GUID {
     Data1: 0x20003 as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,
@@ -55,7 +53,6 @@ pub static mut CLSID_WAVFile: GUID = _GUID {
     ],
 };
 
-#[no_mangle]
 pub static mut CLSID_ACMStream: GUID = _GUID {
     Data1: 0x2000f as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,

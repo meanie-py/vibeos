@@ -1,3 +1,4 @@
+use crate::avifil32::guid::{CLSID_ACMStream, CLSID_ICMStream};
 use crate::hand_types::factory::*;
 use crate::avifil32::acmstream::AVIFILE_CreateACMStream;
 use crate::avifil32::avifile::AVIFILE_CreateAVIFile;
@@ -25,41 +26,9 @@ pub static mut CLSID_AVIFile: GUID = _GUID {
     ],
 };
 
-#[no_mangle]
-pub static mut CLSID_ICMStream: GUID = _GUID {
-    Data1: 0x20001 as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0 as ::core::ffi::c_ushort,
-    Data3: 0 as ::core::ffi::c_ushort,
-    Data4: [
-        0xc0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x46 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
 
 #[no_mangle]
 
-#[no_mangle]
-pub static mut CLSID_ACMStream: GUID = _GUID {
-    Data1: 0x2000f as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0 as ::core::ffi::c_ushort,
-    Data3: 0 as ::core::ffi::c_ushort,
-    Data4: [
-        0xc0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x46 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
 
 #[no_mangle]
 pub static mut AVIFILE_hModule: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
