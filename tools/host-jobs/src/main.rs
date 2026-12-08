@@ -582,9 +582,12 @@ impl Broker {
                 None
             };
             let weight = admission::requested(&body);
-            if !admission::fits(weight, reserved, unconsumed, policy, available) {
-                // An aged large job must eventually drain smaller backfill jobs.
-                if now().saturating_sub(born) >= 120_000 {
+            let oversize = admission::oversize(weight, reserved, unconsumed, policy, available);
+            if !admission::admits(weight, reserved, unconsumed, policy, available) {
+                // An aged large job must eventually drain smaller backfill jobs. One too
+                // big for an idle host drains them at once: nothing starts behind it, and
+                // it runs alone when the last reservation is gone (`admits`).
+                if oversize || now().saturating_sub(born) >= 120_000 {
                     break;
                 }
                 continue;
@@ -597,6 +600,14 @@ impl Broker {
                 return Err(io::Error::other("invalid ticket JSON"));
             }
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
+            if oversize {
+                // Granted alone, bigger than the box: job-metrics.jsonl carries the ticket's
+                // fields, so a profile that keeps learning past the host stays visible.
+                grant.push_str(&format!(
+                    ",\"oversize\":true,\"oversize_ceiling_kib\":{}",
+                    available.saturating_sub(policy.headroom)
+                ));
+            }
             if w > 1 {
                 let list: Vec<String> = usable.iter().map(usize::to_string).collect();
                 grant.push_str(&format!(",\"cpu_slots\":[{}]", list.join(",")));
@@ -650,7 +661,7 @@ impl Broker {
                             .collect();
                         let (policy, reserved, unconsumed) =
                             self.memory_usage(&rows, Some(&t.path));
-                        if !admission::fits(
+                        if !admission::admits(
                             admission::requested(&body),
                             reserved,
                             unconsumed,

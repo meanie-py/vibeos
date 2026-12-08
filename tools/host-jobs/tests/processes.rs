@@ -702,6 +702,65 @@ fn memory_waiters_leave_cpu_for_small_jobs_and_survive_owner_death() {
 }
 
 #[test]
+fn an_oversize_head_drains_the_queue_runs_alone_then_backfill_resumes() {
+    // 100 MiB free, budget 1024: 200 fits the budget but no idle host here.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "100")
+            .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+            .args([
+                "--kind",
+                "compile",
+                "--",
+                "sh",
+                "-c",
+                &format!(
+                    "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                    f.0.join(name).display(),
+                    f.0.join(format!("release-{name}")).display()
+                ),
+            ])
+            .spawn()
+            .unwrap()
+    };
+    let mut running = spawn("running", "64");
+    f.wait("running");
+    let mut oversize = spawn("oversize", "200");
+    thread::sleep(Duration::from_millis(150));
+    // Queued behind the oversize head; it would fit beside `running`, but must not start.
+    let mut small = spawn("small", "16");
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("oversize").exists(),
+        "oversize waits for the running job"
+    );
+    assert!(
+        !f.0.join("small").exists(),
+        "nothing backfills past a draining head"
+    );
+    f.release("running", &mut running);
+    f.wait("oversize");
+    thread::sleep(Duration::from_millis(300));
+    assert!(!f.0.join("small").exists(), "the oversize job runs alone");
+    f.release("oversize", &mut oversize);
+    f.wait("small");
+    f.release("small", &mut small);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let flagged: Vec<_> = log
+        .lines()
+        .filter(|l| l.contains("\"oversize\":true"))
+        .collect();
+    assert_eq!(
+        flagged.len(),
+        1,
+        "only the oversize grant is flagged: {log}"
+    );
+    assert!(flagged[0].contains("\"oversize_ceiling_kib\":102400"));
+}
+
+#[test]
 fn impossible_reservation_fails_before_command_and_metrics_preserve_exit() {
     let f = Fixture::new();
     let result = f
