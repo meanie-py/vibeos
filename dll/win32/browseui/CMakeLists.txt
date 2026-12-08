@@ -19,8 +19,14 @@ add_cargo_module(browseui browseui-cargo browseui.dll
     KIND win32dll
     DESTINATION reactos/system32
     EXTRA_DEPENDS browseui_shims psdk uuid_sources xdk shellbars shellfind)
-add_custom_command(TARGET browseui POST_BUILD
+# A real OUTPUT, not POST_BUILD: POST_BUILD on a cargo custom target ran on every build
+# (see base/shell/rshell/CMakeLists.txt).
+add_custom_command(
+  OUTPUT "${CMAKE_BINARY_DIR}/base/shell/filebrowser/browseui.dll"
   COMMAND "${CMAKE_COMMAND}" -E copy
      "${CMAKE_CURRENT_BINARY_DIR}/browseui.dll"
      "${CMAKE_BINARY_DIR}/base/shell/filebrowser/browseui.dll"
-  COMMENT "Copying to output directory")
+  DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/browseui.dll" browseui
+  COMMENT "Copying browseui.dll to output directory")
+add_custom_target(browseui_copies ALL
+  DEPENDS "${CMAKE_BINARY_DIR}/base/shell/filebrowser/browseui.dll")
