@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -354,11 +355,13 @@ def fetch_tag_file(tag: str, path: str) -> str | None:
 
 def rust_fn_names(rust_dir: Path) -> set[str]:
     names: set[str] = set()
-    for rs in rust_dir.rglob("*.rs"):
-        if "target" in rs.parts:
-            continue
-        text = _RUST_LINE_COMMENT.sub("", rs.read_text(errors="replace"))
-        names.update(_RUST_FN.findall(text))
+    # prune cargo `target` dirs BEFORE descending into them
+    for root, dirs, files in os.walk(rust_dir):
+        dirs[:] = [d for d in dirs if d != "target"]
+        for f in files:
+            if f.endswith(".rs"):
+                text = (Path(root) / f).read_text(errors="replace")
+                names.update(_RUST_FN.findall(_RUST_LINE_COMMENT.sub("", text)))
     return names
 
 
