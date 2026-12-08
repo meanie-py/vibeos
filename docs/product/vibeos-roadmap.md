@@ -657,6 +657,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
+  2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
+  a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
+  GENERIC_READ|GENERIC_WRITE, CREATE_ALWAYS) with `CreateFileMappingW(file, NULL,
+  PAGE_READONLY, 0, 0, NULL)`. On amd64 that call fails with ERROR_INVALID_PARAMETER (87)
+  under the C and the Rust dbghelp alike (run `20261208-113250-T04luj`, "minidump map failed
+  87 (mapping failed)"). i386 crashed at the same point before the probe checked the result
+  (`20261208-012031-954L2R`). arm64 maps it and reads every stream back
+  (`20261208-003306-NBzOCd`). Since f4fec0e24a6 the probe reports the failure and skips the
+  read-back, so the minidump stream checks are ungraded on amd64/i386 until this is fixed.
+  Owed: reproduce with a write-then-map test, then find which parameter NtCreateSection
+  rejects (the file size after the write is the first suspect, since max size 0 means
+  "the file's size").
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
