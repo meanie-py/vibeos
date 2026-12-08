@@ -36,7 +36,29 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-12-07 night; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-08; branch `upstream-sync-2`)
+
+- **Landing:**
+  - Batch 286 is `upstream-sync-2 @ 4399152efb2`. It holds the amstream/qedit flip, the ole32/oleaut32/mlang Tier-5 work, wine_pin baseline, scan_guid_values and the check-tooling fixes.
+  - `fba6ba253ac` (the devenum + qcap flip, plus three more rustconv resolve fixes) was sent as a follow-up.
+  - Check both with `./vibeos-cli land-status --tip <sha>`.
+- **Grading in flight:** `/tmp/claude-1000/s/609209636234/grade-dq.sh` (logs `dq-*.log`) runs Wine's devenum, amstream and qedit suites on the Rust (amd64, `--payload dshowwinetest`). Read the smoke `summary.json`. If devenum fails tests, rerun the same payload on the pre-flip C (`git stash` the flip, or check out `4399152efb2`'s CMake in a scratch worktree) and diff the `[APITEST:...]` lines.
+- **Tier 5 method:** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
+  - Done: ole32, oleaut32, mlang (hand ports beat buying for all three); devenum and qcap (fresh buys at 11.19, now flipped).
+  - The bought oleaut32 bodies stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
+- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165.
+- **Next:**
+  1. The rest of Tier 5 at wine-11.19 via `wine_pin baseline`, then d3dx9_36.
+  2. Then bump the Wine pin to the latest tag (wine-11.23 as of 2026-12-08) as ONE step, and let `wine_pin baseline` count the delta. control-plane asked for this; don't move the pin mid-Tier-5.
+  3. ReactOS upstream 9425bc51790 `[SNDVOL32]` horizontal scrollbar in low-res (#9313, 481+/22-). sndvol32 is Rust-flipped (sndvol32-rust), so this is a drift port, not a plain merge. Take it in the next ReactOS sync.
+- **Owed:**
+  - A VarDecDiv/VarAnd `difftest-contract`.
+  - ole32 ring stg_prop still uses enumx enumerators.
+  - The com-sys PROPVARIANT bindgen is stale (no `cac`).
+  - The usbdex rework, NTUSER keyboard, ARM64 headers and NT5 `*_ALL_ACCESS` (table below).
+  - After lint-rs's `widl-to-rust-native` lands, regenerate size/offset checks with `tools/codegen layout-checks`, not the retired `verify_sizes.py`/`verify_offsets.py`.
+
+## Earlier RESUME HERE (2026-12-07 night; superseded)
 
 - **Landing:** `upstream-sync-2 @ ac35fbdce79` replaced 8b5b16f0781 in integrator batch 286, which the integrator is gating SOLO. It is the amstream/qedit flip plus the ole32/oleaut32 Tier-5 integration. Later commits have NOT been sent yet: 8ec855f25ad (wine_pin baseline), 2398d48780a (mlang C sync), bf459ae60d2 (mlang port + scan_guid_values zero/IDL GUIDs + usbaudio/cdrom GUID fixes). Check `./vibeos-cli land-status --tip ac35fbdce79`.
 - **Tier 5 method (changed tonight):** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
