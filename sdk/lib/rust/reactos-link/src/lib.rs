@@ -3444,7 +3444,7 @@ fn read_json_string(b: &[u8], start: usize) -> (String, usize) {
 /// emitted `.rs` (for a stub crate's `build.rs` to hand to `include!`). This is
 /// the Rust-output counterpart of the `rpc_server_stub` link method: instead of
 /// compiling widl's generated C and linking it, we transliterate it to Rust
-/// (via `tools/widl_to_rust.py`, against the `midl-rt` crate) so the stub is
+/// (via `tools/codegen widl-to-rust`, against the `midl-rt` crate) so the stub is
 /// pure Rust with no C in the tree.
 ///
 /// Steps (all in `OUT_DIR/rpc-<name>/`):
@@ -3453,7 +3453,7 @@ fn read_json_string(b: &[u8], start: usize) -> (String, usize) {
 ///   2. Compile `<name>.c` → `<name>.o` (compile_commands.json replay) PURELY to
 ///      read the exact per-arch external symbol decorations (i386 stdcall `@N`,
 ///      incl. by-value struct params) — the `.o` is never linked.
-///   3. Run `widl_to_rust.py` (`--symobj <name>.o --arch <a> --nm <llvm-nm>`)
+///   3. Run `tools/codegen widl-to-rust` (`--symobj <name>.o --arch <a> --nm <llvm-nm>`)
 ///      → `<name>.rs`.
 ///
 /// `name` is the stub base (e.g. `svcctl_s`); `c_marker` the cmake target whose
@@ -3473,7 +3473,7 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     // host-tools `widl`, no `build.ninja`, and no `compile_commands.json` — the
     // three inputs the regenerate path below needs (widl codegen + the widl
     // command + the decoration compile). Fall back to the committed per-arch stub
-    // `.rs` (the deterministic widl→widl_to_rust.py output), exactly the WS2/WS3
+    // `.rs` (the deterministic widl→`codegen widl-to-rust` output), exactly the WS2/WS3
     // pattern: the cmake build regenerates it below (so it can never go stale),
     // the committed copy is used ONLY when there is no cmake build at all.
     // Regen: build services-cargo / winlogon-cargo with a configured build-<arch>
@@ -3535,22 +3535,30 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
         .unwrap_or_else(|e| panic!("compile {name}.c for decorations: {e}"));
     assert!(st.success(), "decoration compile failed for {name}");
 
-    // 3. transliterate to Rust
+    // 3. transliterate to Rust (`tools/codegen widl-to-rust`; no Python on the build path).
     let nm = repo_root.join(".build-tools/llvm-mingw/bin/llvm-nm");
-    let script = repo_root.join("tools/widl_to_rust.py");
-    let st = Command::new("python3")
-        .arg(&script)
+    let st = Command::new(repo_root.join("tools/codegen"))
+        .arg("widl-to-rust")
         .arg(&gen_c)
         .arg("--symobj").arg(&gen_o)
         .arg("--arch").arg(arch.name)
         .arg("--nm").arg(&nm)
         .arg("-o").arg(&gen_rs)
         .traced_status()
-        .unwrap_or_else(|e| panic!("run widl_to_rust.py for {name}: {e}"));
-    assert!(st.success(), "widl_to_rust.py failed for {name}");
+        .unwrap_or_else(|e| panic!("codegen widl-to-rust for {name}: {e}"));
+    assert!(st.success(), "codegen widl-to-rust failed for {name}");
 
     println!("cargo:rerun-if-changed={}", repo_root.join(idl_rel).display());
-    println!("cargo:rerun-if-changed={}", script.display());
+    for dep in [
+        "tools/codegen",
+        "rust-toolchain.toml",
+        "tools/vibeos-codegen/Cargo.toml",
+        "tools/vibeos-codegen/Cargo.lock",
+        "tools/vibeos-codegen/src/widl_rust.rs",
+        "tools/vibeos-codegen/src/widl_cli.rs",
+    ] {
+        println!("cargo:rerun-if-changed={}", repo_root.join(dep).display());
+    }
     println!("cargo:rerun-if-changed={}", ninja_path.display());
     gen_rs
 }
@@ -3688,16 +3696,38 @@ fn widl_command_from_ninja(ninja: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Rewrite the two `-o <path>.{c,h}` outputs of a replayed `widl` command to our
-/// OUT_DIR paths (leaving the `-H <name>.h` include-name hint + all `-I`/`-D`/
-/// flags untouched). Whitespace-split is safe: ReactOS build paths have no spaces.
+/// Rewrite a replayed `widl` command so it writes ONLY under our OUT_DIR: the two
+/// `-o <path>.{c,h}` outputs and the `--depfile` go to `gen_c`/`gen_h`/`gen_c.d`
+/// (the `-H <name>.h` include-name hint and all `-I`/`-D` flags stay), and every
+/// `&&` step after widl is dropped. cmake's COMMAND chains
+/// `&& cmake -E cmake_transform_depfile <build>/<name>.c.d <build>/CMakeFiles/d/<hash>.d`,
+/// and replaying that rewrote NINJA's depfile for the real edge, now naming our
+/// OUT_DIR `.c` — so ninja saw an edge whose depfile mentions a different output,
+/// called it dirty, regenerated the stub and relinked services/winlogon/lsasrv/
+/// samsrv on EVERY ninja run, and the next cell build (`rerun-if-changed`
+/// build.ninja) replayed it again (2026-12-08: a gate's reaffirm never reached a
+/// no-op). Whitespace-split is safe: ReactOS build paths have no spaces.
 fn rewrite_widl_outputs(cmd: &str, name: &str, gen_c: &str, gen_h: &str) -> String {
     let dot_c = format!("/{name}.c");
     let dot_h = format!("/{name}.h");
+    let gen_d = format!("{gen_c}.d");
+    // Keep `cd <dir> && widl -s ... && widl -h ...` — every step through the LAST widl
+    // invocation (cmake emits one per output: `-s` writes the .c, `-h` the .h) — and drop
+    // what follows: `cmake_transform_depfile`, which rewrites ninja's own depfile.
+    let steps: Vec<&str> = cmd.split(" && ").collect();
+    let is_widl = |s: &&str| s.split_whitespace().next().is_some_and(|w| w.ends_with("/widl") || w == "widl");
+    let last = steps.iter().rposition(is_widl).unwrap_or(steps.len() - 1);
+    let cmd = steps[..=last].join(" && ");
     let parts: Vec<&str> = cmd.split_whitespace().collect();
     let mut out: Vec<String> = Vec::with_capacity(parts.len());
     let mut i = 0;
     while i < parts.len() {
+        if parts[i] == "--depfile" && i + 1 < parts.len() {
+            out.push("--depfile".to_string());
+            out.push(gen_d.clone());
+            i += 2;
+            continue;
+        }
         if parts[i] == "-o" && i + 1 < parts.len() {
             let t = parts[i + 1];
             out.push("-o".to_string());
@@ -3805,6 +3835,40 @@ fn transform_cc(cmd: &str, obj: &str) -> Vec<String> {
         j += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod widl_replay_tests {
+    use super::rewrite_widl_outputs;
+
+    #[test]
+    fn the_replay_writes_nothing_outside_out_dir() {
+        // (A trailing `\` continues the literal: the line break and indent vanish.)
+        let cmd = "cd /tmp/vibeos/base/system/services && /tmp/vibeos/build-amd64/host-tools/bin/widl \
+            -I/tmp/vibeos/sdk/include -m64 --win64 -s \
+            --depfile /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c.d \
+            -o /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c -H svcctl_s.h \
+            /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl \
+            && /tmp/vibeos/build-amd64/host-tools/bin/widl -I/tmp/vibeos/sdk/include -m64 \
+            --win64 -h -o /tmp/vibeos/build-amd64/base/system/services/svcctl_s.h \
+            /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl \
+            && /usr/bin/cmake -E cmake_transform_depfile Ninja gccdepfile /tmp/vibeos \
+            /tmp/vibeos/base/system/services /tmp/vibeos/build-amd64 \
+            /tmp/vibeos/build-amd64/base/system/services \
+            /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c.d \
+            /tmp/vibeos/build-amd64/CMakeFiles/d/7d86.d";
+        let out = rewrite_widl_outputs(&cmd, "svcctl_s", "/o/svcctl_s.c", "/o/svcctl_s.h");
+        assert!(!out.contains("build-amd64/base"), "{out}");
+        assert!(!out.contains("cmake_transform_depfile"), "{out}");
+        assert!(!out.contains("CMakeFiles/d"), "{out}");
+        assert!(out.starts_with("cd /tmp/vibeos/base/system/services && "), "{out}");
+        assert!(out.contains("--depfile /o/svcctl_s.c.d -o /o/svcctl_s.c -H svcctl_s.h"), "{out}");
+        // BOTH widl steps survive: the second writes the header the .c includes.
+        assert!(out.contains("-h -o /o/svcctl_s.h /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl"), "{out}");
+        assert_eq!(out.matches("host-tools/bin/widl").count(), 2, "{out}");
+        // widl's own path is a READ, not an output: it stays.
+        assert!(out.contains("/tmp/vibeos/build-amd64/host-tools/bin/widl"), "{out}");
+    }
 }
 
 #[cfg(test)]

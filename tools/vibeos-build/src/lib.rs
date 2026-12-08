@@ -142,6 +142,7 @@ pub mod artifact_lifetime;
 
 pub mod artifact_execution_api;
 
+pub mod lld_forwarding;
 pub mod media_stage;
 
 pub mod cargo_orchestrate;

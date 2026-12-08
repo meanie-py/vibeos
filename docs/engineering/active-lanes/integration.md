@@ -163,6 +163,11 @@ that is present but MOVED passes; only the diff file shows that, so read it.
   branch, nothing else. Never `reset --hard`, never `checkout`/`restore` to discard, never
   move `master` locally. Dropping a lane from a batch means re-creating `integration` and
   merging the others again.
+- **Publish the accepted queue on every change:** `./vibeos-cli land-status --set-queue -`
+  with the whole queue as JSON on stdin (format: `tests/qemu/cli/README.md`, land-status).
+  Without it, a lane accepted into a later slot reads NOT LANDED and concludes its
+  submission was lost (2026-12-08: research and conformance did; conformance resubmitted).
+  Mark a lane waiting on someone else `held`. Your `land --direct` push drops landed slots.
 
 ## Conflicts are yours to resolve
 
@@ -171,7 +176,7 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
 - **Append-only files** (`gen_driver_types.sh` case arms, workspace `members`): take the
   union of both sides' entries.
 - **Generated files:** take master's side, then regenerate: `tools/cohab-census.txt` with
-  `python3 tools/cohab_census.py --write`; `sdk/lib/rust/Cargo.lock` with
+  `tools/codegen cohab-census --write`; `sdk/lib/rust/Cargo.lock` with
   `cargo metadata --offline --format-version 1 >/dev/null` from `sdk/lib/rust`; the apiset
   table with `python3 tools/gen_apisets_table.py`.
 - **Line endings / whitespace-only:** take either side, normalized to the file's existing

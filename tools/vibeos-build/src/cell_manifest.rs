@@ -29,9 +29,9 @@ pub fn post(cmd: &[String], out: &str, _arch: &str) -> Result<String> {
                 .ok_or_else(|| Error::new("pefixup missing option"))?
         ));
     }
-    if cmd.len() >= 5
-        && cmd[..4] == ["/usr/bin/cmake", "-E", "env", "python3"]
-        && cmd[4].ends_with("sdk/tools/fix_lld_forwarding.py")
+    if cmd.len() == 3
+        && cmd[0] == format!("{CANON}/tools/build-infra")
+        && cmd[1] == "fix-lld-forwarding"
     {
         return Ok("fix_lld_forwarding".into());
     }
@@ -174,7 +174,10 @@ pub fn derive(arch_name: &str, root: &Path) -> Result<Vec<Value>> {
             p.display()
         )));
     }
-    crate::ninja::require_configured(&local(root, &root.join(format!("build-{arch_name}")))?, root)?;
+    crate::ninja::require_configured(
+        &local(root, &root.join(format!("build-{arch_name}")))?,
+        root,
+    )?;
     let text = read(&local(root, &p)?)?;
     let pattern = Regex::new(
         r"\nbuild ([^\n]*?): CUSTOM_COMMAND[^\n]*\n  COMMAND = ([^\n]*)\n  DESC = Cargo-linking ([^\n]*)",

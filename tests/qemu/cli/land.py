@@ -50,6 +50,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -1030,7 +1031,9 @@ def _explain_tip(repo: Path, tip: str) -> int:
     print(
         f"  NOT LANDED: {short} is not on origin/master and not in the integrator's current "
         "batch. If you sent it, the integrator has not merged it yet (or bounced it: read "
-        "its reply); if you did not, `./vibeos-cli land` prints the message to send."
+        "its reply); if you did not, `./vibeos-cli land` prints the message to send. (This "
+        "is the Python door: it cannot read the integrator's ACCEPTED queue; the native "
+        "door can.)"
     )
     return 1
 
@@ -1038,6 +1041,14 @@ def _explain_tip(repo: Path, tip: str) -> int:
 def cmd_land_status(args, repo: Path) -> int:
     """`vibeos-cli land-status`: who holds the land lock, who waits on it, and the
     integrator's current batch. With `--tip <sha>`, answers about ONE commit instead."""
+    if getattr(args, "set_queue", None):
+        # The accepted queue (tools/vibeos-test/src/land_queue.rs) is native-only: refuse
+        # rather than accept a queue this door cannot validate or answer from.
+        print(
+            "land-status --set-queue is native-only: unset VIBEOS_LAND_STATUS_DOOR",
+            file=sys.stderr,
+        )
+        return 2
     tip = getattr(args, "tip", None)
     if tip:
         return _explain_tip(repo, tip)

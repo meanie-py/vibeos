@@ -197,6 +197,9 @@ pub mod hwide;
 pub mod uefidisk;
 #[cfg(not(feature = "rosload"))]
 pub mod uefimem;
+// The firmware boot logo (BGRT): pure parsing, host-tested by bgrt-difftest.
+#[cfg(not(feature = "rosload"))]
+pub mod bgrt;
 #[cfg(not(feature = "rosload"))]
 pub mod uefivid;
 #[cfg(not(feature = "rosload"))]
@@ -221,6 +224,10 @@ pub mod uefildr;
 // freeldr.sys (BIOS) does NOT have these (the BIOS path hands off to rosload).
 #[cfg(any(feature = "uefi", feature = "rosload"))]
 pub mod options;
+// ntldr/advopts.c: the NT entries' F5/F8 Advanced Boot Options menu (upstream split it out
+// of options.c, which now holds only the F2 setup menu).
+#[cfg(any(feature = "uefi", feature = "rosload"))]
+pub mod advopts;
 #[cfg(any(feature = "uefi", feature = "rosload"))]
 pub mod oslist;
 #[cfg(any(feature = "uefi", feature = "rosload"))]
@@ -267,6 +274,8 @@ pub mod winldr_arm64;
 // headless = arch-neutral loader logic — DEFINED in rosload (rosload.cmake
 // owns the C copies; flipping = these Rust modules take over). Always on.
 pub mod setupldr;
+// GPT through the generic sector reader: every firmware path (upstream disk/part_gpt.c).
+pub mod gpt;
 pub mod inffile;
 pub mod headless;
 // drivemap is BIOS-only (x86 BIOS Int13 drive remapping); UEFI's stubs.c

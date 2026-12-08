@@ -58,7 +58,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
 ### Tier 2 — Systemic Rust-native fixes (above Wine-DLL translation)
 
 - **⭐ Exported-symbol trampoline refactor** *(new; Size: M, mechanical)* — split every exported symbol into a snake_case **native `nt_foo()`** (plain Rust ABI, holds the logic) + a generated **`NtFoo` trampoline** that is the *only* place `extern "system"/"fastcall"/stdcall` lives. Done mechanically in Python across all ~1,700+ monolith exports (thousands fleet-wide). **This is the capstone of the ghost-tax "two copies of the truth" program**: internal callers hit the native fn, so there is no hand-written `extern` decl left to drift — it kills the ABI-mismatch bug class the crate-split flushes cross-crate, `scan_cc_mismatch` catches same-crate (316 baseline), and `verify_ffi` guards (161). Also the natural substrate for idiomation (§3) and for **generating** crate-split's cross-crate decls instead of hand-writing them — so do it *aware of* the crate-split. **Re-scoped 2026-07-25 — Size is L-XL, not M: the real surface is 24,823 `#[no_mangle]` exports fleet-wide** (the ~1,700 figure was ntoskrnl-only, and is accurate for it; win32k alone is 3,788). It also cannot be an edit campaign over the decls that exist — it must GENERATE them from one authority and retype call sites in the same pass. Two shortcuts were probed and closed as dead ends (decl-follows-def bakes in wrong ABIs; `verify_ffi`'s 6 ABI findings are correctly baselined local shims, not bugs) — see the warnings-burndown lane plan, 2026-07-25, before restarting.
-- **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. `tools/verify_ucrtbase_cohab.py` gates it; see rust-port-status.md's CRT row.
+- **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. the `verify_ucrtbase_cohab` lint gates it; see rust-port-status.md's CRT row.
 - **ntoskrnl crate-split continuation** *(Size: M)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
 
 ### Tier 3 — Resume translation (the through-line)
@@ -464,12 +464,12 @@ it" on 2026-10-03.
 
 **Done 2026-10-03:**
 
-- **`tools/strip_msvc_cmake.py`** partially evaluates every CMake `if`/`elseif` with the
+- **`tools/codegen strip-msvc-cmake`** (was `tools/strip_msvc_cmake.py`) partially evaluates every CMake `if`/`elseif` with the
   MSVC facts fixed (`MSVC`/`MSVC_IDE` false, compiler id never "MSVC") and resolves what
   that decides: dead arms deleted with their attached comments, surviving arms dedented,
   compound conditions rewritten (`MSVC OR X` -> `X`). Its first run resolved 203
   conditions in 144 files. `vibeos-cli check` runs it as `strip_msvc_cmake` with an EMPTY
-  baseline, so **after an upstream merge, run `python3 tools/strip_msvc_cmake.py --write`**
+  baseline, so **after an upstream merge, run `tools/codegen strip-msvc-cmake --write`**
   when the check names new sites. Vendored trees are skipped (their CMake is the tree's).
 - Deleted: `vendor/stlport` (116K lines; registry entry, patch and notices with it),
   `sdk/cmake/msvc.cmake`, `sdk/cmake/baseaddress_msvc.cmake`, `toolchain-msvc.cmake`,
@@ -641,8 +641,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 - [ ] **Rust warnings tail, from the retired `warnings-burndown` lane** (added 2026-11-29):
   clashing_extern ~260 (win32k 209, ntoskrnl 50 -- mostly harmless spellings),
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
-  `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
-  Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+  `tools/codegen warning-census build-* --recheck-store-hits` before starting (native since
+  2026-12-08); its ranker is native too (`tools/codegen rank-unused-assignments`). *(archive/warnings-burndown-plan.md, HANDOFF)*
 - [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
   user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
   registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
@@ -806,6 +806,28 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
+  `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
+  status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
+  `[EXIT-THR] ... 0x80000003` follow). No run times out: every sweep run still exits, and none
+  exits 0xc0000008. Rate, measured: master + the RtlGenRandom fix 3 of 4 boots
+  (`20261208-080021-YTspjV`, in runs S, i1 and i2); with integrity-v2 3 of 4
+  (`20261208-071658-mg2Jcv`, `20261208-064109-jPyQuI`); older master boots 2 of 5. So it
+  is pre-existing, not integrity's, and not sandbox-specific. It is not a hang: the crashed
+  process is Chrome's FIRST CRASHPAD HANDLER, and the killer is the `--monitor-self` handler
+  watching it. The payload's dumpinfo of the YTspjV run-S dump reads `ptype = crashpad-handler`,
+  `exception code=0x80000003 addr=chrome_elf.dll+0x11d0c1` (an official-build CHECK is an
+  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. This is the CHECK the
+  graviton-spike plan disassembled on 2026-12-05: PartitionAlloc's free path refusing a
+  pointer that is in no pool (masks with `~0x7_FFFF_FFFF` against the regular pool base
+  0x8_0000_0000), reached from a thread-exit TLS callback. The freed pointer is most likely
+  rbx: 0x10_0000_4c00 here and 0x10_0000_5000 on 12-05, both just past the end of a 32 GiB
+  pool (0x10_0000_0000); rdi (0x1_4031_af40) is in chrome.exe's .rdata, so it is not.
+  Hypothesis: a block from an OS heap placed in the first free VA after Chrome's pool
+  reservation is handed to Chrome's shimmed free. Owed: what allocates at 0x10_0000_xxxx
+  (which heap or region sits there). Public symbols do not help: the Chromium symbol server
+  has no PDB for this Chrome for Testing chrome_elf.dll (404). A kill on a PLAIN boot would
+  be new: nothing runs crashpad there.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
