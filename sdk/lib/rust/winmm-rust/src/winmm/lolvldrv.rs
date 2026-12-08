@@ -254,10 +254,16 @@ pub unsafe extern "C" fn MMDRV_Get(_hndl: HANDLE, type_: UINT, bCanBeID: BOOL) -
                 < (core::mem::size_of::<[LPWINE_MLD; 40]>()
                     / core::mem::size_of_val(&MM_MLDrvs[0 as usize]))
             {
-                mld = MM_MLDrvs[idx as usize];
-                if !mld.is_null() && (*mld).type_ != type_ {
-                    mld = core::ptr::null_mut::<tagWINE_MLD>();
-                }
+                // lolvldrv.c: __TRY { ... } __EXCEPT_PAGE_FAULT { mld = NULL; }
+                mld = ntdll_sys::seh::page_fault_try(|| {
+                    let m = MM_MLDrvs[idx as usize];
+                    if !m.is_null() && (*m).type_ != type_ {
+                        core::ptr::null_mut::<tagWINE_MLD>()
+                    } else {
+                        m
+                    }
+                })
+                .unwrap_or(core::ptr::null_mut::<tagWINE_MLD>());
             }
         }
     }

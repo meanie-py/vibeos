@@ -125,11 +125,19 @@ unsafe extern "C" fn DRIVER_GetNumberOfModuleRefs(hModule: HMODULE, found: *mut 
 }
 #[no_mangle]
 pub unsafe extern "C" fn DRIVER_FindFromHDrvr(hDrvr: HDRVR) -> LPWINE_DRIVER {
-    let mut d: LPWINE_DRIVER = core::ptr::null_mut::<tagWINE_DRIVER>();
-    d = hDrvr as LPWINE_DRIVER;
-    if !d.is_null() && (*d).dwMagic != WINE_DI_MAGIC as DWORD {
-        d = core::ptr::null_mut::<tagWINE_DRIVER>();
-    }
+    // driver.c wraps the magic check in __TRY/__EXCEPT_PAGE_FAULT { return NULL; }: a
+    // garbage HDRVR from the caller answers "no such driver" instead of faulting its process.
+    let d: LPWINE_DRIVER = match ntdll_sys::seh::page_fault_try(|| {
+        let d = hDrvr as LPWINE_DRIVER;
+        if !d.is_null() && (*d).dwMagic != WINE_DI_MAGIC as DWORD {
+            core::ptr::null_mut::<tagWINE_DRIVER>()
+        } else {
+            d
+        }
+    }) {
+        Some(d) => d,
+        None => return core::ptr::null_mut::<tagWINE_DRIVER>(),
+    };
     if !d.is_null() {
         WINE_TRACE!("%p -> %p, %p\n", hDrvr, (*d).lpDrvProc, (*d).dwDriverID as *mut ::core::ffi::c_void);
     } else { WINE_TRACE!("%p -> NULL\n", hDrvr); }
