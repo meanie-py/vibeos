@@ -469,3 +469,48 @@ def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
     assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
         "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
     )
+
+
+def test_widl_struct_return_wrapper_hides_the_ret_out_param():
+    """d2d1: `ID2D1RenderTarget_GetPixelFormat(This)` is a widl C inline that returns the
+    struct by value; the vtable slot's trailing `__ret` must not leak into the signature."""
+    from rustconv.sdk_macros import _render_wrapper
+
+    got = _render_wrapper(
+        "ID2D1RenderTarget_GetPixelFormat",
+        "ID2D1RenderTarget",
+        "GetPixelFormat",
+        ([("__ret", "*mut D2D1_PIXEL_FORMAT")], "*mut D2D1_PIXEL_FORMAT"),
+    )
+    assert "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT" in got
+    assert "let mut __ret: D2D1_PIXEL_FORMAT = core::mem::zeroed();" in got
+    assert "*((*(*This).lpVtbl).GetPixelFormat.unwrap_unchecked())(This, &mut __ret)" in got
+    # An ordinary method keeps the vtable's signature verbatim.
+    plain = _render_wrapper(
+        "IUnknown_Release", "IUnknown", "Release", ([], "ULONG")
+    )
+    assert "fn IUnknown_Release(This: *mut IUnknown) -> ULONG" in plain
+    assert "__ret" not in plain
+
+
+def test_widl_overload_slot_is_preferred_over_the_inherited_one(tmp_path):
+    """d2d1: IDWriteFactory2_CreateGlyphRunAnalysis must call the slot widl named
+    `IDWriteFactory2_CreateGlyphRunAnalysis`, not the base CreateGlyphRunAnalysis."""
+    from rustconv.sdk_macros import com_wrappers
+
+    vt = """
+#[repr(C)]
+pub struct IFoo2Vtbl {
+    pub Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32) -> HRESULT>,
+    pub IFoo2_Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32, b: f32) -> HRESULT>,
+}
+#[repr(C)]
+pub struct IFoo2 {
+    pub lpVtbl: *const IFoo2Vtbl,
+}
+"""
+    for arch in ("i386", "amd64", "arm64"):
+        (tmp_path / f"types_{arch}.rs").write_text(vt)
+    got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
+    assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
+    assert "b: f32" in got
