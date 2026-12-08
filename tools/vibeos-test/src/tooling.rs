@@ -61,6 +61,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             let target = match name {
                 "test" | "build" => ".cache/vibeos-build/target".to_string(),
                 "lint" => ".cache/vibeos-lint/test-target".to_string(),
+                // NOT tools/codegen's target dir: pytest calls tools/codegen in parallel with
+                // this, and a `cargo test` that re-uplifts target/debug/vibeos-codegen unlinks
+                // it under a caller about to exec it (gate 280's ENOENT, 2026-12-06).
+                "codegen" => ".cache/vibeos-codegen/test-target".to_string(),
                 _ => format!(".cache/vibeos-{name}/target"),
             };
             let mut cmd = vec![
