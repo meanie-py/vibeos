@@ -89,9 +89,58 @@ pub fn fits(
                 .saturating_sub(policy.headroom)
                 .saturating_sub(unconsumed)
 }
+/// A request no IDLE host could satisfy: over the budget, or over what would be available
+/// with every broker job's consumed memory handed back (`available` plus reserved-but-used).
+pub fn oversize(
+    request: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    !fits(
+        request,
+        0,
+        0,
+        policy,
+        available.saturating_add(reserved.saturating_sub(unconsumed)),
+    )
+}
+/// `fits`, except that a request is always admitted when no broker job holds a reservation:
+/// a job too big for the box runs ALONE rather than never. Without this, a request no idle
+/// host could satisfy (a learned 39.7 GiB lint peak against 22.7 GiB of headroom-adjusted
+/// MemAvailable, 2026-12-08) is refused forever, and once it ages past the backfill guard
+/// the dispatcher stops at it: every queued job in the fleet waited behind it with 0 slots
+/// running. The aged guard now drains the queue to it, and then it starts.
+pub fn admits(
+    request: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    reserved == 0 || fits(request, reserved, unconsumed, policy, available)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_request_too_big_for_the_box_runs_alone_rather_than_never() {
+        let p = Policy {
+            budget: 100,
+            headroom: 10,
+        };
+        // 80 can never fit 50 available - 10 headroom; with nothing reserved it runs.
+        assert!(!fits(80, 0, 0, p, 50));
+        assert!(admits(80, 0, 0, p, 50));
+        // With anything else holding a reservation it still waits its turn.
+        assert!(!admits(80, 1, 0, p, 50));
+        assert!(admits(30, 10, 5, p, 50));
+        // Oversize is judged against an idle host: 30 consumed by running jobs comes back.
+        assert!(oversize(80, 40, 10, p, 50));
+        assert!(!oversize(60, 40, 10, p, 50));
+        assert!(oversize(101, 0, 0, p, 1000), "over the budget");
+    }
     #[test]
     fn charges_unconsumed_reservations_and_preserves_headroom() {
         let p = Policy {
