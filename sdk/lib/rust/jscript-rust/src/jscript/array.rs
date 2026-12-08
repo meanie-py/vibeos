@@ -1239,7 +1239,7 @@ unsafe extern "C" fn sort_cmp(ctx: *mut script_ctx_t, cmp_func: *mut jsdisp_t, v
     if !cmp_func.is_null() {
         let mut args: [jsval_t; 2] = [v1, v2];
         let mut res: jsval_t = core::mem::zeroed();
-        let mut n: f64 = core::mem::zeroed();
+        let mut n: f64 = 0.0;
 
         hres = jsdisp_call_value(cmp_func, jsval_undefined(), DISPATCH_METHOD as WORD, 2 as ::core::ffi::c_uint, args.as_mut_ptr(), &mut res);
         if hres < 0 {
