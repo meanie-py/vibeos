@@ -402,11 +402,13 @@ def switch_facts(dp: pd.DerivedProfile) -> list[str]:
     find these on its own -- an unknown name in a pattern is a binding, not an error.
     """
     return sorted(
-        m.group(1)
-        for f in dp.errors
-        if f.code == "SWITCH_CONST_IN_BASE_HEADER"
-        for m in [re.search(r"`(\w+)`", f.detail)]
-        if m
+        {  # one finding per TU that uses the constant, so deduplicate
+            m.group(1)
+            for f in dp.errors
+            if f.code == "SWITCH_CONST_IN_BASE_HEADER"
+            for m in [re.search(r"`(\w+)`", f.detail)]
+            if m
+        }
     )
 
 

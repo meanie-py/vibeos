@@ -39,6 +39,10 @@ OURS_ONLY = {"CMakeLists.txt", "c_oracle.cmake", "rust_cohab_stub.c", "precomp.h
 _IDENT = re.compile(r"([A-Za-z_]\w*)\s*\(")
 
 
+_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+_MACRO_CALL = re.compile(r"^[A-Z_][A-Z0-9_]*\(.*\)\s*$")
+
+
 def functions(text: str) -> dict[str, str]:
     """Top-level function definitions by name -> body text (signature included).
 
@@ -51,12 +55,25 @@ def functions(text: str) -> dict[str, str]:
     while i < len(lines):
         line = lines[i]
         if line.startswith("{"):
-            sig = "\n".join(lines[start:i])
-            names = _IDENT.findall(sig.split("=")[0]) if "(" in sig else []
+            # A column-0 macro call above the definition (`DEFINE_THISCALL_WRAPPER(f, 8)`) is
+            # not its name: it named every thiscall function after the macro.
+            sig_lines = lines[start:i]
+            while len(sig_lines) > 1 and _MACRO_CALL.match(sig_lines[0]):
+                sig_lines = sig_lines[1:]
+            sig = "\n".join(sig_lines)
+            # Name it from code only: a comment block above the definition ("perform the
+            # conversion (rounding ...") named variant.c/vartype.c functions after words in it.
+            code = _COMMENT.sub(" ", sig)
+            names = _IDENT.findall(code.split("=")[0]) if "(" in code else []
             j = i
             while j < len(lines) and not lines[j].startswith("}"):
                 j += 1
-            if names and not re.search(r"\b(struct|union|enum)\b[^(]*$", sig):
+            # A struct/union/enum DEFINITION has no parameter list; a function whose parameter
+            # is `const struct read_buffer *buffer` does. Testing only for a `struct` keyword
+            # with no `(` after it dropped every such function, which hid ole32's whole
+            # wine-11 property-read rewrite from the drift count.
+            is_function = sig.rstrip().endswith(")")
+            if names and (is_function or not re.search(r"\b(struct|union|enum)\b[^(]*$", sig)):
                 # `static HRESULT WINAPI foo(...)`: the first identifier before `(` is the name.
                 name = names[0]
                 out[name] = "\n".join(lines[start : j + 1])

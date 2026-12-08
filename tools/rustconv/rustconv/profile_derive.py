@@ -3366,13 +3366,17 @@ def _own_island_aliases(prelude: Path) -> set[str]:
     return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
 
 
-def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
+def prelude_provided_names(
+    prelude: Path | None, text: str | None = None, *, _seen: set[Path] | None = None
+) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
     if text is None:
         if prelude is None or not prelude.is_file():
             return set()
         text = _read(prelude)
+        if _seen is None:
+            _seen = {prelude}
     names = set(re.findall(r"^\s*pub const (\w+)", text, re.M))
     for body in re.findall(r"^\s*pub use [\w:]+::\{([^}]*)\}\s*;", text, re.M):
         for item in body.split(","):
@@ -3381,6 +3385,16 @@ def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set
                 names.add(words[-1])
     names.update(re.findall(r"^\s*pub use [\w:]+::(\w+)\s*;", text, re.M))
     names.update(re.findall(r"^\s*pub use [\w:]+ as (\w+)\s*;", text, re.M))
+    # `pub use crate::win_consts::*;` provides everything that module defines: ole32-rust
+    # transcribed its CF_*/WM_* constants into win_consts.rs and globbed it in, which is the
+    # fix SWITCH_CONST_IN_BASE_HEADER asks for, and the check went on blocking it.
+    if prelude is not None and _seen is not None:
+        src = prelude.parent
+        for module in re.findall(r"^\s*pub use crate::(\w+)::\*\s*;", text, re.M):
+            for path in (src / f"{module}.rs", src / module / "mod.rs"):
+                if path.is_file() and path not in _seen:
+                    _seen.add(path)
+                    names |= prelude_provided_names(path, _seen=_seen)
     return names
 
 
@@ -4218,18 +4232,24 @@ def derive(
             # Allowlisting a BASE header would re-emit the whole platform locally. The two
             # sane fixes are hand-transcribing the constant into the prelude, or teaching the
             # shared -sys bindgen about it. Say so instead of proposing a monster island.
-            findings.append(
-                Finding(
-                    "error",
-                    "SWITCH_CONST_IN_BASE_HEADER",
-                    f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the -sys "
-                    f"crate ({sys_crate}), so the "
-                    "island will not carry it and the match arm becomes a silent catch-all "
-                    "(§9.112). Fix by transcribing it into the crate prelude, or by adding its "
-                    f"owning enum/#define to the -sys bindgen — NOT by allowlisting {ref.name}, "
-                    "which would re-emit the whole platform.",
+            # One finding per TU whose `case` uses it: the hazard is in THAT file's match, so
+            # it blocks buying that file and nothing else (`blocking_errors(c_file)`). As a
+            # module-wide finding it stopped a 16-function ole32 stg_prop.c re-buy over
+            # clipboard.c's WM_* labels, which nothing in the purchase touched.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_IN_BASE_HEADER",
+                        f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the "
+                        f"-sys crate ({sys_crate}), so the "
+                        "island will not carry it and the match arm becomes a silent catch-all "
+                        "(§9.112). Fix by transcribing it into the crate prelude, or by adding "
+                        f"its owning enum/#define to the -sys bindgen — NOT by allowlisting "
+                        f"{ref.name}, which would re-emit the whole platform.",
+                        subject=tu,
+                    )
                 )
-            )
             continue
         if rx not in allow_reasons:
             allow_reasons[rx] = (

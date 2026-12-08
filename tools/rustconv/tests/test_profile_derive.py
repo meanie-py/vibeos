@@ -2493,3 +2493,48 @@ def test_wrapper_lines_survive_bash_ansi_c_quoting():
         check=True,
     ).stdout
     assert out.split("\n") == lines
+
+
+def test_prelude_provided_names_follows_a_crate_glob_reexport(tmp_path):
+    """ole32-rust transcribed CF_*/WM_* into win_consts.rs and globbed it into the prelude --
+    the fix SWITCH_CONST_IN_BASE_HEADER asks for -- and the check went on reporting them."""
+    from rustconv.profile_derive import prelude_provided_names
+
+    (tmp_path / "prelude.rs").write_text(
+        "pub use crate::win_consts::*;\npub use crate::nested::*;\npub use core::ptr::*;\n"
+    )
+    (tmp_path / "win_consts.rs").write_text(
+        "pub const CF_BITMAP: u32 = 2;\nconst PRIVATE: u32 = 1;\n"
+    )
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "mod.rs").write_text(
+        "pub use crate::win_consts::*;\npub const WM_TIMER: u32 = 0x113;\n"
+    )
+    names = prelude_provided_names(tmp_path / "prelude.rs")
+    assert {"CF_BITMAP", "WM_TIMER"} <= names
+    assert "PRIVATE" not in names
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[3] / "build-amd64/compile_commands.json").is_file(),
+    reason="needs a configured build-amd64: ./vibeos-cli build --arch amd64",
+)
+def test_a_switch_const_in_another_tu_does_not_block_this_one():
+    """ole32's clipboard.c and ole2.c `case` on WM_* labels com-sys lacks. That is a reason
+    not to buy THOSE files, and it used to block a 16-function stg_prop.c re-buy too."""
+    from rustconv.profile_derive import derive_source
+
+    root = Path(__file__).resolve().parents[3]
+    dp = derive_source(
+        root / "dll/win32/ole32/stg_prop.c",
+        root,
+        arch="amd64",
+        preferred_target="ole32",
+        usermode=True,
+        focus=True,
+        sys_crate="com-sys",
+    )
+    codes = lambda fs: [f for f in fs if f.code == "SWITCH_CONST_IN_BASE_HEADER"]  # noqa: E731
+    assert codes(dp.errors), "fixture went stale: ole32 no longer has any such label"
+    assert not codes(dp.blocking_errors("dll/win32/ole32/stg_prop.c"))
+    assert codes(dp.blocking_errors("dll/win32/ole32/clipboard.c"))
