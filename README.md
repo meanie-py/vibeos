@@ -76,7 +76,7 @@ lines of translated Rust (plus 10M lines of generated bindings, which we don't c
 | Win32 DLLs (mostly Wine) | 34% |
 | DirectX | 0% |
 
-*Lines of compiled C replaced by Rust, from `python3 tools/port_audit.py` at 2026-10-18.*
+*Lines of compiled C replaced by Rust, from `tools/codegen port-audit` (then `tools/port_audit.py`) at 2026-10-18.*
 
 The per-module ledger, generated from the build graph and stamped with its commit, is
 [`docs/engineering/rust-port-status.md`](docs/engineering/rust-port-status.md).

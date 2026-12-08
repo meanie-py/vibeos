@@ -80,13 +80,18 @@ pub fn lint(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         if args["update_baseline"] == true {
             cmd.push("--update-baseline".into());
         }
+        let mut full = vec![runner.display().to_string()];
         if let Some(explain) = args["explain"].as_str() {
             cmd.extend(["--explain".into(), explain.into()]);
-            let s = Command::new(&runner).args(&cmd).current_dir(repo).status()?;
+            full.extend(cmd);
+            let full = cli_check::brokered_lint(repo, full)?;
+            let s = Command::new(&full[0]).args(&full[1..]).current_dir(repo).status()?;
             return Ok(code(status(s)));
         }
-        let out = Command::new(&runner)
-            .args(&cmd)
+        full.extend(cmd);
+        let full = cli_check::brokered_lint(repo, full)?;
+        let out = Command::new(&full[0])
+            .args(&full[1..])
             .current_dir(repo)
             .stdin(Stdio::inherit())
             .output()?;

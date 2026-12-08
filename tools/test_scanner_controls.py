@@ -4158,7 +4158,8 @@ UNCOVERED: dict[str, str] = {
         "each way a faithful translation legitimately SPELLS a literal differently"
     ),
     "verify_ucrtbase_cohab": (
-        "covered by tools/test_verify_ucrtbase_cohab.py (8 tests) — positive control is the "
+        "covered by tools/vibeos-lint/src/rules/verify_ucrtbase_cohab.rs (11 tests) — positive "
+        "control is the "
         "one-line accident the crate split exists to prevent, `crt-shared-cargo` depending on "
         "`msvcrt-crt-rust`, plus the transitive form; negatives are the correct wiring and a "
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
