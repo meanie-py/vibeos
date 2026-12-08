@@ -1918,12 +1918,12 @@ mod tests {
 
     #[test]
     fn a_hang_still_fails_and_the_factor_is_capped() {
-        // 10x is capped at 4x: 0.2s + 0.6s, then killed.
-        let started = Instant::now();
+        // 10x is capped at 4x: 0.2s + 0.6s, then killed (well before the 5 s sleep ends).
+        let mut budget = test_budget::fixed(Duration::from_secs(3));
         let (code, timed_out, ext) = spool(sleep("5"), 200, Some(10.0));
         assert_eq!((code, timed_out), (124, true));
         assert_eq!(ext.unwrap().granted, Duration::from_millis(600));
-        assert!(started.elapsed() < Duration::from_secs(3));
+        budget.check(|| "the capped extension did not kill the hang".into());
         assert_eq!(
             super::load_extension(Duration::from_secs(10), f64::NAN),
             Duration::ZERO
