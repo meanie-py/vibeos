@@ -2535,7 +2535,9 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
     # definition is in force from its own line to the next `#define`/`#undef` of the same
     # name: dinput's device.c defines FE five times, once as `case x: TRACE(#x); break`, and
     # keying on the name alone reported its later `FE(GUID_XAxis)` TABLE as 26 case labels.
-    case_params: dict[tuple[str, int, int], list[int]] = {}
+    # Each hit carries the (prefix, suffix) token-pasted around the parameter, ("", "")
+    # for a plain `case x:`.
+    case_params: dict[tuple[str, int, int], dict[int, set[tuple[str, str]]]] = {}
     redefs: dict[str, list[int]] = {}
     for rm in re.finditer(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)", src_text, re.M):
         redefs.setdefault(rm.group(1), []).append(rm.start())
@@ -2556,10 +2558,15 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
         probe = body
         for i, p in enumerate(params):
             probe = re.sub(rf"\b{re.escape(p)}\b", f"__rcv_case_param_{i}__", probe)
+        # Token pasting: `case VT_ ## x:` names VT_I2 for CASE_COPY(I2), not I2. Collapse
+        # `##` so the pasted label parses as ONE identifier with the sentinel inside it, and
+        # remember what was pasted around it. oleaut32's recinfo.c reported its 20 VT_*
+        # arms as bare `I2`, `BSTR`, ... -- all UNOWNED, all blocking, none real.
+        probe = re.sub(r"\s*##\s*", "", probe)
         # A replacement list is a fragment; give it a switch to live in so `case` parses.
         probe_bytes = f"void __rcv_probe(void){{switch(0){{{probe}\n}}}}".encode()
         tree = parser.parse(probe_bytes)
-        hits: set[int] = set()
+        hits: dict[int, set[tuple[str, str]]] = {}
         stack = [tree.root_node]
         while stack:
             node = stack.pop()
@@ -2575,12 +2582,13 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
                 inner.extend(v.children)
                 if v.type == "identifier":
                     text = probe_bytes[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    if text in sentinels:
-                        hits.add(sentinels[text])
+                    pm = re.fullmatch(r"(\w*?)__rcv_case_param_(\d+)__(\w*)", text)
+                    if pm and f"__rcv_case_param_{pm.group(2)}__" in sentinels:
+                        hits.setdefault(int(pm.group(2)), set()).add((pm.group(1), pm.group(3)))
         if hits:
             later = [at for at in redefs.get(name, ()) if at > m.start()]
             until = min(later, default=len(src_text))
-            case_params[(name, m.start(), until)] = sorted(hits)
+            case_params[(name, m.start(), until)] = hits
     if not case_params:
         return []
 
@@ -2595,13 +2603,20 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
             if args is None:
                 continue  # unbalanced (truncated file / inside a string) — not an arm
             line = src_text.count("\n", 0, call.start()) + 1
-            for i in idxs:
+            for i, pastes in idxs.items():
                 if i >= len(args):
                     continue
-                # The argument may be `(x)` or a cast; take every identifier in it, the
-                # same rule the AST walk uses for a literal `case` value.
-                for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
-                    found.append(SwitchConst(ident, key, line))
+                for prefix, suffix in sorted(pastes):
+                    if prefix or suffix:
+                        # A pasted label is one token: the argument itself must be one.
+                        arg = args[i].strip()
+                        if re.fullmatch(r"\w+", arg):
+                            found.append(SwitchConst(f"{prefix}{arg}{suffix}", key, line))
+                        continue
+                    # The argument may be `(x)` or a cast; take every identifier in it,
+                    # the same rule the AST walk uses for a literal `case` value.
+                    for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
+                        found.append(SwitchConst(ident, key, line))
     return found
 
 
@@ -4321,15 +4336,19 @@ def derive(
                 )
     for o in owners:
         if o.owner_kind == "UNOWNED":
-            findings.append(
-                Finding(
-                    "error",
-                    "SWITCH_CONST_UNOWNED",
-                    f"`{o.ident}` is used in a case label but NO header in the include closure "
-                    "and no -sys crate defines it — the match arm WILL silently match "
-                    "everything (§9.112). Find its owner and add it to the wrapper.",
+            # Per using TU, like SWITCH_CONST_IN_BASE_HEADER: the catch-all arm is in THAT
+            # file's match, so it blocks buying that file and nothing else.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_UNOWNED",
+                        f"`{o.ident}` is used in a case label but NO header in the include "
+                        "closure and no -sys crate defines it — the match arm WILL silently "
+                        "match everything (§9.112). Find its owner and add it to the wrapper.",
+                        subject=tu,
+                    )
                 )
-            )
         elif o.macro_kind == "cxx-scoped-enum":
             findings.append(
                 Finding(

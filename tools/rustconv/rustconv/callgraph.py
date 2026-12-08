@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import tree_sitter_c as tsc
 from tree_sitter import Language, Parser
 
+from .lex_mask import C_KEYWORDS
 from .scanner import ScanResult
 
 C_LANG = Language(tsc.language())
@@ -51,7 +52,9 @@ def _collect_call_targets(node, source: bytes, targets: set[str]) -> None:
         func_node = node.children[0] if node.children else None
         if func_node:
             if func_node.type == "identifier":
-                targets.add(_extract_text(func_node, source))
+                name = _extract_text(func_node, source)
+                if name not in C_KEYWORDS:
+                    targets.add(name)
             elif func_node.type == "field_expression":
                 # Method-style calls like obj->Method — skip, not direct function calls
                 pass
@@ -85,23 +88,6 @@ def extract_call_graph(scan: ScanResult, spec_exports: dict | None = None) -> li
     if spec_exports is None:
         spec_exports = {}
 
-    # C keywords that tree-sitter may misidentify as function names
-    C_KEYWORDS = {
-        "if",
-        "else",
-        "while",
-        "for",
-        "do",
-        "switch",
-        "case",
-        "return",
-        "break",
-        "continue",
-        "goto",
-        "default",
-        "sizeof",
-        "typeof",
-    }
 
     parser = Parser(C_LANG)
     deps: list[FunctionDep] = []

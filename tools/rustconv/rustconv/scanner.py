@@ -1312,11 +1312,32 @@ def _resolve_known_preproc(
             i += 1
             continue  # bail → verbatim
         endif_idx = j - 1
-        then_body = lines[i + 1 : (else_idx if else_idx is not None else endif_idx)]
-        else_body = lines[else_idx + 1 : endif_idx] if else_idx is not None else []
+        then_end = else_idx if else_idx is not None else endif_idx
+        then_body = lines[_past_directive_comment(lines, i, then_end) : then_end]
+        else_body = (
+            lines[_past_directive_comment(lines, else_idx, endif_idx) : endif_idx]
+            if else_idx is not None
+            else []
+        )
         out.extend(then_body if cond else else_body)
-        i = j
+        i = _past_directive_comment(lines, endif_idx, n)
     return "\n".join(out)
+
+
+def _past_directive_comment(lines: list[str], at: int, limit: int) -> int:
+    """The first line after directive `at` that is not the tail of a comment it opens.
+
+    Dropping only the directive line orphans the rest of a block comment that starts on it:
+    devenum's `#ifdef __REACTOS__ /* parent is used ... \n ... enforces access */` left
+    `KEY_CREATE_SUB_KEY on a registry that enforces access */` in the body as if it were C,
+    in front of the model."""
+    masked = re.sub(r"/\*.*?\*/", "", lines[at])
+    if "/*" not in masked:
+        return at + 1
+    for k in range(at + 1, limit):
+        if "*/" in lines[k]:
+            return k + 1
+    return at + 1  # unterminated before the arm ends -- leave the text alone
 
 
 # `#define NAME(a, b) ...` — name, parameter list, first body line. Function-like only:

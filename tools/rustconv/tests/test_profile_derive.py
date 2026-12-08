@@ -575,6 +575,29 @@ def test_case_macro_with_a_parenthesised_argument_is_audited(tmp_path):
     assert "x" not in idents
 
 
+def test_a_token_pasted_case_macro_reports_the_pasted_label(tmp_path):
+    """oleaut32's recinfo.c: `#define CASE_COPY(x) case VT_ ## x:` then `CASE_COPY(I2);`.
+    The arm is VT_I2. Reporting the bare argument `I2` made 15 UNOWNED errors that blocked
+    every paid run in the module, about labels no match ever had."""
+    root = _basic_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.c",
+        '#include "precomp.h"\n'
+        "void c(int vt){ switch (vt) {\n"
+        "#define CASE_COPY(x) \\\n"
+        "    case VT_ ## x: \\\n"
+        "        break\n"
+        "    CASE_COPY(I2);\n"
+        "    CASE_COPY(BSTR);\n"
+        "#define SUFFIXED(x) case x ## _TAIL: break;\n"
+        "    SUFFIXED(WIDGET)\n"
+        "    default: break;\n} }\n",
+    )
+    idents = {c.ident for c in find_switch_constants([_mod(tmp_path) / "helper.c"], root)}
+    assert {"VT_I2", "VT_BSTR", "WIDGET_TAIL"} <= idents
+    assert not idents & {"I2", "BSTR", "WIDGET", "x"}
+
+
 def test_multiline_case_macro_is_audited(tmp_path):
     """gdi32's `META_UNIMP(x)` spreads its body over backslash-continued lines."""
     root = _basic_module(tmp_path)
@@ -632,6 +655,26 @@ def test_unreachable_switch_constant_is_a_loud_finding(tmp_path):
     assert "WIDGET_MODE_TURBO" in bad[0].detail
     assert bad[0].severity == "error"
     assert dp.errors, "an unowned switch constant must make the run non-zero"
+
+
+def test_an_unowned_switch_constant_blocks_only_the_tu_that_uses_it(tmp_path):
+    """The catch-all arm is in helper.c's match; it is a reason not to buy helper.c, not
+    main.c. Module-wide, it blocked oleaut32's whole wine-11.19 re-buy over recinfo.c."""
+    root = _basic_module(tmp_path)
+    _write(root / "sdk/include/psdk/widget_extra.h", "#define WIDGET_MODE_TURBO 3\n")
+    _write(
+        _mod(tmp_path) / "helper.c",
+        '#include "precomp.h"\nint h(int m){ switch (m) { case WIDGET_MODE_TURBO: return 3; } '
+        "return 0; }\n",
+    )
+    dp = derive(_mod(tmp_path), root)
+    bad = [f for f in dp.errors if f.code == "SWITCH_CONST_UNOWNED"]
+    assert len(bad) == 1
+    helper = bad[0].subject
+    assert helper is not None and helper.endswith("helper.c")
+    assert bad[0] in dp.blocking_errors(helper)
+    assert bad[0] not in dp.blocking_errors(helper.replace("helper.c", "main.c"))
+    assert bad[0] in dp.blocking_errors()  # a bare report still counts it
 
 
 def test_function_like_macro_in_a_case_label_is_flagged_not_blocking(tmp_path):

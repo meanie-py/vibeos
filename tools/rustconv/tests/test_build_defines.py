@@ -183,3 +183,18 @@ def test_a_module_header_no_tu_includes_has_only_dead_macros():
     assert _compiled_out(where, live, [fc_c]) == ["ConPuts", "OLD"]
     # A TU nobody preprocessed could be the one that includes it: undecidable, kept.
     assert _compiled_out(where, live, [fc_c, Path("/m/other.c")]) == ["OLD"]
+
+
+def test_a_comment_opened_on_a_resolved_directive_goes_with_it():
+    """devenum's `#ifdef __REACTOS__ /* parent is used ...` spans two lines; dropping only
+    the directive line left `... enforces access */` in the body the model was shown."""
+    text = (
+        "a;\n#ifdef __REACTOS__ /* one\n   two */\nlive;\n"
+        "#else /* x\n y */\ndead;\n#endif /* z\n w */\nafter;"
+    )
+    assert _resolve_known_preproc(text, {"__REACTOS__": "1"}) == "a;\nlive;\nafter;"
+    # a comment closed on its own line takes nothing else with it
+    assert (
+        _resolve_known_preproc("#ifdef __REACTOS__ /* ok */\nlive;\n#endif\nb;", {"__REACTOS__": "1"})
+        == "live;\nb;"
+    )

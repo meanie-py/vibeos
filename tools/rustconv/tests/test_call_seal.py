@@ -359,3 +359,30 @@ def test_a_function_pointer_local_may_be_spelled_twice():
     tok = call.placeholder
     out = unseal_calls(f"if let Some({tok}) = r#fn {{ hr = {tok}(a); }}", sealed)
     assert out == "if let Some(r#fn) = r#fn { hr = r#fn(a); }"
+
+
+def test_a_keyword_is_never_sealed_as_a_callee():
+    """tree-sitter recovered devenum's `#ifdef`-split `if` head as a call to `if`; sealed, the
+    model wrote `__RUSTCONV_CALL_0002__ (cond) {` and the body could never parse."""
+    source = "HRESULT f(M *m) {\n    if (m->has_class)\n    {\n        Call(m);\n    }\n}\n"
+    sealed = seal_calls(source, {"if", "Call"})
+    assert "if (m->has_class)" in sealed.text
+    assert [c.original for c in sealed.calls] == ["Call"]
+
+
+def test_devenum_property_bag_write_has_no_keyword_callee():
+    """The real case. `#ifdef __REACTOS__ /* ...` opened a comment whose tail survived the
+    arm resolution as stray text; tree-sitter then recovered the `if` heads as calls to `if`.
+    Fails on either regression: the comment tail (scanner) or the keyword filter."""
+    from pathlib import Path
+
+    from rustconv.callgraph import extract_call_graph
+    from rustconv.scanner import scan_file
+
+    root = Path(__file__).resolve().parents[3]
+    scan = scan_file(root / "dll/directx/wine/devenum/mediacatenum.c")
+    deps = {d.name: d for d in extract_call_graph(scan)}
+    dep = deps["property_bag_Write"]
+    assert "if" not in dep.callees
+    assert "RegCreateKeyExW" in dep.callees
+    assert "enforces access */" not in dep.body_text
