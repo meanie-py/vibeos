@@ -358,10 +358,15 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if b.arch == "arm64" && !headers && b.mechanism("refresh_cpu", json!({}))? != true {
         return b.finish();
     }
+    // VIBEOS_BUILD_TIMEOUT (default 3600 s) is the budget for EVERY ninja stage. prime,
+    // reaffirm and restage each had a literal 1800 s that no override could reach. An amd64
+    // build died at ninja-prime's 1800 s (upstream-sync, 20261208-080817-z53eL1-build-amd64);
+    // a rerun of the same stage took 22 s.
+    let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
     let cp = b.ninja(
         PRIME.iter().map(|s| s.to_string()).collect(),
         "ninja-prime",
-        1800,
+        timeout,
         false,
     )?;
     if cp["returncode"] != 0 {
@@ -428,7 +433,6 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut full_targets = targets.clone();
     full_targets.extend(cohab.clone());
-    let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
     let cp = b.ninja(full_targets.clone(), "ninja", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command("ninja", &cp, "")?;
@@ -462,7 +466,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
-    let cp = b.ninja(full_targets.clone(), "ninja-reaffirm", 1800, true)?;
+    let cp = b.ninja(full_targets.clone(), "ninja-reaffirm", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command(
             "ninja-reaffirm",
@@ -491,7 +495,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
             return b.finish();
         }
-        let cp = b.ninja(full_targets.clone(), "ninja-restage", 1800, true)?;
+        let cp = b.ninja(full_targets.clone(), "ninja-restage", timeout, true)?;
         if cp["returncode"] != 0 {
             b.fail_command(
                 "ninja-restage",
