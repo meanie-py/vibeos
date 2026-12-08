@@ -1183,37 +1183,47 @@ unsafe fn save_emf(entry: *mut DataCacheEntry, contents: BOOL, stream: *mut IStr
             hdc,
         ) as c_int;
         header.dwSize = data_size as DWORD;
-        data = HeapAlloc(GetProcessHeap(), 0, header.dwSize as usize) as *mut BYTE;
-        if data.is_null() {
-            ReleaseDC(core::ptr::null_mut(), hdc);
-            return E_OUTOFMEMORY;
+        // wine-11.19: an EMF with no WMF form (size 0) writes a header with zero extents
+        // and no data; this used to HeapAlloc(0) and read the extents out of it.
+        let mut data: *mut BYTE = core::ptr::null_mut();
+        if data_size != 0 {
+            data = HeapAlloc(GetProcessHeap(), 0, header.dwSize as usize) as *mut BYTE;
+            if data.is_null() {
+                ReleaseDC(core::ptr::null_mut(), hdc);
+                return E_OUTOFMEMORY;
+            }
+            GetWinMetaFileBits(
+                (*entry).stgmedium.__bindgen_anon_1.hEnhMetaFile,
+                header.dwSize,
+                data,
+                MM_ANISOTROPIC,
+                hdc,
+            );
+            mfpict = data as *mut METAFILEPICT;
+            header.dwObjectExtentX = (*mfpict).xExt as DWORD;
+            header.dwObjectExtentY = (*mfpict).yExt as DWORD;
+        } else {
+            header.dwObjectExtentX = 0;
+            header.dwObjectExtentY = 0;
         }
-        GetWinMetaFileBits(
-            (*entry).stgmedium.__bindgen_anon_1.hEnhMetaFile,
-            header.dwSize,
-            data,
-            MM_ANISOTROPIC,
-            hdc,
-        );
         ReleaseDC(core::ptr::null_mut(), hdc);
-        mfpict = data as *mut METAFILEPICT;
-        header.dwObjectExtentX = (*mfpict).xExt as DWORD;
-        header.dwObjectExtentY = (*mfpict).yExt as DWORD;
         hr = IStream_Write(
             stream,
             addr_of!(header) as *const c_void,
             core::mem::size_of::<PresentationDataHeader>() as ULONG,
             core::ptr::null_mut(),
         );
-        if hr == S_OK && data_size != 0 {
-            hr = IStream_Write(
-                stream,
-                data as *const c_void,
-                data_size as ULONG,
-                core::ptr::null_mut(),
-            );
+        if data_size != 0 {
+            if hr == S_OK {
+                hr = IStream_Write(
+                    stream,
+                    data as *const c_void,
+                    data_size as ULONG,
+                    core::ptr::null_mut(),
+                );
+            }
+            HeapFree(GetProcessHeap(), 0, data as LPVOID);
         }
-        HeapFree(GetProcessHeap(), 0, data as LPVOID);
     } else if (*entry).stgmedium.tymed != TYMED_NULL {
         const DW: usize = core::mem::size_of::<DWORD>();
         let emh: usize = core::mem::size_of::<ENHMETAHEADER>();
