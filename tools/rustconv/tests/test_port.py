@@ -3091,3 +3091,20 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     )
     out = port._flip_cell_build_rs(build_rs, state, cml)
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
+
+
+def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
+    old = SCRIPT.replace(
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n'
+        '    UNBLOCK="IStream"\n'
+        "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n",
+    )
+    arm = '  alpha)\n    USERMODE=1\n    DRIVER_DIR="${SRC}/dll/win32/alpha"\n    ;;\n'
+    new = port.upsert_profile_arm(old, arm, "alpha")
+    assert "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n    ;;" in new
+    assert "UNBLOCK" not in new
+    err = capsys.readouterr().err
+    assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
+    port.upsert_profile_arm(new, arm, "alpha")
+    assert "WARNING" not in capsys.readouterr().err

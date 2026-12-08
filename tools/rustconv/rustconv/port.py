@@ -188,6 +188,21 @@ def upsert_profile_arm(script: str, arm: str, label: str) -> str:
         for a, b in spans[:1]
         for h in re.finditer(r"^    # >>> hand\n.*?^    # <<< hand\n", script[a:b], re.M | re.S)
     ]
+    # A knob set by hand OUTSIDE the hand block is silently replaced by whatever derive
+    # emits: d2d1 lost UNBLOCK (IStream went opaque) and dwrite lost REAL_UNIONS that way,
+    # each found only by a cargo check hundreds of errors later. Name every dropped one.
+    if spans:
+        a, b = spans[0]
+        old_body = re.sub(r"^    # >>> hand\n.*?^    # <<< hand\n", "", script[a:b], flags=re.M | re.S)
+        knobs = lambda t: set(re.findall(r"^    ([A-Z_][A-Z0-9_]*)\+?=", t, re.M))
+        lost = sorted(knobs(old_body) - knobs(arm))
+        if lost:
+            print(
+                f"port: WARNING: re-deriving the `{label})` arm DROPS {', '.join(lost)}, set in "
+                "the old arm outside a `# >>> hand` ... `# <<< hand` block. If they were set by "
+                "hand, move them into that block (it is carried over); otherwise ignore this.",
+                file=sys.stderr,
+            )
     if hand and "# >>> hand" not in arm:
         body = arm.rstrip("\n")
         cut = body.rindex("\n    ;;")
