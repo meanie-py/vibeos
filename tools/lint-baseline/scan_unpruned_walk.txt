@@ -7,7 +7,6 @@ tools/fix_extern_to_use.py:206: unpruned rust walk: for rs_file in sorted(src_di
 tools/gen_global_barrier.py:27: unpruned rust walk: for rs_file in sorted(src_dir.rglob("*.rs")):
 tools/kernel_crate_roots.py:58: unpruned rust walk: files.extend(sorted(d.rglob("*.rs")))
 tools/lint_wide_strings.py:225: unpruned rust walk: for f in p.rglob("*.rs")
-tools/migrate_dbgprint.py:45: unpruned rust walk: for p in root.rglob("*.rs"):
 tools/migrate_debug_assert.py:258: unpruned rust walk: for p in sorted(RUST_ROOT.rglob("*.rs")):
 tools/msvcrt_export_coverage.py:189: unpruned rust walk: newest = max((p.stat().st_mtime for p in RUST_SRC.rglob("*.rs")), default=0.0)
 tools/rustconv/archive/fix_ke_comprehensive.py:451: unpruned rust walk: for rs_file in sorted(RUST_SRC.rglob("*.rs")):

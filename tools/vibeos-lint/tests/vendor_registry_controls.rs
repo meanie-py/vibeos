@@ -1,14 +1,7 @@
 //! Integration controls for public vendor-registry audit branches not yet represented by
 //! `vendor_registry.rs`'s local tests. Include this module from the crate test target.
-use std::path::PathBuf;
-use vibeos_lint::{
-    vendor_registry::{audit, AuditSnapshot},
-    Corpus,
-};
+use vibeos_lint::vendor_registry::{audit, AuditSnapshot};
 
-fn corpus() -> Corpus {
-    Corpus::new(PathBuf::from("."), Vec::new())
-}
 fn yaml(s: &str) -> serde_json::Value {
     vibeos_lint::yaml::parse(s).expect("fixture YAML is valid")
 }
@@ -30,7 +23,7 @@ fn registry(extra: &str) -> serde_json::Value {
     ))
 }
 fn audit_fixture(registry: &serde_json::Value, snap: &AuditSnapshot, crates: &str) -> Vec<String> {
-    audit(&corpus(), registry, &yaml(crates), snap).expect("audit should parse fixture")
+    audit(registry, &yaml(crates), snap).expect("audit should parse fixture")
 }
 
 #[test]

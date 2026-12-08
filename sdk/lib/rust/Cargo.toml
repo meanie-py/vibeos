@@ -837,6 +837,7 @@ members = [
     "cnt-difftest",
     "rtl-sync-difftest",
     "serial-acpi-difftest",
+    "bgrt-difftest",
     "cnt-rust",
     "musl-math",
     "musl-math-difftest",
