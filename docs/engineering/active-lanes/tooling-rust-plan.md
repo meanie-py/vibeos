@@ -92,10 +92,38 @@ against the Python on a real corpus before the Python was deleted.
   importer left. Its BUILD_CFGS table matched the Rust `build_cfgs` entry for entry, but the
   Rust error for an unknown build cfg still told people to edit the dead .py, where a
   change does nothing. It now names link_model.rs.
-- **(a) NEXT:** survey the next-largest Python tools that are not facades
-  (ucrt_tier2_refset.py, verify_offsets.py, rust_storage_report.py, scan_sibling_drift.py)
-  for callers and gate use, and pick by that. widl_to_rust.py is the widl-to-rust-native
-  lane's.
+- **(a) done:** scan-sibling-drift (`tools/codegen scan-sibling-drift`;
+  scan_sibling_drift.py is its exec facade). Byte-identical against the last full Python
+  on 16 worktrees' sdk/lib/rust in the widest text mode (`--min-score 0 --min-lines 0
+  --top 100000 -v`) and in full JSON. The port reproduces difflib.SequenceMatcher
+  (autojunk off) exactly, its block-recursion order included. One fix: the Python's
+  `if kw not in reasons` compared a bare keyword against `keyword:`-prefixed entries, so
+  it never fired and a reason repeated once per opcode. On this tree that is 49 of 3,703
+  lines, every one a reasons line, with scores and order unchanged; the proof ran against
+  a copy patched the same way. Speed in the unoptimized `tools/codegen` build: 33 s vs
+  the Python's 121 s. Getting there took two fixes: newline prefix sums instead of
+  rescanning for every line number (155 s -> 40 s), and an allocation-free name-pair
+  prefilter plus dense difflib rows.
+- Surveyed 2026-12-08, not ports: lint_parity.py is the deliberate replay harness for
+  retired scanners. fix_cc_mismatch.py is a live `--fix` rewriter (its scanner half is
+  the cc_mismatch plugin), so it is a real port, owed.
+- **Owed (small):** fold `widl-to-rust` and `layout-checks` into tools/codegen's
+  `-h`/`--list` carve-out (main.rs `owned`). First check that their parsers answer `-h`
+  themselves, or the carve-out turns help into an argument error. They landed after this
+  branch's base, so this goes on a branch from master.
+- **Root-caused, fix on `wow64-defer-no-reconfigure` (2026-12-08):** amd64 ninja-reaffirm
+  "relinked 36 target(s)" (gate 20261208-101725-AHQRNX-build-amd64). It was not a glob:
+  the log has no GLOB mismatch line. The amd64 build.ninja carried 21 build-i386 and
+  24 build-fex-hello exes as CMAKE_CONFIGURE_DEPENDS, from dll/win32/wow64cpu's
+  nearest-existing-ancestor loops, even under VIBEOS_WOW64_NO_STAGE. The gate's concurrent
+  i386 build relinked them at 10:22-10:29, so reaffirm re-ran cmake, and the new
+  build.ninja tripped `generate_rpc_stub_rust`'s rerun-if-changed. Done only when a gate's
+  amd64 reaffirm line reads no-op; the urlmon_shims/cmlib recompiles are unproven until
+  then.
+- **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
+  export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
+  the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
+  is the widl-to-rust-native lane's.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
