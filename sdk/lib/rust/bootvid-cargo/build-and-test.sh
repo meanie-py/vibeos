@@ -21,7 +21,7 @@
 #    restore.
 #
 # bootvid.spec has NO forwarder exports, so post-link is pefixup only
-# (no fix_lld_forwarding.py), same as kdcom.
+# (no build-infra fix-lld-forwarding), same as kdcom.
 #
 # Run from the repo root or anywhere — script cd's to the repo root.
 
