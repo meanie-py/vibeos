@@ -363,6 +363,41 @@ pub fn ninja_work(text: &str) -> Result<usize> {
             .count()
     })
 }
+/// The edges a ninja run executed, from the `.ninja_log` lines it appended, split into
+/// those that wrote a real file and the output-less utility edges that run on EVERY
+/// invocation by design (`livecd` packaging, arm64's `rshell`): `(real, utility)`.
+///
+/// Counting stdout progress lines (`ninja_work`) cannot tell them apart, so a warm
+/// re-affirm on an idle tree read "relinked 1"/"relinked 2" forever. An edge is one
+/// `(start, end, command hash)`; it is real if any output it logged exists under `build`
+/// (paths are logged under the canonical mount or relative to the build dir) and is not
+/// cmake's glob-check stamp.
+pub fn ninja_log_edges(appended: &str, build: &Path) -> (usize, usize) {
+    let marker = format!(
+        "/{}/",
+        build.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let mut edges: std::collections::BTreeMap<(&str, &str, &str), bool> = Default::default();
+    for line in appended.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if line.starts_with('#') || f.len() != 5 {
+            continue;
+        }
+        let out = f[3];
+        // `/tmp/vibeos/build-amd64/x` (canonical mount) -> `x`; relative paths as they are.
+        let rel = match out.find(&marker) {
+            Some(i) if out.starts_with('/') => &out[i + marker.len()..],
+            _ => out,
+        };
+        if rel == "CMakeFiles/cmake.verify_globs" {
+            continue;
+        }
+        let real = build.join(rel).is_file();
+        *edges.entry((f[0], f[1], f[4])).or_insert(false) |= real;
+    }
+    let real = edges.values().filter(|r| **r).count();
+    (real, edges.len() - real)
+}
 /// The `-D` options that move the cached Rust storage shard counts to the requested
 /// ones; a null request leaves the cached value alone.
 pub fn storage_options(build: &Path, shards: &Value, body_shards: &Value) -> Result<Vec<String>> {
@@ -630,6 +665,25 @@ mod tests {
         fs::remove_file(root.join("build-policy.json")).unwrap();
         std::os::unix::fs::symlink(root.join("missing"), root.join("build-policy.json")).unwrap();
         assert_eq!(read(root).unwrap_err().kind.as_deref(), Some("PolicyError"));
+    }
+    #[test]
+    fn ninja_log_edges_ignores_utility_and_glob_edges() {
+        let t = tempfile::tempdir().unwrap();
+        let build = t.path().join("build-amd64");
+        fs::create_dir_all(build.join("CMakeFiles")).unwrap();
+        fs::create_dir_all(build.join("dll")).unwrap();
+        fs::write(build.join("CMakeFiles/cmake.verify_globs"), "").unwrap();
+        fs::write(build.join("dll/x.dll"), "").unwrap();
+        // The idle re-affirm of 2026-12-08: the glob check, then livecd's utility edge,
+        // logged twice (relative and canonical), whose output never exists.
+        let idle = "1\t2\t0\t/tmp/vibeos/build-amd64/CMakeFiles/cmake.verify_globs\th1\n\
+                    3\t9\t0\tboot/CMakeFiles/livecd\th2\n\
+                    3\t9\t0\t/tmp/vibeos/build-amd64/boot/CMakeFiles/livecd\th2\n";
+        assert_eq!(ninja_log_edges(idle, &build), (0, 1));
+        let relink = format!("{idle}4\t8\t5\t/tmp/vibeos/build-amd64/dll/x.dll\th3\n\
+                              4\t8\t5\tdll/x.pdb\th3\n");
+        assert_eq!(ninja_log_edges(&relink, &build), (1, 1));
+        assert_eq!(ninja_log_edges("# ninja log v5\n", &build), (0, 0));
     }
     #[test]
     fn ninja_work_counts_executed_edges_only() {

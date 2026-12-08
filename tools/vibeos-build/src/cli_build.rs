@@ -466,6 +466,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
+    // What the re-affirm ran comes from the lines it appends to .ninja_log, not from its
+    // progress lines: those also count the output-less utility edges (livecd packaging)
+    // that run on every invocation, so an idle tree could never read no-op.
+    let ninja_log = b.dir.join(".ninja_log");
+    let log_before = std::fs::metadata(&ninja_log).map_or(0, |m| m.len());
     let cp = b.ninja(full_targets.clone(), "ninja-reaffirm", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command(
@@ -475,7 +480,16 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
-    let relinked = crate::build_policy::ninja_work(s(&cp, "stdout", ""))? as u64;
+    let appended = std::fs::read(&ninja_log)
+        .map(|bytes| {
+            let from = usize::try_from(log_before).unwrap_or(usize::MAX);
+            // A shorter log means ninja recompacted it: read it all.
+            let from = if from > bytes.len() { 0 } else { from };
+            String::from_utf8_lossy(&bytes[from..]).into_owned()
+        })
+        .unwrap_or_default();
+    let (relinked, always_run) = crate::build_policy::ninja_log_edges(&appended, &b.dir);
+    let relinked = relinked as u64;
     if !deferred.is_empty() {
         let r = b.mechanism("refresh_guests", json!({"stage":"wow64-guests-x64"}))?;
         if r != true {
@@ -511,6 +525,8 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         "ok",
         if relinked > 0 {
             format!("relinked {relinked} target(s) invalidated by the optional passes")
+        } else if always_run > 0 {
+            format!("no-op — optional passes invalidated nothing ({always_run} always-run utility edge(s), e.g. livecd packaging)")
         } else {
             "no-op — optional passes invalidated nothing".into()
         },
