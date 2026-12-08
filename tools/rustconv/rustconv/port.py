@@ -1804,6 +1804,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         hand_names=hand_names,
         substrate=substrate,
         kernel=state.get("usermode") is False,
+        data_names=frozenset(
+            m
+            for f in sorted((crate_src / "guid").glob("*.rs"))
+            for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
+        ),
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -2204,6 +2209,8 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     name or refused; a GUID a translated module already defines is left to it.
     Returns (block, refused names).
     """
+    from tools.source_walk import source_files  # repo-root package: imported at use
+
     module_dir = REPO / state["module_dir"]
     # Quoted too: wmiutils's main.c has `#include "initguid.h"` (3 IIDs undefined at link).
     # C++ sources too: mmcshext.cpp includes <initguid.h> before <msxml2.h>, so the C++ TU
@@ -2235,7 +2242,7 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     own = set(
         re.findall(
             r"\bstatic\s+(?:mut\s+)?(\w+)\s*:",
-            "\n".join(p.read_text(errors="replace") for p in sorted(modules_dir.rglob("*.rs"))),
+            "\n".join(p.read_text(errors="replace") for p in sorted(source_files(modules_dir))),
         )
     )
     # The prelude's SDK aliases count as references: sxs names `CLSID_DOMDocument`, which

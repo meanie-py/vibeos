@@ -4279,7 +4279,11 @@ def _mut_binding_rule(
             if data is not None and _is_own(ctx, file_name)
             else None
         )
-        if decl is not None and (file_name, decl.start(1), decl.start(1)) not in ctx.claimed:
+        if (
+            data is not None
+            and decl is not None
+            and (file_name, decl.start(1), decl.start(1)) not in ctx.claimed
+        ):
             at = decl.start(1)
             ctx.claimed.add((file_name, at, at))
             edits.append(
@@ -6645,7 +6649,9 @@ def _crate_fn_path(crate_dir: Path | None, name: str) -> str | None:
         return None
     root = Path(crate_dir) / "src"
     pat = re.compile(rf"(?m)^pub (?:unsafe )?(?:extern \"C\" )?fn {re.escape(name)}\s*\(")
-    hits = [f for f in sorted(root.rglob("*.rs")) if pat.search(f.read_text(errors="replace"))]
+    from tools.source_walk import source_files
+
+    hits = [f for f in sorted(source_files(root)) if pat.search(f.read_text(errors="replace"))]
     if len(hits) != 1:
         return None
     parts = hits[0].relative_to(root).with_suffix("").parts

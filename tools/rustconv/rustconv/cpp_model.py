@@ -991,6 +991,8 @@ class _Extractor:
         self.pending: list[tuple[Method | FreeFunc, dict, str | None]] = []
         self.pending_inits: list[tuple[Method, str, dict, str]] = []
         self._c_linkage = False  # walking inside `extern "C" { .. }`
+        # Method decls whose body is out of line in the TU being walked (per TU: ids are).
+        self.defined_out_of_line: set[str] = set()
         # Hand-written C++ COM interfaces from headers outside the module (cicero's cictf.h
         # `struct ITfSysHookSink : IUnknown` with pure STDMETHODs): no IDL, so the island lays
         # them out as `{ _base: IUnknown }` with no Vtbl, and a module class deriving one
@@ -1713,7 +1715,7 @@ class _Extractor:
             # ...unless the module DEFINES it out of line: portcls's `IMP_IPortWaveCyclic;`
             # (portcls.h) declares the interface methods its .cpp implements one by one.
             # A map-rendered method (ProcessWindowMessage) never has such a definition.
-            and c.get("id") not in getattr(self, "defined_out_of_line", ())
+            and c.get("id") not in self.defined_out_of_line
         ):
             return None
         if probe:

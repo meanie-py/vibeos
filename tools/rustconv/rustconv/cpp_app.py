@@ -494,6 +494,8 @@ class Hierarchy:
         self.com = com or {}
         # Every type name the island defines (render_classes sets it): _nested_names.
         self.island_names: frozenset[str] = frozenset()
+        # Statics the crate's `port data` modules define `#[no_mangle]` (portcls's guid.cpp).
+        self.data_names: frozenset[str] = frozenset()
         # island struct -> its field names in order, for a brace-list static initializer.
         self.island_fields: dict[str, list[str]] = {}
         self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
@@ -778,6 +780,7 @@ def render_classes(
     hand_names: frozenset[str] = frozenset(),
     substrate: str = "",
     kernel: bool = False,
+    data_names: frozenset[str] = frozenset(),
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -792,6 +795,7 @@ def render_classes(
     h = Hierarchy(model, parse_com_vtbls(island))
     _close_implicit_copies(model, h)
     h.island_names = island_type_names(island)
+    h.data_names = data_names
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
@@ -3250,7 +3254,11 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
             continue
         atl = atl_module_static(g, model)
         if atl is not None:
-            out.append(atl)
+            # A GUID `port data` already stores is the island's extern, not a second
+            # definition: portcls's copy of IID_IIrpTarget shadowed guid.cpp's through the
+            # prelude's explicit re-export (scan_extern_copy).
+            if g.name not in h.data_names:
+                out.append(atl)
             continue
         agg = aggregate_static(g, h, model)
         if agg is not None:

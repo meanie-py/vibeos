@@ -1112,7 +1112,7 @@ impl CMiniportDMusUARTStream {
         let ntStatus: NTSTATUS = STATUS_SUCCESS;
         let mut aDMKEvt: PDMUS_KERNEL_EVENT;
 
-        if !(*this_).m_fCapture != 0 {
+        if ((*this_).m_fCapture) == 0 {
             DPRINT!("PutMessage to render stream");
             if !pDMKEvt.is_null() {
                 // m_DpcSpinLock already held
