@@ -533,6 +533,10 @@ def _switch_facts_all_arches(
     for arch in ("amd64", "arm64"):
         if not (REPO / f"build-{arch}").is_dir():
             continue
+        # Built here, but is THIS module? installfreeldr is i386/amd64 only, and its arm64
+        # derive refused on fat.h, which only a configured arch generates.
+        if not pd.configured_targets(REPO, arch, module_dir.resolve()):
+            continue
         other = derive(module_dir, target, arch=arch, usermode=dp.module.is_usermode, stem=stem)
         names |= set(switch_facts(other))
     return sorted(names)
@@ -2969,6 +2973,28 @@ def _cxx_lane_tus(state: dict) -> list[str]:
     ]
 
 
+def _host_only_lines(lines: list[str]) -> set[int]:
+    """Line indices inside `if(NOT CMAKE_CROSSCOMPILING) .. endif()`: the host-tool build of
+    a module, which a flip never touches."""
+    out: set[int] = set()
+    depth = 0
+    for i, ln in enumerate(lines):
+        code = ln.split("#", 1)[0]
+        if depth:
+            if depth == 1 and re.match(r"^\s*else(?:if)?\s*\(", code):
+                depth = 0  # the cross-compiling arm (dbghelp's shims live under `else()`)
+                continue
+            if re.match(r"^\s*if\s*\(", code):
+                depth += 1
+            elif re.match(r"^\s*endif\s*\(", code):
+                depth -= 1
+            out.add(i)
+        elif re.match(r"^\s*if\s*\(\s*NOT\s+CMAKE_CROSSCOMPILING\s*\)", code):
+            depth = 1
+            out.add(i)
+    return out
+
+
 def _call_span(lines: list[str], target: str) -> range | None:
     """Line indices of the `add_library(<target> ..)` / `add_executable(<target> ..)` call,
     through the first `)` outside a `#` comment; None when the target has no such call."""
@@ -3015,13 +3041,14 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
         rel = os.path.relpath(REPO / tu, module)
         rs = _flip_output(state, tu).relative_to(REPO)
         pat = re.compile(rf"^(\s*){re.escape(rel)}(\s*\)?)\s*$")
-        # Inside `list_target`'s own call first: dbghelp lists the same TUs again for the
-        # host-only `dbghelphost` (`if(NOT CMAKE_CROSSCOMPILING)`, which stays C), and a
-        # first-match-anywhere flipped THAT list while the shims kept compiling the C.
-        span = _call_span(lines, list_target)
-        hit = next((i for i in span if pat.match(lines[i])), None) if span else None
-        if hit is None:
-            hit = next((i for i, ln in enumerate(lines) if pat.match(ln)), None)
+        # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
+        # twice (a SEH-flags `set()` above the shims list), and commenting only the first
+        # left the C live in the shims list beside its Rust -- a duplicate-symbol link.
+        # Except a HOST-only list: dbghelp lists the same TUs again for `dbghelphost` under
+        # `if(NOT CMAKE_CROSSCOMPILING)`, a build tool that stays C.
+        host = _host_only_lines(lines)
+        hits = [i for i, ln in enumerate(lines) if pat.match(ln) and i not in host]
+        hit = hits[0] if hits else None
         if hit is None:
             if any(re.match(rf"^\s*#\s*{re.escape(rel)}\b", ln) for ln in lines):
                 last = max(
@@ -3034,12 +3061,13 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
                 )
                 continue  # already flipped
             raise PortError(f"flip: {rel} is not in {module}/CMakeLists.txt's source lists")
-        m = pat.match(lines[hit])
-        assert m is not None
-        lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
-        if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
-            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
-        last = max(last or 0, hit)
+        for hit in hits:
+            m = pat.match(lines[hit])
+            assert m is not None
+            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
+            if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
+                lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
+            last = max(last or 0, hit)
     text = "\n".join(lines)
     # Re-located AFTER the rewrite: splitting a line whose `)` rode on it shifts every later
     # line by one, so an index taken during the loop put ftfd's stub above the comment.
@@ -3252,20 +3280,22 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    if f'.rust_staticlib("{crate}")' in build_rs:
-        return build_rs
-    out = build_rs.replace(
-        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
-        f"//! The body is {crate}; reactos-link builds the PE.",
-    )
     live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
-    if not c_call.search(out):
+    if not c_call.search(build_rs):
         raise PortError(f"flip: {target}'s cell has no c_from_compile_db({target}_shims, ..)")
     listed = ", ".join(f'"{p}"' for p in live)
-    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
+    # The C list is resynced from the CMakeLists even on a re-flip: a first flip that left a
+    # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
+    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
+    if f'.rust_staticlib("{crate}")' in out:
+        return out
+    out = out.replace(
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
+        f"//! The body is {crate}; reactos-link builds the PE.",
+    )
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
     if state.get("usermode", True) is False:

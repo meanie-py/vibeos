@@ -1946,6 +1946,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "d3drm-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "d3dwine-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2834,6 +2846,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "dplayx-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -4417,6 +4441,17 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "installfreeldr-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -8361,6 +8396,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpcrt4-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "rpcss-cargo"
 version = "0.1.0"
 dependencies = [
@@ -9890,6 +9938,18 @@ dependencies = [
  "panic-common",
  "strsafe-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "strmbase-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

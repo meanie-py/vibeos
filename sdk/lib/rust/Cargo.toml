@@ -1445,10 +1445,14 @@ members = [
     "windowscodecs-rust",
     "gdiplus-rust",
     "msi-rust",
+    "rpcrt4-rust",
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
     "dmusic-rust",
+    "strmbase-rust",
+    "dplayx-rust",
+    "d3drm-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
@@ -1457,6 +1461,7 @@ members = [
     "tftpd-rust",
     "getopt-rust",
     "ucx01000-rust",
+    "installfreeldr-rust",
 ]
 resolver = "2"
 

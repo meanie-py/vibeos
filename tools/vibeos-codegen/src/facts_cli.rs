@@ -1,5 +1,6 @@
 //! `tools/codegen module-facts <target> [--dir D] [--output-crate C] [--tus a.c,b.c] [--root R]`:
-//! `--tu <repo-relative file>` asks for the module that owns the file instead of naming it.
+//! `--tu <repo-relative file>` asks for the module that owns the file instead of naming it;
+//! with `--live`, only whether some target compiles it (`{"tu", "live"}`, exit 0).
 //! a module's flip state and crates as JSON (`vibeos_codegen::module_facts`). Exit 0 when
 //! every fact is settled, 2 when any is `{"unknown": ...}`, so a caller can't read a
 //! refusal as an answer.
@@ -19,6 +20,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (mut target, mut output, mut tus, mut dir) = (None, None, Vec::new(), None);
     let mut tu: Option<String> = None;
+    let mut live_only = false;
     let mut args = raw.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -34,6 +36,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
                 output = Some(args.next().ok_or("--output-crate requires a crate")?)
             }
             "--tu" => tu = Some(args.next().ok_or("--tu requires a repo-relative file")?),
+            "--live" => live_only = true,
             "--tus" => tus.extend(
                 args.next()
                     .ok_or("--tus requires a comma-separated list")?
@@ -48,6 +51,13 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     let root = root
         .canonicalize()
         .map_err(|e| format!("{}: {e}", root.display()))?;
+    if let (Some(tu), true) = (&tu, live_only) {
+        println!(
+            "{}",
+            serde_json::json!({ "tu": tu, "live": module_facts::tu_live(&root, tu) })
+        );
+        return Ok(0);
+    }
     if let Some(tu) = &tu {
         match module_facts::owner_of(&root, tu) {
             Ok((t, d)) => {

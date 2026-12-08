@@ -1923,7 +1923,11 @@ def test_switch_facts_are_collected_on_every_built_arch(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "switch_facts", lambda dp: dp.facts)
     monkeypatch.setattr(port, "derive", lambda *_a, arch, **_k: M(facts=per_arch[arch]))
     dp = M(facts=per_arch["i386"], module=M(is_usermode=False))
+    monkeypatch.setattr(port.pd, "configured_targets", lambda *_a: {"x"})
     assert port._switch_facts_all_arches(dp, tmp_path, None, "x") == ["A", "CmResourceTypeDma"]
+    # Built, but not THIS module (installfreeldr on arm64): that arch is not derived at all.
+    monkeypatch.setattr(port.pd, "configured_targets", lambda *_a: set())
+    assert port._switch_facts_all_arches(dp, tmp_path, None, "x") == ["A"]
 
 
 def test_an_enumerator_the_crate_also_binds_is_spelled_prefixed(tmp_path):
@@ -2285,6 +2289,33 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):
+    # rpcrt4 names cstub.c in a SEH-flags set() AND in its shims list. Commenting only the
+    # first mention left the C live in the shims list beside its Rust: a duplicate link.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/ds").mkdir(parents=True)
+    state = {
+        "stem": "ds",
+        "crate": "ds-rust",
+        "target": "ds",
+        "module_dir": "dll/ds",
+        "tus": ["dll/ds/a.c", "dll/ds/b.c"],
+        "usermode": True,
+    }
+    cml = (
+        "set(DS_SEH_SOURCE\n    a.c)\n"
+        "# ds.dll is C, and cargo compiles and links it:\n"
+        "add_library(ds_shims OBJECT\n    b.c\n    a.c)\n"
+        "add_cargo_module(ds ds-cargo ds.dll\n    KIND win32dll\n    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    assert new.count("# a.c  # replaced by Rust (r/a.rs)") == 2
+    assert port._live_shim_sources(new, "ds") == ["rust_cohab_stub.c"]
+    assert port.flip_cmake(new, state) == new  # idempotent
 
 
 def test_a_body_less_flip_keeps_generated_sources_and_a_closing_paren_on_the_last_line(
@@ -3081,3 +3112,35 @@ def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypat
     assert port._module_is_unicode(state) is False
     assert port._unicode_tchar(state, prelude) is False
     assert port._TCHAR_BEGIN not in prelude.read_text()
+
+
+def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monkeypatch):
+    # installfreeldr: the shims list closes on its last source's line, the flipped TUs' comments
+    # carry `(...rs)` parens of their own, and bin2c's fat.c is a live GENERATED source.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {
+        "stem": "ifl",
+        "crate": "ifl-rust",
+        "target": "ifl",
+        "module_dir": "boot/i",
+        "tus": [],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(ifl_shims OBJECT\n"
+        "    # install.c  # replaced by Rust (sdk/lib/rust/ifl-rust/src/install.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/fat.c)\n"
+        "add_cargo_module(ifl ifl-cargo ifl.exe\n    KIND win32exe\n    BODY_CRATE ifl-rust)\n"
+    )
+    build_rs = (
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.\n"
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["import:msvcrt", "body"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("ifl_shims", &["boot/i/install.c", "boot/i/fat.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, cml)
+    assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out

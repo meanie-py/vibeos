@@ -3468,8 +3468,8 @@ pub unsafe extern "C" fn IntCloseCandsCHT(
         return (FALSE) as BOOL;
     }
 
-    let mut apCandList: *mut *mut PCANDIDATELIST =
-        core::ptr::addr_of_mut!((*pEntry).apCandList) as *mut *mut PCANDIDATELIST;
+    let mut apCandList: *mut PCANDIDATELIST =
+        core::ptr::addr_of_mut!((*pEntry).apCandList) as *mut PCANDIDATELIST;
     let mut iCand: DWORD = 0 as DWORD;
     while iCand < MAX_CANDLIST as DWORD {
         if (dwCandidates & ((1 as DWORD) << iCand)) != 0

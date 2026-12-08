@@ -146,6 +146,29 @@ Two constraints set the order:
    `c_oracle._FLIPPED`. Acceptance: fixture trees for cases 1-4 and the re-port-under-another-crate
    case, each giving the enum value in the table, plus the current tree's `cohab-registry.json`
    agreeing with it on every entry.
+   - `hybrid_closure.is_live_in_cmake` is MIGRATED (a leaf: no commit to it in three days):
+     it asks `module-facts --tu <file> --live`. The nearest CMakeLists naming the file decides,
+     with literal `include(x.cmake)` spliced in, `${VAR}` lists resolved recursively, and an
+     unconditional `list(REMOVE_ITEM VAR …)` subtracted. Measured on 2026-12-06 over the 2909
+     source files under the 340 port dirs, against the union of the amd64, i386 and arm64
+     compile dbs: the old basename reader disagreed on 639 (456 one-line `add_library` sources
+     read as flipped, 132 crt sources in included .cmake, and 53 crt files a REMOVE_ITEM
+     flipped read as live); the native answer disagrees on 7, none of them errors of the
+     module's own list:
+     - 4 are compiled by a target in ANOTHER directory (`kmtest_printf` builds crt's
+       `strnlen.c`/`wcsnlen.c`/`streamout.c`, `vcstartup` builds `startup/gccmain.c`,
+       `xinput1_4_shims` builds `../xinput1_3/main.c`). `--live` answers for the owning
+       module; "does anything compile it" is a separate fact, not yet asked for.
+     - `dbghelp/compat.c` is in the `if(NOT CMAKE_CROSSCOMPILING)` host build, which no
+       target db contains: live is right.
+     - OWED: `crt/except/amd64/ehandler.c` reads live but is dead. It is appended under
+       `if(ARCH STREQUAL "amd64")` and removed under the same gate, and a gated removal is
+       not applied (appends are read across every branch, so "live" means "live on some
+       configuration"). Fixing it needs each item's gate carried through nested lists. The
+       error is toward live, so `hybrid_closure` measures instead of refusing.
+     Recompiling regexes per `args()` call in `cells/graph.rs` made one crt lookup take 18 s
+     in the debug build `tools/codegen` runs; `re()` now caches (0.34 s), and the 2917-file
+     replay runs in 8 s.
 3. **Per-TU flags (e) and unicode.** `macro_authority.compile_argv` becomes a thin query. The
    fallback chain is one chain (own, then includer, then sibling, then kernel, then cargo-user),
    and the stale-configure refusal applies everywhere. NTDDI is taken from the real compile
@@ -165,6 +188,131 @@ Two constraints set the order:
    of the SDK's type names. `module_facts_check` reports all three as comparison (4). `--tu
    <file>` answers the owning target (exactly one, or a refusal naming the candidates); it
    refuses ntoskrnl's TUs, whose lists live in `ntoskrnl.cmake`, not a CMakeLists.
+
+   Was any of cpp_com's 14 wrong answers shipped? No (2026-12-05 sweep, $0). Its only consumer
+   is `analyze_class`; 13 of the 14 are plain C, and certutil, the one C++ module, has no
+   classes. In all 14 no Rust call spells an A form where the C calls the generic (W) name
+   (15 generic calls, 13 spelled W, 0 A), and no narrow literal reaches a W call on its line.
+   That is a NAME check: a narrow buffer reaching a W API through a variable is a dataflow
+   question it cannot see. `cpp_com.module_is_unicode` is now a query of `module-facts --tu`
+   (first caller migrated), which also fixed `--tu` missing shell32's CDefView.cpp: a
+   `replaced by Rust (` comment whose `)` wrapped onto the next line swallowed that line.
+
+   **Second caller: the synthesized compile command (2026-12-06).** For a fully cargo-linked
+   Win32 module, `macro_authority._derived_cargo_user_entry` builds the argv the c2rust anchor
+   and the macro seal use from `profile_derive`'s CMake parse, which cannot see UNICODE once
+   `set_module_type` is gone: 90 UNICODE cells were synthesized ANSI. No paid run reached it:
+   the 13 non-merge commits since the path landed (11374ae095b, 2026-11-28) that touch the 90 crates are
+   hand fixes of 2-34 lines plus one mechanical islands normalization (81c0eca2526, msconfig,
+   858 lines); none is a translation. Re-run it with the command below. The 90 are the port
+   modules whose first TU reaches `_derived_cargo_user_entry` on amd64 (no own or sibling
+   compile command) and whose native `unicode` is true. It now
+   takes UNICODE from `rustconv/facts.py` (the one Python door to `module-facts`) and refuses
+   when that is unsettled. Replay: 126 synthesized argvs, all matching the native answer.
+   `--tu` gained a history fallback for this: a cell that names its TUs only in prose
+   comments is owned by the target that last compiled the file (git, newest first, 60
+   revisions), if that target is a cell of the same CMakeLists now. Still open, step 4: 41
+   modules whose derived argv fails in `profile_derive` (unresolvable unconditional includes).
+
+   ```sh
+   # One crate per line: a wrap inside a name ("reactos-" / "rust") silently matches nothing.
+   C="
+   access-rust
+   appwiz-rust
+   audiosrv-rust
+   avicap32-rust
+   beepmidi-rust
+   bootok-rust
+   calc-rust
+   cards-rust
+   charmap-rust
+   clb-rust
+   clipbrd-rust
+   conime-rust
+   control-rust
+   dcomlaunch-rust
+   deskadp-rust
+   deskmon-rust
+   dllhost-rust
+   doskey-rust
+   eventvwr-rust
+   extrac32-rust
+   fmifs-rust
+   fontview-rust
+   gdi32_vista-rust
+   hdwwiz-rust
+   hotplug-rust
+   iexplore-rust
+   ifmon-rust
+   imm32-rust
+   indicdll-rust
+   inetcpl-rust
+   input-rust
+   joy-rust
+   kbswitch-rust
+   lodctr-rust
+   logon-rust
+   logonui-rust
+   main-rust
+   mmc-rust
+   mmdrv-rust
+   mmsys-rust
+   mofcomp-rust
+   mplay32-rust
+   msconfig-rust
+   msports-rust
+   mstsc-rust
+   ncpa-rust
+   netlogon-rust
+   netplwiz-rust
+   newdev-rust
+   notepad-rust
+   odbccp32i-rust
+   openglcfg-rust
+   osk-rust
+   powercfg-rust
+   progman-rust
+   reactos-rust
+   reg-rust
+   regedit-rust
+   regedt32-rust
+   regsvr32-rust
+   rpcss-rust
+   rundll32-rust
+   runonce-rust
+   schedsvc-rust
+   seclogon-rust
+   serialui-rust
+   servman-rust
+   shsvcs-rust
+   sndblst-rust
+   sndvol32-rust
+   srvsvc-rust
+   storprop-rust
+   taskmgr-rust
+   telephon-rust
+   text3d-rust
+   umandlg-rust
+   user32_vista-rust
+   usrmgr-rust
+   utilman-rust
+   w32time-rust
+   welcome-rust
+   wined3dcfg-rust
+   winmine-rust
+   winver-rust
+   wlnotify-rust
+   wmic-rust
+   wmisvc-rust
+   write-rust
+   wuauserv-rust
+   wusa-rust
+   "
+   set -- $C; [ $# -eq 90 ] || echo "expected 90 crates, got $#"
+   for c in $C; do [ -d sdk/lib/rust/$c/src ] || echo "missing: $c"; done
+   git log --no-merges --since=2026-11-28 --stat origin/master -- \
+       $(for c in $C; do echo sdk/lib/rust/$c/src; done)
+   ```
 4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
    become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
    `detect_target`'s path-substring chain goes.
@@ -177,5 +325,15 @@ answer the re-deriver gave everywhere they agreed, and a named, correct answer w
 
 - Type and constant ownership (12 commits) and body authority (10). These are the next two
   owners, in that order.
+  Two invariants it must keep, from conformance's bb9357d5b2b (2026-12-06); a port of
+  `prelude_resolve` or `port._clang_check_copied` that drops either reopens a shipped bug:
+  - **Donors come only from committed text.** `git grep` reads the working tree, so a crate
+    mid-port donated unreviewed edits (winhttp received jscript's in-flux `VT_UI1: i32`).
+    `prelude_resolve.workspace_items` skips files that differ from HEAD.
+  - **clang outranks consensus for a constant's value.** Each consensus-copied constant is
+    re-resolved against the module's own TUs and dropped when the value disagrees (mod 2^64),
+    or when the C names a type and the copy is a bare primitive of another width; enumerators
+    keep the neighbour's spelling. First hit: uxtheme had comctl32's `TMT_LASTSTRING = 1404`
+    (vssym32.h), but uxtheme compiles tmschema.h, where it is 1402.
 - Liveness of `#if` arms (10 commits). That needs a preprocessor-backed evaluator, a separate
   design.

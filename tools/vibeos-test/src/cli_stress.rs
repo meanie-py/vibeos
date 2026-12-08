@@ -159,17 +159,16 @@ fn pin_windows(uid_prefix: &str, mask: u64) -> Vec<u32> {
             .output()
     };
     // WSL interop occasionally fails to LAUNCH the program; that attempt never started, so
-    // once more is safe (backend.run_interop).
-    let mut out = match run() {
+    // trying again is safe (backend::retry_interop).
+    let out = match crate::backend::retry_interop(run, |r| {
+        r.as_ref().is_ok_and(|o| {
+            !o.status.success()
+                && crate::backend::interop_launch_failed(&String::from_utf8_lossy(&o.stderr))
+        })
+    }) {
         Ok(o) => o,
         Err(_) => return Vec::new(),
     };
-    if !out.status.success() && crate::backend::interop_launch_failed(&String::from_utf8_lossy(&out.stderr)) {
-        match run() {
-            Ok(o) => out = o,
-            Err(_) => return Vec::new(),
-        }
-    }
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| l.trim().parse().ok())

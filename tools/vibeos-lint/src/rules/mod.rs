@@ -9,6 +9,8 @@ pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
 pub mod guid_alias_vs_c;
+pub mod hresult_multi_eval;
+pub mod loop_invariant_cond;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -53,6 +55,8 @@ pub mod dangling_transmute;
 pub mod fourcc_literals;
 pub mod gmem_flags;
 pub mod match_arm_break;
+pub mod containing_record_value;
+pub mod list_walk_offset;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -106,6 +110,7 @@ pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
 pub mod wide_to_narrow_cast;
+pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
 pub mod import_cc;
 pub mod inline_flag_literals;
@@ -173,6 +178,7 @@ pub mod generated_manifests_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
+pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
@@ -180,6 +186,7 @@ pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
 pub mod vendor_patch_fresh;
 pub mod interlocked_plain_store;
+pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod verify_svc_numbering;
@@ -206,6 +213,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
         // = strict: check-tooling keeps master clean.
         Box::new(external_tools::Ruff),
+        // Wall-clock UPPER bounds in our Rust tests must go through tools/test-budget, which
+        // re-measures the host before failing: two fixed-deadline tests failed under load
+        // in one night (2026-12-05) on batches that never touched them. Baseline EMPTY.
+        Box::new(wall_clock_test_asserts::WallClockTestAsserts),
         // verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
         // (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
         // param-count, macro-as-extern, and flex-array-UB checks (verified 2026-07-05:
@@ -310,6 +321,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
         // IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
         Box::new(interlocked_plain_store::InterlockedPlainStore),
+        // A LIST_ENTRY inserted under a spin lock and popped without it (native Rust rule,
+        // tools/vibeos-lint/src/rules/unlocked_list_pop.rs): usbport's FlushMapTransfers
+        // popped MapTransferList under only a DISPATCH raise, a -smp 2 double map and UAF.
+        Box::new(unlocked_list_pop::UnlockedListPop),
         // msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
         // copied — 514 numbers with no compiler check is the one shape where a single wrong
         // entry misclassifies exactly one character and nothing anywhere says so. This is the
@@ -822,6 +837,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
         // whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
         Box::new(guid_alias_vs_c::GuidAliasVsC),
+        // HRESULT_FROM_WIN32 must evaluate its argument once (native Rust rule,
+        // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
+        // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
+        Box::new(hresult_multi_eval::HresultMultiEval),
+        // A `while` comparison over locals the body never changes (native Rust rule,
+        // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
+        // enum_media_types_Next lost C's `++i` and hung the quartz winetests.
+        Box::new(loop_invariant_cond::LoopInvariantCond),
         // A ==/!= against a different named constant than the C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.
@@ -1028,6 +1051,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // reference per SetTopology, welcome's TranslateEscapes stopped at the first `\x`.
         // The baseline is 19 triaged deliberate exits (goto-to-exit in the C, hand-written Rust).
         Box::new(match_arm_break::MatchArmBreak),
+        Box::new(containing_record_value::ContainingRecordValue),
+        Box::new(list_walk_offset::ListWalkOffset),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).
@@ -1104,6 +1129,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
         Box::new(crt_time_width::CrtTimeWidth),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
+        Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),
         // Two definitions of one exported symbol, live on the same arch in the same
         // binary. Every PE links with --allow-multiple-definition (load-bearing: each

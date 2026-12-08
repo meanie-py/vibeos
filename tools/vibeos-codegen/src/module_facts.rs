@@ -7,10 +7,10 @@
 //!
 //! v1 covers flip state and crates (design steps 0 and 1). Source lists and per-TU flags
 //! come later.
-use crate::cells::graph::{args, statements};
+use crate::cells::graph::{args, branches, statements};
 use regex::Regex;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -20,7 +20,9 @@ fn replaced() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
         Regex::new(
-            r"(?m)^\s*#\s*(\S+\.(?:c|cc|cpp|cxx))\s*(?:#|—)\s*replaced by Rust\s*\(([^)]*)\)",
+            // One line only: a path whose `)` wraps onto the next line must not swallow
+            // that line's comment (shell32's CFileSysBindData ate CDefView's this way).
+            r"(?m)^[ \t]*#[ \t]*(\S+\.(?:c|cc|cpp|cxx))[ \t]*(?:#|—)[ \t]*replaced by Rust(?:[ \t]*\(([^)\n]*)\)?)?",
         )
         .unwrap()
     })
@@ -108,43 +110,99 @@ fn body<'a>(stmts: &'a [(usize, usize, String, String)], cmd: &str, name: &str) 
         .map(|(_, _, _, raw)| raw.as_str())
 }
 
-/// `raw` with every `${VAR}` replaced by the raw bodies (comments kept, so flipped lines
-/// stay visible) of the file's `set(VAR ...)` and `list(APPEND VAR ...)`: cicero and
-/// vfatlib list their sources that way and name only `${SOURCE}` in `add_library`.
-/// One level, file-local; a variable the file never sets stays as written.
+/// `raw` with every `${VAR}` that a `set()`/`list(APPEND)` in `stmts` defines replaced by
+/// the variable's value: its bodies (comments kept, so flipped lines stay visible) with
+/// nested `${...}` resolved the same way, then minus the items an UNCONDITIONAL
+/// `list(REMOVE_ITEM VAR ...)` drops. cicero and vfatlib name only `${SOURCE}` in
+/// `add_library`; crt nests lists (`CRTMATH_SOURCE` holds `${CRT_FLOAT_SOURCE}`) and takes
+/// 53 flipped files back out of `LIBCNTPR_SOURCE` with one top-level REMOVE_ITEM. A removal
+/// inside an `if()` is not applied: an append is read across every branch too, so liveness
+/// means "live on some configuration". File-local; an unset variable stays as written.
 fn expand(stmts: &[(usize, usize, String, String)], raw: &str) -> String {
-    let var = Regex::new(r"\$\{([A-Za-z0-9_]+)\}").unwrap();
-    let mut out = raw.to_owned();
-    for name in var
-        .captures_iter(raw)
-        .map(|c| c[1].to_owned())
-        .collect::<BTreeSet<_>>()
-    {
-        let mut parts = Vec::new();
-        for (_, _, cmd, body) in stmts {
-            let a = args(body);
-            let skip = match (
-                cmd.as_str(),
-                a.first().map(String::as_str),
-                a.get(1).map(String::as_str),
-            ) {
-                ("set", Some(n), _) if n == name => 1,
-                ("list", Some("APPEND"), Some(n)) if n == name => 2,
-                _ => continue,
-            };
-            // Drop the leading keyword tokens but keep the comment lines that follow them.
-            let mut rest = body.as_str();
-            for _ in 0..skip {
-                rest = rest.trim_start();
-                rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
+    // Parsed once per call: re-scanning every statement per variable per pass (with a
+    // regex compiled per `args()` call) made one crt lookup take 18 s in the debug build.
+    let mut bodies: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut removed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for ((_, _, cmd, body), gates) in stmts.iter().zip(branches(stmts)) {
+        let a = args(body);
+        let (name, skip) = match (
+            cmd.as_str(),
+            a.first().map(String::as_str),
+            a.get(1).map(String::as_str),
+        ) {
+            ("set", Some(n), _) => (n.to_owned(), 1),
+            ("list", Some("APPEND"), Some(n)) => (n.to_owned(), 2),
+            ("list", Some("REMOVE_ITEM"), Some(n)) => {
+                if gates.is_empty() {
+                    let items = a[2..].iter().map(|t| t.trim_matches('"').to_owned());
+                    removed.entry(n.to_owned()).or_default().extend(items);
+                }
+                continue;
             }
-            parts.push(rest.to_owned());
+            _ => continue,
+        };
+        // Drop the leading keyword tokens but keep the comment lines that follow them.
+        let mut rest = body.as_str();
+        for _ in 0..skip {
+            rest = rest.trim_start();
+            rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
         }
-        if !parts.is_empty() {
-            out = out.replace(&format!("${{{name}}}"), &parts.join("\n"));
-        }
+        bodies.entry(name).or_default().push(rest.to_owned());
     }
-    out
+    let mut seen = Vec::new();
+    substitute(&bodies, &removed, raw, &mut seen)
+}
+
+/// `text` with each defined `${VAR}` replaced by its resolved value. `seen` is the chain of
+/// variables being resolved, so `list(APPEND X ${X} y)` and longer cycles stop growing.
+fn substitute(
+    bodies: &BTreeMap<String, Vec<String>>,
+    removed: &BTreeMap<String, BTreeSet<String>>,
+    text: &str,
+    seen: &mut Vec<String>,
+) -> String {
+    static VAR: OnceLock<Regex> = OnceLock::new();
+    let var = VAR.get_or_init(|| Regex::new(r"\$\{([A-Za-z0-9_]+)\}").unwrap());
+    var.replace_all(text, |c: &regex::Captures| {
+        let name = &c[1];
+        let Some(parts) = bodies.get(name) else {
+            return c[0].to_owned();
+        };
+        if seen.iter().any(|s| s == name) || seen.len() >= 8 {
+            return String::new();
+        }
+        seen.push(name.to_owned());
+        let value = substitute(bodies, removed, &parts.join("\n"), seen);
+        seen.pop();
+        match removed.get(name) {
+            Some(drop) => without_items(&value, drop),
+            None => value,
+        }
+    })
+    .into_owned()
+}
+
+/// `text` with every uncommented token in `drop` deleted; comments are left alone.
+fn without_items(text: &str, drop: &BTreeSet<String>) -> String {
+    text.lines()
+        .map(|line| {
+            let cut = line
+                .char_indices()
+                .find(|&(i, ch)| ch == '#' && (i == 0 || line[..i].ends_with(char::is_whitespace)))
+                .map_or(line.len(), |(i, _)| i);
+            let (code, comment) = line.split_at(cut);
+            let kept: Vec<&str> = code
+                .split_whitespace()
+                .filter(|t| !drop.contains(t.trim_matches('"')))
+                .collect();
+            match (kept.is_empty(), comment.is_empty()) {
+                (true, _) => comment.to_owned(),
+                (false, true) => kept.join(" "),
+                (false, false) => format!("{} {comment}", kept.join(" ")),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn is_source(tok: &str) -> bool {
@@ -161,7 +219,12 @@ fn sources(raw: &str) -> (Vec<String>, Vec<(String, String)>) {
         .collect();
     let translated = replaced()
         .captures_iter(raw)
-        .map(|c| (c[1].to_owned(), c[2].trim().to_owned()))
+        .map(|c| {
+            (
+                c[1].to_owned(),
+                c.get(2).map_or("", |m| m.as_str()).trim().to_owned(),
+            )
+        })
         .collect();
     (live, translated)
 }
@@ -211,17 +274,23 @@ fn fact(r: Result<String, String>) -> Value {
 pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
     let path = Path::new(tu);
     let mut dir = path.parent();
+    let mut history_failed: Option<String> = None;
     while let Some(d) = dir {
         let cml = root.join(d).join("CMakeLists.txt");
         if let Ok(text) = std::fs::read_to_string(&cml) {
+            let text = with_includes(root, d, &text, 4);
             let rel_tu = path
                 .strip_prefix(d)
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let names = |tok: &str| -> bool {
                 let t = tok.trim_matches('"');
-                let t = t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t);
-                t == rel_tu
+                // `${REACTOS_SOURCE_DIR}/x` names x from the repo root (vfatlib's vendored
+                // dosfstools/common.c is not its own common.c).
+                if let Some(abs) = t.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+                    return abs == tu;
+                }
+                t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t) == rel_tu
             };
             let stmts = statements(&text);
             let cells: BTreeSet<String> = stmts
@@ -267,6 +336,36 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
                     }
                 }
             }
+            // A fully flipped cell often names its TUs only in prose comments (`# list(APPEND
+            // SOURCE legide.c)`), which are not evidence. The CMakeLists just before the flip
+            // is: the target that compiled the file then, if it is a cell of this file now.
+            // Walked newest first, to the last revision in which some target still compiled it
+            // (a cohab flip can precede the cargo conversion by many commits: legide).
+            if owners.is_empty() && !cells.is_empty() {
+                let revisions = history(root, &d.join("CMakeLists.txt").to_string_lossy(), 60)
+                    .unwrap_or_else(|why| {
+                        history_failed.get_or_insert(why);
+                        Vec::new()
+                    });
+                for pre in revisions {
+                    let pre_stmts = statements(&pre);
+                    for (_, _, c, raw) in &pre_stmts {
+                        if !DEFINERS.contains(&c.as_str()) {
+                            continue;
+                        }
+                        let a = args(raw);
+                        let Some(name) = a.first() else { continue };
+                        let (live, _) = sources(&expand(&pre_stmts, raw));
+                        let owner = as_owner(name);
+                        if live.iter().any(|t| names(t)) && cells.contains(&owner) {
+                            owners.insert(owner);
+                        }
+                    }
+                    if !owners.is_empty() {
+                        break;
+                    }
+                }
+            }
             match owners.len() {
                 0 => {}
                 1 => {
@@ -284,7 +383,96 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
         }
         dir = d.parent().filter(|p| !p.as_os_str().is_empty());
     }
-    Err(format!("no CMakeLists names {tu}"))
+    Err(match history_failed {
+        Some(why) => {
+            format!("no CMakeLists names {tu}, and the git-history fallback could not run: {why}")
+        }
+        None => match Path::new(tu)
+            .ancestors()
+            .skip(1)
+            .map(|d| d.join("CMakeLists.txt"))
+            .find(|c| root.join(c).is_file())
+            .and_then(|c| {
+                let name = Path::new(tu).file_name()?.to_string_lossy().into_owned();
+                shallow_note(root, &c.to_string_lossy(), &name)
+            }) {
+            Some(note) => format!("no CMakeLists names {tu} in the history here; {note}"),
+            None => format!("no CMakeLists names {tu}"),
+        },
+    })
+}
+
+/// `text` (the CMakeLists of `dir`) with each `include(<rel>.cmake)` spliced in where it
+/// stands, recursively. CMake keeps CMAKE_CURRENT_SOURCE_DIR at the including directory, so
+/// the paths an included list names are relative to `dir` (crt's `float/float.cmake` lists
+/// `float/_controlfp_s.c`). Only literal relative paths; a `${VAR}` include is left as is.
+fn with_includes(root: &Path, dir: &Path, text: &str, depth: u8) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let re = R.get_or_init(|| {
+        Regex::new(r"(?m)^[ \t]*include[ \t]*\([ \t]*([A-Za-z0-9_./-]+\.cmake)[ \t]*\)").unwrap()
+    });
+    if depth == 0 {
+        return text.to_owned();
+    }
+    re.replace_all(text, |c: &regex::Captures| {
+        // The C oracle's `<t>_c` targets are evidence about the pre-flip module, read on
+        // their own; spliced in, they would read as the build (xinput1_3's main.c).
+        if c[1].ends_with("c_oracle.cmake") {
+            return c[0].to_owned();
+        }
+        match std::fs::read_to_string(root.join(dir).join(&c[1])) {
+            Ok(inc) => with_includes(root, dir, &inc, depth - 1),
+            Err(_) => c[0].to_owned(),
+        }
+    })
+    .into_owned()
+}
+
+/// Is `tu` (repo-relative) compiled by some target? The nearest CMakeLists, walking up
+/// from the file, that names it (live, `replaced by Rust`, or in an oracle) decides: live
+/// when a target defined there lists it on an uncommented line, `${VAR}` lists expanded.
+/// A file no CMakeLists names is not live. Unlike the old "an uncommented line ends in the
+/// basename" test, a `set(...)` no target consumes, a sibling's `x/common.c` and prose all
+/// say nothing.
+pub fn tu_live(root: &Path, tu: &str) -> bool {
+    let path = Path::new(tu);
+    let mut dir = path.parent();
+    while let Some(d) = dir {
+        if let Ok(text) = std::fs::read_to_string(root.join(d).join("CMakeLists.txt")) {
+            let text = with_includes(root, d, &text, 4);
+            let rel_tu = path
+                .strip_prefix(d)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let names = |tok: &str| -> bool {
+                let t = tok.trim_matches('"');
+                // `${REACTOS_SOURCE_DIR}/x` names x from the repo root (vfatlib's vendored
+                // dosfstools/common.c is not its own common.c).
+                if let Some(abs) = t.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+                    return abs == tu;
+                }
+                t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t) == rel_tu
+            };
+            let stmts = statements(&text);
+            let mut named = false;
+            for (_, _, c, raw) in &stmts {
+                if !DEFINERS.contains(&c.as_str()) {
+                    continue;
+                }
+                let (live, translated) = sources(&expand(&stmts, raw));
+                if live.iter().any(|t| names(t)) {
+                    return true;
+                }
+                named |= translated.iter().any(|(c, _)| names(c));
+            }
+            named |= replaced().captures_iter(&text).any(|c| names(&c[1]));
+            if named {
+                return false;
+            }
+        }
+        dir = d.parent().filter(|p| !p.as_os_str().is_empty());
+    }
+    false
 }
 
 /// Does this compile command define UNICODE? (`-DUNICODE`, or `-D UNICODE` split.)
@@ -309,30 +497,103 @@ fn argv_unicode(e: &Value) -> bool {
 }
 
 /// `set_module_type(<target> ...)`'s UNICODE in the CMakeLists as it was just before the
-/// commit that first made `<dir>` a cargo cell; None when there is no such commit or line.
+/// commit that first made `<dir>` a cargo cell; Ok(None) when there is no such commit or line,
+/// Err when git itself could not answer (so the caller can say so instead of "no history").
 fn preflip_module_type(
     root: &Path,
     dir: &str,
     target: &str,
     module_type: &dyn Fn(&[(usize, usize, String, String)], &str) -> Option<bool>,
-) -> Option<(String, bool)> {
-    let git = |a: &[&str]| -> Option<String> {
-        let o = std::process::Command::new("git")
-            .current_dir(root)
-            .args(a)
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
-        o.status
-            .success()
-            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+) -> Result<Option<(String, bool)>, String> {
+    let Some((commit, pre)) = preflip_cmakelists(root, dir)? else {
+        return Ok(None);
     };
+    Ok(module_type(&statements(&pre), target).map(|u| (commit, u)))
+}
+
+/// `git <args>` in `root`. Err carries git's own stderr (an index.lock, a bad object) or the
+/// spawn failure (no git binary), so a refusal built on it names the real cause.
+fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+    let o = std::process::Command::new("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("git could not run: {e}"))?;
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        Err(format!(
+            "`git {}` failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&o.stderr).trim()
+        ))
+    }
+}
+
+/// `git log <args>`. A shallow clone is not refused here: this repo's single graft is the
+/// fork point, so every project revision is present. Whether shallowness matters is decided
+/// where a lookup comes back EMPTY (`shallow_note`), the only case it can explain.
+fn git_log(root: &Path, args: &[&str]) -> Result<String, String> {
+    let mut full = vec!["log"];
+    full.extend_from_slice(args);
+    git(root, &full)
+}
+
+/// Why an empty history lookup of `file` for `token` may be wrong: the clone is shallow, the
+/// file's oldest visible revision is a grafted commit, AND the file's text at that graft
+/// already contains `token`, so what the lookup wanted may lie in the missing history. None
+/// otherwise. This repo is grafted at the fork point, so a file that existed then has the
+/// graft as its oldest revision; but `add_cargo_module` (vibeos-only) is in no graft text, so
+/// its absence there proves the conversion is in visible history.
+fn shallow_note(root: &Path, file: &str, token: &str) -> Option<String> {
+    let shallow = git(root, &["rev-parse", "--is-shallow-repository"]).ok()?;
+    if shallow.trim() != "true" {
+        return None;
+    }
+    let grafts = git(root, &["rev-parse", "--git-path", "shallow"])
+        .ok()
+        .and_then(|p| std::fs::read_to_string(root.join(p.trim())).ok())?;
+    let log = git(root, &["log", "--format=%H", "--", file]).ok()?;
+    let oldest = log.split_whitespace().last()?;
+    if !grafts.split_whitespace().any(|g| g == oldest) {
+        return None;
+    }
+    let at_graft = git(root, &["show", &format!("{oldest}:{file}")]).ok()?;
+    at_graft.contains(token).then(|| {
+        format!(
+            "the clone is shallow, and {file} already mentions `{token}` at its graft ({}): \
+             the revision that answers may be older than this history",
+            &oldest[..11.min(oldest.len())]
+        )
+    })
+}
+
+/// The texts `file` had in its last `limit` revisions that changed it, newest first. A
+/// revision whose parent lacks the file (the one that created it, or a root commit) is
+/// skipped: that is history, not a failure.
+fn history(root: &Path, file: &str, limit: usize) -> Result<Vec<String>, String> {
+    let n = format!("-{limit}");
+    let log = git_log(root, &[&n, "--format=%H", "--", file])?;
+    Ok(log
+        .split_whitespace()
+        .filter_map(|c| git(root, &["show", &format!("{c}~1:{file}")]).ok())
+        .collect())
+}
+
+/// `<dir>/CMakeLists.txt` as it was just before the commit that first added
+/// `add_cargo_module` to it, with that commit's short id; Ok(None) without such history.
+fn preflip_cmakelists(root: &Path, dir: &str) -> Result<Option<(String, String)>, String> {
     let cml = format!("{dir}/CMakeLists.txt");
-    let log = git(&["log", "--format=%H", "-S", "add_cargo_module", "--", &cml])?;
-    let first = log.split_whitespace().last()?;
-    let pre = git(&["show", &format!("{first}~1:{cml}")])?;
-    let u = module_type(&statements(&pre), target)?;
-    Some((first[..11.min(first.len())].to_owned(), u))
+    let log = git_log(root, &["--format=%H", "-S", "add_cargo_module", "--", &cml])?;
+    let Some(first) = log.split_whitespace().last() else {
+        return match shallow_note(root, &cml, "add_cargo_module") {
+            Some(note) => Err(note),
+            None => Ok(None),
+        };
+    };
+    Ok(git(root, &["show", &format!("{first}~1:{cml}")])
+        .ok()
+        .map(|pre| (first[..11.min(first.len())].to_owned(), pre)))
 }
 
 /// Whether `target` compiles with UNICODE, from every source that can say, which must agree.
@@ -416,8 +677,12 @@ fn unicode(
     if let Some(u) = module_type(stmts, target) {
         votes.push(("set_module_type".into(), u));
     }
-    if let Some((commit, u)) = preflip_module_type(root, dir, target, &module_type) {
-        votes.push((format!("pre-flip CMakeLists @ {commit}"), u));
+    match preflip_module_type(root, dir, target, &module_type) {
+        Ok(Some((commit, u))) => votes.push((format!("pre-flip CMakeLists @ {commit}"), u)),
+        Ok(None) => {}
+        Err(why) => {
+            notes.insert("history_unavailable".into(), json!(why));
+        }
     }
     let shims = format!("{target}_shims");
     let defines_unicode = stmts.iter().any(|(_, _, c, raw)| {
@@ -517,10 +782,19 @@ pub fn facts(
             .filter(|c| !inside(c.get(0).unwrap().start()))
             .filter(|c| {
                 defined.len() == 1
-                    || c[2].contains(&mine)
-                    || output_crate.is_some_and(|o| c[2].contains(&format!("/{o}/")))
+                    || c.get(2).map_or("", |m| m.as_str()).contains(&mine)
+                    || output_crate.is_some_and(|o| {
+                        c.get(2)
+                            .map_or("", |m| m.as_str())
+                            .contains(&format!("/{o}/"))
+                    })
             })
-            .map(|c| (c[1].to_owned(), c[2].trim().to_owned()))
+            .map(|c| {
+                (
+                    c[1].to_owned(),
+                    c.get(2).map_or("", |m| m.as_str()).trim().to_owned(),
+                )
+            })
             .collect();
     }
     // Compare repo-relative PATHS, never basenames: vfatlib compiles the vendored
@@ -698,6 +972,29 @@ mod tests {
         assert_eq!(
             facts(&r, "m", None, None, &[])["flip"]["state"],
             "interrupted"
+        );
+    }
+
+    #[test]
+    fn a_top_level_remove_item_takes_a_nested_file_out_and_a_gated_one_does_not() {
+        // crt's shape: STRING_SOURCE nests into SOURCE, one unconditional REMOVE_ITEM flips
+        // files out, and a removal under if(ARCH) leaves the file live on the other arches.
+        let r = tree(
+            "remove-item",
+            "list(APPEND STRING_SOURCE\n    s/strlen.c\n    s/strcat.c\n)\n\
+             list(APPEND SOURCE\n    ${STRING_SOURCE}\n    m/memset.c # kept\n    m/memcpy.c\n)\n\
+             list(REMOVE_ITEM SOURCE\n    # Wave CORE-OPS: cnt-rust provides these\n    s/strlen.c\n    m/memset.c\n)\n\
+             if(ARCH STREQUAL \"i386\")\n    list(REMOVE_ITEM SOURCE m/memcpy.c)\nendif()\n\
+             add_library(m ${SOURCE})\n",
+            &[],
+        );
+        let live = |f: &str| tu_live(&r, &format!("dll/win32/m/{f}"));
+        assert!(!live("s/strlen.c"), "removed from the nested list's value");
+        assert!(!live("m/memset.c"), "removed despite its trailing comment");
+        assert!(live("s/strcat.c"));
+        assert!(
+            live("m/memcpy.c"),
+            "an if(ARCH) removal leaves it live elsewhere"
         );
     }
 
@@ -906,6 +1203,86 @@ mod tests {
         assert!(err.contains("m, n"), "{err}");
         assert_eq!(owner_of(&r, "dll/win32/m/y.c").unwrap().0, "m");
         assert!(owner_of(&r, "dll/win32/m/z.c").is_err());
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_replaced_comment_whose_paren_wraps_does_not_swallow_the_next_one() {
+        // shell32: `(…/CFileSysBindData.rs` closes on a later line, and the old `[^)]*`
+        // ran across the newline and ate `# CDefView.cpp — replaced by Rust (...)`.
+        let cml = "# a.cpp — replaced by Rust (m-rust/src/a.rs\n#   continued)\n# b.cpp — replaced by Rust (m-rust/src/b.rs); cohab\n# c.cpp — replaced by Rust; cohab via libm_rust.a\nadd_cargo_module(m m-cargo m.dll\n    BODY_CRATE m-rust)\n";
+        let r = tree(
+            "wrap",
+            cml,
+            &[("m-cargo", "", Some(LINKS_BODY)), ("m-rust", SYS, None)],
+        );
+        for f in ["a.cpp", "b.cpp", "c.cpp"] {
+            assert_eq!(
+                owner_of(&r, &format!("dll/win32/m/{f}")).unwrap().0,
+                "m",
+                "{f}"
+            );
+        }
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_tu_named_only_in_prose_is_owned_by_the_target_that_last_compiled_it() {
+        // legide: the cohab flip commented `legide.c` into prose, then the cargo conversion
+        // came commits later. Only history says who compiled it.
+        let r = tree("hist", "add_library(m MODULE a.c)\n", &[]);
+        let git = |a: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .current_dir(&r)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(a)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {a:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "c"]);
+        let cml = r.join("dll/win32/m/CMakeLists.txt");
+        fs::write(
+            &cml,
+            "# a.c is Rust now, see m-rust\n# list(APPEND SOURCE a.c)\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "cohab"]);
+        fs::write(
+            &cml,
+            "# list(APPEND SOURCE a.c)\nadd_cargo_module(m m-cargo m.dll)\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "cell"]);
+        assert_eq!(
+            owner_of(&r, "dll/win32/m/a.c").unwrap(),
+            ("m".into(), "dll/win32/m".into())
+        );
+        // A file no revision ever compiled stays unowned.
+        assert!(owner_of(&r, "dll/win32/m/b.c").is_err());
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_git_failure_is_named_in_the_refusal_not_reported_as_no_owner() {
+        // The fixture is not a repository, so the history fallback cannot run: the refusal
+        // must say so, with git's own words, instead of a bare "no CMakeLists names".
+        let r = tree(
+            "nogit",
+            "# list(APPEND SOURCE a.c)\nadd_cargo_module(m m-cargo m.dll)\n",
+            &[],
+        );
+        let err = owner_of(&r, "dll/win32/m/a.c").unwrap_err();
+        assert!(err.contains("git-history fallback could not run"), "{err}");
+        assert!(err.contains("not a git repository"), "{err}");
+        let f = facts(&r, "m", None, None, &[]);
+        assert!(f["unicode"]["history_unavailable"]
+            .as_str()
+            .is_some_and(|w| w.contains("not a git repository")));
         let _ = fs::remove_dir_all(&r);
     }
 }

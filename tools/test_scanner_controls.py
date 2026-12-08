@@ -3080,7 +3080,46 @@ _EXTCOPY_GOOD = """\
 use crate::wow64::Wow64pBTCpuSetContext;
 """
 
+# wall_clock_test_asserts. Seeded from 2026-12-06: host-jobs'
+# more_than_128_waiters_work_with_low_file_descriptor_limit and artifact_executor's lease
+# test failed at load ~40-55 with a fixed `elapsed() < d`, red-lighting batches that never
+# touched them. GOOD: the same wait through test_budget, a LOWER bound (load only helps it),
+# and an upper bound outside test code.
+_WALLCLOCK_BAD = """
+#[test]
+fn waiters_finish() {
+    let t0 = std::time::Instant::now();
+    run_waiters();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "too slow");
+}
+"""
+_WALLCLOCK_GOOD = """
+pub fn deadline_ok(t0: std::time::Instant) -> bool {
+    t0.elapsed() < std::time::Duration::from_secs(5)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiters_finish() {
+        let budget = test_budget::fixed(std::time::Duration::from_secs(5));
+        run_waiters();
+        budget.check("waiters");
+        let t0 = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(10));
+    }
+}
+"""
+
 CONTROLS: list[Control] = [
+    Control(
+        name="wall_clock_test_asserts",
+        script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
+        bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
+        good={"tools/host-jobs/src/lease.rs": _WALLCLOCK_GOOD},
+        pass_files=True,
+    ),
     Control(
         name="scan_sizeof_pointer",
         script="tools/scan_sizeof_pointer.py",
@@ -3967,6 +4006,22 @@ UNCOVERED: dict[str, str] = {
         "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
         "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
+    "scan_hresult_multi_eval": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/hresult_multi_eval.rs: a call handed to "
+        "__HRESULT_FROM_WIN32 and a lowered macro_rules! HRESULT_FROM_WIN32 that repeats $p0 "
+        "must be flagged; a constant, GetLastError(), the #define itself and a `let`-bound "
+        "macro must not."
+    ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4219,6 +4274,21 @@ UNCOVERED: dict[str, str] = {
         "pin the once-through `loop { match }` switch idiom, an expression arm, a break of a "
         "loop nested in the arm, and `break;` inside a string."
     ),
+    "scan_containing_record_value": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/containing_record_value.rs. Its "
+        "fire cases are the shape that shipped (rpcrt4's impl_from_IRpcStubBuffer, lpVtbl's "
+        "value minus offset_of!(.., lpVtbl)) and a double-cast wrapping_sub; its must-not cases "
+        "pin addr_of_mut!/&raw mut/& receivers, fastfat's IrpSp->DeviceObject (a pointer TO the "
+        "container's member), and a pointer field minus another field's offset."
+    ),
+    "scan_list_walk_offset": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_offset.rs. Its fire "
+        "case is the shape that shipped (rpcrt4's rpcrt4_protseq_sock_get_wait_array, a walk "
+        "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
+        "the corrected walk and another variable's container arithmetic near the loop."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
@@ -4297,6 +4367,19 @@ UNCOVERED: dict[str, str] = {
         "`time(*mut i64) -> i64` and crt-shared-rust's unconditional `_finddata_t = "
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
+    ),
+    "scan_unlocked_list_pop": (
+        "a cross-function scan of Rust sources keyed on one list field, so a fixture dir would "
+        "only restate its unit tests. tools/vibeos-lint/src/rules/unlocked_list_pop.rs drives "
+        "scan with usbport's MapTransferList flush in both argument forms and under a different "
+        "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
+        "list nobody inserts under a lock (negatives)."
+    ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
     ),
     "scan_wide_to_narrow_cast": (
         "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "

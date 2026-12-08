@@ -657,6 +657,41 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
+  research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
+  fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
+  and `IDirectMusic8::CreatePort` on the default (synth) port returns E_NOINTERFACE under
+  both the C and the Rust (modrun `dmusic`, all three arches). Unreachable in the guest:
+  every method of the synth port's four interfaces in port.c -- IDirectMusicPort
+  (`synth_port_*`: PlayBuffer, SetReadNotificationHandle, Read, DownloadInstrument,
+  UnloadInstrument, GetLatencyClock, GetRunningStats, Compact, GetCaps, DeviceIoControl,
+  Set/GetNumChannelGroups, Activate, Set/GetChannelPriority, SetDirectSound, GetFormat),
+  IDirectMusicPortDownload (`synth_port_download_*`: GetBuffer, AllocateBuffer, GetDLId,
+  GetAppend, Download, Unload), IDirectMusicThru (`synth_port_thru_ThruChannel`) and
+  IKsControl (`IKsControlImpl_*`). That includes the E_INVALIDARG range check on
+  GetChannelPriority (merge-integrator, d1056050263), which `probes/dmusic.c` already
+  exercises and will pin once a port opens. The MIDI ports (`midi_port_vtbl`,
+  `midi_thru_vtbl`) need no synth and are not probed yet. Owed: a dmsynth build, which
+  needs a vendor.yaml decision on fluidsynth first; then the probe's port block goes live
+  unchanged. Meanwhile, probe a MIDI out port.
+- **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
+  2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
+  test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
+  test_video_window_caption, whose `wine_dbgstr_w(caption)` / `wine_dbgstr_w(text)` are the
+  only string walks there. Seen with C quartz (fault 0x15E000) and with Rust quartz and
+  strmbase (0x165000, amd64 `20261206-013625-9huWJP`); other runs complete with 1,757 tests
+  and 116 failures. The Rust get_Caption matches the C and always returns a SysAllocString'd,
+  terminated BSTR, so suspect the test's own `text[50]` from GetWindowTextW, or a
+  GetWindowTextLengthW/WM_GETTEXT race on the renderer's window. Owed: symbolize
+  0x140123ec0 against that run's quartz_winetest.exe.
+- **ramdisk: removing the bus device with a disk present hangs (OPEN, latent, inherited from
+  the C; found 2026-12-05 by `scan_loop_invariant_cond`; owner: whoever takes ramdisk).**
+  RamdiskRemoveBusDevice (ramdisk.c:1577, and the Rust beside it) loops
+  `while (NextEntry != ListHead)` without advancing NextEntry. It relies on
+  RamdiskDeleteDiskDevice to unlink the drive and release DiskListLock, but that is an
+  `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
+  mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
+  re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
@@ -830,6 +865,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
+- **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
+  (owner: smp-bringup; triaged 2026-12-06).** All four shapes are INHERITED from the C, not
+  dropped by translation. Each is listed with its verdict, so a baseline line is never
+  mistaken for "owed but unexamined":
+  - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
+    TransferList UAF in the entry below. Fixed on smp-bringup (pop under
+    `MapTransferSpinLock`); its landing drops the baseline line.
+  - storport `PortScheduleComingRequestsOnCompletion` (`AwaitingRequestsListHead`,
+    `FdoBlockedRequestsListHead`): SAFE. Its one caller, `PortCompleteRequest`, holds the
+    flow-control in-stack queued lock across the call (C `srb.c`, "Schedule next IO before we
+    release flow control lock"; Rust `srb.rs` acquire/call/release). The rule cannot see a
+    caller's lock; that is its accepted blind spot.
+  - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
+    `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
+    waits on that event before taking `Spinlock` and refilling, so the two never overlap.
 - **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
   smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
   walk in `USBPORT_DmaEndpointActive`:

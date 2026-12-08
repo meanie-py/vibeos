@@ -859,7 +859,7 @@ mod tests {
             "one waiting notice, not one per poll: {heard:?}"
         );
         assert!(heard[0].starts_with("disk admission: waiting for other jobs' reservations ("));
-        let t = std::time::Instant::now();
+        let mut t = test_budget::fixed(std::time::Duration::from_secs(5));
         let full = reserve(
             &root,
             "build",
@@ -872,7 +872,7 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(full.kind.as_deref(), Some("admission"));
-        assert!(t.elapsed().as_secs_f64() < 5.0, "a full disk does not wait");
+        t.check(|| "a full disk does not wait".into());
     }
 
     #[test]

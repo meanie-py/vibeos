@@ -1967,6 +1967,55 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+_BARE_DEFINE_RE = re.compile(r"^#\s*define\s+((?!NONAMELESS)[A-Za-z_]\w*)\s*$")
+_STRUCT_OPEN_RE = re.compile(r"\b(?:struct|union)\b[^;{()]*\{")
+
+
+def _tested_inside_a_struct(text: str, name: str) -> bool:
+    """`#ifdef name` / `#ifndef name` / `#if [!]defined(name)` on a line inside a
+    struct/union body: the macro changes that record's LAYOUT."""
+    text = _COMMENT_RE.sub(" ", text)
+    test = re.compile(
+        rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M
+    )
+    for m in test.finditer(text):
+        before = text[: m.start()]
+        opener = None
+        for o in _STRUCT_OPEN_RE.finditer(before):
+            opener = o
+        if opener is None:
+            continue
+        body = before[opener.end() :]
+        if body.count("{") - body.count("}") >= 0:
+            return True
+    return False
+
+
+def partial_layout_defines(prologues: list[list[str]], headers: list[Path]) -> set[str]:
+    """Value-less macros some TUs define in their prologue, and a closure header tests
+    INSIDE a struct body: a per-TU layout switch.
+
+    rpcrt4: only ndr_typelib.c defines USE_STUBLESS_PROXY, which gives rpcproxy.h's
+    CInterfaceProxyHeader a leading pStublessProxyInfo. The merged island took it for all 22
+    TUs, so cpsf/cproxy/cstub -- which advance past that word BY HAND when TableVersion > 1 --
+    skipped it twice, and every stubless proxy vtable was filled one slot late. Unlike an
+    exclusion define, no union is right: the island keeps the layout the OTHER TUs compile,
+    and the defining TU's port declares its variant locally."""
+    per_tu = [
+        {m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues
+    ]
+    if not per_tu:
+        return set()
+    partial = set().union(*per_tu) - set.intersection(*per_tu)
+    texts: list[str] = []
+    for h in headers:
+        try:
+            texts.append(_read(h))
+        except OSError:
+            continue
+    return {n for n in partial if any(n in t and _tested_inside_a_struct(t, n) for t in texts)}
+
+
 def ansi_c_quoted_lines(lines: list[str]) -> str:
     """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
 
@@ -3739,6 +3788,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     return defs
 
 
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
+
+
 def derive_source(
     source: Path,
     repo_root: Path,
@@ -3788,6 +3863,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:
@@ -4365,6 +4446,19 @@ def derive(
     flipped = charset_instantiations(prologues, module.unicode)
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
+    layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    if layout_defs:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE",
+                f"{', '.join(sorted(layout_defs))}: defined by only some TUs' prologues and "
+                "tested inside a struct body in the closure; left out of the island (it would "
+                "re-lay that struct for EVERY TU). The defining TU's port must declare its "
+                "variant of the record locally",
+            )
+        )
+        exclusion_defs = exclusion_defs | layout_defs
     if exclusion_defs:
         findings.append(
             Finding(
@@ -4390,7 +4484,10 @@ def derive(
             lines = [
                 ln
                 for ln in lines
-                if not ((m := _EXCLUSION_DEFINE_RE.match(ln)) and m.group(1) in exclusion_defs)
+                if not (
+                    (m := _EXCLUSION_DEFINE_RE.match(ln) or _BARE_DEFINE_RE.match(ln))
+                    and m.group(1) in exclusion_defs
+                )
             ]
         if i in flipped:
             findings.append(

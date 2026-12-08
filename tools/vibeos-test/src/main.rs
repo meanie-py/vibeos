@@ -52,6 +52,16 @@ fn run() -> Result<u8> {
                     &args.collect::<Vec<_>>(),
                 )?);
             }
+            // vibeos-build's cargo orchestrator re-executes `current_exe()` with this verb (the
+            // host-jobs bootstrap rustc, cargo_orchestrate::cargo_worker_command). When the
+            // orchestrator runs inside THIS binary, current_exe() is vibeos-test, so without
+            // the arm every cold-cache worktree's first build died "unknown test option
+            // cargo-orchestrate-worker" before configuring anything.
+            "cargo-orchestrate-worker" => {
+                return Ok(vibeos_build::cargo_orchestrate::worker_cli(
+                    &args.collect::<Vec<_>>(),
+                )?);
+            }
             "owned-command-fd" => {
                 return Ok(vibeos_build::process_guard::runner(
                     &args.collect::<Vec<_>>(),
