@@ -16,7 +16,7 @@ unsafe extern "C" fn AVIFILE_OpenCompressor(This: *mut IAVIStreamImpl) -> HRESUL
     if (*This).lpInFormat.is_null() {
         hr = AVIStreamFormatSize(
             (*This).pStream,
-            (*This).sInfo.dwStart,
+            (*This).sInfo.dwStart as LONG,
             &raw mut (*This).cbInFormat,
         );
         if hr < 0 {
@@ -29,7 +29,7 @@ unsafe extern "C" fn AVIFILE_OpenCompressor(This: *mut IAVIStreamImpl) -> HRESUL
 
         hr = IAVIStream_ReadFormat(
             (*This).pStream,
-            (*This).sInfo.dwStart,
+            (*This).sInfo.dwStart as LONG,
             (*This).lpInFormat as LPVOID,
             &raw mut (*This).cbInFormat,
         );
@@ -272,7 +272,7 @@ unsafe extern "system" fn ACMStream_fnFindSample(iface: *mut IAVIStream, mut pos
 
     if (flags & (FIND_FROM_START as LONG)) != 0 {
         pos = (*This).sInfo.dwStart as LONG;
-        flags &= !(FIND_FROM_START | FIND_PREV);
+        flags &= !((FIND_FROM_START | FIND_PREV) as LONG);
         flags |= FIND_NEXT as LONG;
     }
 
@@ -326,7 +326,7 @@ unsafe extern "system" fn ACMStream_fnReadFormat(
     }
 
     *formatsize = (*This).cbOutFormat;
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn ACMStream_fnSetFormat(iface: *mut IAVIStream, mut pos: LONG, format: LPVOID, formatsize: LONG) -> HRESULT {
@@ -529,7 +529,7 @@ unsafe extern "system" fn ACMStream_fnWrite(iface: *mut IAVIStream, mut start: L
 
     size = buffersize as ULONG;
     CONVERT_THIS_to_STREAM_u32(This, &raw mut size);
-    CONVERT_THIS_to_STREAM_u32(This, &raw mut start);
+    CONVERT_THIS_to_STREAM_i32(This, &raw mut start);
 
     if size == 0 {
         return IAVIStream_Write((*This).pStream, -1, samples, buffer, size as LONG,
@@ -595,7 +595,7 @@ unsafe extern "system" fn ACMStream_fnDelete(iface: *mut IAVIStream, mut start: 
         return (AVIERR_OK as LONG);
     }
     if start as DWORD > (*This).sInfo.dwLength {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
     if ((*This).sInfo.dwCaps & AVIFILECAPS_CANWRITE) == 0 {
         return AVIERR_READONLY;

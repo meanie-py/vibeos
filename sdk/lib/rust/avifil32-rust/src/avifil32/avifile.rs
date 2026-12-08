@@ -707,7 +707,7 @@ unsafe extern "system" fn IAVIStream_fnReadFormat(iface: *mut IAVIStream, pos: L
     }
 
     *formatsize = (*This).cbFormat as LONG;
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIStream_fnSetFormat(
@@ -919,7 +919,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
             if !samplesread.is_null() {
                 *samplesread = samples;
             }
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         }
 
         AVIFILE_SamplesToBlock(This, &raw mut block, &raw mut offset);
@@ -961,7 +961,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
         }
 
         if samples == 0 {
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         } else {
             return AVIERR_BUFFERTOOSMALL;
         }
@@ -988,7 +988,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
             *samplesread = samples;
         }
 
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 }
 
@@ -1100,7 +1100,7 @@ unsafe extern "system" fn IAVIStream_fnDelete(iface: *mut IAVIStream, start: LON
 
     /* Delete after end of stream? */
     if (start as DWORD) > (*This).sInfo.dwLength {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     /* For the rest we need write permissions */
@@ -1273,7 +1273,7 @@ unsafe extern "C" fn AVIFILE_AddFrame(This: *mut IAVIStreamImpl, ckid: DWORD, si
         _ => {
             WARN!(
                 b": unknown TWOCC 0x%04X found\n\0".as_ptr() as PCHAR,
-                TWOCCFromFOURCC(ckid),
+                TWOCCFromFOURCC(ckid) as ::core::ffi::c_int,
             );
         }
     }
@@ -1308,7 +1308,7 @@ unsafe extern "C" fn AVIFILE_AddFrame(This: *mut IAVIStreamImpl, ckid: DWORD, si
         (*This).sInfo.dwLength = ((*This).lLastFrame + 1) as DWORD;
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_AddRecord(This: *mut IAVIFileImpl) -> HRESULT {
     assert!(!This.is_null() && !(*This).ppStreams[0 as usize].is_null());
@@ -1402,12 +1402,12 @@ unsafe extern "C" fn AVIFILE_ComputeMoviStart(This: *mut IAVIFileImpl) -> DWORD 
     if (*This).dwMoviChunkPos == (0 as DWORD) {
         (*This).dwNextFramePos = dwPos;
 
-        if (((dwPos.wrapping_addAVI_HEADERSIZE)
+        if (((dwPos.wrapping_add(AVI_HEADERSIZE))
             & !(AVI_HEADERSIZE.wrapping_sub(1 as DWORD)))
             .wrapping_sub(dwPos))
             > (2 as DWORD).wrapping_mul(core::mem::size_of::<DWORD>() as DWORD)
         {
-            (*This).dwNextFramePos = (dwPos.wrapping_addAVI_HEADERSIZE)
+            (*This).dwNextFramePos = (dwPos.wrapping_add(AVI_HEADERSIZE))
                 & !(AVI_HEADERSIZE.wrapping_sub(1 as DWORD));
         }
 
@@ -1715,7 +1715,7 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
                                 && (*lpbi).biSizeImage == 0 as DWORD
                             {
                                 (*lpbi).biSizeImage =
-                                    DIBWIDTHBYTES(*lpbi) * ((*lpbi).biHeight as DWORD);
+                                    (DIBWIDTHBYTES(*lpbi) as DWORD) * ((*lpbi).biHeight as DWORD);
                             }
                             if (*lpbi).biCompression != BI_RGB as DWORD
                                 && ((*lpbi).biBitCount as core::ffi::c_int)

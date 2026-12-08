@@ -578,7 +578,7 @@ unsafe extern "system" fn IAVIStream_fnReadFormat(iface: *mut IAVIStream, pos: L
     }
 
     *formatsize = (*This).cbFormat;
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIStream_fnSetFormat(iface: *mut IAVIStream, pos: LONG, format: *mut ::core::ffi::c_void, formatsize: LONG) -> HRESULT {
@@ -630,7 +630,7 @@ unsafe extern "system" fn IAVIStream_fnSetFormat(iface: *mut IAVIStream, pos: LO
     (*This).sInfo.dwLength = 0 as DWORD;
     (*This).sInfo.dwSuggestedBufferSize = 0 as DWORD;
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: LONG, mut samples: LONG, buffer: *mut core::ffi::c_void, mut buffersize: LONG, bytesread: *mut LONG, samplesread: *mut LONG) -> HRESULT {
@@ -679,7 +679,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
     }
 
     if samples == 0 {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     if (buffersize as DWORD) < (*This).sInfo.dwSampleSize {
@@ -707,7 +707,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
         *samplesread = samples;
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIStream_fnWrite(iface: *mut IAVIStream, mut start: LONG, mut samples: LONG, buffer: *mut ::core::ffi::c_void, mut buffersize: LONG, flags: DWORD, sampwritten: *mut LONG, byteswritten: *mut LONG) -> HRESULT {

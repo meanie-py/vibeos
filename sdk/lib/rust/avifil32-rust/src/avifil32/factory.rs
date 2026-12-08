@@ -43,21 +43,6 @@ pub static mut CLSID_ICMStream: GUID = _GUID {
 };
 
 #[no_mangle]
-pub static mut CLSID_WAVFile: GUID = _GUID {
-    Data1: 0x20003 as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0 as ::core::ffi::c_ushort,
-    Data3: 0 as ::core::ffi::c_ushort,
-    Data4: [
-        0xc0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x46 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
 
 #[no_mangle]
 pub static mut CLSID_ACMStream: GUID = _GUID {

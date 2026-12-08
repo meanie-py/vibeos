@@ -468,7 +468,7 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T { if a > b { a } else { b } }
 pub fn FAILED(hr: HRESULT) -> bool { hr < 0 }
 // mmsystem.h MAKEFOURCC/mmioFOURCC: each char truncated to a byte, as the C (BYTE) cast does.
 #[inline]
-pub fn mmioFOURCC(c0: u8, c1: u8, c2: u8, c3: u8) -> u32 {
+pub fn mmioFOURCC(c0: char, c1: char, c2: char, c3: char) -> u32 {
     (c0 as u32) | ((c1 as u32) << 8) | ((c2 as u32) << 16) | ((c3 as u32) << 24)
 }
 // vfw.h ToHex / MAKEAVICKID: MAKELONG((ToHex(stream&0x0f)<<8) | ToHex((stream&0xf0)>>4), tcc)
@@ -490,10 +490,10 @@ pub fn StreamFromFOURCC(fcc: u32) -> WORD {
 pub fn TWOCCFromFOURCC(fcc: u32) -> WORD { ((fcc >> 16) & 0xffff) as WORD }
 // guiddef.h IsEqualIID: IsEqualGUID is memcmp(.., sizeof(GUID)) == 0
 #[inline]
-pub unsafe fn IsEqualIID(riid1: *const IID, riid2: *const IID) -> BOOL {
+pub unsafe fn IsEqualIID(riid1: *const IID, riid2: *const IID) -> bool {
     let a = core::slice::from_raw_parts(riid1 as *const u8, ::core::mem::size_of::<IID>());
     let b = core::slice::from_raw_parts(riid2 as *const u8, ::core::mem::size_of::<IID>());
-    (a == b) as BOOL
+    a == b
 }
 // wingdi.h WIDTHBYTES(i) = (((i+31)&(~31))/8); avifile_private.h DIBWIDTHBYTES(bi)
 #[inline]
@@ -527,39 +527,39 @@ pub type REFIID = *const IID;
 #[inline] pub fn BE2H_DWORD(x: DWORD) -> DWORD { x.swap_bytes() }
 // vfw.h IC* macros: ICSendMessage(hic, ICM_*, (DWORD_PTR)(LPVOID)in, (DWORD_PTR)(LPVOID)out)
 #[inline]
-pub unsafe fn ICCompressBegin(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICCompressBegin(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_COMPRESS_BEGIN, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
 pub unsafe fn ICCompressEnd(hic: HIC) -> LRESULT { ICSendMessage(hic, ICM_COMPRESS_END, 0, 0) }
 #[inline]
-pub unsafe fn ICCompressGetFormat(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICCompressGetFormat(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_COMPRESS_GET_FORMAT, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
-pub unsafe fn ICCompressGetFormatSize(hic: HIC, lpbi: LPVOID) -> LRESULT {
+pub unsafe fn ICCompressGetFormatSize(hic: HIC, lpbi: LPBITMAPINFOHEADER) -> LRESULT {
     ICCompressGetFormat(hic, lpbi, core::ptr::null_mut())
 }
 #[inline]
-pub unsafe fn ICCompressGetSize(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICCompressGetSize(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_COMPRESS_GET_SIZE, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
-pub unsafe fn ICDecompressBegin(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICDecompressBegin(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_DECOMPRESS_BEGIN, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
 pub unsafe fn ICDecompressEnd(hic: HIC) -> LRESULT { ICSendMessage(hic, ICM_DECOMPRESS_END, 0, 0) }
 #[inline]
-pub unsafe fn ICDecompressGetFormat(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICDecompressGetFormat(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_DECOMPRESS_GET_FORMAT, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
-pub unsafe fn ICDecompressGetFormatSize(hic: HIC, lpbi: LPVOID) -> LRESULT {
+pub unsafe fn ICDecompressGetFormatSize(hic: HIC, lpbi: LPBITMAPINFOHEADER) -> LRESULT {
     ICDecompressGetFormat(hic, lpbi, core::ptr::null_mut())
 }
 #[inline]
-pub unsafe fn ICDecompressGetPalette(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+pub unsafe fn ICDecompressGetPalette(hic: HIC, lpbiInput: LPBITMAPINFOHEADER, lpbiOutput: LPBITMAPINFOHEADER) -> LRESULT {
     ICSendMessage(hic, ICM_DECOMPRESS_GET_PALETTE, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
 }
 #[inline]
@@ -593,6 +593,27 @@ pub unsafe fn ICDecompressEx(
     ic.dyDst = dyDst;
     ICSendMessage(hic, ICM_DECOMPRESSEX, &raw mut ic as DWORD_PTR, ::core::mem::size_of::<ICDECOMPRESSEX>() as DWORD_PTR)
 }
+pub unsafe fn ICDecompressExBegin(
+    hic: HIC, dwFlags: DWORD, lpbiSrc: LPBITMAPINFOHEADER, lpSrc: LPVOID, xSrc: c_int, ySrc: c_int,
+    dxSrc: c_int, dySrc: c_int, lpbiDst: LPBITMAPINFOHEADER, lpDst: LPVOID, xDst: c_int, yDst: c_int,
+    dxDst: c_int, dyDst: c_int,
+) -> LRESULT {
+    let mut ic: ICDECOMPRESSEX = core::mem::zeroed();
+    ic.dwFlags = dwFlags;
+    ic.lpbiSrc = lpbiSrc;
+    ic.lpSrc = lpSrc;
+    ic.xSrc = xSrc;
+    ic.ySrc = ySrc;
+    ic.dxSrc = dxSrc;
+    ic.dySrc = dySrc;
+    ic.lpbiDst = lpbiDst;
+    ic.lpDst = lpDst;
+    ic.xDst = xDst;
+    ic.yDst = yDst;
+    ic.dxDst = dxDst;
+    ic.dyDst = dyDst;
+    ICSendMessage(hic, ICM_DECOMPRESSEX_BEGIN, &raw mut ic as DWORD_PTR, ::core::mem::size_of::<ICDECOMPRESSEX>() as DWORD_PTR)
+}
 // ==== end hand-ported C macros, batch B ====
 // explicit re-exports win over the module globs that define these names more than once.
 pub use crate::avifil32::factory::{AVIFILE_hModule, CLSID_AVIFile};
@@ -606,4 +627,15 @@ pub unsafe fn AVIStreamSampleSize(pavi: PAVISTREAM, pos: LONG, psize: *mut LONG)
 pub unsafe fn ICSetState(hic: HIC, pv: LPVOID, cb: DWORD) -> LRESULT {
     ICSendMessage(hic, ICM_SETSTATE, pv as DWORD_PTR, cb as DWORD_PTR)
 }
-pub use crate::avifil32::wavfile::CLSID_WAVFile;
+pub use crate::avifil32::guid::CLSID_WAVFile;
+
+// winuser.h: #define DialogBoxW(i,t,p,f) DialogBoxParamW(i,t,p,f,0)
+#[inline]
+pub unsafe fn DialogBoxW(hInstance: HINSTANCE, lpTemplate: LPCWSTR, hWndParent: HWND, lpDialogFunc: DLGPROC) -> INT_PTR {
+    DialogBoxParamW(hInstance, lpTemplate, hWndParent, lpDialogFunc, 0)
+}
+
+// winuser.h DialogBoxParamW: not in the bindgen island (no user32 header in the island set)
+unsafe extern "system" {
+    pub fn DialogBoxParamW(hInstance: HINSTANCE, lpTemplate: LPCWSTR, hWndParent: HWND, lpDialogFunc: DLGPROC, dwInitParam: LPARAM) -> INT_PTR;
+}

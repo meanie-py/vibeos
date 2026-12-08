@@ -436,8 +436,8 @@ pub unsafe extern "system" fn AVIStreamRelease(pstream: PAVISTREAM) -> ULONG {
 #[no_mangle]
 pub unsafe extern "system" fn AVIStreamCreate(
     ppavi: *mut PAVISTREAM,
-    lParam1: LONG,
-    lParam2: LONG,
+    lParam1: LPARAM,
+    lParam2: LPARAM,
     pclsidHandler: LPCLSID,
 ) -> HRESULT {
     let mut hr: HRESULT;
@@ -659,7 +659,7 @@ pub unsafe extern "system" fn AVIStreamGetFrame(pg: PGETFRAME, pos: LONG) -> LPV
 #[no_mangle]
 pub unsafe extern "system" fn AVIStreamGetFrameClose(pg: PGETFRAME) -> HRESULT {
     if !pg.is_null() {
-        return IGetFrame_Release(pg);
+        return (IGetFrame_Release(pg) as LONG);
     }
     return 0;
 }
@@ -794,7 +794,7 @@ pub unsafe extern "system" fn AVIStreamOpenFromFileW(
 ) -> HRESULT {
     let mut pfile: PAVIFILE = core::ptr::null_mut();
     let mut hr: HRESULT;
-    WINE_TRACE!("(%p,%s,'%4.4s',%ld,0x%X,%s)\n", ppavi, debugstr_w(szFile as *const WCHAR), &mut fccType as *mut DWORD as *mut ::core::ffi::c_char, lParam, mode, debugstr_guid(pclsidHandler as *const _GUID));
+    WINE_TRACE!("(%p,%s,'%4.4s',%ld,0x%X,%s)\n", ppavi, debugstr_w(szFile as *const WCHAR), &raw const fccType as *const ::core::ffi::c_char, lParam, mode, debugstr_guid(pclsidHandler as *const _GUID));
 
     if ppavi.is_null() || szFile.is_null() {
         return AVIERR_BADPARAM;
@@ -1312,7 +1312,7 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
     }
 
     size = 0;
-    AVIStreamFormatSize(*SaveOpts.ppavis.offset(SaveOpts.nCurrent as isize), (sInfo as LONG).dwStart, &raw mut size);
+    AVIStreamFormatSize(*SaveOpts.ppavis.offset(SaveOpts.nCurrent as isize), (sInfo.dwStart as LONG), &raw mut size);
     if size > 0 {
         szFormat[0] = 0;
 
@@ -1332,7 +1332,7 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
 
                         hic = ICLocate(ICTYPE_VIDEO, sInfo.fccHandler, (lpFormat).cast(), core::ptr::null_mut(), (ICMODE_DECOMPRESS) as WORD);
                         if !hic.is_null() {
-                            if ICGetInfo(hic, &raw mut icinfo, core::mem::size_of::<ICINFO>() as DWORD) == S_OK {
+                            if ICGetInfo(hic, &raw mut icinfo, core::mem::size_of::<ICINFO>() as DWORD) == (S_OK as LRESULT) {
                                 lstrcatW(&raw mut szFormat as LPWSTR, &raw mut icinfo.szDescription as *mut WCHAR as LPCWSTR);
                             }
                             ICClose(hic);
@@ -1556,7 +1556,7 @@ pub unsafe extern "system" fn AVISaveOptions(
         AVIFILE_hModule,
         MAKEINTRESOURCEW!(IDD_SAVEOPTIONS),
         hWnd,
-        AVISaveOptionsDlgProc,
+        Some(AVISaveOptionsDlgProc),
     ) as INT;
 
     if ret == -1 {
@@ -2511,7 +2511,7 @@ pub unsafe extern "system" fn EditStreamSetInfoW(
     hr = IAVIStream_QueryInterface(
         pstream,
         &IID_IAVIEditStream,
-        &mut pEdit as *mut PAVIEDITSTREAM as LPVOID,
+        &mut pEdit as *mut PAVIEDITSTREAM as *mut *mut ::core::ffi::c_void,
     );
     if (hr >= 0) && !pEdit.is_null() {
         hr = IAVIEditStream_SetInfo(pEdit, asi, size);

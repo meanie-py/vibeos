@@ -69,7 +69,7 @@ unsafe extern "C" fn AVIFILE_FindStreamInTable(
         if !streamNr.is_null() {
             *streamNr = n;
         }
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     } else {
         *ppStream = core::ptr::null_mut();
         *streamPos = 0;
@@ -484,7 +484,8 @@ unsafe extern "system" fn IAVIEditStream_fnPaste(
             .wrapping_add(srcInfo.dwLength)
             .wrapping_sub(lStart as DWORD) as LONG;
     }
-    if (lLength + *plStart) >= 0x80000000 {
+    // C compares the signed sum against an unsigned literal, so it is converted to DWORD first.
+    if ((lLength + *plStart) as DWORD) >= 0x80000000 {
         return AVIERR_MEMORY;
     }
 
@@ -1102,7 +1103,7 @@ unsafe extern "system" fn IEditAVIStream_fnRead(
         let mut lp: LPBITMAPINFOHEADER;
 
         if samples == 0 {
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         }
 
         if AVIFILE_FindStreamInTable(

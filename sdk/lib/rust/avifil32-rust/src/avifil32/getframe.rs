@@ -61,8 +61,8 @@ unsafe extern "system" fn IGetFrame_fnRelease(iface: *mut IGetFrame) -> ULONG {
 unsafe extern "system" fn IGetFrame_fnGetFrame(iface: *mut IGetFrame, lPos: LONG) -> LPVOID {
     let This: *mut IGetFrameImpl = impl_from_IGetFrame(iface);
 
-    let mut readBytes: LONG;
-    let mut readSamples: LONG;
+    let mut readBytes: LONG = 0;
+    let mut readSamples: LONG = 0;
 
     if lPos < 0 {
         return core::ptr::null_mut();
@@ -103,7 +103,7 @@ unsafe extern "system" fn IGetFrame_fnGetFrame(iface: *mut IGetFrame, lPos: LONG
     }
 
     if lPos != (*This).lCurrentFrame {
-        let mut lNext: LONG = IAVIStream_FindSample((*This).pStream, lPos, (FIND_KEY as LONG) | FIND_PREV);
+        let mut lNext: LONG = IAVIStream_FindSample((*This).pStream, lPos, (FIND_KEY as LONG) | (FIND_PREV as LONG));
 
         if lNext == -1 {
             return core::ptr::null_mut();
@@ -158,8 +158,8 @@ unsafe extern "system" fn IGetFrame_fnGetFrame(iface: *mut IGetFrame, lPos: LONG
                 if (*This).bResize != 0 {
                     ICDecompressEx((*This).hic, 0, (*This).lpInFormat, (*This).lpInBuffer, 0, 0,
                         (*(*This).lpInFormat).biWidth, (*(*This).lpInFormat).biHeight,
-                        (*This).lpOutFormat, (*This).lpOutBuffer, (*This).x, (*This).y,
-                        (*This).dx, (*This).dy);
+                        (*This).lpOutFormat, (*This).lpOutBuffer, ((*This).x as c_int), ((*This).y as c_int),
+                        ((*This).dx as c_int), ((*This).dy as c_int));
                 } else {
                     ICDecompress((*This).hic, 0, (*This).lpInFormat, (*This).lpInBuffer,
                         (*This).lpOutFormat, (*This).lpOutBuffer);

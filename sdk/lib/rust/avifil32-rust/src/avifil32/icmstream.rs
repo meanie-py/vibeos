@@ -365,7 +365,7 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
   }
 
   if (*This).sInfo.fccHandler == 0
-    || (*This).sInfo.fccHandler == mmioFOURCC(b'N', b'O', b'N', b'E') as DWORD
+    || (*This).sInfo.fccHandler == mmioFOURCC('N', 'O', 'N', 'E') as DWORD
   {
     (*This).sInfo.fccHandler = comptypeDIB;
   }
@@ -395,14 +395,14 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
       return AVIERR_MEMORY;
     }
     (*This).cbOutput = size as LONG;
-    if ICCompressGetFormat((*This).hic, (*This).lpbiInput, (*This).lpbiOutput) < S_OK {
+    if ICCompressGetFormat((*This).hic, (*This).lpbiInput, (*This).lpbiOutput) < (S_OK as LRESULT) {
       return AVIERR_COMPRESSOR;
     }
 
     (*This).sInfo.rcFrame.right = (*This).sInfo.rcFrame.left + (*(*This).lpbiOutput).biWidth;
     (*This).sInfo.rcFrame.bottom = (*This).sInfo.rcFrame.top + (*(*This).lpbiOutput).biHeight;
 
-    if ICCompressBegin((*This).hic, (*This).lpbiInput, (*This).lpbiOutput) != S_OK {
+    if ICCompressBegin((*This).hic, (*This).lpbiInput, (*This).lpbiOutput) != (S_OK as LRESULT) {
       return AVIERR_COMPRESSOR;
     }
 
@@ -422,12 +422,12 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
       if (*This).lpbiPrev.is_null() {
         return AVIERR_MEMORY;
       }
-      if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < S_OK {
+      if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < (S_OK as LRESULT) {
         return AVIERR_COMPRESSOR;
       }
 
       if (*(*This).lpbiPrev).biSizeImage == 0 {
-        (*(*This).lpbiPrev).biSizeImage = DIBWIDTHBYTES(*(*This).lpbiPrev) * (*(*This).lpbiPrev).biHeight;
+        (*(*This).lpbiPrev).biSizeImage = (DIBWIDTHBYTES(*(*This).lpbiPrev) as DWORD) * ((*(*This).lpbiPrev).biHeight as DWORD);
       }
 
       size = size.wrapping_add((*(*This).lpbiPrev).biSizeImage);
@@ -437,7 +437,7 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
       }
       (*This).lpPrev = DIBPTR((*This).lpbiPrev);
 
-      if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != S_OK {
+      if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != (S_OK as LRESULT) {
         return AVIERR_COMPRESSOR;
       }
     }
@@ -455,12 +455,12 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
       return AVIERR_UNSUPPORTED;
     }
 
-    if ICCompressGetFormat((*This).hic, lpbi, (*This).lpbiOutput) < S_OK {
+    if ICCompressGetFormat((*This).hic, lpbi, (*This).lpbiOutput) < (S_OK as LRESULT) {
       return AVIERR_BADFORMAT;
     }
 
     ICCompressEnd((*This).hic);
-    if ICCompressBegin((*This).hic, lpbi, (*This).lpbiOutput) != S_OK {
+    if ICCompressBegin((*This).hic, lpbi, (*This).lpbiOutput) != (S_OK as LRESULT) {
       return AVIERR_COMPRESSOR;
     }
 
@@ -468,10 +468,10 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
       && ((*This).dwICMFlags & VIDCF_FASTTEMPORALC) == 0
     {
       ICDecompressEnd((*This).hic);
-      if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < S_OK {
+      if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < (S_OK as LRESULT) {
         return AVIERR_COMPRESSOR;
       }
-      if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != S_OK {
+      if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != (S_OK as LRESULT) {
         return AVIERR_COMPRESSOR;
       }
     }
@@ -541,7 +541,7 @@ unsafe extern "system" fn ICMStream_fnRead(iface: *mut IAVIStream, start: LONG, 
                 return AVIERR_MEMORY;
             }
 
-            hr = AVIFILE_EncodeFrame(This, lpbi, DIBPTR(lpbi));
+            hr = AVIFILE_EncodeFrame(This, lpbi, DIBPTR(lpbi) as LPVOID);
             if hr < 0 {
                 AVIFILE_Reset(This);
                 return hr;
@@ -624,8 +624,8 @@ unsafe extern "system" fn ICMStream_fnWrite(
             (*This).pStream,
             start,
             samples,
-            (*This).lpCur,
-            (*(*This).lpbiCur).biSizeImage,
+            (*This).lpCur as LPVOID,
+            (*(*This).lpbiCur).biSizeImage as LONG,
             flags,
             byteswritten,
             sampwritten,
@@ -698,7 +698,7 @@ unsafe extern "C" fn AVIFILE_EncodeFrame(
     let mut idxFlags: DWORD = 0;
     let mut bDecreasedQual: BOOL = (FALSE) as BOOL;
     let doSizeCheck: BOOL;
-    let noPrev: BOOL;
+    let mut noPrev: BOOL;
 
     if ((*This).lKeyFrameEvery != 0
         && (*This).lCurrent.wrapping_sub((*This).lLastKey) >= (*This).lKeyFrameEvery)
@@ -767,7 +767,7 @@ unsafe extern "C" fn AVIFILE_EncodeFrame(
                 (*This).hic,
                 icmFlags,
                 (*This).lpbiCur,
-                (*This).lpCur,
+                (*This).lpCur as LPVOID,
                 lpbi,
                 lpBits,
                 &raw mut idxCkid,
@@ -783,7 +783,7 @@ unsafe extern "C" fn AVIFILE_EncodeFrame(
                 if noPrev != 0 {
                     core::ptr::null_mut()
                 } else {
-                    (*This).lpPrev
+                    (*This).lpPrev as LPVOID
                 },
             );
             if res == ICERR_NEWPALETTE {
@@ -847,9 +847,9 @@ unsafe extern "C" fn AVIFILE_EncodeFrame(
             (*This).hic,
             0,
             (*This).lpbiCur,
-            (*This).lpCur,
+            (*This).lpCur as LPVOID,
             (*This).lpbiPrev,
-            (*This).lpPrev,
+            (*This).lpPrev as LPVOID,
         );
     }
 
@@ -880,7 +880,7 @@ unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT 
         return AVIERR_MEMORY;
     }
 
-    size = ICCompressGetFormatSize((*This).hic, lpbi);
+    size = (ICCompressGetFormatSize((*This).hic, lpbi) as DWORD);
     if (size as LONG) < (::core::mem::size_of::<BITMAPINFOHEADER>() as LONG) {
         return AVIERR_COMPRESSOR;
     }
@@ -890,15 +890,15 @@ unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT 
     }
     (*This).cbOutput = size as LONG;
 
-    if ICCompressGetFormat((*This).hic, lpbi, (*This).lpbiOutput) < S_OK {
+    if ICCompressGetFormat((*This).hic, lpbi, (*This).lpbiOutput) < (S_OK as LRESULT) {
         return AVIERR_BADFORMAT;
     }
 
     (*This).sInfo.rcFrame.right = (*This).sInfo.rcFrame.left + (*(*This).lpbiOutput).biWidth;
     (*This).sInfo.rcFrame.bottom = (*This).sInfo.rcFrame.top + (*(*This).lpbiOutput).biHeight;
-    (*This).sInfo.dwSuggestedBufferSize = ICCompressGetSize((*This).hic, lpbi, (*This).lpbiOutput);
+    (*This).sInfo.dwSuggestedBufferSize = (ICCompressGetSize((*This).hic, lpbi, (*This).lpbiOutput) as DWORD);
 
-    if ICCompressBegin((*This).hic, lpbi, (*This).lpbiOutput) != S_OK {
+    if ICCompressBegin((*This).hic, lpbi, (*This).lpbiOutput) != (S_OK as LRESULT) {
         return AVIERR_COMPRESSOR;
     }
 
@@ -917,18 +917,18 @@ unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT 
     if (*This).lKeyFrameEvery != 1
         && ((*This).dwICMFlags & VIDCF_FASTTEMPORALC) == 0
     {
-        size = ICDecompressGetFormatSize((*This).hic, (*This).lpbiOutput);
+        size = (ICDecompressGetFormatSize((*This).hic, (*This).lpbiOutput) as DWORD);
         (*This).lpbiPrev = malloc(size as size_t) as LPBITMAPINFOHEADER;
         if (*This).lpbiPrev.is_null() {
             return AVIERR_MEMORY;
         }
-        if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < S_OK {
+        if ICDecompressGetFormat((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) < (S_OK as LRESULT) {
             return AVIERR_COMPRESSOR;
         }
 
         if (*(*This).lpbiPrev).biSizeImage == 0 {
             (*(*This).lpbiPrev).biSizeImage =
-                DIBWIDTHBYTES(*(*This).lpbiPrev) * (*(*This).lpbiPrev).biHeight;
+                (DIBWIDTHBYTES(*(*This).lpbiPrev) as DWORD) * ((*(*This).lpbiPrev).biHeight as DWORD);
         }
 
         size = size.wrapping_add((*(*This).lpbiPrev).biSizeImage);
@@ -939,12 +939,12 @@ unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT 
         }
         (*This).lpPrev = DIBPTR((*This).lpbiPrev);
 
-        if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != S_OK {
+        if ICDecompressBegin((*This).hic, (*This).lpbiOutput, (*This).lpbiPrev) != (S_OK as LRESULT) {
             return AVIERR_COMPRESSOR;
         }
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 // COM vtable tables — generated from icmstream.c by vtbl_gen.py
