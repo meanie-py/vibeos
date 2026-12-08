@@ -8499,6 +8499,27 @@ def _module_own_defines(state: dict) -> set[str]:
     return names
 
 
+def _prelude_named_imports(prelude: Path) -> set[str]:
+    """Names a prelude brings in by an explicit `pub use path::{A, B}` / `pub use path::A;`
+    (a glob imports nothing by name, and a local definition shadows it)."""
+    if not prelude.exists():
+        return set()
+    text = re.sub(r"//[^\n]*", "", prelude.read_text(errors="replace"))
+    names: set[str] = set()
+    for m in re.finditer(r"(?m)^\s*pub\s+use\s+([^;]*);", text):
+        body = m.group(1)
+        group = re.search(r"\{([^{}]*)\}\s*$", body)
+        items = group.group(1).split(",") if group else [body.rsplit("::", 1)[-1]]
+        for item in items:
+            item = item.strip()
+            alias = re.fullmatch(r"\w+\s+as\s+(\w+)", item)
+            if alias:
+                names.add(alias.group(1))
+            elif re.fullmatch(r"\w+", item) and item != "self":
+                names.add(item)
+    return names
+
+
 def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str]:
     """Constants the module's C sees and no Rust in the tree defines: clang evaluates them.
 
@@ -8525,6 +8546,10 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
     # `WM_MOUSEHWHEEL: i32 = 0x20E` (fact) beside `WM_MOUSEHWHEEL: u32 = 526` (consensus).
     in_island |= set(prelude_resolve.existing_block(prelude))
     in_island |= set(prelude_resolve.existing_siblings(prelude))
+    # ...and a name the prelude IMPORTS by name: usbhub3's facts carried IRP_MN_START_DEVICE
+    # and seven more beside the `pub use ntkrnl_sys::driver_ddk::{IRP_MN_..}` list that
+    # pins those constants for match arms -- eight E0255.
+    in_island |= _prelude_named_imports(prelude)
     stale = sorted(set(facts) & (in_island | _COMPILER_BUILTIN_MACROS))
     for name in stale:
         del facts[name]

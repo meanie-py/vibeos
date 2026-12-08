@@ -61,7 +61,9 @@ _MEMFNPTR_RE = re.compile(
     r"(?:\s*const)?(?:\s*__attribute__\(\(\w+\)\))?$"
 )
 _FNPTR_RE = re.compile(
-    r"^(?P<ret>.+?)\s*\(\s*(?P<cc>__stdcall|__cdecl|CALLBACK|WINAPI)?\s*\*\s*\)\s*\((?P<args>.*)\)$"
+    r"^(?P<ret>.+?)\s*\(\s*(?P<cc>__stdcall|__cdecl|CALLBACK|WINAPI)?\s*\*\s*\)\s*\((?P<args>.*?)\)"
+    # A C++ TU's desugared `PFN_HUB_TIMER_FIRED`: `void (*)(PVOID) __attribute__((stdcall))`.
+    r"(?:\s*__attribute__\(\((?P<attr>\w+)\)\))?$"
 )
 
 
@@ -110,7 +112,8 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
     m = _FNPTR_RE.match(c)
     if m:
         args = [a.strip() for a in _split(m.group("args")) if a.strip() not in ("", "void")]
-        abi = "system" if m.group("cc") in ("__stdcall", "CALLBACK", "WINAPI") else "C"
+        stdcall = m.group("cc") in ("__stdcall", "CALLBACK", "WINAPI")
+        abi = "system" if stdcall or m.group("attr") == "stdcall" else "C"
         ret = m.group("ret").strip()
         r = "" if ret == "void" else f" -> {rust_type(ret, model)}"
         return (
@@ -2749,11 +2752,42 @@ def _static_element(
             owner = owner or next(
                 (c for c in model.classes.values() if c.name == ref.group(1)), None
             )
+            if owner is None and ref.group(1):
+                # A file-scope class ALIAS: usbhub3's state tables are written against
+                # `typedef HubMachine M;` (`&M::OnAwaitingAddDevice`).
+                owner = model.classes.get(_class_alias(ref.group(1), model, cls) or "")
             if owner is not None and owner.method(ref.group(2)):
                 return f"Some({short(owner.name)}::{ref.group(2)})"
             if owner is not None and any(f.static and f.name == ref.group(2) for f in owner.fields):
                 return f"(&raw const {short(owner.name)}__{ref.group(2)}) as _"
             return None
+        # A static member ARRAY named bare decays to its first element's address: usbhub3's
+        # states carry `ResetDiscards` (`static const HubEvent ResetDiscards[];`).
+        if re.fullmatch(r"[A-Za-z_]\w*", v) and any(
+            f.static and f.name == v and "[" in f.c_type for f in cls.fields
+        ):
+            return f"(&raw const {short(cls.name)}__{v}) as _"
+        # ...and so does a module GLOBAL array (portsm.cpp's file-static `IdleRequests[]`),
+        # rendered under its own name.
+        if re.fullmatch(r"[A-Za-z_]\w*", v) and any(
+            g.name == v and "[" in g.c_type for g in model.globals
+        ):
+            return f"(&raw const {v}) as _"
+    # An OR of flag constants (`SM_STATE_TAKES_REQUESTS | PSM_STATE_IDLE`, usbhub3's port
+    # states): the operands as written, one cast. Mixed operand types are a compile error
+    # that names them, never a silent value.
+    parts = [x.strip() for x in v.split("|")]
+    if len(parts) > 1 and all(
+        re.fullmatch(r"[A-Z_][A-Z0-9_]*|0[xX][0-9A-Fa-f]+|\d+", x) for x in parts
+    ):
+        return f"({' | '.join(parts)}) as _"
+    # A module enum's constant, scoped (`HubEvent::ResetRequested`) or not: cppapp renders
+    # its members as `Enum_Member` consts (ucx01000's `CrEvent_ControllerLost`).
+    e = re.fullmatch(r"(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)", v)
+    if e is not None and model is not None and e.group(1):
+        en = next((x for x in model.enums if short(x.name) == e.group(1)), None)
+        if en is not None and any(n == e.group(2) for n, _ in en.members):
+            return f"{short(en.name)}_{e.group(2)} as _"
     m = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
     if m is not None:
         return f"({m.group(1)}{m.group(2)}i64) as _"
@@ -2765,6 +2799,25 @@ def _static_element(
     if consts and re.fullmatch(r"[A-Za-z_]\w*", v) and v in consts:
         return f"{consts[v]} as _"
     return None
+
+
+def _class_alias(name: str, model: ModuleModel, cls=None) -> str | None:
+    """`typedef HubMachine M;` among the module's file-scope typedefs: the class `M` names.
+    Each .cpp may alias a different class to the same short name, so the class whose static
+    is being initialized wins; otherwise only an unambiguous alias is taken."""
+    targets = set()
+    for _file, text in model.typedefs:
+        m = re.fullmatch(
+            r"\s*typedef\s+(?:class\s+|struct\s+)?([A-Za-z_]\w*)\s+"
+            + re.escape(name)
+            + r"\s*;?\s*",
+            text,
+        )
+        if m is not None and m.group(1) in model.classes:
+            targets.add(m.group(1))
+    if cls is not None and cls.name in targets:
+        return cls.name
+    return targets.pop() if len(targets) == 1 else None
 
 
 def _static_member_init(
@@ -2784,6 +2837,13 @@ def _static_member_init(
         return "unsafe { core::mem::zeroed() }"
     if v in ("TRUE", "true"):
         return "true" if ty == "bool" else "1"
+    # `static_cast<USHORT>(DsmEvent::TimerFired)` (usbhub3's SmTimerEventId): the operand,
+    # rendered as an element, then cast to the static's type.
+    sc = re.fullmatch(r"static_cast\s*<[^<>]+>\s*\((.*)\)", v, re.S)
+    if sc is not None:
+        inner = _static_element(sc.group(1), cls, model, consts)
+        if inner is not None and inner.endswith(" as _"):
+            return f"({inner[: -len(' as _')]}) as {ty}"
     m = re.fullmatch(
         r"(?:\(\s*([A-Za-z_][\w ]*?)\s*\))?\s*\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v
     )
@@ -2808,7 +2868,13 @@ def _static_member_init(
         # `const SM_EVENT_INFO EventInfo[8] = { { "ControllerLost", SmEventRequest, FALSE }, ..}`
         elem_ty = arr.group(1)
         items = [e for e in _brace_items(b.group(1))]
-        rendered = [_struct_literal(cls, elem_ty, e, model, fields, consts) for e in items]
+        rendered = [
+            _struct_literal(cls, elem_ty, e, model, fields, consts)
+            if e.strip().startswith("{")
+            # An array of scalars (usbhub3's `HubEvent ResetDiscards[]`): each element alone.
+            else _static_element(e, cls, model, consts)
+            for e in items
+        ]
         whole = [r for r in rendered if r is not None]
         if len(whole) == len(rendered):
             return "[" + ", ".join(whole) + "]"
@@ -3105,6 +3171,10 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
         vals = [v.strip() for v in split(text[1:-1]) if v.strip()]
         if len(vals) > len(fields) or any("{" in v for v in vals):
             return None
+
+        def _scalar_text(v: str) -> str:
+            return _c_scalar(_strip_ns(v, model), model)
+
         parts = [
             f"{_ident(f.name)}: {dv}"
             if (dv := _types_in(_data_static_value(v, arrays, f.c_type, scalars), model))
@@ -3120,7 +3190,7 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
             if _is_reference(f.c_type)
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(a.group(1), model)}) as _"
             if (a := re.fullmatch(r"&\s*(\w+)", v))
-            else f"{_ident(f.name)}: ({_c_sizeof(_strip_ns(v, model), model)}) as _"
+            else f"{_ident(f.name)}: ({_c_sizeof(_scalar_text(v), model)}) as _"
             for f, v in zip(fields, vals, strict=False)
         ]
         if len(vals) < len(fields) or any(
@@ -3487,6 +3557,24 @@ def _allocator_exports(model: ModuleModel) -> str:
             f'pub unsafe extern "C" fn __cxx_export_{slug}({sig} {{ {call} }}'
         )
     return "\n".join(out) + "\n" if out else ""
+
+
+def _c_scalar(text: str, model: ModuleModel) -> str:
+    """A C++ scalar initializer as Rust: a module enum's scoped constant as cppapp renders it
+    (`HubFlag::ResetTtOnCancel` -> `HubFlag_ResetTtOnCancel`), and a C cast of one operand as
+    an `as` cast that keeps the cast's narrowing (`(ULONG)HubFlag::X` -> `(HubFlag_X as
+    ULONG)`), from usbhub3's hubregistry.cpp errata tables."""
+    enums = {e.name for e in model.enums}
+    text = re.sub(
+        r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",
+        lambda m: f"{m.group(1)}_{m.group(2)}" if m.group(1) in enums else m.group(0),
+        text,
+    )
+    return re.sub(
+        r"\(\s*([A-Z][A-Z0-9_]*)\s*\)\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)\b",
+        r"(\2 as \1)",
+        text,
+    )
 
 
 def _strip_ns(text: str, model: ModuleModel) -> str:

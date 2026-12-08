@@ -121,15 +121,46 @@ def drop_translated_type_infos(text: str, types: set[str]) -> str:
     return "".join(out) + text[i:]
 
 
+def retarget_type_info_refs(text: str, types: set[str]) -> str:
+    """Point every reference to a dropped `_WDF_<T>_TYPE_INFO` at kmdf-sys's one identity.
+
+    WDF knows a context type by the ADDRESS of its type info, so registration and lookup
+    must name the same static. usbhub3's translations register with
+    `WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(a, addr_of!(_WDF_HubReportWork_TYPE_INFO))`
+    while the getter looks up kmdf-sys's static: two addresses, so every lookup would come
+    back NULL. Inside the attribute macros the type itself is the argument; anywhere else
+    the address becomes `WDF_GET_CONTEXT_TYPE_INFO!(T)`."""
+    if not types:
+        return text
+    alt = "|".join(sorted(map(re.escape, types), key=len, reverse=True))
+    ref = (
+        rf"(?:(?:core::ptr::|::core::ptr::)?addr_of(?:_mut)?!\(\s*_WDF_({alt})_TYPE_INFO\s*\)"
+        rf"|&(?:raw const |raw mut |mut )?_WDF_({alt})_TYPE_INFO\b)"
+    )
+    in_attrs = re.compile(
+        rf"(WDF_OBJECT_ATTRIBUTES_(?:INIT|SET)_CONTEXT_TYPE!\((?:[^()]|\([^()]*\))*?,\s*){ref}"
+    )
+    text = in_attrs.sub(lambda m: m.group(1) + (m.group(2) or m.group(3)), text)
+    text = re.sub(ref, lambda m: f"WDF_GET_CONTEXT_TYPE_INFO!({m.group(1) or m.group(2)})", text)
+    return re.sub(
+        rf"\b_WDF_({alt})_TYPE_INFO\b",
+        lambda m: f"(*WDF_GET_CONTEXT_TYPE_INFO!({m.group(1)}))",
+        text,
+    )
+
+
 def sweep(crate: Path, stem: str, decls: list[tuple[str, str]]) -> list[str]:
-    """`drop_translated_type_infos` over every module file but the generated one."""
+    """`drop_translated_type_infos` + `retarget_type_info_refs` over every module file but
+    the generated one."""
     types = {t for t, _ in decls}
     changed = []
-    for rs in sorted((crate / "src" / stem).glob("*.rs")):
+    # rglob: `port data` writes a TU's globals under a subdirectory (usbhub3/guid/), and the
+    # type infos a C++ header emits selectany land there too.
+    for rs in sorted((crate / "src" / stem).rglob("*.rs")):
         if rs.name == f"{MODULE}.rs":
             continue
         text = rs.read_text()
-        new = drop_translated_type_infos(text, types)
+        new = retarget_type_info_refs(drop_translated_type_infos(text, types), types)
         if new != text:
             rs.write_text(new)
             changed.append(rs.stem)

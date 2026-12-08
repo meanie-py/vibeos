@@ -5364,7 +5364,15 @@ pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
 pub unsafe fn __assume(cond: bool) {
     core::hint::assert_unchecked(cond)
 }
-#[macro_export] macro_rules! RTL_BITS_OF { ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) }; }
+// C applies it to an expression too (usbhub3: `RTL_BITS_OF(Child->m_ValidationBits)`). A
+// `ty` fragment that fails to parse aborts the macro instead of trying the next arm, so a
+// plain path goes to `ty` first and a parenthesised place never reaches the `ty` parser.
+#[macro_export] macro_rules! RTL_BITS_OF {
+    ($($p:ident)::+ $(,)?) => { (core::mem::size_of::<$($p)::+>() * 8) };
+    (($($x:tt)*) $($rest:tt)*) => { (core::mem::size_of_val(&(($($x)*) $($rest)*)) * 8) };
+    ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) };
+    ($e:expr $(,)?) => { (core::mem::size_of_val(&$e) * 8) };
+}
 pub use crate::RTL_BITS_OF;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange as _InterlockedCompareExchange;

@@ -574,12 +574,19 @@ def c_sizeof(qual: str) -> int:
     lay = _ARCH["layouts"]
     if lay is not None and base in lay:
         return lay[base]["size"]
+    # A C++ TU spells the type without its tag keyword (usbhub3's guid.cpp:
+    # `sizeof(_WDF_OBJECT_CONTEXT_TYPE_INFO)`); the layout dump keys it `struct _X`.
+    for tag in ("struct", "union", "class"):
+        if lay is not None and f"{tag} {base}" in lay:
+            return lay[f"{tag} {base}"]["size"]
     raise DataPortError(f"sizeof({qual}): no clang layout for that type")
 
 
 _LAYOUT_BLOCK = re.compile(
-    r"Type: ((?:struct|union) [^\n]+?)\s*\n\s*Layout: <ASTRecordLayout\s+Size:(\d+)"
-    r"\s+DataSize:\d+\s+Alignment:(\d+)\s+FieldOffsets: \[([\d, ]*)\]"
+    r"Type: ((?:struct|union|class) [^\n]+?)\s*\n\s*Layout: <ASTRecordLayout\s+Size:(\d+)"
+    # A C++ TU's dump adds `BaseOffsets: [..]>` and `VBaseOffsets: [..]>` before the fields.
+    r"\s+DataSize:\d+\s+Alignment:(\d+)(?:\s+V?BaseOffsets: \[[^\]]*\]>?)*"
+    r"\s+FieldOffsets: \[([\d, ]*)\]"
 )
 
 

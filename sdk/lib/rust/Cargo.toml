@@ -1459,6 +1459,7 @@ members = [
     "getopt-rust",
     "ucx01000-rust",
     "installfreeldr-rust",
+    "usbhub3-rust",
 ]
 resolver = "2"
 
