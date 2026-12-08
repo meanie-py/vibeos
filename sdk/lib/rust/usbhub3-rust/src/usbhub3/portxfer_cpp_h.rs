@@ -536,7 +536,7 @@ impl PortMachine {
     }
     pub unsafe fn NextChange(&mut self) -> PortEvent {
         let this_: *mut Self = self;
-        let Status: USHORT = (*(*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16) as USHORT;
+        let Status: USHORT = (*(*this_).m_Port).m_Current.StatusChange.PortStatus.AsUshort16 as USHORT;
         let Previous: USHORT = (*(*this_).m_Port).m_PreviousStatus;
         let Change: USHORT = (*(*this_).m_Port).m_ChangeAccumulator;
         let mut Result: PortEvent;

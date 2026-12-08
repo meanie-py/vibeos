@@ -197,14 +197,14 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortDisableDone | DsmEvent_PortFault => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__FailedDevice));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__FailedDevice));
             }
             DsmEvent_PortDetached => {
                 if (*this_).m_FailedPoweredUp != 0 {
                     return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
                 }
 
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__FailedDeviceGone));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__FailedDeviceGone));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();

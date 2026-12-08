@@ -815,13 +815,13 @@ impl DeviceMachine {
         }
 
         (*this_).SignalPnpWaiter();
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ConfiguredHubSuspended));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ConfiguredHubSuspended));
     }
     pub unsafe fn OnBootDeviceSuspending(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__BootDeviceSuspended));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceSuspended));
             }
             DsmEvent_Failed => {
                 (*this_).SignalPnpWaiter();
@@ -1025,6 +1025,6 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ConfiguredOn));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ConfiguredOn));
     }
 }

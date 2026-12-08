@@ -10,6 +10,10 @@
 #![allow(dead_code, unused_imports, unused_variables, unused_parens, unused_mut)]
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
+// C++ member calls through an object pointer (`m_Port->m_Hub->RequestHubReset()`) become
+// `(*(*p).m_Hub).RequestHubReset()`: the autoref names exactly the object the C++ called the
+// method on, as in cicero-rust.
+#![allow(dangerous_implicit_autorefs)]
 
 pub mod types; // bindgen island, per arch (gen_driver_types.sh usbhub3)
 #[macro_use]

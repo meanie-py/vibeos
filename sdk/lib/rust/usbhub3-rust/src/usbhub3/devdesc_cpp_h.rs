@@ -102,7 +102,7 @@ unsafe extern "system" fn HubPickCompatIdInterface(Child: *mut HubChild, Config:
 }
 
 unsafe extern "system" fn HubBillboardModeCount(Caps: PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR) -> UCHAR {
-    let First: ULONG = FIELD_OFFSET!(USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, AlternateMode);
+    let First: ULONG = FIELD_OFFSET!(USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, AlternateMode) as ULONG;
     let mut Room: ULONG;
 
     if ((*Caps).bLength as ULONG) <= First {

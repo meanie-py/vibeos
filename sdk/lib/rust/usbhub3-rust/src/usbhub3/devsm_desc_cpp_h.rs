@@ -71,7 +71,7 @@ use core::ffi::c_void;
 impl DeviceMachine {
     pub unsafe fn EnterReadingDescriptors(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return SmMachine_DeviceMachine_DsmEvent::SmCall(Some(DeviceMachine__ReadingDeviceDescriptor));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__ReadingDeviceDescriptor));
     }
     pub unsafe fn OnCollectingDescriptors(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -164,14 +164,14 @@ impl DeviceMachine {
             DsmEvent_TransferDone => {
                 if (*this_).m_ConfigFullLength == 0 && (*this_).ConfigLongerThanRead() != 0 {
                     (*this_).m_ConfigFullLength = TRUE;
-                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingConfigDescriptor));
+                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingConfigDescriptor));
                 }
 
                 if (*this_).ConfigDescriptorValid() == 0 {
                     return (*this_).EndWith(DsmEvent_Failed);
                 }
 
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__RemainingDescriptors));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__RemainingDescriptors));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
@@ -573,10 +573,10 @@ impl DeviceMachine {
         match Event {
             DsmEvent_Succeeded => {
                 if (*this_).ProductStringIndexZero() != 0 {
-                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingQualifier));
+                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingQualifier));
                 }
 
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingLanguages));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingLanguages));
             }
             DsmEvent_Failed => {
                 return (*this_).EndWith(DsmEvent_Failed);
@@ -808,7 +808,7 @@ impl DeviceMachine {
     pub unsafe fn StringError(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).IgnoreDescriptorError() != 0 {
-            return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingQualifier));
+            return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingQualifier));
         }
 
         return (*this_).EndWith(DsmEvent_Failed);
@@ -823,7 +823,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_TransferDone => {
                 if (*this_).ProductNameValid() != 0 {
-                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingQualifier));
+                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingQualifier));
                 }
 
                 return (*this_).StringError();

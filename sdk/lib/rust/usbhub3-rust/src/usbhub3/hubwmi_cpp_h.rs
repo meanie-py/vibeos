@@ -335,7 +335,7 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
     Depth = (*Hub).m_Parent.HubDepth;
     if Depth == 0 {
         (*Info).BusAddress.RootHubPortNumber = (*Pdo).m_PortNumber;
-    } else if (Depth as usize) <= (*Info).BusAddress.HubPortNumber.len() {
+    } else if (Depth as usize) <= { (*Info).BusAddress.HubPortNumber }.len() {
         (*Info).BusAddress.HubPortNumber[(Depth - 1) as usize] = (*Pdo).m_PortNumber;
     }
 
@@ -343,15 +343,15 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
     HubWmiCopyProperty(Device,
                        DevicePropertyDeviceDescription,
                        core::ptr::addr_of_mut!((*Info).DeviceDescription) as PUCHAR,
-                       core::mem::size_of_val(&(*Info).DeviceDescription) as ULONG);
+                       core::mem::size_of_val(&{ (*Info).DeviceDescription }) as ULONG);
     HubWmiCopyProperty(Device,
                        DevicePropertyHardwareID,
                        core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpHardwareId) as PUCHAR,
-                       core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpHardwareId) as ULONG);
+                       core::mem::size_of_val(&{ (*Info).__bindgen_anon_1.UsbDeviceInfo.PnpHardwareId }) as ULONG);
     HubWmiCopyProperty(Device,
                        DevicePropertyCompatibleIDs,
                        core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpCompatibleId) as PUCHAR,
-                       core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpCompatibleId) as ULONG);
+                       core::mem::size_of_val(&{ (*Info).__bindgen_anon_1.UsbDeviceInfo.PnpCompatibleId }) as ULONG);
 
     if !(*Child).m_SerialNumber.is_null() {
         core::ptr::copy_nonoverlapping(
@@ -359,7 +359,7 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
             core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.SerialNumberId) as *mut u8,
             core::cmp::min(
                 (*Child).m_SerialNumberLength as usize,
-                core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.SerialNumberId),
+                core::mem::size_of_val(&{ (*Info).__bindgen_anon_1.UsbDeviceInfo.SerialNumberId }),
             ),
         );
     }
@@ -370,7 +370,7 @@ unsafe extern "system" fn HubWmiQueryDeviceNode(WmiInstance: WDFWMIINSTANCE, Out
             core::ptr::addr_of_mut!((*Info).__bindgen_anon_1.UsbDeviceInfo.PnpDeviceDescription) as *mut u8,
             core::cmp::min(
                 (*Child).m_FriendlyNameLength as ULONG as usize,
-                core::mem::size_of_val(&(*Info).__bindgen_anon_1.UsbDeviceInfo.PnpDeviceDescription),
+                core::mem::size_of_val(&{ (*Info).__bindgen_anon_1.UsbDeviceInfo.PnpDeviceDescription }),
             ),
         );
     }
@@ -566,9 +566,9 @@ pub unsafe extern "system" fn HubWmiRegister(Hub: *mut HubFdo) {
     Status = HubWmiCreateInstance((*Hub).m_Device,
                                   core::ptr::addr_of!(GUID_USB_WMI_STD_DATA),
                                   0,
-                                  core::ptr::null_mut(),
-                                  HubWmiExecuteMethod,
-                                  WDF_NO_OBJECT_ATTRIBUTES,
+                                  None,
+                                  Some(HubWmiExecuteMethod),
+                                  core::ptr::null_mut(), // WDF_NO_OBJECT_ATTRIBUTES
                                   core::ptr::addr_of_mut!(Instance));
     if NT_SUCCESS!(Status) {
         (*Hub).m_WmiInstance = Instance;
@@ -580,8 +580,8 @@ pub unsafe extern "system" fn HubWmiRegister(Hub: *mut HubFdo) {
                                   core::ptr::addr_of!(GUID_USB_WMI_NODE_INFO),
                                   0,
                                   Some(HubWmiQueryHubNode),
-                                  core::ptr::null_mut(),
-                                  WDF_NO_OBJECT_ATTRIBUTES,
+                                  None,
+                                  core::ptr::null_mut(), // WDF_NO_OBJECT_ATTRIBUTES
                                   core::ptr::null_mut());
     if !NT_SUCCESS!(Status) {
         DPRINT1!("Hub %p: WMI node info provider failed 0x%lx\n", Hub, Status);
@@ -595,8 +595,8 @@ pub unsafe extern "system" fn HubWmiRegisterDevice(Pdo: WDFDEVICE) {
                                   core::ptr::addr_of!(GUID_USB_WMI_NODE_INFO),
                                   0,
                                   Some(HubWmiQueryDeviceNode),
-                                  core::ptr::null_mut(),
-                                  WDF_NO_OBJECT_ATTRIBUTES,
+                                  None,
+                                  core::ptr::null_mut(), // WDF_NO_OBJECT_ATTRIBUTES
                                   core::ptr::null_mut());
     if !NT_SUCCESS!(Status) {
         DPRINT1!("PDO %p: WMI node info provider failed 0x%lx\n", Pdo, Status);

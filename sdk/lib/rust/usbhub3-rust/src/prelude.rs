@@ -1179,7 +1179,8 @@ pub use crate::usbhub3::wdf_contexts::*;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! ACPI_ENUM_CHILD_NEXT { ($p0:expr $(,)?) => { ((((($p0) as PUCHAR)).wrapping_add((((2 * core::mem::size_of::<ULONG>()) + (((*$p0).NameLength) as usize))) as usize)) as PACPI_ENUM_CHILD) }; } // gen:9aeac39d838c
-#[macro_export] macro_rules! ACPI_METHOD_NEXT_ARGUMENT { ($p0:expr $(,)?) => { ((((($p0) as PUCHAR)).wrapping_add((((((core::mem::offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data))) as LONG) + (if (((core::mem::size_of::<ULONG>() > (*(($p0) as PACPI_METHOD_ARGUMENT)).DataLength) as c_int)) as isize != 0 { core::mem::size_of::<ULONG>() } else { (*(($p0) as PACPI_METHOD_ARGUMENT)).DataLength }))) as usize)) as PACPI_METHOD_ARGUMENT) }; } // gen:e6d0ab5f9435
+// acpiioct.h ACPI_METHOD_NEXT_ARGUMENT, hand-ported: the generated `?:` gave its arms usize and USHORT.
+#[macro_export] macro_rules! ACPI_METHOD_NEXT_ARGUMENT { ($p0:expr $(,)?) => {{ let a = ($p0) as PACPI_METHOD_ARGUMENT; let n = (*a).DataLength as usize; let n = if core::mem::size_of::<ULONG>() > n { core::mem::size_of::<ULONG>() } else { n }; (a as PUCHAR).wrapping_add(core::mem::offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data) + n) as PACPI_METHOD_ARGUMENT }}; }
 #[macro_export] macro_rules! MmLockPagableCodeSection { ($p0:expr $(,)?) => { MmLockPagableDataSection((($p0) as _)) }; } // gen:369f10e506bb
 #[macro_export] macro_rules! SM_BREAK { ($p0:expr $(,)?) => { ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE) }; } // gen:366f7b0f24f3
 #[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { ($p0 & 0x80) }; } // gen:4ba423d8bc41
@@ -1292,6 +1293,16 @@ pub(crate) use strsafe_rust::RtlStringCbPrintfExW;
 // Both `crate::types::*` (the island) and `ntkrnl_sys::ddk::*` declare the ntoskrnl export;
 // two glob imports of one name are ambiguous (E0659), so name the substrate's explicitly.
 pub use ntkrnl_sys::ddk::MmLockPagableDataSection;
+
+/// xdk/rtlfuncs.h: RtlCheckBit is a FORCEINLINE on amd64 (bindgen declares it) but a MACRO
+/// elsewhere -- the bit at BP of the bitmap's 32-bit words.
+#[cfg(not(target_arch = "x86_64"))]
+#[inline]
+pub unsafe fn RtlCheckBit(BitMapHeader: PRTL_BITMAP, BitPosition: ULONG) -> BOOLEAN {
+    (((*(*BitMapHeader).Buffer.cast::<LONG>().add((BitPosition / 32) as usize))
+        >> (BitPosition % 32))
+        & 0x1) as BOOLEAN
+}
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
 // drivers/usb/usbhub3/usbhub3.h:29: #define RTL_CONSTANT_LARGE_INTEGER(quad_part) { { (ULONG)(quad_part), (LONG)((quad_part) >> 32) } } // gen:b5fe982072bc

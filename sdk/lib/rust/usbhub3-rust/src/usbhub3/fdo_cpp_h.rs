@@ -335,7 +335,7 @@ impl HubMachine {
 }
 
 impl HubFdo {
-    pub unsafe extern "system" fn EvtDeviceAdd(Driver: WDFDRIVER, mut DeviceInit: PWDFDEVICE_INIT) {
+    pub unsafe extern "system" fn EvtDeviceAdd(Driver: WDFDRIVER, mut DeviceInit: PWDFDEVICE_INIT) -> NTSTATUS {
         let mut PnpPower: WDF_PNPPOWER_EVENT_CALLBACKS = core::mem::zeroed();
         let mut PowerPolicy: WDF_POWER_POLICY_EVENT_CALLBACKS = core::mem::zeroed();
         let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
@@ -372,7 +372,7 @@ impl HubFdo {
         );
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Shutdown preprocess callback failed 0x%lx\n", Status);
-            return;
+            return Status;
         }
 
         WDF_POWER_POLICY_EVENT_CALLBACKS_INIT(core::ptr::addr_of_mut!(PowerPolicy));
@@ -392,7 +392,7 @@ impl HubFdo {
         );
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Hub WdfDeviceCreate failed 0x%lx\n", Status);
-            return;
+            return Status;
         }
 
         Hub = HubFdo__new_in_0((HubGetFdoContext(Device)) as *mut HubFdo);
@@ -408,7 +408,7 @@ impl HubFdo {
             DPRINT!("Hub %p added, root %u\n", Device, (*Hub).IsRootHub());
         }
 
-        return;
+        return Status;
     }
     pub unsafe fn FromDevice(Device: WDFDEVICE) -> *mut HubFdo {
         HubGetFdoContext(Device)
@@ -924,7 +924,7 @@ impl HubFdo {
                     PLUGPLAY_PROPERTY_PERSISTENT,
                     DEVPROP_TYPE_STRING,
                     core::mem::size_of_val(&HubNonFunctionalDescription) as ULONG,
-                    (HubNonFunctionalDescription).as_mut_ptr() as PVOID,
+                    (HubNonFunctionalDescription).as_ptr() as PVOID,
                 );
                 if !NT_SUCCESS!(Status) {
                     DPRINT1!("Hub %p description update failed 0x%lx\n", Device, Status);

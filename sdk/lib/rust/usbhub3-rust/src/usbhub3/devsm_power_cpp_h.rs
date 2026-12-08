@@ -178,12 +178,12 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded | DsmEvent_Failed => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__SuspendedUnconfigured));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__SuspendedUnconfigured));
             }
 
             DsmEvent_HubSuspending => {
                 (*this_).SignalPnpWaiter();
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__UnconfiguredHubSuspended));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__UnconfiguredHubSuspended));
             }
 
             DsmEvent_PortDetached => {

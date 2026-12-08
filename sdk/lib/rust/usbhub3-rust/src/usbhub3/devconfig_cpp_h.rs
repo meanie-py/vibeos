@@ -50,7 +50,7 @@ unsafe extern "system" fn HubChildFreeEndpointArrays(Child: *mut HubChild) {
     (*Child).m_EndpointArrayCapacity = 0;
 
     Index = 0;
-    while (Index as usize) < RTL_NUMBER_OF!(Arrays) {
+    while (Index as usize) < RTL_NUMBER_OF!(Arrays) as usize {
         if !(*Arrays[Index as usize]).is_null() {
             ExFreePoolWithTag(*Arrays[Index as usize] as PVOID, HUB_TAG_DEVICE);
             *Arrays[Index as usize] = core::ptr::null_mut();
@@ -72,7 +72,7 @@ unsafe extern "system" fn HubChildSizeEndpointArrays(Child: *mut HubChild, Count
     }
 
     Index = 0;
-    while (Index as usize) < RTL_NUMBER_OF!(Fresh) {
+    while (Index as usize) < RTL_NUMBER_OF!(Fresh) as usize {
         Fresh[Index as usize] = ExAllocatePoolZero(
             NonPagedPool,
             ((Count as usize) * core::mem::size_of::<UCXENDPOINT>()) as _,
@@ -231,7 +231,7 @@ unsafe extern "system" fn HubPickCompanions(Pipe: *mut HubPipe, Client: PUSBD_PI
 
     (*Pipe).Companion = Companion;
 
-    if ((*(*Pipe).Descriptor).bmAttributes & (USB_ENDPOINT_TYPE_MASK) as _) != (USB_ENDPOINT_TYPE_ISOCHRONOUS) as _ {
+    if ((*(*Pipe).Descriptor).bmAttributes & (USB_ENDPOINT_TYPE_MASK as u8)) != (USB_ENDPOINT_TYPE_ISOCHRONOUS as u8) {
         return;
     }
 

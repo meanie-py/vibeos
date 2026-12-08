@@ -51,7 +51,7 @@ impl DeviceMachine {
     pub unsafe fn Then(&mut self, Next: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Next;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__Starting));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__Starting));
     }
     pub unsafe fn EnterWithMsOsInstall(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;

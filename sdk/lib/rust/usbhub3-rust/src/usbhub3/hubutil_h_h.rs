@@ -89,7 +89,7 @@ impl HubTimer {
         let this_: *mut Self = self;
         let mut DueTime: LARGE_INTEGER = core::mem::zeroed();
 
-        (*DueTime.QuadPart_mut()) = -10000 * (Milliseconds as i64);
+        DueTime.QuadPart = -10000 * (Milliseconds as i64);
         KeSetTimer(core::ptr::addr_of_mut!((*this_).m_Timer), DueTime, core::ptr::addr_of_mut!((*this_).m_Dpc));
     }
     pub unsafe fn Cancel(&mut self) -> BOOLEAN {

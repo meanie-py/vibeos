@@ -505,7 +505,7 @@ pub unsafe extern "system" fn HubIdBuildCompatibleIds(Child: *mut HubChild, Devi
     }
 
     if HubIdUsesFailureId(Child) != 0 {
-        let Failure: *mut HubFailureId = HubFailureIdFor(Child);
+        let Failure: *const HubFailureId = HubFailureIdFor(Child);
         return HubIdEmitCounted(core::ptr::addr_of_mut!(Sink), (*Failure).Id, (*Failure).IdBytes);
     }
 
@@ -575,7 +575,7 @@ unsafe extern "system" fn HubIdGenerateContainerId(Child: *mut HubChild) {
     }
 
     if NT_SUCCESS!(Status) {
-        Status = RtlStringCbLengthW(Name, NameBytes, core::ptr::addr_of_mut!(NameLength));
+        Status = RtlStringCbLengthW(Name, (NameBytes) as _, core::ptr::addr_of_mut!(NameLength));
     }
 
     if !NT_SUCCESS!(Status) {

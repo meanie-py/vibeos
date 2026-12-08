@@ -119,7 +119,7 @@ unsafe extern "system" fn HubReadGlobalPolicy() {
     }
 
     Index = 0;
-    'policy: while (Index as usize) < RTL_NUMBER_OF!(HubGlobalPolicy) {
+    'policy: while (Index as usize) < RTL_NUMBER_OF!(HubGlobalPolicy) as usize {
         'body: {
             Status = HubQueryRegistryULong(Key, HubGlobalPolicy[Index as usize].Name, core::ptr::addr_of_mut!(Value));
             if Status == STATUS_OBJECT_NAME_NOT_FOUND {
@@ -281,7 +281,7 @@ pub unsafe extern "system" fn DriverEntry(
     InitializeListHead(core::ptr::addr_of_mut!(HubDriver.HubList));
     InitializeListHead(core::ptr::addr_of_mut!(HubDriver.ConnectorMap));
 
-    WDF_DRIVER_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubFdo::EvtDeviceAdd);
+    WDF_DRIVER_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubFdo::EvtDeviceAdd));
     Config.DriverPoolTag = HUB_TAG_DRIVER;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));

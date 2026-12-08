@@ -4,7 +4,7 @@ use ntkrnl_sys::ddk::{IO_STACK_LOCATION};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub static HubTagClearTt: [u8; 13] = *b"hub TT clear";
+pub static HubTagClearTt: [u8; 13] = *b"hub TT clear\0";
 
 
 
@@ -282,7 +282,7 @@ unsafe extern "system" fn HubTakePortStatusRequest(Hub: *mut HubFdo, Params: PWD
 impl HubMachine {
     pub unsafe fn CancelStatusChangeRead(&mut self) {
         let this_: *mut Self = self;
-        if !(WdfRequestCancelSentRequest((*(*(*this_).m_Hub).m_Interrupt.Request)) != 0) {
+        if !(WdfRequestCancelSentRequest((*(*this_).m_Hub).m_Interrupt.Request) != 0) {
             DPRINT1!("Hub %p status change read not canceled\n", (*this_).m_Hub);
         }
     }

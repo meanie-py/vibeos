@@ -221,7 +221,7 @@ impl HubMachine {
     pub unsafe fn QueryControllerInfo(&mut self) {
         let this_: *mut Self = self;
         /* A hub with the full size stack interface gets the 8 byte aligned layout */
-        ((*(*this_).m_Hub).m_Stack.QueryControllerBus.unwrap_unchecked())((*(*this_).m_Hub).UsbDevice(), core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ControllerInfo));
+        ((*(*this_).m_Hub).m_Stack.QueryControllerBus.unwrap_unchecked())((*(*this_).m_Hub).UsbDevice(), core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ControllerInfo) as PUCXHUB_CONTROLLER_INFO);
     }
     pub unsafe fn GetRootHubInfo(&mut self) {
         let this_: *mut Self = self;
@@ -369,7 +369,7 @@ impl HubMachine {
                                             NonPagedPool,
                                             HUB_TAG_PORT,
                                             Count as usize * (core::mem::size_of::<PVOID>() + core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>() +
-                                                     (HUB_ROOT_PORT_MAX_SPEEDS * (core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>()) as u32) as _),
+                                                     (HUB_ROOT_PORT_MAX_SPEEDS as usize * core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>())),
                                             core::ptr::addr_of_mut!(Block),
                                             core::ptr::addr_of_mut!(Buffer)))
             {
@@ -410,7 +410,7 @@ impl HubMachine {
             (*Payload).Size = core::mem::size_of::<PROOTHUB_30PORTS_INFO>() as _;
             (*Payload).NumberOfPorts = Count as USHORT;
             (*Payload).PortInfoSize = core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>() as _;
-            (*Payload).PortInfoArray = (*(*this_).m_Hub).m_Root30Ports as PROOTHUB_30PORT_INFO;
+            (*Payload).PortInfoArray = (*(*this_).m_Hub).m_Root30Ports as *mut PROOTHUB_30PORT_INFO;
 
             HubSendUcxIoctl((*this_).m_Hub, Target, IOCTL_UCXHUB_ROOTHUB_GET_30PORT_INFO, Payload as PVOID, Request, Some(HubRoot30PortsComplete));
             return;

@@ -7,7 +7,7 @@ use ntkrnl_sys::ddk::{KeFlushQueuedDpcs, PDEVICE_OBJECT};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub static HubTagPort: [u8; 9] = *b"hub port";
+pub static HubTagPort: [u8; 9] = *b"hub port\0";
 
 
 

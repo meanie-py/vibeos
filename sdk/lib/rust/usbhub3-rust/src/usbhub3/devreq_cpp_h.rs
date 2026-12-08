@@ -444,7 +444,7 @@ impl DeviceMachine {
     }
     pub unsafe fn ReadFirstDescriptor(&mut self) {
         let this_: *mut Self = self;
-        HubDeviceGetDescriptor((*this_).m_Device, (USB_DEVICE_DESCRIPTOR_TYPE as u8), 0, 0, (*(*this_).m_Device).m_ScratchBuffer, 0x40);
+        HubDeviceGetDescriptor((*this_).m_Device, (USB_DEVICE_DESCRIPTOR_TYPE as u8), 0, 0, (*(*this_).m_Device).m_ScratchBuffer.as_mut_ptr().cast(), 0x40);
     }
     pub unsafe fn CancelTransfer(&mut self) {
         let this_: *mut Self = self;
@@ -459,7 +459,7 @@ impl DeviceMachine {
             (USB_DEVICE_DESCRIPTOR_TYPE as u8),
             0,
             0,
-            (*(*this_).m_Device).m_ScratchBuffer,
+            (*(*this_).m_Device).m_ScratchBuffer.as_mut_ptr().cast(),
             core::mem::size_of::<USB_DEVICE_DESCRIPTOR>() as ULONG,
         );
     }
@@ -686,7 +686,7 @@ impl DeviceMachine {
             (*this_).m_Device,
             (XFER_VENDOR_FROM_DEVICE) as UCHAR,
             (HUB_MSOS_INDEX_CONTAINER_ID) as USHORT,
-            (*(*this_).m_Device).m_ScratchBuffer,
+            (*(*this_).m_Device).m_ScratchBuffer.as_mut_ptr().cast(),
             core::mem::size_of::<HubMsOsHeader>() as ULONG,
         );
     }
@@ -840,7 +840,7 @@ impl DeviceMachine {
             (*this_).m_Device,
             (XFER_VENDOR_FROM_INTERFACE) as UCHAR,
             (HUB_MSOS_INDEX_EXT_PROPERTIES) as USHORT,
-            (*(*this_).m_Device).m_ScratchBuffer,
+            (*(*this_).m_Device).m_ScratchBuffer.as_mut_ptr().cast(),
             XFER_EXT_PROPERTIES_HEADER,
         );
     }
@@ -988,10 +988,10 @@ impl DeviceMachine {
         }
 
         (*Child).m_Control.SetSetup(
-            XFER_STD_TO_INTERFACE,
-            USB_REQUEST_SET_INTERFACE,
-            (*(*Interface).Descriptor).bAlternateSetting,
-            (*(*Interface).Descriptor).bInterfaceNumber,
+            XFER_STD_TO_INTERFACE as UCHAR,
+            USB_REQUEST_SET_INTERFACE as UCHAR,
+            (*(*Interface).Descriptor).bAlternateSetting as USHORT,
+            (*(*Interface).Descriptor).bInterfaceNumber as USHORT,
             0,
         );
 

@@ -4,8 +4,8 @@ use ntkrnl_sys::ddk::{LIST_ENTRY, RtlNumberOfSetBits};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub static HubTagRegistration: [u8; 23] = *b"hub child registration";
-pub static HubTagPnpPower: [u8; 20] = *b"hub child pnp power";
+pub static HubTagRegistration: [u8; 23] = *b"hub child registration\0";
+pub static HubTagPnpPower: [u8; 20] = *b"hub child pnp power\0";
 
 
 
@@ -209,7 +209,7 @@ impl PortMachine {
     }
     pub unsafe fn RequestHubReset(&mut self) {
         let this_: *mut Self = self;
-        (*(*(*this_).m_Port).m_Hub).RequestHubReset()
+        (*(*(*this_).m_Port).m_Hub).RequestHubReset();
     }
     pub unsafe fn ResumeInterruptTransfer(&mut self) {
         let this_: *mut Self = self;

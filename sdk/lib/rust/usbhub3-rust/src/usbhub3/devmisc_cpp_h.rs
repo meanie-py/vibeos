@@ -321,17 +321,9 @@ impl DeviceMachine {
         if (*Child).m_EnumRetryCount > 0 {
             Kind = DsmResetWarm;
         } else {
-            // KeQuerySystemTime, expanded inline: read KUSER_SHARED_DATA.SystemTime
-            // (LowPart @ 0x14, High1Time @ 0x18, High2Time @ 0x1C) until consistent.
-            loop {
-                let high1: u32 = core::ptr::read_volatile(0xFFFFF78000000018usize as *const u32);
-                let low: u32 = core::ptr::read_volatile(0xFFFFF78000000014usize as *const u32);
-                let high2: u32 = core::ptr::read_volatile(0xFFFFF7800000001Cusize as *const u32);
-                if high1 == high2 {
-                    Now.QuadPart = (((high1 as u64) << 32) | (low as u64)) as i64;
-                    break;
-                }
-            }
+            // The model inlined amd64's KUSER_SHARED_DATA address here (wrong on i386/arm64);
+            // the prelude's KeQuerySystemTime is correct on every arch.
+            KeQuerySystemTime(core::ptr::addr_of_mut!(Now));
 
             if Now.QuadPart - (*Child).m_LastResetTime.QuadPart < DEVICE_FAST_RESET_WINDOW {
                 Kind = DsmResetWarm;

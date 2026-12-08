@@ -1824,7 +1824,7 @@ unsafe extern "system" fn HubAddConfiguredFunctions(Features: PULONG) {
                 Entry.MaximumLength = Entry.Length;
 
                 Index = 0;
-                while (Index as usize) < RTL_NUMBER_OF!(Functions) {
+                while (Index as usize) < RTL_NUMBER_OF!(Functions) as usize {
                     RtlInitUnicodeString(core::ptr::addr_of_mut!(Match), Functions[Index as usize].Name);
                     if RtlEqualUnicodeString(core::ptr::addr_of!(Entry), core::ptr::addr_of!(Match), TRUE) != 0 {
                         *Features |= Functions[Index as usize].Bit;

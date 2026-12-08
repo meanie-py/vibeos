@@ -747,7 +747,7 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
     }
 
     Status = (HubDriver.GetInterfaceProperty.unwrap_unchecked())((*Change).SymbolicLinkName,
-                                            core::ptr::addr_of_mut!(DEVPKEY_DeviceInterface_ReferenceString),
+                                            core::ptr::addr_of!(DEVPKEY_DeviceInterface_ReferenceString) as *mut _,
                                             LOCALE_NEUTRAL,
                                             0,
                                             core::mem::size_of_val(&Reference) as ULONG,

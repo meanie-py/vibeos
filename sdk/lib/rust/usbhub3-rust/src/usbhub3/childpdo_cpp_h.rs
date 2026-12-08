@@ -658,7 +658,7 @@ unsafe extern "system" fn HubPdoEvtParentInterfaceQuery(Device: WDFDEVICE, Inter
 
     (*Parent).ParentLostStateDuringResume = Some(HubPdoWasProgrammingLost);
     (*Parent).ParentResetDuringResume = Some(HubPdoWasHubReset);
-    (*Parent).ConnectorId = core::ptr::addr_of_mut!((*Port).m_ConnectorId);
+    (*Parent).ConnectorId = core::ptr::addr_of_mut!((*Port).m_ConnectorId).cast();
     (*Parent).QueryHubLinkName = Some(HubPdoGetSymbolicLink);
 
     if (*Port).HasProperty(PortProperty_IntegratedHub) != 0 {
@@ -728,7 +728,7 @@ unsafe extern "system" fn HubPdoPreprocessPnp(Device: WDFDEVICE, Irp: PIRP) -> N
     let Stack: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
     let EntryStatus: NTSTATUS = (*Irp).IoStatus.__bindgen_anon_1.Status;
 
-    match ((*Stack).MinorFunction) as u32 {
+    match (*Stack).MinorFunction {
         __c if __c == IRP_MN_QUERY_INTERFACE as _ => {
             return HubPdoQueryInterface(Pdo, Irp);
         }
@@ -748,7 +748,7 @@ unsafe extern "system" fn HubPdoPreprocessPnp(Device: WDFDEVICE, Irp: PIRP) -> N
         }
 
         /* KMDF leaves STATUS_NOT_SUPPORTED here; the EHCI stack answered success */
-        IRP_MN_DEVICE_ENUMERATED => {
+        ntkrnl_sys::driver_ddk::IRP_MN_DEVICE_ENUMERATED => {
             HubPdoDispatchAndWait(Device, Irp);
 
             HubPdoQueryAcpiD3Cold(Pdo);
@@ -1826,7 +1826,7 @@ unsafe extern "system" fn HubPdoGetHubName(Pdo: *mut HubPdo, Irp: PIRP) -> NTSTA
 
     if (((*(*Pdo).m_Child).HasProperty(ChildProperty_IsHub)) == 0) {
         (*HubName).ActualLength = core::mem::size_of::<USB_HUB_NAME>() as _;
-        (*core::ptr::addr_of_mut!((*HubName).HubName).cast().add(0 as usize)) = UNICODE_NULL;
+        (*core::ptr::addr_of_mut!((*HubName).HubName).cast::<WCHAR>().add(0 as usize)) = UNICODE_NULL;
         (*Irp).IoStatus.Information = core::mem::size_of::<USB_HUB_NAME>() as _;
         return HubPdoCompleteIrp(Irp, STATUS_SUCCESS);
     }
@@ -3564,7 +3564,7 @@ impl DeviceMachine {
 
         while Entry.add(core::mem::size_of::<USHORT>()) < End && Count < (*Descriptor).bNumInterfaces as ULONG {
             Interface = Entry as PUSBD_INTERFACE_INFORMATION;
-            if ((*Interface).Length as usize) < FIELD_OFFSET!(USBD_INTERFACE_INFORMATION, Pipes) ||
+            if ((*Interface).Length as usize) < FIELD_OFFSET!(USBD_INTERFACE_INFORMATION, Pipes) as usize ||
                 Entry.add((*Interface).Length as usize) > End
             {
                 DPRINT1!(b"Port %u select config interface %lu has bad length %u\n\0".as_ptr() as *const i8,

@@ -85,7 +85,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_ContextGone = FALSE;
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__BootDeviceAwaitingReset));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceAwaitingReset));
     }
     pub unsafe fn BootDeviceDetachDuringReset(&mut self, ContextGone: BOOLEAN) -> SM_RESULT {
         let this_: *mut Self = self;
