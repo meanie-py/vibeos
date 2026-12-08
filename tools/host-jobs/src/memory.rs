@@ -17,7 +17,15 @@ pub struct Snapshot {
 
 /// Read host memory and cap available memory by finite cgroup v2 headroom.
 pub fn snapshot() -> io::Result<Snapshot> {
-    snapshot_from(Path::new("/proc"))
+    let mut snapshot = snapshot_from(Path::new("/proc"))?;
+    // Fixtures pin what the host has free, so "too big for the box" is deterministic.
+    if let Some(mib) = std::env::var("VIBEOS_HOST_MEMORY_AVAILABLE_MIB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        snapshot.available_kib = mib.saturating_mul(1024);
+    }
+    Ok(snapshot)
 }
 
 fn snapshot_from(proc_root: &Path) -> io::Result<Snapshot> {

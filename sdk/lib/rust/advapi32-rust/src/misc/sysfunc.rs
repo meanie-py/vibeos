@@ -411,31 +411,124 @@ pub unsafe extern "system" fn SystemFunction035(lpszDllFilePath: LPCSTR) -> BOOL
     1
 }
 
+/// The DRBG ksecdd runs (ChaCha20, fast key erasure), compiled here a second time so that
+/// RtlGenRandom runs in-process. tests/host/ksec_drbg.rs grades this same file.
+#[path = "../../../ksecdd-rust/src/drbg.rs"]
+#[allow(dead_code)]
+mod drbg;
+
+static mut PROCESS_DRBG: drbg::ChaChaDrbg = drbg::ChaChaDrbg::new();
+static mut PROCESS_DRBG_LOCK: RTL_SRWLOCK = unsafe { core::mem::zeroed() };
+/// Reseed from the kernel after this much output or this long, as ksecdd's random.rs does. A
+/// reseed that fails (a sandboxed process can no longer open KsecDD) keeps the current key:
+/// fast key erasure still holds.
+/// The process the state was seeded in, and when. A clone (RtlCloneUserProcess) inherits the
+/// state byte for byte, so parent and child would hand out the same bytes: a changed process
+/// id forces a reseed, and a clone that cannot reseed fails rather than repeat its parent.
+static mut PROCESS_DRBG_PID: DWORD = 0;
+static mut PROCESS_DRBG_SEEDED_MS: u64 = 0;
+
+extern "system" {
+    /// Reads KUSER_SHARED_DATA: no system call per RtlGenRandom.
+    fn GetTickCount64() -> u64;
+}
+
+/// 48 bytes from ksecdd's DRBG, through a KsecDD handle opened and closed right here. Never
+/// the cached KsecDeviceHandle: see SystemFunction036.
+unsafe fn KsecSeedMaterial(out: &mut [u8; 48]) -> NTSTATUS {
+    let mut name: [u16; 15] = [
+        0x005c, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065, 0x005c,
+        0x004b, 0x0073, 0x0065, 0x0063, 0x0044, 0x0044, 0x0000,
+    ]; // \Device\KsecDD
+    let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
+    DeviceName.Length = (14 * 2) as u16;
+    DeviceName.MaximumLength = (15 * 2) as u16;
+    DeviceName.Buffer = name.as_mut_ptr();
+    let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
+    ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as u32;
+    ObjectAttributes.Attributes = OBJ_CASE_INSENSITIVE as u32;
+    ObjectAttributes.ObjectName = &mut DeviceName;
+    let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut Handle: HANDLE = core::ptr::null_mut();
+    let mut Status = NtOpenFile(
+        &mut Handle,
+        FILE_READ_DATA | SYNCHRONIZE,
+        &mut ObjectAttributes,
+        &mut IoStatusBlock,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        FILE_SYNCHRONOUS_IO_NONALERT,
+    );
+    if !NT_SUCCESS(Status) {
+        return Status;
+    }
+    Status = NtDeviceIoControlFile(
+        Handle,
+        core::ptr::null_mut(),
+        None,
+        core::ptr::null_mut(),
+        &mut IoStatusBlock,
+        IOCTL_KSEC_RANDOM_FILL_BUFFER,
+        core::ptr::null_mut(),
+        0,
+        out.as_mut_ptr() as PVOID,
+        out.len() as ULONG,
+    );
+    NtClose(Handle);
+    Status
+}
+
 /// SystemFunction036, aka RtlGenRandom. Behind it: BCryptGenRandom, CryptGenRandom, the
 /// CRT's rand_s, schannel's keys and nonces.
 ///
 /// DIVERGES from the C (advapi32's sysfunc.c), which reseeds RtlRandom, a 31-bit LCG, from
 /// QueryPerformanceCounter on every call: its whole output followed from one 32-bit seed.
-/// Windows sends this to ksecdd as IOCTL_KSEC_RANDOM_FILL_BUFFER ("RandomFillBuffer", per
-/// ksecioctl.h), and so does this now. ksecdd answers from its ChaCha20 DRBG
-/// (ksecdd-rust drbg.rs). A failure returns FALSE rather than falling back to a predictable
-/// generator: a caller asking for key material must not get guessable bytes silently.
+/// This runs ksecdd's ChaCha20 DRBG in-process, seeded (and every 1 MiB reseeded) from
+/// ksecdd's own over IOCTL_KSEC_RANDOM_FILL_BUFFER, the shape of Windows 10's ProcessPrng.
+///
+/// It must NOT keep a KsecDD handle open between calls. Chrome warms RtlGenRandom up before
+/// a renderer locks down, then its sandbox closes every \Device\KsecDD handle in the process
+/// (harmless on Windows, whose RtlGenRandom needs none). A cached handle is then a stale value,
+/// and under strict handle checks the next call raised STATUS_INVALID_HANDLE (0xc0000008):
+/// every sandboxed child died that way. The seed handle is opened and closed per seed, and
+/// after lockdown a failed reseed keeps the key it has.
+///
+/// A process that cannot get its FIRST seed returns FALSE rather than falling back to a
+/// predictable generator: a caller asking for key material must not get guessable bytes.
 #[no_mangle]
 pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, dwLen: ULONG) -> BOOLEAN {
     if pbBuffer.is_null() || dwLen == 0 {
         return 1u8;
     }
-
-    let Status = KsecDeviceIoControl(
-        IOCTL_KSEC_RANDOM_FILL_BUFFER,
-        core::ptr::null_mut(),
-        0,
-        pbBuffer,
-        dwLen as SIZE_T,
+    let out = core::slice::from_raw_parts_mut(pbBuffer as *mut u8, dwLen as usize);
+    let lock = core::ptr::addr_of_mut!(PROCESS_DRBG_LOCK);
+    RtlAcquireSRWLockExclusive(lock);
+    let drbg = &mut *core::ptr::addr_of_mut!(PROCESS_DRBG);
+    let pid = GetCurrentProcessId();
+    let now = GetTickCount64();
+    let decision = drbg::must_reseed(
+        drbg.seeded,
+        PROCESS_DRBG_PID,
+        pid,
+        PROCESS_DRBG_SEEDED_MS,
+        now,
+        drbg.since_reseed,
     );
-    if !NT_SUCCESS(Status) {
-        return 0u8;
+    if decision != drbg::Reseed::No {
+        let mut seed = [0u8; 48];
+        let ok = NT_SUCCESS(KsecSeedMaterial(&mut seed));
+        if ok {
+            drbg.reseed(&seed);
+            PROCESS_DRBG_PID = pid;
+            PROCESS_DRBG_SEEDED_MS = now;
+        }
+        seed.fill(0);
+        if !drbg::may_generate(decision, ok) {
+            RtlReleaseSRWLockExclusive(lock);
+            return 0u8;
+        }
     }
+    drbg.generate(out);
+    RtlReleaseSRWLockExclusive(lock);
     1u8
 }
 

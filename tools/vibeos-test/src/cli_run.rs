@@ -138,7 +138,8 @@ impl Run {
         let mut request = json!({"dir": self.dir, "repo": repo, "argv": arguments["argv"],
             "cwd": arguments["cwd"].as_str().map_or(repo.display().to_string(), str::to_owned),
             "env": arguments["env"], "stage": arguments["stage"],
-            "timeout": arguments["timeout"], "run_start": run_start});
+            "timeout": arguments["timeout"], "load_scaled": arguments["load_scaled"],
+            "run_start": run_start});
         if request["env"].is_null() {
             request.as_object_mut().unwrap().remove("env");
         }

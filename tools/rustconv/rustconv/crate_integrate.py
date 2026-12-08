@@ -1254,6 +1254,11 @@ def integrate(
     # is this module's own definition, not something provided to it: counting it dropped
     # dir.rs's `_DirSwitchesFlags` the moment resolve wired it, and then nothing defined it.
     provided = provided - own_reexports(crate, module)
+    # ...nor is an island's OPAQUE stub (it reaches `provided` through the prelude's
+    # `types` glob, not only through island_names): the module defining it whole keeps it.
+    for rs in sorted((crate / "src").rglob("*.rs")):
+        if _is_island(rs):
+            provided = provided - island_deferred(rs.read_text(errors="replace"))
 
     src = _swap_substrate(src, report)
     src, report.multichar_folded = fold_multichar_literals(src)
@@ -1266,6 +1271,7 @@ def integrate(
     src, report.dropped_shadowing_imports = drop_shadowing_crate_imports(
         src, provided | island_substrate_names(crate)
     )
+    src = raw_keyword_use_paths(src)
 
     # Cross-TU helper promotion: a name that some OTHER module in the crate declares extern
     # must be `pub` where it's defined. Exclude anything the prelude already provides —
@@ -1432,6 +1438,30 @@ def _top_level_pub_names(text: str) -> set[str]:
     return {name for _, name in _top_level_pub_items(text)}
 
 
+# bindgen's body for a struct it knows no fields of: `_unused: [u8; 0]` for an incomplete
+# type, `pub _address: u8` when it emits the struct as (zero-field) complete. Such a stub
+# PROVIDES nothing: d3d10's header only forward-declares `struct d3d10_effect_prop_dependency`
+# (the second spelling), effect.c defines it whole, and integrate dropped the whole definition
+# as "the island already has it" -- 37 field accesses then failed against the stub.
+OPAQUE_STUB_FIELD = r"\s*(?:_unused: \[u8; 0\]|pub _address: u8),"
+_OPAQUE_STUB_RE = re.compile(rf"^pub struct (\w+) \{{\n{OPAQUE_STUB_FIELD}\n\}}", re.M)
+
+
+def opaque_stubs(island_text: str) -> set[str]:
+    """Structs an island declares with no fields (see OPAQUE_STUB_FIELD)."""
+    return set(_OPAQUE_STUB_RE.findall(island_text))
+
+
+def island_deferred(island_text: str) -> set[str]:
+    """Names an island does NOT own although they appear in it: its opaque stubs, and the
+    stubs `port resolve` already replaced by `use crate::<unit path>::NAME;` -- the unit is
+    the definition. Seeing that import as "island provides it" made the NEXT integrate drop
+    the unit's struct again, leaving the import pointing at nothing (d3d10's replay)."""
+    return opaque_stubs(island_text) | set(
+        re.findall(r"^use crate::(?!prelude::)[\w:]+::(\w+);", island_text, re.M)
+    )
+
+
 def island_names(crate_src: Path) -> set[str]:
     """Every name the crate's bindgen islands export.
 
@@ -1454,6 +1484,9 @@ def island_names(crate_src: Path) -> set[str]:
         # `unsafe extern "C" { pub fn X(); }`, which `defined_names` deliberately skips.
         # Without them a sibling's same-named `pub fn` would look like the only owner.
         names |= _top_level_pub_names(text) | extern_declared(text)
+        # An opaque stub is not a provided definition: the TU that defines the struct whole
+        # keeps it (and siblings import it from there).
+        names -= island_deferred(text)
     return names
 
 
@@ -1506,6 +1539,11 @@ def _module_path(rs: Path, crate_src: Path) -> str | None:
     parts = rel.with_suffix("").parts
     if parts and parts[-1] == "mod":
         parts = parts[:-1]
+    # A file named for a keyword is `pub mod r#async;`, and every path to it needs the same
+    # `r#`: d3d11's async.c gave device.rs `use crate::d3d11::async::d3d_query_create;`.
+    from .profile_derive import _RUST_KEYWORDS
+
+    parts = tuple(f"r#{p}" if p in _RUST_KEYWORDS else p for p in parts)
     return "::".join(("crate", *parts)) if parts else None
 
 
@@ -1586,6 +1624,20 @@ def drop_stale_sibling_imports(
     return code, notes
 
 
+def raw_keyword_use_paths(code: str) -> str:
+    """`use crate::d3d11::async::X;` -> `use crate::d3d11::r#async::X;`. An import written
+    before _module_path learned `r#` is a parse error that hides every other diagnostic, and
+    the import pass never rewrites a name it already sees imported."""
+    from .profile_derive import _RUST_KEYWORDS
+
+    def fix(m: re.Match) -> str:
+        segs = m.group(2).split("::")
+        segs = [f"r#{g}" if g in _RUST_KEYWORDS and g != "crate" else g for g in segs]
+        return m.group(1) + "::".join(segs)
+
+    return re.sub(r"(?m)^(\s*(?:pub(?:\([^)]*\))?\s+)?use\s+)(crate::[\w:]+)", fix, code)
+
+
 def resolve_in_crate_imports(code: str, crate: Path) -> tuple[str, list[str]]:
     """Emit `use crate::…::<name>;` for each name `code` references but does not define.
 
@@ -1620,6 +1672,7 @@ def resolve_in_crate_imports(code: str, crate: Path) -> tuple[str, list[str]]:
         return code, []
 
     provided = provided_names(crate) | island_names(crate_src)
+    code = raw_keyword_use_paths(code)
     code, stale_notes = drop_stale_sibling_imports(code, crate, owners, provided)
     local = defined_names(code)
     # A name this file EXTERN-DECLARES is already in scope, and importing it too is
@@ -1628,7 +1681,9 @@ def resolve_in_crate_imports(code: str, crate: Path) -> tuple[str, list[str]]:
     # skip has to be spelled here: filetypes.rs declares `fn ExtractIconExW(...)` in its own
     # `extern "system"` block AND got `use crate::shell32::iconcache::ExtractIconExW;`.
     local |= extern_declared(code)
-    already = set(re.findall(r"^\s*use\s+[A-Za-z0-9_:]+::([A-Za-z_][A-Za-z0-9_]*)\s*;", code, re.M))
+    already = set(
+        re.findall(r"^\s*use\s+[A-Za-z0-9_:#]+::([A-Za-z_][A-Za-z0-9_]*)\s*;", code, re.M)
+    )
     # COMMENTS ARE NOT CODE. Scanning the raw text meant a name that appears only in prose
     # got a `use` line generated for it — `enum_merged_folder.rs` mentions
     # "shellutils.h ShellObjectCreator<T>" in a comment explaining its activation, and the
