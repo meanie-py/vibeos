@@ -996,7 +996,10 @@ fn run() -> io::Result<i32> {
     let args = width(args, granted);
     let mut cmd = Command::new(&args[0]);
     cmd.args(&args[1..])
-        .env("VIBEOS_HOST_JOB_CPUS", granted.to_string());
+        .env("VIBEOS_HOST_JOB_CPUS", granted.to_string())
+        // What it asked for: a narrowed run scales its fixed timeouts by requested/granted
+        // (tools/pytest_plugins/host_budget.py), and nested jobs inherit both.
+        .env("VIBEOS_HOST_JOB_CPUS_REQUESTED", cpus.to_string());
     cmd.env("VIBEOS_HOST_JOB_HELD", "1");
     if cached {
         // Cache daemons retain inherited descriptors. A separate guardian keeps
