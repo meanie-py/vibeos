@@ -1,0 +1,19 @@
+# crypt32 (dll/win32/crypt32 -> crypt32-rust). Its ASN.1 codecs sit on the TLS/cert path, and every
+# one of them runs under __TRY/__EXCEPT_PAGE_FAULT so a bad buffer fails the call instead of the
+# caller. The port once lost all 97 handlers; this drives valid, malformed, unreadable and
+# guard-page-overrunning DER through the decoders and unreadable structs through the encoders
+# (probes/crypt32.c), against the pre-flip C (crypt32_c.dll, from c_oracle.cmake). Both print only
+# values, so the outputs must match byte for byte, and a missing handler ends the run early.
+module: crypt32
+variants:
+  c: '%SystemRoot%\bin\modrun\crypt32_c.exe'
+  rust: '%SystemRoot%\bin\modrun\crypt32_probe.exe'
+ninja: [crypt32_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/crypt32-{arch}.exe', dest: bin/modrun/crypt32_c.exe}
+  - {src: 'tools/payloads/modrun/probes/crypt32-{arch}.exe', dest: bin/modrun/crypt32_probe.exe}
+  - {src: 'build-{arch}/dll/win32/crypt32/crypt32_c.dll', dest: bin/modrun/crypt32_c.dll}
+cases:
+  - id: hostile-der
+    expect: ['decode INTEGER', 'noaccess', 'runaway', 'encode OCTET_STRING', 'probe done']
+    timeout: 120

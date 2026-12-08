@@ -767,6 +767,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  The trigger is the version: kernel32.dll's FILEVERSION said 42.x, Chrome judged the OS
+  "Unsupported version" and asked for the dump. kernel32 now reports 10.0.22631 (version-lint,
+  batch 284; `scan_nt_version_sync` keeps it equal to the kernel's), and with it unsupported=0 and
+  the dumps stop. The NtClose hang itself is still unexplained.
+
+- **amd64 `--payload chrome`: sandboxed Chrome (`chrome-s`) times out, its children dying with
+  0xc0000008 in chrome.dll's DLL_THREAD_ATTACH (OPEN, master regression, graviton-spike bisecting,
+  2026-12-06/07).** Renderers never connect ("Terminating current process after 120 seconds with no
+  connection"). Not integrity: it fails with zero integrity code on master. Every probe carries
+  the kernel32 version fix (so the crashpad hang above is out of the way); evidence is
+  `image=chrome.exe exit_status=0xc0000008` count in the payload serial. GOOD: 4e4bb602b23 (4 boots),
+  master first-parent merge #9 f7d90dbd1f0 (`20261206-110144-MC36ZY`). BAD: merge #18
+  4f71450160d (`20261206-110809-CnT9oo`, 16 exits), 81c0eca2526, 72fad6aba27
+  (`20261206-085500-NuBcws`), 914b9ffe434 (`20261206-094516-NdcZX3`). So it landed in master merges
+  #10-#18 (first-parent, counted from 972c03e8de3); round 2 probes #12 ea43eec0a96, #14 bdc8c683163,
+  #16 b97d15cf823.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
