@@ -217,7 +217,7 @@ const BusTypeAtapi: u32 = 2; // header value; the hand copy said 0x01
 const BusTypeUnknown: u32 = 0; // header value; the hand copy said 0x02
 const FeatureAACS: u32 = 0x010D;
 const FeatureCdRead: u32 = 0x001E; // _FEATURE_NUMBER_FeatureCdRead = 30
-const FeatureDvdRead: u32 = 0x0012;
+const FeatureDvdRead: u32 = 0x1F; // ntddmmc.h; the model recalled 0x12
 const FeatureDvdCSS: u32 = 0x0106;
 const CdromMmcUpdateRequired: u32 = 1;
 const FILE_READ_ONLY_DEVICE: u32 = 0x02;

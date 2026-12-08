@@ -82,10 +82,10 @@ use crate::types::_CDB__GET_PERFORMANCE as GetPerformanceCdb;
 type size_t = usize;
 use ntkrnl_sys::ddk::{STORAGE_PROPERTY_QUERY, VERIFY_INFORMATION, STORAGE_ADAPTER_DESCRIPTOR, _UNICODE_STRING};
 // DVD key/structure lengths (from ntddcdvd.h)
-const DVD_CHALLENGE_KEY_LENGTH: u32 = 16;
-const DVD_BUS_KEY_LENGTH: u32 = 12;
-const DVD_TITLE_KEY_LENGTH: u32 = 8;
-const DVD_ASF_LENGTH: u32 = 8;
+const DVD_CHALLENGE_KEY_LENGTH: u32 = 0x24; // ntddcdvd.h; the model recalled 0x10
+const DVD_BUS_KEY_LENGTH: u32 = 0x20; // ntddcdvd.h; the model recalled 0xC
+const DVD_TITLE_KEY_LENGTH: u32 = 0x20; // ntddcdvd.h; the model recalled 8
+const DVD_ASF_LENGTH: u32 = 0x1C; // ntddcdvd.h; the model recalled 8
 const DVD_END_ALL_SESSIONS: u8 = 0xFF;
 // IOCTLs (CTL_CODE-computed values from ntdddisk.h / ntddcdrm.h)
 const IOCTL_DISK_GET_PARTITION_INFO: u32 = 0x00074004;
@@ -306,7 +306,7 @@ const GUID_IO_CDROM_EXCLUSIVE_LOCK: GUID = GUID {
 const DUID_INCLUDE_SOFTWARE_IDS: u32 = 1;
 const DUID_HARDWARE_IDS_ONLY: u32 = 0;
 const DUID_VERSION_1: u32 = 1;
-const DuidExactMatch: i32 = 10;
+const DuidExactMatch: i32 = 0; // storduid.h; the model recalled 0xA
 
 const SCSI_GET_CONFIGURATION_REQUEST_TYPE_ALL: u32 = 0;
 const SCSI_GET_CONFIGURATION_REQUEST_TYPE_CURRENT: u32 = 1;
@@ -339,16 +339,16 @@ const TRACE_LEVEL_VERBOSE: u32 = 5; // storswtr.h:26-30
 const TRACE_FLAG_MCN: u32 = 12; // storswtr.h:80-98 (an ORDINAL enum, not a bitmask)
 
 const IOCTL_STORAGE_EJECTION_CONTROL: u32 = 0x002D0940; // TODO: value
-const SecureMediaLock: i32 = 0;
-const SimpleMediaLock: i32 = 1;
+const SecureMediaLock: i32 = 1; // cdromp.h; the model recalled 0
+const SimpleMediaLock: i32 = 0; // cdromp.h; the model recalled 1
 
 const STATUS_INVALID_HANDLE: NTSTATUS = 0xC0000008u32 as i32;
 const STATUS_INVALID_DEVICE_REQUEST: NTSTATUS = 0xC0000010u32 as i32;
 const FDO_HACK_NO_STREAMING: u32 = 0x20;  // was 0x00000040 (LLM-invented); bindgen-correct
-const CdromStreamingDisable: u32 = 0;
-const CdromStreamingEnableForReadOnly: u32 = 1;
-const CdromStreamingEnableForWriteOnly: u32 = 2;
-const CdromStreamingEnableForReadWrite: u32 = 3;
+const CdromStreamingDisable: u32 = 1; // ntddcdrm.h; the model recalled 0
+const CdromStreamingEnableForReadOnly: u32 = 2; // ntddcdrm.h; the model recalled 1
+const CdromStreamingEnableForWriteOnly: u32 = 3; // ntddcdrm.h; the model recalled 2
+const CdromStreamingEnableForReadWrite: u32 = 4; // ntddcdrm.h; the model recalled 3
 
 // External declarations for functions not in ntkrnl_sys
 
@@ -802,8 +802,8 @@ const AUDIO_STATUS_IN_PROGRESS: u8 = 0x11; // AUDIO_STATUS_IN_PROGRESS
 // Constants (placeholders – actual values from DDK/ntifs)
 const IOCTL_DVD_READ_KEY: u32 = 0x00335004; // FIXED 2026-07-05: translation invented wrong value (verified vs psdk headers)          // approximate
 const IOCTL_DVD_START_SESSION: u32 = 0x00335000; // FIXED 2026-07-05: translation invented wrong value (verified vs psdk headers)     // approximate
-const DvdDiskKeyDescriptor: u8 = 0x10;
-const DVD_DISK_KEY_LENGTH: u32 = 2048;
+const DvdDiskKeyDescriptor: u8 = 2; // ntddcdvd.h; the model recalled 0x10
+const DVD_DISK_KEY_LENGTH: u32 = 0x818; // ntddcdvd.h; the model recalled 0x800
 const STATUS_INTERNAL_ERROR: i32 = (0xC00000E5u32 as i32);   // ntstatus.h
 const STATUS_INSUFFICIENT_RESOURCES: i32 = (0xC000009Au32 as i32);
 const STATUS_SUCCESS: i32 = 0;
@@ -822,8 +822,8 @@ const SCSIOP_READ_TOC: u8 = 0x43; // READ TOC opcode
 
 // External function declarations for callees not yet translated.
 
-const DvdCopyrightDescriptor: u8 = 0;
-const DVD_RPC_KEY_LENGTH: usize = 8;
+const DvdCopyrightDescriptor: u8 = 1; // ntddcdvd.h; the model recalled 0
+const DVD_RPC_KEY_LENGTH: usize = 0x1C; // ntddcdvd.h; the model recalled 8
 
 #[no_mangle]
 pub unsafe extern "system" fn RequestHandleUnknownIoctl(
@@ -5308,9 +5308,9 @@ pub unsafe extern "C" fn RequestIsRealtimeStreaming(Request: WDFREQUEST, IsReadR
 const TRACE_FLAG_RW: u32 = 3; // storswtr.h:80-98 (an ORDINAL enum, not a bitmask)
 const FeatureRandomWritable: u32 = 0x0020;
 const FeatureIncrementalStreamingWritable: u32 = 0x0021;
-const FeatureRestrictedOverwrite: u32 = 0x0022;
-const FeatureRigidRestrictedOverwrite: u32 = 0x0023;
-const FeatureDefectManagement: u32 = 0x0008;
+const FeatureRestrictedOverwrite: u32 = 0x26; // ntddmmc.h; the model recalled 0x22
+const FeatureRigidRestrictedOverwrite: u32 = 0x2C; // ntddmmc.h; the model recalled 0x23
+const FeatureDefectManagement: u32 = 0x24; // ntddmmc.h; the model recalled 8
 #[no_mangle]
 pub unsafe extern "C" fn RequestValidateReadWrite(
     DeviceExtension: *mut CDROM_DEVICE_EXTENSION,

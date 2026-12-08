@@ -223,7 +223,7 @@ const IOCTL_MCN_SYNC_FAKE_IOCTL: u32 = 0x0007C0C8;  // = IOCTL_DISK_UPDATE_DRIVE
 // placeholder: autorun.rs WRITES this into IoControlCode and cdrom.rs matches on it,
 // so an invented value means the MCN sync IRP is never recognised.
 #[allow(dead_code)]
-const WdfRequestTypeDeviceControl: u32 = 7; // Common KMDF value
+const WdfRequestTypeDeviceControl: u32 = 0xE; // wdfdevice.h; the model recalled 7
 const WdfRequestTypeRead: u32 = 3;
 const WdfRequestTypeWrite: u32 = 4;
 #[allow(dead_code)]
@@ -252,7 +252,7 @@ const WDF_REQUEST_SEND_OPTION_SYNCHRONOUS: u32 = 0x02;
 ///     ParameterValue - registry value retrieved
 
 const MediaUnknown: i32 = 0;
-const MediaUnavailable: i32 = 1;
+const MediaUnavailable: i32 = 3; // cdromp.h; the model recalled 1
 const DO_VERIFY_VOLUME: u32 = 0x02;
 const CdromMmcUpdateRequired: i32 = 1;
 const TRACE_LEVEL_ERROR: u32 = 2; // storswtr.h:26-30

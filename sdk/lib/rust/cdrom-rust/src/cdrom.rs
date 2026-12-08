@@ -417,7 +417,7 @@ const IOCTL_STORAGE_CHECK_PRIORITY_HINT_SUPPORT: u32 = 0x2D1880;
 const IOCTL_DISK_ARE_VOLUMES_READY: u32 = 0x7421C; // CTL_CODE(DISK,0x87,0,READ)
 const IOCTL_VOLUME_ONLINE: u32 = 0x56C008;          // CTL_CODE(VOLUME,2,0,ANY)
 const IOCTL_VOLUME_POST_ONLINE: u32 = 0x56C064;     // CTL_CODE(VOLUME,25,0,ANY)
-const FeatureDefectManagement: u32 = 0x10;
+const FeatureDefectManagement: u32 = 0x24; // ntddmmc.h; the model recalled 0x10
 
 const IO_CD_ROM_INCREMENT: i32 = 1;
 // CdromMmcUpdateRequired is assumed to be defined elsewhere; keep as-is.
