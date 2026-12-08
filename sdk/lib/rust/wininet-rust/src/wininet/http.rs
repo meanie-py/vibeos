@@ -4126,6 +4126,8 @@ unsafe extern "C" fn create_cache_entry(req: *mut http_request_t) {
         if ((*req).hdr.dwFlags & INTERNET_FLAG_NEED_FILE) == 0 {
             return;
         }
+
+        FIXME!("INTERNET_FLAG_NEED_FILE is not supported correctly\n");
     }
 
     url = compose_request_url(req);

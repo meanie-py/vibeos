@@ -105,6 +105,21 @@ pub type IActiveScriptParse = IActiveScriptParse32;
 pub type IActiveScriptParseProcedure2 = IActiveScriptParseProcedure2_64;
 #[cfg(target_pointer_width = "32")]
 pub type IActiveScriptParseProcedure2 = IActiveScriptParseProcedure2_32;
+// ... and the IIDs the same way (`#define IID_IActiveScriptParse IID_IActiveScriptParse64`).
+// jscript.rs named the 64-bit IIDs unconditionally, so every i386 QueryInterface for
+// IActiveScriptParse returned E_NOINTERFACE and the winetests crashed on the NULL interface.
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParse64 as IID_IActiveScriptParse;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParse32 as IID_IActiveScriptParse;
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParseProcedure64 as IID_IActiveScriptParseProcedure;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParseProcedure32 as IID_IActiveScriptParseProcedure;
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParseProcedure2_64 as IID_IActiveScriptParseProcedure2;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParseProcedure2_32 as IID_IActiveScriptParseProcedure2;
 
 // ==== jscript-rust hand additions (hand-written; NOT generated, `rustconv` never rewrites this block) ====
 // C type names the translated bodies spell in parameter lists (`unsigned argc`, `double d`).
