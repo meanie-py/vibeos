@@ -114,6 +114,18 @@ pub struct AviMuxIn {
     pub samples_allocator: *mut IMemAllocator,
 }
 
+// The bodies spell the C's `sizeof(...->ix_data)` and `sizeof(...->indx_data)` as the literal
+// 32032. Both arrays happen to be that size (32 + 4000*8 and 32 + 2000*16), so pin the
+// literal to the fields: a change to either ENTRIES count must fail here, not write a
+// wrong-sized chunk.
+const _: () = {
+    let ix = core::mem::offset_of!(AVISTDINDEX, aIndex)
+        + AVISTDINDEX_ENTRIES * core::mem::size_of::<AVISTDINDEX_ENTRY>();
+    let indx = core::mem::offset_of!(AVISUPERINDEX, aIndex)
+        + AVISUPERINDEX_ENTRIES * core::mem::size_of::<_avisuperindex__avisuperindex_entry>();
+    assert!(ix == 32032 && indx == 32032);
+};
+
 #[repr(C)]
 pub struct AviMux {
     pub filter: strmbase_filter,
@@ -642,30 +654,21 @@ unsafe extern "C" fn avi_mux_cleanup_stream(iface: *mut strmbase_filter) -> HRES
                     return hr;
                 }
 
-                (*(*(*This).in_[i as usize]).indx).aIndex
-                    [(*(*(*This).in_[i as usize]).indx).nEntriesInUse as usize]
-                    .qwOffset = (*(*This).in_[i as usize]).ix_off as DWORDLONG;
-                (*(*(*This).in_[i as usize]).indx).aIndex
-                    [(*(*(*This).in_[i as usize]).indx).nEntriesInUse as usize]
-                    .dwSize = ::core::mem::size_of::<[BYTE; 32032]>() as DWORD;
-                (*(*(*This).in_[i as usize]).indx).aIndex
-                    [(*(*(*This).in_[i as usize]).indx).nEntriesInUse as usize]
-                    .dwDuration = (*(*This).in_[i as usize]).strh.dwLength;
-                if (*(*(*This).in_[i as usize]).indx).nEntriesInUse != 0 {
-                    (*(*(*This).in_[i as usize]).indx).aIndex
-                        [(*(*(*This).in_[i as usize]).indx).nEntriesInUse as usize]
-                        .dwDuration = (*(*(*This).in_[i as usize]).indx).aIndex
-                        [(*(*(*This).in_[i as usize]).indx).nEntriesInUse as usize]
-                        .dwDuration
-                        .wrapping_sub(
-                            (*core::ptr::addr_of!((*(*(*This).in_[i as usize]).indx).aIndex[0]).add((*(*(*This).in_
-                                [i as usize])
-                                .indx)
-                                .nEntriesInUse
-                                .wrapping_sub(1)
-                                as usize))
-                                .dwDuration,
-                        );
+                // `aIndex` is a variable-length tail (AVISUPERINDEX_ENTRIES live in indx_data)
+                // that bindgen declares `[_; 1]`: index it through a raw pointer, as the
+                // other aIndex sites here do, or entry 1+ is a bounds-check panic.
+                let avimuxin = (*This).in_[i as usize];
+                let indx = (*avimuxin).indx;
+                let n = (*indx).nEntriesInUse as usize;
+                let entries = core::ptr::addr_of_mut!((*indx).aIndex)
+                    .cast::<_avisuperindex__avisuperindex_entry>();
+                let cur = entries.add(n);
+                (*cur).qwOffset = (*avimuxin).ix_off as DWORDLONG;
+                (*cur).dwSize = ::core::mem::size_of_val(&(*avimuxin).ix_data) as DWORD;
+                (*cur).dwDuration = (*avimuxin).strh.dwLength;
+                if n != 0 {
+                    (*cur).dwDuration =
+                        (*cur).dwDuration.wrapping_sub((*entries.add(n - 1)).dwDuration);
                 }
                 (*(*(*This).in_[i as usize]).indx).nEntriesInUse =
                     (*(*(*This).in_[i as usize]).indx).nEntriesInUse.wrapping_add(1);
