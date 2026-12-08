@@ -23,5 +23,21 @@ stage:
   - {src: 'build-{arch}/dll/win32/dbghelp/dbghelp_c.dll', dest: bin/modrun/dbghelp_c.dll}
 cases:
   - id: logic
+    arches: [i386, arm64]
     expect: ['init 1', 'stack frames', 'minidump write 1', 'probe done']
     timeout: 300
+  # amd64 splits off because the C oracle's x64 walk is WRONG there. cpu_x86_64.c numbers
+  # UWOP_* from the pre-release format, so do_walk's `save xmm6` (op 8) decodes as a 1-slot
+  # PUSH_MACHFRAME, its operand slot as a PUSH_NONVOL, and Rsp ends 8 too high: the C's
+  # "frame 1 ntdll.dll" is a spilled value. The Rust uses the real numbering (155b843b5b3) and
+  # the amd64 walker (211a4e1f7c3), and walks the probe's chain through kernel32/ntdll thread
+  # start (20261208-122752-QgPOay). The rust pattern pins that shape, so a walk that comes up
+  # short again leaves an unmatched line and fails.
+  - id: logic-x64
+    arches: [amd64]
+    expect: ['init 1', 'stack frames', 'minidump write 1', 'probe done']
+    timeout: 300
+    diverge:
+      - why: 'the C misdecodes x64 unwind codes (pre-release UWOP numbering); the Rust walks the real stack'
+        c: '^  frame 1 ntdll\.dll!\? \(126\)$|^stack frames 2 \(depth 3\)$'
+        rust: '^  frame [1-5] <probe>!\? \(127\)$|^  frame [6-9] (kernel32|ntdll)\.dll!\? \(127\)$|^stack frames 10 \(depth 3\)$'

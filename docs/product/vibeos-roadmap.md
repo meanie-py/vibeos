@@ -657,6 +657,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
+  found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
+  (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
+  both variants, so it is not a translation diff. i386 walks 6 frames and amd64 (Rust, since
+  211a4e1f7c3) walks 10. Owed: trace cpu_arm64's unwinder (.pdata/.xdata) on the probe's
+  do_walk to see why it finds no caller. The case's expected frame shape can tighten once
+  that walk is right.
 - **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
   2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
   context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
