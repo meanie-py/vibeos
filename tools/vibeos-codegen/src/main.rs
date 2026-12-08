@@ -1,5 +1,6 @@
 mod binding_cli;
 mod build_cli;
+mod burndown_cli;
 mod cell_cli;
 mod compiler_cli;
 mod facts_cli;
@@ -37,6 +38,8 @@ Binding commands: com-macros, enum-consts, ioctl-consts, ks386-inc, ref-protos,
 Cargo cell command: cargo-cell TARGET... [--apply | --convert].
   --survey, --check DIR, --save-baseline DIR, --own-rc, --own-c, --remap,
   --rc-template, --c-template, --clib-recipes and --reshell DIR are supported.
+
+Report: ucrt-burndown [--arch A] [--top N] [--file SRC] (how much of ucrtbase is still Microsoft's).
 
 Module commands: cnt, cohab-registry, global-barrier.
   cnt writes three outputs; --output-dir redirects them.
@@ -416,13 +419,16 @@ fn main() -> std::process::ExitCode {
             .chain(facts_cli::NAMES)
             .chain(nls_cli::NAMES)
             .chain(guid_cli::NAMES)
+            .chain(burndown_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| burndown_cli::NAMES.contains(&n)) {
+        burndown_cli::run(args)
+    } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
     } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
         nls_cli::run(args)

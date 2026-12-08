@@ -3,7 +3,7 @@
      Two of this round's reports CORRECTED an earlier round's claims, so treat
      every statement here as re-derivable rather than settled: claims are cited
      to file:line, and each report names what it could NOT determine.
-     Burn-down: `python3 tools/ucrt_burndown.py --arch i386`.
+     Burn-down: `tools/codegen ucrt-burndown --arch i386`.
      Declarations for implemented families: tools/ucrt-takeover.yaml. -->
 
 # UCRT ctype classification tables: generated, verified against `ctype.cpp`

@@ -24,6 +24,7 @@ pub mod rpc;
 pub mod sortdefault;
 pub mod source_walk;
 pub mod tables;
+pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod unorm;
 pub mod wow64;

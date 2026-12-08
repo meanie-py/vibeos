@@ -396,11 +396,6 @@
     [
       ".",
       ".",
-      "tools/test_verify_ucrtbase_cohab.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_ucrt_tier2_refset.py"
     ],
     [
