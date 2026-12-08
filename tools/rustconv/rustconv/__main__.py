@@ -166,6 +166,7 @@ from .prompt_builder import (
     estimate_tokens,
     load_system_prompt,
 )
+from .cast_precedence import parenthesize_cast_targets
 from .reserved_idents import raw_reserved_keywords
 from .resolver import print_resolve_result, resolve
 from .resolver import resolve as file_resolve
@@ -1340,6 +1341,8 @@ def _unseal_worker(
     rust = escape_nonascii_byte_strings(rust)
     # wine's `priv` (a reserved Rust keyword) as a parameter or local does not parse.
     rust = raw_reserved_keywords(rust)
+    # C's `(int)x << n` as `x as c_int << n` does not parse (`<` opens generics after `as`).
+    rust = parenthesize_cast_targets(rust)
     # Sealed tokens the model omitted that live only in code the build never executes
     # (`#if`-disabled arms, DUMMY_PSEH except-blocks). Accepted, but printed: relaxing a
     # guarantee silently is the failure mode sealing exists to prevent (dead_regions.py).

@@ -198,3 +198,13 @@ def test_a_comment_opened_on_a_resolved_directive_goes_with_it():
         _resolve_known_preproc("#ifdef __REACTOS__ /* ok */\nlive;\n#endif\nb;", {"__REACTOS__": "1"})
         == "live;\nb;"
     )
+
+
+def test_file_scope_definition_macros_do_not_swallow_the_next_definition():
+    """vartype.c: `SIMPLE(double, BYTE, VarR8FromUI1)` lines (no `;`, each a whole definition)
+    folded `RETTYP _VarR8FromCy(..) {..}` into a phantom function named RETTYP, and the
+    plan check refused every vartype.c purchase."""
+    root = Path(__file__).resolve().parents[3]
+    names = {f.name for f in scan_file(root / "dll/win32/oleaut32/vartype.c").functions}
+    assert "_VarR8FromCy" in names
+    assert "RETTYP" not in names

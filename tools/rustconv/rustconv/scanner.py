@@ -2032,8 +2032,27 @@ def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> Sca
         lambda m: m[1] + ";" if m[1].count("(") == m[1].count(")") else m[0],
         live,
     )
+    # The same at FILE scope, but only for a function-like macro this file #defines:
+    # vartype.c's `SIMPLE(double, BYTE, VarR8FromUI1)` lines each expand to a whole
+    # definition, carry no `;`, and folded the hand-written `RETTYP _VarR8FromCy(..) {..}`
+    # after them into one "function" named RETTYP. A bare `Name(args)` at column 0 is
+    # otherwise very often a real header whose return type is on the line above, so the
+    # name must be a macro of this file -- never a guess from the shape alone.
+    local_macros = {m[1] for m in FN_MACRO_RE.finditer(live)}
+    if local_macros:
+        live = re.sub(
+            r"(?m)^([A-Za-z_]\w*\s*\([^;{}\n]*\))[ \t]*$",
+            lambda m: m[1] + ";"
+            if m[1].count("(") == m[1].count(")") and re.match(r"\w+", m[1])[0] in local_macros
+            else m[0],
+            live,
+        )
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=False, _text=live)
-    have = {f.name for f in result.functions}
+    # Only REAL definitions must survive: the broken scan's phantom (vartype's "RETTYP",
+    # a macro name read as a function) is exactly what the retry exists to drop.
+    from .c_defs import c_functions
+
+    have = {f.name for f in result.functions} & c_functions(live)
     again = {f.name for f in retry.functions}
     return retry if len(lost - again) < len(lost) and have <= again else result
 
