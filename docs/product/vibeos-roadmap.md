@@ -657,6 +657,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
+  2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
+  context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
+  CryptAcquireContext fails first. On amd64 (`20261208-113250-T04luj`) the C and the Rust
+  both print "CertUtil: -hashfile command failed to extract hash: 234" (ERROR_MORE_DATA)
+  instead, identically, so it is not a translation diff. Either a CSP is now available and the
+  hash path runs into a short buffer, or the suite's premise is stale. Owed: find which, then
+  fix the buffer handling or update the case's expectation.
 - **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
   2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
   a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
