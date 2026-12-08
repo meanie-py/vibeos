@@ -11,9 +11,10 @@
  * amd64 one as the native control. Each sends INQUIRY to \\.\CdRom0 through
  * IOCTL_SCSI_PASS_THROUGH (buffered) and IOCTL_SCSI_PASS_THROUGH_DIRECT. A pass is a
  * successful ioctl, SCSI status 0, peripheral type 5 (CD/DVD) and a printable vendor id, in
- * BOTH processes. The control reports through two named events (done, and pass) which the
- * WoW64 build waits on before its verdict. (It does not launch the control itself: a WoW64
- * process starting a native 64-bit one fails with 998 today -- roadmap known bugs.)
+ * BOTH processes. Explorer runs StartUp items one after another, so each process records its
+ * failure count under HKCU\Software\vibeos-sptiprobe and whichever finishes SECOND prints
+ * the verdict for both. (The WoW64 build does not launch the control itself: a WoW64 process
+ * starting a native 64-bit one fails with 998 today -- roadmap known bugs.)
  * Verdict: "[SPTIPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <winioctl.h>
@@ -134,53 +135,53 @@ static void probe(void)
     CloseHandle(h);
 }
 
-/* The control's rendezvous: manual-reset events, created by whichever process starts first. */
-#define EV_DONE L"sptiprobe64-done"
-#define EV_PASS L"sptiprobe64-pass"
-/* Opened first thing in BOTH processes and held to exit, so neither can miss the other's. */
-static HANDLE ev_done, ev_pass;
-
-#ifndef _WIN64
-static void native_control(void)
+/* Record this process's failure count, then read the other's: the second to finish judges.
+ * The registry outlives both processes, which a named object would not. */
+#define KEY L"Software\\vibeos-sptiprobe"
+#ifdef _WIN64
+#define MINE L"native"
+#define THEIRS L"wow64"
+#else
+#define MINE L"wow64"
+#define THEIRS L"native"
+#endif
+static void rendezvous(void)
 {
-    HANDLE done = ev_done, pass = ev_pass;
-    DWORD w;
-    if (!done || !pass) {
-        SAY("FAIL creating the control's events: %lu\n", GetLastError());
-        failures++;
+    HKEY k;
+    DWORD mine = (DWORD)failures, theirs = 0, sz = sizeof(theirs), type = 0;
+    LONG r = RegCreateKeyExW(HKEY_CURRENT_USER, KEY, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &k, NULL);
+    if (r != ERROR_SUCCESS) {
+        SAY("FAIL opening the rendezvous key: %ld\n", r);
+        DbgPrint("[SPTIPROBE] done VERDICT=FAIL (no rendezvous)\n");
         return;
     }
-    w = WaitForSingleObject(done, 180000);
-    SAY("native control %s\n", w != WAIT_OBJECT_0 ? "never finished"
-        : WaitForSingleObject(pass, 0) == WAIT_OBJECT_0 ? "passed" : "failed");
-    CHECK(w == WAIT_OBJECT_0 && WaitForSingleObject(pass, 0) == WAIT_OBJECT_0,
-          "the native control did not pass\n");
-}
+    RegSetValueExW(k, MINE, 0, REG_DWORD, (const BYTE *)&mine, sizeof(mine));
+    r = RegQueryValueExW(k, THEIRS, NULL, &type, (BYTE *)&theirs, &sz);
+    RegCloseKey(k);
+    if (r != ERROR_SUCCESS) {
+        SAY("recorded %lu failures; the other build has not finished, it judges\n", mine);
+        return;
+    }
+    DbgPrint("[SPTIPROBE] done VERDICT=%s wow64=%lu native=%lu\n",
+             mine || theirs ? "FAIL" : "PASS",
+#ifdef _WIN64
+             theirs, mine
+#else
+             mine, theirs
 #endif
+    );
+}
 
 int main(void)
 {
     BOOL wow64 = FALSE;
     IsWow64Process(GetCurrentProcess(), &wow64);
-    ev_done = CreateEventW(NULL, TRUE, FALSE, EV_DONE);
-    ev_pass = CreateEventW(NULL, TRUE, FALSE, EV_PASS);
     SAY("start, IsWow64Process=%d\n", wow64);
 #ifndef _WIN64
     CHECK(wow64, "the i386 build is not running under WoW64\n");
 #endif
     probe();
-#ifdef _WIN64
     SAY("done failures=%ld\n", failures);
-    if (!failures && ev_pass)
-        SetEvent(ev_pass);
-    if (ev_done)
-        SetEvent(ev_done);
-    /* Hold the events until the WoW64 build has read them (it waits up to 180s). */
-    Sleep(180000);
-    return (int)failures;
-#else
-    native_control();
-    DbgPrint("[SPTIPROBE] done VERDICT=%s failures=%ld\n", failures ? "FAIL" : "PASS", failures);
+    rendezvous();
     return 0;
-#endif
 }

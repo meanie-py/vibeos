@@ -6,7 +6,8 @@
 #   VIBEOS_PAYLOAD=sptiprobe ./vibeos-cli build --arch amd64   (needs build-i386 for SysWOW64)
 #   ./vibeos-cli smoke --arch amd64 --payload sptiprobe
 # Both builds autostart from StartUp: the i386 one as a WoW64 process, the amd64 one as the
-# native control, which reports to it through named events; the verdict needs both.
+# native control. Explorer runs them one after another; each records its failure count in
+# HKCU and the second to finish prints the verdict for both.
 name: sptiprobe
 description: SCSI pass-through INQUIRY from a WoW64 process and a native one; the 32-bit pass-through thunk
 arches: [amd64]
