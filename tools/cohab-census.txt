@@ -615,7 +615,9 @@ base/shell/progman/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/pr
 base/shell/progman/CMakeLists.txt	1	# program.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/program.rs)
 base/shell/progman/CMakeLists.txt	1	# string.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/string.rs)
 base/shell/rshell/CMakeLists.txt	1	# (misc.cpp) over rshell's COM module.
+base/shell/rshell/CMakeLists.txt	1	# CQuickLaunchBand.cpp # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/CQuickLaunchBand_cpp_h.rs)
 base/shell/rshell/CMakeLists.txt	1	# exactly as it already does for ShellDDEInit since dde.cpp flipped.
+base/shell/rshell/CMakeLists.txt	1	# misc.cpp # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/misc_cpp_h.rs)
 base/system/autochk/CMakeLists.txt	1	# autochk.c # replaced by Rust (sdk/lib/rust/autochk-rust/src/autochk/autochk.rs)
 base/system/bootok/CMakeLists.txt	1	# bootok.c # replaced by Rust (sdk/lib/rust/bootok-rust/src/bootok/bootok.rs)
 base/system/chkdsk/CMakeLists.txt	1	# chkdsk.c # replaced by Rust (sdk/lib/rust/chkdsk-rust/src/chkdsk/chkdsk.rs)

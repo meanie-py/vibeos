@@ -1306,6 +1306,28 @@ def test_an_island_copy_of_a_dependencys_class_becomes_its_re_export(tmp_path):
     assert "vtable_" not in text and "#[derive" not in text and "KEEP" in text
 
 
+def test_the_islands_call_wrappers_go_with_an_interface_cppapp_lays_out(tmp_path):
+    # rshell: cppapp lays out IWinEventHandler from its DECLARE_INTERFACE_, wrappers too;
+    # the island's `impl IWinEventHandler` beside them was E0592 for every method.
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n    pub unsafe fn AddRef(&mut self) -> ULONG {\n"
+        "        match x { Some(f) => f(self), None => panic!() }\n    }\n}\n"
+        "impl KEEP {\n    pub fn k() {}\n}\n"
+    )
+    generated = (
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n}\n"
+    )
+    assert port._defer_island_classes(src, "rshell", generated) == ["IWinEventHandler"]
+    text = island.read_text()
+    assert "AddRef" not in text and "impl KEEP {" in text
+    assert "pub use crate::rshell::cpp_classes::IWinEventHandler;" in text
+
+
 def test_resolve_wires_a_dependencys_pub_definitions_once(tmp_path):
     crate = _dep_tree(tmp_path)
     found = port._dep_definitions({"cicMemFree", "private_one", "Nowhere"}, crate)

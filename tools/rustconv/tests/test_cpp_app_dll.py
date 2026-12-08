@@ -266,6 +266,23 @@ def test_an_ambiguous_interface_ancestor_is_refused():
         cpp_app.render_classes(m, frozenset(), island)
 
 
+def test_entry2_iid_takes_the_vptr_of_the_base_it_names():
+    # rshell: COM_INTERFACE_ENTRY2_IID(IID_IOleWindow, IOleWindow, IDeskBand) is
+    # static_cast<IOleWindow*>(static_cast<IDeskBand*>(this)); naming the base is what
+    # makes an ancestor two bases share unambiguous.
+    m = _model(extra_bases=(Base("IFoo2", "public"),))
+    m.classes["CX"].com_map.append(
+        MsgMapEntry("COM_INTERFACE_ENTRY2_IID", ["IID_IBase", "IBase", "IFoo2"])
+    )
+    ifoo2 = "#[repr(C)]\npub struct IFooVtbl" + _ISLAND.split("pub struct IFooVtbl")[1]
+    island = _ISLAND + _IBASE + ifoo2.replace("IFoo", "IFoo2")
+    rs = cpp_app.render_classes(m, frozenset(), island)
+    assert (
+        "iid: core::ptr::addr_of!(IID_IBase) as *const c_void, offset: core::mem::offset_of!(CX, __base3)"
+        in rs
+    )
+
+
 def test_a_brace_list_static_renders_against_the_substrate_struct():
     # ATL's `RECT CWindow::rcDefault = { CW_USEDEFAULT, CW_USEDEFAULT, 0, 0 };`. RECT is the
     # substrate's (`pub type RECT = tagRECT;` in ntdll-sys), not the crate island's.

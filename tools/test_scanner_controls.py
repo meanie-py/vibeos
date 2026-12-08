@@ -4356,6 +4356,13 @@ UNCOVERED: dict[str, str] = {
         "LONG_PTR store, a 32-bit style value, a commented line and a narrowing outside any "
         "*LongPtr call (negatives); a fixture dir would only restate it."
     ),
+    "scan_deref_out_address": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/deref_out_address.rs: rshell's ResizeBorderDW "
+        "`(*pIDB.GetAddressOf()) as *mut *mut` and a field-path variant (positives), the "
+        "correct `x.GetAddressOf()`, a plain read of the slot and a commented line "
+        "(negatives); a fixture dir would only restate it."
+    ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "
         "that crate translates. A synthetic fixture would only prove the regex fires. Its "

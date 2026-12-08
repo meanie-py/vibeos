@@ -1514,6 +1514,11 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
     cpp_classes leaves to it). Island items that name a class (`IMAGE_PART { m_rcPart:
     CRect }`, `extern static mainWindow: CMainWindow`) then resolve to the one definition."""
     names = set(re.findall(r"^pub (?:struct|union) (\w+)", generated, re.M))
+    # An inherent impl the island carries for a type it defers is the island's call-wrapper
+    # set (a WIDL interface: rshell's IWinEventHandler, which cppapp lays out from its
+    # DECLARE_INTERFACE_). Where cppapp renders its own `impl X`, both define every method
+    # (E0592), so the island's goes with its struct.
+    impls = set(re.findall(r"^impl (\w+) \{", generated, re.M)) & names
     # ...and a path DEPENDENCY's classes the same way (see _dep_classes).
     deps = {k: v for k, v in _dep_classes(src.parent).items() if k not in names}
     done: set[str] = set()
@@ -1522,6 +1527,15 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
         out: list[str] = []
         i = 0
         while i < len(lines):
+            im = re.match(r"impl (\w+) \{", lines[i])
+            if im and im.group(1) in impls:
+                depth = 0
+                while i < len(lines):
+                    depth += lines[i].count("{") - lines[i].count("}")
+                    i += 1
+                    if depth <= 0:
+                        break
+                continue
             m = re.match(r"pub (?:struct|union) (\w+)\s*\{", lines[i])
             dep = deps.get(m.group(1)) if m else None
             if not m or (m.group(1) not in names and dep is None):

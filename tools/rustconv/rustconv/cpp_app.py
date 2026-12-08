@@ -204,6 +204,11 @@ def _module_interface_slots(
         return None
     if not all(m.pure and m.kind == "method" and not m.static for m in cls.methods):
         return None
+    # DECLARE_INTERFACE_ re-declares the base's methods (STDMETHOD(QueryInterface) ...).
+    # In C++ a re-declared virtual OVERRIDES the base's slot; it does not add one, so
+    # those must not be appended again (rshell's IWinEventHandler came out 8 slots wide,
+    # OnWinEvent dispatching through slot 3 = QueryInterface's override).
+    inherited = {sl.name for sl in com[base]}
     own = [
         ComSlot(
             m.name,
@@ -211,6 +216,7 @@ def _module_interface_slots(
             "" if m.return_type.strip() == "void" else rust_type(m.return_type, model),
         )
         for m in cls.methods
+        if m.name not in inherited
     ]
     return [*com[base], *own]
 
@@ -1767,6 +1773,10 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
             iid, via = e.args[0], e.args[1]
         elif e.macro == "COM_INTERFACE_ENTRY2" and len(e.args) == 2:
             iid, via = f"IID_{e.args[0]}", e.args[1]
+        elif e.macro == "COM_INTERFACE_ENTRY2_IID" and len(e.args) == 3:
+            # static_cast<x*>(static_cast<x2*>(this)): the vptr is x2's, which settles an
+            # ancestor two bases share (rshell: IID_IOleWindow through IDeskBand).
+            iid, via = e.args[0], e.args[2]
         else:
             raise CppAppError(f"{cls.qualified}: COM map entry {e.macro}({', '.join(e.args)})")
         path = _iface_path(h, cls, short(via)) or _iface_upcast_path(h, cls, short(via))

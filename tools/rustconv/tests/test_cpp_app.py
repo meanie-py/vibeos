@@ -1385,6 +1385,45 @@ def test_a_module_declared_interface_is_laid_out_as_an_interface_not_a_class():
     assert "pub unsafe fn getZip(&mut self) -> unzFile {" in text
 
 
+_IUNKNOWN_ISLAND = (
+    "pub struct IUnknownVtbl {\n"
+    '    pub QueryInterface: ::core::option::Option<unsafe extern "system" fn(This: *mut '
+    "IUnknown, riid: *const IID, ppvObject: *mut *mut c_void) -> HRESULT>,\n"
+    '    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) '
+    "-> ULONG>,\n"
+    '    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) '
+    "-> ULONG>,\n}\n"
+)
+
+
+def _iwineventhandler():
+    # shlobj_undoc.h: DECLARE_INTERFACE_(IWinEventHandler, IUnknown) re-declares
+    # QueryInterface/AddRef/Release before its own two methods.
+    return ClassModel(
+        "IWinEventHandler",
+        "IWinEventHandler",
+        "struct",
+        "shlobj_undoc.h",
+        polymorphic=True,
+        bases=[Base("IUnknown", "public")],
+        methods=[
+            _m("QueryInterface", ret="HRESULT", virtual=True, pure=True),
+            _m("AddRef", ret="ULONG", virtual=True, pure=True),
+            _m("Release", ret="ULONG", virtual=True, pure=True),
+            _m("OnWinEvent", ret="HRESULT", virtual=True, pure=True),
+            _m("IsWindowOwner", ret="HRESULT", virtual=True, pure=True),
+        ],
+    )
+
+
+def test_a_redeclared_base_method_overrides_its_slot_and_adds_none():
+    model = ModuleModel(classes={"IWinEventHandler": _iwineventhandler()})
+    h = cpp_app.Hierarchy(model, cpp_app.parse_com_vtbls(_IUNKNOWN_ISLAND))
+    assert [s.name for s in h.com["IWinEventHandler"]] == [
+        "QueryInterface", "AddRef", "Release", "OnWinEvent", "IsWindowOwner"
+    ]
+
+
 def test_c_comments_are_stripped_but_literals_kept():
     text = '{ A, 1 }, // { B, 2 },\n/* { C, 3 }, */ { D, L"//x" }'
     assert cpp_app._strip_c_comments(text) == '{ A, 1 }, \n { D, L"//x" }'

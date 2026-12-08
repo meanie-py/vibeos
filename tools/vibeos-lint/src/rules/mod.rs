@@ -117,6 +117,7 @@ pub mod nightly_surface;
 pub mod rawdylib_linkname;
 pub mod res_id_vs_c;
 pub mod ptr_long_narrowed;
+pub mod deref_out_address;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
 pub mod varargs_spec_arity;
@@ -1110,6 +1111,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // read as LONG. Exact on i386, a truncated pointer on amd64/arm64 -- seven desk property
         // pages stored their state that way. Baseline EMPTY.
         Box::new(ptr_long_narrowed::PtrLongNarrowed),
+        // rshell's ResizeBorderDW: `(*p.GetAddressOf()) as *mut *mut _`, null as an out-pointer.
+        Box::new(deref_out_address::DerefOutAddress),
         // An index into a bindgen `__bindgen_padding_N` array to reach a member bindgen could
         // not name. Its element type is the generator's choice: a regeneration turned
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one
