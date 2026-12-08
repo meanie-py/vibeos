@@ -119,6 +119,8 @@ Seven more commands replace the corresponding Python implementations:
 | `ref-protos` | `file.c` and its local amd64 object | CRT reference prototypes and rename exclusions |
 | `rpc-guards` | `--header FILE [--prelude HEADER] --out-c FILE --out-h FILE` | SEH wrappers for WIDL stubs |
 | `delaylib` | `--def FILE --arch ARCH --out FILE [--clang TOOL] [--ar TOOL]` | compiled delay-import archive |
+| `apply-rustc-suggestions` | `BUILD_DIR... --lint L [--skip-crate GLOB] [--dry-run] [--root DIR]` | apply rustc's machine-applicable fixes for NOISE lints from cargo's cached diagnostics, only where every arch that compiled the file agrees; refuses stale units |
+| `port-audit` | `[--json\|--check\|--detail S\|--rust\|--write-doc\|--sources-json] [--root DIR]` | how much C the OS still COMPILES, by surface, from this worktree's three ninja graphs (the `rust-port-status.md` ledger) |
 | `cohab-census` | `[--write] [--root DIR] [--census FILE]` | record `tools/cohab-census.txt` (every commented-out CMake source line) after a deliberate flip; without `--write`, the diff the `cohab_census` lint reports |
 | `strip-msvc-cmake` | `--write [PATH...]` | resolve CMake's MSVC-only `if()` branches in place after an upstream merge; the `strip_msvc_cmake` lint (same engine) reports what is left |
 | `ucrt-burndown` | `[--arch A] [--top N] [--file SRC]` | report: each ucrtbase export as MICROSOFT / OURS / UNBACKED, read from this tree's objects (the model the `verify_ucrtbase_cohab` lint ratchets on) |

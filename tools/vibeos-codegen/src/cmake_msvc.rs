@@ -5,10 +5,12 @@
 //! `if`/`elseif` condition is partially evaluated with the MSVC facts fixed, and only what
 //! that decides is rewritten:
 //!
-//!     if(MSVC) A else() B endif()            ->  B (dedented)
-//!     if(NOT MSVC) A endif()                 ->  A (dedented)
-//!     if(MSVC AND X) A elseif(Y) B endif()   ->  if(Y) B endif()
-//!     if(MSVC OR X) A endif()                ->  if(X) A endif()
+//! ```text
+//! if(MSVC) A else() B endif()            ->  B (dedented)
+//! if(NOT MSVC) A endif()                 ->  A (dedented)
+//! if(MSVC AND X) A elseif(Y) B endif()   ->  if(Y) B endif()
+//! if(MSVC OR X) A endif()                ->  if(X) A endif()
+//! ```
 //!
 //! A condition with no MSVC atom is never touched, nor is any atom the facts do not
 //! decide. `tools/codegen strip-msvc-cmake --write` after an upstream merge; the

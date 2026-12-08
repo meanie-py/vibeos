@@ -774,15 +774,15 @@ Sonnet is considered only after substrate closure leaves a genuine semantic/stru
 residual. The complete protocol and stop rules are in
 `docs/engineering/rustconv-substrate-closure-protocol.md`.
 
-### How much C is left — `tools/port_audit.py`
+### How much C is left — `tools/codegen port-audit`
 
 ```bash
-python3 tools/port_audit.py                # the generated core ledger (markdown)
-python3 tools/port_audit.py --json         # same rows, machine-readable
-python3 tools/port_audit.py --check        # ratchet: every compiled source is classified
-python3 tools/port_audit.py --detail "Win32 DLLs"   # live directories in one surface
-python3 tools/port_audit.py --rust         # lines of Rust: translation / generated / harness
-python3 tools/port_audit.py --write-doc    # refresh the ledger block in rust-port-status.md
+tools/codegen port-audit                   # the generated core ledger (markdown)
+tools/codegen port-audit --json            # same rows, machine-readable
+tools/codegen port-audit --check           # ratchet: every compiled source is classified
+tools/codegen port-audit --detail "Win32 DLLs"   # live directories in one surface
+tools/codegen port-audit --rust            # lines of Rust: translation / generated / harness
+tools/codegen port-audit --write-doc       # refresh the ledger block in rust-port-status.md
 ```
 
 Answers "where are we at on the core OS" from the **ninja build graph of this worktree's

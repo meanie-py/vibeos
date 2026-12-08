@@ -455,6 +455,7 @@ dependencies = [
  "shlex",
  "toml",
  "vibeos-build",
+ "yaml-rust",
 ]
 
 [[package]]

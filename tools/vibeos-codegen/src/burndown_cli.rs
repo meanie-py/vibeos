@@ -7,14 +7,49 @@
 //! - `tools/codegen cohab-census [--write] [--root DIR] [--census FILE]`: record (or diff
 //!   against) tools/cohab-census.txt, every commented-out CMake source line
 //!   (vibeos_codegen::cohab_census). The `cohab_census` lint is the diff half.
+//! - `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json]`:
+//!   how much C the OS still compiles, by surface (vibeos_codegen::port_audit).
+//! - `tools/codegen apply-rustc-suggestions BUILD_DIR... --lint L [--skip-crate G] [--dry-run]`:
+//!   apply rustc's fixes for NOISE lints where every arch agrees
+//!   (vibeos_codegen::rustc_suggestions).
 use std::path::PathBuf;
 use vibeos_codegen::ucrt_burndown::{classify, report, SPEC};
 
-pub const NAMES: &[&str] = &["ucrt-burndown", "strip-msvc-cmake", "cohab-census"];
+pub const NAMES: &[&str] = &[
+    "ucrt-burndown",
+    "strip-msvc-cmake",
+    "cohab-census",
+    "port-audit",
+    "apply-rustc-suggestions",
+];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     if args.iter().any(|a| a == "strip-msvc-cmake") {
         return strip(args);
+    }
+    if let Some(at) = args.iter().position(|a| a == "apply-rustc-suggestions") {
+        let mut rest = args[at + 1..].to_vec();
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if let Some(i) = rest.iter().position(|a| a == "--root") {
+            root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
+            rest.drain(i..i + 2);
+        }
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return vibeos_codegen::rustc_suggestions::cli(&root, &rest);
+    }
+    if let Some(at) = args.iter().position(|a| a == "port-audit") {
+        let mut rest = args[at + 1..].to_vec();
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if let Some(i) = rest.iter().position(|a| a == "--root") {
+            root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
+            rest.drain(i..i + 2);
+        }
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return vibeos_codegen::port_audit::cli(&root, &rest);
     }
     if args.iter().any(|a| a == "cohab-census") {
         return census(args);

@@ -221,11 +221,6 @@
     [
       ".",
       ".",
-      "tools/test_apply_rustc_suggestions.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_extern_to_use.py"
     ],
     [

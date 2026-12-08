@@ -3,9 +3,10 @@ pub mod asm;
 pub mod baseaddress;
 pub mod cells;
 pub mod cflags;
+pub mod cargo_units;
 pub mod cmake_msvc;
-pub mod cohab_census;
 pub mod cnt;
+pub mod cohab_census;
 pub mod cohab_registry;
 pub mod com;
 pub mod constants;
@@ -26,10 +27,14 @@ pub mod rpc;
 pub mod sortdefault;
 pub mod source_walk;
 pub mod tables;
+pub mod port_audit;
+pub mod rustc_suggestions;
 pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod unorm;
+pub mod vendor_registry;
 pub mod wow64;
+pub mod yaml;
 
 use std::path::{Path, PathBuf};
 

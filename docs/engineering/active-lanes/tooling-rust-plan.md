@@ -27,11 +27,14 @@ against the Python on a real corpus before the Python was deleted.
   walker); (c) retirement of fix_type_mismatches + migrate_dbgprint (78514d4d9d7).
 - **(c) is DONE.** A strict `git grep -w` census found only 2 truly unreferenced one-shots
   (approved and retired). Every other one-shot-looking file has a live reference, so it
-  belongs to (a) or (b). `apply_rustc_suggestions.py` is re-filed as (a): a live warnings
-  sweep, owed a native port.
-- **(a) NEXT** (verify_offsets_win32k.py was RETIRED instead, with control-plane approval;
-  see its commit):
-  port_audit.py, apply_rustc_suggestions.py, the vendored.py writers, win10_surface.py.
+  belongs to (a) or (b). `apply_rustc_suggestions.py` was re-filed as (a) and is now ported.
+- **(a) done tonight:** port-audit (port_audit.py is a facade: upstream_triage imports
+  `compiled_sources`, now answered by `--sources-json`), apply-rustc-suggestions (retired),
+  both on shared codegen models (vendor_registry, cargo_units) the lint also uses.
+  verify_offsets_win32k.py was RETIRED instead, with control-plane approval.
+- **(a) NEXT:** the rest of the warnings cluster on cargo_units:
+  rust_warning_census.py (1081 lines; imported by rank_unused_assignments, extern_to_use,
+  lint_parity), then those three. After that, the vendored.py writers and win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
