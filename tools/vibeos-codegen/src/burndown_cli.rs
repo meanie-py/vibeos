@@ -22,11 +22,24 @@ pub const NAMES: &[&str] = &[
     "port-audit",
     "apply-rustc-suggestions",
     "warning-census",
+    "rank-unused-assignments",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     if args.iter().any(|a| a == "strip-msvc-cmake") {
         return strip(args);
+    }
+    if let Some(at) = args.iter().position(|a| a == "rank-unused-assignments") {
+        let mut rest = args[at + 1..].to_vec();
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if let Some(i) = rest.iter().position(|a| a == "--root") {
+            root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
+            rest.drain(i..i + 2);
+        }
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return vibeos_codegen::rank_unused::cli(&root, &rest);
     }
     if let Some(at) = args.iter().position(|a| a == "warning-census") {
         return vibeos_codegen::warning_census::cli(&args[at + 1..]);

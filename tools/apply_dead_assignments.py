@@ -2,7 +2,7 @@
 """
 apply_dead_assignments.py — remove the `unused_assignments` sites the C proves harmless.
 
-INPUT is `rank_unused_assignments.py --json`. Only rows whose verdict says the C has the
+INPUT is `tools/codegen rank-unused-assignments --json`. Only rows whose verdict says the C has the
 same dead write (C_DEAD) or no initializer at all (C_NO_INIT) are touched; everything the
 ranker could not clear is left for a human.
 
@@ -39,7 +39,7 @@ Only PURE right-hand sides are removed -- literals, paths, casts/negations of th
 is never dropped.
 
 Usage:
-    python tools/rank_unused_assignments.py <full.log x3> --json > rank.json
+    tools/codegen rank-unused-assignments <full.log x3> --json > rank.json
     python tools/apply_dead_assignments.py rank.json [--dry-run] [--skip path:line ...]
 """
 

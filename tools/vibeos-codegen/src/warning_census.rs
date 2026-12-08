@@ -251,16 +251,16 @@ impl Site {
     }
 }
 
-const PY_WS: &[char] = &[
+pub const PY_WS: &[char] = &[
     ' ', '\t', '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x1f', '\u{85}', '\u{a0}',
     '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}',
     '\u{2007}', '\u{2008}', '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}',
     '\u{3000}',
 ];
-fn py_strip(s: &str) -> &str {
+pub fn py_strip(s: &str) -> &str {
     s.trim_matches(PY_WS)
 }
-fn first_chars(s: &str, n: usize) -> String {
+pub fn first_chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 /// Python's `str.splitlines()`.
@@ -374,7 +374,7 @@ pub fn attribute(sites: &mut [Site]) {
 
 /// arch -> its sites, in first-insertion order (the order merge's ties keep).
 pub type PerArch = Vec<(String, Vec<Site>)>;
-fn per_arch_slot<'a>(p: &'a mut PerArch, arch: &str) -> &'a mut Vec<Site> {
+pub fn per_arch_slot<'a>(p: &'a mut PerArch, arch: &str) -> &'a mut Vec<Site> {
     let i = match p.iter().position(|(a, _)| a == arch) {
         Some(i) => i,
         None => {
@@ -989,7 +989,7 @@ fn arch_of_build_dir(d: &Path) -> String {
                 .unwrap_or_default()
         })
 }
-fn arch_of(log: &Path) -> String {
+pub fn arch_of(log: &Path) -> String {
     static R: LazyLock<Regex> = LazyLock::new(|| re(r"-build-(i386|amd64|arm64)"));
     R.captures(&log.to_string_lossy())
         .map(|c| c[1].to_string())

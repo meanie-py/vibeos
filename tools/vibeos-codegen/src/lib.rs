@@ -21,6 +21,7 @@ pub mod messages;
 pub mod module_facts;
 pub mod payload;
 pub mod probe;
+pub mod rank_unused;
 pub mod ref_protos;
 pub mod resources;
 pub mod rpc;
