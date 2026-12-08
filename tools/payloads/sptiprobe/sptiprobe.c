@@ -7,11 +7,13 @@
  * and sptilib's Rust had dropped its WoW64 arms besides, so a 32-bit INQUIRY was parsed as
  * the 64-bit layout everywhere.
  *
- * Run as the i386 build (from the StartUp folder on amd64 media): it reports whether it is a
- * WoW64 process, launches the amd64 build of itself (ProgramData\sptiprobe\sptiprobe64.exe)
- * as the native control, then sends INQUIRY to \\.\CdRom0 through IOCTL_SCSI_PASS_THROUGH (buffered) and
- * IOCTL_SCSI_PASS_THROUGH_DIRECT. A pass is a successful ioctl, SCSI status 0, peripheral
- * type 5 (CD/DVD) and a printable vendor id, in BOTH processes.
+ * Both builds run from the StartUp folder on amd64 media: the i386 one as a WoW64 process, the
+ * amd64 one as the native control. Each sends INQUIRY to \\.\CdRom0 through
+ * IOCTL_SCSI_PASS_THROUGH (buffered) and IOCTL_SCSI_PASS_THROUGH_DIRECT. A pass is a
+ * successful ioctl, SCSI status 0, peripheral type 5 (CD/DVD) and a printable vendor id, in
+ * BOTH processes. The control reports through two named events (done, and pass) which the
+ * WoW64 build waits on before its verdict. (It does not launch the control itself: a WoW64
+ * process starting a native 64-bit one fails with 998 today -- roadmap known bugs.)
  * Verdict: "[SPTIPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <winioctl.h>
@@ -132,40 +134,27 @@ static void probe(void)
     CloseHandle(h);
 }
 
+/* The control's rendezvous: manual-reset events, created by whichever process starts first. */
+#define EV_DONE L"sptiprobe64-done"
+#define EV_PASS L"sptiprobe64-pass"
+/* Opened first thing in BOTH processes and held to exit, so neither can miss the other's. */
+static HANDLE ev_done, ev_pass;
+
 #ifndef _WIN64
-/* The native control: the amd64 build, staged OUTSIDE the StartUp folder (anything in it
- * autostarts), at ProgramData\sptiprobe\sptiprobe64.exe on the same image root as this exe,
- * which runs from ProgramData\Microsoft\Windows\Start Menu\Programs\Startup. So strip the
- * file name and those five folders. Its exit code is its failure count. */
 static void native_control(void)
 {
-    WCHAR exe[MAX_PATH];
-    STARTUPINFOW si;
-    PROCESS_INFORMATION pi;
-    DWORD code = 1;
-    WCHAR *slash;
-    int up;
-    GetModuleFileNameW(NULL, exe, MAX_PATH);
-    for (up = 0; up < 6; up++) {
-        slash = wcsrchr(exe, L'\\');
-        if (!slash) break;
-        *slash = 0;
-    }
-    lstrcatW(exe, L"\\sptiprobe\\sptiprobe64.exe");
-    SAY("native control %ls\n", exe);
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-    if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
-        SAY("FAIL launching the native control: %lu\n", GetLastError());
+    HANDLE done = ev_done, pass = ev_pass;
+    DWORD w;
+    if (!done || !pass) {
+        SAY("FAIL creating the control's events: %lu\n", GetLastError());
         failures++;
         return;
     }
-    WaitForSingleObject(pi.hProcess, 120000);
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    SAY("native control exited %lu\n", code);
-    CHECK(code == 0, "the native control failed (%lu)\n", code);
+    w = WaitForSingleObject(done, 180000);
+    SAY("native control %s\n", w != WAIT_OBJECT_0 ? "never finished"
+        : WaitForSingleObject(pass, 0) == WAIT_OBJECT_0 ? "passed" : "failed");
+    CHECK(w == WAIT_OBJECT_0 && WaitForSingleObject(pass, 0) == WAIT_OBJECT_0,
+          "the native control did not pass\n");
 }
 #endif
 
@@ -173,16 +162,24 @@ int main(void)
 {
     BOOL wow64 = FALSE;
     IsWow64Process(GetCurrentProcess(), &wow64);
+    ev_done = CreateEventW(NULL, TRUE, FALSE, EV_DONE);
+    ev_pass = CreateEventW(NULL, TRUE, FALSE, EV_PASS);
     SAY("start, IsWow64Process=%d\n", wow64);
 #ifndef _WIN64
     CHECK(wow64, "the i386 build is not running under WoW64\n");
-    native_control();
 #endif
     probe();
 #ifdef _WIN64
     SAY("done failures=%ld\n", failures);
+    if (!failures && ev_pass)
+        SetEvent(ev_pass);
+    if (ev_done)
+        SetEvent(ev_done);
+    /* Hold the events until the WoW64 build has read them (it waits up to 180s). */
+    Sleep(180000);
     return (int)failures;
 #else
+    native_control();
     DbgPrint("[SPTIPROBE] done VERDICT=%s failures=%ld\n", failures ? "FAIL" : "PASS", failures);
     return 0;
 #endif
