@@ -364,14 +364,14 @@ unsafe extern "system" fn Note(
     /* Only an enforced finding prints as an error */
     HubDescLog(Ctx, Code, (Enforced == 0) as BOOLEAN);
     if Enforced != 0 {
-        *Result = Failed;
+        *Result = Verdict_Failed;
     }
 }
 unsafe extern "system" fn NoteFatal(Ctx: *const HubDescContext, Result: *mut Verdict, Code: HubDescCode) {
     HubDescLog(Ctx, Code, FALSE);
-    *Result = Fatal;
+    *Result = Verdict_Fatal;
 }
-unsafe extern "system" fn StartCheck(this_: *mut HubDescContext, Ctx: *const HubDescContext, Result: *mut Verdict) {
+unsafe extern "system" fn StartCheck(Ctx: *const HubDescContext, Result: *mut Verdict) {
     if (*Ctx).Win8Behavior != 0 {
         *Result = Verdict_Ok;
     }
@@ -379,7 +379,7 @@ unsafe extern "system" fn StartCheck(this_: *mut HubDescContext, Ctx: *const Hub
 unsafe extern "system" fn AssumeSize(Ctx: *const HubDescContext, Result: *mut Verdict, Code: HubDescCode, Kind: Gate, Size: ULONG, Left: ULONG, Advance: PULONG) -> BOOLEAN {
     Note(Ctx, Result, Code, Kind);
     if Size > Left {
-        *Result = Fatal;
+        *Result = Verdict_Fatal;
         return FALSE;
     }
 
@@ -458,7 +458,7 @@ unsafe extern "system" fn CheckHeader(
             (GateApplies(Ctx, Gate_NewRule) == 0) as BOOLEAN,
         );
         if GateApplies(Ctx, Gate_NewRule) != 0 {
-            *Result = Fatal;
+            *Result = Verdict_Fatal;
         }
     }
 }
@@ -531,7 +531,7 @@ unsafe extern "system" fn CheckPreviousInterface(Walk: *mut ConfigWalk, Result: 
     }
 
     CheckPreviousEndpoint(Walk, Result);
-    if *Result == Fatal {
+    if *Result == Verdict_Fatal {
         return;
     }
 
@@ -581,7 +581,7 @@ unsafe extern "system" fn CheckInterface(Walk: *mut ConfigWalk, Desc: PUSB_INTER
 
     /* In compatibility mode this forgives the length findings above */
     CheckPreviousInterface(Walk, Result);
-    if *Result == Fatal {
+    if *Result == Verdict_Fatal {
         return;
     }
 
@@ -764,7 +764,7 @@ unsafe extern "system" fn CheckEndpoint(Walk: *mut ConfigWalk, Desc: PUSB_ENDPOI
     *Advance = (*Desc).bLength as ULONG;
 
     CheckPreviousEndpoint(Walk, Result);
-    if *Result == Fatal {
+    if *Result == Verdict_Fatal {
         return;
     }
 
@@ -1078,7 +1078,7 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
 
     Result = Verdict_Ok;
     CheckConfigFixedPart(core::ptr::addr_of_mut!(Walk), core::ptr::addr_of_mut!(Result));
-    if Result == Fatal {
+    if Result == Verdict_Fatal {
         return FALSE;
     }
 
@@ -1094,12 +1094,12 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
 
         Result = Verdict_Ok;
         CheckHeader(Context, Walk.Base, Length, Walk.End, Desc, core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
-        if Result == Fatal {
+        if Result == Verdict_Fatal {
             return FALSE;
         }
 
         /* Compatibility mode lets header findings pass here (a Cypress mouse needs it) */
-        if Result == Failed && (*Context).Win8Behavior == 0 {
+        if Result == Verdict_Failed && (*Context).Win8Behavior == 0 {
             Valid = FALSE;
         }
 
@@ -1140,11 +1140,11 @@ pub unsafe extern "system" fn HubDescCheckConfiguration(Context: *const HubDescC
             }
         }
 
-        if Result == Fatal {
+        if Result == Verdict_Fatal {
             return FALSE;
         }
 
-        if Result == Failed {
+        if Result == Verdict_Failed {
             Valid = FALSE;
         }
 
@@ -1705,7 +1705,7 @@ unsafe extern "system" fn CheckPlatformCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_
         Note(Ctx, Result, HubDescCode_PlatformReserved, Gate_Reserved);
     }
 
-    if IsAllZero(Uuid, core::mem::size_of::<GUID>() as ULONG) != 0 {
+    if IsAllZero((Uuid).cast_const().cast(), core::mem::size_of::<GUID>() as ULONG) != 0 {
         NoteFatal(Ctx, Result, HubDescCode_PlatformUuidZero);
         return;
     }
@@ -1780,7 +1780,7 @@ unsafe extern "system" fn CheckBillboardCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE
         }
         else if GateApplies(Ctx, Gate_CapSsp) != 0
         {
-            *Result = Failed;
+            *Result = Verdict_Failed;
         }
     }
 
@@ -1841,7 +1841,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
     match ((*Cap).bDevCapabilityType) as u32 {
         USB_DEVICE_CAPABILITY_USB20_EXTENSION => {
             CheckUsb20Cap(Walk, Cap as PUSB_DEVICE_CAPABILITY_USB20_EXTENSION_DESCRIPTOR, Advance, Result);
-            if *Result == Fatal {
+            if *Result == Verdict_Fatal {
                 return;
             }
 
@@ -1855,7 +1855,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
 
         USB_DEVICE_CAPABILITY_SUPERSPEED_USB => {
             CheckSuperSpeedCap(Walk, Cap as PUSB_DEVICE_CAPABILITY_SUPERSPEED_USB_DESCRIPTOR, Advance, Result);
-            if *Result == Fatal {
+            if *Result == Verdict_Fatal {
                 return;
             }
 
@@ -1869,7 +1869,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
 
         USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB => {
             CheckSuperSpeedPlusCap(Walk, Cap as PUSB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, Advance, Result);
-            if *Result == Fatal {
+            if *Result == Verdict_Fatal {
                 return;
             }
 
@@ -1883,7 +1883,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
 
         USB_DEVICE_CAPABILITY_CONTAINER_ID => {
             CheckContainerIdCap(Walk, Cap as PUSB_DEVICE_CAPABILITY_CONTAINER_ID_DESCRIPTOR, Advance, Result);
-            if *Result == Fatal {
+            if *Result == Verdict_Fatal {
                 return;
             }
 
@@ -1907,7 +1907,7 @@ unsafe extern "system" fn CheckCapability(Walk: *mut BosWalk, Cap: PUSB_DEVICE_C
 
         USB_DEVICE_CAPABILITY_BILLBOARD => {
             CheckBillboardCap(Walk, Cap as PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, Advance, Result);
-            if *Result == Fatal {
+            if *Result == Verdict_Fatal {
                 return;
             }
 
@@ -1967,7 +1967,7 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
 
     Result = Verdict_Ok;
     CheckBosFixedPart(Context, Descriptor, Length, core::ptr::addr_of_mut!(End), core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
-    if Result == Fatal {
+    if Result == Verdict_Fatal {
         return FALSE;
     }
 
@@ -2008,7 +2008,7 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
 
         Result = Verdict_Ok;
         CheckHeader(Context, Walk.Base, Length, End, Desc, core::ptr::addr_of_mut!(Advance), core::ptr::addr_of_mut!(Result));
-        if Result == Fatal {
+        if Result == Verdict_Fatal {
             return FALSE;
         }
 
@@ -2023,7 +2023,7 @@ pub unsafe extern "system" fn HubDescCheckBos(Context: *const HubDescContext, De
             HubDescLog(Context, HubDescCode_BosUnknownType, TRUE);
         }
 
-        if Result == Fatal {
+        if Result == Verdict_Fatal {
             return FALSE;
         }
 

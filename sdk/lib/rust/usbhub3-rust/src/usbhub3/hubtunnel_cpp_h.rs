@@ -646,7 +646,7 @@ unsafe extern "system" fn HubUsb4OpenWorkItem(WorkItem: WDFWORKITEM) {
             let mut HostGuard: HubWaitLockGuard = HubWaitLockGuard__make_0((*Host).Lock);
 
             if (*Host).State == HubUsb4TargetState_Opening {
-                (*Host).State = Open;
+                (*Host).State = HubUsb4TargetState_Open;
             }
 
             (*Host).PowerPdo = WdfIoTargetWdmGetTargetPhysicalDevice((*Host).Target);
@@ -676,7 +676,7 @@ unsafe extern "system" fn HubUsb4QueueOpen(Hub: *mut HubFdo, Host: *mut HubUsb4H
     let mut Chars: ULONG = 0;
     let mut Status: NTSTATUS = 0;
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubUsb4OpenWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubUsb4OpenWorkItem));
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubUsb4OpenContext);
@@ -721,7 +721,7 @@ unsafe extern "system" fn HubUsb4QueueOpen(Hub: *mut HubFdo, Host: *mut HubUsb4H
 
 unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, Context: PVOID) -> NTSTATUS {
     let Change: PDEVICE_INTERFACE_CHANGE_NOTIFICATION = NotificationStructure as PDEVICE_INTERFACE_CHANGE_NOTIFICATION;
-    let Hub: *mut HubFdo = FromDevice(Context as WDFDEVICE);
+    let Hub: *mut HubFdo = HubFdo::FromDevice(Context as WDFDEVICE);
     let mut Reference = [0u16; HUB_USB4_REFERENCE_CHARS as usize];
     let mut AcpiName: _UNICODE_STRING = core::mem::zeroed();
     let mut DvsecName: _UNICODE_STRING = core::mem::zeroed();
@@ -810,7 +810,7 @@ unsafe extern "system" fn HubUsb4InterfaceChange(NotificationStructure: PVOID, C
     }
 
     /* Removal is handled by the target's remove callbacks */
-    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).Event), core::ptr::addr_of_mut!(GUID_DEVICE_INTERFACE_ARRIVAL)) == false {
+    if IsEqualGUID!(core::ptr::addr_of_mut!((*Change).Event), core::ptr::addr_of!(GUID_DEVICE_INTERFACE_ARRIVAL)) == false {
         DPRINT!("Hub %p USB4 host %p power interface removed\n", Hub, Host);
         return STATUS_SUCCESS;
     }

@@ -160,7 +160,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortDetached => {
-                return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
+                return (*this_).AtPassive(Some(DeviceMachine::ReportMissingAndLeave));
             }
 
             DsmEvent_PortFault | DsmEvent_PortDisableDone => {
@@ -194,7 +194,7 @@ impl DeviceMachine {
         }
 
         (*this_).DereferenceDevicePower();
-        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__StoppedHubSuspended as unsafe fn(*mut DeviceMachine, DsmEvent) -> SM_RESULT);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__StoppedHubSuspended));
     }
     pub unsafe fn StoppedPortSuspendedForHub(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -295,8 +295,8 @@ impl DeviceMachine {
 
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-                Some(Some),
-                Some(Some),
+                Some(DeviceMachine::ReadExtPropertiesHeader),
+                Some(DeviceMachine::MsOsExtHeaderRead),
             );
         }
 
@@ -455,7 +455,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortDetached => {
-                return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
+                return (*this_).AtPassive(Some(DeviceMachine::ReportMissingAndLeave));
             }
             DsmEvent_PortFault | DsmEvent_PortDisableDone => {
                 (*this_).DereferenceDevicePower();
@@ -738,7 +738,7 @@ impl DeviceMachine {
     pub unsafe fn EnterSettingU2Timeout(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).KindWithin(DSM_KIND_USB3X | DSM_KIND_ANY_SPEED | DSM_KIND_ANY_PORT) != 0 {
-            return (*this_).CallStep(Some(DeviceMachine__U2TimeoutStart));
+            return (*this_).CallStep(Some(DeviceMachine::U2TimeoutStart));
         }
 
         return ((*this_).m_Resume.unwrap_unchecked())(&mut *this_);

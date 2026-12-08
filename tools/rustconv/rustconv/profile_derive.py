@@ -5322,6 +5322,9 @@ pub const CmResourceTypeInterrupt: u8 = 2;
 pub const CmResourceTypeMemory: u8 = 3;
 
 // ================= kernel header helpers ======================================================
+// ntdef.h's `#define VOID void`: a macro, so no island carries it, and `const VOID*` is how
+// the DDK spells an untyped pointer (usbhub3's IsAllZero, 17 E0412).
+pub type VOID = core::ffi::c_void;
 // wdm.h/ntddk.h MACROS and MSVC intrinsics the C calls as functions. ntkrnl-sys has portable
 // wrappers for them outside the `ddk` glob (ke, inline::tier1, inline::ke, interlocked), so
 // they are re-exported here BY NAME -- the C's `_`-prefixed intrinsic spellings included.

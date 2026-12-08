@@ -384,3 +384,16 @@ def test_a_sealed_some_kept_around_its_own_token_collapses_at_zero_cost():
         "  __RUSTCONV_CALL_0000__(DeviceMachine::B), Some(3), "
         "Some(__RUSTCONV_CALL_0001__(x))); g(Some(__RUSTCONV_CALL_0000__(y) + 1));"
     )
+
+
+def test_a_bare_constructor_token_gets_its_sealed_argument_back():
+    """usbhub3 BosAltEnum: the model wrote `Some(<token>)`, the token standing for
+    `Some(DeviceMachine::SendAltEnumCommand)`; unsealing shipped `Some(Some)`."""
+    from rustconv import call_seal
+
+    sealed = call_seal.SealedCalls(
+        text="Request(&R, __RUSTCONV_CALL_0000__(DeviceMachine::SendAltEnumCommand));",
+        calls=(call_seal.SealedCall("__RUSTCONV_CALL_0000__", "Some", argc=1),),
+    )
+    out = call_seal._collapse_constructor_wrap("f(&R, Some(__RUSTCONV_CALL_0000__));", sealed)
+    assert out == "f(&R, __RUSTCONV_CALL_0000__(DeviceMachine::SendAltEnumCommand));"

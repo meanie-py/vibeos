@@ -155,7 +155,7 @@ impl HubChild {
 
         WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubChild);
         Attributes.ParentObject = (*Port).m_Object;
-        Attributes.ExecutionLevel = 1; // WdfExecutionLevelPassive
+        Attributes.ExecutionLevel = WdfExecutionLevelPassive as _; // C name; was 1
         Attributes.EvtDestroyCallback = Some(HubChild::EvtDestroy);
 
         Status = WdfObjectCreate(core::ptr::addr_of_mut!(Attributes), core::ptr::addr_of_mut!(Object));
@@ -183,16 +183,17 @@ impl HubChild {
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Device %p control request creation failed 0x%lx\n", Child, Status);
             // goto Failed
-            return 'failed: {
-                break 'failed;
-            };
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
         WdfObjectReferenceWithTag(((*Child).m_Control.Request).cast(), HubTagDevice.as_ptr() as PVOID);
 
         Status = HubCreateDeviceRequest(Port, core::ptr::addr_of_mut!((*Child).m_UcxRequest));
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Device %p UCX request creation failed 0x%lx\n", Child, Status);
-            break_failed_placeholder();
+            // goto Failed
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
 
         (*Child).m_LanguageId = (DEVICE_DEFAULT_LANGUAGE as u16);
@@ -200,12 +201,12 @@ impl HubChild {
         (*Child).m_ValidationBitmap.SizeOfBitMap = (RTL_BITS_OF!((*Child).m_ValidationBits)) as u32;
         (*Child).m_ValidationBitmap.Buffer = (*Child).m_ValidationBits.as_mut_ptr();
 
-        (*Child).m_Timer.Initialize(HubChild::TimerFired, (Child).cast());
+        (*Child).m_Timer.Initialize(Some(HubChild::TimerFired), (Child).cast());
 
-        WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), HubEvtBandwidthRetryTimer);
+        WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), Some(HubEvtBandwidthRetryTimer));
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
         Attributes.ParentObject = (*Port).m_Object;
-        Attributes.ExecutionLevel = 1; // WdfExecutionLevelPassive
+        Attributes.ExecutionLevel = WdfExecutionLevelPassive as _; // C name; was 1
 
         Status = WdfTimerCreate(
             core::ptr::addr_of_mut!(TimerConfig),
@@ -214,7 +215,9 @@ impl HubChild {
         );
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Device %p out of bandwidth timer creation failed 0x%lx\n", Child, Status);
-            break_failed_placeholder();
+            // goto Failed
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
         WdfObjectReferenceWithTag(((*Child).m_BandwidthRetryTimer).cast(), HubTagDevice.as_ptr() as PVOID);
 
@@ -225,7 +228,9 @@ impl HubChild {
         (*Child).m_WorkItem = (*Hub).AllocateWorkItem();
         if (*Child).m_WorkItem.is_null() {
             DPRINT1!("Device %p work item allocation failed\n", Child);
-            break_failed_placeholder();
+            // goto Failed
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
 
         WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
@@ -241,7 +246,9 @@ impl HubChild {
         );
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Device %p UCX payload allocation failed 0x%lx\n", Child, Status);
-            break_failed_placeholder();
+            // goto Failed
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
         WdfObjectReferenceWithTag(((*Child).m_UcxPayloadMemory).cast(), HubTagDevice.as_ptr() as PVOID);
         (*Child).m_UcxPayload = Payload as *mut HubUcxPayload;
@@ -252,9 +259,6 @@ impl HubChild {
         (*Port).m_Child = Child;
         DPRINT!("Port %u created device %p\n", (*Port).Number(), Child);
         return Child;
-
-        WdfObjectDelete(Object);
-        return core::ptr::null_mut();
     }
     pub unsafe fn FromObject(Object: WDFOBJECT) -> *mut HubChild {
         HubGetChildContext(Object)

@@ -61,7 +61,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).StartEnumRetries();
         return SmMachine_DeviceMachine_DsmEvent::SmCall(
-            DeviceMachine__ClaimingAddressZero as unsafe fn(*mut DeviceMachine) -> SM_RESULT,
+            core::ptr::addr_of!(DeviceMachine__ClaimingAddressZero),
         );
     }
     pub unsafe fn OnEnumerating(&mut self, Event: DsmEvent) -> SM_RESULT {
@@ -266,10 +266,10 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TimerFired => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingPort), Some(DeviceMachine__EnumPortOffForHub));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingPort), Some(DeviceMachine::EnumPortOffForHub));
             }
             DsmEvent_PortDetached => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__TimerAfterDetach), Some(DeviceMachine__EnumTimerFlushedOnDetach));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__TimerAfterDetach), Some(DeviceMachine::EnumTimerFlushedOnDetach));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
@@ -283,7 +283,7 @@ impl DeviceMachine {
                 return (*this_).EndWith(DsmEvent_PortDetached);
             }
             DsmEvent_HubStopping | DsmEvent_HubSuspending => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__EnumPortOffForHub));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::EnumPortOffForHub));
             }
             DsmEvent_PortFault | DsmEvent_PortDisableDone => {
                 return (*this_).EndWith(DsmEvent_Failed);
@@ -482,13 +482,13 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_ControllerIoctlFailed | DsmEvent_ControllerExitLatencyTooLarge => {
-                return (*this_).DisableAndDelete(Some(DeviceMachine__EnumRetryOrFail));
+                return (*this_).DisableAndDelete(Some(DeviceMachine::EnumRetryOrFail));
             }
             DsmEvent_ControllerIoctlDone => {
                 if (*this_).SupportsPdCharging() != 0 {
                     return (*this_).Wait(
                         core::ptr::addr_of!(DeviceMachine__SettingPdCharging) as *const SmState_DeviceMachine_DsmEvent,
-                        Some(DeviceMachine__EnumPdChargingSet),
+                        Some(DeviceMachine::EnumPdChargingSet),
                     );
                 }
 

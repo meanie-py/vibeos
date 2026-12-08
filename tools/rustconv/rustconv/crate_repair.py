@@ -110,6 +110,11 @@ RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
 RULE_FN_DEF_ABI = "fn_definition_abi"
 RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
 RULE_SCOPED_ENUM_MEMBER = "scoped_enum_member"
+RULE_AGGREGATE_ADDR_CAST = "aggregate_addr_cast"
+RULE_FN_FIELD_CALL = "fn_field_call"
+RULE_POSITIONAL_FIELDS = "positional_fields"
+RULE_BYTE_STRING_NUL = "byte_string_nul"
+RULE_OPTION_FOR_ADDRESS = "option_for_address"
 RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
@@ -183,6 +188,11 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_FN_DEF_ABI,
     RULE_UNQUALIFIED_ASSOC,
     RULE_SCOPED_ENUM_MEMBER,
+    RULE_AGGREGATE_ADDR_CAST,
+    RULE_FN_FIELD_CALL,
+    RULE_POSITIONAL_FIELDS,
+    RULE_BYTE_STRING_NUL,
+    RULE_OPTION_FOR_ADDRESS,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -3789,6 +3799,9 @@ def _island_enum_path_rule(
     lo = start - len(head.group(0))
     enum = head.group(1).decode()
     note = "rustc E0599: bindgen lays a C enum out as `Enum_Member` consts, not a Rust enum"
+    # `HubChange::HubChange_None`: the member already carries the enum's prefix (usbhub3).
+    member = m.group(1)
+    full = member if member.startswith(enum + "_") else f"{enum}_{member}"
     return (
         [
             _simple_edit(
@@ -3797,7 +3810,7 @@ def _island_enum_path_rule(
                 data,
                 lo,
                 end,
-                f"{enum}_{m.group(1)}",
+                full,
                 note,
                 span,
                 ctx,
@@ -5603,17 +5616,404 @@ _RE_ENUM_MEMBER_CONST = re.compile(r"(?m)^pub const ([A-Za-z_]\w*?)_(\w+): \1 = 
 
 
 @functools.cache
-def _scoped_enum_members(crate_dir: Path) -> dict[str, str]:
-    """Bare member -> its `Enum_Member` constant, for members the crate defines ONLY under the
-    enum's name (cppapp's scoped enums), and only one enum has. From the crate's own source."""
-    found: dict[str, set[str]] = {}
+def _scoped_enum_members(crate_dir: Path) -> dict[str, tuple[tuple[str, str | None], ...]]:
+    """Bare member -> each `(Enum_Member, owner class or None)` the crate defines it as, for
+    members defined ONLY under an enum's name (cppapp's scoped enums). An enum NESTED in a
+    class renders `Class_Enum`; the owner is that class. From the crate's own source."""
+    found: dict[str, set[tuple[str, str]]] = {}
     bare: set[str] = set()
+    structs: set[str] = set()
     for path in sorted((crate_dir / "src").rglob("*.rs")):
         text = path.read_text(errors="replace")
         for m in _RE_ENUM_MEMBER_CONST.finditer(text):
-            found.setdefault(m.group(2), set()).add(f"{m.group(1)}_{m.group(2)}")
+            found.setdefault(m.group(2), set()).add((m.group(1), m.group(2)))
         bare |= set(re.findall(r"(?m)^pub const (\w+):", text))
-    return {n: next(iter(c)) for n, c in found.items() if len(c) == 1 and n not in bare}
+        structs |= set(re.findall(r"(?m)^pub struct (\w+)", text))
+
+    def owner(enum: str) -> str | None:
+        parts = enum.split("_")
+        for i in range(len(parts) - 1, 0, -1):
+            if "_".join(parts[:i]) in structs:
+                return "_".join(parts[:i])
+        return None
+
+    return {
+        n: tuple(sorted(((f"{e}_{n}", owner(e)) for e, _ in c), key=str))
+        for n, c in found.items()
+        if n not in bare
+    }
+
+
+_RE_AGGREGATE_OPERAND = re.compile(rb"\(?\s*((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\s+as\s+")
+_RE_POINTER_CAST_AFTER = re.compile(rb"\s*(?:\)\s*)?as\s+(?:\*(?:const|mut)\b|_\b)")
+
+
+def _aggregate_addr_cast_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``S as usize as *const T`` / ``(S as usize) as *const T`` / ``S as _`` (into a
+    pointer) -> the same with ``core::ptr::addr_of!(S)`` for ``S``: the C's ``&S``, which a
+    translation spelled as a cast of the object itself (usbhub3's
+    ``SmTransition(&HubMachine__Configuring)``, nineteen sites in four spellings). rustc's
+    E0605 "non-primitive cast" is the proof that ``S`` is an aggregate VALUE, not an integer
+    or pointer; a cast of it to a pointer -- directly, or through ``usize`` -- has exactly one
+    meaning, its address. Only the operand is rewritten, so the cast chain still type-checks
+    the destination."""
+    if (diagnostic.get("code") or {}).get("code") != "E0605":
+        return [], [], False
+    msg = str(diagnostic.get("message") or "")
+    # Only a NAMED aggregate (a struct/union path): an `Option<fn>` (the map_or rule) or an
+    # array (the decay rule) is a different cast with a different meaning.
+    src_ty = re.match(r"non-primitive cast: `((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)` as ", msg)
+    if src_ty is None or src_ty.group(1).split("::")[-1] in ("Option", "Box", "Vec"):
+        return [], [], False
+    to_usize = "as `usize`" in msg
+    to_ptr = re.search(r"as `\*(?:const|mut) ", msg) is not None
+    if not (to_usize or to_ptr):
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start = int(span.get("byte_start") or 0)
+    if not _is_own(ctx, file_name) or data is None:
+        return [], [], False
+    m = _RE_AGGREGATE_OPERAND.match(data, start)
+    if m is None:
+        return [], [], False
+    rest = data[m.end() :]
+    if to_usize:
+        # The usize must itself be cast on to a pointer: `S as usize` alone is no address.
+        u = re.match(rb"usize\b", rest)
+        if u is None or _RE_POINTER_CAST_AFTER.match(rest, u.end()) is None:
+            return [], [], False
+    name = m.group(1).decode()
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=m.start(1),
+                byte_end=m.end(1),
+                replacement=f"core::ptr::addr_of!({name})",
+                rule=RULE_AGGREGATE_ADDR_CAST,
+                authority=(
+                    f"rustc E0605: `{name}` is not a primitive, so its cast to a pointer can "
+                    "only mean its address"
+                ),
+                original=name,
+                line=data[: m.start(1)].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _message_and_label(diagnostic: Mapping[str, Any]) -> str:
+    """The message plus the primary span's label: rustc's E0308 says only "mismatched types"
+    and puts "expected X, found Y" in the LABEL."""
+    span = _primary(diagnostic)
+    label = str((span or {}).get("label") or "")
+    return str(diagnostic.get("message") or "") + "\n" + label
+
+
+def _option_for_address_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``Some(S)`` where rustc wants ``*const T`` and found ``Option<T>`` ->
+    ``core::ptr::addr_of!(S)``: the C passed ``&S`` and the translation wrapped the object
+    the way it wraps a function pointer (usbhub3's
+    ``SmTransition(&DeviceMachine__ReadingQualifier)``, thirteen sites). Only when the
+    Option's payload type IS the pointee -- then the address of the payload is the one
+    value of the expected type the C could have meant."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    m = re.search(
+        r"expected `\*(?:const|mut) ([^`]+)`, found `Option<([^`]+)>`",
+        _message_and_label(diagnostic),
+    )
+    span = _primary(diagnostic)
+    if m is None or span is None or m.group(1) != m.group(2):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None:
+        return [], [], False
+    inner = re.fullmatch(rb"Some\(\s*((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\s*\)", data[start:end])
+    if inner is None:
+        return [], [], False
+    name = inner.group(1).decode()
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=f"core::ptr::addr_of!({name})",
+                rule=RULE_OPTION_FOR_ADDRESS,
+                authority=(
+                    f"rustc E0308: a `*const {m.group(1)}` is wanted and `Some({name})` holds "
+                    "that very type: the C passed its address"
+                ),
+                original=data[start:end].decode(),
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _byte_string_nul_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``static T: [u8; 13] = *b"hub TT clear";`` -> ``*b"hub TT clear\\0"``: C's
+    ``const char T[] = "hub TT clear"`` is sized WITH its terminating NUL, and the byte-string
+    literal a translation wrote has none (usbhub3: five pool-tag strings handed to
+    WdfObjectReferenceWithTag as C strings). Only when rustc wants exactly ONE byte more
+    than a ``b"..."`` literal holds -- that byte is the NUL."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    m = re.search(
+        r"expected an array with a size of (\d+), found one with a size of (\d+)",
+        _message_and_label(diagnostic),
+    )
+    span = _primary(diagnostic)
+    if m is None or span is None or int(m.group(1)) != int(m.group(2)) + 1:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None:
+        return [], [], False
+    lit = re.fullmatch(rb'\*?b"((?:[^"\\]|\\.)*)"', data[start:end])
+    if lit is None:
+        return [], [], False
+    close = end - 1  # the closing quote
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=close,
+                byte_end=close + 1,
+                replacement='\\0"',
+                rule=RULE_BYTE_STRING_NUL,
+                authority=(
+                    f"rustc E0308: the array is {m.group(1)} bytes and the literal "
+                    f"{m.group(2)}: C sized it with the string's terminating NUL"
+                ),
+                original='"',
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _place_start(data: bytes, dot: int) -> int | None:
+    """Start of the place expression ending just before `data[dot]` (a `.`): identifiers,
+    `::` paths, `.field` chains and balanced `(..)` groups, as in `(*this_).m_Stack`. None for
+    anything else (an index, a call, a macro), which this repair does not guess at."""
+    i = dot
+    while True:
+        j = i
+        while j > 0 and (chr(data[j - 1]).isalnum() or data[j - 1] == ord("_")):
+            j -= 1
+        if j == i:
+            if i > 0 and data[i - 1] == ord(")"):
+                depth, j = 0, i - 1
+                while j >= 0:
+                    depth += (data[j] == ord(")")) - (data[j] == ord("("))
+                    if depth == 0:
+                        break
+                    j -= 1
+                if j < 0 or (j > 0 and (chr(data[j - 1]).isalnum() or data[j - 1] == ord("_"))):
+                    return None  # `f(..)`: a call result, not a place
+            else:
+                return None
+        if j > 0 and data[j - 1] == ord("."):
+            i = j - 1
+            continue
+        if j > 1 and data[j - 2 : j] == b"::":
+            i = j - 2
+            continue
+        return j
+
+
+def _fn_field_call_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``recv.Slot(args)`` -> ``(recv.Slot.unwrap_unchecked())(args)``: C's call through a
+    function-pointer MEMBER (usbhub3's ``m_Stack.WorkItemAllocate(..)`` on a UCX interface
+    struct), which Rust parses as a method call. rustc's "field, not a method" label is the
+    proof the name is a field; bindgen types every function-pointer field ``Option<fn>``, and
+    ``unwrap_unchecked`` is the tree's spelling of C's unchecked call (a null one is undefined
+    in C too). A field that is not an Option fails loudly on the next pass."""
+    if (diagnostic.get("code") or {}).get("code") != "E0599":
+        return [], [], False
+    if "field, not a method" not in json.dumps(diagnostic):
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None or start < 1 or data[start - 1] != ord("."):
+        return [], [], False
+    if not re.fullmatch(rb"[A-Za-z_]\w*", data[start:end]):
+        return [], [], False
+    rest = re.match(rb"\s*\(", data[end:])
+    lo = _place_start(data, start - 1)
+    if rest is None or lo is None:
+        return [], [], False
+    paren = end + rest.end() - 1
+    original = data[lo:paren].decode()
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=lo,
+                byte_end=paren,
+                replacement=f"({original}.unwrap_unchecked())",
+                rule=RULE_FN_FIELD_CALL,
+                authority=(
+                    f"rustc E0599: `{data[start:end].decode()}` is a field, not a method -- a "
+                    "call through a function-pointer member"
+                ),
+                original=original,
+                line=data[:lo].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+@functools.cache
+def _declared_fields(crate_dir: Path) -> dict[str, tuple[str, ...]]:
+    """Struct name -> its fields in DECLARED order, from the crate's own islands. A struct
+    whose field lists disagree across files (per-arch islands) is left out."""
+    out: dict[str, tuple[str, ...] | None] = {}
+    for path in sorted((crate_dir / "src").rglob("*.rs")):
+        text = path.read_text(errors="replace")
+        for m in re.finditer(r"(?m)^pub struct (\w+)\s*\{\n((?:[^}]*\n)*?)\}", text):
+            names = tuple(re.findall(r"(?m)^\s*pub (\w+)\s*:", m.group(2)))
+            prev = out.get(m.group(1), names)
+            out[m.group(1)] = names if prev == names else None
+    return {k: v for k, v in out.items() if v}
+
+
+def _literal_fields(data: bytes, open_brace: int) -> list[tuple[str, int, int]] | None:
+    """`(name, start, end)` of each top-level `name: expr` in the struct literal opening at
+    `data[open_brace]`; None for shorthand, `..base`, or anything not plainly `name: value`."""
+    depth, i, seg = 0, open_brace + 1, open_brace + 1
+    segs: list[tuple[int, int]] = []
+    while i < len(data):
+        c = data[i]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            if depth == 0:
+                segs.append((seg, i))
+                break
+            depth -= 1
+        elif c == ord(",") and depth == 0:
+            segs.append((seg, i))
+            seg = i + 1
+        i += 1
+    else:
+        return None
+    out = []
+    for a, b in segs:
+        part = data[a:b]
+        if not part.strip():
+            continue
+        m = re.match(rb"\s*([A-Za-z_]\w*)\s*:(?!:)", part)
+        if m is None:
+            return None
+        out.append((m.group(1).decode(), a + m.start(1), a + m.end(1)))
+    return out
+
+
+def _positional_fields_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """A struct literal whose field NAMES were invented over a positional C initializer:
+    smengine.h's `SM_RESULT result = { Kind, SM_FRAME_INNERMOST, Ev, Target };` came back as
+    `SM_RESULT { Kind, Flags: .., Ev: .., Target }` (and `State:`, `Field1:` in its sibling
+    instantiations) for `{Kind, Frame, Event, Target}`. Renamed by POSITION only under a proof
+    that the literal is the positional list: it names exactly as many fields as the struct
+    declares, every name that does exist sits at its declared position, and the E0560 names
+    fill exactly the remaining slots."""
+    if ctx.crate_dir is None or (diagnostic.get("code") or {}).get("code") != "E0560":
+        return [], [], False
+    m = re.search(
+        r"struct `(?:[\w:]*::)?(\w+)` has no field named `(\w+)`",
+        str(diagnostic.get("message") or ""),
+    )
+    span = _primary(diagnostic)
+    if m is None or span is None:
+        return [], [], False
+    declared = _declared_fields(ctx.crate_dir).get(m.group(1))
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start = int(span.get("byte_start") or 0)
+    if declared is None or data is None or not _is_own(ctx, file_name):
+        return [], [], False
+    depth, j = 0, start
+    while j > 0:
+        j -= 1
+        if data[j] == ord("}"):
+            depth += 1
+        elif data[j] == ord("{"):
+            if depth == 0:
+                break
+            depth -= 1
+    lit = _literal_fields(data, j) if data[j] == ord("{") else None
+    if lit is None or len(lit) != len(declared):
+        return [], [], False
+    known = set(declared)
+    for i, (name, _a, _b) in enumerate(lit):
+        if name in known and declared[i] != name:
+            return [], [], False  # a real field out of place: not a positional list
+    here = next(((i, a, b) for i, (n, a, b) in enumerate(lit) if a == start), None)
+    if here is None or lit[here[0]][0] != m.group(2):
+        return [], [], False
+    i, a, b = here
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=a,
+                byte_end=b,
+                replacement=declared[i],
+                rule=RULE_POSITIONAL_FIELDS,
+                authority=(
+                    f"rustc E0560: `{m.group(1)}` has no `{m.group(2)}`; the literal lists all "
+                    f"{len(declared)} fields with every real name in its declared slot, so slot "
+                    f"{i} is `{declared[i]}`"
+                ),
+                original=m.group(2),
+                line=data[:a].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
 
 
 def _scoped_enum_member_rule(
@@ -5630,15 +6030,32 @@ def _scoped_enum_member_rule(
     m = re.search(r"cannot find value `(\w+)` in this scope", str(diagnostic.get("message") or ""))
     if m is None:
         return [], [], False
-    full = _scoped_enum_members(ctx.crate_dir).get(m.group(1))
+    cands = _scoped_enum_members(ctx.crate_dir).get(m.group(1))
     span = _primary(diagnostic)
-    if full is None or span is None:
+    if not cands or span is None:
         return [], [], False
     file_name = str(span.get("file_name") or "")
     data = load(file_name)
     start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
     if not _is_own(ctx, file_name) or data is None or data[start:end] != m.group(1).encode():
         return [], [], False
+    # A class's NESTED enum is nameable unqualified only inside that class (usbhub3's
+    # `HubMachine::Teardown::Fatal` beside desccheck's `Verdict::Fatal`).
+    here = next((ty for ty, b0, b1 in _inherent_impls(data) if b0 < start < b1), None)
+    fits = [full for full, own in cands if own is None or own == here]
+    if len(fits) > 1:
+        # Two enums share the member (`Verdict::Failed`, `DsmEvent::Failed`): keep the one
+        # whose TYPE the enclosing function names (`Result: *mut Verdict`), if exactly one.
+        head = max((m.start() for m in re.finditer(rb"\bfn\s+\w+", data[:start])), default=0)
+        text = data[head:start]
+        fits = [
+            f
+            for f in fits
+            if re.search(rb"\b" + re.escape(f[: -len(m.group(1)) - 1].encode()) + rb"\b", text)
+        ]
+    if len(fits) != 1:
+        return [], [], False
+    full = fits[0]
     return (
         [
             Edit(
@@ -8123,6 +8540,11 @@ _RULE_TABLE: dict[
     RULE_FN_DEF_ABI: _fn_def_abi_rule,
     RULE_UNQUALIFIED_ASSOC: _unqualified_assoc_rule,
     RULE_SCOPED_ENUM_MEMBER: _scoped_enum_member_rule,
+    RULE_AGGREGATE_ADDR_CAST: _aggregate_addr_cast_rule,
+    RULE_FN_FIELD_CALL: _fn_field_call_rule,
+    RULE_POSITIONAL_FIELDS: _positional_fields_rule,
+    RULE_BYTE_STRING_NUL: _byte_string_nul_rule,
+    RULE_OPTION_FOR_ADDRESS: _option_for_address_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_POINTER_INDEX: _pointer_index_rule,
     RULE_SPLIT_CALL: _split_call_rule,
@@ -8625,7 +9047,9 @@ def drop_pattern_position_casts(
         # made a parameter `Device: WDFDEVICE` a constant pattern, and object_deref rewrote
         # the binding itself to `core::ptr::null_mut()` -- 55 functions whose signature no
         # longer parsed. The fix is the shadowing constant, never the binding.
-        if _IDENT_RE.fullmatch(edit.original.strip()):
+        # positional_fields renames a struct-literal FIELD (`Flags: x` -> `Frame: x`), which is
+        # an identifier before a lone `:` by construction and never a binding.
+        if edit.rule != RULE_POSITIONAL_FIELDS and _IDENT_RE.fullmatch(edit.original.strip()):
             data = load(edit.file_name)
             if data is not None:
                 masked = _mask_lexical(data)

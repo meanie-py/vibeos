@@ -150,7 +150,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingDevice), Some(DeviceMachine__RemovalDeviceDisabled));
+        return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingDevice), Some(DeviceMachine::RemovalDeviceDisabled));
     }
     pub unsafe fn RemovalDeviceDisabled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -259,19 +259,19 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PdoCleanup => {
-                return (*this_).DisableForRemoval(Some(DeviceMachine__RemovalDeleteForgetAndPark));
+                return (*this_).DisableForRemoval(Some(DeviceMachine::RemovalDeleteForgetAndPark));
             }
 
             DsmEvent_PortDetached => {
                 if (*this_).m_EndpointsConfigured != 0 {
-                    return (*this_).AtPassive(Some(DeviceMachine__RemovalNotifyThenReport));
+                    return (*this_).AtPassive(Some(DeviceMachine::RemovalNotifyThenReport));
                 }
 
                 return (*this_).DetachUnconfigured();
             }
 
             DsmEvent_HubStopping => {
-                return (*this_).DisableForRemoval(Some(DeviceMachine__RemovalDropPowerAndPark));
+                return (*this_).DisableForRemoval(Some(DeviceMachine::RemovalDropPowerAndPark));
             }
 
             DsmEvent_PdoPowerDownFinal => {
@@ -280,7 +280,7 @@ impl DeviceMachine {
             }
 
             DsmEvent_HubStoppingAfterSuspend => {
-                return (*this_).DisableForRemoval(Some(DeviceMachine__RemovalAckAndPark));
+                return (*this_).DisableForRemoval(Some(DeviceMachine::RemovalAckAndPark));
             }
 
             _ => {
@@ -322,11 +322,11 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortDetached => {
-                return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
+                return (*this_).AtPassive(Some(DeviceMachine::ReportMissingAndLeave));
             }
 
             DsmEvent_PdoCleanup => {
-                return (*this_).AtPassive(Some(DeviceMachine__RemovalDeleteForget));
+                return (*this_).AtPassive(Some(DeviceMachine::RemovalDeleteForget));
             }
 
             DsmEvent_PortResumeDone | DsmEvent_PortNowEnabledOnReconnect => {
@@ -421,7 +421,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).AtPassive(Some(DeviceMachine__CleanupDeleteAll));
+        return (*this_).AtPassive(Some(DeviceMachine::CleanupDeleteAll));
     }
     pub unsafe fn CleanupDeleteAll(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;

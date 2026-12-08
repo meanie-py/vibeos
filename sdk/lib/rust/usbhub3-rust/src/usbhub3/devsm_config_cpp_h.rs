@@ -358,7 +358,7 @@ impl DeviceMachine {
 
         return (*this_).Wait(
             core::ptr::addr_of!(DeviceMachine__SuspendingPort),
-            Some(DeviceMachine__ConfiguredSuspendedForHub),
+            Some(DeviceMachine::ConfiguredSuspendedForHub),
         );
     }
     pub unsafe fn ConfiguredSuspendedForHub(&mut self, Event: DsmEvent) -> SM_RESULT {
@@ -531,7 +531,7 @@ impl DeviceMachine {
     }
     pub unsafe fn EnterConfiguring(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).CallRequest(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(Some), Some(Some));
+        return (*this_).CallRequest(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine::DisablePendingEndpoints), Some(DeviceMachine::ConfigureOldDisabled));
     }
     pub unsafe fn OnConfiguring(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -666,10 +666,10 @@ impl DeviceMachine {
     pub unsafe fn InterfaceStart(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).PrepareInterfaceLists() == 0 {
-            return (*this_).AtPassive(Some(DeviceMachine__InterfaceDeleteOldAndFail));
+            return (*this_).AtPassive(Some(DeviceMachine::InterfaceDeleteOldAndFail));
         }
 
-        return (*this_).AtPassive(Some(DeviceMachine__InterfaceCreateEndpoints));
+        return (*this_).AtPassive(Some(DeviceMachine::InterfaceCreateEndpoints));
     }
     pub unsafe fn InterfaceCreateEndpoints(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -706,20 +706,20 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).AtPassive(Some(DeviceMachine__InterfaceDeleteNewAndFail));
+        return (*this_).AtPassive(Some(DeviceMachine::InterfaceDeleteNewAndFail));
     }
     pub unsafe fn InterfaceSet(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                return (*this_).AtPassive(Some(DeviceMachine__InterfaceDeleteOld));
+                return (*this_).AtPassive(Some(DeviceMachine::InterfaceDeleteOld));
             }
 
             DsmEvent_TransferFailed => {
                 return (*this_).Request(
                     core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-                    Some(DeviceMachine__DisableNewInterfaceEndpoints),
-                    Some(DeviceMachine__InterfaceNewEndpointsDisabled),
+                    Some(DeviceMachine::DisableNewInterfaceEndpoints),
+                    Some(DeviceMachine::InterfaceNewEndpointsDisabled),
                 );
             }
 
@@ -828,7 +828,7 @@ impl DeviceMachine {
                 return (*this_).BootDeviceFailed();
             }
             DsmEvent_PortDetached => {
-                return (*this_).AtPassive(Some(DeviceMachine__BootDeviceNotifyDetached));
+                return (*this_).AtPassive(Some(DeviceMachine::BootDeviceNotifyDetached));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();

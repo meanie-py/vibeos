@@ -558,6 +558,19 @@ def _collapse_constructor_wrap(rust: str, sealed: SealedCalls) -> str:
             out.append(rust[i : m.start()] + rust[m.end() : inner_close + 1])
             i = close + 1
         rust = "".join(out) + rust[i:]
+        # `Some(<token>)` with NO call parens: the model read the token as the VALUE and
+        # dropped the argument, and unsealing would ship `Some(Some)` (usbhub3's
+        # BosAltEnum, ten sites). The argument is still in the sealed C; restore it when it
+        # is a plain path, which is the same text in Rust.
+        arg = re.search(
+            rf"{re.escape(tok)}\(\s*([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*\)", sealed.text
+        )
+        if arg is not None:
+            rust = re.sub(
+                rf"(?<![\w])Some\s*\(\s*{re.escape(tok)}\s*\)",
+                lambda _m, t=tok, a=arg.group(1): f"{t}({a})",
+                rust,
+            )
     return rust
 
 

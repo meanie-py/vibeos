@@ -53,10 +53,6 @@ use crate::prelude::*;
 use ntkrnl_sys::ddk::{ACCESS_MASK, KEY_VALUE_BASIC_INFORMATION, KEY_VALUE_PARTIAL_INFORMATION, _OBJECT_ATTRIBUTES, PCUNICODE_STRING, PHANDLE, PKEY_VALUE_PARTIAL_INFORMATION, PUNICODE_STRING, RtlAppendUnicodeStringToString, RtlAppendUnicodeToString, RtlEqualUnicodeString, RtlFreeUnicodeString, RtlInitUnicodeString, RtlStringFromGUID, ZwClose, ZwEnumerateValueKey, ZwOpenKey, ZwQueryValueKey};
 use core::ffi::c_void;
 
-#[inline(always)]
-
-#[allow(non_snake_case)]
-
 #[repr(C)]
 union HubZwReadULongData {
     Info: KEY_VALUE_PARTIAL_INFORMATION,
@@ -737,7 +733,7 @@ pub unsafe extern "system" fn HubReadHubRegistryValues(Hub: *mut HubFdo) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubReadUsb4HostName(Hub: *mut HubFdo) {
-    DECLARE_CONST_UNICODE_STRING!(ValueName, CPP_COM_WSTR_0B28312F1F11.as_ptr());
+    let ValueName: UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(ValueName, CPP_COM_WSTR_0B28312F1F11.as_ptr());
     let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut Name: WDFSTRING = core::ptr::null_mut();
     let mut Key: WDFKEY = core::ptr::null_mut();
@@ -824,7 +820,7 @@ pub unsafe extern "system" fn HubNoteHubOverCurrent(Hub: *mut HubFdo) {
         return;
     }
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubEvtOverCurrentWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubEvtOverCurrentWorkItem));
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
@@ -1438,7 +1434,7 @@ unsafe extern "system" fn HubPurgeUxdRecords(Key: WDFKEY) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubUxdShutdownCleanup(Hub: *mut HubFdo) {
-    DECLARE_CONST_UNICODE_STRING!(UxdName, CPP_COM_WSTR_FE56EA4A8C40.as_ptr());
+    let mut UxdName: UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(UxdName, CPP_COM_WSTR_FE56EA4A8C40.as_ptr());
     let mut HubKey: WDFKEY = core::mem::zeroed();
     let mut Key: WDFKEY = core::mem::zeroed();
     let mut Status: NTSTATUS = core::mem::zeroed();
@@ -1591,7 +1587,7 @@ pub unsafe extern "system" fn HubRecordSelectiveSuspend(Child: *mut HubChild) {
 
     (*Child).SetProperty(ChildProperty_SupportsSelectiveSuspend);
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubEvtSelectiveSuspendWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubEvtSelectiveSuspendWorkItem));
     Config.AutomaticSerialization = TRUE;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));

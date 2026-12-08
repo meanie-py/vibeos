@@ -167,3 +167,121 @@ def test_an_uncalled_prelude_named_member_is_the_enum_constant():
         " let o: Option<i32> = Some(3);"
     )
     assert cpp_app.prelude_named_enum_members("x = None;", m) == "x = None;"
+
+
+def test_an_invented_this_on_a_free_function_is_dropped():
+    """desccheck's StartCheck(Ctx, Result) came back with a leading `this_` its body never
+    reads; a free function whose body DOES read `this_` is left for review."""
+    from rustconv.cpp_model import FreeFunc
+
+    m = ModuleModel(
+        functions=[
+            FreeFunc(name="StartCheck", signature="", file="d.cpp", lowered=""),
+            FreeFunc(name="Odd", signature="", file="d.cpp", lowered=""),
+        ]
+    )
+    rust = (
+        'unsafe extern "system" fn StartCheck(this_: *mut HubDescContext, Ctx: *const '
+        "HubDescContext, Result: *mut Verdict) {\n    if (*Ctx).W != 0 { *Result = 0; }\n}\n"
+        "unsafe fn Odd(this_: *mut X, a: u8) {\n    (*this_).a = a;\n}\n"
+    )
+    out = cpp_app.unthis_free_functions(rust, m)
+    assert "fn StartCheck(Ctx: *const HubDescContext, Result: *mut Verdict)" in out
+    assert "fn Odd(this_: *mut X, a: u8)" in out
+    assert cpp_app.unthis_free_functions(out, m) == out
+
+
+def test_a_value_returning_method_head_gets_its_c_return_type():
+    """HubFdo::EvtShutdown, declared through EVT_WDFDEVICE_WDM_IRP_PREPROCESS, was banked as
+    `fn EvtShutdown(..) { ..; return STATUS_SUCCESS; }`; a void method is left alone."""
+    from rustconv.cpp_model import FreeFunc, _fn_type
+
+    fdo = ClassModel(
+        name="HubFdo",
+        qualified="HubFdo",
+        tag="class",
+        file="drivers/usb/usbhub3/fdo.h",
+        methods=[
+            Method("EvtShutdown", "method", [], "NTSTATUS", static=True),
+            Method("Quiet", "method", [], "void"),
+        ],
+    )
+    m = ModuleModel(classes={"HubFdo": fdo}, functions=[FreeFunc("f", "", "", "")])
+    rust = (
+        "impl HubFdo {\n"
+        '    pub unsafe extern "system" fn EvtShutdown(Device: WDFDEVICE, Irp: PIRP) {\n'
+        "        return STATUS_SUCCESS;\n    }\n"
+        "    pub unsafe fn Quiet(&mut self) {\n        return;\n    }\n}\n"
+    )
+    out = cpp_app.typed_returns(rust, m)
+    assert "fn EvtShutdown(Device: WDFDEVICE, Irp: PIRP) -> NTSTATUS {" in out
+    assert "fn Quiet(&mut self) {" in out
+    assert cpp_app.typed_returns(out, m) == out
+    discarded = (
+        "impl HubFdo {\n"
+        '    pub unsafe extern "system" fn EvtShutdown(Device: WDFDEVICE) {\n'
+        "        f();\n        let _ = STATUS_SUCCESS;\n        return;\n    }\n}\n"
+    )
+    assert "-> NTSTATUS {\n        f();\n        return STATUS_SUCCESS;\n    }" in (
+        cpp_app.typed_returns(discarded, m)
+    )
+    # The typedef-declared method's return type, from the desugared function type.
+    node = {"type": {"qualType": "EVT_X", "desugaredQualType": "long (struct W *)"}}
+    assert _fn_type(node) == "long (struct W *)"
+
+
+def test_a_recalled_literal_beside_its_c_name_becomes_the_name():
+    rust = (
+        "        Attributes.ExecutionLevel = 1; // WdfExecutionLevelPassive\n"
+        "        (*Pdo).m_WdfPowerState = 1 as WDF_POWER_DEVICE_STATE; // WdfPowerDeviceD0\n"
+        "        (*x).RDP = 1; // TRUE\n"
+        "        const WdfPowerDeviceD3Final: WDF_POWER_DEVICE_STATE = 5; // WdfPowerDeviceD3Final"
+        "\n"
+        "    ASSERT!(KeGetCurrentIrql() <= 1); // APC_LEVEL\n"
+    )
+    out = cpp_app.named_literals(rust)
+    assert "ExecutionLevel = WdfExecutionLevelPassive as _; // C name; was 1\n" in out
+    assert "m_WdfPowerState = WdfPowerDeviceD0 as WDF_POWER_DEVICE_STATE; // C name; was 1" in out
+    assert "RDP = 1; // TRUE" in out
+    assert "WDF_POWER_DEVICE_STATE = 5; // WdfPowerDeviceD3Final" in out
+    assert "<= 1); // APC_LEVEL" in out
+    assert cpp_app.named_literals(out) == out
+
+
+def test_a_declaring_macro_statement_declares_its_name():
+    rust = (
+        "    DECLARE_CONST_UNICODE_STRING!(UxdName, W.as_ptr());\n"
+        "    let mut N: _UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(N, W.as_ptr());\n"
+    )
+    out = cpp_app.declaring_macro_statements(rust)
+    assert out.startswith(
+        "    let UxdName: UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(UxdName, W.as_ptr());\n"
+    )
+    assert "let mut N: _UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(N," in out
+    assert cpp_app.declaring_macro_statements(out) == out
+
+
+def test_a_call_to_a_variadic_member_becomes_the_class_macro():
+    text = ClassModel(
+        name="HubIdText",
+        qualified="HubIdText",
+        tag="struct",
+        file="drivers/usb/usbhub3/hubid.cpp",
+        methods=[
+            Method("Format", "method", [], "void", variadic=True),
+            Method("Set", "method", [], "void"),
+        ],
+    )
+    m = ModuleModel(classes={"HubIdText": text})
+    rust = (
+        "    Text.Format(W.as_ptr(), (*D).idVendor, f(a, b));\n"
+        "    (*p).Inner.Format(W.as_ptr());\n"
+        "    Text.Set(W.as_ptr());\n"
+        "    pub unsafe fn Format(&mut self, Format: PCWSTR) {}\n"
+    )
+    out = cpp_app.variadic_method_calls(rust, m)
+    assert "HubIdText_Format!(Text, W.as_ptr(), (*D).idVendor, f(a, b));" in out
+    assert "HubIdText_Format!((*p).Inner, W.as_ptr());" in out
+    assert "Text.Set(W.as_ptr());" in out
+    assert "pub unsafe fn Format(&mut self, Format: PCWSTR) {}" in out
+    assert cpp_app.variadic_method_calls(out, m) == out

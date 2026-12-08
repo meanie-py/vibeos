@@ -205,7 +205,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReadingMsOs as *const () as *const SmState_DeviceMachine_DsmEvent);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ReadingMsOs));
             }
 
             DsmEvent_Failed => {
@@ -370,8 +370,8 @@ impl DeviceMachine {
         if (*this_).AltEnumNeededAfterBos() != 0 {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingYielding),
-                Some(Some),
-                Some(Some),
+                Some(DeviceMachine::SendAltEnumCommand),
+                Some(DeviceMachine::BosAltEnumSent),
             );
         }
 
@@ -382,8 +382,8 @@ impl DeviceMachine {
         if (*this_).MsOs20Supported() != 0 {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingYielding),
-                Some(Some),
-                Some(Some),
+                Some(DeviceMachine::ReadMsOs20Set),
+                Some(DeviceMachine::BosMsOs20Read),
             );
         }
 
@@ -393,7 +393,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                return (*this_).AtPassive(Some(DeviceMachine__BosMsOs20Validate));
+                return (*this_).AtPassive(Some(DeviceMachine::BosMsOs20Validate));
             }
 
             DsmEvent_TransferFailed => {
@@ -419,8 +419,8 @@ impl DeviceMachine {
             DsmEvent_TransferDone => {
                 return (*this_).Request(
                     core::ptr::addr_of!(DeviceMachine__RequestingYielding),
-                    Some(DeviceMachine__ReadDeviceDescriptor),
-                    Some(DeviceMachine__AltDeviceDescriptorRead),
+                    Some(DeviceMachine::ReadDeviceDescriptor),
+                    Some(DeviceMachine::AltDeviceDescriptorRead),
                 );
             }
             DsmEvent_TransferFailed => {
@@ -523,13 +523,13 @@ impl DeviceMachine {
                 }
 
                 if (*this_).BosComplete() != 0 {
-                    return (*this_).AtPassive(Some(DeviceMachine__AltBosValidate));
+                    return (*this_).AtPassive(Some(DeviceMachine::AltBosValidate));
                 }
 
                 return (*this_).Request(
                     core::ptr::addr_of!(DeviceMachine__RequestingYielding) as *const SmState_DeviceMachine_DsmEvent,
-                    Some(DeviceMachine__ReadBos),
-                    Some(DeviceMachine__AltBosRead),
+                    Some(DeviceMachine::ReadBos),
+                    Some(DeviceMachine::AltBosRead),
                 );
             }
             DsmEvent_TransferFailed => {
@@ -544,7 +544,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                return (*this_).AtPassive(Some(DeviceMachine__AltBosValidate));
+                return (*this_).AtPassive(Some(DeviceMachine::AltBosValidate));
             }
 
             DsmEvent_TransferFailed => {
@@ -636,8 +636,8 @@ impl DeviceMachine {
 
         return (*this_).Request(
             core::ptr::addr_of!(DeviceMachine__RequestingYielding),
-            Some(Some),
-            Some(Some),
+            Some(DeviceMachine::ReadSerialNumber),
+            Some(DeviceMachine::MsOsSerialRead),
         );
     }
     pub unsafe fn MsOsSerialRead(&mut self, Event: DsmEvent) -> SM_RESULT {
@@ -703,11 +703,11 @@ impl DeviceMachine {
                     return (*this_).MsOsContainerId();
                 }
 
-                return (*this_).MsOsError(Some(DeviceMachine__MsOsContainerId));
+                return (*this_).MsOsError(Some(DeviceMachine::MsOsContainerId));
             }
 
             DsmEvent_TransferFailed => {
-                return (*this_).MsOsError(Some(DeviceMachine__MsOsContainerId));
+                return (*this_).MsOsError(Some(DeviceMachine::MsOsContainerId));
             }
 
             _ => {
@@ -930,8 +930,8 @@ impl DeviceMachine {
         if (*this_).LtmWanted() != 0 {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-                Some(DeviceMachine::Some),
-                Some(DeviceMachine::Some),
+                Some(DeviceMachine::EnableLtm),
+                Some(DeviceMachine::LinkLtmSet),
             );
         }
 

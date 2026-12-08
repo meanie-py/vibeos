@@ -22,12 +22,12 @@ impl DeviceMachine {
         match Event {
             DsmEvent_HubResumed => {
                 (*this_).ReferenceDevicePower();
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__HubPortSynced));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubPortSynced));
             }
 
             DsmEvent_HubResumedWithReset => {
                 (*this_).ReferenceDevicePower();
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__HubPortSyncedForReset));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubPortSyncedForReset));
             }
 
             DsmEvent_HubResumedInS0 => {
@@ -36,15 +36,15 @@ impl DeviceMachine {
             }
 
             DsmEvent_PortNowDisabled | DsmEvent_PortNowEnabledOnReconnect => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__HubResumeForReenumeration));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubResumeForReenumeration));
             }
 
             DsmEvent_PortNowSuspended => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__HubResumeWithPortSuspended));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubResumeWithPortSuspended));
             }
 
             DsmEvent_PortNowEnabled => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__HubResumeWithPortEnabled));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubResumeWithPortEnabled));
             }
 
             DsmEvent_PdoPowerDown => {

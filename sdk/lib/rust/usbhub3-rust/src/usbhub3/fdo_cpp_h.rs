@@ -335,7 +335,7 @@ impl HubMachine {
 }
 
 impl HubFdo {
-    pub unsafe extern "system" fn EvtDeviceAdd(Driver: WDFDRIVER, DeviceInit: PWDFDEVICE_INIT) {
+    pub unsafe extern "system" fn EvtDeviceAdd(Driver: WDFDRIVER, mut DeviceInit: PWDFDEVICE_INIT) {
         let mut PnpPower: WDF_PNPPOWER_EVENT_CALLBACKS = core::mem::zeroed();
         let mut PowerPolicy: WDF_POWER_POLICY_EVENT_CALLBACKS = core::mem::zeroed();
         let mut Attributes: WDF_OBJECT_ATTRIBUTES = core::mem::zeroed();
@@ -365,7 +365,7 @@ impl HubFdo {
 
         Status = WdfDeviceInitAssignWdmIrpPreprocessCallback(
             DeviceInit,
-            HubFdo::EvtShutdown,
+            Some(HubFdo::EvtShutdown),
             (IRP_MJ_SHUTDOWN as u8),
             core::ptr::null_mut(),
             0,
@@ -376,9 +376,9 @@ impl HubFdo {
         }
 
         WDF_POWER_POLICY_EVENT_CALLBACKS_INIT(core::ptr::addr_of_mut!(PowerPolicy));
-        PowerPolicy.EvtDeviceArmWakeFromS0 = HubFdo::EvtArmWakeFromS0;
+        PowerPolicy.EvtDeviceArmWakeFromS0 = Some(HubFdo::EvtArmWakeFromS0);
         PowerPolicy.EvtDeviceDisarmWakeFromS0 = Some(HubFdo::EvtDisarmWakeFromS0);
-        PowerPolicy.EvtDeviceArmWakeFromSx = HubFdo::EvtArmWakeFromSx;
+        PowerPolicy.EvtDeviceArmWakeFromSx = Some(HubFdo::EvtArmWakeFromSx);
         PowerPolicy.EvtDeviceDisarmWakeFromSx = Some(HubFdo::EvtDisarmWakeFromSx);
         WdfDeviceInitSetPowerPolicyEventCallbacks(DeviceInit, core::ptr::addr_of_mut!(PowerPolicy));
 
@@ -431,7 +431,7 @@ impl HubFdo {
     }
     pub unsafe fn AllocateWorkItem(&mut self) -> PUCXHUB_WORKITEM {
         let this_: *mut Self = self;
-        return (*this_).m_Stack.WorkItemAllocate(
+        return ((*this_).m_Stack.WorkItemAllocate.unwrap_unchecked())(
             (*this_).UsbDevice(),
             WdfDeviceWdmGetDeviceObject((*this_).m_Device),
             UCXHUB_WORKITEM_FLAG_NEEDS_FLUSH,
@@ -439,7 +439,7 @@ impl HubFdo {
     }
     pub unsafe fn EnqueueWorkItem(&mut self, WorkItem: PUCXHUB_WORKITEM, Routine: PUCXHUB_WORKITEM_ROUTINE, Context: PVOID, ForwardProgress: BOOLEAN) {
         let this_: *mut Self = self;
-        (*this_).m_Stack.WorkItemEnqueue(WorkItem,
+        ((*this_).m_Stack.WorkItemEnqueue.unwrap_unchecked())(WorkItem,
                                 Routine,
                                 Context,
                                 if ForwardProgress != 0 { UcxHubWorkItemDefault } else { UcxHubWorkItemForwardProgressNotRequired });
@@ -450,8 +450,8 @@ impl HubFdo {
             return;
         }
 
-        (*this_).m_Stack.WorkItemFlush(*WorkItem);
-        (*this_).m_Stack.WorkItemDelete(*WorkItem);
+        ((*this_).m_Stack.WorkItemFlush.unwrap_unchecked())(*WorkItem);
+        ((*this_).m_Stack.WorkItemDelete.unwrap_unchecked())(*WorkItem);
         *WorkItem = core::ptr::null_mut();
     }
     pub unsafe fn AcquirePowerReference(&mut self) {
@@ -767,7 +767,7 @@ impl HubFdo {
                     && !NT_SUCCESS!((HubDriver.RegisterPowerSetting.unwrap_unchecked())(
                         WdfDeviceWdmGetDeviceObject((*this_).m_Device),
                         core::ptr::addr_of!(GUID_HUB_IDLE_TIMEOUT_SETTING),
-                        HubFdo::PowerSettingChanged,
+                        Some(HubFdo::PowerSettingChanged),
                         this_ as PVOID,
                         core::ptr::addr_of_mut!((*this_).m_IdleTimeoutSetting),
                     ))
@@ -787,13 +787,13 @@ impl HubFdo {
             }
         }
 
-        (*this_).m_PowerState = 5; // WdfPowerDeviceD3Final
+        (*this_).m_PowerState = WdfPowerDeviceD3Final as _; // C name; was 5
 
         WDF_DEVICE_POWER_POLICY_WAKE_SETTINGS_INIT(core::ptr::addr_of_mut!(Wake));
         Wake.ArmForWakeIfChildrenAreArmedForWake = TRUE;
         Wake.IndicateChildWakeOnParentWake = TRUE;
-        Wake.Enabled = 0; // WdfFalse
-        Wake.UserControlOfWakeSettings = 0; // WakeDoNotAllowUserControl
+        Wake.Enabled = WdfFalse as _; // C name; was 0
+        Wake.UserControlOfWakeSettings = WakeDoNotAllowUserControl as _; // C name; was 0
 
         Status = WdfDeviceAssignSxWakeSettings((*this_).m_Device, core::ptr::addr_of_mut!(Wake));
         if !NT_SUCCESS!(Status) {
@@ -865,7 +865,7 @@ impl HubFdo {
             return STATUS_NOT_SUPPORTED;
         }
 
-        (*this_).m_Timer.Initialize(HubFdo::TimerFired, (this_).cast());
+        (*this_).m_Timer.Initialize(Some(HubFdo::TimerFired), (this_).cast());
 
         (*this_).m_WorkItem = (*this_).AllocateWorkItem();
         if (*this_).m_WorkItem.is_null() {
@@ -1005,11 +1005,11 @@ impl HubFdo {
             core::ptr::addr_of_mut!(StopIdle) as *mut core::ffi::c_void,
             core::mem::size_of::<UCXHUB_STOP_IDLE_CONTEXT>(),
         );
-        (*Hub).m_Stack.BlockControllerIdle((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
+        ((*Hub).m_Stack.BlockControllerIdle.unwrap_unchecked())((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
 
         Status = (*Hub).PostAndWait(HubEvent_ReleaseHardware, b"ReleaseHardware\0".as_ptr() as PCSTR);
 
-        (*Hub).m_Stack.AllowControllerIdle((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
+        ((*Hub).m_Stack.AllowControllerIdle.unwrap_unchecked())((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
 
         {
             let mut Guard: HubWaitLockGuard = HubWaitLockGuard__make_0(HubDriver.HubListLock);
@@ -1050,7 +1050,7 @@ impl HubFdo {
             && !NT_SUCCESS!(HubDriver.RegisterPowerSetting.unwrap_unchecked()(
                 WdfDeviceWdmGetDeviceObject(Device),
                 &GUID_HUB_SELECTIVE_SUSPEND_POLICY as *const _,
-                HubFdo::PowerSettingChanged,
+                Some(HubFdo::PowerSettingChanged),
                 Hub as PVOID,
                 core::ptr::addr_of_mut!((*Hub).m_SelectiveSuspendSetting),
             ))
@@ -1173,13 +1173,12 @@ impl HubFdo {
             _ => {}
         }
     }
-    pub unsafe extern "system" fn EvtArmWakeFromS0(Device: WDFDEVICE) {
+    pub unsafe extern "system" fn EvtArmWakeFromS0(Device: WDFDEVICE) -> NTSTATUS {
         let Hub: *mut HubFdo = HubFdo::FromDevice(Device);
 
         (*Hub).SetFlag(HubFlag_ArmedForWake);
         (*Hub).SetFlag(HubFlag_WaitWakeQueued);
-        let _ = STATUS_SUCCESS;
-        return;
+        return STATUS_SUCCESS;
     }
     pub unsafe extern "system" fn EvtDisarmWakeFromS0(Device: WDFDEVICE) {
         let Hub: *mut HubFdo = HubFdo::FromDevice(Device);
@@ -1187,7 +1186,7 @@ impl HubFdo {
         (*Hub).ClearFlag(HubFlag_ArmedForWake);
         (*Hub).ClearFlag(HubFlag_WaitWakeQueued);
     }
-    pub unsafe extern "system" fn EvtArmWakeFromSx(Device: WDFDEVICE) {
+    pub unsafe extern "system" fn EvtArmWakeFromSx(Device: WDFDEVICE) -> NTSTATUS {
         (*HubFdo::FromDevice(Device)).SetFlag(HubFlag_WaitWakeQueued);
         return STATUS_SUCCESS;
     }
@@ -1255,14 +1254,14 @@ impl HubFdo {
         (*Hub).m_Timer.Cancel();
         KeFlushQueuedDpcs();
     }
-    pub unsafe extern "system" fn EvtShutdown(Device: WDFDEVICE, Irp: PIRP) {
+    pub unsafe extern "system" fn EvtShutdown(Device: WDFDEVICE, Irp: PIRP) -> NTSTATUS {
         HubUxdShutdownCleanup(HubFdo::FromDevice(Device));
 
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest(Irp, (IO_NO_INCREMENT as i8));
         return STATUS_SUCCESS;
     }
-    pub unsafe extern "system" fn PowerSettingChanged(SettingGuid: LPCGUID, Value: PVOID, ValueLength: ULONG, Context: PVOID) {
+    pub unsafe extern "system" fn PowerSettingChanged(SettingGuid: LPCGUID, Value: PVOID, ValueLength: ULONG, Context: PVOID) -> NTSTATUS {
         let Hub: *mut HubFdo = Context as *mut HubFdo;
         let mut Setting: ULONG;
         let mut Status: NTSTATUS;

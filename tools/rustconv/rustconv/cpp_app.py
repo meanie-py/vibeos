@@ -159,9 +159,23 @@ def _init_tree_static(g, model: ModuleModel) -> str | None:
     def ty(c: str) -> str:
         return rust_type(c, model)
 
+    wides: list[str] = []
+
+    def wide(lit: str) -> str:
+        units = _wide_units(lit[1:-1])
+        if units is None:
+            raise ValueError(lit)
+        name = f"{g.name.upper()}__W{len(wides)}"
+        wides.append(
+            f"static {name}: [u16; {len(units) + 1}] = [{', '.join(map(str, [*units, 0]))}];"
+        )
+        return f"{name}.as_ptr()"
+
     def value(v: str) -> str:
         v = re.sub(r"@@T:(.*?)@@", lambda m: ty(m.group(1)), v)
         v = enum_members_in(v, model)
+        if v.startswith("@@W:") and v.endswith("@@"):
+            return f"{wide(v[4:-2])} as _"
         # A bare literal under `as _` is typed i32 BEFORE the cast, so a GUID's
         # `Data1 = 3878015840` overflowed (overflowing_literals, deny). i64 holds every
         # C integer constant the fields can take; the cast then narrows exactly as C does.
@@ -195,17 +209,25 @@ def _init_tree_static(g, model: ModuleModel) -> str | None:
         if arr is None:
             return None
         ety = ty(arr.group(1))
-        items = [render(x, ety) for x in tree["items"]]
+        try:
+            items = [render(x, ety) for x in tree["items"]]
+        except ValueError:
+            return None
         if any(x is None for x in items):
             return None
         n = int(arr.group(2) or tree["len"])
         items += ["unsafe { core::mem::zeroed() }"] * (n - len(items))
         body = "".join(f"    {x},\n" for x in items)
-        return f"pub static mut {g.name}: [{ety}; {n}] = [\n{body}];"
+        pre = "".join(f"{w}\n" for w in wides)
+        return f"{pre}pub static mut {g.name}: [{ety}; {n}] = [\n{body}];"
     if arr is not None:
         return None
-    one = render(tree, ty(t))
-    return None if one is None else f"pub static mut {g.name}: {ty(t)} = {one};"
+    try:
+        one = render(tree, ty(t))
+    except ValueError:
+        return None
+    pre = "".join(f"{w}\n" for w in wides)
+    return None if one is None else f"{pre}pub static mut {g.name}: {ty(t)} = {one};"
 
 
 def _types_in(v: str | None, model: ModuleModel) -> str | None:
@@ -2743,6 +2765,29 @@ def island_struct_fields(island: str) -> dict[str, list[str]]:
     return out
 
 
+@functools.cache
+def _module_object_macros(module_dir: str) -> dict[str, str | None]:
+    """`NAME -> expansion` for the module's own object-like `#define`s whose expansion is ONE
+    identifier or integer literal; None for a name defined two different ways."""
+    out: dict[str, str | None] = {}
+    d = _SDK_INCLUDE.parents[1] / module_dir
+    for f in sorted([*d.glob("*.cpp"), *d.glob("*.h"), *d.glob("*.hpp")]):
+        for m in re.finditer(
+            r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+"
+            r"([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)[ \t]*$",
+            f.read_text(errors="replace"),
+        ):
+            prev = out.get(m.group(1), m.group(2))
+            out[m.group(1)] = m.group(2) if prev == m.group(2) else None
+    return out
+
+
+def _module_macro_alias(v: str, cls: ClassModel | None) -> str | None:
+    if cls is None or not cls.file or not re.fullmatch(r"[A-Za-z_]\w*", v):
+        return None
+    return _module_object_macros(str(Path(cls.file).parent)).get(v)
+
+
 def _static_element(
     v: str, cls=None, model: ModuleModel | None = None, consts: dict[str, str] | None = None
 ) -> str | None:
@@ -2806,6 +2851,12 @@ def _static_element(
     m = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
     if m is not None:
         return f"({m.group(1)}{m.group(2)}i64) as _"
+    alias = _module_macro_alias(v, cls)
+    if alias is not None:
+        # The module's own `#define HSM_PASSIVE SM_STATE_NEEDS_PASSIVE` (usbhub3's hubsm.cpp),
+        # #undef'd at the end of its TU, so no constant of that name exists anywhere: the
+        # expansion is what the C compiled.
+        return _static_element(alias, cls, model, consts)
     if re.fullmatch(r"[A-Z_][A-Z0-9_]*", v):  # an SDK constant (CW_USEDEFAULT): the island's
         return f"{v} as _"
     # A C enum constant (smengine's `SmEventRequest`): bindgen names it after its enum's tag,
@@ -4397,6 +4448,167 @@ def system_statics(rust: str, model: ModuleModel) -> str:
     return rust
 
 
+_NAMED_LITERAL = re.compile(
+    r"(?m)^(?P<lhs>[ \t]*[^\n;=]*[^\n;=<>!]=[ \t]*)"
+    r"(?P<lit>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))(?P<cast>[ \t]+as[ \t]+\w+)?;"
+    r"(?P<gap>[ \t]*//[ \t]?)(?P<name>[A-Z][A-Za-z0-9_]*)[ \t]*$"
+)
+
+
+def named_literals(rust: str) -> str:
+    """`x = 1; // WdfExecutionLevelPassive` -> `x = WdfExecutionLevelPassive as _;`. The model
+    wrote the C's constant NAME in a comment and a number it RECALLED as the value; usbhub3 and
+    cdrom shipped wrong ones (WdfExecutionLevelPassive is 2, not 1; cdrom's GESN path sent
+    0x4D014 for IOCTL_SCSI_EXECUTE_IN, 0x1B0011). The name is the C's; spelling it makes rustc
+    the judge, and a name the crate cannot see fails loudly instead of shipping a guess. Only
+    an assignment statement (a comparison or an argument would need type inference this
+    cannot promise), never TRUE/FALSE/NULL, never a `const`/`static` item. Idempotent."""
+
+    def sub(m: re.Match) -> str:
+        if m.group("name") in ("TRUE", "FALSE", "NULL") or re.match(
+            r"\s*(?:pub\s+)?(?:const|static)\b", m.group("lhs")
+        ):
+            return m.group(0)
+        cast = m.group("cast") or " as _"
+        return (
+            f"{m.group('lhs')}{m.group('name')}{cast};{m.group('gap')}C name; was {m.group('lit')}"
+        )
+
+    return _NAMED_LITERAL.sub(sub, rust)
+
+
+def variadic_method_calls(rust: str, model: ModuleModel) -> str:
+    """`Text.Format(fmt, a, b)` -> `HubIdText_Format!(Text, fmt, a, b)` for a C++ member
+    declared with `...`. Stable Rust can neither define a variadic method nor call one, so
+    every such call is E0061 (usbhub3: 13); the class's hand-ported `Class_Method!` macro (in
+    the module prelude) does what the C body does with the arguments in hand. Only a method
+    NAME no other class declares, so the receiver's class is certain. The receiver is a
+    place: a local, `(*p)`, or a `.field` chain of either."""
+    names: dict[str, list[tuple[str, Method]]] = {}
+    for c in model.classes.values():
+        for m in c.methods:
+            names.setdefault(m.rust_name or m.name, []).append((c.name, m))
+    for name, owners in sorted(names.items()):
+        if len(owners) != 1 or not owners[0][1].variadic:
+            continue
+        cls = owners[0][0]
+        call = re.compile(
+            rf"(?<![\w.:])((?:\(\*\w+\)|[A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*)\.{re.escape(name)}\s*\("
+        )
+        out, pos = [], 0
+        for m in call.finditer(rust):
+            if m.start() < pos:
+                continue
+            open_paren = m.end() - 1
+            depth, close = 0, -1
+            for i in range(open_paren, len(rust)):
+                depth += (rust[i] == "(") - (rust[i] == ")")
+                if depth == 0:
+                    close = i
+                    break
+            if close < 0:
+                continue
+            args = rust[open_paren + 1 : close]
+            out.append(rust[pos : m.start()] + f"{cls}_{name}!({m.group(1)}, {args.strip()})")
+            pos = close + 1
+        rust = "".join(out) + rust[pos:]
+    return rust
+
+
+def declaring_macro_statements(rust: str) -> str:
+    """`DECLARE_CONST_UNICODE_STRING!(UxdName, s);` as a STATEMENT -> `let UxdName:
+    UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(UxdName, s);`. The C macro DECLARES its first
+    argument; the Rust one (win32macros) is an expression, so the statement form the model
+    copied from the C declared nothing and every later `&UxdName` was E0425 (usbhub3,
+    hubregistry). Idempotent: the rewritten line no longer starts with the macro."""
+    return re.sub(
+        r"(?m)^([ \t]*)(DECLARE_CONST_UNICODE_STRING!\(\s*([A-Za-z_]\w*)\s*,)",
+        r"\1let \3: UNICODE_STRING = \2",
+        rust,
+    )
+
+
+def typed_returns(rust: str, model: ModuleModel) -> str:
+    """Give a method head the return type its C declares when the model left it off. A method
+    declared through a function typedef (`static EVT_WDFDEVICE_WDM_IRP_PREPROCESS EvtShutdown;`)
+    was lowered as `void` until cpp_model read the desugared type, and the bodies banked before
+    that fix end in `return STATUS_SUCCESS;` under a head with no `->` -- right body, wrong
+    head, every KMDF callback slot an E0308. Only when the body returns a VALUE, which no
+    unit-returning head can be right about. Idempotent; $0 (replayed bodies)."""
+    for cls in model.classes.values():
+        for meth in cls.methods:
+            ret = " ".join(meth.return_type.split())
+            if not ret or ret == "void" or meth.kind != "method":
+                continue
+            name = meth.rust_name or meth.name
+            for imp in list(re.finditer(rf"(?m)^impl {re.escape(cls.name)} \{{", rust)):
+                lo = imp.end() - 1
+                hi = _fn_end(rust, lo)
+                head = re.compile(
+                    rf"(?m)^\s*pub unsafe (?:extern \"(?:system|C)\" )?fn {re.escape(name)}\s*\("
+                )
+                m = head.search(rust, lo, hi)
+                if m is None:
+                    continue
+                close = m.end() - 1
+                depth = 0
+                for i in range(close, hi):
+                    depth += (rust[i] == "(") - (rust[i] == ")")
+                    if depth == 0:
+                        close = i
+                        break
+                brace = rust.find("{", close)
+                if brace < 0 or rust[close + 1 : brace].strip():
+                    continue  # already typed (or a where-clause): not this shape
+                body_end = _fn_end(rust, brace)
+                body = rust[brace:body_end]
+                # Told `void`, the model also DISCARDED the C's value: `let _ = STATUS_SUCCESS;
+                # return;` for `return STATUS_SUCCESS;` (EvtArmWakeFromS0). Restore it.
+                fixed = re.sub(r"(?m)^([ \t]*)let _ = ([^;]+);\s*return;", r"\1return \2;", body)
+                if fixed == body and not re.search(r"\breturn\s+[^;\s]", body):
+                    continue
+                rt = rust_type(ret, model)
+                rust = (
+                    rust[: close + 1]
+                    + f" -> {rt}"
+                    + rust[close + 1 : brace]
+                    + fixed
+                    + rust[body_end:]
+                )
+    return rust
+
+
+def unthis_free_functions(rust: str, model: ModuleModel) -> str:
+    """Drop a `this_` the model invented on a FREE function. desccheck's
+    `static VOID NTAPI StartCheck(const HubDescContext* Ctx, Verdict* Result)` came back as
+    `fn StartCheck(this_: *mut HubDescContext, Ctx, Result)` -- the class conventions in its
+    prompt, generalized to a free function whose first parameter is a class pointer -- and
+    all 17 callers, passing the C's two arguments, failed. Only when the body never reads
+    `this_`: then the parameter is provably surplus, and its removal restores the C's
+    arity exactly. Idempotent."""
+    free = {f.name for f in model.functions} - {
+        f"{c.name}__{m.rust_name or m.name}" for c in model.classes.values() for m in c.methods
+    }
+    for name in sorted(free):
+        for m in reversed(
+            list(
+                re.finditer(
+                    rf"\bfn {re.escape(name)}\s*\(\s*"
+                    r"(this_\s*:\s*\*(?:mut|const)\s+[\w:]+\s*,?\s*)",
+                    rust,
+                )
+            )
+        ):
+            semi, brace = rust.find(";", m.end()), rust.find("{", m.end())
+            if brace < 0 or 0 <= semi < brace:
+                continue  # a declaration: no body to prove `this_` unused
+            body = rust[brace : _fn_end(rust, m.end())]
+            if re.search(r"\bthis_\b", body):
+                continue
+            rust = rust[: m.start(1)] + rust[m.end(1) :]
+    return rust
+
+
 def unthis_globals(rust: str, model: ModuleModel) -> str:
     """`(*this_).selectionModel` -> `selectionModel` where `selectionModel` is a module
     GLOBAL and no class has a field of that name: the lowered C says `selectionModel.x`,
@@ -4551,12 +4763,20 @@ def _reached_by_calls(model: ModuleModel, ext: list[ClassModel]) -> set[tuple[st
 def static_paths(rust: str, model: ModuleModel) -> str:
     """`CPaintToolBar__ToolBarWndProc` (the synthetic unit's name for a static method, used
     as a VALUE -- a window procedure pointer) -> `CPaintToolBar::ToolBarWndProc`, its name
-    after assembly. Only for static methods: an instance method has no such value form."""
+    after assembly. An INSTANCE method has a value form too: C++'s `&Cls::Method` member
+    pointer, laid out as `Option<unsafe fn(&mut Cls, ..)>`, which `Cls::Method` coerces to
+    (usbhub3's `AtPassive(&DeviceMachine::ReportMissingAndLeave)`, 41 E0425). A name that is
+    also a static MEMBER (`DeviceMachine__Enumerating`, a state) is that static, never a
+    method."""
+    static_members = {
+        f"{c.name}__{f.name}" for c in model.classes.values() for f in c.fields if f.static
+    }
     pairs = {
         f"{c.name}__{m.rust_name or m.name}": f"{c.name}::{m.rust_name or m.name}"
         for c in model.classes.values()
         for m in c.methods
-        if m.static
+        if (m.static or m.kind == "method")
+        and f"{c.name}__{m.rust_name or m.name}" not in static_members
     }
     if not pairs:
         return rust

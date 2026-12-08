@@ -123,7 +123,7 @@ pub unsafe extern "system" fn HubCreateReport(HubFdo: WDFDEVICE, Type: HubReport
         return HubSubmitLiveDump(HubFdo, HubReportCode(Type), SubReason);
     }
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubEvtReportWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubEvtReportWorkItem));
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubReportWork);
     Attributes.ParentObject = (HubFdo).cast();
 

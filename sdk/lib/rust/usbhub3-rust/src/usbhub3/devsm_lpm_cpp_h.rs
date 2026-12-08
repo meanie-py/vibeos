@@ -57,8 +57,8 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_ControllerIoctlDone => {
-                return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine__UpdateExitLatency),
-                               Some(DeviceMachine__LpmLatencyRaised));
+                return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine::UpdateExitLatency),
+                               Some(DeviceMachine::LpmLatencyRaised));
             }
 
             DsmEvent_ControllerExitLatencyTooLarge => {
@@ -117,8 +117,8 @@ impl DeviceMachine {
         if (*this_).EndpointsNeedDisableOnFailure() != 0 {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-                Some(Some),
-                Some(Some),
+                Some(DeviceMachine::ProgramEndpoints),
+                Some(DeviceMachine::LpmCleanedUpAfterDetach),
             );
         }
 
@@ -260,8 +260,8 @@ impl DeviceMachine {
         if (*this_).ExitLatencyMayDrop() != 0 {
             return (*this_).Request(
                 core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-                Some(Some),
-                Some(Some),
+                Some(DeviceMachine::UpdateExitLatency),
+                Some(DeviceMachine::LpmLatencyLowered),
             );
         }
 

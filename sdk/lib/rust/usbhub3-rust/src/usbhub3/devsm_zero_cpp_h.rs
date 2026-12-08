@@ -236,35 +236,35 @@ impl DeviceMachine {
             DsmEvent_PortResetDone => {
                 return (*this_).Delay(
                     if (((*this_).IsFirstEnumTry()) != 0) { DsmDelayPostReset } else { DsmDelayPostResetLong },
-                    Some(DeviceMachine__Zero20SecondDelayEnded),
+                    Some(DeviceMachine::Zero20SecondDelayEnded),
                 );
             }
 
             DsmEvent_PortDetached => {
-                return (*this_).DisableAndDelete(Some(DeviceMachine__EndDetached));
+                return (*this_).DisableAndDelete(Some(DeviceMachine::EndDetached));
             }
 
             DsmEvent_PortResetTimeout => {
                 (*this_).RecordResetTimeout();
-                return (*this_).DisableAndDelete(Some(DeviceMachine__EndFailed));
+                return (*this_).DisableAndDelete(Some(DeviceMachine::EndFailed));
             }
 
             DsmEvent_HubStopping | DsmEvent_HubSuspending => {
                 (*this_).m_HubEvent = Event;
                 return (*this_).Wait(
                     core::ptr::addr_of!(DeviceMachine__AwaitingPort),
-                    Some(DeviceMachine__Zero20SecondResetEndedForHub),
+                    Some(DeviceMachine::Zero20SecondResetEndedForHub),
                 );
             }
 
             DsmEvent_PortFault => {
-                return (*this_).DisableAndDelete(Some(DeviceMachine__EndFailed));
+                return (*this_).DisableAndDelete(Some(DeviceMachine::EndFailed));
             }
 
             DsmEvent_PortResetAbortedForSuspend => {
                 return (*this_).Wait(
                     core::ptr::addr_of!(DeviceMachine__AwaitingPort),
-                    Some(DeviceMachine__Zero20SecondResetAwaitHub),
+                    Some(DeviceMachine::Zero20SecondResetAwaitHub),
                 );
             }
 

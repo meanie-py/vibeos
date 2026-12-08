@@ -78,7 +78,7 @@ impl HubWaitLockGuard {
 }
 
 impl HubTimer {
-    pub unsafe fn Initialize(&mut self, Fired: Option<unsafe extern "C" fn(PVOID)>, Context: PVOID) {
+    pub unsafe fn Initialize(&mut self, Fired: Option<unsafe extern "system" fn(PVOID)>, Context: PVOID) {
         let this_: *mut Self = self;
         (*this_).m_Fired = Fired;
         (*this_).m_Context = Context;

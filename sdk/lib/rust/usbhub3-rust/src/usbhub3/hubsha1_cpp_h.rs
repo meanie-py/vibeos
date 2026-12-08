@@ -91,7 +91,7 @@ pub unsafe extern "system" fn HubSha1Update(this_: *mut HubSha1, Data: *const VO
             Chunk,
         );
         (*this_).BlockUsed += Chunk as ULONG;
-        Bytes = Bytes.add(Chunk);
+        Bytes = Bytes.add((Chunk) as _);
         Length -= Chunk;
 
         if (*this_).BlockUsed == core::mem::size_of::<[UCHAR; 64]>() as ULONG {

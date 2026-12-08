@@ -3958,6 +3958,21 @@ def test_a_c_enum_written_as_a_rust_enum_path_becomes_its_bindgen_const():
     ]
 
 
+def test_an_enum_path_whose_member_already_carries_the_prefix_is_not_doubled():
+    """usbhub3: the model wrote `HubChange::HubChange_None`; `HubChange_HubChange_None` shipped."""
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = b"return HubChange::HubChange_None;"
+    at = src.index(b"HubChange_None")
+    d = _diag(
+        "no associated item named `HubChange_None` found for type `u8` in the current scope",
+        code="E0599",
+        spans=[_span("src/a.rs", at, at + len(b"HubChange_None"), is_primary=True)],
+    )
+    plan = propose_edits([d], _reader({"src/a.rs": src}), target="i386", rules=[RULE_OBJECT_DEREF])
+    assert [e.replacement for e in plan.edits] == ["HubChange_None"]
+
+
 def test_a_cast_is_never_wrapped_around_a_binding_pattern():
     """shlwapi: `let szWebLen: DWORD` under a file-scope `const szWebLen: usize` drew E0308 on
     the NAME; truncating_numeric_cast's `(szWebLen) as u32` there was a parse error."""
@@ -5049,24 +5064,66 @@ def test_a_bare_scoped_enum_member_is_named_through_its_enum(tmp_path):
     (tmp_path / "src" / "cpp_classes.rs").write_text(
         "pub type HubIdKind = ULONG;\npub const HubIdKind_Device: HubIdKind = 0;\n"
         "pub const HubIdKind_Container: HubIdKind = 3;\npub const Device: u32 = 9;\n"
+        "pub struct HubMachine { x: u8 }\npub type HubMachine_Teardown = UCHAR;\n"
+        "pub const HubMachine_Teardown_Fatal: HubMachine_Teardown = 1;\n"
+        "pub type Verdict = UCHAR;\npub const Verdict_Fatal: Verdict = 2;\n"
+        "pub const Verdict_Failed: Verdict = 1;\npub type DsmEvent = UCHAR;\n"
+        "pub const DsmEvent_Failed: DsmEvent = 7;\n"
     )
-    src = b"fn f() -> u32 { g(Container, Device) }"
-    diags = [
-        {
-            "level": "error",
-            "code": {"code": "E0425"},
-            "message": f"cannot find value `{n}` in this scope",
-            "spans": [
-                {
-                    "file_name": "src/a.rs",
-                    "byte_start": src.index(n.encode()),
-                    "byte_end": src.index(n.encode()) + len(n),
-                    "is_primary": True,
-                }
-            ],
-        }
-        for n in ("Container", "Device")
-    ]
+    src = (
+        b"fn f() -> u32 { g(Container, Device, Fatal) }\n"
+        b"impl HubMachine {\n    fn h() { k(Fatal) }\n}\n"
+        b"fn v(Result: *mut Verdict) { *Result = Failed; }\n"
+    )
+    diags = (
+        [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": f"cannot find value `{n}` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": src.index(n.encode()),
+                        "byte_end": src.index(n.encode()) + len(n),
+                        "is_primary": True,
+                    }
+                ],
+            }
+            for n in ("Container", "Device")
+        ]
+        + [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": "cannot find value `Fatal` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": at,
+                        "byte_end": at + 5,
+                        "is_primary": True,
+                    }
+                ],
+            }
+            for at in (src.index(b"Fatal"), src.rindex(b"Fatal"))
+        ]
+        + [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": "cannot find value `Failed` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": src.index(b"Failed"),
+                        "byte_end": src.index(b"Failed") + 6,
+                        "is_primary": True,
+                    }
+                ],
+            }
+        ]
+    )
     plan = propose_edits(
         diags,
         lambda _n: src,
@@ -5074,7 +5131,201 @@ def test_a_bare_scoped_enum_member_is_named_through_its_enum(tmp_path):
         rules=(RULE_SCOPED_ENUM_MEMBER,),
         crate_dir=tmp_path,
     )
-    # Device has a bare definition too, so it is not this rule's to decide.
-    assert [(e.original, e.replacement) for e in plan.edits] == [
-        ("Container", "HubIdKind_Container")
+    # Device has a bare definition too, so it is not this rule's to decide. `Fatal` in a free
+    # fn is Verdict's; inside `impl HubMachine` both Teardown's and Verdict's fit: declined.
+    # `Failed` is Verdict's and DsmEvent's; the enclosing fn names Verdict.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Container", "HubIdKind_Container"),
+        ("Failed", "Verdict_Failed"),
+        ("Fatal", "Verdict_Fatal"),
     ]
+
+
+def test_an_aggregate_cast_to_a_pointer_is_its_address():
+    """usbhub3: `&HubMachine__X` came back as `(X as usize) as *const T`, `X as usize as
+    *const T` and `X as _`; E0605 proves the operand is an aggregate value."""
+    from rustconv.crate_repair import RULE_AGGREGATE_ADDR_CAST, propose_edits
+
+    src = (
+        b"fn f() { t((A as usize) as *const S); t(B as usize as *const S); t(C as _); "
+        b"u(x as usize); }"
+    )
+
+    def diag(name, to):
+        at = src.index(name)
+        return {
+            "level": "error",
+            "code": {"code": "E0605"},
+            "message": f"non-primitive cast: `S` as `{to}`",
+            "spans": [
+                {"file_name": "src/a.rs", "byte_start": at, "byte_end": at + 4, "is_primary": True}
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(b"(A as", "usize"),
+            diag(b"B as", "usize"),
+            diag(b"C as", "*const S"),
+            diag(b"x as", "usize"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_AGGREGATE_ADDR_CAST,),
+    )
+    # `x as usize` with no pointer cast after it is not an address: declined.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("A", "core::ptr::addr_of!(A)"),
+        ("B", "core::ptr::addr_of!(B)"),
+        ("C", "core::ptr::addr_of!(C)"),
+    ]
+
+
+def test_a_byte_string_one_short_of_its_c_array_gets_the_nul():
+    from rustconv.crate_repair import RULE_BYTE_STRING_NUL, propose_edits
+
+    src = b'pub static T: [u8; 13] = *b"hub TT clear";\npub static U: [u8; 9] = *b"abc";\n'
+
+    def diag(lit, want, got):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": f"expected an array with a size of {want}, "
+                    f"found one with a size of {got}",
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b'*b"hub TT clear"', 13, 12), diag(b'*b"abc"', 9, 3)],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_BYTE_STRING_NUL,),
+    )
+    assert [e.replacement for e in plan.edits] == ['\\0"']
+    assert plan.edits[0].byte_start == src.index(b'r";') + 1  # the closing quote
+
+
+def test_a_call_through_a_function_pointer_field_unwraps_it():
+    """usbhub3: `(*this_).m_Stack.WorkItemAllocate(a, b)` on a bindgen interface struct."""
+    from rustconv.crate_repair import RULE_FN_FIELD_CALL, propose_edits
+
+    src = b"fn f() { return (*this_).m_Stack.WorkItemAllocate(\n a, b); g().Slot(1); }"
+
+    def diag(name):
+        at = src.index(name)
+        return {
+            "level": "error",
+            "code": {"code": "E0599"},
+            "message": "no method named `x` found for struct `S` in the current scope",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(name),
+                    "is_primary": True,
+                    "label": "field, not a method",
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b"WorkItemAllocate"), diag(b"Slot")],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_FN_FIELD_CALL,),
+    )
+    # `g().Slot(1)`: the receiver is a call result, not a place -- declined.
+    assert [e.replacement for e in plan.edits] == [
+        "((*this_).m_Stack.WorkItemAllocate.unwrap_unchecked())"
+    ]
+
+
+def test_invented_field_names_over_a_positional_initializer_rename_by_slot(tmp_path):
+    """smengine.h: `{ Kind, SM_FRAME_INNERMOST, Ev, Target }` came back naming `Flags`/`Ev`."""
+    from rustconv.crate_repair import RULE_POSITIONAL_FIELDS, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "types.rs").write_text(
+        "pub struct _SM_RESULT {\n    pub Kind: UCHAR,\n    pub Frame: UCHAR,\n"
+        "    pub Event: USHORT,\n    pub Target: *const c_void,\n}\n"
+    )
+    src = (
+        b"fn f() { let r = SM_RESULT { Kind: K as UCHAR, Flags: F, Ev: Ev, Target: T }; }\n"
+        b"fn g() { let r = SM_RESULT { Frame: K, Flags: F, Ev: Ev, Target: T }; }\n"
+    )
+
+    def diag(name, nth):
+        at = [i for i in range(len(src)) if src.startswith(name + b":", i)][nth]
+        return {
+            "level": "error",
+            "code": {"code": "E0560"},
+            "message": f"struct `types_arch::_SM_RESULT` has no field named `{name.decode()}`",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(name),
+                    "is_primary": True,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b"Flags", 0), diag(b"Ev", 0), diag(b"Flags", 1)],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_POSITIONAL_FIELDS,),
+        crate_dir=tmp_path,
+    )
+    # g's literal puts a real field (`Frame`) in Kind's slot: not a positional list, declined.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Ev", "Event"),
+        ("Flags", "Frame"),
+    ]
+
+
+def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
+    from rustconv.crate_repair import RULE_OPTION_FOR_ADDRESS, propose_edits
+
+    src = b"fn f() { t(Some(M__A)); u(Some(g)); }"
+
+    def diag(lit, msg):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": msg,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(
+                b"Some(M__A)",
+                "expected `*const SmState`, found `Option<SmState>`",
+            ),
+            # A payload that is not the pointee: declined.
+            diag(b"Some(g)", "expected `*const SmState`, found `Option<fn()>`"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_OPTION_FOR_ADDRESS,),
+    )
+    assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]

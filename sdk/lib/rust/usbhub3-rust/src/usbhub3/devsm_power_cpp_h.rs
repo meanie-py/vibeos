@@ -151,7 +151,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingPort), Some(DeviceMachine__UnconfiguredPortOffForStop));
+        return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingPort), Some(DeviceMachine::UnconfiguredPortOffForStop));
     }
     pub unsafe fn UnconfiguredPortOffForStop(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -352,11 +352,11 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                (*this_).m_AfterPurge = Some(DeviceMachine__SuspendPortArmed);
+                (*this_).m_AfterPurge = Some(DeviceMachine::SuspendPortArmed);
             }
 
             DsmEvent_TransferFailed => {
-                (*this_).m_AfterPurge = Some(DeviceMachine__SuspendPortArmFailed);
+                (*this_).m_AfterPurge = Some(DeviceMachine::SuspendPortArmFailed);
             }
 
             _ => {
@@ -366,8 +366,8 @@ impl DeviceMachine {
 
         return (*this_).Request(
             core::ptr::addr_of!(DeviceMachine__RequestingCritical),
-            Some(DeviceMachine__PurgeIoForSuspend),
-            Some(DeviceMachine__SuspendIoPurged),
+            Some(DeviceMachine::PurgeIoForSuspend),
+            Some(DeviceMachine::SuspendIoPurged),
         );
     }
     pub unsafe fn SuspendIoPurged(&mut self, Event: DsmEvent) -> SM_RESULT {
@@ -658,7 +658,7 @@ impl DeviceMachine {
         (*this_).RequestPortSuspend();
         return (*this_).Wait(
             core::ptr::addr_of!(DeviceMachine__AwaitingPort),
-            Some(DeviceMachine__SuspendedPortDownForHub),
+            Some(DeviceMachine::SuspendedPortDownForHub),
         );
     }
     pub unsafe fn SuspendedPortOffForStop(&mut self, Event: DsmEvent) -> SM_RESULT {

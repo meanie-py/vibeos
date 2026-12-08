@@ -29,7 +29,7 @@ pub unsafe extern "system" fn HubPdoCreateIdleWorkItem(Pdo: *mut HubPdo) -> NTST
 
     PAGED_CODE!();
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubIdleWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubIdleWorkItem));
     (*core::ptr::addr_of_mut!(Config)).AutomaticSerialization = FALSE;
 
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));

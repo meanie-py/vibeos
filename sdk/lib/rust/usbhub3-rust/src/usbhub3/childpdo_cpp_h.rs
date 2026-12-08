@@ -629,8 +629,8 @@ unsafe extern "system" fn HubPdoEvtParentInterfaceQuery(Device: WDFDEVICE, Inter
     (*Parent).Header.Size = core::mem::size_of::<UCXHUB_PARENT_INTERFACE>() as _;
     (*Parent).Header.Version = (UCXHUB_PARENT_INTERFACE_VERSION as u16);
     (*Parent).Header.Context = Pdo as PVOID;
-    (*Parent).Header.InterfaceReference = WdfDeviceInterfaceReferenceNoOp;
-    (*Parent).Header.InterfaceDereference = WdfDeviceInterfaceDereferenceNoOp;
+    (*Parent).Header.InterfaceReference = Some(WdfDeviceInterfaceReferenceNoOp);
+    (*Parent).Header.InterfaceDereference = Some(WdfDeviceInterfaceDereferenceNoOp);
 
     (*Parent).HubDepth = Depth;
     (*Parent).ParentCanWake = (*Child).HasProperty(ChildProperty_RemoteWakeCapable);
@@ -815,7 +815,7 @@ unsafe extern "system" fn HubPdoPowerIrpComplete(DeviceObject: PDEVICE_OBJECT, I
         IoMarkIrpPending(Irp);
     }
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubPdoEvtCompletePowerIrp);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubPdoEvtCompletePowerIrp));
     Config.AutomaticSerialization = FALSE;
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubPdoIrpWork);
     Attributes.ParentObject = ((*Pdo).m_Device).cast();
@@ -1121,7 +1121,7 @@ unsafe extern "system" fn HubPdoEvtCleanup(Object: WDFOBJECT) {
                 break 'body;
             }
 
-            Status = HubDriver.UnregisterPowerSetting((*Pdo).m_LpmSettings[Index as usize]);
+            Status = (HubDriver.UnregisterPowerSetting.unwrap_unchecked())((*Pdo).m_LpmSettings[Index as usize]);
             if !NT_SUCCESS!(Status) {
                 DPRINT1!("LPM setting %lu unregister failed 0x%lx\n", Index, Status);
             }
@@ -1140,12 +1140,12 @@ unsafe extern "system" fn HubPdoEvtCleanup(Object: WDFOBJECT) {
             core::ptr::addr_of_mut!(StopIdle) as *mut core::ffi::c_void,
             core::mem::size_of::<UCXHUB_STOP_IDLE_CONTEXT>(),
         );
-        (*Hub).m_Stack.BlockControllerIdle((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
+        ((*Hub).m_Stack.BlockControllerIdle.unwrap_unchecked())((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
 
         HubPdoPostAndWait(Child, DsmEvent_PdoCleanup, b"PdoCleanup\0".as_ptr() as PCSTR);
         HubPdoReleaseBillboard(Pdo);
 
-        (*Hub).m_Stack.AllowControllerIdle((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
+        ((*Hub).m_Stack.AllowControllerIdle.unwrap_unchecked())((*Hub).UsbDevice(), core::ptr::addr_of_mut!(StopIdle));
     }
 
     WdfObjectDereferenceWithTag((*Child).m_Object, HubTagPdo.as_ptr() as *mut core::ffi::c_void);
@@ -1178,7 +1178,7 @@ unsafe extern "system" fn HubPdoEvtD0Entry(Device: WDFDEVICE, PreviousState: WDF
 
     DPRINT!("Child PDO %p on port %u D0 entry from %d\n", Device, (*Pdo).m_PortNumber, PreviousState as i32);
 
-    (*Pdo).m_WdfPowerState = 1 as WDF_POWER_DEVICE_STATE; // WdfPowerDeviceD0
+    (*Pdo).m_WdfPowerState = WdfPowerDeviceD0 as WDF_POWER_DEVICE_STATE; // C name; was 1
     (*Pdo).m_Idle.Post(IdleEvent_PoweredUp, core::ptr::null_mut());
 
     /* Activating the hub's PoFx component for the host router is not supported */
@@ -1957,7 +1957,7 @@ unsafe extern "system" fn HubPdoDeviceConfigInfo(
         RtlCopyMemory!(
             core::ptr::addr_of_mut!((*Info).UxdSettings) as *mut core::ffi::c_void,
             core::ptr::addr_of!((*Child).m_Uxd) as *const core::ffi::c_void,
-            core::mem::size_of::<HUB_UXD_SETTINGS>(),
+            core::mem::size_of_val(&(*Info).UxdSettings),
         );
     }
 
@@ -2655,8 +2655,8 @@ unsafe extern "system" fn HubPdoAddInterfaces(Pdo: *mut HubPdo) -> NTSTATUS {
         );
         Parent.Header.Size = core::mem::size_of::<UCXHUB_PARENT_INTERFACE>() as _;
         Parent.Header.Version = (UCXHUB_PARENT_INTERFACE_VERSION as u16);
-        Parent.Header.InterfaceReference = WdfDeviceInterfaceReferenceNoOp;
-        Parent.Header.InterfaceDereference = WdfDeviceInterfaceDereferenceNoOp;
+        Parent.Header.InterfaceReference = Some(WdfDeviceInterfaceReferenceNoOp);
+        Parent.Header.InterfaceDereference = Some(WdfDeviceInterfaceDereferenceNoOp);
         Parent.HubDepth = (*(*Pdo).m_Hub).m_Parent.HubDepth + 1;
         Parent.HubSpeed = (*Child).Speed();
         Parent.IsEnhancedSuperSpeed = HubPdoIsEnhancedSuperSpeed(Child);
@@ -2683,8 +2683,8 @@ unsafe extern "system" fn HubPdoAddInterfaces(Pdo: *mut HubPdo) -> NTSTATUS {
     Location.Size = core::mem::size_of::<PNP_LOCATION_INTERFACE>() as _;
     Location.Version = (PNP_LOCATION_INTERFACE_VERSION as u16);
     Location.Context = Child as PVOID;
-    Location.InterfaceReference = WdfDeviceInterfaceReferenceNoOp;
-    Location.InterfaceDereference = WdfDeviceInterfaceDereferenceNoOp;
+    Location.InterfaceReference = Some(WdfDeviceInterfaceReferenceNoOp);
+    Location.InterfaceDereference = Some(WdfDeviceInterfaceDereferenceNoOp);
     Location.GetLocationString = Some(HubPdoGetLocationString);
 
     WDF_QUERY_INTERFACE_CONFIG_INIT(
@@ -3248,7 +3248,7 @@ impl DeviceMachine {
         }
 
         HubChildSetPdo(Child, WdfDeviceWdmGetDeviceObject((*(*Child).m_Pdo).m_Device));
-        (*(*Child).m_Port).m_ConnectionStatus = DeviceConnected;
+        (*(*Child).m_Port).m_ConnectionStatus = _USB_CONNECTION_STATUS_DeviceConnected;
         return TRUE;
     }
     pub unsafe fn CreatePlaceholderPdo(&mut self) -> BOOLEAN {
@@ -3356,7 +3356,7 @@ impl DeviceMachine {
         }
 
         HubTakeClientRequest(Child);
-        (*(*Child).m_Port).m_ConnectionStatus = DeviceConnected;
+        (*(*Child).m_Port).m_ConnectionStatus = _USB_CONNECTION_STATUS_DeviceConnected;
         DPRINT!("Port %u client request %p done\n", (*Pdo).m_PortNumber, Request);
         WdfRequestComplete(Request, STATUS_SUCCESS);
     }

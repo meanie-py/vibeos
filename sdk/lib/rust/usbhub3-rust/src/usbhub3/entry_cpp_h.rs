@@ -119,7 +119,7 @@ unsafe extern "system" fn HubReadGlobalPolicy() {
     }
 
     Index = 0;
-    while (Index as usize) < RTL_NUMBER_OF!(HubGlobalPolicy) {
+    'policy: while (Index as usize) < RTL_NUMBER_OF!(HubGlobalPolicy) {
         'body: {
             Status = HubQueryRegistryULong(Key, HubGlobalPolicy[Index as usize].Name, core::ptr::addr_of_mut!(Value));
             if Status == STATUS_OBJECT_NAME_NOT_FOUND {
@@ -128,7 +128,7 @@ unsafe extern "system" fn HubReadGlobalPolicy() {
 
             if !NT_SUCCESS!(Status) {
                 DPRINT1!("Reading %S failed 0x%lx\n", HubGlobalPolicy[Index as usize].Name, Status);
-                break;
+                break 'policy;
             }
 
             ((HubGlobalPolicy[Index as usize].Apply).unwrap_unchecked())(Value);

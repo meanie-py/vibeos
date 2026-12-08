@@ -35,7 +35,7 @@ impl DeviceMachine {
                 return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__StoppedAddressed);
             }
             DsmEvent_PortDetached => {
-                return (*this_).DisableAndDelete(Some(DeviceMachine__EndAfterDetach));
+                return (*this_).DisableAndDelete(Some(DeviceMachine::EndAfterDetach));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();

@@ -197,14 +197,14 @@ impl DeviceMachine {
                 if (*this_).EnumRetriesUsedUp() == 0 {
                     return (*this_).Wait(
                         core::ptr::addr_of!(DeviceMachine__EnablingDevice),
-                        Some(DeviceMachine__ReenumEnabled),
+                        Some(DeviceMachine::ReenumEnabled),
                     );
                 }
 
                 return (*this_).Request(
                     core::ptr::addr_of!(DeviceMachine__Requesting),
-                    Some(DeviceMachine__FailIoAndDisablePort),
-                    Some(DeviceMachine__ReenumPortOffDeviceDisabled),
+                    Some(DeviceMachine::FailIoAndDisablePort),
+                    Some(DeviceMachine::ReenumPortOffDeviceDisabled),
                 );
             }
 
@@ -259,7 +259,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_SuspendedAfterHubResume | DsmEvent_ResumedWithHub | DsmEvent_NeedsReenumeration => {
                 let _ = (*this_).DeviceProgrammingLost();
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__EnablingDevice), Some(DeviceMachine__ReenumEnabled));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__EnablingDevice), Some(DeviceMachine::ReenumEnabled));
             }
             DsmEvent_HubStoppedHoldingReference => {
                 return (*this_).ReenumParkForHub();
@@ -269,7 +269,7 @@ impl DeviceMachine {
             }
             DsmEvent_HubStarted => {
                 (*this_).ReferenceDevicePower();
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__EnablingDevice), Some(DeviceMachine__ReenumEnabled));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__EnablingDevice), Some(DeviceMachine::ReenumEnabled));
             }
             _ => {
                 return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
@@ -352,10 +352,10 @@ impl DeviceMachine {
     pub unsafe fn ReenumRetryOrFail(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).EnumRetriesUsedUp() != 0 {
-            return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some, Some);
+            return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine::FailIoAndPurge), Some(DeviceMachine::ReenumPurgedAfterFailure));
         }
 
-        return (*this_).Delay(DsmDelayEnumRetry, Some);
+        return (*this_).Delay(DsmDelayEnumRetry, Some(DeviceMachine::ReenumRetryDelayEnded));
     }
     pub unsafe fn FailIoAndPurge(&mut self) {
         let this_: *mut Self = self;
@@ -396,7 +396,7 @@ impl DeviceMachine {
             DsmEvent_PortFault | DsmEvent_PortDisableDone => {
                 return (*this_).Wait(
                     core::ptr::addr_of!(DeviceMachine__DisablingDevice),
-                    Some(DeviceMachine__ReenumDisabledThenPark),
+                    Some(DeviceMachine::ReenumDisabledThenPark),
                 );
             }
             _ => {
@@ -437,7 +437,7 @@ impl DeviceMachine {
 
         return (*this_).Wait(
             core::ptr::addr_of!(DeviceMachine__TimerAfterDetach),
-            Some(DeviceMachine__ReenumTimerFlushedOnDetach),
+            Some(DeviceMachine::ReenumTimerFlushedOnDetach),
         );
     }
     pub unsafe fn ReenumTimerFlushedOnDetach(&mut self, Event: DsmEvent) -> SM_RESULT {
@@ -514,10 +514,10 @@ impl DeviceMachine {
     pub unsafe fn ReenumRetryOrFailHoldingAddressZero(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (((*this_).EnumRetriesUsedUp()) != 0) {
-            return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(Some), Some(Some));
+            return (*this_).Request(core::ptr::addr_of!(DeviceMachine__RequestingCritical), Some(DeviceMachine::FailIoAndPurge), Some(DeviceMachine::ReenumPurgedHoldingAddressZero));
         }
 
-        return (*this_).Delay(DsmDelayEnumRetry, Some(Some));
+        return (*this_).Delay(DsmDelayEnumRetry, Some(DeviceMachine::ReenumRetryDelayEndedHoldingAddressZero));
     }
     pub unsafe fn ReenumPurgedHoldingAddressZero(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -599,7 +599,7 @@ impl DeviceMachine {
             return (*this_).EndWith(DsmEvent_Failed);
         }
 
-        return (*this_).Delay(DsmDelayPostReset, Some(DeviceMachine__Again20FirstDelayEnded));
+        return (*this_).Delay(DsmDelayPostReset, Some(DeviceMachine::Again20FirstDelayEnded));
     }
     pub unsafe fn Again20FirstDelayEnded(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -636,7 +636,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_PortResetDone => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__NotifyingReset), Some(DeviceMachine__Again20SecondResetNotified));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__NotifyingReset), Some(DeviceMachine::Again20SecondResetNotified));
             }
 
             DsmEvent_PortResetTimeout => {
@@ -649,7 +649,7 @@ impl DeviceMachine {
             }
 
             DsmEvent_PortResetAbortedForSuspend => {
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__EndOnHubOrDetach));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::EndOnHubOrDetach));
             }
 
             DsmEvent_PortDetached => {
@@ -658,7 +658,7 @@ impl DeviceMachine {
 
             DsmEvent_HubStopping | DsmEvent_HubSuspending => {
                 (*this_).m_HubEvent = Event;
-                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine__EndOnResetForHub));
+                return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::EndOnResetForHub));
             }
 
             _ => {
@@ -739,8 +739,8 @@ impl DeviceMachine {
                 if (((*this_).AltEnumNeededOnReenum()) != 0) {
                     return (*this_).Request(
                         &DeviceMachine__RequestingCritical,
-                        Some(Some),
-                        Some(Some),
+                        Some(DeviceMachine::SendAltEnumCommand),
+                        Some(DeviceMachine::ReenumAltEnumSent),
                     );
                 }
 
@@ -1004,7 +1004,7 @@ impl DeviceMachine {
                     return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BugChecking);
                 }
 
-                (*this_).m_AfterConfigure = Some(DeviceMachine__ReconfiguredBootDevice);
+                (*this_).m_AfterConfigure = Some(DeviceMachine::ReconfiguredBootDevice);
                 return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__Configuring);
             }
 
@@ -1102,7 +1102,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
+        return (*this_).AtPassive(Some(DeviceMachine::ReportMissingAndLeave));
     }
     pub unsafe fn ReenumDisabledThenCycle(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1116,7 +1116,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                return (*this_).AtPassive(Some(DeviceMachine__ReenumCleanUpOldConfig));
+                return (*this_).AtPassive(Some(DeviceMachine::ReenumCleanUpOldConfig));
             }
 
             DsmEvent_Failed => {
@@ -1132,13 +1132,13 @@ impl DeviceMachine {
             DsmEvent_FailedDeviceEnabled => {
                 return (*this_).Wait(
                     core::ptr::addr_of!(DeviceMachine__DisablingDevice),
-                    Some(DeviceMachine__ReenumDisabledThenSignalAndCycle),
+                    Some(DeviceMachine::ReenumDisabledThenSignalAndCycle),
                 );
             }
 
             DsmEvent_PortDetached => {
                 (*this_).SignalPnpWaiter();
-                return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
+                return (*this_).AtPassive(Some(DeviceMachine::ReportMissingAndLeave));
             }
 
             _ => {
@@ -1423,7 +1423,7 @@ impl DeviceMachine {
             core::ptr::addr_of!(DeviceMachine__Reenumerating),
             DsmReenumUnconfigured,
             TRUE,
-            Some(DeviceMachine__ReenumDoneForClientUnconfigured),
+            Some(DeviceMachine::ReenumDoneForClientUnconfigured),
         );
     }
     pub unsafe fn ReenumForClientConfigured(&mut self) -> SM_RESULT {
@@ -1439,7 +1439,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_DetachEndsReset = AfterReattach;
-        return (*this_).Reenumerate(&DeviceMachine__Reenumerating, kind, FALSE, Some(DeviceMachine__ReenumDoneForBootDevice));
+        return (*this_).Reenumerate(&DeviceMachine__Reenumerating, kind, FALSE, Some(DeviceMachine::ReenumDoneForBootDevice));
     }
     pub unsafe fn ReenumForHubStart(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1447,7 +1447,7 @@ impl DeviceMachine {
             core::ptr::addr_of!(DeviceMachine__ReenumeratingForHubStart) as *const SmState_DeviceMachine_DsmEvent,
             DsmReenumUnconfigured,
             FALSE,
-            Some(DeviceMachine__ReenumDoneForHubStart),
+            Some(DeviceMachine::ReenumDoneForHubStart),
         );
     }
     pub unsafe fn ReenumForStart(&mut self, Kind: DSM_REENUM) -> SM_RESULT {
@@ -1463,11 +1463,11 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         if Configured != 0 {
             return (*this_).Reenumerate(core::ptr::addr_of!(DeviceMachine__ReenumeratingForPower), DsmReenumConfigured, FALSE,
-                Some(DeviceMachine__ReenumDoneForHubResumeConfigured));
+                Some(DeviceMachine::ReenumDoneForHubResumeConfigured));
         }
 
         return (*this_).Reenumerate(core::ptr::addr_of!(DeviceMachine__ReenumeratingForPower), DsmReenumUnconfigured, FALSE,
-            Some(DeviceMachine__ReenumDoneForHubResumeUnconfigured));
+            Some(DeviceMachine::ReenumDoneForHubResumeUnconfigured));
     }
     pub unsafe fn ReenumForResume(&mut self, Configured: BOOLEAN) -> SM_RESULT {
         let this_: *mut Self = self;

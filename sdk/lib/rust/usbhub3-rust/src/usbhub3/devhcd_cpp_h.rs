@@ -55,7 +55,7 @@ unsafe extern "system" fn HubChildNewPayload(Child: *mut HubChild, Size: ULONG) 
 }
 
 unsafe extern "system" fn HubChildStartBandwidthTimer(this_: *mut HubChild) {
-    WdfTimerStart((*this_).m_BandwidthRetryTimer, WDF_REL_TIMEOUT_IN_MS(BANDWIDTH_RETRY_DELAY_MS));
+    WdfTimerStart((*this_).m_BandwidthRetryTimer, WDF_REL_TIMEOUT_IN_MS((BANDWIDTH_RETRY_DELAY_MS as _)));
 }
 
 unsafe extern "system" fn HubChildStopBandwidthTimer(Child: *mut HubChild) {
@@ -503,7 +503,7 @@ pub unsafe extern "system" fn HubChildDeleteInterface(Child: *mut HubChild, Inte
             continue;
         }
 
-        (*Hub).m_Stack.EndpointDelete((*Hub).UsbDevice(), (*Child).m_UsbDevice, (*Pipe).Endpoint);
+        ((*Hub).m_Stack.EndpointDelete.unwrap_unchecked())((*Hub).UsbDevice(), (*Child).m_UsbDevice, (*Pipe).Endpoint);
         (*Pipe).State = PipeState_Deleted;
         Index += 1;
     }
@@ -558,7 +558,7 @@ pub unsafe extern "system" fn HubChildForwardToController(Child: *mut HubChild) 
 pub unsafe extern "system" fn HubChildSetPdo(this_: *mut HubChild, Pdo: PDEVICE_OBJECT) {
     let mut Hub: *mut HubFdo = (*this_).m_Hub;
 
-    (*Hub).m_Stack.DeviceSetPdo((*Hub).UsbDevice(), (*this_).m_UsbDevice, Pdo);
+    ((*Hub).m_Stack.DeviceSetPdo.unwrap_unchecked())((*Hub).UsbDevice(), (*this_).m_UsbDevice, Pdo);
 }
 
 unsafe extern "system" fn HubQueryBusInformation(

@@ -519,7 +519,7 @@ impl PortMachine {
         if Kind == PortMachine_OLD_DEVICE_KIND_OldDeviceResetInProgress {
             /* The previous table retried here until creation worked */
             while (*this_).CreateDevice() == 0 {
-                NOTHING;
+                /* NOTHING */
             }
         } else if (*this_).CreateDevice() == 0 {
             return (*this_).CheckOldDevice(Kind);

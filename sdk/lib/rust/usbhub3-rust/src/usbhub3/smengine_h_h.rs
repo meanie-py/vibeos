@@ -321,7 +321,7 @@ impl SmMachine_HubMachine_HubEvent {
         ((*this_).m_Depth) as _
     }
     pub unsafe fn SmMakeResult(Kind: SM_RESULT_KIND, Ev: USHORT, Target: *const core::ffi::c_void) -> SM_RESULT {
-        let result = SM_RESULT { Kind: Kind as UCHAR, Flags: SM_FRAME_INNERMOST, Ev: Ev, Target: Target };
+        let result = SM_RESULT { Kind: Kind as UCHAR, Frame: (SM_FRAME_INNERMOST as u8), Event: Ev, Target: Target };
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
@@ -852,8 +852,8 @@ impl SmMachine_PortMachine_PortEvent {
     pub unsafe fn SmMakeResult(Kind: SM_RESULT_KIND, Ev: USHORT, Target: *const core::ffi::c_void) -> SM_RESULT {
         let result: SM_RESULT = SM_RESULT {
             Kind: Kind as UCHAR,
-            State: SM_FRAME_INNERMOST,
-            Ev: Ev,
+            Frame: (SM_FRAME_INNERMOST as u8),
+            Event: Ev,
             Target: Target,
         };
         return result;
@@ -1377,10 +1377,10 @@ impl SmMachine_DeviceMachine_DsmEvent {
     }
     pub unsafe fn SmMakeResult(Kind: SM_RESULT_KIND, Ev: USHORT, Target: *const core::ffi::c_void) -> SM_RESULT {
         let result = SM_RESULT {
-            kind: Kind as UCHAR,
-            state: SM_FRAME_INNERMOST,
-            ev: Ev,
-            target: Target,
+            Kind: Kind as UCHAR,
+            Frame: (SM_FRAME_INNERMOST as u8),
+            Event: Ev,
+            Target: Target,
         };
         return result;
     }
@@ -1887,7 +1887,7 @@ impl SmMachine_IdleMachine_IdleEvent {
         return (*this_).m_Frames[(*this_).m_Depth as usize];
     }
     pub unsafe fn SmMakeResult(Kind: SM_RESULT_KIND, Ev: USHORT, Target: *const core::ffi::c_void) -> SM_RESULT {
-        let result = SM_RESULT { Kind: Kind as UCHAR, Field1: SM_FRAME_INNERMOST, Ev: Ev, Target: Target };
+        let result = SM_RESULT { Kind: Kind as UCHAR, Frame: (SM_FRAME_INNERMOST as u8), Event: Ev, Target: Target };
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {

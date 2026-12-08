@@ -362,11 +362,11 @@ impl PortMachine {
                 if (*this_).m_Usb3 != 0 {
                     return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__OverCurrentWait) as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ChangeConnect => {
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__OverCurrentWait) as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ChangeNeedsHubReset => {
@@ -375,9 +375,9 @@ impl PortMachine {
                 }
                 (*this_).RequestHubReset();
                 let Target: *const SmState_PortMachine_PortEvent = if (*this_).StopTimer() != 0 {
-                    PortMachine__EmptyHubResetWait as usize as *const SmState_PortMachine_PortEvent
+                    core::ptr::addr_of!(PortMachine__EmptyHubResetWait) as usize as *const SmState_PortMachine_PortEvent
                 } else {
-                    PortMachine__EmptyHubResetTimerWait as usize as *const SmState_PortMachine_PortEvent
+                    core::ptr::addr_of!(PortMachine__EmptyHubResetTimerWait) as usize as *const SmState_PortMachine_PortEvent
                 };
                 return SmMachine_PortMachine_PortEvent::SmTransition(Target);
             }
@@ -392,13 +392,13 @@ impl PortMachine {
 
             PortEvent_TimerExpired => {
                 if (*this_).OverCurrentPersists() != 0 {
-                    return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__NotifyingOverCurrent as usize as *const SmState_PortMachine_PortEvent);
+                    return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__NotifyingOverCurrent) as usize as *const SmState_PortMachine_PortEvent);
                 }
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__PoweringPort as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__PoweringPort) as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_HubStopping | PortEvent_HubSuspending => {
-                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__FlushBeforeOffEmpty as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffEmpty) as usize as *const SmState_PortMachine_PortEvent);
             }
 
             _ => {

@@ -186,7 +186,7 @@ pub unsafe extern "system" fn HubClearTtBuffer(HubContext: UCXHUB_HUB_CONTEXT, D
         ExFreePoolWithTag(Clear as PVOID, HUB_TAG_HUB);
     }
 
-    (*Hub).m_Stack.ClearTtBufferComplete((*Hub).m_Stack.Hub, Endpoint);
+    ((*Hub).m_Stack.ClearTtBufferComplete.unwrap_unchecked())((*Hub).m_Stack.Hub, Endpoint);
 }
 
 unsafe extern "system" fn HubControlComplete(
@@ -668,7 +668,7 @@ impl HubMachine {
     }
     pub unsafe fn LostHubChange(&mut self) -> HubChange {
         let this_: *mut Self = self;
-        return HubChange_HubChange_None;
+        return HubChange_None;
     }
     pub unsafe fn ConfigDescriptorTruncated(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;

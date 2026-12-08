@@ -61,7 +61,7 @@ unsafe extern "system" fn HubBootAfterRecovery(Child: *mut HubChild) {
 
     (*(*Child).m_Port).ClearFlag(PortFlag_PendingRecoveryUpdate);
 
-    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), HubBootRecoveryWorkItem);
+    WDF_WORKITEM_CONFIG_INIT(core::ptr::addr_of_mut!(Config), Some(HubBootRecoveryWorkItem));
     WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
     Attributes.ParentObject = ((*(*Child).m_Pdo).m_Device).cast();
 

@@ -104,22 +104,7 @@ static HUB_UNKNOWN_DEVICE_NAME: [u16; 19] = [
     0,
 ];
 
-pub static mut HubFailureIds: [HubFailureId; 8] = [
-    HubFailureId { Id: HUB_ENUM_DEVICE_DESCRIPTOR_FAILED, Code: 0x0002, Name: HUB_FAILURE_NAME_0.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_SET_ADDRESS_FAILED, Code: 0x0004, Name: HUB_FAILURE_NAME_1.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_PORT_RESET_FAILED, Code: 0x0001, Name: HUB_FAILURE_NAME_2.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_BAD_CONFIG_DESCRIPTOR, Code: 0x0006, Name: HUB_FAILURE_NAME_3.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_BAD_DEVICE_DESCRIPTOR, Code: 0x0005, Name: HUB_FAILURE_NAME_4.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_CONFIG_DESCRIPTOR_FAILED, Code: 0x0003, Name: HUB_FAILURE_NAME_5.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_LINK_SS_INACTIVE, Code: 0x0007, Name: HUB_FAILURE_NAME_6.as_ptr() },
-    HubFailureId { Id: HUB_ENUM_LINK_COMPLIANCE, Code: 0x0008, Name: HUB_FAILURE_NAME_7.as_ptr() },
-];
 
-pub static mut HubUnknownDeviceId: HubFailureId = HubFailureId {
-    Id: core::ptr::null(),
-    Code: 0x0000,
-    Name: HUB_UNKNOWN_DEVICE_NAME.as_ptr(),
-};
 
 
 
@@ -319,7 +304,7 @@ unsafe extern "system" fn HubIdBuildDeviceId(Child: *mut HubChild, DeviceInit: P
         ProductId = (*HubFailureIdFor(Child)).ProductId;
     }
 
-    Text.Format(CPP_COM_WSTR_9E63C8DD4121.as_ptr(), VendorId, ProductId);
+    HubIdText_Format!(Text, CPP_COM_WSTR_9E63C8DD4121.as_ptr(), VendorId as core::ffi::c_uint, ProductId as core::ffi::c_uint);
     if (*Child).HasHack(ChildHack_NonFunctional) != 0 {
         Text.Append(CPP_COM_WSTR_092E0689FD28.as_ptr());
     }
@@ -349,14 +334,14 @@ pub unsafe extern "system" fn HubIdBuildHardwareIds(Child: *mut HubChild, Device
 
     HubIdRevisionText((*Descriptor).bcdUSB, (*Descriptor).bcdDevice, Revision.as_mut_ptr());
 
-    Text.Format(CPP_COM_WSTR_843446F09024.as_ptr(), (*Descriptor).idVendor, (*Descriptor).idProduct);
+    HubIdText_Format!(Text, CPP_COM_WSTR_843446F09024.as_ptr(), (*Descriptor).idVendor as core::ffi::c_uint, (*Descriptor).idProduct as core::ffi::c_uint);
     Text.Append(Revision.as_ptr());
     Status = HubIdEmitText(&mut Sink, &mut Text);
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_9E63C8DD4121.as_ptr(), (*Descriptor).idVendor, (*Descriptor).idProduct);
+    HubIdText_Format!(Text, CPP_COM_WSTR_9E63C8DD4121.as_ptr(), (*Descriptor).idVendor as core::ffi::c_uint, (*Descriptor).idProduct as core::ffi::c_uint);
     return HubIdEmitText(&mut Sink, &mut Text);
 }
 
@@ -373,19 +358,19 @@ unsafe extern "system" fn HubIdBuildCompositeIds(Child: *mut HubChild, Sink: *co
     let mut Index: ULONG;
 
     /* "Prot00" without the underscore is intentional */
-    Text.Format(CPP_COM_WSTR_49DAE60F1FA7.as_ptr(), VendorId);
+    HubIdText_Format!(Text, CPP_COM_WSTR_49DAE60F1FA7.as_ptr(), VendorId as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of_mut!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_274434D79A1A.as_ptr(), VendorId);
+    HubIdText_Format!(Text, CPP_COM_WSTR_274434D79A1A.as_ptr(), VendorId as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of_mut!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_F0BF54677741.as_ptr(), VendorId);
+    HubIdText_Format!(Text, CPP_COM_WSTR_F0BF54677741.as_ptr(), VendorId as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of_mut!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
@@ -477,37 +462,37 @@ unsafe extern "system" fn HubIdBuildClassIds(Child: *mut HubChild, Sink: *const 
     }
 
     /* COMPAT_VID class ids, between the MS OS ids and the plain class ids */
-    Text.Format(CPP_COM_WSTR_C3A03B12FE5B.as_ptr(), VendorId, Class, SubClass, Protocol);
+    HubIdText_Format!(Text, CPP_COM_WSTR_C3A03B12FE5B.as_ptr(), VendorId as core::ffi::c_uint, Class as core::ffi::c_uint, SubClass as core::ffi::c_uint, Protocol as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_D613CE798218.as_ptr(), VendorId, Class, SubClass);
+    HubIdText_Format!(Text, CPP_COM_WSTR_D613CE798218.as_ptr(), VendorId as core::ffi::c_uint, Class as core::ffi::c_uint, SubClass as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_B47EF2A28C63.as_ptr(), VendorId, Class);
+    HubIdText_Format!(Text, CPP_COM_WSTR_B47EF2A28C63.as_ptr(), VendorId as core::ffi::c_uint, Class as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_65E4D29CAB9E.as_ptr(), Class, SubClass, Protocol);
+    HubIdText_Format!(Text, CPP_COM_WSTR_65E4D29CAB9E.as_ptr(), Class as core::ffi::c_uint, SubClass as core::ffi::c_uint, Protocol as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_60BEFE89D85C.as_ptr(), Class, SubClass);
+    HubIdText_Format!(Text, CPP_COM_WSTR_60BEFE89D85C.as_ptr(), Class as core::ffi::c_uint, SubClass as core::ffi::c_uint);
     Status = HubIdEmitText(Sink, core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
         return Status;
     }
 
-    Text.Format(CPP_COM_WSTR_42541630D489.as_ptr(), Class);
+    HubIdText_Format!(Text, CPP_COM_WSTR_42541630D489.as_ptr(), Class as core::ffi::c_uint);
     return HubIdEmitText(Sink, core::ptr::addr_of!(Text));
 }
 #[no_mangle]
@@ -601,7 +586,7 @@ unsafe extern "system" fn HubIdGenerateContainerId(Child: *mut HubChild) {
 
     HubSha1Init(core::ptr::addr_of_mut!(Sha));
     HubSha1Update(core::ptr::addr_of_mut!(Sha), core::ptr::addr_of!(HubContainerIdNamespace) as PVOID, (core::mem::size_of_val(&HubContainerIdNamespace)) as SIZE_T);
-    HubSha1Update(core::ptr::addr_of_mut!(Sha), Name, (NameLength) as SIZE_T);
+    HubSha1Update(core::ptr::addr_of_mut!(Sha), (Name).cast_const().cast(), (NameLength) as SIZE_T);
     HubSha1Final(core::ptr::addr_of_mut!(Sha), Digest.as_mut_ptr());
     ExFreePoolWithTag((Name).cast(), HUB_TAG_DEVICE);
 
@@ -634,10 +619,10 @@ unsafe extern "system" fn HubIdBuildContainerId(Child: *mut HubChild, DeviceInit
         return;
     }
 
-    Text.Format(CPP_COM_WSTR_0C24D9180CFF.as_ptr(),
-                (*Id).Data1, (*Id).Data2, (*Id).Data3,
-                (*Id).Data4[0], (*Id).Data4[1], (*Id).Data4[2], (*Id).Data4[3],
-                (*Id).Data4[4], (*Id).Data4[5], (*Id).Data4[6], (*Id).Data4[7]);
+    HubIdText_Format!(Text, CPP_COM_WSTR_0C24D9180CFF.as_ptr(),
+                (*Id).Data1, (*Id).Data2 as core::ffi::c_uint, (*Id).Data3 as core::ffi::c_uint,
+                (*Id).Data4[0] as core::ffi::c_uint, (*Id).Data4[1] as core::ffi::c_uint, (*Id).Data4[2] as core::ffi::c_uint, (*Id).Data4[3] as core::ffi::c_uint,
+                (*Id).Data4[4] as core::ffi::c_uint, (*Id).Data4[5] as core::ffi::c_uint, (*Id).Data4[6] as core::ffi::c_uint, (*Id).Data4[7] as core::ffi::c_uint);
 
     Status = HubIdEmitText(core::ptr::addr_of!(Sink), core::ptr::addr_of!(Text));
     if !NT_SUCCESS!(Status) {
@@ -1104,18 +1089,15 @@ impl HubIdSink {
 }
 
 impl HubIdText {
+    /// `Format(Format, ...)` with NO variadic arguments, the one arity a Rust method can take;
+    /// every call with arguments is `HubIdText_Format!` (prelude), the same print.
     pub unsafe fn Format(&mut self, Format: PCWSTR) {
         let this_: *mut Self = self;
-        let mut Args: va_list = core::mem::zeroed();
-
-        va_start!(core::ptr::addr_of_mut!(Args), Format);
-        (*this_).Status = RtlStringCbVPrintfW(
-            core::ptr::addr_of_mut!((*this_).Buffer) as *mut WCHAR,
-            core::mem::size_of::<[WCHAR; 128]>() as usize,
-            Format,
-            Args,
+        (*this_).Status = RtlStringCbPrintfW!(
+            (*this_).Buffer.as_mut_ptr(),
+            core::mem::size_of_val(&(*this_).Buffer),
+            Format
         );
-        va_end!(core::ptr::addr_of_mut!(Args));
     }
     pub unsafe fn Set(&mut self, Text: PCWSTR) {
         let this_: *mut Self = self;

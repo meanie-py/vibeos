@@ -224,7 +224,7 @@ impl PortMachine {
             PsmTimerResetPoll => {
                 let Queued: BOOLEAN = WdfTimerStart(
                     (*(*this_).m_Port).m_ResetPollTimer,
-                    WDF_REL_TIMEOUT_IN_MS(PORT_RESET_POLL_TIME),
+                    WDF_REL_TIMEOUT_IN_MS((PORT_RESET_POLL_TIME as _)),
                 );
 
                 if Queued != 0 {
@@ -507,7 +507,7 @@ impl HubPort {
 
         WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(core::ptr::addr_of_mut!(Attributes), HubPort);
         Attributes.ParentObject = ((*Hub).m_Device).cast();
-        Attributes.ExecutionLevel = 1; // WdfExecutionLevelPassive
+        Attributes.ExecutionLevel = WdfExecutionLevelPassive as _; // C name; was 1
         Attributes.EvtCleanupCallback = Some(HubPort::EvtCleanup);
         Attributes.EvtDestroyCallback = Some(HubPort::EvtDestroy);
 
@@ -531,18 +531,15 @@ impl HubPort {
         if !NT_SUCCESS!(Status) {
             DPRINT1!("Port %u control request creation failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
             // goto Failed
-            'failed: {
-                break 'failed;
-            }
             WdfObjectDelete(Object);
             return core::ptr::null_mut();
         }
 
         (*Port).m_Machine.Initialize(Port, (*Port).IsUsb30());
-        (*Port).m_Timer.Initialize(HubPort::TimerFired, (Port).cast());
+        (*Port).m_Timer.Initialize(Some(HubPort::TimerFired), (Port).cast());
 
         if (((*Hub).HasFlag(HubFlag_DelayAfterResetComplete)) != 0) {
-            WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), HubPort::ResetPollFired);
+            WDF_TIMER_CONFIG_INIT(core::ptr::addr_of_mut!(TimerConfig), Some(HubPort::ResetPollFired));
             WDF_OBJECT_ATTRIBUTES_INIT(core::ptr::addr_of_mut!(Attributes));
             Attributes.ParentObject = Object;
 
@@ -554,7 +551,8 @@ impl HubPort {
             if !NT_SUCCESS!(Status) {
                 DPRINT1!("Port %u reset poll timer creation failed 0x%lx\n", (*Port).Number() as core::ffi::c_uint, Status);
                 // goto Failed
-                break_failed_placeholder();
+                WdfObjectDelete(Object);
+                return core::ptr::null_mut();
             }
         }
 
@@ -562,7 +560,8 @@ impl HubPort {
         if (*Port).m_WorkItem.is_null() {
             DPRINT1!("Port %u work item allocation failed\n", (*Port).Number() as core::ffi::c_uint);
             // goto Failed
-            break_failed_placeholder();
+            WdfObjectDelete(Object);
+            return core::ptr::null_mut();
         }
 
         DPRINT!("Hub %p created port %p number %u\n", Hub, Port, (*Port).Number());

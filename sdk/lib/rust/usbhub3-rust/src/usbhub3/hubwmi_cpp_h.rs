@@ -666,7 +666,7 @@ pub unsafe extern "system" fn HubWmiNotifyBootSurpriseRemoval() {
 
 #[no_mangle]
 pub unsafe extern "system" fn HubWmiNotifyOverCurrent(Hub: *mut HubFdo, PortNumber: ULONG) {
-    HubWmiFirePortEvent(Hub, PortNumber, OverCurrent);
+    HubWmiFirePortEvent(Hub, PortNumber, (HubChange_OverCurrent) as USB_NOTIFICATION_TYPE);
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubWmiNotifyEnumerationFailure(Hub: *mut HubFdo, PortNumber: ULONG) {

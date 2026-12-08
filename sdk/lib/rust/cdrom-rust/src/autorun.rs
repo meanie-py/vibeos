@@ -832,7 +832,7 @@ pub unsafe extern "system" fn RequestSetupMcnRequest(
         RtlZeroMemory(buffer as *mut core::ffi::c_void, SENSE_BUFFER_SIZE);
 
         (*srb).QueueTag = 0; // SP_UNTAGGED
-        (*srb).QueueAction = 0; // SRB_SIMPLE_TAG_REQUEST
+        (*srb).QueueAction = SRB_SIMPLE_TAG_REQUEST as _; // was 0: recalled, not the C's 0x20
         (*srb).Length = core::mem::size_of::<SCSI_REQUEST_BLOCK>() as u16;
         (*srb).Function = 0x00; // SRB_FUNCTION_EXECUTE_SCSI
         (*srb).SenseInfoBuffer = buffer as *mut core::ffi::c_void;
@@ -845,10 +845,10 @@ pub unsafe extern "system" fn RequestSetupMcnRequest(
         (*srb).SrbFlags |= (*info).SrbFlags; // SET_FLAG expansion
 
         if UseGesn == 0 {
-            (*srb).TimeOutValue = 10; // CDROM_TEST_UNIT_READY_TIMEOUT
+            (*srb).TimeOutValue = CDROM_TEST_UNIT_READY_TIMEOUT as _; // was 10: cdrom.h says 0x14
             (*srb).CdbLength = 6;
             (*srb).DataTransferLength = 0;
-            (*srb).SrbFlags |= 0x02; // SRB_FLAGS_NO_DATA_TRANSFER
+            (*srb).SrbFlags |= SRB_FLAGS_NO_DATA_TRANSFER as u32; // was 0x02 (QUEUE_ACTION_ENABLE); the C's is 0
             (*nextIrpStack).Parameters.DeviceIoControl.IoControlCode = 0x001B0013; // IOCTL_SCSI_EXECUTE_NONE
             (*srb).DataBuffer = core::ptr::null_mut();
             (*srb).DataTransferLength = 0;
@@ -861,7 +861,7 @@ pub unsafe extern "system" fn RequestSetupMcnRequest(
             (*srb).TimeOutValue = 0x4; // GESN_TIMEOUT_VALUE
             (*srb).CdbLength = 10;
             (*srb).SrbFlags |= 0x40; // SRB_FLAGS_DATA_IN
-            (*nextIrpStack).Parameters.DeviceIoControl.IoControlCode = 0x4D014; // IOCTL_SCSI_EXECUTE_IN
+            (*nextIrpStack).Parameters.DeviceIoControl.IoControlCode = IOCTL_SCSI_EXECUTE_IN as _; // was 0x4D014: the C's is 0x1B0011
             (*srb).DataBuffer = (*info).Gesn.Buffer as *mut core::ffi::c_void;
             (*srb).DataTransferLength = (*info).Gesn.BufferSize;
             (*irp).MdlAddress = (*info).Gesn.Mdl as *mut _;

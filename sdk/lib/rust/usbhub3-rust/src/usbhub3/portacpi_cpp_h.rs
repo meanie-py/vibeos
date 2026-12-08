@@ -189,17 +189,17 @@ unsafe extern "system" fn HubAcpiEvaluateDsm(
         core::mem::size_of::<GUID>(),
     );
 
-    Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
+    Argument = ACPI_METHOD_NEXT_ARGUMENT!(Argument);
     (*Argument).Type = (ACPI_METHOD_ARGUMENT_INTEGER as u16);
     (*Argument).DataLength = (core::mem::size_of::<ULONG>() as ULONG) as u16;
     (*Argument).__bindgen_anon_1.Argument = HUB_DSM_REVISION;
 
-    Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
+    Argument = ACPI_METHOD_NEXT_ARGUMENT!(Argument);
     (*Argument).Type = (ACPI_METHOD_ARGUMENT_INTEGER as u16);
     (*Argument).DataLength = (core::mem::size_of::<ULONG>() as ULONG) as u16;
     (*Argument).__bindgen_anon_1.Argument = Function;
 
-    Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
+    Argument = ACPI_METHOD_NEXT_ARGUMENT!(Argument);
     (*Argument).Type = (ACPI_METHOD_ARGUMENT_PACKAGE as u16);
     (*Argument).DataLength = 0;
 
@@ -368,14 +368,14 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
                 break 'body;
             }
 
-            Next = ACPI_METHOD_NEXT_ARGUMENT(Argument);
+            Next = ACPI_METHOD_NEXT_ARGUMENT!(Argument);
             if HubAcpiArgumentFits(Next, End) != 0 && (*Next).Type == (ACPI_METHOD_ARGUMENT_PACKAGE as u16) {
                 Package = Next;
                 break 'scan;
             }
         }
         Index += 1;
-        Argument = ACPI_METHOD_NEXT_ARGUMENT(Argument);
+        Argument = ACPI_METHOD_NEXT_ARGUMENT!(Argument);
     }
 
     if Package.is_null() {
@@ -410,7 +410,7 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
             }
 
             /* A device reference in the ASL arrives as the path string of that device */
-            Next = ACPI_METHOD_NEXT_ARGUMENT(Name);
+            Next = ACPI_METHOD_NEXT_ARGUMENT!(Name);
             if HubAcpiArgumentFits(Next, EntryEnd) == 0 {
                 return STATUS_ACPI_FATAL;
             }
@@ -422,7 +422,7 @@ unsafe extern "system" fn HubAcpiFindUsb4Host(Output: WDFMEMORY, Value: *mut PAC
             *Value = Next;
             return STATUS_SUCCESS;
         }
-        Entry = ACPI_METHOD_NEXT_ARGUMENT(Entry);
+        Entry = ACPI_METHOD_NEXT_ARGUMENT!(Entry);
     }
 
     STATUS_UNSUCCESSFUL
@@ -528,7 +528,7 @@ unsafe extern "system" fn HubAcpiStoreUpc(Port: *mut HubPort, Output: WDFMEMORY)
     Index = 0;
     while Index < (*Result).Count
         && ((Element as *mut UCHAR).add(core::mem::offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data)) as *mut UCHAR) <= End
-        && ((ACPI_METHOD_NEXT_ARGUMENT(Element) as *mut UCHAR) <= End)
+        && ((ACPI_METHOD_NEXT_ARGUMENT!(Element) as *mut UCHAR) <= End)
     {
         if Index >= HUB_UPC_ELEMENTS {
             return STATUS_ACPI_INCORRECT_ARGUMENT_COUNT;
@@ -557,7 +557,7 @@ unsafe extern "system" fn HubAcpiStoreUpc(Port: *mut HubPort, Output: WDFMEMORY)
         }
 
         Index += 1;
-        Element = ACPI_METHOD_NEXT_ARGUMENT(Element);
+        Element = ACPI_METHOD_NEXT_ARGUMENT!(Element);
     }
 
     return STATUS_SUCCESS;

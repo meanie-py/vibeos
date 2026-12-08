@@ -1686,6 +1686,9 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         text = out.read_text()
         new = cpp_app.system_statics(cpp_app.assemble(text, app), app)
         new = cpp_app.unthis_globals(cpp_app.drop_generated_statics(new, generated), app)
+        new = cpp_app.typed_returns(cpp_app.unthis_free_functions(new, app), app)
+        new = cpp_app.declaring_macro_statements(cpp_app.named_literals(new))
+        new = cpp_app.variadic_method_calls(new, app)
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
         new = cpp_app.inherited_static_calls(new, app)
         new = cpp_app.prelude_named_enum_members(new, app)
@@ -1846,6 +1849,26 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         f"cppapp: {stem}: {len(model.classes)} class(es), {len(model.functions)} function(s), "
         f"{len(units)} synthetic unit(s); cpp_classes.rs written"
     )
+
+
+def _scoped_enum_names(stem: str) -> frozenset[str]:
+    """The C++ `enum class` names declared in a module's own headers and sources (state's
+    `module_dir`, plus its `cpp_own` headers): bindgen gives their members the same
+    `<Enum>_<member>` shape as a C enum, but C++ never lets them be named bare."""
+    state = load_state(stem)
+    files: list[Path] = []
+    mdir = state.get("module_dir")
+    if mdir:
+        d = REPO / mdir
+        files += [f for ext in ("*.h", "*.hpp", "*.cpp") for f in d.glob(ext)]
+    files += [REPO / f for f in state.get("cpp_own", [])]
+    names: set[str] = set()
+    for f in files:
+        if f.is_file():
+            names |= set(
+                re.findall(r"\benum\s+(?:class|struct)\s+(\w+)", f.read_text(errors="replace"))
+            )
+    return frozenset(names)
 
 
 def _own_reexports(prelude: Path) -> set[str]:
@@ -7346,7 +7369,10 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         case_enums -= own
         for name in sorted(own & {n for n, i in copied.items() if i.path == "island enum"}):
             copied.pop(name)
-        aliases = prelude_resolve.island_enum_aliases(todo | case_enums, crate / "src", island_sys)
+        scoped = _scoped_enum_names(stem)
+        aliases = prelude_resolve.island_enum_aliases(
+            todo | case_enums, crate / "src", island_sys, scoped
+        )
         # A consensus copy made while the island LACKED the enum yields to the island once it
         # has it. shlwapi's ordinal.c hid shlwapi.h's PATH section from the whole island
         # (NO_SHLWAPI_PATH), so URL_SCHEME_FILE was copied from shell32 as `UINT = 9`; with the
@@ -7356,6 +7382,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             {n for n, i in copied.items() if i.path != "island enum"} - own,
             crate / "src",
             island_sys,
+            scoped,
         )
         for name in promoted:
             copied.pop(name, None)
@@ -7371,7 +7398,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # in a translated module (storport.c's preamble): it shadows the binding exactly as
         # the prelude alias does, and as a definition it never reaches `todo` at all.
         invented = prelude_resolve.island_enum_aliases(
-            _module_consts(modules_dir), crate / "src", island_sys
+            _module_consts(modules_dir), crate / "src", island_sys, scoped
         )
         bound = _bound_idents(modules_dir, set(aliases) | set(kept_enums) | set(invented))
         for name in sorted(bound):

@@ -172,13 +172,13 @@ impl HubMachine {
             HubEvent_PrepareHardware => {
                 /* The root hub has no parent to ask */
                 if (*this_).m_Kind == HubKind_Root {
-                    return SmMachine_HubMachine_HubEvent::SmTransition((HubMachine__Configuring as usize) as *const SmState_HubMachine_HubEvent);
+                    return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__Configuring) as *const SmState_HubMachine_HubEvent);
                 }
 
-                return SmMachine_HubMachine_HubEvent::SmTransition((HubMachine__QueryingParentInfo as usize) as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__QueryingParentInfo) as *const SmState_HubMachine_HubEvent);
             }
             HubEvent_DeviceCleanup => {
-                return SmMachine_HubMachine_HubEvent::SmTransition((HubMachine__Deleted as usize) as *const SmState_HubMachine_HubEvent);
+                return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__Deleted) as *const SmState_HubMachine_HubEvent);
             }
             _ => {
                 return SmMachine_HubMachine_HubEvent::SmUnhandled();
@@ -415,7 +415,7 @@ impl HubMachine {
             }
         }
 
-        return SmMachine_HubMachine_HubEvent::SmTransition((HubMachine__DevicesAcquiring as usize as *const core::ffi::c_void).cast());
+        return SmMachine_HubMachine_HubEvent::SmTransition((core::ptr::addr_of!(HubMachine__DevicesAcquiring) as usize as *const core::ffi::c_void).cast());
     }
     pub unsafe fn OnDevicesAcquiring(&mut self, Event: HubEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -901,7 +901,7 @@ impl HubMachine {
     pub unsafe fn OnAwaitingStopAfterSuspend(&mut self, Event: HubEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == HubEvent_DevicesStoppedAfterSuspend {
-            return SmMachine_HubMachine_HubEvent::SmTransition(HubMachine__SurpriseRemoved as _);
+            return SmMachine_HubMachine_HubEvent::SmTransition(core::ptr::addr_of!(HubMachine__SurpriseRemoved) as _);
         }
 
         return SmMachine_HubMachine_HubEvent::SmUnhandled();

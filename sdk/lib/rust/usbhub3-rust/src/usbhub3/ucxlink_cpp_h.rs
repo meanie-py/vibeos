@@ -197,9 +197,9 @@ pub unsafe extern "system" fn HubRequestReservedIo(Hub: *mut HubFdo) {
         };
 
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(
-        core::ptr::addr_of_mut!(Argument) as PVOID,
+        (core::ptr::addr_of_mut!(Argument) as PVOID).cast(),
         core::ptr::addr_of_mut!(Info) as PVOID,
-        core::mem::size_of::<UCXHUB_FORWARD_PROGRESS_INFO>(),
+        (core::mem::size_of::<UCXHUB_FORWARD_PROGRESS_INFO>()) as _,
     );
 
     Status = WdfIoTargetSendInternalIoctlOthersSynchronously(
@@ -221,7 +221,7 @@ impl HubMachine {
     pub unsafe fn QueryControllerInfo(&mut self) {
         let this_: *mut Self = self;
         /* A hub with the full size stack interface gets the 8 byte aligned layout */
-        (*(*this_).m_Hub).m_Stack.QueryControllerBus((*(*this_).m_Hub).UsbDevice(), core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ControllerInfo));
+        ((*(*this_).m_Hub).m_Stack.QueryControllerBus.unwrap_unchecked())((*(*this_).m_Hub).UsbDevice(), core::ptr::addr_of_mut!((*(*this_).m_Hub).m_ControllerInfo));
     }
     pub unsafe fn GetRootHubInfo(&mut self) {
         let this_: *mut Self = self;

@@ -702,7 +702,7 @@ impl DeviceMachine {
 
                 (*PipeInfo).PipeHandle = HubChildExposePipe(Child, Pipe);
                 (*PipeInfo).MaximumTransferSize =
-                    (*(*Child).m_Hub).m_Stack.EndpointGetMaxTransferSize((*Pipe).Endpoint);
+                    ((*(*Child).m_Hub).m_Stack.EndpointGetMaxTransferSize.unwrap_unchecked())((*Pipe).Endpoint);
 
                 Index += 1;
             }
