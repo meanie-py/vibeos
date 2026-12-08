@@ -315,3 +315,30 @@ def test_keep_c_tus_count_as_linked_definitions(tmp_path, monkeypatch):
     got = port._keep_c_defined({"keep_c": ["dmusic/dmobject.c"]})
     assert "dmobject_init" in got
     assert port._keep_c_defined({}) == set()
+
+
+def test_a_header_beside_a_compiled_sibling_tu_is_the_modules(tmp_path, monkeypatch):
+    """d3d10 compiles d3dcompiler_43's utils.c, so d3dcompiler_43/utils.h's inline
+    `read_u32` is d3d10's to translate, not "a platform header, the -sys crate's job"."""
+    from rustconv import macro_authority
+
+    own, sib, plat = tmp_path / "d3d10", tmp_path / "d3dcompiler_43", tmp_path / "include"
+    for d in (own, sib, plat):
+        d.mkdir()
+    (own / "main.c").write_text("")
+    (sib / "utils.c").write_text("")
+    inline = "static inline unsigned {0}(const char **p)\n{{\n    return 0;\n}}\n"
+    (sib / "utils.h").write_text(inline.format("read_u32"))
+    (plat / "math.h").write_text(inline.format("acosf"))
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(
+        macro_authority, "included_headers", lambda _r, _tu: [sib / "utils.h", plat / "math.h"]
+    )
+    state = {
+        "module_dir": "d3d10",
+        "tus": ["d3d10/main.c", "d3dcompiler_43/utils.c"],
+        "stages": [{"stage": "resolve", "undefined": ["read_u32", "acosf"]}],
+    }
+    units, skipped = port.discover_header_units(state)
+    assert "read_u32" not in skipped and "d3dcompiler_43/utils.h" in units
+    assert "platform header" in skipped["acosf"]

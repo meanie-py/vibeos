@@ -657,6 +657,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
+  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
+  child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
+  child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
+  width; a 64-bit child needs the 64-bit layout, which Windows gets from
+  NtCreateUserProcess doing the work kernel-side. The reverse direction (x86-64 guest
+  starting `syswow64\hello32.exe`) works (wow64-x64-guest-design.md, spawn64 rung 9).
+  sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
+  CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
+  64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails

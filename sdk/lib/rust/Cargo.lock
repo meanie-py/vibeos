@@ -1768,6 +1768,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "d3d10-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
+]
+
+[[package]]
 name = "d3d10_1-cargo"
 version = "0.1.0"
 dependencies = [
@@ -1789,6 +1802,20 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "d3d11-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "wined3d-h",
+ "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]

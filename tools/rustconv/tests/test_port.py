@@ -1769,6 +1769,26 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
 
 
+def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
+    # dx10guid exists only as sdk/lib/rust/dx10guid-rust: without this, d3d11's INITGUID block
+    # defined 72 GUIDs dx10guid also exports and link-guard refused d3d11.dll (2026-12-06).
+    crate = tmp_path / "sdk" / "lib" / "rust" / "dx10guid-rust" / "src"
+    crate.mkdir(parents=True)
+    (crate / "defs.rs").write_text(
+        "    #[no_mangle]\n    pub static IID_IDXGIDevice: crate::Guid = crate::Guid { data1: 1 };\n"
+        "    pub static NOT_EXPORTED: u32 = 0;\n"
+    )
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin").mkdir(parents=True)
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "x86_64-w64-mingw32-nm").touch()
+    (tmp_path / "build-amd64").mkdir()
+    cm = tmp_path / "CMakeLists.txt"
+    cm.write_text("target_link_libraries(d3d11_shims PRIVATE wine dx10guid)\n")
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    libs = port.guid_libraries(cm)
+    assert libs == ["dx10guid"]
+    assert port.guid_library_symbols(libs) == {"IID_IDXGIDevice"}
+
+
 def test_drop_guid_library_copies_cuts_only_what_a_linked_library_defines(tmp_path):
     guid = (
         "#[no_mangle]\npub static mut {n}: GUID = _GUID {{\n    Data1: 1,\n    Data2: 2,\n"
@@ -2212,6 +2232,26 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
+    # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
+    # the flip refused "lists no live source" and left the CMakeLists half-flipped.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    state = {"stem": "ds", "crate": "ds-rust", "target": "ds", "module_dir": "dll/ds"}
+    state |= {"tus": ["dll/ds/a.c"], "usermode": True}
+    new = (
+        "add_library(ds_shims OBJECT\n    # a.c  # replaced by Rust (r/a.rs)\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/other/blob.c)\n"
+    )
+    build_rs = (
+        '        "x86" => &["engine:uuid", "body"],\n'
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("ds_shims", &["dll/ds/a.c", "dll/other/blob.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("ds_shims", &["dll/other/blob.c"])' in out
 
 
 def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):
@@ -2699,8 +2739,9 @@ def test_a_reflip_resyncs_a_build_rs_that_dropped_kept_c(tmp_path, monkeypatch):
         crate="d3dwine-rust",
     )
     cml = tmp_path / "m" / "CMakeLists.txt"
-    cml.write_text(cml.read_text().replace(
-        "rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)"))
+    cml.write_text(
+        cml.read_text().replace("rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)")
+    )
     before = cml.read_text()
     port.stage_flip("d3dwine")
     rs = (tmp_path / "sdk/lib/rust/d3dwine-cargo/build.rs").read_text()
@@ -2771,8 +2812,7 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     mods = tmp_path / "src"
     mods.mkdir()
     (mods / "shape.rs").write_text(
-        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
-        "pub type Keep = u32;\n"
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\npub type Keep = u32;\n"
     )
     got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
     assert got == {"VowelComponents": ["shape.rs"]}
@@ -3015,9 +3055,9 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
         "    rust_cohab_stub.c\n"
         "    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c)\n"
     )
-    assert _live_shim_sources(kept, "dmband", "dll/directx/wine/dmband") == [
+    assert _live_shim_sources(kept, "dmband") == [
         "rust_cohab_stub.c",
-        "../dmusic/band.c",
+        "${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c",
     ]
 
 
