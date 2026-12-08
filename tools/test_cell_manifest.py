@@ -19,8 +19,7 @@ COMMAND = " && ".join(
         f"/usr/bin/cmake -E copy {T}/i686-pc-windows-gnu/release/beep.exe "
         f"{B}/drivers/beep/beep.sys",
         f"{B}/host-tools/bin/pefixup --kernelmodedriver {B}/drivers/beep/beep.sys",
-        "/tmp/vibeos/tools/build-infra fix-lld-forwarding "
-        f"{B}/drivers/beep/beep.sys",
+        f"/tmp/vibeos/tools/build-infra fix-lld-forwarding {B}/drivers/beep/beep.sys",
         f"/usr/bin/cmake -E env python3 /tmp/vibeos/tools/retarget_cargo_depfile.py --source x "
         f"--output {B}/drivers/beep/beep.sys.d",
     ]
