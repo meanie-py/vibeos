@@ -61,6 +61,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             let target = match name {
                 "test" | "build" => ".cache/vibeos-build/target".to_string(),
                 "lint" => ".cache/vibeos-lint/test-target".to_string(),
+                // NOT tools/codegen's target dir: pytest calls tools/codegen in parallel with
+                // this, and a `cargo test` that re-uplifts target/debug/vibeos-codegen unlinks
+                // it under a caller about to exec it (gate 280's ENOENT, 2026-12-06).
+                "codegen" => ".cache/vibeos-codegen/test-target".to_string(),
                 _ => format!(".cache/vibeos-{name}/target"),
             };
             let mut cmd = vec![
@@ -104,6 +108,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "pytest".into(),
                 target.into(),
                 "-q".into(),
+                // pytest-timeout with a re-measure at expiry (tools/pytest_plugins/host_budget.py):
+                // the flat 300s failed real-compile tests on load alone, three runs in a day.
+                "-p".into(),
+                "host_budget".into(),
             ];
             let mut cpus = 1;
             // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
@@ -184,7 +192,11 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         )?;
         env.insert(
             "PYTHONPATH".into(),
-            repo.join(pp).to_string_lossy().into_owned(),
+            format!(
+                "{}:{}",
+                repo.join(pp).display(),
+                repo.join("tools/pytest_plugins").display()
+            ),
         );
         args["env"] = json!(env);
     }

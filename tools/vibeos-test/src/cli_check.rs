@@ -1093,6 +1093,10 @@ fn write_baselines(
 
 /// `vibeos-cli check`, the native door.
 pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    // Rules that read the toolchain's headers (scan_mingw_c_vtable) need the link a build
+    // makes; on a fresh worktree check is often the first command, so make it here too. A
+    // tree with no sibling toolchain still gets each rule's own fix line.
+    vibeos_build::cli_canon::ensure_toolchain(repo, env)?;
     let python = crate::cli_controller::python(repo, env);
     let text = |k: &str| args[k].as_str().filter(|s| !s.is_empty());
     let request = json!({"update_baseline": args["update_baseline"], "only": args["only"],

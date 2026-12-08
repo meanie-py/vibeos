@@ -671,12 +671,36 @@ pub fn guests_to_refresh(c: &Config, repo: &Path) -> Result<Vec<String>> {
     }
     Ok(out)
 }
+/// Every build-i386 importlib the guest builder links: each `$I386_BUILD/<path>.a` in the
+/// script, plus `guest_prereq`. Read from the script, so the check cannot drift from it.
+pub fn guest_prereqs(c: &Config, script: &str) -> Vec<String> {
+    let re = regex::Regex::new(r#"\$I386_BUILD/([^"\s]+\.a)"#).unwrap();
+    let mut out: Vec<String> = re
+        .captures_iter(script)
+        .map(|m| format!("build-i386/{}", &m[1]))
+        .chain(std::iter::once(c.guest_prereq.clone()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
 pub fn refresh_blocker(c: &Config, repo: &Path) -> Option<String> {
     if !repo.join(&c.guest_toolchain).is_file() {
         return Some(format!("no i386 toolchain at {}", c.guest_toolchain));
     }
-    if !repo.join(&c.guest_prereq).is_file() {
-        return Some("no build-i386 importlibs to link the guests against — build i386 first: ./vibeos-cli build --arch i386".into());
+    // Every importlib, not one: a half-built build-i386 (a build killed or timed out) had
+    // kernel32's, passed here, and the builder then failed GUEST_BUILD_FAIL on the rest.
+    let script = std::fs::read_to_string(repo.join(&c.guest_builder)).unwrap_or_default();
+    let need = guest_prereqs(c, &script);
+    let missing: Vec<&String> = need.iter().filter(|p| !repo.join(p).is_file()).collect();
+    if let Some(first) = missing.first() {
+        return Some(format!(
+            "{} of the {} build-i386 importlibs the guests link are missing ({first}{}) — build \
+             i386 first: ./vibeos-cli build --arch i386",
+            missing.len(),
+            need.len(),
+            if missing.len() > 1 { ", ..." } else { "" }
+        ));
     }
     None
 }

@@ -21,13 +21,20 @@ add_cargo_module(rshell rshell-cargo rshell.dll
     KIND win32dll
     DESTINATION reactos
     EXTRA_DEPENDS rshell_shims psdk uuid_sources xdk shellbars)
-add_custom_command(TARGET rshell POST_BUILD
+# Copies beside explorer/filebrowser for running them from the build tree. A real OUTPUT,
+# not POST_BUILD: rshell is a cargo custom target, and POST_BUILD on one is a utility edge
+# with no output, so it re-copied on every build and restaged livecd after it (noop-check).
+add_custom_command(
+  OUTPUT "${CMAKE_BINARY_DIR}/base/shell/explorer/rshell.dll"
+         "${CMAKE_BINARY_DIR}/base/shell/filebrowser/rshell.dll"
   COMMAND "${CMAKE_COMMAND}" -E copy
      "${CMAKE_CURRENT_BINARY_DIR}/rshell.dll"
      "${CMAKE_BINARY_DIR}/base/shell/explorer/rshell.dll"
-  COMMENT "Copying to output directory")
-add_custom_command(TARGET rshell POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy
      "${CMAKE_CURRENT_BINARY_DIR}/rshell.dll"
      "${CMAKE_BINARY_DIR}/base/shell/filebrowser/rshell.dll"
-  COMMENT "Copying to output directory")
+  DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/rshell.dll" rshell
+  COMMENT "Copying rshell.dll to output directory")
+add_custom_target(rshell_copies ALL
+  DEPENDS "${CMAKE_BINARY_DIR}/base/shell/explorer/rshell.dll"
+          "${CMAKE_BINARY_DIR}/base/shell/filebrowser/rshell.dll")

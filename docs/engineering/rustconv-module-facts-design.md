@@ -161,11 +161,29 @@ Two constraints set the order:
        module; "does anything compile it" is a separate fact, not yet asked for.
      - `dbghelp/compat.c` is in the `if(NOT CMAKE_CROSSCOMPILING)` host build, which no
        target db contains: live is right.
-     - OWED: `crt/except/amd64/ehandler.c` reads live but is dead. It is appended under
-       `if(ARCH STREQUAL "amd64")` and removed under the same gate, and a gated removal is
-       not applied (appends are read across every branch, so "live" means "live on some
-       configuration"). Fixing it needs each item's gate carried through nested lists. The
-       error is toward live, so `hybrid_closure` measures instead of refusing.
+     - `crt/except/amd64/ehandler.c` read live but is dead: appended under
+       `elseif(ARCH STREQUAL "amd64")`, spliced into `LIBCNTPR_SOURCE`, removed under
+       `if(ARCH STREQUAL "amd64")`. FIXED: each list part carries its branch conditions down
+       the `${...}` chain, and a gated removal drops an item whose conditions include all of
+       the removal's (conditions compare by normalized text; an else() is its own atom).
+       Appends still count on every branch, so "live" stays "live on some configuration",
+       and the rule can err only toward live.
+     Widened on 2026-12-06 to all 10932 tracked C/C++ files, against shipping (non-oracle)
+     compiles in the three dbs, two more findings, all fixed but one:
+     - FIXED: 29 compiled files read dead because tokens were compared literally.
+       `d3dx9.cmake` lists `${CMAKE_CURRENT_SOURCE_DIR}/../d3dx9_36/animation.c` (20 files,
+       plus d3dcompiler_43/d3dx11_43's). Tokens now resolve against the directory with
+       `.`/`..` collapsed lexically (`names_tu`, shared by `--live` and the flip facts).
+     - OWED: the 10 `d3dx10_<v>/d3dx10_<v>_main.c` read dead. `d3dx10_forwarders.cmake`
+       names them as `${REACTOS_SOURCE_DIR}/dll/directx/wine/${_target}/${_target}_main.c`,
+       with `_target` set from the function's `VERSION` parameter, so resolving them means
+       instantiating a function body per call site (`add_d3dx10_forwarder(33)`). This is
+       the dangerous direction (dead but compiled), but the forwarders are one-file shims
+       with nothing to translate.
+     - Compiled by another directory's target, as above: also `advapi32/reg/reg.c`
+       (`advapi32_vista_shims`), `sdk/lib/mbedtls_reactos/*.c` (`vendor/mbedtls`),
+       `cnt-rust/src/cabi/scanf_trampoline.c` (`libcntpr`), and the vendored trees
+       (`vendor/glu`, `vendor/acpica`, `vendor/dosfstools`).
      Recompiling regexes per `args()` call in `cells/graph.rs` made one crt lookup take 18 s
      in the debug build `tools/codegen` runs; `re()` now caches (0.34 s), and the 2917-file
      replay runs in 8 s.
