@@ -58,7 +58,10 @@ is a lead.
      - Check-lists only (names can't place them): wordpad 47, dinput 24, wbemprox 22, d3d10 10, activeds 10, plus a handful of 1-4.
      - 19 DLLs are already current.
      - No upstream C (spec-only in Wine 11): twain_32, usp10.
-     - inetcpl and winmine are not Wine modules here. wined3d has no crate.
+     - inetcpl and winmine are not Wine modules here. wined3d DOES have a crate: `d3dwine-rust` (it builds as d3dwine.dll), cohab-flipped over 29 files.
+     **DirectX + msxml3 re-intake (user-approved 2026-12-08, via control-plane).** d3dx9_36 now rides it:
+     - Wine 11 d3dx9 imports `vkd3d_D3DCompile2VKD3D` from wined3d (which bundles vkd3d), so its C cannot link before wined3d moves. The 11.19 C sync is done and PARKED on branch `park/d3dx9-11.19-c` (stash commit 019ed4c059a; includes d3dx_helpers.c/bcdec.h/stb_dxt.h, the 21 cells' source lists, and the D3DX SDK header fixes). Keep `txc_*dxtn.c` on disk: dxtn.dll builds from them.
+     - Priced at $0 (calibrated on the printdlg/filedlg Haiku buys, ~$1.6 per M C chars, a FLOOR): DirectX Rust ~$2.08 at 11.19 / $2.32 at 11.23, msxml3 ~$1.05 / $1.10. 11.23 drags nothing outside the stack (public IDLs unchanged; wine/wined3d.h, wine/vulkan.h and vkd3d 2.2 move with it). Recommended 11.23, awaiting control-plane: pin -> 11.23, vkd3d bump alone (smoke x3 + D3D), C sync + `_c` oracles, then buys wined3d / d3d11+d3d10 / ddraw+d3d8+d3d9, dxgi after research's fsaudit-2 @ 2ea689bf08b lands, d3dx9_36, msxml3.
      Then d3dx9_36 (ownership confirmed by control-plane 2026-12-08). Before translating it:
      - Merge dx-d2d1 @ d5eb89aed09, or wait for d2d1 to land. It carries three rustconv fixes a d3dx crate needs: widl struct-return wrappers, widl overload slots, and crate-repair `.as_ref()` inside `offset_of!`.
      - On i386, LLVM folds `(float)sqrt(x)` into `_sqrtf`, which our ucrtbase does not export, and d3dx9 math will hit it. Ask smp-bringup how d2d1 handled it.
