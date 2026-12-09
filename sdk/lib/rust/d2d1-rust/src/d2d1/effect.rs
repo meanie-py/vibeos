@@ -68,7 +68,9 @@ static mut grayscale_description: [WCHAR; 676] = unsafe {
 
 const __WINE_DBCL_TRACE: u32 = 3;
 
-static mut __wine_dbch___default: *mut __wine_debug_channel = core::ptr::null_mut();
+// No local `__wine_dbch___default` here: effect.c logs on the module's default channel (d2d),
+// which the prelude defines. A null local shadowed it, so LLVM proved every WARN!/TRACE!
+// dereferences null and folded each logging path to `ud2`, dropping the hr checks with it.
 unsafe extern "C" fn impl_from_ID2D1OffsetTransform(
     iface: *mut ID2D1OffsetTransform,
 ) -> *mut d2d_transform {
