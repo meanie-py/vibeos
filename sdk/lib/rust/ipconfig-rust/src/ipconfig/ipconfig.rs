@@ -872,15 +872,31 @@ unsafe extern "C" fn PrintNodeType(NodeType: UINT) {
 }
 
 unsafe extern "C" fn PrintAdapterTypeAndName(mut pAdapterInfo: PIP_ADAPTER_INFO) {
-    // Zero-filled where the C's is uninitialised: GetAdapterFriendlyName writes it only when
-    // the adapter's `...\{4D36E972-...}\<adapter>\Connection` key exists, so with no key the
-    // C prints stack garbage as the name (`?` in the amd64 guest) and this prints it empty.
+    // DIVERGES FROM THE C, whose buffer is uninitialised: GetAdapterFriendlyName writes it only
+    // when the adapter's `...\{4D36E972-...}\<adapter>\Connection` key exists, which netcfgx's
+    // class installer creates for a PnP-installed NIC and nothing creates for the netstack's
+    // adapter (every arch's smoke NIC). With no key the C printed stack garbage as the name
+    // (`?` on arm64, empty on i386 by luck). This names the adapter by AdapterName instead:
+    // iphlpapi fills it from the interface's if_descr ("netstack smoltcp adapter (...)"), and
+    // NOT `Description`, which ReactOS's GetAdaptersInfo never fills.
     let mut szFriendlyName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     GetAdapterFriendlyName(
         &raw mut (*pAdapterInfo).AdapterName as PSTR,
         MAX_PATH as DWORD,
         &raw mut szFriendlyName as PWSTR,
     );
+    if szFriendlyName[0] == 0 {
+        // AdapterName is NUL-terminated (iphlpapi forces it); -1 converts the NUL too, and
+        // MAX_PATH - 1 keeps the last slot zero if it is cut short.
+        MultiByteToWideChar(
+            CP_ACP,
+            0,
+            (*pAdapterInfo).AdapterName.as_ptr(),
+            -1,
+            szFriendlyName.as_mut_ptr(),
+            (MAX_PATH - 1) as i32,
+        );
+    }
     match ((*pAdapterInfo).Type) as i32 {
         MIB_IF_TYPE_OTHER => {
             ConResPrintf(

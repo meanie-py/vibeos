@@ -325,6 +325,25 @@ def test_bound_fn_pointer_expect_becomes_unchecked():
     assert '(*d).Other.expect("non-null function pointer");' in out  # stored, not called
 
 
+def test_bound_fn_pointer_unwrap_becomes_unchecked_only_when_called_in_that_fn():
+    """usbhub3's C++ member-pointer calls: `(this->*m_Then)()` came back as a bound `.unwrap()`.
+    A name called only in a LATER fn does not vouch for this one."""
+    from rustconv.crate_integrate import unchecked_fn_pointer_calls
+
+    src = (
+        "    pub unsafe fn EnterPassiveStep(&mut self) -> SM_RESULT {\n"
+        "        let Then = (*this_).m_Then.unwrap();\n"
+        "        return Then(&mut *obj);\n    }\n"
+        "    pub unsafe fn Other(&mut self) {\n"
+        "        let x = (*this_).m_Count.unwrap();\n        store(x);\n    }\n"
+        "    pub unsafe fn Later(&mut self) {\n        x(1);\n    }\n"
+    )
+    out, n = unchecked_fn_pointer_calls(src)
+    assert n == 1
+    assert "let Then = (*this_).m_Then.unwrap_unchecked();" in out
+    assert "let x = (*this_).m_Count.unwrap();" in out  # called only in Later: left alone
+
+
 def test_rewrapped_fn_pointer_expect_becomes_unchecked():
     from rustconv.crate_integrate import unchecked_fn_pointer_calls
 

@@ -1,4 +1,8 @@
 use ntkrnl_sys::base::*;
+extern "system" {
+    static mut SeTokenObjectType: POBJECT_TYPE;
+    fn SepLabelTokenDescriptor(Descriptor: *mut PSECURITY_DESCRIPTOR, Token: PVOID) -> NTSTATUS;
+}
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ex::*;
@@ -640,6 +644,16 @@ pub unsafe extern "system" fn ObAssignSecurity(
     
     if Status < 0 {
         return Status;
+    }
+
+    // A token object is labelled with the token's own integrity level (as Windows does), not
+    // left unlabelled, which reads as Medium and kept a Low process out of its own token.
+    if Type == SeTokenObjectType {
+        Status = SepLabelTokenDescriptor(&mut NewDescriptor, Object);
+        if Status < 0 {
+            SeDeassignSecurity(&mut NewDescriptor);
+            return Status;
+        }
     }
 
     ObpCalloutStart(&mut CalloutIrql);

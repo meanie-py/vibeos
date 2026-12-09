@@ -1,0 +1,33 @@
+# winmm's runtime oracle: Wine's winmm suite (winmmwinetest's list) on a boot whose
+# system32\winmm.dll is the pre-flip C (`python -m rustconv.c_oracle dll/win32/winmm`):
+# a payload file replaces the stock file at the same destination. Unlike the rename the
+# other *winetestc payloads use, this makes the C the ONLY winmm, which the audio mappers
+# need (single-instance drivers; build.sh says why). The test exe is the stock one. Diff
+# the [APITEST:...] lines of the two runs.
+name: winmmwinetestc
+description: Wine winmm conformance suite on a boot running winmm's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate winmmwinetest's list first (its build.sh); bash tools/payloads/winmmwinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/winmmwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/winmmwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/winmmwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/winmm/winmm_winetest.exe
+    dest: bin/winmm_winetest.exe
+  - src: tools/payloads/winmmwinetestc/winmm_c-{arch}.dll
+    dest: system32/winmm.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
+  # The C's timeouts are reference data, not a wedge: the pre-flip C deadlocks in midi's MIDI-mapper section on i386 (midiOutClose never returns); that hang is the oracle's own result.
+  # The Rust payload keeps the default, so a Rust hang still fails loud.
+  allow_timeouts: true

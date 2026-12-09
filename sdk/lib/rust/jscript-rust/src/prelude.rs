@@ -105,6 +105,21 @@ pub type IActiveScriptParse = IActiveScriptParse32;
 pub type IActiveScriptParseProcedure2 = IActiveScriptParseProcedure2_64;
 #[cfg(target_pointer_width = "32")]
 pub type IActiveScriptParseProcedure2 = IActiveScriptParseProcedure2_32;
+// ... and the IIDs the same way (`#define IID_IActiveScriptParse IID_IActiveScriptParse64`).
+// jscript.rs named the 64-bit IIDs unconditionally, so every i386 QueryInterface for
+// IActiveScriptParse returned E_NOINTERFACE and the winetests crashed on the NULL interface.
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParse64 as IID_IActiveScriptParse;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParse32 as IID_IActiveScriptParse;
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParseProcedure64 as IID_IActiveScriptParseProcedure;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParseProcedure32 as IID_IActiveScriptParseProcedure;
+#[cfg(target_pointer_width = "64")]
+pub use crate::types::IID_IActiveScriptParseProcedure2_64 as IID_IActiveScriptParseProcedure2;
+#[cfg(target_pointer_width = "32")]
+pub use crate::types::IID_IActiveScriptParseProcedure2_32 as IID_IActiveScriptParseProcedure2;
 
 // ==== jscript-rust hand additions (hand-written; NOT generated, `rustconv` never rewrites this block) ====
 // C type names the translated bodies spell in parameter lists (`unsigned argc`, `double d`).
@@ -121,10 +136,8 @@ pub const PROPF_METHOD: u32 = 0x0100;
 // sdk/include/psdk/guiddef.h:98 `#define IID_NULL GUID_NULL`; ks.h:106 GUID_NULL is the all-zero GUID.
 pub const GUID_NULL: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
 pub static IID_NULL: GUID = GUID_NULL;
-// wchar.h: the wide memchr the C calls (msvcrt export).
-extern "C" {
-    pub fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16;
-}
+// wchar.h's wmemchr is a header inline, not an msvcrt export (win32macros-rust says why).
+pub use win32macros_rust::wmemchr;
 // dll/win32/jscript/jsval.h:81-97. The layout guard is `__i386__` (JSVAL_DOUBLE_LAYOUT_PTR32), so the
 // 32-bit variant reads `.u.s.<field>` and the 64-bit variant reads the flat `.type_` / `.u.<field>`.
 // Each expands to a raw PLACE pointer, because the translated call sites write `*__JSVAL_X(p) = v`.

@@ -911,9 +911,15 @@ pub unsafe extern "system" fn LdrpCheckForKnownDll(
             ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
             ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
 
+            // No SECTION_MAP_WRITE (the C asks for it): a KnownDll section belongs to smss
+            // and is labelled Medium, so mandatory integrity's no-write-up withholds
+            // MAP_WRITE from a Low process, and a sandboxed Chrome child then failed every
+            // KnownDll with STATUS_ACCESS_DENIED. An image view never needs it:
+            // LdrpMapDll maps PAGE_EXECUTE_WRITECOPY (read + execute access) and each
+            // segment takes the image's own protection.
             Status = NtOpenSection(
                 &mut Section,
-                SECTION_MAP_READ | SECTION_MAP_EXECUTE | SECTION_MAP_WRITE,
+                SECTION_MAP_READ | SECTION_MAP_EXECUTE,
                 &mut ObjectAttributes,
             );
             if !NT_SUCCESS(Status) {
@@ -1174,7 +1180,10 @@ pub unsafe extern "system" fn LdrpMapDll(
         core::ptr::addr_of_mut!(ViewSize),
         ViewShare,
         0,
-        PAGE_READWRITE,
+        // Copy-on-write, as an image view is: needs only SECTION_MAP_READ|EXECUTE on the
+        // handle (the C's PAGE_READWRITE demanded MAP_WRITE, which a Low process is not
+        // granted on a KnownDll). Image segments keep their own protections either way.
+        PAGE_EXECUTE_WRITECOPY,
     );
 
     (*Teb).NtTib.ArbitraryUserPointer = ArbitraryUserPointer;

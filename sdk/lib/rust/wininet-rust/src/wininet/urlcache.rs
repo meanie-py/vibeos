@@ -1869,7 +1869,14 @@ unsafe extern "C" fn urlcache_hash_key(mut lpszKey: LPCSTR) -> DWORD {
     while *lpszKey != 0 {
         i = 0;
         while (i as usize) < (ARRAY_SIZE!(key) as usize) {
-            key[i as usize] = lookupTable[(*lpszKey as i32 ^ key[i as usize] as i32) as usize] as BYTE;
+            // Divergence from the C, which reads `lookupTable[*lpszKey ^ key[i]]` with a
+            // signed `char`: a URL byte >= 0x80 makes the index negative and the C reads up to
+            // 256 bytes BEFORE the table (UB that happens to hash consistently). Taken as the
+            // unsigned byte it was meant to be, the index is always 0..=255. The first non-ASCII
+            // URL in urlcache_winetest (`www.Test\xc5\x9b...`) panicked here. Consequence:
+            // for a URL with a byte >= 0x80 this hash differs from the old C's out-of-bounds
+            // one, so an index.dat written by the C wininet will not find those entries.
+            key[i as usize] = lookupTable[((*lpszKey as u8) ^ key[i as usize]) as usize] as BYTE;
             i = i.wrapping_add(1);
         }
         lpszKey = lpszKey.offset(1);

@@ -1,0 +1,29 @@
+# Wine's uxtheme conformance suite, run by the apitest sweep runner.
+#
+# uxtheme's C TUs are Rust (uxtheme-rust, 2026-12-06); smoke reaches its theme hooks
+# and drawing, but not the API surface the suite probes (OpenThemeData, buffered paint, ...). Wine's own suite is the oracle.
+# Before/after: payload `uxthemewinetestc` runs this same list against the pre-flip C; diff the
+# [APITEST:...] lines of the two runs. The list is olewinetest's gen_suites.py pointed at
+# uxtheme (build.sh), minus skips.txt; see olewinetest/payload.yaml for why children start on C:.
+name: uxthemewinetest
+description: Wine uxtheme conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests uxtheme && bash tools/payloads/uxthemewinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/uxthemewinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/uxthemewinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/uxthemewinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/uxtheme/uxtheme_winetest.exe
+    dest: bin/uxtheme_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

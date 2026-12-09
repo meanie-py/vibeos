@@ -14,7 +14,33 @@ typedef struct { DWORD Type, Size, Rva; } Dir;
 typedef struct { ULONG64 Base; DWORD Size, CheckSum, Time, NameRva; BYTE rest[108 - 24]; } Mod;
 typedef struct { DWORD ThreadId, align; DWORD Code, Flags; ULONG64 Rec, Addr; DWORD NParams, align2; ULONG64 Info[15]; DWORD CtxSize, CtxRva; } Exc;
 typedef struct { DWORD ThreadId, Suspend, PriClass, Pri; ULONG64 Teb; ULONG64 StackStart; DWORD StackSize, StackRva; DWORD CtxSize, CtxRva; } Thr;
+typedef struct { DWORD SizeOfHeader, SizeOfEntry; ULONG64 N; } MemInfoHdr;
+typedef struct { ULONG64 Base, AllocBase; DWORD AllocProtect, pad1; ULONG64 Size; DWORD State, Protect, Type, pad2; } MemInfo;
 #pragma pack(pop)
+
+static int where(ULONG64 a, char *out, int n);
+
+/* The memory-info stream (16): every VA region of the process, as VirtualQuery saw it. */
+static MemInfo *minfo; static ULONG64 nminfo; static DWORD minfo_stride;
+
+static void region(const char *why, MemInfo *m)
+{
+    char w[192] = "";
+    where(m->AllocBase, w, sizeof w);
+    printf("[DUMPINFO] region %s base=%llx size=%llx alloc=%llx allocprot=%lx state=%lx prot=%lx type=%lx %s\n",
+           why, (unsigned long long)m->Base, (unsigned long long)m->Size, (unsigned long long)m->AllocBase,
+           m->AllocProtect, m->State, m->Protect, m->Type, w);
+}
+
+/* The region holding `a`, if the dump says. */
+static void region_of(const char *why, ULONG64 a)
+{
+    ULONG64 i;
+    for (i = 0; i < nminfo; i++) {
+        MemInfo *m = (MemInfo *)((BYTE *)minfo + i * minfo_stride);
+        if (a >= m->Base && a - m->Base < m->Size) { region(why, m); return; }
+    }
+}
 
 static BYTE *g; static DWORD gn; static Mod *mods; static DWORD nmods;
 
@@ -94,11 +120,19 @@ static void one(const char *path)
     ReadFile(f, g, gn, &got, NULL); CloseHandle(f);
     h = (Hdr *)g;
     if (got < sizeof(Hdr) || h->Sig != 0x504d444d) { printf("[DUMPINFO] not a minidump (%lu bytes)\n", got); return; }
-    d = (Dir *)(g + h->DirRva); mods = NULL; nmods = 0;
+    d = (Dir *)(g + h->DirRva); mods = NULL; nmods = 0; minfo = NULL; nminfo = 0;
     for (i = 0; i < h->NStreams; i++) {
         if (d[i].Type == 4) { nmods = *(DWORD *)(g + d[i].Rva); mods = (Mod *)(g + d[i].Rva + 4); }
         if (d[i].Type == 6) e = (Exc *)(g + d[i].Rva);
         if (d[i].Type == 3) { nthr = *(DWORD *)(g + d[i].Rva); thr = (Thr *)(g + d[i].Rva + 4); }
+        if (d[i].Type == 16) {
+            MemInfoHdr *mh = (MemInfoHdr *)at(d[i].Rva, sizeof(MemInfoHdr));
+            if (mh && mh->SizeOfEntry >= sizeof(MemInfo) &&
+                at(d[i].Rva + mh->SizeOfHeader, (DWORD)(mh->N * mh->SizeOfEntry))) {
+                minfo = (MemInfo *)(g + d[i].Rva + mh->SizeOfHeader);
+                nminfo = mh->N; minfo_stride = mh->SizeOfEntry;
+            }
+        }
     }
     for (i = 0; i < h->NStreams; i++)
         if (d[i].Type == 0x43500001) crashpad(d[i].Rva, d[i].Size);
@@ -117,6 +151,19 @@ static void one(const char *path)
          * (PartitionAlloc's "pointer not in any pool" free check holds it in rdi). */
         printf("[DUMPINFO] rsi=%llx rdi=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n",
                c->Rsi, c->Rdi, c->R10, c->R11, c->R12, c->R13, c->R14, c->R15);
+        /* What each candidate pointer lives in: PartitionAlloc's no-pool CHECK fires on a
+         * pointer just past its regular pool (0x8_0000_0000 + 32 GiB), so name that region's
+         * owner, and list everything around the pool's end. */
+        printf("[DUMPINFO] memory-info regions: %llu\n", (unsigned long long)nminfo);
+        region_of("rbx", c->Rbx); region_of("rdi", c->Rdi); region_of("rsi", c->Rsi);
+        region_of("r12", c->R12); region_of("r13", c->R13); region_of("r14", c->R14); region_of("r15", c->R15);
+        {
+            ULONG64 i;
+            for (i = 0; i < nminfo; i++) {
+                MemInfo *m = (MemInfo *)((BYTE *)minfo + i * minfo_stride);
+                if (m->Base + m->Size > 0x800000000ull && m->Base < 0x1100000000ull) region("pool-end", m);
+            }
+        }
         for (i = 0; i < nthr; i++) {
             ULONG64 *s, k, n;
             if (thr[i].ThreadId != e->ThreadId) continue;

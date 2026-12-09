@@ -42,6 +42,11 @@ pub static RUSTCONV_WSTR_C0603E20189A: [u16; 17] = [
     0x0050u16, 0x0072, 0x006F, 0x0074, 0x006F, 0x0063, 0x006F, 0x006C, 0x0073, 0x005C,
     0x0046, 0x0069, 0x006C, 0x0074, 0x0065, 0x0072, 0x0000,
 ];
+/// `L"; Win64"`, session.c's os_type on a 64-bit target that is not x86_64.
+#[cfg(not(target_arch = "x86_64"))]
+static WSTR_SEMI_WIN64: [u16; 8] = [
+    b';' as u16, b' ' as u16, b'W' as u16, b'i' as u16, b'n' as u16, b'6' as u16, b'4' as u16, 0,
+];
 pub static RUSTCONV_WSTR_DFA1C94B561B: [u16; 13] = [
     0x003Bu16, 0x0020, 0x0057, 0x0069, 0x006E, 0x0036, 0x0034, 0x003B, 0x0020, 0x0078,
     0x0036, 0x0034, 0x0000,
@@ -773,7 +778,17 @@ unsafe extern "C" fn obtain_user_agent(mut version: ::core::ffi::c_uint, mut ret
     };
 
     if core::mem::size_of::<*mut core::ffi::c_void>() == 8 as usize {
-        os_type = RUSTCONV_WSTR_DFA1C94B561B.as_ptr();
+        // session.c:557 is `#ifdef __x86_64__` "; Win64; x64" `#else` "; Win64": the
+        // translation was preprocessed for amd64 and kept only the x64 arm, so arm64 claimed
+        // x64 (urlmon_winetest misc: 35 user-agent failures the C does not have).
+        #[cfg(target_arch = "x86_64")]
+        {
+            os_type = RUSTCONV_WSTR_DFA1C94B561B.as_ptr();
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            os_type = WSTR_SEMI_WIN64.as_ptr();
+        }
     } else if IsWow64Process(GetCurrentProcess(), core::ptr::addr_of_mut!(is_wow)) != 0 && is_wow != 0 {
         os_type = RUSTCONV_WSTR_ECFABD7DED5C.as_ptr();
     } else {

@@ -50,7 +50,12 @@ pub struct AXSite {
 }
 pub type PAXSite = *mut AXSite;
 
-pub const SUPPORTED_OPTIONS: DWORD = 0x1 | 0x4 | 0x8;
+// jscript.c: INTERFACESAFE_FOR_UNTRUSTED_DATA (0x2), not the 0x1 (..._FOR_UNTRUSTED_CALLER)
+// the port had spelled: GetInterfaceSafetyOptions reported 0xd, and a mask carrying
+// _FOR_UNTRUSTED_CALLER was accepted where the C answers E_FAIL.
+pub const SUPPORTED_OPTIONS: DWORD = (INTERFACESAFE_FOR_UNTRUSTED_DATA
+    | INTERFACE_USES_DISPEX
+    | INTERFACE_USES_SECURITY_MANAGER) as DWORD;
 #[no_mangle]
 pub unsafe extern "C" fn script_release(ctx: *mut script_ctx_t) {
     (*ctx).ref_ -= 1;
@@ -666,13 +671,13 @@ unsafe extern "system" fn JScript_QueryInterface(iface: *mut IActiveScript, riid
     } else if IsEqualGUID!(riid, &raw const IID_IActiveScript) != false {
         WINE_TRACE!("(%p)->(IID_IActiveScript %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IActiveScript_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParse64) != false {
+    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParse) != false {
         WINE_TRACE!("(%p)->(IID_IActiveScriptParse %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IActiveScriptParse_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParseProcedure64) != false {
+    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParseProcedure) != false {
         WINE_TRACE!("(%p)->(IID_IActiveScriptParseProcedure %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IActiveScriptParseProcedure2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParseProcedure2_64) != false {
+    } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptParseProcedure2) != false {
         WINE_TRACE!("(%p)->(IID_IActiveScriptParseProcedure2 %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IActiveScriptParseProcedure2_iface) as *mut core::ffi::c_void;
     } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptProperty) != false {

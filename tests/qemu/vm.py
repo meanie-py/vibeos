@@ -462,7 +462,13 @@ class QemuVM:
         return self._call("serial_output", timeout=timeout)
 
     def save_snapshot(self, name="ready"):
-        self._call("save_snapshot", name=name)
+        # The native side drains what the guest printed between the boot marker and the
+        # snapshot into its boot output and returns it. Adopt it: every loadvm resumes AFTER
+        # those bytes, so the wait_for_boot copy would lose them for every _boot_output
+        # reader (test_payload's live grader lost modrun's first case this way, 6Lc7Fl).
+        boot_output = self._call("save_snapshot", name=name)
+        if isinstance(boot_output, str):
+            self._boot_output = boot_output
 
     def restore_snapshot(self, name="ready"):
         self._call("restore_snapshot", name=name)

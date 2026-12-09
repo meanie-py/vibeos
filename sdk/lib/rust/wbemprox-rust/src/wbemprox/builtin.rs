@@ -5478,7 +5478,8 @@ static mut builtin_namespaces: [C2RustUnnamed_66; 5] = [
         },
     ];
 
-pub const FLAVOR_ID: i32 = 0x1 | 0x2 | 0x10;
+// WBEM_FLAVOR_FLAG_PROPAGATE_TO_INSTANCE | WBEM_FLAVOR_NOT_OVERRIDABLE | WBEM_FLAVOR_ORIGIN_PROPAGATED
+pub const FLAVOR_ID: i32 = 0x1 | 0x10 | 0x20;
 
 #[repr(C, packed)]
 pub struct record_associator {

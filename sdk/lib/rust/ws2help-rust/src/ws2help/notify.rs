@@ -5,7 +5,8 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 pub static mut pSDPipe: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
 
-pub const HANH: HANDLE = 0x524F5332 as HANDLE;
+// notify.c: (HANDLE)'2SOR', a multi-character constant: 0x32534F52 (the bytes were reversed).
+pub const HANH: HANDLE = 0x32534F52 as HANDLE;
 
 #[no_mangle]
 pub unsafe extern "system" fn WahCloseNotificationHandleHelper(

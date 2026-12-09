@@ -43,6 +43,7 @@ from pathlib import Path
 from . import (
     bank_import,
     bitfield_accessors,
+    bitfield_inits,
     c2rust_debug_fold,
     c_pod,
     cohab_stub,
@@ -166,6 +167,11 @@ def _save_state(state: dict) -> None:
 # --------------------------------------------------------------------------------------
 
 
+def _arm_knobs(text: str) -> set[str]:
+    """The VAR= (and VAR+=) knobs a gen_driver_types.sh arm sets."""
+    return set(re.findall(r"^    ([A-Z_][A-Z0-9_]*)\+?=", text, re.M))
+
+
 def upsert_profile_arm(script: str, arm: str, label: str) -> str:
     """Insert or replace the `  <label>)` arm of gen_driver_types.sh's case table.
 
@@ -188,6 +194,22 @@ def upsert_profile_arm(script: str, arm: str, label: str) -> str:
         for a, b in spans[:1]
         for h in re.finditer(r"^    # >>> hand\n.*?^    # <<< hand\n", script[a:b], re.M | re.S)
     ]
+    # A knob set by hand OUTSIDE the hand block is silently replaced by whatever derive
+    # emits: d2d1 lost UNBLOCK (IStream went opaque) and dwrite lost REAL_UNIONS that way,
+    # each found only by a cargo check hundreds of errors later. Name every dropped one.
+    if spans:
+        a, b = spans[0]
+        old_body = re.sub(
+            r"^    # >>> hand\n.*?^    # <<< hand\n", "", script[a:b], flags=re.M | re.S
+        )
+        lost = sorted(_arm_knobs(old_body) - _arm_knobs(arm))
+        if lost:
+            print(
+                f"port: WARNING: re-deriving the `{label})` arm DROPS {', '.join(lost)}, set in "
+                "the old arm outside a `# >>> hand` ... `# <<< hand` block. If they were set by "
+                "hand, move them into that block (it is carried over); otherwise ignore this.",
+                file=sys.stderr,
+            )
     if hand and "# >>> hand" not in arm:
         body = arm.rstrip("\n")
         cut = body.rindex("\n    ;;")
@@ -862,6 +884,29 @@ def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
     return bool(files) and all(
         f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
     )
+
+
+def _pod_context(crate: Path, islands: list[str]) -> list[str]:
+    """What a module's field types resolve through, beyond the islands: the crate's prelude
+    and every shared crate an island glob-imports (`pub use ntdll_sys::nt::*`,
+    `pub use winelist_rust::*`).
+
+    A module's C structs are proven POD field by field, and `UINT8`/`BOOL` (ntdll-sys), `list`
+    (winelist-rust) and `wine_rb_entry` (the prelude) are defined there, not in the island:
+    with the islands alone c_pod proved none of dwrite's 83 structs, and every C struct copy
+    `*dst = *src` was E0507.
+    """
+    crates = {m for t in islands for m in re.findall(r"^pub use (\w+)::[\w:]*\*;", t, re.M)}
+    crates.discard("self")
+    root = REPO / "sdk" / "lib" / "rust"
+    out = [p.read_text(errors="replace") for p in [crate / "src" / "prelude.rs"] if p.is_file()]
+    for c in sorted(crates):
+        src = root / c.replace("_", "-") / "src"
+        if src.is_dir():
+            from tools.source_walk import source_files  # prunes target/ before descent
+
+            out += [f.read_text(errors="replace") for f in sorted(source_files(src))]
+    return out
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:
@@ -1705,7 +1750,12 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         text = out.read_text()
         new = cpp_app.system_statics(cpp_app.assemble(text, app), app)
         new = cpp_app.unthis_globals(cpp_app.drop_generated_statics(new, generated), app)
+        new = cpp_app.typed_returns(cpp_app.unthis_free_functions(new, app), app)
+        new = cpp_app.declaring_macro_statements(cpp_app.named_literals(new))
+        new = cpp_app.variadic_method_calls(new, app)
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
+        new = cpp_app.inherited_static_calls(new, app)
+        new = cpp_app.prelude_named_enum_members(new, app)
         new = cpp_app.drop_global_qualifier(new)
         new = cpp_app.ccomptr_new_addrefs(new)
         new = cpp_app.secondary_base_casts(new, app)
@@ -1863,6 +1913,26 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         f"cppapp: {stem}: {len(model.classes)} class(es), {len(model.functions)} function(s), "
         f"{len(units)} synthetic unit(s); cpp_classes.rs written"
     )
+
+
+def _scoped_enum_names(stem: str) -> frozenset[str]:
+    """The C++ `enum class` names declared in a module's own headers and sources (state's
+    `module_dir`, plus its `cpp_own` headers): bindgen gives their members the same
+    `<Enum>_<member>` shape as a C enum, but C++ never lets them be named bare."""
+    state = load_state(stem)
+    files: list[Path] = []
+    mdir = state.get("module_dir")
+    if mdir:
+        d = REPO / mdir
+        files += [f for ext in ("*.h", "*.hpp", "*.cpp") for f in d.glob(ext)]
+    files += [REPO / f for f in state.get("cpp_own", [])]
+    names: set[str] = set()
+    for f in files:
+        if f.is_file():
+            names |= set(
+                re.findall(r"\benum\s+(?:class|struct)\s+(\w+)", f.read_text(errors="replace"))
+            )
+    return frozenset(names)
 
 
 def _own_reexports(prelude: Path) -> set[str]:
@@ -3327,6 +3397,47 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     return out
 
 
+_SSE_BODY_HEAD = (
+    "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
+    "    let body_rustflags = match arch.as_str() {\n"
+    '        "x86" => Some("-C target-feature=+sse,+sse2"),\n'
+    "        _ => None,\n"
+    "    };\n"
+    "    let mut link = Linker::new(target_json);\n"
+    "    if let Some(flags) = body_rustflags {\n"
+    "        link = link.rust_build_rustflags(flags);\n"
+    "    }\n"
+    "    link\n"
+)
+
+
+_PANIC_COMMON_CALL = '    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)\n'
+
+
+def _flip_cell_panic_handler(cargo_toml: str, main_rs: str, usermode: bool) -> tuple[str, str]:
+    """A body-less cell was generated with panic-lean, whose handler drops the message and
+    the location: right for a cell that cannot panic, wrong once the flip links a Rust body.
+    wininet's first winetest panic said only "RUST PANIC in wininet-cargo (panic-lean ...)",
+    and the site had to be dug out of the DLL's `Location` table. A bodied cell takes
+    panic_common, as the cell generator gives one whose cmake link carried the handler
+    (vibeos-codegen cells/render.rs `panic_deps` / `main_rs`). Idempotent."""
+    if "panic-lean" not in cargo_toml and "panic_lean" not in main_rs:
+        return cargo_toml, main_rs
+    feature = "user" if usermode else "kernel"
+    common = f'panic-common = {{ path = "../panic-common", features = ["{feature}"] }}\n'
+    deps = re.compile(r"\[dependencies\]\n.*?(?=\[build-dependencies\])", re.S)
+    if not deps.search(cargo_toml):
+        raise PortError(
+            "flip: the cell's Cargo.toml has no [dependencies] before [build-dependencies]"
+        )
+    cargo_toml = deps.sub(lambda m: "[dependencies]\n" + common, cargo_toml, count=1)
+    handler = re.compile(r"(fn panic\(info: &core::panic::PanicInfo\) -> ! \{\n).*?\n\}\n", re.S)
+    if not handler.search(main_rs):
+        raise PortError("flip: the cell's main.rs has no `fn panic(info: &core::panic::PanicInfo)`")
+    main_rs = handler.sub(lambda m: m.group(1) + _PANIC_COMMON_CALL + "}\n", main_rs, count=1)
+    return cargo_toml, main_rs
+
+
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     """The body-less flip, cell half: link the Rust archive, compile only what the shims list
     still holds, and give a float-passing user crate SSE on i386 (calc-cargo's
@@ -3374,18 +3485,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
             "    link\n"
         )
     elif state.get("usermode", True) and _crate_uses_float(crate):
-        head = (
-            "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
-            "    let body_rustflags = match arch.as_str() {\n"
-            '        "x86" => Some("-C target-feature=+sse,+sse2"),\n'
-            "        _ => None,\n"
-            "    };\n"
-            "    let mut link = Linker::new(target_json);\n"
-            "    if let Some(flags) = body_rustflags {\n"
-            "        link = link.rust_build_rustflags(flags);\n"
-            "    }\n"
-            "    link\n"
-        )
+        head = _SSE_BODY_HEAD
     else:
         head = "    Linker::new(target_json)\n"
     user_target = "        .rust_user_target()\n" if state.get("usermode", True) is False else ""
@@ -3744,6 +3844,16 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
+        cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
+        if cargo_toml.is_file() and main_rs.is_file():
+            usermode = state.get("usermode", True) is not False
+            toml_new, main_new = _flip_cell_panic_handler(
+                cargo_toml.read_text(), main_rs.read_text(), usermode
+            )
+            if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
+                cargo_toml.write_text(toml_new)
+                main_rs.write_text(main_new)
+                print(f"flip: {own_cell} now reports panics through panic_common")
         # The cell's `<target>_shims` recipes still list the C the flip commented out; they
         # derive from build-<arch>'s compile database, so only a reconfigured tree can
         # re-derive them (clib_recipes_fresh fails until then). And the FIRST build after the
@@ -6357,8 +6467,17 @@ def stage_integrate(stem: str) -> None:
             for why in refused:
                 print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
         islands = [isl.read_text(errors="replace") for isl in (crate / "src").glob("types_*.rs")]
+        pod_context = _pod_context(crate, islands)
         rs_text = path.read_text(errors="replace")
-        new_rs, copied = c_pod.derive_copy(rs_text, islands)
+        new_rs, folded, refused = bitfield_inits.fold(rs_text, islands)
+        if folded:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: {folded} bitfield initializer(s) folded into storage")
+        for why in refused:
+            print(f"integrate: {path.stem}: bitfield initializer left as c2rust wrote it -- {why}")
+        rs_text = path.read_text(errors="replace")
+        new_rs, copied = c_pod.derive_copy(rs_text, islands + pod_context)
         if copied:
             path.write_text(new_rs)
             changed += 1
@@ -7557,7 +7676,10 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         case_enums -= own
         for name in sorted(own & {n for n, i in copied.items() if i.path == "island enum"}):
             copied.pop(name)
-        aliases = prelude_resolve.island_enum_aliases(todo | case_enums, crate / "src", island_sys)
+        scoped = _scoped_enum_names(stem)
+        aliases = prelude_resolve.island_enum_aliases(
+            todo | case_enums, crate / "src", island_sys, scoped
+        )
         # A consensus copy made while the island LACKED the enum yields to the island once it
         # has it. shlwapi's ordinal.c hid shlwapi.h's PATH section from the whole island
         # (NO_SHLWAPI_PATH), so URL_SCHEME_FILE was copied from shell32 as `UINT = 9`; with the
@@ -7567,6 +7689,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             {n for n, i in copied.items() if i.path != "island enum"} - own,
             crate / "src",
             island_sys,
+            scoped,
         )
         for name in promoted:
             copied.pop(name, None)
@@ -7582,7 +7705,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # in a translated module (storport.c's preamble): it shadows the binding exactly as
         # the prelude alias does, and as a definition it never reaches `todo` at all.
         invented = prelude_resolve.island_enum_aliases(
-            _module_consts(modules_dir), crate / "src", island_sys
+            _module_consts(modules_dir), crate / "src", island_sys, scoped
         )
         bound = _bound_idents(modules_dir, set(aliases) | set(kept_enums) | set(invented))
         for name in sorted(bound):
@@ -8843,6 +8966,27 @@ def _module_own_defines(state: dict) -> set[str]:
     return names
 
 
+def _prelude_named_imports(prelude: Path) -> set[str]:
+    """Names a prelude brings in by an explicit `pub use path::{A, B}` / `pub use path::A;`
+    (a glob imports nothing by name, and a local definition shadows it)."""
+    if not prelude.exists():
+        return set()
+    text = re.sub(r"//[^\n]*", "", prelude.read_text(errors="replace"))
+    names: set[str] = set()
+    for m in re.finditer(r"(?m)^\s*pub\s+use\s+([^;]*);", text):
+        body = m.group(1)
+        group = re.search(r"\{([^{}]*)\}\s*$", body)
+        items = group.group(1).split(",") if group else [body.rsplit("::", 1)[-1]]
+        for item in items:
+            item = item.strip()
+            alias = re.fullmatch(r"\w+\s+as\s+(\w+)", item)
+            if alias:
+                names.add(alias.group(1))
+            elif re.fullmatch(r"\w+", item) and item != "self":
+                names.add(item)
+    return names
+
+
 def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str]:
     """Constants the module's C sees and no Rust in the tree defines: clang evaluates them.
 
@@ -8869,6 +9013,10 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
     # `WM_MOUSEHWHEEL: i32 = 0x20E` (fact) beside `WM_MOUSEHWHEEL: u32 = 526` (consensus).
     in_island |= set(prelude_resolve.existing_block(prelude))
     in_island |= set(prelude_resolve.existing_siblings(prelude))
+    # ...and a name the prelude IMPORTS by name: usbhub3's facts carried IRP_MN_START_DEVICE
+    # and seven more beside the `pub use ntkrnl_sys::driver_ddk::{IRP_MN_..}` list that
+    # pins those constants for match arms -- eight E0255.
+    in_island |= _prelude_named_imports(prelude)
     stale = sorted(set(facts) & (in_island | _COMPILER_BUILTIN_MACROS))
     for name in stale:
         del facts[name]

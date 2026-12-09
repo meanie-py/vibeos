@@ -351,6 +351,29 @@ def test_offsetof_through_an_anonymous_union_is_refused(tmp_path):
         sdk_macros._TYPE_ALIASES.clear()
 
 
+def test_offsetof_names_a_member_through_its_anonymous_union(tmp_path):
+    """acpiioct.h's ACPI_METHOD_NEXT_ARGUMENT: `offsetof(ACPI_METHOD_ARGUMENT, Data)`, where
+    Data sits in the anonymous union bindgen names `__bindgen_anon_1`."""
+    from rustconv import sdk_macros
+
+    (tmp_path / "types.rs").write_text(
+        "pub struct _AMA {\n    pub Type: USHORT,\n    pub DataLength: USHORT,\n"
+        "    pub __bindgen_anon_1: _AMA__bindgen_ty_1,\n}\n"
+        "pub union _AMA__bindgen_ty_1 {\n    pub Argument: ULONG,\n"
+        "    pub Data: [UCHAR; 1usize],\n}\n"
+        "pub type ACPI_METHOD_ARGUMENT = _AMA;\n"
+    )
+    sdk_macros.load_signatures(tmp_path)
+    try:
+        assert "offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data)" in low(
+            "__builtin_offsetof(ACPI_METHOD_ARGUMENT, Data)"
+        )
+    finally:
+        sdk_macros._STRUCT_FIELDS.clear()
+        sdk_macros._TYPE_ALIASES.clear()
+        sdk_macros._ANON_FIELDS.clear()
+
+
 def test_offsetof_through_an_array_index_is_still_refused():
     with pytest.raises(LowerError, match="offsetof"):
         low("__builtin_offsetof(SIDISH, SubAuthority[3])")
@@ -497,3 +520,48 @@ def test_a_size_built_from_sizeof_is_a_per_target_usize():
     while m.kind == "comma" and len(m.kids) == 1:
         m = m.kids[0]
     assert not s._size_arith(m)
+
+
+def test_widl_struct_return_wrapper_hides_the_ret_out_param():
+    """d2d1: `ID2D1RenderTarget_GetPixelFormat(This)` is a widl C inline that returns the
+    struct by value; the vtable slot's trailing `__ret` must not leak into the signature."""
+    from rustconv.sdk_macros import _render_wrapper
+
+    got = _render_wrapper(
+        "ID2D1RenderTarget_GetPixelFormat",
+        "ID2D1RenderTarget",
+        "GetPixelFormat",
+        ([("__ret", "*mut D2D1_PIXEL_FORMAT")], "*mut D2D1_PIXEL_FORMAT"),
+    )
+    assert "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT" in got
+    assert "let mut __ret: D2D1_PIXEL_FORMAT = core::mem::zeroed();" in got
+    assert "*((*(*This).lpVtbl).GetPixelFormat.unwrap_unchecked())(This, &mut __ret)" in got
+    # An ordinary method keeps the vtable's signature verbatim.
+    plain = _render_wrapper(
+        "IUnknown_Release", "IUnknown", "Release", ([], "ULONG")
+    )
+    assert "fn IUnknown_Release(This: *mut IUnknown) -> ULONG" in plain
+    assert "__ret" not in plain
+
+
+def test_widl_overload_slot_is_preferred_over_the_inherited_one(tmp_path):
+    """d2d1: IDWriteFactory2_CreateGlyphRunAnalysis must call the slot widl named
+    `IDWriteFactory2_CreateGlyphRunAnalysis`, not the base CreateGlyphRunAnalysis."""
+    from rustconv.sdk_macros import com_wrappers
+
+    vt = """
+#[repr(C)]
+pub struct IFoo2Vtbl {
+    pub Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32) -> HRESULT>,
+    pub IFoo2_Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32, b: f32) -> HRESULT>,
+}
+#[repr(C)]
+pub struct IFoo2 {
+    pub lpVtbl: *const IFoo2Vtbl,
+}
+"""
+    for arch in ("i386", "amd64", "arm64"):
+        (tmp_path / f"types_{arch}.rs").write_text(vt)
+    got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
+    assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
+    assert "b: f32" in got

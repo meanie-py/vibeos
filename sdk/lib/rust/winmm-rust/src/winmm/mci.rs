@@ -268,9 +268,15 @@ unsafe extern "C" fn MCI_MapMsgAtoW(msg: UINT, dwParam1: DWORD_PTR, dwParam2: *m
             let mci_openA: *mut MCI_ANIM_OPEN_PARMSA = *dwParam2 as *mut MCI_ANIM_OPEN_PARMSA;
             let mut mci_openW: *mut MCI_ANIM_OPEN_PARMSW = core::ptr::null_mut();
             let mut ptr: *mut DWORD_PTR = core::ptr::null_mut();
+            // DIVERGES from the C, which passes 0: nothing here sets the W block's
+            // wDeviceID, yet MCI_UnmapMsgAtoW copies it back into the caller's A struct even
+            // when the open FAILED, so a failed mciSendCommandA(MCI_OPEN) handed the caller
+            // indeterminate heap bytes (Wine's mci.c test read 79 on the C and a heap pointer
+            // on the Rust as `wDeviceID`, then used it as a device id). Zeroed, a failed open
+            // reports device id 0, which no device has.
             ptr = HeapAlloc(
                 GetProcessHeap(),
-                0 as DWORD,
+                HEAP_ZERO_MEMORY as DWORD,
                 (core::mem::size_of::<DWORD_PTR>() as SIZE_T)
                     .wrapping_add(core::mem::size_of::<MCI_ANIM_OPEN_PARMSW>() as SIZE_T),
             ) as *mut DWORD_PTR;

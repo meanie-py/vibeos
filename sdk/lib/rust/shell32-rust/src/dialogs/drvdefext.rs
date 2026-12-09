@@ -590,7 +590,8 @@ pub const BST_CHECKED: DWORD = 1;
 
 pub const CF_HDROP: DWORD = 15;
 
-pub const DONE: DWORD = 0x01;
+// fmifs.h CALLBACKCOMMAND: PROGRESS = 0 ... DONE = 0xB.
+pub const DONE: DWORD = 0xB;
 
 pub const DRIVE_CDROM: DWORD = 5;
 

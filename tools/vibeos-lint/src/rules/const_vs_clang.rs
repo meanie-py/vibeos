@@ -2615,6 +2615,15 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
         } else {
             site
         };
+        // When the C value differs by arch (a sizeof- or pointer-width-derived constant), name
+        // each arch's value: printing bad[0]'s value beside the full arch list read as one value
+        // everywhere. cdrom's ERROR_LOG_MAXIMUM_SIZE was reported as 0xF0 "on amd64,arm64,i386"
+        // when i386's is 0x98, and a fix copied 240 onto every arch.
+        let (rust_txt, c_txt, on) = if uniform {
+            (render(rv, bits), render(cv, bits), on)
+        } else {
+            per_arch_values(&bad, &render)
+        };
         rep.findings.push(format!(
             "{}:{}: const-vs-clang {} {}: {} = {} (rust) but the C compiles it to {} ({}{site}){on}",
             h.file.as_ref().unwrap_or(&u.prelude).display(),
@@ -2622,12 +2631,42 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
             u.krate,
             h.name,
             h.ty,
-            render(rv, bits),
-            render(cv, bits),
+            rust_txt,
+            c_txt,
             tu.display(),
         ));
     }
     rep
+}
+
+/// `bad` rows whose values differ by arch, rendered per arch: the C side always, grouped by
+/// value (`0x98 on i386, 0xF0 on amd64,arm64`), and the Rust side the same way when it also
+/// differs. The trailing `on` list is folded into the C text.
+fn per_arch_values(
+    bad: &[(&'static str, i128, i128, u32)],
+    render: &dyn Fn(i128, u32) -> String,
+) -> (String, String, String) {
+    let group = |pick: &dyn Fn(&(&'static str, i128, i128, u32)) -> String| {
+        let mut by: Vec<(String, Vec<&'static str>)> = Vec::new();
+        for b in bad {
+            let v = pick(b);
+            match by.iter_mut().find(|(k, _)| *k == v) {
+                Some((_, arches)) => arches.push(b.0),
+                None => by.push((v, vec![b.0])),
+            }
+        }
+        by
+    };
+    let c = group(&|b| render(b.2, b.3));
+    let r = group(&|b| render(b.1, b.3));
+    let join = |g: &[(String, Vec<&'static str>)]| {
+        g.iter()
+            .map(|(v, a)| format!("{v} on {}", a.join(",")))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let rust = if r.len() == 1 { r[0].0.clone() } else { join(&r) };
+    (rust, join(&c), String::new())
 }
 
 pub(crate) enum ArchProbe {
@@ -2834,6 +2873,16 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_per_arch_c_value_is_named_per_arch() {
+        let render = |v: i128, _b: u32| format!("0x{v:X}");
+        let bad = [("i386", 0x1F4, 0x98, 32), ("amd64", 0x1F4, 0xF0, 32), ("arm64", 0x1F4, 0xF0, 32)];
+        let (r, c, on) = super::per_arch_values(&bad, &render);
+        assert_eq!(r, "0x1F4");
+        assert_eq!(c, "0x98 on i386; 0xF0 on amd64,arm64");
+        assert_eq!(on, "");
+    }
 
     #[test]
     fn a_module_files_file_scope_consts_are_read_at_any_visibility() {

@@ -63,8 +63,15 @@ fn packed(text: &str) -> Vec<(String, BTreeSet<String>)> {
 /// Every field is a byte (or an array of bytes), so the struct's alignment is already 1 and
 /// no pshpack can change its layout. bindgen leaves `packed` off exactly then: dmusic's
 /// `struct sf_range { BYTE low; BYTE high; }` sits in soundfont.h's pshpack1 region and was
-/// reported as drift with a byte-identical layout.
-fn byte_aligned(body: &str) -> bool {
+/// reported as drift with a byte-identical layout. A field whose type is a struct defined in
+/// `rust` counts as a byte when that struct is `packed` (packed(1)) or is itself byte-aligned:
+/// usbhub3's `HubMsOsContainerId { Header: HubMsOsHeader, ContainerId: [UCHAR; 16] }` has a
+/// bindgen-`packed` header, so `#[repr(C)]` already IS the pshpack1 layout.
+fn byte_aligned(body: &str, rust: &str) -> bool {
+    byte_aligned_at(body, rust, 0)
+}
+
+fn byte_aligned_at(body: &str, rust: &str, depth: usize) -> bool {
     static FIELD: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"pub\s+\w+\s*:\s*([^,]+),?").unwrap());
     static BYTE: LazyLock<Regex> = LazyLock::new(|| {
@@ -73,8 +80,34 @@ fn byte_aligned(body: &str) -> bool {
         )
         .unwrap()
     });
+    static ELEM: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:\[\s*)*(?:[\w:]*::)?(\w+)(?:\s*;\s*[^\]]+\])*$").unwrap()
+    });
+    let align1_struct = |ty: &str| -> bool {
+        if depth >= 4 {
+            return false;
+        }
+        let Some(name) = ELEM.captures(ty).map(|m| m[1].to_string()) else {
+            return false;
+        };
+        let Ok(def) = crate::regexes::cached(&format!(
+            r"#\[repr\(([^)\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*pub struct {}\s*\{{([^}}]*)\}}",
+            regex::escape(&name)
+        )) else {
+            return false;
+        };
+        def.captures(rust).is_some_and(|d| {
+            let repr = d[1].replace(' ', "");
+            repr.contains("packed") && !repr.contains("packed(") || repr.contains("packed(1)")
+                || byte_aligned_at(&d[2], rust, depth + 1)
+        })
+    };
     let fields: Vec<_> = FIELD.captures_iter(body).collect();
-    !fields.is_empty() && fields.iter().all(|f| BYTE.is_match(f[1].trim()))
+    !fields.is_empty()
+        && fields.iter().all(|f| {
+            let ty = f[1].trim();
+            BYTE.is_match(ty) || align1_struct(ty)
+        })
 }
 
 impl Rule for PackDrift {
@@ -137,7 +170,7 @@ impl Rule for PackDrift {
                         ))
                         .map_err(|e| e.to_string())?;
                         for hit in pattern.captures_iter(&rust) {
-                            if !hit[1].contains("packed") && !byte_aligned(&hit[2]) {
+                            if !hit[1].contains("packed") && !byte_aligned(&hit[2], &rust) {
                                 out.push(format!("{}/{}: pack-drift {name} is pshpack{pack} in the C, #[repr({})] in the Rust",module.display(),file.path.file_name().unwrap().to_string_lossy(),&hit[1]));
                             }
                         }
@@ -154,10 +187,21 @@ mod tests {
 
     #[test]
     fn byte_only_structs_cannot_drift() {
-        assert!(byte_aligned("\n    pub low: BYTE,\n    pub high: BYTE,\n"));
-        assert!(byte_aligned("pub tag: [u8; 4], pub x: ::core::ffi::c_char,"));
-        assert!(!byte_aligned("pub low: BYTE, pub value: WORD,"));
-        assert!(!byte_aligned(""));
+        assert!(byte_aligned("\n    pub low: BYTE,\n    pub high: BYTE,\n", ""));
+        assert!(byte_aligned("pub tag: [u8; 4], pub x: ::core::ffi::c_char,", ""));
+        assert!(!byte_aligned("pub low: BYTE, pub value: WORD,", ""));
+        assert!(!byte_aligned("", ""));
+    }
+
+    #[test]
+    fn a_packed_or_byte_only_member_struct_is_align_1() {
+        let rust = "#[repr(C, packed)]\npub struct Hdr {\n    pub dwLength: ULONG,\n}\n\
+                    #[repr(C)]\npub struct Fn1 {\n    pub b: UCHAR,\n    pub c: [UCHAR; 3usize],\n}\n\
+                    #[repr(C)]\npub struct Wide {\n    pub w: USHORT,\n}\n";
+        assert!(byte_aligned("pub Header: Hdr, pub Id: [UCHAR; 16usize],", rust));
+        assert!(byte_aligned("pub Header: Hdr, pub Function: [Fn1; 1usize],", rust));
+        assert!(!byte_aligned("pub Header: Hdr, pub W: Wide,", rust));
+        assert!(!byte_aligned("pub Header: Unknown,", rust));
     }
     use crate::SourceFile;
     #[test]

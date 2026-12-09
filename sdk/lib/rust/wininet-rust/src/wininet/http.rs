@@ -2480,16 +2480,20 @@ unsafe extern "C" fn convert_accept_types(accept_types: *mut *const i8) -> *mut 
     }
     count = 0;
     while !(*types).is_null() {
-        if !(*types).is_null() && **types as i32 != 0 {
-            TRACE!("accept type: %s\n", debugstr_a(*types));
-            count = count.wrapping_add(1);
-        }
-        if _SEH2_Volatile0 != 0
-            || 0 as i32 != 0
-                && _SEH2_VolatileExceptionCode as NTSTATUS == 0xc0000005 as u32 as NTSTATUS
-        {
-            WARN!("invalid accept type pointer\n");
-            invalid_pointer = (TRUE as i32);
+        // http.c:1353 __TRY / __EXCEPT_PAGE_FAULT: a caller's accept-type pointer that does
+        // not read is a NULL result, not a crash. The translation had kept the arm as dead
+        // code behind `_SEH2_Volatile0`, so a bad pointer faulted the caller.
+        let t = *types;
+        match ntdll_sys::seh::page_fault_try(|| !t.is_null() && *t as i32 != 0) {
+            Some(true) => {
+                TRACE!("accept type: %s\n", debugstr_a(t));
+                count = count.wrapping_add(1);
+            }
+            Some(false) => {}
+            None => {
+                WARN!("invalid accept type pointer\n");
+                invalid_pointer = (TRUE as i32);
+            }
         }
         types = types.offset(1);
     }
@@ -4122,6 +4126,8 @@ unsafe extern "C" fn create_cache_entry(req: *mut http_request_t) {
         if ((*req).hdr.dwFlags & INTERNET_FLAG_NEED_FILE) == 0 {
             return;
         }
+
+        FIXME!("INTERNET_FLAG_NEED_FILE is not supported correctly\n");
     }
 
     url = compose_request_url(req);
@@ -7078,7 +7084,8 @@ unsafe extern "C" fn HTTP_ProcessExpires(mut request: *mut http_request_t) {
 
         /* With no known age, default to 10 minutes until expiration. */
         NtQuerySystemTime(core::ptr::addr_of_mut!(t));
-        t.QuadPart += (10 * 60 * (10000000)) as i64;
+        // http.c:4858 `10 * 60 * (ULONGLONG)10000000`: the cast makes the product 64-bit.
+        t.QuadPart += 10 * 60 * 10_000_000i64;
         (*request).expires.dwLowDateTime = t.u.LowPart;
         (*request).expires.dwHighDateTime = t.u.HighPart as DWORD;
     }

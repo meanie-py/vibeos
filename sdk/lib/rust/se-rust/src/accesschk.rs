@@ -431,7 +431,84 @@ unsafe fn SepAnalyzeAcesFromDacl(
     }
 }
 
+/// The mandatory-integrity (no-write-up) check, applied around the DACL check as Windows
+/// applies it: before the DACL looks at anything. A token below the object's level is refused
+/// outright when it explicitly asks for a right the label withholds, and has those rights
+/// stripped from a MAXIMUM_ALLOWED grant (a grant left empty is a denial). Rights the caller
+/// was already granted are kept. `crate::integrity` has the level and policy rules.
 unsafe fn SepAccessCheckWorker(
+    SecurityDescriptor: PSECURITY_DESCRIPTOR,
+    ClientAccessToken: PACCESS_TOKEN,
+    PrimaryAccessToken: PACCESS_TOKEN,
+    PrincipalSelfSid: PSID,
+    DesiredAccess: ACCESS_MASK,
+    ObjectTypeList: POBJECT_TYPE_LIST_INTERNAL,
+    ObjectTypeListLength: ULONG,
+    PreviouslyGrantedAccess: ACCESS_MASK,
+    GenericMapping: PGENERIC_MAPPING,
+    AccessMode: KPROCESSOR_MODE,
+    UseResultList: BOOLEAN,
+    Privileges: *mut PPRIVILEGE_SET,
+    GrantedAccessList: PACCESS_MASK,
+    AccessStatusList: PNTSTATUS,
+    // true from NtAccessCheck* (a caller asking about a token it holds), false from an
+    // object open (SeAccessCheck); only the integrity denial log reads it.
+    ViaAccessCheckApi: bool,
+) -> BOOLEAN {
+    let token = if !ClientAccessToken.is_null() { ClientAccessToken } else { PrimaryAccessToken } as PTOKEN;
+    let denied = crate::integrity::denied_for(SecurityDescriptor, token, GenericMapping);
+    let results = if UseResultList != 0 { ObjectTypeListLength.max(1) as usize } else { 1 };
+    if denied != 0 && DesiredAccess != 0 {
+        let mut desired = DesiredAccess;
+        let mut previous = PreviouslyGrantedAccess;
+        RtlMapGenericMask(&mut desired, GenericMapping);
+        if previous != 0 {
+            RtlMapGenericMask(&mut previous, GenericMapping);
+        }
+        if desired & !MAXIMUM_ALLOWED & denied & !previous != 0 {
+            crate::integrity::report_denial(token, desired, denied, true, ViaAccessCheckApi, GenericMapping);
+            if !Privileges.is_null() {
+                *Privileges = core::ptr::null_mut();
+            }
+            for i in 0..results {
+                *GrantedAccessList.add(i) = 0;
+                *AccessStatusList.add(i) = STATUS_ACCESS_DENIED;
+            }
+            return 0;
+        }
+        let keep = !denied | previous;
+        SepAccessCheckWorkerDacl(
+            SecurityDescriptor, ClientAccessToken, PrimaryAccessToken, PrincipalSelfSid,
+            DesiredAccess, ObjectTypeList, ObjectTypeListLength, PreviouslyGrantedAccess,
+            GenericMapping, AccessMode, UseResultList, Privileges, GrantedAccessList,
+            AccessStatusList,
+        );
+        let mut all = 1u8;
+        for i in 0..results {
+            if *AccessStatusList.add(i) >= 0 {
+                if *GrantedAccessList.add(i) & !keep != 0 {
+                    crate::integrity::report_denial(token, desired, denied, false, ViaAccessCheckApi, GenericMapping);
+                }
+                *GrantedAccessList.add(i) &= keep;
+                if *GrantedAccessList.add(i) == 0 {
+                    *AccessStatusList.add(i) = STATUS_ACCESS_DENIED;
+                }
+            }
+            if *AccessStatusList.add(i) < 0 {
+                all = 0;
+            }
+        }
+        return all;
+    }
+    SepAccessCheckWorkerDacl(
+        SecurityDescriptor, ClientAccessToken, PrimaryAccessToken, PrincipalSelfSid,
+        DesiredAccess, ObjectTypeList, ObjectTypeListLength, PreviouslyGrantedAccess,
+        GenericMapping, AccessMode, UseResultList, Privileges, GrantedAccessList,
+        AccessStatusList,
+    )
+}
+
+unsafe fn SepAccessCheckWorkerDacl(
     SecurityDescriptor: PSECURITY_DESCRIPTOR,
     ClientAccessToken: PACCESS_TOKEN,
     PrimaryAccessToken: PACCESS_TOKEN,
@@ -1205,6 +1282,7 @@ unsafe fn SepAccessCheck(
             core::ptr::null_mut(),
             GrantedAccess,
             AccessStatus,
+            true,
         );
     }
 
@@ -1316,6 +1394,7 @@ pub unsafe extern "system" fn SeAccessCheck(
             Privileges,
             GrantedAccess,
             AccessStatus,
+            false,
         );
     }
 

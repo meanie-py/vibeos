@@ -1,3 +1,5 @@
 sdk/lib/rust/comctl32-rust/src/types_amd64.rs:5536: shadowed-c-define COMCTL32_VERSION rust=6 c=5 (dll/win32/comctl32/comctl32.h:42)
 sdk/lib/rust/comctl32-rust/src/types_arm64.rs:5536: shadowed-c-define COMCTL32_VERSION rust=6 c=5 (dll/win32/comctl32/comctl32.h:42)
 sdk/lib/rust/comctl32-rust/src/types_i386.rs:5536: shadowed-c-define COMCTL32_VERSION rust=6 c=5 (dll/win32/comctl32/comctl32.h:42)
+sdk/lib/rust/shell32-rust/src/dialogs/drvdefext.rs:594: shadowed-c-define DONE rust=0xb c=1 (sdk/include/reactos/winsock/rnr20lib.h:14)
+sdk/lib/rust/dwrite-rust/src/prelude.rs:1483: shadowed-c-define NONE rust=7 c=0 (sdk/include/psdk/ntddpar.h:94)

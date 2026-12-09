@@ -3,7 +3,9 @@ use crate::portcls::miniport_cpp_h::cxx_operator_new;
 use ntkrnl_sys::ddk::{HRESULT, IID, RtlFreeUnicodeString, RtlStringFromGUID};
 use core::ffi::c_void;
 
-const kVersionWinXP_UAAQFE: DWORD = 0x0000_0000; // value not provided in context; verify against the PortCls version header
+// portcls.h's version enum: kVersionInvalid = -1, then Win98 = 0 ... Win2K_UAAQFE = 0xB,
+// WinXP_UAAQFE = 0xC. The translation guessed 0 (Win98), which GetVersion returned.
+const kVersionWinXP_UAAQFE: DWORD = 0xC;
 
 
 

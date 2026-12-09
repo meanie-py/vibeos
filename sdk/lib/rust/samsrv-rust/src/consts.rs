@@ -154,7 +154,10 @@ pub const IDS_USER_GUEST_COMMENT: ULONG = 163;
 pub const RT_STRING: usize = 6;
 
 // ---- HKEY predefined handle (winreg.h) — used as RegOpenKeyExW root ----
-pub const HKEY_LOCAL_MACHINE: ntdll_sys::nt::HANDLE = 0x80000002u32 as usize as ntdll_sys::nt::HANDLE;
+// winreg.h: (HKEY)(ULONG_PTR)((LONG)0x80000002) -- the LONG cast SIGN-extends, so the 64-bit
+// handle is 0xFFFFFFFF80000002. advapi32's IsPredefKey masks with 0xF0000000 and accepted the
+// zero-extended value too, but it was not the handle the C passes.
+pub const HKEY_LOCAL_MACHINE: ntdll_sys::nt::HANDLE = 0x80000002u32 as i32 as isize as ntdll_sys::nt::HANDLE;
 
 // ---- Composite SAM/domain/group/alias/user access masks (ntsam.h) ----
 pub const SAM_SERVER_READ: ACCESS_MASK = STANDARD_RIGHTS_READ | SAM_SERVER_ENUMERATE_DOMAINS;

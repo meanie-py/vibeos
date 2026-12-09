@@ -1,0 +1,23 @@
+# xmllite (dll/win32/xmllite -> xmllite-rust). Wine's suite (payloads xmllitewinetest /
+# xmllitewinetestc) grades the API; this probe adds what the port changed by hand: the C's
+# one-bit fields as packed accessors (reader `pending` via an E_PENDING stream, writer
+# `written`/`bomwritten`/`starttagopen`/`textnode` via BOM, indent and self-closing output),
+# strval/reader_position copies (every node's names, value, line:pos), ReadValueChunk, the
+# BOM tables and encoding map, and m_alloc on both the IMalloc and the CRT path (a counting
+# IMalloc whose totals must match too).
+# probes/xmllite.c, staged twice: as xmllite_c.exe it loads the pre-flip C (xmllite_c.dll,
+# from c_oracle.cmake) beside it, as xmllite_probe.exe the system xmllite.dll. Values only,
+# so the outputs must match byte for byte.
+module: xmllite
+variants:
+  c: '%SystemRoot%\bin\modrun\xmllite_c.exe'
+  rust: '%SystemRoot%\bin\modrun\xmllite_probe.exe'
+ninja: [xmllite_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/xmllite-{arch}.exe', dest: bin/modrun/xmllite_c.exe}
+  - {src: 'tools/payloads/modrun/probes/xmllite-{arch}.exe', dest: bin/modrun/xmllite_probe.exe}
+  - {src: 'build-{arch}/dll/win32/xmllite/xmllite_c.dll', dest: bin/modrun/xmllite_c.dll}
+cases:
+  - id: probe
+    expect: ['read plain create 00000000', 'pending', 'write utf16 create 00000000', 'probe done']
+    timeout: 180

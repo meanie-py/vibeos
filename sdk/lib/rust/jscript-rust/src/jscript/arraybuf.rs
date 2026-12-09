@@ -565,6 +565,10 @@ static mut DataViewConstr_info: builtin_info_t = unsafe {
 pub struct ArrayBufferInstance {
     pub dispex: jsdisp_t,
     pub size: DWORD,
+    // arraybuf.c: `DECLSPEC_ALIGN(sizeof(double)) BYTE buf[];`. A zero-sized f64 array puts
+    // `buf` on the same 8-byte boundary (offset 80 on amd64/arm64, not 76) and, like the C's
+    // DECLSPEC_ALIGN, raises the whole struct's alignment to 8.
+    pub _buf_align: [f64; 0],
     pub buf: [BYTE; 0],
 }
 

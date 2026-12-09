@@ -94,10 +94,11 @@ def test_integrate_swaps_a_com_sys_glob_for_the_prelude():
 
 def test_an_address_u8_island_stub_is_opaque():
     """jscript's island writes forward-declared structs as `pub _address: u8`."""
+    # master folded port's _OPAQUE_BODY into crate_integrate.OPAQUE_STUB_FIELD / opaque_stubs.
     from rustconv.crate_integrate import opaque_stubs
 
     isl = "pub struct RECharSet {\n    pub _address: u8,\n}\npub struct Real {\n    pub x: u8,\n}\n"
-    assert set(opaque_stubs(isl)) == {"RECharSet"}
+    assert opaque_stubs(isl) == {"RECharSet"}
 
 
 def test_a_sibling_import_of_a_prelude_name_is_dropped():
@@ -291,23 +292,3 @@ def test_a_c2rust_com_vtbl_gets_system_slots():
     assert 'extern "system" fn' in _com_vtbl_system_abi("IMarshalVtbl", vt)
     other = 'pub struct cmp_t {\n    pub f: Option<unsafe extern "C" fn(i32) -> i32>,\n}\n'
     assert _com_vtbl_system_abi("cmp_t", other) == other
-
-
-def test_guid_c_exclusion_defines_are_partial():
-    """avifil32's guid.c defines _INC_WINDOWS/COM_NO_WINDOWS_H; api.c does not."""
-    from rustconv.profile_derive import partial_exclusions
-
-    guid = ["#define _INC_WINDOWS", "#define COM_NO_WINDOWS_H", "#define WIN32_NO_STATUS"]
-    api = ["#include <windows.h>"]
-    # WIN32_NO_STATUS is the ntstatus.h pairing, not an exclusion: it stays.
-    assert partial_exclusions([guid, api]) == {"_INC_WINDOWS", "COM_NO_WINDOWS_H"}
-
-
-def test_a_qualified_option_fn_pointer_spells_void_star():
-    """avifil32 AVISaveA: AVISAVECALLBACK = ::core::option::Option<fn> stuck the trampoline."""
-    from rustconv.variadic_shim import c_primitive
-
-    maps = [
-        {"AVISAVECALLBACK": '::core::option::Option<unsafe extern "system" fn(arg1: INT) -> BOOL>'}
-    ]
-    assert c_primitive("AVISAVECALLBACK", maps) == "void *"

@@ -417,7 +417,7 @@ const IOCTL_STORAGE_CHECK_PRIORITY_HINT_SUPPORT: u32 = 0x2D1880;
 const IOCTL_DISK_ARE_VOLUMES_READY: u32 = 0x7421C; // CTL_CODE(DISK,0x87,0,READ)
 const IOCTL_VOLUME_ONLINE: u32 = 0x56C008;          // CTL_CODE(VOLUME,2,0,ANY)
 const IOCTL_VOLUME_POST_ONLINE: u32 = 0x56C064;     // CTL_CODE(VOLUME,25,0,ANY)
-const FeatureDefectManagement: u32 = 0x10;
+const FeatureDefectManagement: u32 = 0x24; // ntddmmc.h; the model recalled 0x10
 
 const IO_CD_ROM_INCREMENT: i32 = 1;
 // CdromMmcUpdateRequired is assumed to be defined elsewhere; keep as-is.
@@ -1448,7 +1448,7 @@ pub unsafe extern "C" fn DeviceCleanupProtectedLocks(
     PAGED_CODE!();
     TracePrint!(
         4, // TRACE_LEVEL_INFORMATION
-        0x1, // TRACE_FLAG_INIT
+        8, // TRACE_FLAG_INIT
         b"CleanupProtectedLocks called for WDFDEVICE %p, WDFFILEOBJECT %p, locked %d times.\n\0".as_ptr() as *const i8,
         (*DeviceExtension).Device,
         (*FileObjectContext).FileObject,
@@ -1502,7 +1502,7 @@ pub unsafe extern "C" fn DeviceCleanupDisableMcn(
 
     // TRACE_LEVEL_VERBOSE / TRACE_FLAG_INIT are unspecified; use typical values
     let trace_level_verbose: u32 = 5;   // TRACE_LEVEL_VERBOSE
-    let trace_flag_init: u32 = 0x1;     // TRACE_FLAG_INIT
+    let trace_flag_init: u32 = 8;       // TRACE_FLAG_INIT
 
     let device = (*DeviceExtension).Device;   // WDFDEVICE (pointer)
     let file_object = (*FileObjectContext).FileObject;
@@ -3343,7 +3343,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
     if KeGetCurrentIrql() >= DISPATCH_LEVEL {
         TracePrint!(
             2 /* TRACE_LEVEL_ERROR */,
-            0 /* TRACE_FLAG_IOCTL */,
+            4 /* TRACE_FLAG_IOCTL */,
             b"RequestSynchronousProcessWithSerialQueue called at DISPATCH_LEVEL or above\0".as_ptr() as *const i8,
         );
         CdromRequestCompletion(deviceExtension, Request, STATUS_INVALID_LEVEL, 0);
@@ -3390,7 +3390,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
                 // non-alerted, non-success error
                 TracePrint!(
                     1 /* TRACE_LEVEL_FATAL */,
-                    0 /* TRACE_FLAG_IOCTL */,
+                    4 /* TRACE_FLAG_IOCTL */,
                     b"Request %p on device object %p had a non-alert, non-success result from wait (%!HRESULT!)\n\0"
                         .as_ptr() as *const i8,
                     Request as *const core::ffi::c_void,
@@ -3406,7 +3406,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
                 if IoCancelIrp(irp) != 0 {
                     TracePrint!(
                         3 /* TRACE_LEVEL_WARNING */,
-                        0 /* TRACE_FLAG_IOCTL */,
+                        4 /* TRACE_FLAG_IOCTL */,
                         b"Sychronize Ioctl: request %p cancelled from device %p\n\0".as_ptr()
                             as *const i8,
                         Request as *const core::ffi::c_void,
@@ -3415,7 +3415,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
                 } else {
                     TracePrint!(
                         3 /* TRACE_LEVEL_WARNING */,
-                        0 /* TRACE_FLAG_IOCTL */,
+                        4 /* TRACE_FLAG_IOCTL */,
                         b"Sychronize Ioctl: request %p could not be cancelled from device %p\n\0"
                             .as_ptr() as *const i8,
                         Request as *const core::ffi::c_void,
@@ -3425,7 +3425,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
             } else {
                 TracePrint!(
                     3 /* TRACE_LEVEL_WARNING */,
-                    0 /* TRACE_FLAG_IOCTL */,
+                    4 /* TRACE_FLAG_IOCTL */,
                     b"SPURIOUS ALERT waiting for Request %p on device %p (%!STATUS!)\n\0".as_ptr()
                         as *const i8,
                     Request as *const core::ffi::c_void,
@@ -3469,7 +3469,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
             if isBlocked != 0 {
                 TracePrint!(
                     2 /* TRACE_LEVEL_ERROR */,
-                    0 /* TRACE_FLAG_IOCTL */,
+                    4 /* TRACE_FLAG_IOCTL */,
                     b"Access Denied! Device in exclusive mode.Failing Ioctl %lx\n\0".as_ptr()
                         as *const i8,
                     requestParameters.Parameters.DeviceIoControl.as_ref().IoControlCode,
@@ -3480,7 +3480,7 @@ pub unsafe extern "C" fn RequestSynchronizeProcessWithSerialQueue(
             } else {
                 TracePrint!(
                     4 /* TRACE_LEVEL_INFORMATION */,
-                    0 /* TRACE_FLAG_IOCTL */,
+                    4 /* TRACE_FLAG_IOCTL */,
                     b"Ioctl %lx not blocked by cdrom being in exclusive mode\n\0".as_ptr()
                         as *const i8,
                     requestParameters.Parameters.DeviceIoControl.as_ref().IoControlCode,

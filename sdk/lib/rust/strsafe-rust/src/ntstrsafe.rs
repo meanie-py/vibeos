@@ -490,6 +490,60 @@ pub unsafe fn ntstrsafe_printf_ex_worker(
     status
 }
 
+/// :1641 `RtlStringCbLengthW`: the length worker in WCHARs, reported in bytes; zero on failure.
+pub unsafe fn RtlStringCbLengthW(psz: *const WCHAR, cbMax: usize, pcbLength: *mut usize) -> NTSTATUS {
+    let cchMax = cbMax / core::mem::size_of::<WCHAR>();
+    let mut cchLength = 0usize;
+    let status = if psz.is_null() || cchMax > NTSTRSAFE_MAX_CCH {
+        STATUS_INVALID_PARAMETER
+    } else {
+        RtlStringLengthWorkerW(psz, cchMax, &mut cchLength)
+    };
+    if !pcbLength.is_null() {
+        *pcbLength = if status >= 0 { cchLength * core::mem::size_of::<WCHAR>() } else { 0 };
+    }
+    status
+}
+
+/// :1335 `RtlStringCbPrintfExW(pszDest, cbDest, ppszDestEnd, pcbRemaining, dwFlags,
+/// pszFormat, ...)`: the Cch worker given the byte count as written (not `cch * 2`), and the
+/// remainder reported in BYTES, an odd trailing byte included. usbhub3's USB4 reference.
+#[macro_export]
+macro_rules! RtlStringCbPrintfExW {
+    ($pszDest:expr, $cbDest:expr, $ppszDestEnd:expr, $pcbRemaining:expr, $dwFlags:expr,
+     $pszFormat:expr $(, $arg:expr)* $(,)?) => {{
+        let pszDest: *mut $crate::WCHAR = $pszDest as _;
+        let cbDest: usize = $cbDest as usize;
+        let cchDest: usize = cbDest / core::mem::size_of::<$crate::WCHAR>();
+        let pcbRemaining: *mut usize = $pcbRemaining as _;
+        if cchDest > $crate::ntstrsafe::NTSTRSAFE_MAX_CCH {
+            if cchDest > 0 {
+                *pszDest = 0;
+            }
+            $crate::ntstrsafe::STATUS_INVALID_PARAMETER
+        } else {
+            let mut cchRemaining: usize = 0;
+            let status = $crate::ntstrsafe::ntstrsafe_printf_ex_worker(
+                pszDest,
+                cchDest,
+                cbDest,
+                $ppszDestEnd as _,
+                &mut cchRemaining,
+                $dwFlags as _,
+                $pszFormat as _,
+                |d, n, f| $crate::_snwprintf(d, n, f $(, $arg)*),
+            );
+            if (status >= 0 || status == $crate::ntstrsafe::STATUS_BUFFER_OVERFLOW)
+                && !pcbRemaining.is_null()
+            {
+                *pcbRemaining = cchRemaining * core::mem::size_of::<$crate::WCHAR>()
+                    + cbDest % core::mem::size_of::<$crate::WCHAR>();
+            }
+            status
+        }
+    }};
+}
+
 /// :1246 `RtlStringCchPrintfExW(pszDest, cchDest, ppszDestEnd, pcchRemaining, dwFlags,
 /// pszFormat, ...)`. pciidex builds its multi-sz hardware IDs with it.
 #[macro_export]

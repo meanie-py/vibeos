@@ -1356,11 +1356,15 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
 
         n = 1;
         while n <= FlsHighIndex {
-            let raw_cb: PVOID = (*(*NtCurrentTeb()).ProcessEnvironmentBlock)
-                .FlsCallback
-                .offset(n as isize)
-                .read();
-            lpCallback = core::mem::transmute::<PVOID, PFLS_CALLBACK_FUNCTION>(raw_cb);
+            // PEB.FlsCallback holds FLS_CALLBACK_INFO pairs {Callback, Unknown}, the layout
+            // both allocators write (kernel32 FlsAlloc, RtlFlsAllocEx). Indexing it as single
+            // pointers read slot n's callback from pair n/2: with chrome_elf in slot 1 and
+            // chrome.exe in slot 2, chrome_elf's UCRT destroy_fls ran on chrome.exe's ptd and
+            // freed chrome.exe's static exception-action table, and PartitionAlloc's free CHECK
+            // fired (the ~46% crashpad-handler int3 at chrome_elf+0x11d0c1).
+            let callbacks = (*(*NtCurrentTeb()).ProcessEnvironmentBlock).FlsCallback
+                as *const crate::rtl::fls::FLS_CALLBACK_INFO;
+            lpCallback = (*callbacks.add(n as usize)).Callback;
             if lpCallback.is_some() && !(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize)).is_null() {
                 (lpCallback.unwrap())(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize));
             }

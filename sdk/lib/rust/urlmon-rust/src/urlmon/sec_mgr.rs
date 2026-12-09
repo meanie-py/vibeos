@@ -2394,7 +2394,9 @@ pub unsafe extern "system" fn CoInternetGetSecurityUrlEx(
     if (hres) >= 0 {
         hres = CreateUri(
             ret_url as LPCWSTR,
-            1 as DWORD, /* Uri_CREATE_ALLOW_IMPLICIT_WILDCARD_SCHEME */
+            // The translation wrote `1` (Uri_CREATE_ALLOW_RELATIVE) under this name: a relative
+            // URL then came back without the "*:" wildcard scheme (sec_mgr winetest, test 0).
+            Uri_CREATE_ALLOW_IMPLICIT_WILDCARD_SCHEME as DWORD,
             0,
             ppSecUri,
         );

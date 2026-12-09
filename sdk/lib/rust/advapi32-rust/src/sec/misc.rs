@@ -974,7 +974,8 @@ unsafe fn pGetSecurityInfoCheck(
         & (OWNER_SECURITY_INFORMATION
             | GROUP_SECURITY_INFORMATION
             | DACL_SECURITY_INFORMATION
-            | SACL_SECURITY_INFORMATION))
+            | SACL_SECURITY_INFORMATION
+            | LABEL_SECURITY_INFORMATION))
         != 0
         && ppSecurityDescriptor.is_null()
     {
@@ -989,7 +990,9 @@ unsafe fn pGetSecurityInfoCheck(
         if (SecurityInfo & DACL_SECURITY_INFORMATION) != 0 && !ppDacl.is_null() {
             *ppDacl = core::ptr::null_mut();
         }
-        if (SecurityInfo & SACL_SECURITY_INFORMATION) != 0 && !ppSacl.is_null() {
+        if (SecurityInfo & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION)) != 0
+            && !ppSacl.is_null()
+        {
             *ppSacl = core::ptr::null_mut();
         }
 
@@ -997,7 +1000,8 @@ unsafe fn pGetSecurityInfoCheck(
             & (OWNER_SECURITY_INFORMATION
                 | GROUP_SECURITY_INFORMATION
                 | DACL_SECURITY_INFORMATION
-                | SACL_SECURITY_INFORMATION))
+                | SACL_SECURITY_INFORMATION
+                | LABEL_SECURITY_INFORMATION))
             != 0
         {
             *ppSecurityDescriptor = core::ptr::null_mut();
@@ -1068,7 +1072,9 @@ unsafe fn pSetSecurityInfoCheck(
         }
     }
 
-    if SecurityInfo & SACL_SECURITY_INFORMATION != 0 {
+    // A label travels in the SACL too (Chrome's SetObjectIntegrityLabel passes only
+    // LABEL_SECURITY_INFORMATION): without this the kernel got no SACL and the label was lost.
+    if SecurityInfo & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION) != 0 {
         let mut protect_sacl = false;
         if pSacl != core::ptr::null_mut() {
             if SetSecurityDescriptorSacl(pSecurityDescriptor, 1, pSacl, 0) != 0 {

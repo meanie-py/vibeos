@@ -37,3 +37,5 @@ add_cargo_module(uxtheme uxtheme-cargo uxtheme.dll
     DESTINATION reactos/system32
     DELAY_IMPORTS
     EXTRA_DEPENDS uxtheme_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

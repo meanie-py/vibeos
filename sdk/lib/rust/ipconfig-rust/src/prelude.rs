@@ -164,6 +164,11 @@ extern "system" {
 }
 pub use crate::prelude::GetModuleHandleW as GetModuleHandle; // sdk alias
 // ==== end port externs ====
+// Hand-added, outside the generated block: PrintAdapterTypeAndName's fallback name (AdapterName) when the
+// adapter has no Connection key (a divergence from the C, see there).
+extern "system" {
+    pub fn MultiByteToWideChar(CodePage: UINT, dwFlags: DWORD, lpMultiByteStr: LPCSTR, cbMultiByte: ::core::ffi::c_int, lpWideCharStr: LPWSTR, cchWideChar: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
 
 // ==== port resolve: UNICODE TCHAR family (generated) ====
 pub type TCHAR = WCHAR;

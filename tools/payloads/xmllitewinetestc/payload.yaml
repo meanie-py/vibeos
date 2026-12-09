@@ -1,0 +1,29 @@
+# xmllite's runtime oracle: Wine's xmllite suite (xmllitewinetest's list) against the
+# pre-flip C. build.sh builds xmllite_c.dll (`python -m rustconv.c_oracle --pre-flip
+# dll/win32/xmllite`) and a copy of the test exe that imports it as xmllitc.dll (the same-length
+# rename keeps the oracle from colliding with the shipping xmllite.dll in the loader). Only
+# the exe's own calls reach the C. Diff the [APITEST:...] lines of the two runs.
+name: xmllitewinetestc
+description: Wine xmllite conformance suite against xmllite's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate xmllitewinetest's list first (its build.sh); bash tools/payloads/xmllitewinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/xmllitewinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/xmllitewinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/xmllitewinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/xmllitewinetestc/xmllite_winetest_c-{arch}.exe
+    dest: bin/xmllite_winetest.exe
+  - src: tools/payloads/xmllitewinetestc/xmllite_c-{arch}.dll
+    dest: bin/xmllitc.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
