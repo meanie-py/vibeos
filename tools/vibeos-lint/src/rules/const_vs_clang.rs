@@ -977,7 +977,16 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<Unit>, Stri
         .map_err(|e| format!("{}: {e}", rust.display()))?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.join("src/prelude.rs").is_file())
+        // Every crate with a src/, not only port-tool crates with a prelude.rs. The pre-port hand
+        // translations (classpnp, usbstor, most of the boot path) have no prelude, so their
+        // module consts were never compared. classpnp's four IOCTL_SCSI_PASS_THROUGH* codes
+        // carried FILE_READ_ACCESS where the header says READ|WRITE, and that broke every
+        // user-mode pass-through to a USB disk (2026-12-09).
+        .filter(|p| {
+            p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-rust"))
+                && p.join("src").is_dir()
+                && p.join("Cargo.toml").is_file()
+        })
         .collect();
     dirs.sort();
     let units: Vec<Option<Unit>> = dirs
@@ -995,8 +1004,12 @@ fn unit_of(
 ) -> Result<Option<Unit>, String> {
     let krate = dir.file_name().unwrap().to_string_lossy().into_owned();
     let src = dir.join("src");
-    let prelude_text = std::fs::read_to_string(src.join("prelude.rs"))
-        .map_err(|e| format!("{}: {e}", src.join("prelude.rs").display()))?;
+    // No prelude (a pre-port hand translation): its module files are all there is.
+    let prelude_text = match std::fs::read_to_string(src.join("prelude.rs")) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", src.join("prelude.rs").display())),
+    };
     let mut hand = consts(&prelude_text, false);
     let mut module_texts = Vec::new();
     for f in module_files(&src) {
