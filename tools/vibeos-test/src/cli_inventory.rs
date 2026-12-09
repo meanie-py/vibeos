@@ -219,6 +219,26 @@ fn open_root(path: &Path) -> std::result::Result<OwnedFd, String> {
     Ok(fd)
 }
 
+/// `Path.resolve()` (non-strict): symlinks followed as far as the path exists, the rest
+/// appended lexically -- so a symlinked `--output` cannot land inside a surveyed root.
+fn resolve(p: &Path) -> PathBuf {
+    let p = abspath(p);
+    let mut existing = p.as_path();
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                existing = parent;
+            }
+            _ => return p,
+        }
+    }
+    let mut out = std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
+    out.extend(rest.iter().rev());
+    out
+}
+
 /// `os.path.abspath`: absolute and lexically normalized, symlinks untouched.
 fn abspath(p: &Path) -> PathBuf {
     let joined = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
@@ -366,6 +386,31 @@ impl Record {
     }
 }
 
+/// The points the race tests interpose at -- where the Python tests monkeypatched
+/// `os.open`, `os.read` and `_hash_file`. Compiled out of the shipping binary.
+#[cfg(test)]
+pub(crate) enum Event<'a> {
+    /// About to open the directory `name` during the walk.
+    OpenDir(&'a str),
+    /// The first chunk of a candidate has just been read.
+    FirstRead,
+    /// About to hash a candidate; a hook returning true makes it unreadable.
+    BeforeHash,
+    /// A candidate has just been hashed successfully.
+    AfterHash,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static HOOK: std::cell::RefCell<Option<Box<dyn FnMut(&Event) -> bool>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn hook(e: Event) -> bool {
+    HOOK.with(|h| h.borrow_mut().as_mut().is_some_and(|f| f(&e)))
+}
+
 fn hash_file(parent: libc::c_int, name: &str, expected: Identity) -> std::result::Result<(String, i64), (bool, String)> {
     let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK;
     let fd = openat(parent, name, flags).map_err(|e| (false, e))?;
@@ -384,6 +429,10 @@ fn hash_file(parent: libc::c_int, name: &str, expected: Identity) -> std::result
         }
         if n == 0 {
             break;
+        }
+        #[cfg(test)]
+        if read == 0 {
+            hook(Event::FirstRead);
         }
         digest.update(&buf[..n as usize]);
         read += n as i64;
@@ -476,7 +525,22 @@ impl Survey {
             return;
         }
         let begin = Instant::now();
-        match hash_file(parent.expect("a candidate has a parent"), parts.last().unwrap(), self.records[i].identity) {
+        let hashed = {
+            #[cfg(test)]
+            let refused = hook(Event::BeforeHash);
+            #[cfg(not(test))]
+            let refused = false;
+            if refused {
+                Err((false, "[Errno 13] controlled unreadable fixture".to_owned()))
+            } else {
+                hash_file(parent.expect("a candidate has a parent"), parts.last().unwrap(), self.records[i].identity)
+            }
+        };
+        #[cfg(test)]
+        if hashed.is_ok() {
+            hook(Event::AfterHash);
+        }
+        match hashed {
             Ok((digest, n)) => {
                 self.records[i].sha256 = Some(digest);
                 self.records[i].hash_status = "verified";
@@ -509,6 +573,8 @@ impl Survey {
                     };
                     self.add(root, &child, &st, Some(dir));
                     if st.st_mode & libc::S_IFMT == libc::S_IFDIR {
+                        #[cfg(test)]
+                        hook(Event::OpenDir(&name));
                         match openat(dir, &name, DIRECTORY).and_then(|fd| fstat(fd.as_raw_fd()).map(|s| (fd, s))) {
                             Err(e) => self.error(&absolute, "walk", &e),
                             Ok((fd, now)) if identity(&now) != identity(&st) => {
@@ -551,10 +617,12 @@ fn counter_add(c: &mut Counter, r: &Record) {
 }
 
 /// Survey an explicit workspace target and optional build dirs, deduping inodes globally.
-pub(crate) fn measure(root: &Path, hash_content: bool, build_roots: &[PathBuf], detailed: bool) -> Ordered {
+/// `root_kind` is "workspace" (a Cargo target dir) or "build" (a `build-<arch>` dir, which
+/// classifies by the CMake layouts instead).
+pub(crate) fn measure(root: &Path, root_kind: &'static str, hash_content: bool, build_roots: &[PathBuf], detailed: bool) -> Ordered {
     let started = utc_iso();
     let t0 = Instant::now();
-    let mut roots = vec![(abspath(root), "workspace")];
+    let mut roots = vec![(abspath(root), root_kind)];
     roots.extend(build_roots.iter().map(|p| (abspath(p), "build")));
     let mut s = Survey { roots, records: Vec::new(), index: HashMap::new(), seen: HashSet::new(), errors: Vec::new(),
         hash_content, hash_bytes: 0, hash_seconds: 0.0, skipped_symlinks: 0 };
@@ -782,14 +850,96 @@ fn method_json() -> Ordered {
     ])
 }
 
-/// `vibeos-cli artifact-store inventory`.
+/// `inventory_measure`: the library form of `measure`, for the Python compatibility facade
+/// (`tools/rust_storage_report.py`) and the economics tests that build inventories with it.
+pub fn dispatch(request: &Value) -> Result<Value> {
+    let a = &request["kwargs"];
+    let root = a["root"].as_str().ok_or("inventory_measure: root")?;
+    let kind = match a["root_kind"].as_str().unwrap_or("workspace") {
+        "workspace" => "workspace",
+        "build" => "build",
+        other => return Err(Error::new(format!("invalid root kind: {other}"))),
+    };
+    let build_roots: Vec<PathBuf> =
+        a["build_roots"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(PathBuf::from)).collect();
+    let report = measure(Path::new(root), kind, a["hash_content"] != false, &build_roots, a["detailed"] == true);
+    // As TEXT: a serde map would sort the keys, and the report's key order is part of it.
+    Ok(Value::String(report.text()))
+}
+
+/// The stdout form of a report: everything but the per-inode detail, with coverage errors
+/// capped at ten and counted (the full list is durable in `--output`), as
+/// `rust_storage_report.py` printed it -- bounded even on a live build tree.
+fn summary(report: Ordered) -> Ordered {
+    let Ordered::O(fields) = report else { return report };
+    Ordered::O(
+        fields
+            .into_iter()
+            .filter(|(k, _)| k != "inventory" && k != "content_groups")
+            .map(|(k, v)| match (k.as_str(), v) {
+                ("coverage", Ordered::O(cov)) => {
+                    let mut count = 0usize;
+                    let mut cov: Vec<(String, Ordered)> = cov
+                        .into_iter()
+                        .map(|(ck, cv)| {
+                            if ck != "errors" {
+                                return (ck, cv);
+                            }
+                            let capped = match cv {
+                                Ordered::A(items) => {
+                                    count = items.len();
+                                    Ordered::A(items.into_iter().take(10).collect())
+                                }
+                                Ordered::V(Value::Array(items)) => {
+                                    count = items.len();
+                                    Ordered::V(Value::Array(items.into_iter().take(10).collect()))
+                                }
+                                other => other,
+                            };
+                            (ck, capped)
+                        })
+                        .collect();
+                    cov.push(("error_count".into(), Ordered::V(json!(count))));
+                    (k, Ordered::O(cov))
+                }
+                (_, v) => (k, v),
+            })
+            .collect(),
+    )
+}
+
+/// `vibeos-cli artifact-store inventory`. `--root` (default the workspace Cargo target) or
+/// `--arch` (that arch's `build-<arch>`, classified as a build tree). With `--output` the
+/// full detailed report is written there; without it a bounded summary goes to stdout.
+/// Either way an incomplete survey exits 2.
 pub fn inventory(repo: &Path, args: &Value) -> Result<u8> {
     let path = |k: &str| { let v = &args[k]; v.as_str().or_else(|| v["path"].as_str()).map(PathBuf::from) };
-    let root = path("root").unwrap_or_else(|| repo.join("sdk/lib/rust/target"));
+    let (root, kind) = match args["arch"].as_str() {
+        Some(arch) => (repo.join(format!("build-{arch}")), "build"),
+        None => (path("root").unwrap_or_else(|| repo.join("sdk/lib/rust/target")), "workspace"),
+    };
     let build_roots: Vec<PathBuf> = args["build_root"].as_array().into_iter().flatten()
         .filter_map(|v| v.as_str().or_else(|| v["path"].as_str()).map(PathBuf::from)).collect();
-    let output = path("output").unwrap_or_default();
-    let report = measure(&root, args["no_hash"] != true, &build_roots, true);
+    let output = path("output");
+    // A report written inside a surveyed root would be surveyed by the next run, and races
+    // this one's walk.
+    if let Some(out) = &output {
+        let out = resolve(out);
+        for surveyed in std::iter::once(&root).chain(&build_roots) {
+            let source = resolve(surveyed);
+            if out.starts_with(&source) {
+                println!("artifact inventory failed: --output must be outside every surveyed root ({})", source.display());
+                return Ok(2);
+            }
+        }
+    }
+    let report = measure(&root, kind, args["no_hash"] != true, &build_roots, output.is_some());
+    let Some(output) = output else {
+        let parsed: Value = serde_json::from_str(&report.text()).map_err(|e| Error::new(e.to_string()))?;
+        let complete = parsed["coverage"]["complete"] == true;
+        println!("{}", summary(report).text());
+        return Ok(if complete { 0 } else { 2 });
+    };
     let text = report.text();
     let parsed: Value = serde_json::from_str(&text).map_err(|e| Error::new(e.to_string()))?;
     let written = (|| -> std::io::Result<()> {
@@ -819,6 +969,151 @@ mod tests {
     fn labels(parts: &[&str], kind: &str) -> Vec<(String, Value)> {
         classify(&parts.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(), kind).fields
     }
+    const SHARD: &str = "body-storage-v1-amd64-0123456789abcdef-0-rustlib";
+
+    fn put(root: &Path, relative: &str, data: &[u8]) -> PathBuf {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, data).unwrap();
+        path
+    }
+
+    /// `measure(root, detailed=True)` with `hook` interposed, as the Python tests monkeypatched.
+    fn measured(root: &Path, hook: impl FnMut(&Event) -> bool + 'static) -> Value {
+        HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+        let report = measure(root, "workspace", true, &[], true);
+        HOOK.with(|h| *h.borrow_mut() = None);
+        serde_json::from_str(&report.text()).unwrap()
+    }
+
+    fn statuses(r: &Value) -> Value {
+        r["coverage"]["candidate_status_counts"].clone()
+    }
+
+    fn stages(r: &Value) -> Vec<String> {
+        r["coverage"]["errors"].as_array().unwrap().iter().map(|e| e["stage"].as_str().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn same_size_same_mtime_rewrite_during_hash_is_rejected() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, "body.a", b"before");
+        let r = measured(&root, move |e| {
+            if matches!(e, Event::FirstRead) {
+                let old = std::fs::metadata(&source).unwrap();
+                std::fs::write(&source, b"after!").unwrap();
+                let f = std::fs::File::options().write(true).open(&source).unwrap();
+                f.set_modified(old.modified().unwrap()).unwrap();
+            }
+            false
+        });
+        assert_eq!(r["content"]["verified_inodes"], 0);
+        assert_eq!(statuses(&r), json!({"raced": 1}));
+        assert_eq!(r["inventory"].as_array().unwrap().iter().find(|i| i["kind"] == "regular").unwrap()["sha256"], Value::Null);
+    }
+
+    #[test]
+    fn path_replacement_after_hash_invalidates_content() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, "body.a", b"before");
+        let replacement = root.join("new");
+        let r = measured(&root, move |e| {
+            if matches!(e, Event::AfterHash) {
+                std::fs::write(&replacement, b"other!").unwrap();
+                std::fs::rename(&replacement, &source).unwrap();
+            }
+            false
+        });
+        assert_eq!(r["content"]["verified_inodes"], 0);
+        assert_eq!(r["coverage"]["complete"], false);
+        assert!(stages(&r).iter().any(|s| s == "revalidate"));
+    }
+
+    #[test]
+    fn root_replacement_invalidates_content() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, "body.a", b"original");
+        let (r2, moved) = (root.clone(), tmp.path().join("moved"));
+        let r = measured(&root, move |e| {
+            if matches!(e, Event::AfterHash) {
+                std::fs::rename(&r2, &moved).unwrap();
+                std::fs::create_dir(&r2).unwrap();
+            }
+            false
+        });
+        assert_eq!(r["content"]["verified_inodes"], 0);
+        assert_eq!(r["coverage"]["complete"], false);
+        assert!(stages(&r).iter().any(|s| s == "root_revalidate"));
+    }
+
+    #[test]
+    fn unreadable_artifact_is_not_zero_or_verified() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, "body.a", b"archive");
+        let r = measured(&root, |e| matches!(e, Event::BeforeHash));
+        assert_eq!(r["coverage"]["complete"], false);
+        assert_eq!(statuses(&r), json!({"unreadable": 1}));
+        let blocks = std::os::unix::fs::MetadataExt::blocks(&std::fs::metadata(&source).unwrap()) as i64;
+        assert!(r["allocated_bytes"].as_i64().unwrap() >= blocks * 512);
+        assert_eq!(r["content"]["duplicate_allocated_bytes"], 0);
+    }
+
+    #[test]
+    fn directory_swap_to_symlink_cannot_escape_scope() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, "child/inside.a", b"inside");
+        let outside = tmp.path().join("outside");
+        put(&outside, "secret.a", b"outside");
+        let (r2, mut swapped) = (root.clone(), false);
+        let r = measured(&root, move |e| {
+            if matches!(e, Event::OpenDir("child")) && !swapped {
+                swapped = true;
+                std::fs::rename(r2.join("child"), r2.join("moved")).unwrap();
+                std::os::unix::fs::symlink(&outside, r2.join("child")).unwrap();
+            }
+            false
+        });
+        assert_eq!(r["coverage"]["complete"], false);
+        let paths: Vec<&str> = r["inventory"].as_array().unwrap().iter()
+            .flat_map(|i| i["paths"].as_array().unwrap().iter().map(|p| p["path"].as_str().unwrap())).collect();
+        assert!(!paths.iter().any(|p| p.ends_with("secret.a")), "{paths:?}");
+    }
+
+    #[test]
+    fn roles_match_the_python_classification() {
+        let role = |path: &str| labels(&path.split('/').collect::<Vec<_>>(), "workspace")[0].1.clone();
+        assert_eq!(role(&format!("{SHARD}/triple/release/build/helper/out/libnative.a")), json!("body_other"));
+        assert_eq!(role(&format!("{SHARD}/release/deps/libhost.rlib")), json!("body_dependencies"));
+        assert_eq!(role(&format!("{SHARD}/triple/release/libmain.a")), json!("body_primary_archive"));
+        assert_eq!(role("foo-cargo-arm64-cargo-link/release/deps/libhost.so"), json!("outer_host_dependencies"));
+        assert_eq!(role("foo-cargo-arm64-cargo-link/triple/release/foo.exe"), json!("outer_target_other"));
+        assert_eq!(role("foo-cargo-foo_rust-rustlib/triple/release/deps/libdep.rlib"), json!("legacy_private_body"));
+    }
+
+    #[test]
+    fn summary_drops_detail_and_caps_errors_in_place() {
+        let errors = Ordered::A((0..12).map(|i| Ordered::V(json!(i))).collect());
+        let report = obj(vec![
+            ("a", Ordered::V(json!(1))),
+            ("coverage", obj(vec![("complete", Ordered::V(json!(false))), ("errors", errors), ("z", Ordered::V(json!(0)))])),
+            ("inventory", Ordered::A(vec![])),
+            ("content_groups", Ordered::A(vec![])),
+        ]);
+        let v: Value = serde_json::from_str(&summary(report).text()).unwrap();
+        assert_eq!(v["coverage"]["errors"].as_array().unwrap().len(), 10);
+        assert_eq!(v["coverage"]["error_count"], 12);
+        assert!(v.get("inventory").is_none() && v.get("content_groups").is_none());
+        // Python's `{**coverage, "errors": ..., "error_count": n}`: errors keeps its slot.
+        let text = summary(obj(vec![("coverage", obj(vec![("errors", Ordered::A(vec![])), ("z", Ordered::V(json!(0)))]))])).text();
+        assert!(text.find("\"errors\"").unwrap() < text.find("\"z\"").unwrap());
+        assert!(text.find("\"z\"").unwrap() < text.find("\"error_count\"").unwrap());
+    }
+
     #[test]
     fn classify_matches_the_python_layouts() {
         assert_eq!(labels(&[], "workspace"), vec![("role".into(), json!("other")), ("layout".into(), json!("other"))]);
