@@ -787,6 +787,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  The trigger is the version: kernel32.dll's FILEVERSION said 42.x, Chrome judged the OS
+  "Unsupported version" and asked for the dump. kernel32 now reports 10.0.22631 (version-lint,
+  batch 284; `scan_nt_version_sync` keeps it equal to the kernel's), and with it unsupported=0 and
+  the dumps stop. The NtClose hang itself is still unexplained.
+
   **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
   `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
   status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
@@ -809,6 +814,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   (which heap or region sits there). Public symbols do not help: the Chromium symbol server
   has no PDB for this Chrome for Testing chrome_elf.dll (404). A kill on a PLAIN boot would
   be new: nothing runs crashpad there.
+- **amd64 `--payload chrome`: sandboxed Chrome (`chrome-s`) times out, its children dying with
+  0xc0000008 in chrome.dll's DLL_THREAD_ATTACH (OPEN, master regression, graviton-spike bisecting,
+  2026-12-06/07).** Renderers never connect ("Terminating current process after 120 seconds with no
+  connection"). Not integrity: it fails with zero integrity code on master. Every probe carries
+  the kernel32 version fix (so the crashpad hang above is out of the way); evidence is
+  `image=chrome.exe exit_status=0xc0000008` count in the payload serial. GOOD: 4e4bb602b23 (4 boots),
+  master first-parent merge #9 f7d90dbd1f0 (`20261206-110144-MC36ZY`). BAD: merge #18
+  4f71450160d (`20261206-110809-CnT9oo`, 16 exits), 81c0eca2526, 72fad6aba27
+  (`20261206-085500-NuBcws`), 914b9ffe434 (`20261206-094516-NdcZX3`). So it landed in master merges
+  #10-#18 (first-parent, counted from 972c03e8de3). Round 2: #12 ea43eec0a96 GOOD
+  (`20261207-224538-O3c5fj`, 0 exits), #14 bdc8c683163 BAD (`20261207-225309-GJfU2u`, 24),
+  #16 b97d15cf823 BAD (`20261207-224848-Rqipos`, 8). So merge #13 (hive_inf/dnsapi) or #14
+  (0cf7675ff68, ksecdd's ChaCha20 DRBG behind RtlGenRandom). #14 is the suspect: advapi32 now
+  caches a \Device\KsecDD handle, which Chrome's sandbox closes in its renderers, so the next
+  RtlGenRandom uses a stale handle under strict handle checks. Fix under test: rtlgenrandom-inproc.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:

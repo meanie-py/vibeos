@@ -136,3 +136,23 @@ pub unsafe fn exception_code(pointers: *mut c_void) -> NTSTATUS {
     let record = *(pointers as *const *const i32);
     *record
 }
+
+/// `__TRY { body } __EXCEPT_PAGE_FAULT { .. }` (Wine's `exception.h`), as
+/// `ntdll_sys::seh::page_fault_try`: the body's result, or `None` when it raised
+/// `EXCEPTION_ACCESS_VIOLATION`; every other exception keeps searching, as the C filter
+/// does. For the Wine code in `sdk/lib/rtl` that both ntdll and ntoskrnl link.
+pub unsafe fn page_fault_try<T, F: FnOnce() -> T>(body: F) -> Option<T> {
+    const EXCEPTION_ACCESS_VIOLATION: NTSTATUS = 0xC000_0005u32 as NTSTATUS;
+    let mut out: Option<T> = None;
+    let filter = |_: &mut Option<T>, pointers: *mut c_void| {
+        if exception_code(pointers) == EXCEPTION_ACCESS_VIOLATION {
+            EXCEPTION_EXECUTE_HANDLER
+        } else {
+            EXCEPTION_CONTINUE_SEARCH
+        }
+    };
+    match try_except(&mut out, |o| *o = Some(body()), filter) {
+        Ok(()) => out,
+        Err(_) => None,
+    }
+}

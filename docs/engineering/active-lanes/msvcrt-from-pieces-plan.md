@@ -15,7 +15,44 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
   fdebug and skiplist_test, EQUIVALENT ×3 (cargo-drive-plan.md, 2026-12-04). Both CRT
   ratchet assignments are complete; the ratchet is 3, all smp-bringup's.
 
-## RESUME HERE (parked 2026-11-29; the lane stays up for one more weekend, for the bench items)
+## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
+
+- **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate
+  /tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64, under
+  difftest/20261206-114459-3D37IF-difftest-host. Two host failures:
+  - host `msvcrt-difftest` fails to compile (E0308 x6+);
+  - `msvcrt-seh-difftest` trips ntdll-sys const size asserts (MOVE_FILE_DATA,
+    _BASE_API_MESSAGE) on the host target.
+  The suspect is INFERRED, not checked: 68c691a9d48 made crt-shared's `cpp` feature pull
+  `dep:ntdll-sys` for seh::page_fault_try, so a host build now compiles ntdll-sys.
+  To fix: gate the dep and calls to Windows targets, or give host builds a stand-in. Then
+  run `./vibeos-cli difftest`, which check and check-tooling don't cover, and re-send the
+  tip. Integrator's note: integration.md RESUME HERE on master 2e127cd66b0.
+- **Landed path:** e45b787b39c (modrun live grader false red, snapshot hand-over) is with the
+  integrator as the 284 tip. Check `./vibeos-cli land-status --tip e45b787b39c`.
+- **mediabtns, ungraded WIP:** `refs/wip/msvcrt-homebrew-mediabtns` = ee39a46073e on top of
+  e45b787b39c, matching the working tree. It holds:
+  - the CMultimediaBackend port (explorer-rust mediabtns.rs);
+  - taskswnd's four sites plus traywnd's winmm_devicechange forwarding;
+  - audiosrv's post-RUNNING broadcast: an arrival during START_PENDING was dropped by the
+    SCM, so explorer never re-opened its mixer;
+  - the modrun suite `mediabtns`, with the C oracle target mediabtns_c.
+- **Next:**
+  1. Re-run `MODRUN_SUITES=mediabtns VIBEOS_PAYLOAD=modrun ./vibeos-cli build --arch amd64`
+     and `smoke --payload modrun`. Expect middle, balance and ceiling to equal the C, and
+     silence to show the declared divergence: the C sends one speaker to full volume.
+  2. Commit, check, check-tooling, then send the merge request.
+- **Last run (20261206-110736-rA7rbw, the WIP tree):** the audiosrv broadcast now reaches
+  explorer, so Initialize runs twice. But the second run still sees waveOutGetNumDevs()==0,
+  so the keys do nothing, while a freshly started process sees the AC97. Next blocker:
+  winmm/wdmaud.drv caching the device list in a process that loaded before the device. Find
+  where winmm counts devices (MMDRV / wdmaud.drv) and make it re-query on
+  winmm_devicechange, the way Windows' winmm does.
+- **Then:** rshell (CQuickLaunchBand.cpp, misc.cpp), then the Tier 1 drift rows. Those are
+  base/* plus msgina, syssetup, desk and sysdm, from flipped-drift-queue.md at
+  b30c8a220db. Verdicts stay in this plan until that doc lands.
+
+## Previous park (2026-11-29; the lane stays up for one more weekend, for the bench items)
 
 The lane's current stretch is sysfb PnP and the INSTALLED system, which no gate boots past
 Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed
