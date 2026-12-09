@@ -29,6 +29,7 @@ pub const NAMES: &[&str] = &[
     "export-census",
     "msvcrt-export-coverage",
     "win10-surface",
+    "scan-sibling-drift",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -91,6 +92,10 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if args.iter().any(|a| a == "cohab-census") {
         return census(args);
+    }
+    // Its own `--root` (default: cwd) is the tool's option, so the args pass through as-is.
+    if let Some(at) = args.iter().position(|a| a == "scan-sibling-drift") {
+        return Ok(vibeos_codegen::sibling_drift::cli(&args[at + 1..]));
     }
     type Cli = fn(&std::path::Path, &[String]) -> u8;
     let rooted: [(&str, Cli); 2] = [

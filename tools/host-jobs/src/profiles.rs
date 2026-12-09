@@ -165,6 +165,44 @@ fn read_peak(path: &Path) -> io::Result<Option<usize>> {
 }
 
 /// Read a recorded peak in KiB. Invalid on-disk values are reported as errors.
+/// A key's current profile and its run window, oldest first. Reads only.
+pub fn show(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    Ok((
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    ))
+}
+
+/// Delete a key's profile and history, under the key's lock, returning what was there. The
+/// next run of that command reserves its kind's floor and learns its peak afresh. This is
+/// the sanctioned correction for a profile learned from bad measurements (the pre-f81f4559dfc
+/// vfork double count left full-lint windows holding peaks of twice the real RSS): delete
+/// only, never a hand-written value.
+pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    let had = (
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    );
+    for path in [root.join(key), history_path(root, key)] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(had)
+}
+
 pub fn load_peak(root: &Path, key: &str) -> io::Result<Option<usize>> {
     validate_key(key)?;
     if !root.exists() {
@@ -390,6 +428,38 @@ mod tests {
         assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(257));
     }
 
+    #[test]
+    fn forget_deletes_profile_and_window_and_show_only_reads() {
+        let fixture = Fixture::new();
+        let key = "0123456789abcdef0123456789abcdef";
+        const GIB: usize = 1 << 20;
+        for peak in [9 * GIB, 18 * GIB, 9 * GIB] {
+            record_peak(&fixture.0, key, peak, 0).unwrap();
+        }
+        let shown = show(&fixture.0, key).unwrap();
+        assert_eq!(shown, (Some(18 * GIB), vec![9 * GIB, 18 * GIB, 9 * GIB]));
+        assert_eq!(
+            show(&fixture.0, key).unwrap(),
+            shown,
+            "show must not change anything"
+        );
+        assert_eq!(forget(&fixture.0, key).unwrap(), shown);
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), None);
+        assert!(!history_path(&fixture.0, key).exists());
+        // The next run learns afresh: its peak is the whole window.
+        record_peak(&fixture.0, key, 9 * GIB, 0).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(9 * GIB));
+        forget(&fixture.0, key).unwrap();
+        assert_eq!(
+            forget(&fixture.0, key).unwrap(),
+            (None, Vec::new()),
+            "idempotent"
+        );
+        assert_eq!(
+            forget(&fixture.0, "../escape").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
     #[test]
     fn corrupt_profiles_and_keys_are_rejected() {
         let fixture = Fixture::new();

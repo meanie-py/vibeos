@@ -996,11 +996,32 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
   on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
   803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
-  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box:
-  X: is the RAM disk, the usb-storage CD-ROM is NOT READY to the class driver after boot (open,
-  unexplained), and SCSI pass-through to it panicked sptilib (fixed separately on the fex lane).
-  So the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
-  control-plane decision. History of the hunt:
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box,
+  so the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. **The route, found 2026-12-09:** the rig's raw `usb-storage` drive
+  enumerates as a USB HARD DISK (`USBSTOR\Disk&Ven_QEMU&Prod_QEMU_HARDDISK`), not a CD; the
+  "NOT READY CD-ROM" was `\Device\CdRom0` = the machine's default IDE CD drive, which has no
+  medium (sense 2/3A). usbstorm now reads `\\.\PhysicalDriveN` (the one reporting
+  `BusTypeUsb`) raw with `FILE_FLAG_NO_BUFFERING`: post-fix, -smp 2 SPECIALPOOL=usbp, 8 threads,
+  480 s, 549,373 reads / 17.3 GiB / 0 errors, no bugcheck
+  (`/tmp/vibeos-cli/20261209-095435-8kKk32-smoke-amd64-bios`). About 180x a bare boot's
+  usbstor traffic. **But it does NOT reproduce the race:** the negative control (MapTransferList
+  lock removed, detector armed) also PASSED, 521,541 reads / 16.4 GiB, no 0xD0B1E
+  (`/tmp/vibeos-cli/20261209-125228-sJCx6O-smoke-amd64-bios`). usbstor keeps one `ActiveSrb`
+  per device, so a single stick feeds usbport one transfer at a time however many threads read
+  it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
+  usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
+  still rests on the code argument.
+- **usbstor: SCSI pass-through to a USB disk fails ERROR_INVALID_FUNCTION (OPEN, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) fails every
+  CDB, INQUIRY included, with STATUS_INVALID_DEVICE_REQUEST. partmgr forwards it, disk.sys
+  hands it to `ClassDeviceControl`, which sets `MinorFunction = 1` and calls down; usbstor's
+  only INVALID_DEVICE_REQUEST is the `MinorFunction == 0 && Claimed` "bypassed the class
+  driver" guard (`usbstor-rust/src/disk.rs`), so either the minor is lost on the way or
+  another layer rejects it. Untested before: the pass-through INQUIRYs that "worked" earlier
+  went to the IDE CD drive. Repro: from user mode, open `\\.\PhysicalDrive0` GENERIC_READ|WRITE
+  on amd64-bios and send a 36-byte INQUIRY (`12 00 00 00 24 00`) as SCSI_PASS_THROUGH_DIRECT,
+  DataIn, TimeOutValue 10. History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.
