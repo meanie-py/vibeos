@@ -170,6 +170,20 @@ def test_shared_macro_list_is_refreshed_in_place(tmp_path):
     assert not pr.refresh_shared_macros(p, src)
 
 
+def test_assert_is_never_reexported_by_name(tmp_path):
+    """`pub use win32macros_rust::{assert}` is E0659 against core's `assert!` in every crate;
+    preludes forward it with a textual `macro_rules!` instead."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! assert {}\n#[macro_export]\nmacro_rules! LOWORD {}\n"
+    )
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{assert, LOWORD, OLD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
+
+
 def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     """Only `#[macro_export]` macros are importable from a shared crate's root.
     win32macros-rust's `wine_dbgstr_variant` defines a function-local `at!`; listed by name
@@ -184,6 +198,28 @@ def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     p.write_text("pub use win32macros_rust::{OLD};\n")
     assert pr.refresh_shared_macros(p, src)
     assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
+
+
+def test_a_core_prelude_macro_is_forwarded_not_reexported(tmp_path):
+    """win32macros-rust's `assert` (2026-12-06) listed in the by-name `pub use` reaches every
+    module through `use crate::prelude::*`, a glob, which is ambiguous with core's `assert!`:
+    dxgi's first check had ten E0659s. It gets a textual `macro_rules!` forwarder instead,
+    once -- the second refresh sees the forwarder as the prelude's own and changes nothing."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! LOWORD {}\n#[macro_export]\nmacro_rules! assert {}\n"
+    )
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{LOWORD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    text = p.read_text()
+    assert "pub use win32macros_rust::{LOWORD};" in text
+    assert (
+        "macro_rules! assert {\n    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };" in text
+    )
+    assert not pr.refresh_shared_macros(p, src)
+    assert p.read_text() == text
 
 
 def test_a_sibling_definition_is_imported_and_promoted(tmp_path):

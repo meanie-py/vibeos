@@ -54,9 +54,15 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    High for Administrators (UAC off: no split token), Medium otherwise. Query scans for it;
    set rewrites it in place, raising needs SeTcbPrivilege. `TokenLogonSid` returns the
    `SE_GROUP_LOGON_ID` group, ERROR_NOT_FOUND when there is none (the kernel's SYSTEM token,
-   which is what the payload runs as). **The access check has no no-write-up rule yet**, so
-   a Low token can still write Medium objects; every set prints `[SE] token integrity ...
-   NOT ENFORCED`. Enforcing it is owed before anyone calls this a sandbox.
+   which is what the payload runs as). **No-write-up is enforced since 2026-12-05**
+   (se-rust `integrity.rs`, applied around the DACL check in `SepAccessCheckWorker`): a token
+   below the object's level is refused a withheld right it asks for, and loses it from a
+   MAXIMUM_ALLOWED grant. An unlabelled object is Medium/no-write-up; a token below Medium
+   labels what it creates with its own level; `LABEL_SECURITY_INFORMATION` sets/reads just the
+   label ACE of the SACL on WRITE_OWNER/READ_CONTROL (kernel, ntmarta and advapi32 all had to
+   carry the bit: each dropped it on its own), and raising a label above your own level needs
+   SeRelabelPrivilege. `ilprobe` checks every rule. Not modelled: a process's or thread's own
+   label (Windows labels them with their token's level; ours read as Medium).
 5. **`GetProcessMitigationPolicy(ProcessMitigationOptionsMask)`** (fixed 2026-11-28). With step 4 the GPU process launches; the browser then dies on an int3 at
    chrome.exe+0x7637f, a CHECK that this query succeeds (16 bytes, Win10 shape). It is
    documented (the supported `PROCESS_CREATION_MITIGATION_POLICY_*` bits); kernel32 refused

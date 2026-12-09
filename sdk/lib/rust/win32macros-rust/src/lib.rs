@@ -1001,6 +1001,10 @@ macro_rules! DECLARE_CONST_UNICODE_STRING {
     ($name:ident, $s:expr $(,)?) => {
         $crate::RTL_CONSTANT_STRING!($s)
     };
+    // The value-only spelling a translation writes as `let Name = DECLARE_..(L"..")`.
+    ($s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
 }
 
 /// `basetsd.h` — `UlongToPtr(ul)` = `(PVOID)(ULONG_PTR)(ul)`: zero-extended, never sign-extended.
@@ -1744,6 +1748,22 @@ extern "C" {
 #[inline]
 pub unsafe fn strlenW(s: *const u16) -> usize {
     unsafe { wcslen(s) }
+}
+
+/// `wchar.h:2602` — `__CRT_INLINE wchar_t *wmemchr(const wchar_t *, wchar_t, size_t)`. A header
+/// inline, never a CRT export: the C never imports it, and an `extern` declaration of it in
+/// a Rust crate links only where some other archive happens to define it (jscript-rust's
+/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64).
+#[inline]
+pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
+    let mut i = 0;
+    while i < n {
+        if unsafe { *s.add(i) } == c {
+            return unsafe { s.add(i) } as *mut u16;
+        }
+        i += 1;
+    }
+    core::ptr::null_mut()
 }
 
 /// ReactOS `wine/unicode.h:44` — `#define tolowerW(n) towlower((n))`.

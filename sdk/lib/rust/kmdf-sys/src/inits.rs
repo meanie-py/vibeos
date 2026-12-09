@@ -254,3 +254,158 @@ pub unsafe fn WDF_REQUEST_SEND_OPTIONS_INIT(Options: PWDF_REQUEST_SEND_OPTIONS, 
     zero_sized!(Options, WDF_REQUEST_SEND_OPTIONS);
     (*Options).Flags = Flags;
 }
+
+// ---- usbhub3's set (vendor/wdf/include/kmdf/1.17), each body as its header writes it ----
+
+/// `WDF_DEVICE_POWER_POLICY_IDLE_SETTINGS_INIT` (wdfdevice.h FORCEINLINE). The C `switch`
+/// has no default: an IdleCaps outside the three named leaves DxState as zeroed.
+#[inline]
+pub unsafe fn WDF_DEVICE_POWER_POLICY_IDLE_SETTINGS_INIT(
+    Settings: PWDF_DEVICE_POWER_POLICY_IDLE_SETTINGS,
+    IdleCaps: WDF_POWER_POLICY_S0_IDLE_CAPABILITIES,
+) {
+    zero_sized!(Settings, WDF_DEVICE_POWER_POLICY_IDLE_SETTINGS);
+    // wdfdevice.h: `#define IdleTimeoutDefaultValue ((ULONG) IdleTimeoutDefaultConstant)`.
+    (*Settings).IdleTimeout = IdleTimeoutDefaultConstant as ULONG;
+    (*Settings).UserControlOfIdleSettings = IdleAllowUserControl;
+    (*Settings).Enabled = WdfUseDefault;
+    (*Settings).PowerUpIdleDeviceOnSystemWake = WdfUseDefault;
+    (*Settings).IdleTimeoutType = DriverManagedIdleTimeout;
+    (*Settings).ExcludeD3Cold = WdfUseDefault;
+    (*Settings).IdleCaps = IdleCaps;
+    if IdleCaps == IdleUsbSelectiveSuspend || IdleCaps == IdleCanWakeFromS0 {
+        (*Settings).DxState = _DEVICE_POWER_STATE_PowerDeviceMaximum as _;
+    } else if IdleCaps == IdleCannotWakeFromS0 {
+        (*Settings).DxState = _DEVICE_POWER_STATE_PowerDeviceD3 as _;
+    } else if IdleCaps == IdleCapsInvalid {
+        (*Settings).DxState = _DEVICE_POWER_STATE_PowerDeviceUnspecified as _;
+    }
+}
+
+/// `WDF_DEVICE_POWER_POLICY_WAKE_SETTINGS_INIT` (wdfdevice.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_DEVICE_POWER_POLICY_WAKE_SETTINGS_INIT(
+    Settings: PWDF_DEVICE_POWER_POLICY_WAKE_SETTINGS,
+) {
+    zero_sized!(Settings, WDF_DEVICE_POWER_POLICY_WAKE_SETTINGS);
+    (*Settings).Enabled = WdfUseDefault;
+    (*Settings).DxState = _DEVICE_POWER_STATE_PowerDeviceMaximum as _;
+    (*Settings).UserControlOfWakeSettings = WakeAllowUserControl;
+}
+
+/// `WDF_POWER_POLICY_EVENT_CALLBACKS_INIT` (wdfdevice.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_POWER_POLICY_EVENT_CALLBACKS_INIT(Callbacks: PWDF_POWER_POLICY_EVENT_CALLBACKS) {
+    zero_sized!(Callbacks, WDF_POWER_POLICY_EVENT_CALLBACKS);
+}
+
+/// `WDF_REMOVE_LOCK_OPTIONS_INIT` (wdfdevice.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_REMOVE_LOCK_OPTIONS_INIT(RemoveLockOptions: PWDF_REMOVE_LOCK_OPTIONS, Flags: ULONG) {
+    zero_sized!(RemoveLockOptions, WDF_REMOVE_LOCK_OPTIONS);
+    (*RemoveLockOptions).Flags = Flags;
+}
+
+/// `WDF_IO_TARGET_OPEN_PARAMS_INIT_EXISTING_DEVICE` (wdfiotarget.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_IO_TARGET_OPEN_PARAMS_INIT_EXISTING_DEVICE(
+    Params: PWDF_IO_TARGET_OPEN_PARAMS,
+    DeviceObject: PDEVICE_OBJECT,
+) {
+    zero_sized!(Params, WDF_IO_TARGET_OPEN_PARAMS);
+    (*Params).Type = WdfIoTargetOpenUseExistingDevice;
+    (*Params).TargetDeviceObject = DeviceObject as _;
+}
+
+/// `WDF_IO_TARGET_OPEN_PARAMS_INIT_CREATE_BY_NAME` (wdfiotarget.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_IO_TARGET_OPEN_PARAMS_INIT_CREATE_BY_NAME(
+    Params: PWDF_IO_TARGET_OPEN_PARAMS,
+    TargetDeviceName: PCUNICODE_STRING,
+    DesiredAccess: ACCESS_MASK,
+) {
+    zero_sized!(Params, WDF_IO_TARGET_OPEN_PARAMS);
+    (*Params).Type = WdfIoTargetOpenByName;
+    core::ptr::copy_nonoverlapping(
+        TargetDeviceName as *const u8,
+        core::ptr::addr_of_mut!((*Params).TargetDeviceName) as *mut u8,
+        core::mem::size_of::<UNICODE_STRING>(),
+    );
+    (*Params).DesiredAccess = DesiredAccess;
+    // ndk/iotypes.h `#define FILE_NON_DIRECTORY_FILE 0x00000040`: no island carries it.
+    (*Params).CreateOptions = 0x0000_0040;
+}
+
+/// `WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME` (wdfiotarget.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(
+    Params: PWDF_IO_TARGET_OPEN_PARAMS,
+    TargetDeviceName: PCUNICODE_STRING,
+    DesiredAccess: ACCESS_MASK,
+) {
+    WDF_IO_TARGET_OPEN_PARAMS_INIT_CREATE_BY_NAME(Params, TargetDeviceName, DesiredAccess);
+    (*Params).CreateDisposition = ntkrnl_sys::constants::FILE_OPEN as _;
+}
+
+/// `WDF_MEMORY_DESCRIPTOR_INIT_BUFFER` (wdfmemory.h FORCEINLINE). No `Size` member.
+#[inline]
+pub unsafe fn WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(
+    Descriptor: PWDF_MEMORY_DESCRIPTOR,
+    Buffer: PVOID,
+    BufferLength: ULONG,
+) {
+    core::ptr::write_bytes(Descriptor, 0, 1);
+    (*Descriptor).Type = WdfMemoryDescriptorTypeBuffer;
+    let b = (*Descriptor).u.BufferType.as_mut();
+    b.Buffer = Buffer;
+    b.Length = BufferLength;
+}
+
+/// `WDF_MEMORY_DESCRIPTOR_INIT_HANDLE` (wdfmemory.h FORCEINLINE). No `Size` member.
+#[inline]
+pub unsafe fn WDF_MEMORY_DESCRIPTOR_INIT_HANDLE(
+    Descriptor: PWDF_MEMORY_DESCRIPTOR,
+    Memory: WDFMEMORY,
+    Offsets: PWDFMEMORY_OFFSET,
+) {
+    core::ptr::write_bytes(Descriptor, 0, 1);
+    (*Descriptor).Type = WdfMemoryDescriptorTypeHandle;
+    let h = (*Descriptor).u.HandleType.as_mut();
+    h.Memory = Memory;
+    h.Offsets = Offsets;
+}
+
+/// `WDF_TIMER_CONFIG_INIT` (wdftimer.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_TIMER_CONFIG_INIT(Config: PWDF_TIMER_CONFIG, EvtTimerFunc: PFN_WDF_TIMER) {
+    zero_sized!(Config, WDF_TIMER_CONFIG);
+    (*Config).EvtTimerFunc = EvtTimerFunc;
+    (*Config).Period = 0;
+    (*Config).AutomaticSerialization = 1; // TRUE
+    (*Config).TolerableDelay = 0;
+}
+
+/// `WDF_WORKITEM_CONFIG_INIT` (wdfworkitem.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_WORKITEM_CONFIG_INIT(Config: PWDF_WORKITEM_CONFIG, EvtWorkItemFunc: PFN_WDF_WORKITEM) {
+    zero_sized!(Config, WDF_WORKITEM_CONFIG);
+    (*Config).EvtWorkItemFunc = EvtWorkItemFunc;
+    (*Config).AutomaticSerialization = 1; // TRUE
+}
+
+/// wdfcore.h: `#define WDF_TIMEOUT_TO_MS ((LONGLONG) 1 * 10 * 1000)` (100ns units per ms).
+pub const WDF_TIMEOUT_TO_MS: LONGLONG = 10 * 1000;
+
+/// `WDF_REL_TIMEOUT_IN_MS` (wdfcore.h FORCEINLINE): `Time * -1 * WDF_TIMEOUT_TO_MS`, computed
+/// in ULONGLONG as C does (the -1 converts to ULONGLONG), then returned as LONGLONG.
+#[inline]
+pub fn WDF_REL_TIMEOUT_IN_MS(Time: ULONGLONG) -> LONGLONG {
+    Time.wrapping_mul(u64::MAX).wrapping_mul(WDF_TIMEOUT_TO_MS as u64) as LONGLONG
+}
+
+/// `WdfDeviceInterfaceReferenceNoOp` (wdfqueryinterface.h FORCEINLINE NTAPI): an
+/// INTERFACE.InterfaceReference slot that does nothing.
+pub unsafe extern "system" fn WdfDeviceInterfaceReferenceNoOp(_Context: PVOID) {}
+
+/// `WdfDeviceInterfaceDereferenceNoOp` (wdfqueryinterface.h FORCEINLINE NTAPI).
+pub unsafe extern "system" fn WdfDeviceInterfaceDereferenceNoOp(_Context: PVOID) {}

@@ -534,8 +534,15 @@ pub unsafe extern "C" fn stream_chunk_get_wstr(
         return hr;
     }
 
-    /* Don't assume the string is properly zero terminated */
-    *str.offset(min!(len, size - 1) as isize) = 0;
+    // Don't assume the string is properly zero terminated. Diverges from the C, which
+    // indexes the WCHAR array with `min(len, size - 1)` -- both BYTE counts (every caller
+    // passes `sizeof`), so a 64-WCHAR wszName got its terminator up to 127 WCHARs in, inside
+    // wszCategory. The terminator goes after the last whole WCHAR read, inside the buffer.
+    let room = (size as usize) / core::mem::size_of::<WCHAR>();
+    if room != 0 {
+        let read = (len as usize) / core::mem::size_of::<WCHAR>();
+        *str.add(read.min(room - 1)) = 0;
+    }
 
     if len < (*chunk).size {
         return S_FALSE;

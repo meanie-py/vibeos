@@ -108,6 +108,31 @@ fn stripped_twins_inner(build: &Path) -> Result<Index> {
     Ok(out)
 }
 
+/// Two files under one module name: which one IS the module. A build tree can hold extra
+/// copies: browseui_copies/rshell_copies (17fff9f03d6) put browseui.dll beside filebrowser
+/// and rshell.dll beside explorer, and nothing depends on that target, so the copies go
+/// stale. Taking whichever `read_dir` met first staged the Dec 7 copies onto amd64's
+/// syswow64 in a tree whose real DLLs were rebuilt on Dec 9, and the committed manifest
+/// flipped with the tree a lane happened to have. The real output sits in the directory
+/// named after the module (dll/win32/browseui/browseui.dll, base/shell/rshell/rshell.dll);
+/// otherwise the shorter, then lexically smaller, path wins, so the answer never depends on
+/// directory order.
+fn prefer(p: &Path, have: &Path) -> bool {
+    let home = |q: &Path| {
+        let stem = q.file_stem().map(|s| s.to_string_lossy().to_lowercase());
+        let dir = q
+            .parent()
+            .and_then(Path::file_name)
+            .map(|s| s.to_string_lossy().to_lowercase());
+        stem.is_some() && stem == dir
+    };
+    match (home(p), home(have)) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => (p.components().count(), p) < (have.components().count(), have),
+    }
+}
+
 fn index_build_inner(build: &Path, no_strip: bool) -> Result<Index> {
     fn walk(dir: &Path, out: &mut Index) -> Result<()> {
         let mut subdirs = Vec::new();
@@ -122,7 +147,11 @@ fn index_build_inner(build: &Path, no_strip: bool) -> Result<Index> {
             if ty.is_dir() {
                 subdirs.push(p);
             } else if p.is_file() && is_module(&n) {
-                out.entry(n.to_lowercase()).or_insert(p);
+                let key = n.to_lowercase();
+                let better = out.get(&key).is_none_or(|have| prefer(&p, have));
+                if better {
+                    out.insert(key, p);
+                }
             }
         }
         for subdir in subdirs {
@@ -462,9 +491,9 @@ impl Walker<'_> {
                 if kinds == ["KeyboardLayouts"] && !self.index.contains_key(&target) {
                     // Reported through `dynamic`, which the facade prints: this native side's
                     // stderr does not reach the build log.
-                    self.dynamic
-                        .entry(target.clone())
-                        .or_insert_with(|| format!("{decl}; NOT BUILT, not staged, fails natively too"));
+                    self.dynamic.entry(target.clone()).or_insert_with(|| {
+                        format!("{decl}; NOT BUILT, not staged, fails natively too")
+                    });
                     continue;
                 }
                 self.dynamic
@@ -717,6 +746,41 @@ pub fn dispatch(root: &Path, req: &serde_json::Value) -> crate::Result<serde_jso
 mod tests {
     use super::*;
     #[test]
+    fn a_module_is_its_own_output_not_a_copy_beside_another() {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in [
+            "base/shell/filebrowser",
+            "dll/win32/browseui",
+            "base/shell/explorer",
+            "base/shell/rshell",
+            "a",
+            "b/c",
+        ] {
+            fs::create_dir_all(tmp.path().join(d)).unwrap();
+        }
+        for f in [
+            "base/shell/filebrowser/browseui.dll",
+            "dll/win32/browseui/browseui.dll",
+            "base/shell/explorer/rshell.dll",
+            "base/shell/rshell/rshell.dll",
+            "b/c/x.dll",
+            "a/x.dll",
+        ] {
+            fs::write(tmp.path().join(f), b"MZ").unwrap();
+        }
+        let idx = index_build_inner(tmp.path(), true).unwrap();
+        assert_eq!(
+            idx["browseui.dll"],
+            tmp.path().join("dll/win32/browseui/browseui.dll")
+        );
+        assert_eq!(
+            idx["rshell.dll"],
+            tmp.path().join("base/shell/rshell/rshell.dll")
+        );
+        // No home directory either way: the shorter path, whatever the walk order.
+        assert_eq!(idx["x.dll"], tmp.path().join("a/x.dll"));
+    }
+    #[test]
     fn inf_catalog_and_drivers_are_derived() {
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir_all(tmp.path().join("media/inf")).unwrap();
@@ -747,7 +811,10 @@ mod tests {
         )
         .unwrap();
         let d = declared_modules_inner(tmp.path(), "hivesys.inf", &["KeyboardLayouts"]).unwrap();
-        assert_eq!(d.keys().cloned().collect::<Vec<_>>(), vec!["kbdgr.dll".to_string()]);
+        assert_eq!(
+            d.keys().cloned().collect::<Vec<_>>(),
+            vec!["kbdgr.dll".to_string()]
+        );
     }
     #[test]
     fn delay_descriptor_shape_and_literals() {

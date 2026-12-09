@@ -375,6 +375,17 @@ def crate_mode(crate_dir: Path) -> str | None:
 _PSEH_NAME = re.compile(r"_?_SEH2_")
 
 
+def _uncommitted(workspace: Path) -> frozenset[str]:
+    """Paths under `workspace` (relative to it) whose working text differs from HEAD."""
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", "--relative", "HEAD", "--", "."],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    return frozenset(proc.stdout.split())
+
+
 def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
@@ -403,9 +414,15 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
     found: dict[str, list[Item]] = {n: [] for n in names}
     aliases: dict[Path, dict[str, str]] = {}
     exes: dict[str, bool] = {}
+    dirty = _uncommitted(workspace)
     for rel in proc.stdout.split():
         path = workspace / rel
         if exclude in path.parents or "/target/" in rel:
+            continue
+        # Only COMMITTED text donates. `git grep` lists tracked files but reads the working
+        # tree, so a crate mid-port in this worktree voted with its unreviewed edits: winhttp's
+        # resolve took jscript-rust's in-flux `VT_UI1: i32 = 0x11` over VARTYPE's 17.
+        if rel in dirty:
             continue
         # Test harnesses are not the tree's declarations: diskpart got `_wfopen` and `fgetws`
         # from msvcrt-difftest/tests/file.rs, typed with that file's private `FILEP`.
@@ -979,7 +996,10 @@ def _most_common(items: list[Item]) -> Item:
 
 
 def island_enum_aliases(
-    names: set[str], src: Path, substrate: Path | None = None
+    names: set[str],
+    src: Path,
+    substrate: Path | None = None,
+    scoped: frozenset[str] = frozenset(),
 ) -> dict[str, Item]:
     """`FreeLdr` -> `pub const FreeLdr: _BOOT_STORE_TYPE = _BOOT_STORE_TYPE_FreeLdr;`.
 
@@ -1017,11 +1037,17 @@ def island_enum_aliases(
             # ...or an anonymous enum nested in a struct: bindgen prefixes the STRUCT's name
             # and types it `<struct>__bindgen_ty_N` (winhlp32's `enum {hlp_link_link, ..}
             # cookie;` inside tagHlpFileLink).
+            # ...but never a C++ `enum class` (`scoped`): its members are reached only as
+            # `PortFlag::DeviceConnected`, so a bare `DeviceConnected` is the OTHER enum's
+            # (usbhub3's USB_CONNECTION_STATUS) and the scoped one must not make it ambiguous.
             hits = {
                 (m.group(1), m.group(2))
                 for m in pat.finditer(text)
-                if m.group(1) == m.group(2)
-                or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                if m.group(2) not in scoped
+                and (
+                    m.group(1) == m.group(2)
+                    or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                )
             }
             if len(hits) != 1:
                 ok = False
@@ -1121,9 +1147,18 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
         }
         - own
     )
+    from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+    # A core-prelude name (`assert`) by name is always E0659 against core's `assert!`: it is
+    # forwarded with a `macro_rules!` instead, which a prelude without one gets here too (a
+    # prelude that has one lists it in `own` above). See CORE_PRELUDE_MACROS.
+    forward = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if not m or not names:
         return False
     line = f"pub use win32macros_rust::{{{', '.join(names)}}};"
+    if forward:
+        line += "\n" + forward.rstrip("\n")
     if m.group(0) == line:
         return False
     prelude.write_text(text[: m.start()] + line + text[m.end() :])
@@ -2420,7 +2455,9 @@ def existing_local_types(prelude: Path) -> set[str]:
     m = re.search(re.escape(LOCAL_TYPES_BEGIN) + r"(.*?)" + re.escape(LOCAL_TYPES_END), text, re.S)
     if not m:
         return set()
-    return set(re.findall(r"(?m)^pub (?:struct|union|type) (\w+)", m.group(1)))
+    # Indented too: an arch-dependent type (jscript's JScript) is written inside a
+    # cfg(target_arch) module, and reading only column 0 made the next resolve forget it.
+    return set(re.findall(r"(?m)^\s*pub (?:struct|union|type) (\w+)", m.group(1)))
 
 
 def write_local_types(prelude: Path, items: dict[str, tuple[str, str]]) -> bool:

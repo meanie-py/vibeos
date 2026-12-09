@@ -163,6 +163,11 @@ unsafe extern "system" fn IDirectMusic8Impl_Release(iface: LPDIRECTMUSIC8) -> UL
             IDirectSound_Release((*This).dsound);
         }
         free(((*This).system_ports).cast());
+        // Diverges from the C: MIDI ports leave `ports` on release (port.rs), so any still
+        // alive must stop pointing here before it is freed.
+        for i in 0..(*This).num_ports as usize {
+            crate::dmusic::port::midi_port_orphan(*(*This).ports.add(i));
+        }
         free(((*This).ports).cast());
         free((This).cast());
     }

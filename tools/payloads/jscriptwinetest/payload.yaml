@@ -1,0 +1,30 @@
+# Wine's jscript conformance suite, run by the apitest sweep runner.
+#
+# jscript's C TUs are Rust (jscript-rust, 2026-12-07); smoke reaches none of
+# its parser, interpreter or builtins. Wine's own suite is the oracle.
+# Before/after: payload `jscriptwinetestc` runs this same list on a boot whose system32\jscript.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at jscript (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: jscriptwinetest
+description: Wine jscript conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests jscript && bash tools/payloads/jscriptwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/jscriptwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/jscriptwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/jscriptwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/jscript/jscript_winetest.exe
+    dest: bin/jscript_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

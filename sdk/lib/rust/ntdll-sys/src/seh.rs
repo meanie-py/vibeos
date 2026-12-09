@@ -163,3 +163,19 @@ pub unsafe fn page_fault_try<T, F: FnOnce() -> T>(body: F) -> Option<T> {
         Err(_) => None,
     }
 }
+
+/// `__TRY { body } __EXCEPT_PAGE_FAULT { handler }` where the body works on the caller's locals
+/// in place: `true` when it raised `EXCEPTION_ACCESS_VIOLATION` (run the C's handler then),
+/// `false` when it completed. Every other exception keeps searching. Locals the body assigned
+/// before the fault keep those values, as in C (crypt32's decoders leave `ret` as it stood).
+pub unsafe fn page_fault_catch<F: FnOnce()>(body: F) -> bool {
+    const EXCEPTION_ACCESS_VIOLATION: NTSTATUS = 0xC000_0005u32 as NTSTATUS;
+    let filter = |_: &mut (), pointers: *mut c_void| {
+        if exception_code(pointers) == EXCEPTION_ACCESS_VIOLATION {
+            EXCEPTION_EXECUTE_HANDLER
+        } else {
+            EXCEPTION_CONTINUE_SEARCH
+        }
+    };
+    try_except(&mut (), |_| body(), filter).is_err()
+}

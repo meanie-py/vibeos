@@ -84,3 +84,30 @@ def test_a_translated_type_info_copy_is_dropped_with_its_attributes():
         "pub static mut _WDF_Other_TYPE_INFO: WDF_OBJECT_CONTEXT_TYPE_INFO = Y;\n"
         "pub fn keep() {}\n"
     )
+
+
+def test_references_to_a_dropped_type_info_reach_kmdf_sys_one_identity():
+    # usbhub3: registration named the translated static, the getter kmdf-sys's -- two
+    # addresses, and WDF identifies a context type by address, so lookups returned NULL.
+    from rustconv.wdf_contexts import retarget_type_info_refs
+
+    types = {"HubReportWork", "HubUsb4TargetContext", "HubFdo"}
+    reg = (
+        "WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(addr_of_mut!(A),"
+        " core::ptr::addr_of!(_WDF_HubReportWork_TYPE_INFO));"
+    )
+    assert retarget_type_info_refs(reg, types) == (
+        "WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(addr_of_mut!(A), HubReportWork);"
+    )
+    reg2 = (
+        "WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!(\n    addr_of_mut!(A),\n"
+        "    &_WDF_HubUsb4TargetContext_TYPE_INFO,\n);"
+    )
+    assert "    HubUsb4TargetContext,\n" in retarget_type_info_refs(reg2, types)
+    other = "let u = _WDF_HubFdo_TYPE_INFO.UniqueType; let p = &_WDF_HubFdo_TYPE_INFO;"
+    assert retarget_type_info_refs(other, types) == (
+        "let u = (*WDF_GET_CONTEXT_TYPE_INFO!(HubFdo)).UniqueType;"
+        " let p = WDF_GET_CONTEXT_TYPE_INFO!(HubFdo);"
+    )
+    # A type the module does not own is left alone.
+    assert retarget_type_info_refs("&_WDF_Other_TYPE_INFO", types) == "&_WDF_Other_TYPE_INFO"
