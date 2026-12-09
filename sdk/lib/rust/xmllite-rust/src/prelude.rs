@@ -339,12 +339,14 @@ extern "C" {
     fn realloc(mem: *mut core::ffi::c_void, size: size_t) -> *mut core::ffi::c_void;
     fn free(mem: *mut core::ffi::c_void);
 }
+// The IMalloc_* macros call through the vtable slot as C does: a COM vtable has no empty
+// slots, so `unwrap_unchecked` (the tree's form for vtable calls), never a panic.
 // dll/win32/xmllite/xmllite_private.h:24: header-inline `m_alloc`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn m_alloc(imalloc: *mut IMalloc, len: size_t) -> *mut core::ffi::c_void {
     if !imalloc.is_null() {
-        ((*(*imalloc).lpVtbl).Alloc.unwrap())(imalloc, len as _)
+        ((*(*imalloc).lpVtbl).Alloc.unwrap_unchecked())(imalloc, len as _)
     } else {
         malloc(len)
     }
@@ -354,7 +356,7 @@ pub unsafe fn m_alloc(imalloc: *mut IMalloc, len: size_t) -> *mut core::ffi::c_v
 #[inline]
 pub unsafe fn m_free(imalloc: *mut IMalloc, mem: *mut core::ffi::c_void) {
     if !imalloc.is_null() {
-        ((*(*imalloc).lpVtbl).Free.unwrap())(imalloc, mem);
+        ((*(*imalloc).lpVtbl).Free.unwrap_unchecked())(imalloc, mem);
     } else {
         free(mem);
     }
@@ -368,7 +370,7 @@ pub unsafe fn m_realloc(
     len: size_t,
 ) -> *mut core::ffi::c_void {
     if !imalloc.is_null() {
-        ((*(*imalloc).lpVtbl).Realloc.unwrap())(imalloc, mem, len as _)
+        ((*(*imalloc).lpVtbl).Realloc.unwrap_unchecked())(imalloc, mem, len as _)
     } else {
         realloc(mem, len)
     }
