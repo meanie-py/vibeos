@@ -90,6 +90,7 @@ sdk/lib/rust/kernel32-rust/src/wine/comm.rs: NDEBUG = 0x0
 sdk/lib/rust/ks-rust/src/deviceinterface.rs: NDEBUG = 0x0
 sdk/lib/rust/ks-rust/src/driver.rs: NDEBUG = 0x0
 sdk/lib/rust/ks-rust/src/kcom.rs: NDEBUG = 0x0
+sdk/lib/rust/lpk-rust/src/lpk/bidi.rs: EN = 0x4
 sdk/lib/rust/lsasrv-rust/src/prelude.rs: WINE_DBG_DEFAULT_FLAGS = 0x3
 sdk/lib/rust/main-rust/src/main/keyboard.rs: ID_BLINK_TIMER = 0x159
 sdk/lib/rust/main-rust/src/main/main.rs: NUM_APPLETS = 0x2
