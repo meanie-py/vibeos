@@ -1483,6 +1483,8 @@ members = [
     "dwrite-rust",
     "usbhub3-rust",
     "xmllite-rust",
+    "wintrust-rust",
+    "itss-rust",
 ]
 resolver = "2"
 

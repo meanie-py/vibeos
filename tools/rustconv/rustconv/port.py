@@ -143,6 +143,37 @@ def load_state(stem: str) -> dict:
     return state
 
 
+def _refresh_clib_recipes() -> None:
+    """Re-derive the cargo cells' `<target>_shims` recipes after a flip.
+
+    The flipped cell's recipes still list the C the flip commented out, and they derive from
+    build-<arch>'s compile database, so each existing tree is reconfigured first (`ninja
+    build.ninja` re-runs cmake on the new CMakeLists). This was a printed "next:" step, and
+    it was missed on wintrust, xmllite and itss in one day: clib_recipes_fresh failed each
+    gate. An arch with no build-<arch> is configured by its first build; say so."""
+    missing = []
+    for arch in ("i386", "amd64", "arm64"):
+        bdir = REPO / f"build-{arch}"
+        if not (bdir / "build.ninja").is_file():
+            missing.append(arch)
+            continue
+        subprocess.run(
+            ["bash", str(REPO / "tools" / "canon-run.sh"), "ninja", "build.ninja"],
+            cwd=bdir,
+            check=True,
+        )
+    subprocess.run(
+        [str(REPO / "tools" / "codegen"), "cargo-cell", "--clib-recipes"], cwd=REPO, check=True
+    )
+    print("flip: shim clib recipes re-derived (tools/codegen cargo-cell --clib-recipes)")
+    if missing:
+        print(
+            f"flip: no build-{{{','.join(missing)}}}: after their first configure, re-run "
+            "`tools/codegen cargo-cell --clib-recipes` and build them AGAIN (that first build "
+            "compiled the flipped-out C into the shims)"
+        )
+
+
 def _record(state: dict, stage: str, started: float, **result) -> None:
     state["stages"].append(
         {
@@ -2667,6 +2698,29 @@ def stage_translate(
             or _unit_stale(state, t)
         ]
     )
+    # Bought somewhere else already? Checked BEFORE paying, for the units this run would buy
+    # (no output here yet), not after a replay misses. VIBEOS_REBUY_SIBLING=1 overrides, loudly.
+    buying = [t for t in todo if not _has_body(_tu_output(state, t))]
+    if buying and not dry_run and not replay_only:
+        elsewhere = bank_import.units_banked_elsewhere(
+            [Path(t) if Path(t).is_absolute() else REPO / t for t in buying], REPO
+        )
+        if elsewhere and os.environ.get("VIBEOS_REBUY_SIBLING") != "1":
+            raise PortError(
+                f"translate: {stem} was already bought elsewhere -- import it, don't re-buy:\n"
+                + "".join(
+                    f"  {root}: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}\n"
+                    for root, names in sorted(elsewhere.items())
+                )
+                + f"fix: `rustconv port bank-import {stem} --from <root>`, then translate again "
+                "(it replays for $0); talk to that lane first if it is theirs. "
+                "Re-buying on purpose: VIBEOS_REBUY_SIBLING=1"
+            )
+        if elsewhere:
+            print(
+                "translate: VIBEOS_REBUY_SIBLING=1 -- re-buying units banked in "
+                f"{sorted(elsewhere)}"
+            )
     # A TU bought FRESH that calls a macro jumping to the caller's label (mmc_new's CHK_HR)
     # is bought with those macros expanded: no macro_rules! can reach the caller's label, and
     # every such body came back naming a `'CleanUp` that does not exist. Only fresh ones --
@@ -3868,15 +3922,13 @@ def stage_flip(stem: str) -> None:
                 cargo_toml.write_text(toml_new)
                 main_rs.write_text(main_new)
                 print(f"flip: {own_cell} now reports panics through panic_common")
-        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
-        # derive from build-<arch>'s compile database, so only a reconfigured tree can
-        # re-derive them (clib_recipes_fresh fails until then). And the FIRST build after the
-        # flip still compiled that C into the shims, so a smoke before the rebuild boots a
-        # DLL carrying both the C and the Rust (d3d10/d3d11, 2026-12-06).
-        print(
-            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
-            "--clib-recipes, then build each arch AGAIN, then ./vibeos-cli gate"
-        )
+        # The cell's `<target>_shims` recipes still list the C the flip commented out, and a
+        # build from them compiles that C into the shims: a smoke then boots a DLL carrying
+        # both the C and the Rust (d3d10/d3d11, 2026-12-06). Re-derived here, before any
+        # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
+        # needs the codegen and a second build after its first configure.
+        _refresh_clib_recipes()
+        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -7815,9 +7867,18 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 if _links_oldnames(REPO / state["module_dir"]) and f"_{name}" in exported_anywhere:
                     res.undefined.append(name)  # the extern pass aliases it to `_{name}`
                     continue
+                unbuilt = prelude_resolve.unbuilt_static_libs(REPO / state["module_dir"], REPO)
                 res.conflicting[name] = (
                     "no import library this module links exports it -- a header inline "
                     "(port it, or import it from a shared crate), not an extern"
+                    + (
+                        f"; OR it is in a static lib not built in any build-<arch> "
+                        f"({', '.join(unbuilt)}): build their archives "
+                        "(`grep '^build .*lib<name>.a' build.ninja` names the ninja target) "
+                        "and re-run resolve"
+                        if unbuilt
+                        else ""
+                    )
                 )
                 continue
             copied[name] = pick

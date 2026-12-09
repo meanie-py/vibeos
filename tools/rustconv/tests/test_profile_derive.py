@@ -2663,3 +2663,22 @@ def test_a_switch_const_in_another_tu_does_not_block_this_one():
     assert codes(dp.errors), "fixture went stale: ole32 no longer has any such label"
     assert not codes(dp.blocking_errors("dll/win32/ole32/stg_prop.c"))
     assert codes(dp.blocking_errors("dll/win32/ole32/clipboard.c"))
+
+
+def test_a_comment_opened_after_an_include_does_not_leak_into_the_prologue():
+    # wintrust crypt.c: `#include <stdlib.h>   /* ...` continues for two more lines.
+    text = (
+        "#include <stdarg.h>\n"
+        "#include <stdlib.h>   /* moved to plain\n"
+        "                         malloc/free */\n"
+        "#include <stdio.h>\n"
+        "int x;\n"
+    )
+    from rustconv.profile_derive import _prologue_lines
+
+    lines = _prologue_lines(text)
+    assert [ln.strip() for ln in lines if ln.strip()] == [
+        "#include <stdarg.h>",
+        "#include <stdlib.h>",
+        "#include <stdio.h>",
+    ]
