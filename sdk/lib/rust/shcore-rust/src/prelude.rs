@@ -158,6 +158,8 @@ pub type DEVICE_SCALE_FACTOR = ::core::ffi::c_uint;
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
 extern "C" {
+    // The plain name, unlike urlmon/d3dwine: shcore links crtheap (not msvcrtex), whose
+    // sdk/lib/crtheap/_recalloc.c defines `_recalloc` itself; `recalloc` exists nowhere here.
     pub fn _recalloc(
         _Memory: *mut ::core::ffi::c_void,
         _Count: size_t,

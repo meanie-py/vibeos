@@ -75,9 +75,11 @@ DEFINED_FN_RE = re.compile(
 EXTERN_BLOCK_RE = re.compile(rf"(?:unsafe\s+)?extern\s+({ABI})\s*\{{")
 
 # Substrate globs rustconv emits (the generic sys-crate surface), to be swapped for the
-# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, …
+# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, … and `com_sys`: jscript's
+# first 24 files were bought while its crate still sat on com-sys, and after the re-port onto
+# the island their `use com_sys::*;` / `use com_sys::tier1::*;` were 37 unresolved imports.
 SUBSTRATE_USE_RE = re.compile(
-    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys)"
+    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys|com_sys)"
     r"(?:::[A-Za-z0-9_]+)*::\*\s*;[ \t]*\n?",
     re.M,
 )
@@ -785,6 +787,9 @@ class Report:
     macro_calls_fixed: list[str] = field(default_factory=list)  # `NAME(x)` -> `NAME!(x)`
     multichar_folded: list[str] = field(default_factory=list)  # C `'PedI'` -> 0x50656449
     dropped_bad_imports: list[str] = field(default_factory=list)  # `use sys::m::{Nope}`
+    dropped_shadowing_imports: list[str] = field(
+        default_factory=list
+    )  # `use crate::m::X` the prelude has
     indexed_offsets: int = 0  # offset_of!(T, a[i]) -> FIELD_OFFSET!
     dropped_fn_statics: list[str] = field(default_factory=list)  # `static F: FNTYPE = None;`
     dropped_type_defs: list[str] = field(default_factory=list)  # re-declared provided types
@@ -980,6 +985,46 @@ def _module_names(workspace: Path, path: str) -> frozenset[str]:
     return result
 
 
+_CRATE_NAME_USE_RE = re.compile(r"^use crate::((?:\w+::)+)(\w+)\s*;[ \t]*\n?", re.M)
+
+
+def island_substrate_names(crate: Path) -> frozenset[str]:
+    """Names the island re-exports from its -sys crate (`pub use ntdll_sys::nt::*;`).
+
+    Where DWORD/HRESULT/WCHAR come from; `provided_names` stops at the island file. Unscoped
+    (every name the -sys crate defines), so only for a decision that fails LOUD when wrong --
+    dropping an import whose name then does not resolve is an E0425, not a silent change.
+    """
+    out: set[str] = set()
+    for isl in (crate / "src").glob("types_*.rs"):
+        for path in _GLOB_USE_RE.findall(isl.read_text(errors="replace")):
+            head = path.split("::")[0]
+            if head.endswith("_sys"):
+                out |= _sys_names(crate.parent, head)
+    return frozenset(out)
+
+
+def drop_shadowing_crate_imports(src: str, provided: set[str]) -> tuple[str, list[str]]:
+    """Drop `use crate::<module>::<Name>;` when the prelude already provides `<Name>`.
+
+    The explicit import outranks the prelude glob, so it SHADOWS the prelude's item with a
+    sibling's copy. jscript's modules imported DWORD/HRESULT/__wine_debug_channel from
+    `crate::decode` -- the old self-contained hand port, which keeps its own private
+    substrate -- and 158 E0308 `expected prelude::__wine_debug_channel, found
+    decode::__wine_debug_channel` followed, while decode's local S_OK hid the real one from
+    resolve. A name the prelude does not provide (decode_source) keeps its import.
+    """
+    dropped: list[str] = []
+
+    def repl(m: re.Match) -> str:
+        if m.group(1) in ("prelude::", "types::") or m.group(2) not in provided:
+            return m.group(0)
+        dropped.append(f"{m.group(1)}{m.group(2)}")
+        return ""
+
+    return _CRATE_NAME_USE_RE.sub(repl, src), dropped
+
+
 def drop_unknown_substrate_imports(src: str, workspace: Path) -> tuple[str, list[str]]:
     """Drop names an explicit `use ntkrnl_sys::ddk::{...};` list asks for that do not exist.
 
@@ -1164,7 +1209,11 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
         stmt = out.rfind(";", 0, m.start())
         stmt = max(stmt, out.rfind("{", 0, m.start()), out.rfind("}", 0, m.start()))
         bound = re.match(r"\s*let\s+(?:mut\s+)?(\w+)\b", out[stmt + 1 : m.start()])
-        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", out[m.end() :]):
+        # The bound name must be CALLED in the same function: the rest of the file would let a
+        # reused name in a later fn vouch for a value that is never called here.
+        nxt = _NEXT_FN.search(out, m.end())
+        rest = out[m.end() : nxt.start() if nxt else len(out)]
+        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", rest):
             continue
         pieces += [out[last : m.start()], ".unwrap_unchecked()"]
         last = m.end() - 1  # keep the `;`
@@ -1177,7 +1226,13 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
 _REWRAPPED_FN_EXPECT = re.compile(
     r"\.expect\(\s*\"non-null function pointer\"\s*\)(\s*,?\s*\)\s*\.unwrap_unchecked\(\)\s*\()"
 )
-_BOUND_FN_EXPECT = re.compile(r"\.expect\(\s*\"non-null function pointer\"\s*\)\s*;")
+# c2rust's `.expect("non-null function pointer")`, or the model's bare `.unwrap()` -- usbhub3's
+# C++ member-pointer calls `let Then = (*this_).m_Then.unwrap(); Then(&mut *obj)`, nine of them:
+# `(this->*m_Then)()` in the C, which calls without a check.
+_BOUND_FN_EXPECT = re.compile(r"\.(?:expect\(\s*\"non-null function pointer\"\s*\)|unwrap\(\))\s*;")
+_NEXT_FN = re.compile(
+    r"(?m)^\s*(?:pub(?:\([\w:]+\))?\s+)?(?:const\s+)?(?:unsafe\s+)?(?:extern\s+\"\w+\"\s+)?fn\s"
+)
 
 
 def integrate(
@@ -1226,6 +1281,9 @@ def integrate(
     src, report.enums_lowered = lower_c_enums(src)
     src, report.enum_paths = resolve_enum_paths(src, crate_enum_consts(crate))
     src, _self_imports = drop_self_imports(src, module)
+    src, report.dropped_shadowing_imports = drop_shadowing_crate_imports(
+        src, provided | island_substrate_names(crate)
+    )
     src = raw_keyword_use_paths(src)
 
     # Cross-TU helper promotion: a name that some OTHER module in the crate declares extern

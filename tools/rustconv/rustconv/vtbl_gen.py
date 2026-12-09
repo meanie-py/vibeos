@@ -127,6 +127,7 @@ class VtblTable:
     line: int  #: 1-based line in the C source
     slots: list[VtblSlot] = field(default_factory=list)
     origin: str = ""  #: where field order came from (provenance, for the doc comment)
+    alias: VtblAlias | None = None  #: type_name is the TU's own macro for this vtbl type
 
     @property
     def method_names(self) -> list[str]:
@@ -512,6 +513,62 @@ def _resolve_reactos_conditionals(text: str) -> str:
     return "\n".join(out)
 
 
+_VTBL_ALIAS = re.compile(r"^\s*#\s*define\s+(\w+Vtbl)\s+(\w+Vtbl)\s*$")
+_WIN64_IF = re.compile(r"^(?:ifdef\s+_WIN64|if\s+defined\s*\(?\s*_WIN64\s*\)?)\s*$")
+
+
+@dataclass(frozen=True)
+class VtblAlias:
+    """`#define IActiveScriptParseVtbl IActiveScriptParse64Vtbl` -- the TU names a vtbl type
+    by a macro. `wide`/`narrow` are its _WIN64 / !_WIN64 targets (equal when unconditional)."""
+
+    wide: str
+    narrow: str
+
+    def target(self, arch: str) -> str:
+        return self.wide if arch in ("amd64", "arm64") else self.narrow
+
+    def render(self, name: str) -> str:
+        if self.wide == self.narrow:
+            return f"pub type {name} = {self.wide};"
+        return (
+            f'#[cfg(target_pointer_width = "64")]\npub type {name} = {self.wide};\n'
+            f'#[cfg(target_pointer_width = "32")]\npub type {name} = {self.narrow};'
+        )
+
+
+def vtbl_aliases(text: str) -> dict[str, VtblAlias]:
+    """Object-like `#define <X>Vtbl <Y>Vtbl` lines in a TU, with `#ifdef _WIN64` arms decided.
+
+    jscript.c picks its parse vtbl by pointer width (activscp.idl's IActiveScriptParse is a
+    cpp_quote alias for IActiveScriptParse32/64), so no header declares
+    `IActiveScriptParseVtbl` and the resolver refused the whole file before payment.
+    """
+    wide: dict[str, str] = {}
+    narrow: dict[str, str] = {}
+    stack: list[bool | None] = []  # True: _WIN64 arm, False: !_WIN64 arm, None: other
+    for line in text.split("\n"):
+        m = _PP_LINE.match(line)
+        if m:
+            kind, rest = m.group(1), m.group(2).strip()
+            if kind in ("if", "ifdef", "ifndef"):
+                stack.append(True if _WIN64_IF.match(f"{kind} {rest}") else None)
+            elif kind == "else" and stack and stack[-1] is not None:
+                stack[-1] = not stack[-1]
+            elif kind == "endif" and stack:
+                stack.pop()
+            continue
+        d = _VTBL_ALIAS.match(line)
+        if not d or any(x is None for x in stack):
+            continue
+        arm = next((x for x in reversed(stack) if x is not None), None)
+        if arm in (None, True):
+            wide[d.group(1)] = d.group(2)
+        if arm in (None, False):
+            narrow[d.group(1)] = d.group(2)
+    return {n: VtblAlias(wide=wide[n], narrow=narrow[n]) for n in wide.keys() & narrow.keys()}
+
+
 def find_vtbl_tables(
     c_path: Path,
     arch: str = DEFAULT_ARCH,
@@ -541,6 +598,7 @@ def find_vtbl_tables(
     )
 
     text = _resolve_reactos_conditionals(_read(c_path))
+    aliases = vtbl_aliases(text)
     src = text.encode()
     tree = _ts_parse(src)
     tables: list[VtblTable] = []
@@ -570,7 +628,8 @@ def find_vtbl_tables(
                 continue
             table_name = src[name_node.start_byte : name_node.end_byte].decode("utf-8", "replace")
 
-            fields, origin = resolver.resolve(type_name)
+            alias = aliases.get(type_name)
+            fields, origin = resolver.resolve(alias.target(arch) if alias else type_name)
             inits = _initializer_values(val_node, src)
             line = node.start_point[0] + 1
 
@@ -629,6 +688,7 @@ def find_vtbl_tables(
                     line=line,
                     slots=slots,
                     origin=origin,
+                    alias=alias,
                 )
             )
     return tables
@@ -656,6 +716,11 @@ def render_vtbl_tables(
             "(method-less COM objects).\n"
             "// Regenerate rather than hand-edit."
         )
+    seen: set[str] = set()
+    for t in tables:
+        if t.alias is not None and t.type_name not in seen:
+            seen.add(t.type_name)
+            parts.append(t.alias.render(t.type_name))
     parts.extend(t.render(c_name=c_path.name) for t in tables)
     return "\n\n".join(parts) + "\n"
 

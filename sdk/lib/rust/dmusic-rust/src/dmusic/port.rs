@@ -50,8 +50,20 @@ pub struct midi_port {
     pub IDirectMusicThru_iface: IDirectMusicThru,
     pub ref_: LONG,
     pub clock: *mut IReferenceClock,
-    // Diverges from the C, whose midi_port has no parent: see midi_IDirectMusicPort_Release.
+}
+
+/// Rust-only, with no C twin: the C-shaped `midi_port` (laid out exactly as port.c's, which
+/// scan_struct_vs_clang holds it to) followed by the parent the C's port lacks. Diverges from
+/// the C: see midi_IDirectMusicPort_Release. midi_port_create allocates THIS, so every
+/// `midi_port` (the first field, offset 0) is the head of one.
+#[repr(C)]
+pub struct midi_port_owned {
+    pub port: midi_port,
     pub parent: *mut IDirectMusic8Impl,
+}
+
+unsafe fn midi_port_parent(port: *mut midi_port) -> *mut *mut IDirectMusic8Impl {
+    &raw mut (*(port as *mut midi_port_owned)).parent
 }
 
 unsafe extern "C" fn synth_from_IDirectMusicPort(iface: *mut IDirectMusicPort) -> *mut synth_port {
@@ -825,8 +837,8 @@ unsafe extern "system" fn midi_IDirectMusicPort_Release(iface: *mut IDirectMusic
         // IDirectMusic8::Activate / SetDirectSound walk it; synth_port_Release leaves that array
         // (dmusic_remove_port), but the C midi port never did, so Activate after releasing a
         // MIDI port called through freed memory.
-        if !(*This).parent.is_null() {
-            dmusic_remove_port((*This).parent, iface);
+        if !(*midi_port_parent(This)).is_null() {
+            dmusic_remove_port(*midi_port_parent(This), iface);
         }
         if !(*This).clock.is_null() {
             IReferenceClock_Release((*This).clock);
@@ -1015,11 +1027,11 @@ unsafe extern "system" fn midi_IDirectMusicThru_ThruChannel(
 /// left alone: the synth port keeps the C's unguarded parent.
 pub unsafe fn midi_port_orphan(port: *mut IDirectMusicPort) {
     if !port.is_null() && core::ptr::eq((*port).lpVtbl, &raw const midi_port_vtbl) {
-        (*impl_from_IDirectMusicPort(port)).parent = core::ptr::null_mut();
+        *midi_port_parent(impl_from_IDirectMusicPort(port)) = core::ptr::null_mut();
     }
 }
 
-unsafe extern "C" fn midi_port_create(
+unsafe extern "C" fn midi_port_create( // nolint: sizeof-vs-c (allocates midi_port_owned: the C-shaped midi_port followed by the Rust-only parent back-pointer)
     parent: *mut IDirectMusic8Impl,
     params: *mut DMUS_PORTPARAMS,
     caps: *mut DMUS_PORTCAPS,
@@ -1028,7 +1040,7 @@ unsafe extern "C" fn midi_port_create(
     let mut obj: *mut midi_port = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    obj = calloc((1 as usize) as _, (core::mem::size_of::<midi_port>()) as _) as *mut midi_port;
+    obj = calloc((1 as usize) as _, (core::mem::size_of::<midi_port_owned>()) as _) as *mut midi_port;
     if obj.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1036,7 +1048,7 @@ unsafe extern "C" fn midi_port_create(
     (*obj).IDirectMusicPort_iface.lpVtbl = &raw const midi_port_vtbl as *const IDirectMusicPortVtbl;
     (*obj).IDirectMusicThru_iface.lpVtbl = &raw const midi_thru_vtbl as *const IDirectMusicThruVtbl;
     (*obj).ref_ = 1 as LONG;
-    (*obj).parent = parent;
+    *midi_port_parent(obj) = parent;
 
     hr = DMUSIC_CreateReferenceClockImpl(
         &raw const IID_IReferenceClock,

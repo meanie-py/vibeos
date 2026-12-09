@@ -107,6 +107,9 @@ class Method:
     # "system" for a WINAPI/CALLBACK (stdcall) member: a static one is handed to the OS as a
     # callback (`EnumWindows(EnumSingleInstanceCallback, ..)`), so its Rust ABI must match.
     abi: str = ""
+    # Declared with a trailing `...` (usbhub3's `HubIdText::Format(PCWSTR Format, ...)`):
+    # stable Rust cannot define one, so its calls become a hand-ported macro.
+    variadic: bool = False
 
     @property
     def signature_key(self) -> str:
@@ -228,6 +231,7 @@ class EnumModel:
     underlying: str  # the C type, `int` when unspecified
     members: list[tuple[str, int]]
     file: str
+    scoped: bool = False  # `enum class`: members are reached only through the enum's name
 
 
 @dataclass
@@ -299,7 +303,13 @@ class ModuleModel:
         out.globals = [GlobalVar(**g) for g in raw["globals"]]
         out.functions = [FreeFunc(**f) for f in raw.get("functions", [])]
         out.enums = [
-            EnumModel(e["name"], e["underlying"], [tuple(m) for m in e["members"]], e["file"])
+            EnumModel(
+                e["name"],
+                e["underlying"],
+                [tuple(m) for m in e["members"]],
+                e["file"],
+                e.get("scoped", False),
+            )
             for e in raw.get("enums", [])
         ]
         out.allocators = raw.get("allocators", {})
@@ -395,7 +405,7 @@ def _template_args(spec: dict) -> list[str]:
 def _signature_from_ast(n: dict) -> str:
     """`int fnFileClose(INT_PTR hf)`: a FunctionDecl's declarator from its type and parameter
     names, with its calling convention as winnt.h spells it."""
-    qt = n.get("type", {}).get("qualType", "")
+    qt = _fn_type(n)
     params = []
     for i, p in enumerate(x for x in n.get("inner", []) if x.get("kind") == "ParmVarDecl"):
         t, name = p["type"]["qualType"], p.get("name", f"arg{i}")
@@ -615,6 +625,17 @@ class _Sources:
 
 
 _FN_TYPE_RE = re.compile(r"^(?P<ret>.*?)\s*\((?P<params>.*)\)(?P<quals>[^()]*)$")
+
+
+def _fn_type(n: dict) -> str:
+    """A function decl's type with its parameter list: `static EVT_WDFDEVICE_WDM_IRP_PREPROCESS
+    EvtShutdown;` (usbhub3) declares a method through a FUNCTION TYPEDEF, whose qualType is
+    the bare typedef name -- `_return_type` found no `(` and said "void", so the lowering told
+    the model `void HubFdo__EvtShutdown(..)` for an NTSTATUS callback. The desugared type
+    spells it out."""
+    t = n.get("type", {})
+    qt = t.get("qualType", "")
+    return qt if "(" in qt else t.get("desugaredQualType") or qt
 
 
 def _return_type(qual_type: str) -> str:
@@ -1747,10 +1768,11 @@ class _Extractor:
             name=c["name"],
             kind=_method_kind(c),
             params=params,
-            return_type=_return_type(qt) if c["kind"] == "CXXMethodDecl" else "void",
+            return_type=_return_type(_fn_type(c)) if c["kind"] == "CXXMethodDecl" else "void",
             virtual=bool(c.get("virtual")),
             pure=bool(c.get("pure")),
             static=c.get("storageClass") == "static",
+            variadic=bool(c.get("variadic")),
             const=_is_const_method(qt),
             access=access,
             body=body,
@@ -1839,6 +1861,7 @@ class _Extractor:
                 n.get("fixedUnderlyingType", {}).get("qualType", "int"),
                 members,
                 self.rel(_file_of(n) or ""),
+                n.get("scopedEnumTag") is not None,
             )
         )
 
@@ -2234,6 +2257,8 @@ class _Extractor:
                 fn = self._init_fn(inner[0])
                 return None if fn is None else f"Some({fn})"
             if ck == "ArrayToPointerDecay":
+                if _strip_init_wrappers(inner[0]).get("kind") == "StringLiteral":
+                    return self._init_leaf(_strip_init_wrappers(inner[0]))
                 var = self._init_var(inner[0])
                 return None if var is None else f"core::ptr::addr_of!({var}) as _"
             if ck == "LValueToRValue":
@@ -2258,6 +2283,13 @@ class _Extractor:
         if k == "DeclRefExpr":
             ref = e.get("referencedDecl", {})
             if ref.get("kind") == "EnumConstantDecl":
+                # Qualified by its enum when it has a name: cpp_app.enum_member spells it as
+                # the renderer named it. Bare, usbhub3's `DsmEvent::Count` became `Count`,
+                # which names no constant (bindgen's is `DsmEvent_Count`).
+                ty = ref.get("type", {}).get("qualType", "")
+                ty = re.sub(r"^(?:const\s+|enum\s+)+", "", ty).strip()
+                if re.fullmatch(r"[A-Za-z_]\w*", ty):
+                    return f"{ty}::{ref.get('name')}"
                 return ref.get("name")
             return None
         if k == "UnaryOperator":
@@ -2285,6 +2317,22 @@ class _Extractor:
             if v is None or op not in ("-", "~"):
                 return None
             return f"(-({v}) as i64)" if op == "-" else f"(!({v} as i64))"
+        if k == "StringLiteral" and str(e.get("value", "")).startswith('L"'):
+            # A wide literal's ADDRESS (usbhub3's HUB_FAILURE_ID tables): cpp_app gives it
+            # static storage, NUL included, as it does for the text path's `L"..."`.
+            return f"@@W:{e['value'][1:]}@@"
+        if (
+            k == "UnaryExprOrTypeTraitExpr"
+            and e.get("name") == "sizeof"
+            and (lit := _strip_init_wrappers((e.get("inner") or [{}])[0])).get("kind")
+            == "StringLiteral"
+        ):
+            # `sizeof(L"..")`: the array clang typed it as, in bytes, NUL included.
+            m = re.fullmatch(r"(?:const\s+)?(\w+(?:\s+\w+)*)\s*\[(\d+)\]", lit["type"]["qualType"])
+            unit = {"wchar_t": 2, "char": 1, "char16_t": 2, "unsigned short": 2}.get(
+                m.group(1) if m else ""
+            )
+            return None if m is None or unit is None else str(int(m.group(2)) * unit)
         if k == "UnaryExprOrTypeTraitExpr" and e.get("name") == "sizeof":
             # `sizeof(T)`, or `sizeof(x)` by x's TYPE: SIZEOF_ARRAY(MiniportPins) is
             # `sizeof(MiniportPins) / sizeof(MiniportPins[0])`, and a static initializer may

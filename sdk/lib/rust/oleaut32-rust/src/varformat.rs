@@ -302,7 +302,10 @@ pub const NUM_WROTE_DEC: u32 = 0x01;
 pub const NUM_WRITE_ON: u32 = 0x02;
 pub const NUM_WROTE_SIGN: u32 = 0x04;
 
-pub const NUMBER_VTBITS: u32 = 0x1FFE07F;
+// varformat.c's NUMBER_VTBITS as clang compiles it: I1|UI1|I2|UI2|I4|UI4|I8|UI8|R4|R8|CY|DECIMAL|
+// BOOL|INT|UINT, where variant.h's VTBIT_BOOL is (1 << VT_BSTR), as in Wine. The translation's
+// 0x1FFE07F matched no spelling of it.
+pub const NUMBER_VTBITS: u32 = 0xFF417C;
 
 unsafe extern "C" fn FormatCompareFn(l: *const core::ffi::c_void, r: *const core::ffi::c_void) -> i32 {
     

@@ -1972,7 +1972,7 @@ def scan_file(path: Path, *, force_cpp: bool = False, _resolve_reactos: bool = F
         fewer = retry.preamble_swallowed_functions < result.preamble_swallowed_functions
         if (fewer or len(lost - again) < len(lost)) and have <= again:
             return retry
-        return _scan_live(path, live, result, lost)
+        return _scan_live(path, live, result, lost, swallowed=True)
     if not lost:
         return result
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=True, _local_renames=renames)
@@ -2010,13 +2010,21 @@ def _scan_switches(path: Path, raw: str) -> tuple[dict[str, int], frozenset[str]
     return pinned, off
 
 
-def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> ScanResult:
+def _scan_live(
+    path: Path, live: str, result: ScanResult, lost: set[str], *, swallowed: bool = False
+) -> ScanResult:
     """Last resort for a definition still lost: scan the LIVE text, every never-compiled line
     blank (line numbers kept). The `__REACTOS__` resolution only decides plain
     `#ifdef __REACTOS__` arms; calc's winmain.c splits `_tWinMain`'s header across
     `#if defined(__GNUC__) && !defined(__REACTOS__)`, which dead_regions evaluates and the
     resolver does not. Taken only when it recovers a lost definition and drops none."""
-    if not lost:
+    # `swallowed`: nothing is lost but function bodies sit in the preamble. jscript's
+    # global.c gives hex_to_int three heads across `#ifdef __REACTOS__` / `#ifdef __clang__`
+    # arms; the `__REACTOS__` resolution leaves the `__clang__` split, every later function
+    # stayed inside one ERROR node, and the 21K-char "file scope" Haiku was handed came back
+    # as three version constants -- the preamble pass failed twice and the file never
+    # assembled. The live text decides `__clang__` the way the build does.
+    if not lost and not swallowed:
         return result
     # With the dead arm blank, its `#if`/`#else`/`#endif` lines only split the surviving
     # header from its body for tree-sitter; blank them too (line numbers kept).
@@ -2057,7 +2065,10 @@ def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> Sca
 
     have = {f.name for f in result.functions} & c_functions(live)
     again = {f.name for f in retry.functions}
-    return retry if len(lost - again) < len(lost) and have <= again else result
+    better = len(lost - again) < len(lost) or (
+        swallowed and retry.preamble_swallowed_functions < result.preamble_swallowed_functions
+    )
+    return retry if better and have <= again else result
 
 
 def _scan_file(
