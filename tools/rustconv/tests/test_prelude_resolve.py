@@ -175,7 +175,9 @@ def test_assert_is_never_reexported_by_name(tmp_path):
     preludes forward it with a textual `macro_rules!` instead."""
     src = tmp_path / "src"
     src.mkdir()
-    (src / "lib.rs").write_text("#[macro_export]\nmacro_rules! assert {}\n#[macro_export]\nmacro_rules! LOWORD {}\n")
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! assert {}\n#[macro_export]\nmacro_rules! LOWORD {}\n"
+    )
     p = tmp_path / "prelude.rs"
     p.write_text("pub use win32macros_rust::{assert, LOWORD, OLD};\n")
     assert pr.refresh_shared_macros(p, src)

@@ -1211,9 +1211,10 @@ def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
             # IDWriteTextLayout4_SetLineSpacing -> IDWriteTextLayout3_SetLineSpacing. That is
             # the LAST matching slot in vtable order. The base slot's parameters differ (d2d1
             # passed 9 args to the 8-arg base; dwrite 2 args to the 4-arg one).
-            slot = {_overload_slot(v.get(iface, {}), method) for v in per_arch.values()}
-            if len(slot) == 1 and None not in slot:
-                method = slot.pop()
+            slots = {_overload_slot(v.get(iface, {}), method) for v in per_arch.values()}
+            slot = slots.pop() if len(slots) == 1 else None
+            if slot is not None:
+                method = slot
             sigs = {a: v.get(iface, {}).get(method) for a, v in per_arch.items()}
             if any(sig is None for sig in sigs.values()):
                 continue

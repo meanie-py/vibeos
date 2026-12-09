@@ -39,7 +39,8 @@ def bitfield_layout(island: str, ty: str) -> tuple[int, dict[str, tuple[int, int
 
 
 _BLOCK = re.compile(
-    r"\{\s*let mut init = (?P<ty>\w+) \{\s*(?P<merged>\w+): \[0; (?P<n>\d+)\],(?P<rest>[^{}]*?)\};\s*"
+    r"\{\s*let mut init = (?P<ty>\w+) \{\s*"
+    r"(?P<merged>\w+): \[0; (?P<n>\d+)\],(?P<rest>[^{}]*?)\};\s*"
     r"(?P<sets>(?:init\.set_\w+\([^;]*\);\s*)+)init\s*\}",
     re.S,
 )

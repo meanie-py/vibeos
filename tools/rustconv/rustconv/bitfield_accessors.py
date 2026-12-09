@@ -34,11 +34,38 @@ _SIGNED_TYPES |= {"int8_t", "int16_t", "int32_t", "int64_t", "INT8", "INT16", "I
 _WIDTH = {"u8": 8, "u16": 16, "u32": 32, "u64": 64}
 # Base types whose width is the same on i386, amd64 and arm64 (LLP64: long is 32 bits).
 _BASE_WIDTH = {
-    "char": 8, "BYTE": 8, "UCHAR": 8, "BOOLEAN": 8, "uint8_t": 8, "int8_t": 8, "UINT8": 8, "INT8": 8,
-    "short": 16, "WORD": 16, "USHORT": 16, "uint16_t": 16, "int16_t": 16, "UINT16": 16, "INT16": 16,
-    "int": 32, "unsigned": 32, "long": 32, "UINT": 32, "ULONG": 32, "DWORD": 32, "INT": 32,
-    "LONG": 32, "BOOL": 32, "uint32_t": 32, "int32_t": 32, "UINT32": 32, "INT32": 32,
-    "uint64_t": 64, "int64_t": 64, "UINT64": 64, "INT64": 64,
+    "char": 8,
+    "BYTE": 8,
+    "UCHAR": 8,
+    "BOOLEAN": 8,
+    "uint8_t": 8,
+    "int8_t": 8,
+    "UINT8": 8,
+    "INT8": 8,
+    "short": 16,
+    "WORD": 16,
+    "USHORT": 16,
+    "uint16_t": 16,
+    "int16_t": 16,
+    "UINT16": 16,
+    "INT16": 16,
+    "int": 32,
+    "unsigned": 32,
+    "long": 32,
+    "UINT": 32,
+    "ULONG": 32,
+    "DWORD": 32,
+    "INT": 32,
+    "LONG": 32,
+    "BOOL": 32,
+    "uint32_t": 32,
+    "int32_t": 32,
+    "UINT32": 32,
+    "INT32": 32,
+    "uint64_t": 64,
+    "int64_t": 64,
+    "UINT64": 64,
+    "INT64": 64,
 }
 _RS_TRAILING = re.compile(
     r"^(?P<head>(?:#\[[^\]]*\]\s*\n)*pub struct (?P<name>\w+) \{\s*\n"
@@ -66,7 +93,7 @@ def c_trailing_bitfield_runs(c_text: str) -> dict[str, tuple[int, list[tuple[str
         run: list[tuple[str, int, bool]] = []
         widths: set[int | None] = set()
         ok = True
-        for i, member in enumerate(members):
+        for member in members:
             mm = _C_MEMBER.match(member)
             if mm:
                 words = set(mm.group(1).split())
@@ -76,8 +103,9 @@ def c_trailing_bitfield_runs(c_text: str) -> dict[str, tuple[int, list[tuple[str
             elif run or ":" in member:
                 ok = False
                 break
-        if ok and run and len(run) < len(members) and len(widths) == 1 and None not in widths:
-            out[m.group(1)] = (widths.pop(), run)
+        width = widths.pop() if len(widths) == 1 else None
+        if ok and run and len(run) < len(members) and width is not None:
+            out[m.group(1)] = (width, run)
     return out
 
 

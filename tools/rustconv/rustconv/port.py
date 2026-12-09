@@ -167,6 +167,11 @@ def _save_state(state: dict) -> None:
 # --------------------------------------------------------------------------------------
 
 
+def _arm_knobs(text: str) -> set[str]:
+    """The VAR= (and VAR+=) knobs a gen_driver_types.sh arm sets."""
+    return set(re.findall(r"^    ([A-Z_][A-Z0-9_]*)\+?=", text, re.M))
+
+
 def upsert_profile_arm(script: str, arm: str, label: str) -> str:
     """Insert or replace the `  <label>)` arm of gen_driver_types.sh's case table.
 
@@ -194,9 +199,10 @@ def upsert_profile_arm(script: str, arm: str, label: str) -> str:
     # each found only by a cargo check hundreds of errors later. Name every dropped one.
     if spans:
         a, b = spans[0]
-        old_body = re.sub(r"^    # >>> hand\n.*?^    # <<< hand\n", "", script[a:b], flags=re.M | re.S)
-        knobs = lambda t: set(re.findall(r"^    ([A-Z_][A-Z0-9_]*)\+?=", t, re.M))
-        lost = sorted(knobs(old_body) - knobs(arm))
+        old_body = re.sub(
+            r"^    # >>> hand\n.*?^    # <<< hand\n", "", script[a:b], flags=re.M | re.S
+        )
+        lost = sorted(_arm_knobs(old_body) - _arm_knobs(arm))
         if lost:
             print(
                 f"port: WARNING: re-deriving the `{label})` arm DROPS {', '.join(lost)}, set in "
@@ -891,7 +897,8 @@ def _pod_context(crate: Path, islands: list[str]) -> list[str]:
     out = [p.read_text(errors="replace") for p in [crate / "src" / "prelude.rs"] if p.is_file()]
     for c in sorted(crates):
         src = root / c.replace("_", "-") / "src"
-        out += [f.read_text(errors="replace") for f in sorted(src.rglob("*.rs"))] if src.is_dir() else []
+        if src.is_dir():
+            out += [f.read_text(errors="replace") for f in sorted(src.rglob("*.rs"))]
     return out
 
 

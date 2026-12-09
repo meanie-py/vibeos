@@ -96,7 +96,9 @@ struct narrow { int x; unsigned char f : 1; };
 
 
 def _rs(name: str, ty: str = "u32") -> str:
-    return f"#[repr(C)]\npub struct {name} {{\n    pub index: u16,\n    pub _bitfield_1: {ty},\n}}\n"
+    return (
+        f"#[repr(C)]\npub struct {name} {{\n    pub index: u16,\n    pub _bitfield_1: {ty},\n}}\n"
+    )
 
 
 def test_a_trailing_run_gets_lsb_first_accessors():

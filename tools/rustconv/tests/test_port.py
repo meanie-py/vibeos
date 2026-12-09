@@ -2790,8 +2790,7 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     mods = tmp_path / "src"
     mods.mkdir()
     (mods / "shape.rs").write_text(
-        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
-        "pub type Keep = u32;\n"
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\npub type Keep = u32;\n"
     )
     got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
     assert got == {"VowelComponents": ["shape.rs"]}
