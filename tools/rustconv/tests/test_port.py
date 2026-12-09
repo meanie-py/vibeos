@@ -2234,6 +2234,63 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, monkeypatch):
+    # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
+    # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/js").mkdir(parents=True)
+    state = {
+        "stem": "js",
+        "crate": "js-rust",
+        "target": "js",
+        "module_dir": "dll/js",
+        "tus": ["dll/js/a.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(js_shims OBJECT a.c ${CMAKE_CURRENT_BINARY_DIR}/gen.tab.c)\n"
+        "add_cargo_module(js js-cargo js.dll\n    KIND win32dll\n    BODY_CRATE js-rust\n"
+        "    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    build_rs = (
+        '        "x86" => &["x.o", "body", "engine:uuid"],\n'
+        "    Linker::new(target_json)\n"
+        '        .rust_staticlib("js-rust")\n'
+        '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    assert out.count('.rust_staticlib("js-rust")') == 1
+    assert '&["x.o", "body", "engine:uuid"]' in out
+    assert "body_rustflags" not in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_cell_gaining_a_body_reports_panics_through_panic_common():
+    # wininet-cargo kept panic-lean after its flip, so the body's first panic printed no
+    # message and no location.
+    toml = (
+        '[[bin]]\nname = "w"\n\n[dependencies]\npanic-lean = { path = "../panic-lean" }\n'
+        '[build-dependencies]\nreactos-link = { path = "../reactos-link" }\n'
+    )
+    main = (
+        "#[panic_handler]\nfn panic(info: &core::panic::PanicInfo) -> ! {\n"
+        '    panic_lean::panic_lean(b"w-cargo\\0", info)\n}\n'
+    )
+    t, m = port._flip_cell_panic_handler(toml, main, usermode=True)
+    assert 'panic-common = { path = "../panic-common", features = ["user"] }' in t
+    assert "panic-lean" not in t
+    assert "reactos-link" in t
+    assert 'panic_common::panic_common(env!("CARGO_PKG_NAME"), info)' in m
+    assert "panic_lean" not in m
+    assert port._flip_cell_panic_handler(t, m, usermode=True) == (t, m)
+    kt, _ = port._flip_cell_panic_handler(toml, main, usermode=False)
+    assert 'features = ["kernel"]' in kt
+
+
 def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
     # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
     # the flip refused "lists no live source" and left the CMakeLists half-flipped.

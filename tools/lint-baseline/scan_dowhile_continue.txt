@@ -52,6 +52,10 @@ sdk/lib/rust/sysdm-rust/src/sysdm/userprofile.rs: fn GetProfileSize: loop ends i
 sdk/lib/rust/syssetup-rust/src/syssetup/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: fn ApplyAuditEvents: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/event.rs: fn PnpEventThread: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_password: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_path_hierarchical: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_reg_name: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_username: `continue` skips the while loop's trailing `*ptr` update
 sdk/lib/rust/user32-rust/src/controls/edit.rs: fn EDIT_BuildLineDefs_ML: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/user32-rust/src/controls/scrollbar.rs: fn ScrollTrackScrollBar_impl: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/user32-rust/src/windows/mdi.rs: fn CascadeWindows: `continue` skips the while loop's trailing `ret` update

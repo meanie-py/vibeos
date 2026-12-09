@@ -2433,13 +2433,25 @@ def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_mod
     reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
     "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
 )
-def test_translate_sys_crate_outranks_the_on_disk_guess():
+def test_translate_sys_crate_outranks_the_on_disk_guess(monkeypatch):
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
     translating against com-sys and 15 VT_* labels com-sys carries blocked payment. Here the
-    converse: jscript-rust declares com-sys, an explicit ntdll-sys must still win."""
+    converse: the on-disk guess says com-sys, an explicit ntdll-sys must still win.
+
+    The guess is stubbed rather than read from jscript-rust: that crate was re-ported onto
+    ntdll-sys with VT_* seeded into its prelude, and the test went red on a tree change that
+    had nothing to do with what it guards."""
+    from rustconv import profile_derive
     from rustconv.profile_derive import derive_source
 
+    guessed: list[str] = []
+
+    def guess(*_a, **_k):
+        guessed.append("com-sys")
+        return "com-sys"
+
+    monkeypatch.setattr(profile_derive, "resolve_sys_crate", guess)
     root = Path(__file__).resolve().parents[3]
     src = root / "dll/win32/jscript/jscript_main.c"
     dp = derive_source(
@@ -2452,8 +2464,7 @@ def test_translate_sys_crate_outranks_the_on_disk_guess():
         sys_crate="ntdll-sys",
     )
     assert dp.module.sys_crate == "ntdll-sys"
-    hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
-    assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits
+    assert not any("(com-sys)" in f.detail for f in dp.findings)
 
 
 def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):

@@ -1031,7 +1031,7 @@ pub unsafe fn midi_port_orphan(port: *mut IDirectMusicPort) {
     }
 }
 
-unsafe extern "C" fn midi_port_create(
+unsafe extern "C" fn midi_port_create( // nolint: sizeof-vs-c (allocates midi_port_owned: the C-shaped midi_port followed by the Rust-only parent back-pointer)
     parent: *mut IDirectMusic8Impl,
     params: *mut DMUS_PORTPARAMS,
     caps: *mut DMUS_PORTCAPS,
