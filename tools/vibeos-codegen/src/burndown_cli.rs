@@ -12,6 +12,8 @@
 //! - `tools/codegen apply-rustc-suggestions BUILD_DIR... --lint L [--skip-crate G] [--dry-run]`:
 //!   apply rustc's fixes for NOISE lints where every arch agrees
 //!   (vibeos_codegen::rustc_suggestions).
+//! - `tools/codegen ucrt-refset --arch A [--side S] [--out FILE]`: the Tier-2 ucrt difftest
+//!   reference set (vibeos_codegen::ucrt_refset). Writes build-<arch>/libucrt_*.a.
 use std::path::PathBuf;
 use vibeos_codegen::ucrt_burndown::{classify, report, SPEC};
 
@@ -29,6 +31,7 @@ pub const NAMES: &[&str] = &[
     "export-census",
     "msvcrt-export-coverage",
     "win10-surface",
+    "ucrt-refset",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -121,6 +124,13 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
         return Ok(vibeos_codegen::win10_surface::cli(&root, &args[at + 1..]));
+    }
+    if let Some(at) = args.iter().position(|a| a == "ucrt-refset") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return Ok(vibeos_codegen::ucrt_refset::cli(&root, &args[at + 1..]));
     }
     // Last: a bare word, so no other command's argument may be routed here.
     if let Some(at) = args.iter().position(|a| a == "vendored") {
