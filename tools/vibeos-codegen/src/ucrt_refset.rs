@@ -4,8 +4,7 @@
 //! Tier 1 (`sdk/lib/rust/ucrt-difftest`) grades our Rust against the genuine UCRT C on the
 //! HOST, and reaches only TUs that include nothing but public UCRT headers: everything
 //! interesting includes `corecrt_internal.h`, hence <windows.h>, and the host's `long` is 64
-//! bits where Windows' is 32. Tier 2 grades IN THE GUEST against binaries the normal build
-//! already produced:
+//! bits where Windows' is 32. Tier 2 grades IN THE GUEST:
 //!
 //! ```text
 //! test exe = [ ucrt objects, exports renamed ref_* ]  <- genuine Microsoft C
@@ -16,14 +15,17 @@
 //! references as well as definitions, so the reference set calls its own renamed copies;
 //! and only EXPORTS are renamed, so internals resolve among the privately linked objects.
 //!
-//! The object list comes from ucrtbase's LINK LINE, never a glob: `ucrt.dir` also holds
-//! objects of files `sdk/lib/ucrt_reactos/` replaced, which ninja never deletes, and
-//! globbing them fails the link with duplicate symbols.
+//! The tree no longer holds Microsoft's C (the takeover deleted `sdk/lib/ucrt`), so the
+//! objects are compiled from Tier 1's `REFERENCE_REV` in a tree of their own, with that
+//! rev's own CMake flags, and the object list is ucrtbase's LINK LINE there, never a glob.
+//! Local compile only: this source never goes to any model.
 //!
 //! Sides: `ucrt` (genuine C -> `ref_*`, the default), `msvcrt-rust` (our msvcrt Rust bodies
 //! -> `rust_*`, a third side for "is our existing body UCRT-correct?"), and `ucrt-internals`
 //! (our ucrtbase Rust, only for the internals the reference set calls but a takeover
-//! deleted). Every failure is an error, never a degraded reference set.
+//! deleted). The two Rust archives are built here from the cells' own crate and RUSTFLAGS:
+//! since the cargo-cell cutover nothing else produces them. Every failure is an error,
+//! never a degraded reference set.
 use crate::export_census::parse_spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -992,6 +994,92 @@ mod tests {
         o[20 + 24..20 + 28].copy_from_slice(&(reloc as u32).to_le_bytes());
         o[20 + 32..20 + 34].copy_from_slice(&1u16.to_le_bytes());
         o
+    }
+
+    /// A throwaway root holding just the files a test writes.
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let p = std::env::temp_dir().join(format!("ucrt-refset-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&p);
+            std::fs::create_dir_all(&p).unwrap();
+            Scratch(p)
+        }
+        fn write(&self, rel: &str, text: &str) {
+            let p = self.0.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn repo() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    }
+
+    /// The overlap that once corrupted 9 amd64 and 9 arm64 exports: `tolower` and `_tolower`
+    /// are BOTH exports, so a per-symbol `_name` probe hands `_tolower`'s body to `tolower`.
+    /// Settling the decoration once per arch makes that unrepresentable.
+    #[test]
+    fn decoration_is_settled_per_arch_not_per_symbol() {
+        let s = Scratch::new("dec");
+        s.write(SPEC, "@ cdecl tolower(long)\n@ cdecl _tolower(long)\n@ cdecl strtol(str ptr long)\n@ cdecl atol(str)\n");
+        let defined: BTreeSet<String> = ["tolower", "_tolower", "strtol", "atol"].map(String::from).into();
+        let rules: BTreeMap<_, _> = rename_rules(&s.0, "amd64", &defined, "ref_").unwrap().into_iter().collect();
+        assert_eq!(rules["tolower"], "ref_tolower");
+        assert_eq!(rules["_tolower"], "ref__tolower");
+        assert!(!rules.values().any(|v| v == "_ref_tolower"));
+        // i386: every export decorated, so `_tolower` is `tolower` and `__tolower` is `_tolower`.
+        let defined: BTreeSet<String> = ["_tolower", "__tolower", "_strtol", "_atol"].map(String::from).into();
+        let rules: BTreeMap<_, _> = rename_rules(&s.0, "i386", &defined, "ref_").unwrap().into_iter().collect();
+        assert_eq!(rules["_tolower"], "_ref_tolower");
+        assert_eq!(rules["__tolower"], "_ref__tolower");
+    }
+
+    #[test]
+    fn an_object_set_defining_no_export_is_refused() {
+        let s = Scratch::new("none");
+        s.write(SPEC, "@ cdecl strtol(str ptr long)\n");
+        let defined: BTreeSet<String> = ["unrelated"].map(String::from).into();
+        assert!(rename_rules(&s.0, "amd64", &defined, "ref_").is_err());
+    }
+
+    /// Tier 1 and Tier 2 grade against the same Microsoft C because there is ONE pin.
+    #[test]
+    fn the_reference_rev_is_tier_ones_pin() {
+        let rev = reference_rev(&repo()).unwrap();
+        let pin = std::fs::read_to_string(repo().join(REFERENCE_PIN)).unwrap();
+        assert!(pin.contains(&format!("const REFERENCE_REV: &str = \"{rev}\";")));
+        let s = Scratch::new("pin");
+        s.write(REFERENCE_PIN, "const REFERENCE_REV: &str = \"abc\";\n");
+        assert!(reference_rev(&s.0).is_err(), "a malformed pin must fail, not pass through");
+    }
+
+    /// The Rust sides are built the way the cells build the shipping bodies, read from the
+    /// cells themselves.
+    #[test]
+    fn cell_bodies_and_rustflags_come_from_the_cells() {
+        let root = repo();
+        for (cell, krate) in [(UCRTBASE_CELL, "crt-shared-cargo"), (MSVCRT_CELL, "msvcrt-crt-cargo")] {
+            let (k, i386) = cell_body(&root, cell, "i386").unwrap();
+            assert_eq!(k, krate);
+            assert_eq!(i386.as_deref(), Some("-C target-feature=+sse,+sse2"), "{cell}");
+            assert_eq!(cell_body(&root, cell, "amd64").unwrap().1, None, "{cell}");
+            assert_eq!(cell_body(&root, cell, "arm64").unwrap().1, None, "{cell}");
+        }
+        let s = Scratch::new("cell");
+        s.write(
+            "sdk/lib/rust/x-cargo/build.rs",
+            "let body_rustflags = match arch.as_str() {\n    \"aarch64\" => Some(\"-C a\"),\n    _ => None,\n};\nlink.rust_staticlib(\"x-body\");\n",
+        );
+        assert_eq!(cell_body(&s.0, "x-cargo", "arm64").unwrap(), ("x-body".into(), Some("-C a".into())));
+        assert_eq!(cell_body(&s.0, "x-cargo", "i386").unwrap().1, None);
+        s.write("sdk/lib/rust/y-cargo/build.rs", "link.rust_staticlib(\"y\");\n");
+        assert!(cell_body(&s.0, "y-cargo", "i386").is_err(), "no body_rustflags block must fail loud");
     }
 
     #[test]

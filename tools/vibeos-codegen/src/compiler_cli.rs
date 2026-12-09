@@ -149,9 +149,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
             if let Some(report) = ucrt_cases::quarantine_report(&selection) {
                 eprintln!("{report}")
             }
-            if selection.rows.is_empty() {
-                eprintln!("gen-ucrt-tier2-cases ({arch}): no generator-drivable exports left")
-            }
+            ucrt_cases::check_floor(&root, &arch, selection.rows.len())?;
             if stats {
                 print!("{}", ucrt_cases::stats(&arch, &selection.rows));
                 return Ok(0);

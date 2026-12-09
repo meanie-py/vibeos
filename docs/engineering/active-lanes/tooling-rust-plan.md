@@ -92,10 +92,25 @@ against the Python on a real corpus before the Python was deleted.
   importer left. Its BUILD_CFGS table matched the Rust `build_cfgs` entry for entry, but the
   Rust error for an unknown build cfg still told people to edit the dead .py, where a
   change does nothing. It now names link_model.rs.
-- **(a) NEXT:** survey the next-largest Python tools that are not facades
-  (ucrt_tier2_refset.py, verify_offsets.py, rust_storage_report.py, scan_sibling_drift.py)
-  for callers and gate use, and pick by that. widl_to_rust.py is the widl-to-rust-native
-  lane's.
+- **(a) done (2026-12-08):** ucrt_tier2_refset.py -> `tools/codegen ucrt-refset`, and
+  RE-TARGETED at the same time (CRT's decision (b)): the Python could not run since
+  sdk/lib/ucrt was deleted. The reference is now Microsoft's C at Tier 1's REFERENCE_REV,
+  compiled in `.cache/ucrt-ref/<rev>/` with that rev's own CMake flags. The two Rust sides
+  are cargo-built from the cells' crate and RUSTFLAGS, because nothing had produced them
+  since the cargo-cell cutover, so every Tier 2 run since 12-04 graded 11-21 bodies.
+  ucrt-cases reads the refset's `.exports` manifest, not the (now empty) burn-down, under
+  a per-arch floor (`tools/payloads/ucrtdiff/graded-floor`). Proof: the Python run over the
+  SAME reference objects, through a scratch root, gives sha256-identical libucrt_ref.a on
+  all three arches, and libucrt_rust.a / libucrt_ours.a / .refalias / the rerouted ref on
+  i386. export_census.py lost `parse_spec` (its last importer) and is a pure facade.
+- **(a) NEXT:** rust_storage_report.py: port its standalone CLI into native `inventory`
+  (`--arch` scope with root_kind "build", bounded stdout summary, exit 2 on incomplete),
+  repoint disk-optimization.md, retire it with test_rust_storage_report.py,
+  test_rust_storage.py, test_artifact_economics.py and artifact_store.py's
+  inventory_command. Then verify_offsets.py and scan_sibling_drift.py, ranked by callers
+  and gate use. widl_to_rust.py is the widl-to-rust-native lane's.
+- **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
+  not 4.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
