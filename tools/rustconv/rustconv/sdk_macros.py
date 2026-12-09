@@ -796,8 +796,12 @@ def _tree_signature(name: str) -> list[str]:
 #: is checked against what bindgen actually spelled (see lower_expansion).
 _STRUCT_FIELDS: dict[str, set[str]] = {}
 _TYPE_ALIASES: dict[str, str] = {}
-_STRUCT_DECL = re.compile(r"(?m)^pub struct (\w+)\s*\{\n((?:[^}]*\n)*?)\}")
+_STRUCT_DECL = re.compile(r"(?m)^pub (?:struct|union) (\w+)\s*\{\n((?:[^}]*\n)*?)\}")
 _STRUCT_FIELD = re.compile(r"(?m)^\s*pub (\w+)\s*:")
+_TYPED_FIELD = re.compile(r"(?m)^\s*pub (\w+)\s*:\s*([\w:]+)\s*,")
+#: Record -> {field: type name} for bindgen's anonymous members (`__bindgen_anon_1:
+#: _ACPI_METHOD_ARGUMENT__bindgen_ty_1`), so an offsetof can name the C member through one.
+_ANON_FIELDS: dict[str, dict[str, str]] = {}
 
 
 def load_signatures(crate_src: Path) -> None:
@@ -805,6 +809,7 @@ def load_signatures(crate_src: Path) -> None:
     sigs: dict[str, list[str]] = {}
     types: dict[str, str] = {}
     fields: dict[str, set[str]] = {}
+    anon: dict[str, dict[str, str]] = {}
     sys_island = crate_src.parents[1] / "ntdll-sys" / "src" / "bindgen_amd64.rs"
     for p in [*sorted(crate_src.glob("*.rs")), sys_island]:
         if not p.is_file():
@@ -817,6 +822,14 @@ def load_signatures(crate_src: Path) -> None:
             types.setdefault(m.group(1), " ".join(m.group(2).split()))
         for m in _STRUCT_DECL.finditer(text):
             fields.setdefault(m.group(1), set(_STRUCT_FIELD.findall(m.group(2))))
+            anon.setdefault(
+                m.group(1),
+                {
+                    f: t
+                    for f, t in _TYPED_FIELD.findall(m.group(2))
+                    if f.startswith("__bindgen_anon_")
+                },
+            )
     options = {n for n, v in types.items() if v.startswith(("::core::option::Option<", "Option<"))}
     changed = True
     while changed:  # aliases of callback types (`FONTENUMPROCW = OLDFONTENUMPROCW`)
@@ -841,6 +854,8 @@ def load_signatures(crate_src: Path) -> None:
     _POINTER_TYPES.update(pointers)
     _STRUCT_FIELDS.clear()
     _STRUCT_FIELDS.update(fields)
+    _ANON_FIELDS.clear()
+    _ANON_FIELDS.update(anon)
     _TYPE_ALIASES.clear()
     _TYPE_ALIASES.update({n: v for n, v in types.items() if v in fields})
 
@@ -866,13 +881,24 @@ def _hide_offsetof(expansion: str) -> tuple[str, dict[str, str]]:
 
     def _offsetof(m: re.Match) -> str:
         ty, first = str(m.group(1)), str(m.group(2)).split(".")[0].strip()
-        named = _STRUCT_FIELDS.get(_TYPE_ALIASES.get(ty, ty))
-        if named is not None and first not in named:
-            # REPARSE_DATA_BUFFER's GenericReparseBuffer sits in an anonymous union bindgen
-            # names `__bindgen_anon_1`: no C path to spell, so refuse by name, not by E0609.
-            raise LowerError(f"offsetof({ty}, {first}): no direct field (an anonymous union?)")
-        key = f"__rcv_offsetof_{len(offsets)}__"
+        record = _TYPE_ALIASES.get(ty, ty)
+        named = _STRUCT_FIELDS.get(record)
         path = "".join(m.group(2).split())
+        if named is not None and first not in named:
+            # The member sits in an anonymous union/struct bindgen names `__bindgen_anon_N`
+            # (acpiioct.h's `offsetof(ACPI_METHOD_ARGUMENT, Data)`): C names it through the
+            # anonymous member, so the Rust path goes through bindgen's name for it -- when
+            # exactly one anonymous member has the field. offset_of! accepts a path through a
+            # union field on stable. Otherwise refuse by name, not by E0609.
+            via = [
+                f
+                for f, t in _ANON_FIELDS.get(record, {}).items()
+                if first in _STRUCT_FIELDS.get(t, set())
+            ]
+            if len(via) != 1:
+                raise LowerError(f"offsetof({ty}, {first}): no direct field (an anonymous union?)")
+            path = f"{via[0]}.{path}"
+        key = f"__rcv_offsetof_{len(offsets)}__"
         offsets[key] = f"core::mem::offset_of!({m.group(1)}, {path})"
         return key
 

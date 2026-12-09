@@ -110,3 +110,4 @@
 [U8_BYTE_ARITH] sdk/lib/rust/wow64-rust/src/wow64/wow64_manual.rs:8725: *((&raw mut Hdr32 as *mut u8).offset(0x2c as isize) as *mut ULONG)
 [U8_BYTE_ARITH] sdk/lib/rust/wow64-rust/src/wow64/wow64_manual.rs:8773: *((&raw mut Blk64 as *mut u8).offset(0x80 as isize) as *mut ULONGLONG) =
 [U8_BYTE_ARITH] sdk/lib/rust/wow64-rust/src/wow64/wow64_manual.rs:8774: *((&raw mut Hdr32 as *mut u8).offset(0x48 as isize) as *mut ULONG)
+[U8_BYTE_ARITH] sdk/lib/rust/usbhub3-rust/src/usbhub3/hubreq_cpp_h.rs:406: *((WdfMemoryGetBuffer(Memory, core::ptr::null_mut()) as *mut u8).add(HUB_USER_PORT_STATUS_OFFSET as usize) as *mut USHORT) = Status;
