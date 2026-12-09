@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 Zhiyi Zhang for CodeWeavers
+ * Copyright 2016 Józef Kucia for CodeWeavers
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -16,11 +16,29 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
-#ifndef __VKD3D_UTF8_H
-#define __VKD3D_UTF8_H
+#ifndef __VKD3D_UTILS_PRIVATE_H
+#define __VKD3D_UTILS_PRIVATE_H
 
-#include "vkd3d_common.h"
+#ifndef __MINGW32__
+#define WIDL_C_INLINE_WRAPPERS
+#endif
+#define COBJMACROS
+#define NONAMELESSUNION
+#define VK_NO_PROTOTYPES
+#define CONST_VTABLE
 
-char *vkd3d_strdup_w_utf8(const WCHAR *wstr, size_t wchar_size);
+#include <vkd3d.h>
+#include <vkd3d_shader.h>
+#include <d3dcompiler.h>
 
-#endif /* __VKD3D_UTF8_H */
+#include "vkd3d_blob.h"
+#include "vkd3d_memory.h"
+#include <vkd3d_utils.h>
+
+#include <inttypes.h>
+
+#ifndef D3DERR_INVALIDCALL
+#define D3DERR_INVALIDCALL _HRESULT_TYPEDEF_(0x8876086c)
+#endif
+
+#endif  /* __VKD3D_UTILS_PRIVATE_H */

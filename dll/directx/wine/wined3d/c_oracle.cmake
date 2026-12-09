@@ -36,6 +36,6 @@ set(SOURCE_C_ORACLE
 add_library(d3dwine_c MODULE EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} resource.rc version.rc ${CMAKE_CURRENT_BINARY_DIR}/d3dwine.def)
 set_module_type(d3dwine_c win32dll)
 target_link_libraries(d3dwine_c wine vkd3d dxguid oldnames)
-add_importlibs(d3dwine_c opengl32 user32 gdi32_vista gdi32 advapi32 kernel32_vista msvcrt kernel32 ntdll)
+add_importlibs(d3dwine_c opengl32 user32 gdi32_vista gdi32 advapi32 kernel32_vista msvcrt ucrtbase kernel32 ntdll)
 add_dependencies(d3dwine_c wineheaders d3d_idl_headers)
 set_wine_module(d3dwine_c)
