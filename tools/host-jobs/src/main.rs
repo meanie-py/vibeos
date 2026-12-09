@@ -587,6 +587,15 @@ impl Broker {
         // The first aged ticket memory alone holds back, and what was admitted behind it.
         let mut blocked_head: Option<usize> = None;
         let mut behind_head = 0usize;
+        // Every running or granted job created AFTER a given ticket was admitted while that
+        // ticket waited: a backfill. They count against the head across dispatches, not just
+        // within this one -- otherwise each dispatch starts from zero and a stream of small
+        // backfills, each harmless alone, keeps the head waiting indefinitely.
+        let admitted_since: Vec<(u64, usize)> = rows
+            .iter()
+            .filter(|r| occupied(&r.4) && !is_nested(&r.4))
+            .map(|r| (r.1, admission::requested(&r.4)))
+            .collect();
         for (path, born, _, kind, body) in rows {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
@@ -658,6 +667,11 @@ impl Broker {
                         }
                         if now().saturating_sub(born) >= 120_000 {
                             blocked_head = Some(weight);
+                            behind_head = admitted_since
+                                .iter()
+                                .filter(|(b, _)| *b > born)
+                                .map(|(_, w)| *w)
+                                .sum();
                         }
                     }
                     continue;

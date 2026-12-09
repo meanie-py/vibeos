@@ -202,6 +202,36 @@ mod tests {
         ));
     }
 
+    /// Across dispatches: each earlier backfill is now a RUNNING job, and the dispatcher
+    /// seeds `behind_head` with every reservation admitted since the head arrived. A stream
+    /// of 1 GiB jobs, each harmless alone, stops once the total would delay the head.
+    #[test]
+    fn a_stream_of_small_backfills_cannot_starve_the_head() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (mut reserved, unconsumed, mut available, head) = (17, 13, 32, 17);
+        let mut since_head = 0;
+        let mut admitted = 0;
+        for _dispatch in 0..100 {
+            if !backfills(1, head, since_head, reserved, unconsumed, p, available) {
+                break;
+            }
+            // The backfill starts and becomes resident: 1 reserved, all of it consumed.
+            reserved += 1;
+            available -= 1;
+            since_head += 1;
+            admitted += 1;
+        }
+        // Memory would allow 13 (idle = 32 + (17 - 13) - 6 = 30, less the 17 head), but the
+        // budget binds first: 43 - 17 (the running lint) = 26 for the head and its backfills.
+        assert_eq!(admitted, 9);
+        // When the blocking lint ends (17 reserved, 4 resident), the head fits at once.
+        let (reserved, unconsumed, available) = (reserved - 17, unconsumed - 13, available + 4);
+        assert!(fits(head, reserved, unconsumed, p, available));
+    }
+
     #[test]
     fn a_request_too_big_for_the_box_runs_alone_rather_than_never() {
         let p = Policy {
