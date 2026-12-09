@@ -101,7 +101,22 @@ const ELF_PORT_NAME: &[u16] = &[
 
 const ERROR_LOG_MAXIMUM_SIZE: UCHAR = 255;
 const IO_ERROR_OBJECT_NAMES_LENGTH: usize = 100;
-const IO_ERROR_LOG_MESSAGE_LENGTH: usize = 256 + core::mem::size_of::<IO_ERROR_LOG_MESSAGE>();
+// iotypes.h, verbatim: min(PORT_MAXIMUM_MESSAGE_LENGTH, ERROR_LOG_LIMIT_SIZE + header), where the
+// header is sizeof(IO_ERROR_LOG_MESSAGE) - sizeof(IO_ERROR_LOG_PACKET) + 40 WCHARs. The
+// translation used 256 + sizeof(IO_ERROR_LOG_MESSAGE), larger than the C on every arch, so
+// IopLogWorker sized its allocation and the string-copy RemainingLength past what the C (and the
+// LPC port's maximum message) allows.
+const PORT_MAXIMUM_MESSAGE_LENGTH: usize = if cfg!(target_pointer_width = "64") { 512 } else { 256 };
+const ERROR_LOG_LIMIT_SIZE: usize = 240;
+const IO_ERROR_LOG_MESSAGE_HEADER_LENGTH: usize = core::mem::size_of::<IO_ERROR_LOG_MESSAGE>()
+    - core::mem::size_of::<IO_ERROR_LOG_PACKET>()
+    + core::mem::size_of::<WCHAR>() * 40;
+const ERROR_LOG_MESSAGE_LIMIT_SIZE: usize = ERROR_LOG_LIMIT_SIZE + IO_ERROR_LOG_MESSAGE_HEADER_LENGTH;
+const IO_ERROR_LOG_MESSAGE_LENGTH: usize = if PORT_MAXIMUM_MESSAGE_LENGTH > ERROR_LOG_MESSAGE_LIMIT_SIZE {
+    ERROR_LOG_MESSAGE_LIMIT_SIZE
+} else {
+    PORT_MAXIMUM_MESSAGE_LENGTH
+};
 
 #[repr(C)]
 struct ERROR_LOG_ENTRY {
