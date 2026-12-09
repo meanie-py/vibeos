@@ -792,28 +792,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   batch 284; `scan_nt_version_sync` keeps it equal to the kernel's), and with it unsupported=0 and
   the dumps stop. The NtClose hang itself is still unexplained.
 
-  **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
-  `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
-  status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
-  `[EXIT-THR] ... 0x80000003` follow). No run times out: every sweep run still exits, and none
-  exits 0xc0000008. Rate, measured: master + the RtlGenRandom fix 3 of 4 boots
-  (`20261208-080021-YTspjV`, in runs S, i1 and i2); with integrity-v2 3 of 4
-  (`20261208-071658-mg2Jcv`, `20261208-064109-jPyQuI`); older master boots 2 of 5. So it
-  is pre-existing, not integrity's, and not sandbox-specific. It is not a hang: the crashed
-  process is Chrome's FIRST CRASHPAD HANDLER, and the killer is the `--monitor-self` handler
-  watching it. The payload's dumpinfo of the YTspjV run-S dump reads `ptype = crashpad-handler`,
-  `exception code=0x80000003 addr=chrome_elf.dll+0x11d0c1` (an official-build CHECK is an
-  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. This is the CHECK the
-  graviton-spike plan disassembled on 2026-12-05: PartitionAlloc's free path refusing a
-  pointer that is in no pool (masks with `~0x7_FFFF_FFFF` against the regular pool base
-  0x8_0000_0000), reached from a thread-exit TLS callback. The freed pointer is most likely
-  rbx: 0x10_0000_4c00 here and 0x10_0000_5000 on 12-05, both just past the end of a 32 GiB
-  pool (0x10_0000_0000); rdi (0x1_4031_af40) is in chrome.exe's .rdata, so it is not.
-  Hypothesis: a block from an OS heap placed in the first free VA after Chrome's pool
-  reservation is handed to Chrome's shimmed free. Owed: what allocates at 0x10_0000_xxxx
-  (which heap or region sits there). Public symbols do not help: the Chromium symbol server
-  has no PDB for this Chrome for Testing chrome_elf.dll (404). A kill on a PLAIN boot would
-  be new: nothing runs crashpad there.
+  **2026-12-08: the dump COMPLETES, then crashpad kills its target with `0x80000003`.**
+  FIXED 2026-12-09 (rpi-bringup, crashpad-nopool 7534da34b18). The crashed process is Chrome's
+  first crashpad handler, killed by its `--monitor-self` watcher, after a CHECK (int3) at
+  `chrome_elf.dll+0x11d0c1`: PartitionAlloc's free path refusing a pointer that is in no
+  pool. Rate before: 20 of 43 boots, master included; a bisect of 291's merges showed master
+  had only been lucky.
+  - The freed pointer is `rdi`, `0x1_4031_af40` in chrome.exe's `.rdata`. `rbx` only lands in a
+    pool because PA derives metadata from that bogus pointer; this entry used to suspect rbx.
+  - The frame is chrome_elf's UCRT `destroy_ptd`. It frees `ptd->_pxcptacttab` when that isn't
+    its own table, and here it held chrome.exe's.
+  - Cause: ntdll `LdrShutdownThread` read `PEB.FlsCallback` as single pointers. The array holds
+    `{Callback, Unknown}` pairs, so slot 2 (chrome.exe's UCRT) got slot 1's callback
+    (chrome_elf's). kernel32's `BaseRundownFls` had already been fixed.
+  - After the fix: 0 of 8 boots, 32/32 Chrome exits, no dumps (`20261209-004326-oSsaj4`). The
+    payload's dumpinfo now prints the memory-info regions of every GPR, which is what settled it.
 - **amd64 `--payload chrome`: sandboxed Chrome (`chrome-s`) times out, its children dying with
   0xc0000008 in chrome.dll's DLL_THREAD_ATTACH (OPEN, master regression, graviton-spike bisecting,
   2026-12-06/07).** Renderers never connect ("Terminating current process after 120 seconds with no
