@@ -19,7 +19,7 @@ stage:
   - {src: 'build-{arch}/dll/directx/wine/dpnet/dpnet_c.dll', dest: bin/modrun/dpnet_c.dll}
 cases:
   - id: logic
-    expect: ['address create hr=00000000', 'peer init hr=00000000', 'tp init hr=00000000', 'probe done']
+    expect: ['address factory hr=00000000', 'peer init hr=00000000', 'tp init hr=00000000', 'probe done']
     timeout: 180
   # The calls the C cannot survive: GetComponentByIndex at index == count (its `>` should be
   # `>=`, so it reads one past the component array), AddComponent with a NULL name, and
@@ -27,6 +27,6 @@ cases:
   # DPNERR_INVALIDPOINTER.
   - id: invalid
     args: invalid
-    expect: ['inv address create hr=00000000', 'probe done']
+    expect: ['inv address factory hr=00000000', 'probe done']
     timeout: 180
     xfail: "the C reads past its component array (GetComponentByIndex index == count) and dereferences a NULL name (AddComponent) and NULL caps (Get/SetSPCaps)"
