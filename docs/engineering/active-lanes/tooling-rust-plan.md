@@ -92,10 +92,61 @@ against the Python on a real corpus before the Python was deleted.
   importer left. Its BUILD_CFGS table matched the Rust `build_cfgs` entry for entry, but the
   Rust error for an unknown build cfg still told people to edit the dead .py, where a
   change does nothing. It now names link_model.rs.
-- **(a) NEXT:** survey the next-largest Python tools that are not facades
-  (ucrt_tier2_refset.py, verify_offsets.py, rust_storage_report.py, scan_sibling_drift.py)
-  for callers and gate use, and pick by that. widl_to_rust.py is the widl-to-rust-native
-  lane's.
+- **(a) done:** scan-sibling-drift (`tools/codegen scan-sibling-drift`;
+  scan_sibling_drift.py is its exec facade). Byte-identical against the last full Python
+  on 16 worktrees' sdk/lib/rust in the widest text mode (`--min-score 0 --min-lines 0
+  --top 100000 -v`) and in full JSON. The port reproduces difflib.SequenceMatcher
+  (autojunk off) exactly, its block-recursion order included. One fix: the Python's
+  `if kw not in reasons` compared a bare keyword against `keyword:`-prefixed entries, so
+  it never fired and a reason repeated once per opcode. On this tree that is 49 of 3,703
+  lines, every one a reasons line, with scores and order unchanged; the proof ran against
+  a copy patched the same way. Speed in the unoptimized `tools/codegen` build: 33 s vs
+  the Python's 121 s. Getting there took two fixes: newline prefix sums instead of
+  rescanning for every line number (155 s -> 40 s), and an allocation-free name-pair
+  prefilter plus dense difflib rows.
+- Surveyed 2026-12-08, not ports: lint_parity.py is the deliberate replay harness for
+  retired scanners. fix_cc_mismatch.py is a live `--fix` rewriter (its scanner half is
+  the cc_mismatch plugin), so it is a real port, owed.
+- **Closed, no change (2026-12-08):** folding `widl-to-rust` and `layout-checks` into
+  tools/codegen's `-h`/`--list` carve-out. Neither parser answers `-h` itself, so the
+  carve-out would turn help into an argument error.
+- **Sent 2026-12-08 (amd64 ninja-reaffirm "relinked 36", gate 20261208-101725):**
+  `wow64-defer-no-reconfigure` @ 5daead41fe5 + `urlmon-proxy-clsid-stable` @ dcc7b02a836,
+  paired in one slot. Causes: dll/win32/wow64cpu's nearest-existing-ancestor loops put
+  build-i386/build-fex-hello exes in amd64's CMAKE_CONFIGURE_DEPENDS even under
+  VIBEOS_WOW64_NO_STAGE, so a concurrent i386 relink re-ran amd64's cmake; urlmon's
+  `file(WRITE)` re-stamped force-included proxy_clsid.h on every configure (23 of the 35
+  reproduced edges); efisys was output-less, so it ran every time ("relinked 2" in 665 of
+  1,180 builds). The reaffirm counter now counts outputs whose `.ninja_log` mtime falls in
+  the stage. Appended bytes were wrong: a cmake re-run recompacts the log, and run B read
+  4874. Proof: fixed reads no-op (20261208-164257-Inj9gx, -174945-Wd0395); reverted plus a
+  mid-build touch reads "relinked 35" (-174553-g7FbxP). Done when the gate's amd64
+  reaffirm line reads no-op. Still unexplained: cmlib, services/winlogon/lsasrv/samsrv and
+  the kernels also relinked in the reverted run (follow-on edges of the re-configure?
+  unproven).
+- **Sent 2026-12-08:** `self-exe-deleted` @ 30e1786d649. Self-spawns used
+  `current_exe()`, which reads "<path> (deleted)" once a lane rebuilds .cache/vibeos-test
+  mid-build (exit 127 at ninja-reaffirm, run 20261208-141619-6wcsms). Now
+  `vibeos_build::process::self_exe()`. `codegen-one-fingerprint` @ 29fd5b7171e: the
+  build policy's CARGO_INCREMENTAL=0 split vibeos-codegen into two profile fingerprints,
+  so gates recompiled 219 MB under provision.lock (297's tooling false-red).
+  bdc9103e8f8 (ninja stages honour VIBEOS_BUILD_TIMEOUT) rides inside the wow64 branch.
+- **Landed 2026-12-08 (batch 294, ea0689f38c5):** host-jobs reads build-policy.json for
+  its slot cap (18, not nproc 24), and the build door measures disk growth under the
+  outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
+  lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
+  at 18:00, until merged.
+- **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
+  export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
+  the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
+  is the widl-to-rust-native lane's.
+- **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
+  an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
+  difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
+  rpcrt4-ndr32-difftest are the reference), and an i386-only bug class shipped through
+  the gap.
+- **Pre-existing flake, unowned:** vibeos-build `trim::tests::apply_leaves_a_profile_a_cargo_build_holds`
+  failed once under host load, 3/3 alone.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
@@ -677,6 +728,16 @@ reserved `vibeos-cli: exit=N` last line.
     `inventory` read a top-level `errors` key the report never has, so an incomplete
     survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
     `build-body` and `repair` beyond their refusals.
+    The standalone CLI is native too (2026-12-09): `inventory --arch A` surveys build-A as a
+    build tree, and without `--output` it prints the old script's bounded summary (exit 2
+    when incomplete). rust_storage_report.py is a facade: `measure()` is the native
+    `inventory_measure` op, and its old command line prints the same bytes. Parity against
+    its last full version: --arch i386 --no-hash, workspace --no-hash, a hashed root,
+    --build-root, a missing root and the --detailed report, byte-identical apart from the
+    five wall-clock lines; both doors agree. Its five monkeypatch tests (open/read races,
+    path and root replacement after hashing, unreadable) and the classify cases are Rust
+    tests on a cfg(test) hook; the rest of test_rust_storage_report.py now runs the native
+    code through the facade.
   - Every `vibeos-cli` command now has a native body. Routing, in groups as their parity
     completes, each with its own fallback through ONE wrapper line:
     `VIBEOS_<CMD>_DOOR=python` (upper-cased, `-` as `_`; `gate`/`check` keep their names,

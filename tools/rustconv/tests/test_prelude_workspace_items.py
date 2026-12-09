@@ -124,3 +124,23 @@ def test_a_pseh_macro_is_never_donated_as_a_function(tmp_path):
     )
     found = workspace_items({"_SEH2_TRY", "_SEH2_END"}, ws, ws / "mine-rust")
     assert "_SEH2_TRY" not in found and "_SEH2_END" not in found
+
+
+def test_an_extern_static_its_own_crate_defines_is_not_donated(tmp_path):
+    """ftp's `extern { static mut data: c_int; }` reaches ftp.rs's own global: copied into
+    d3dwine it shadowed every `data` local (E0530) and named a symbol nothing exports. A
+    header symbol declared extern in a module file (shell32's IID_*) still counts."""
+    ws = _repo(
+        tmp_path,
+        {
+            "ftp-rust/src/ftp/ftp.rs": "pub static mut data: ::core::ffi::c_int = -1;\n",
+            "ftp-rust/src/ftp/cmds.rs": (
+                'extern "C" {\n    static mut data: ::core::ffi::c_int;\n}\n'
+            ),
+            "shell32-rust/src/a.rs": 'extern "C" {\n    static IID_IDropTarget: IID;\n}\n',
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    found = workspace_items({"data", "IID_IDropTarget"}, ws, ws / "mine-rust")
+    assert found["data"] == []
+    assert [i.path for i in found["IID_IDropTarget"]] == ["shell32-rust/src/a.rs"]
