@@ -493,7 +493,7 @@ unsafe extern "C" fn PciIdeBiosSetTransferMode(
     }
 }
 
-unsafe extern "C" fn PciIdeGenericSetTransferMode(Controller: PATA_CONTROLLER, Channel: ULONG, DeviceList: *mut PCHANNEL_DEVICE_CONFIG) {
+pub(crate) unsafe extern "C" fn PciIdeGenericSetTransferMode(Controller: PATA_CONTROLLER, Channel: ULONG, DeviceList: *mut PCHANNEL_DEVICE_CONFIG) {
     let ChanData: PCHANNEL_DATA_PATA = (*Controller).Channels[Channel as usize] as PCHANNEL_DATA_PATA;
 
     if (*ChanData).__bindgen_anon_1.ChanInfo & CHANNEL_FLAG_HAS_ACPI_GTM != 0 {

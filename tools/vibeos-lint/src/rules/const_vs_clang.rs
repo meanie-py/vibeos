@@ -40,10 +40,10 @@ use std::sync::LazyLock;
 
 pub struct ConstVsClang;
 
-const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+pub(crate) const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 /// Builds run at this bind-mount path (tools/canon-run.sh); the compile db spells it.
 const CANON: &str = "/tmp/vibeos";
-const META: &[SourceSet] = &[SourceSet::tracked(
+pub(crate) const META: &[SourceSet] = &[SourceSet::tracked(
     "const-vs-clang-meta",
     &["cmake"],
     &["CMakeLists.txt"],
@@ -1008,7 +1008,7 @@ static SYS_DEP: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The module's C sources: the flip comments name them; failing that, the module directory
 /// the crate's lib.rs says it translates, or the one CMakeLists that names the crate.
-fn twin_tus(
+pub(crate) fn twin_tus(
     root: &Path,
     krate: &str,
     src: &Path,
@@ -1079,12 +1079,14 @@ pub struct Entry {
 }
 
 pub struct CompileDbs {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     tool_root: PathBuf,
     pub arches: Vec<&'static str>,
     by_arch: BTreeMap<&'static str, (HashMap<PathBuf, Vec<usize>>, Vec<Entry>)>,
     targets_in: std::sync::Mutex<HashMap<PathBuf, bool>>,
     headers: std::sync::OnceLock<HashMap<String, Vec<PathBuf>>>,
+    /// Per arch: every output path `build-<arch>/build.ninja` names, parsed on first use.
+    outputs: HashMap<&'static str, std::sync::OnceLock<std::collections::HashSet<String>>>,
 }
 
 static OBJ_TARGET: LazyLock<Regex> =
@@ -1097,6 +1099,100 @@ static CMAKE_CALL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static MISSING_HEADER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"fatal error: '([^']+)' file not found").unwrap());
+
+/// The outputs of every `build` statement of a ninja file (explicit and implicit).
+pub fn ninja_outputs(text: &str) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("build ") else {
+            continue;
+        };
+        // The outputs end at the first unescaped `:`.
+        let mut cur = String::new();
+        let mut chars = rest.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '$' => {
+                    if let Some(n) = chars.next() {
+                        cur.push(n);
+                    }
+                }
+                ':' => break,
+                ' ' | '|' => {
+                    if !cur.is_empty() {
+                        out.insert(std::mem::take(&mut cur));
+                    }
+                }
+                _ => cur.push(c),
+            }
+        }
+        if !cur.is_empty() {
+            out.insert(cur);
+        }
+    }
+    out
+}
+
+static FAILED_ON: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r" on (i386|amd64|arm64): ").unwrap());
+
+/// When EVERY probe failure is a missing header that the arch's build GENERATES, the
+/// `(header, arch)` pairs: the verdict depends on how much of the build exists, not on the
+/// tree, so the caller lists it as `cannot judge` instead of failing. None when any failure
+/// is something else -- including a header no build step makes, which stays a hard failure.
+pub fn generated_header_gap(
+    errors: &[String],
+    is_output: &dyn Fn(&str, &str) -> bool,
+) -> Option<BTreeSet<(String, String)>> {
+    if errors.is_empty() {
+        return None;
+    }
+    let mut out = BTreeSet::new();
+    for e in errors {
+        let arch = FAILED_ON.captures(e)?.get(1)?.as_str().to_owned();
+        let header = MISSING_HEADER.captures(e)?.get(1)?.as_str().to_owned();
+        if !is_output(&arch, &header) {
+            return None;
+        }
+        out.insert((header, arch));
+    }
+    Some(out)
+}
+
+/// The generated-header gaps among `errors` (the ones a partly-probed crate's other TUs hit):
+/// those TUs' names then read as "not declared by the C" until the build makes the header.
+pub fn partial_generated_gap(
+    errors: &[String],
+    is_output: &dyn Fn(&str, &str) -> bool,
+) -> BTreeSet<(String, String)> {
+    errors
+        .iter()
+        .filter_map(|e| generated_header_gap(std::slice::from_ref(e), is_output))
+        .flatten()
+        .collect()
+}
+
+/// `generated header a.h not built in build-amd64, build-i386; b.h ...`
+pub fn render_gap(gap: &BTreeSet<(String, String)>) -> String {
+    let mut by_header: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (h, a) in gap {
+        by_header.entry(h).or_default().push(a);
+    }
+    by_header
+        .iter()
+        .map(|(h, a)| {
+            format!(
+                "generated header {h} not built in {}",
+                a.iter()
+                    .map(|a| format!("build-{a}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 static DEFINES_TARGET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^\s*(add_executable|add_library|add_cargo_module)\s*\(").unwrap()
 });
@@ -1164,13 +1260,13 @@ fn is_source(p: &Path) -> bool {
     p.extension()
         .is_some_and(|e| SOURCE_SUFFIXES.iter().any(|s| e == *s))
 }
-fn is_cxx(p: &Path) -> bool {
+pub(crate) fn is_cxx(p: &Path) -> bool {
     p.extension()
         .is_some_and(|e| e == "cpp" || e == "cc" || e == "cxx")
 }
 
 impl CompileDbs {
-    fn load(root: &Path) -> Result<Self, String> {
+    pub(crate) fn load(root: &Path) -> Result<Self, String> {
         let clang = crate::ast_facts::clang_path(root)?;
         // .../<checkout>/.build-tools/llvm-mingw/bin/clang -> <checkout>
         let tool_root = clang
@@ -1243,7 +1339,26 @@ impl CompileDbs {
             by_arch,
             targets_in: Default::default(),
             headers: Default::default(),
+            outputs: ARCHES
+                .into_iter()
+                .map(|a| (a, std::sync::OnceLock::new()))
+                .collect(),
         })
+    }
+
+    /// Is `header` (as spelled in an `#include`) something `build-<arch>`'s ninja file
+    /// GENERATES (mc/widl/idl outputs)? A headers-only or partial build never makes those.
+    pub(crate) fn is_build_output(&self, arch: &str, header: &str) -> bool {
+        let Some(cell) = self.outputs.get(arch) else {
+            return false;
+        };
+        let outs = cell.get_or_init(|| {
+            let text = std::fs::read_to_string(self.root.join(format!("build-{arch}/build.ninja")))
+                .unwrap_or_default();
+            ninja_outputs(&text)
+        });
+        let suffix = format!("/{header}");
+        outs.contains(header) || outs.iter().any(|o| o.ends_with(&suffix))
     }
 
     /// The directory of the one tracked header named `name` (`conutils.h`, `sub/x.h`),
@@ -1660,7 +1775,7 @@ fn drop_language_flags(argv: Vec<String>) -> Vec<String> {
 }
 
 /// The compile command retargeted at `probe`, diagnostics only.
-fn syntax_argv(argv: &[String], probe: &Path, extra: &[&str]) -> Vec<String> {
+pub(crate) fn syntax_argv(argv: &[String], probe: &Path, extra: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
     for a in argv {
@@ -1778,8 +1893,8 @@ pub fn parse_probe(stderr: &str, names: &[String], cxx: bool) -> Vec<Outcome> {
         .collect()
 }
 
-static CLANG_RUNS: AtomicUsize = AtomicUsize::new(0);
-static CACHE_HITS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static CLANG_RUNS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static CACHE_HITS: AtomicUsize = AtomicUsize::new(0);
 static PROBE_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 struct TempDir(PathBuf);
@@ -1806,13 +1921,29 @@ fn run_probe(
     tu: &Path,
     names: &[String],
 ) -> Result<Vec<Outcome>, String> {
+    run_probe_full(root, arch, argv, tu, names).map(|(o, _)| o)
+}
+
+/// `run_probe`, plus the number of errors outside the probe lines: a TU that does not compile
+/// cleanly under the command can hand back recovery values (clang sizes an invalid class 1).
+fn run_probe_full(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    tu: &Path,
+    names: &[String],
+) -> Result<(Vec<Outcome>, usize), String> {
     let cxx = is_cxx(tu);
     let source = probe_source(&root.join(tu), names, cxx);
     let stderr = probe_stderr(root, arch, argv, &source, cxx)?;
     if let Some(line) = stderr.lines().find(|l| l.contains("fatal error:")) {
         return Err(line.trim().to_owned());
     }
-    Ok(parse_probe(&stderr, names, cxx))
+    let foreign = stderr
+        .lines()
+        .filter(|l| l.contains(": error: ") && !l.contains("rcvprobe."))
+        .count();
+    Ok((parse_probe(&stderr, names, cxx), foreign))
 }
 
 /// clang's diagnostics for one probe, from the persistent cache when every file the probe
@@ -1930,7 +2061,7 @@ fn stamp_cached(p: &Path) -> Option<(u128, u64)> {
     s
 }
 
-fn stamp(p: &Path) -> Option<(u128, u64)> {
+pub(crate) fn stamp(p: &Path) -> Option<(u128, u64)> {
     let m = std::fs::metadata(p).ok()?;
     let t = m
         .modified()
@@ -1980,7 +2111,8 @@ pub fn make_deps(text: &str) -> Vec<String> {
     out
 }
 
-static LINEMARKER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^# \d+ "([^"]*)""#).unwrap());
+pub(crate) static LINEMARKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^# \d+ "([^"]*)""#).unwrap());
 
 /// Where each name is defined, from the TU's own `-E -dD` (only run for mismatches).
 fn definition_sites(
@@ -2047,6 +2179,8 @@ fn definition_sites(
 #[derive(Default)]
 struct UnitReport {
     krate: String,
+    /// The C twin needs a header the build generates and this build has not made.
+    unjudged: Option<String>,
     findings: Vec<String>,
     unevaluable: Vec<String>,
     probed: bool,
@@ -2117,6 +2251,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
                     argv,
                     derived,
                     outcomes,
+                    ..
                 } => {
                     if derived {
                         derived_tus.insert(tu.clone());
@@ -2136,7 +2271,27 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
         }
         pending.retain(|n| !got.contains_key(n));
     }
+    if rep.probed {
+        let gap = partial_generated_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h));
+        if !gap.is_empty() {
+            rep.unjudged = Some(format!(
+                "const-vs-clang cannot judge: {} (in part: names only those TUs declare count as not declared): {} (the gate judges it after its builds)",
+                u.krate,
+                render_gap(&gap)
+            ));
+        }
+    }
     if !rep.probed {
+        if let Some(gap) =
+            generated_header_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h))
+        {
+            rep.unjudged = Some(format!(
+                "const-vs-clang cannot judge: {}: {} (the gate judges it after its builds)",
+                u.krate,
+                render_gap(&gap)
+            ));
+            return rep;
+        }
         let why = errors
             .first()
             .map(|e| e.replace(&format!("{}/", dbs.root.display()), ""))
@@ -2331,17 +2486,19 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     rep
 }
 
-enum ArchProbe {
+pub(crate) enum ArchProbe {
     NoCommand,
     Failed(String),
     Done {
         argv: Vec<String>,
         derived: bool,
         outcomes: Vec<Outcome>,
+        /// Errors the TU itself produced under the command (not on a probe line).
+        tu_errors: usize,
     },
 }
 
-fn probe_arch(
+pub(crate) fn probe_arch(
     dbs: &CompileDbs,
     arch: &'static str,
     tu: &Path,
@@ -2354,7 +2511,7 @@ fn probe_arch(
         Ok(None) => return ArchProbe::NoCommand,
         Err(e) => return ArchProbe::Failed(e),
     };
-    let mut result = run_probe(&dbs.root, arch, &argv, tu, todo);
+    let mut result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
     if derived {
         // A derived command lacks the INTERFACE include dirs of the libraries the module
         // linked before its cargo conversion (conutils, tdilib, ...). A header whose name
@@ -2369,20 +2526,21 @@ fn probe_arch(
             };
             let at = argv.len() - 1;
             argv.insert(at, format!("-I{}", dir.display()));
-            result = run_probe(&dbs.root, arch, &argv, tu, todo);
+            result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
         }
     }
     match result {
-        Ok(outcomes) => ArchProbe::Done {
+        Ok((outcomes, tu_errors)) => ArchProbe::Done {
             argv,
             derived,
             outcomes,
+            tu_errors,
         },
         Err(e) => ArchProbe::Failed(format!("{} on {arch}: {e}", tu.display())),
     }
 }
 
-fn module_headers(root: &Path, tus: &[PathBuf]) -> String {
+pub(crate) fn module_headers(root: &Path, tus: &[PathBuf]) -> String {
     let dirs: BTreeSet<&Path> = tus.iter().filter_map(|t| t.parent()).collect();
     let mut out = String::new();
     for d in dirs {
@@ -2501,13 +2659,17 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
             .into_iter()
             .map(|l| format!("const-vs-clang unevaluable: {l}")),
     );
+    let mut unjudged: Vec<String> = reports.iter().filter_map(|r| r.unjudged.clone()).collect();
+    unjudged.sort();
+    let n_unjudged = unjudged.len();
+    out.extend(unjudged);
     let no_twin: Vec<&str> = reports
         .iter()
         .filter(|r| !r.has_twin)
         .map(|r| r.krate.as_str())
         .collect();
     out.push(format!(
-        "const-vs-clang summary: arches probed {}; {} crates with hand consts, {} probed, {} without a C twin ({}); {} consts compared, {} agree, {} mismatch, {} clang-unevaluable, {} rust-unfoldable, {} not declared by the C",
+        "const-vs-clang summary: arches probed {}; {} crates with hand consts, {} probed, {} without a C twin ({}); {} consts compared, {} agree, {} mismatch, {} clang-unevaluable, {} rust-unfoldable, {} not declared by the C; {} crates cannot be judged until their generated headers are built",
         dbs.arches.join(","),
         reports.len(),
         reports.iter().filter(|r| r.probed).count(),
@@ -2519,6 +2681,7 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
         sum(|r| r.clang_uneval),
         sum(|r| r.rust_uneval),
         sum(|r| r.no_c),
+        n_unjudged,
     ));
     out
 }

@@ -4,7 +4,7 @@ use crate::resource_support::{
     RustBridge_CResourceList_call_IResourceList_FindTranslatedEntry,
     RustBridge_CResourceList_call_IResourceList_FindUntranslatedEntry,
 };
-use crate::types::*;
+use crate::resource_types::*;
 use ntkrnl_sys::constants::{STATUS_INVALID_PARAMETER, STATUS_UNSUCCESSFUL};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::rtl::RtlCopyMemory;

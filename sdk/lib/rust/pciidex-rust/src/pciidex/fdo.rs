@@ -134,10 +134,9 @@ pub unsafe extern "C" fn AtaCtrlSetTransferMode(ChannelContext: PVOID, DeviceLis
         i = i.wrapping_add(1);
     }
 
-    // Diverges from the C, which evaluates _STM while holding Controller->Lock: the ACPI
-    // evaluation sends an IRP and waits for it, and a wait under a spin lock (DISPATCH_LEVEL)
-    // bugchecks or deadlocks on any machine whose ACPI has _GTM. _STM still runs before the
-    // controller's transfer timings are programmed, the order the C's comment requires.
+    // _STM runs before the lock: the ACPI evaluation sends an IRP and waits for it, and a wait
+    // under a spin lock (DISPATCH_LEVEL) bugchecks or deadlocks on any machine whose ACPI has
+    // _GTM. (This was a deliberate divergence; upstream f71c372d6da's fdo.c does the same now.)
     if DiscoveredNewDevice != 0 && ((*ChanData).ChanInfo & CHANNEL_FLAG_HAS_ACPI_GTM) != 0 {
         let PataData: *mut CHANNEL_DATA_PATA = ChannelContext as *mut CHANNEL_DATA_PATA;
 
@@ -157,9 +156,17 @@ pub unsafe extern "C" fn AtaCtrlSetTransferMode(ChannelContext: PVOID, DeviceLis
         );
     }
 
+    // ACPI evaluations can pend, so they cannot run under the controller lock: the generic
+    // routine programs the timings through _STM and runs unlocked, as in upstream.
+    let set_mode = (*ChanData).SetTransferMode.unwrap_unchecked();
+    if set_mode as usize == super::pata_generic::PciIdeGenericSetTransferMode as usize {
+        set_mode(Controller, (*ChanData).Channel, DeviceList);
+        return;
+    }
+
     KeAcquireSpinLock(&raw mut (*Controller).Lock, &raw mut OldIrql);
 
-    ((*ChanData).SetTransferMode.unwrap_unchecked())(Controller, (*ChanData).Channel, DeviceList);
+    set_mode(Controller, (*ChanData).Channel, DeviceList);
 
     KeReleaseSpinLock(&raw mut (*Controller).Lock, OldIrql);
 }

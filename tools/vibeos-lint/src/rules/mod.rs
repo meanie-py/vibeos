@@ -101,6 +101,7 @@ pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
 pub mod const_vs_clang;
+pub mod struct_vs_clang;
 
 pub mod bool_width;
 pub mod bugcheck_stubs;
@@ -112,6 +113,7 @@ pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
 pub mod nt_version_sync;
+pub mod cpp_secondary_base_cast;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
@@ -934,6 +936,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // cannot make integers of are LISTED (`const-vs-clang unevaluable:`), never failed.
         // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
         Box::new(const_vs_clang::ConstVsClang),
+        // A hand-written `#[repr(C)]` struct/union whose size or field offsets differ from the
+        // same-named C record in the module's own TUs: clang's sizeof/offsetof through the
+        // const_vs_clang probe, against rustc's own size_of/offset_of! in a mirrored scratch
+        // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
+        // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
+        // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
+        Box::new(struct_vs_clang::StructVsClang),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that
@@ -1152,6 +1163,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
         // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
         Box::new(nt_version_sync::NtVersionSync),
+        // `PSUBDEVICE(this)` in a multi-interface C++ class is the ISubdevice SUBOBJECT; cppapp
+        // workers wrote the primary interface's field for all 26 such casts in portcls, so ac97's
+        // topology never registered (amd64) and InstallSubdevice returned to 0 (i386, 0x1E).
+        // Baseline EMPTY.
+        Box::new(cpp_secondary_base_cast::CppSecondaryBaseCast),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
         Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),
