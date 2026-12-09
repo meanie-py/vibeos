@@ -736,7 +736,10 @@ pub unsafe extern "C" fn LZXdecompress(
                     READ_LENGTHS!(MAINTREE, 0, 256);
                     READ_LENGTHS!(MAINTREE, 256, (*pState).main_elements);
                     BUILD_TABLE!(MAINTREE);
-                    if *LENTABLE!(MAINTREE).add(0xE8 as usize) != 0 {
+                    // An element index, not a byte offset: C's LENTABLE(MAINTREE)[0xE8], the
+                    // length of main-tree symbol 0xE8 (the x86 CALL opcode whose presence
+                    // switches on E8 call translation).
+                    if *LENTABLE!(MAINTREE).add(0xE8 as usize) != 0 { // nolint: magic-offset
                         (*pState).intel_started = 1;
                     }
                     READ_LENGTHS!(LENGTH, 0, LZX_NUM_SECONDARY_LENGTHS);
