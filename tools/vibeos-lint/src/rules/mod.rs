@@ -114,6 +114,7 @@ pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
 pub mod nt_version_sync;
+pub mod cpp_secondary_base_cast;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
@@ -1171,6 +1172,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
         // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
         Box::new(nt_version_sync::NtVersionSync),
+        // `PSUBDEVICE(this)` in a multi-interface C++ class is the ISubdevice SUBOBJECT; cppapp
+        // workers wrote the primary interface's field for all 26 such casts in portcls, so ac97's
+        // topology never registered (amd64) and InstallSubdevice returned to 0 (i386, 0x1E).
+        // Baseline EMPTY.
+        Box::new(cpp_secondary_base_cast::CppSecondaryBaseCast),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
         Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),

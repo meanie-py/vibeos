@@ -170,7 +170,10 @@ def defined_names(src: str, pub_only: bool = False) -> set[str]:
     )
     names |= set(
         re.findall(
-            rf"^\s*{pub}(?:static|const)\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:[^;]*=",
+            # The type may be an ARRAY, whose `[T; N]` holds a `;`: `[^;]*` alone made every
+            # array static invisible (portcls's `InterfaceGuids: [GUID; 2]`).
+            rf"^\s*{pub}(?:static|const)\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:"
+            r"(?:[^;=\[]|\[[^\]]*\])*=",
             body,
             re.M,
         )
@@ -1266,6 +1269,20 @@ def integrate(
                 report.macro_calls_fixed.append(f"{name}!→fn x{n}")
     src, report.fn_ptr_calls = unchecked_fn_pointer_calls(src)
 
+    # A FUNCTION a sibling module defines `pub` (exactly one): the call binds to it by a
+    # `use`, which the import pass adds. An extern decl in its place is the model's GUESS at
+    # the signature -- portcls's seven `fn cxx_operator_new(size: usize, a: usize|u32|i32,
+    # b: ..)` beside miniport.cpp's real `(usize, POOL_TYPE, u32)`. The sibling index is
+    # taken without THIS module's previous copy, which would otherwise look like an owner.
+    def mine(path: str) -> bool:
+        return bool(module) and (path == f"crate::{module}" or path.endswith(f"::{module}"))
+
+    siblings = {
+        name: next(iter(mods))
+        for name, mods in index_crate_exports(crate / "src").items()
+        if len(mods) == 1 and not any(mine(x) for x in mods)
+    }
+    sibling_imports: list[str] = []
     out, pos = [], 0
     for start, end, body, _abi in extern_block_spans(src):
         keep = []
@@ -1286,6 +1303,9 @@ def integrate(
                 report.dropped_self.append(name)
             elif name in provided or name in macros:
                 report.dropped_provided.append(name)
+            elif fm and name in siblings:
+                report.dropped_provided.append(name)  # a sibling's definition, imported
+                sibling_imports.append(f"use {siblings[name]}::{name};")
             elif sm:
                 # A data static (IID_*/CLSID_*, …) the prelude doesn't have: a genuine
                 # link-time symbol. Keep it — redefining it in Rust is a silent-corruption
@@ -1314,7 +1334,14 @@ def integrate(
                 end += 1
         pos = end
     out.append(src[pos:])
-    return "".join(out), report
+    result = "".join(out)
+    new = [u for u in dict.fromkeys(sibling_imports) if u not in result]
+    if new:
+        # After the leading `use` lines, so the file's own imports stay first.
+        m = re.match(r"(?:[ \t]*(?:#!?\[[^\n]*\]|use [^\n]*;|//[^\n]*)?\n)*", result)
+        at = m.end() if m else 0
+        result = result[:at] + "\n".join(new) + "\n" + result[at:]
+    return result, report
 
 
 def integrate_path(path: Path, crate: Path) -> Report:
@@ -1562,9 +1589,16 @@ def drop_stale_sibling_imports(
         provided = provided_names(crate) | island_names(crate_src)
     modules = set().union(*owners.values())
     notes: list[str] = []
+    # A sibling import of a name this file now DEFINES itself is E0255: portcls's
+    # port_topology imported port_dmus's `InterfaceGuids` while the global was hoisted out,
+    # and kept the import once its own file-local `static GUID InterfaceGuids[2]` came back.
+    local = defined_names(code)
 
     def _stale(m: re.Match[str]) -> str:
         path, name = m.group(1), m.group(2)
+        if path in modules and name in local and path in owners.get(name, set()):
+            notes.append(f"{name}: defined in this file, the import of {path}'s is dropped")
+            return ""
         if path in modules and path not in owners.get(name, set()) and name in provided:
             notes.append(f"{name}: no longer defined in {path}, the prelude provides it")
             return ""

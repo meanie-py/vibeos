@@ -116,6 +116,11 @@ pub mod types {
         pub static IID_IResourceList: GUID;
     }
 }
+// portcls-rust's resource bridge reads its own island, `crate::resource_types`, since the
+// module island moved to cppapp; here both are the one extracted surface above.
+pub mod resource_types {
+    pub use super::types::*;
+}
 pub mod resource {
     include!(concat!(env!("OUT_DIR"), "/resource.rs"));
 }

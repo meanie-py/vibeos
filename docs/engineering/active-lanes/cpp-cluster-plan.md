@@ -58,7 +58,19 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
+**RESUME HERE (2026-12-06, parked for the weekly limit):** portcls is FLIPPED, committed on
+`cpp-cluster` @ `011d4cb3335` (tree clean); portcls-rust is 0 errors x3 (`port check`), ~$0.80
+total. Media do NOT link yet: every GUID `port data` emitted for guid.cpp (`portcls/guid/*.rs`,
+`#[no_mangle] pub static mut`) is UNDEFINED at the cargo cell's ld.lld on all 3 arches
+(IID_IDmaChannel, CLSID_Port*, __uuid__KS*, ...), though cargo build is clean. ndis/ucx01000 use
+the same shape and link, so diff portcls-cargo's link (LTO / what pulls guid's CGU) against
+ucx01000-cargo first. Then: build x3 -> `vibeos-cli gate` -> AC97 modrun (dsound) + hdaprobe ->
+rust-port-status row -> land. Owed: resolve's false "PcNewResourceList will not link" (defined in
+resource_factory.rs); field-manual entries for this session's classes. C tail survey (all $0):
+pcix/cdfs/cdrom/bootvid have small C residue; uniata+framebuf already flipped; acpi is one shim;
+drmk needs a new crate + cppapp (1 .cpp). Then usbhub3 ("translate, mark untested").
+
+**Earlier RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
 shlwapi row): identical to the pre-flip C on all three arches. Two generator bugs found by it,
 both now static checks (`scan_cpp_vtbl_ahead_of_com`, `scan_variant_scalar_as_ptr`, baselines
 empty). ntobjshex regenerated with the fixed layout ($0). Next, in order:
