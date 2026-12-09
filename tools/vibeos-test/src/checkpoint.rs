@@ -378,7 +378,7 @@ pub fn snapshot(vm: &mut Vm, operation: &str) -> Result<()> {
         return Err("Unsupported checkpoint snapshot operation".into());
     }
     pause(vm)?;
-    let reply = vm.qmp.hmp(&format!("{operation} {TAG}"))?;
+    let reply = vm.qmp.hmp_with_timeout(&format!("{operation} {TAG}"), crate::vm::SNAPSHOT_TIMEOUT)?;
     if !reply.trim().is_empty() {
         return Err(Error::new(format!("{operation} failed: {}", reply.trim())));
     }

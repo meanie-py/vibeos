@@ -11,7 +11,7 @@
 //! `force_include!(sym)` puts the directive's effect back: a `#[used]` static
 //! holding the symbol's ADDRESS. The Rust archive is linked `--whole-archive`,
 //! so the reference is always there and pulls the member exactly as
-//! `/include:` did. `verify_ucrtbase_cohab.py` fails if any initializer ends up
+//! `/include:` did. the `verify_ucrtbase_cohab` lint fails if any initializer ends up
 //! referenced by nothing.
 
 /// A symbol address, made `Sync` so it can live in a `static`.

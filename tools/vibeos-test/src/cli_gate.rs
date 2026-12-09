@@ -167,9 +167,22 @@ impl ChildHost {
         let attempt = || -> Result<Value> {
             let runner = self.shared.lint_runner()?;
             let repo = self.shared.repo.to_string_lossy().into_owned();
+            let argv = crate::cli_check::brokered_lint(
+                &self.shared.repo,
+                vec![
+                    runner,
+                    "--root".into(),
+                    repo.clone(),
+                    "--binary-rules".into(),
+                    NAME.into(),
+                    "--arch".into(),
+                    a["arch"].as_str().unwrap_or("").into(),
+                    "--python".into(),
+                    self.shared.python.clone(),
+                ],
+            )?;
             let cp = gate_command(&json!({
-                "argv": [runner, "--root", repo, "--binary-rules", NAME,
-                         "--arch", a["arch"], "--python", self.shared.python],
+                "argv": argv,
                 "cwd": repo, "root": self.root, "env": Value::Null, "timeout": Value::Null,
             }))?;
             if cp["returncode"] != 0 {

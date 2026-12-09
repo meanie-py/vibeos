@@ -11,7 +11,7 @@
 #      ntoskrnl import lib).
 #   2. cargo build -p hal-cargo --target i686-kernel.json picks up those
 #      artifacts via build.rs and produces .../release/hal.dll.
-#   3. Post-link tooling (pefixup, fix_lld_forwarding.py) runs separately.
+#   3. Post-link tooling (pefixup, build-infra fix-lld-forwarding) runs separately.
 #
 # Success criterion: cargo's hal.dll boots in QEMU exactly like cmake's.
 

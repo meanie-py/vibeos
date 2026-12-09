@@ -1,0 +1,7 @@
+{
+  "_comment": "Cargo target dirs, beyond build-<arch>, whose .fingerprint units a warnings reader must read for <arch>. Paths are relative to the worktree root; each pattern ends in '-*' and matches by prefix. Read through vibeos_codegen::cargo_units::unit_dirs (include_str!) by vibeos-lint's rust_ub_deny and `tools/codegen warning-census`, so the gate and the census cannot see different trees. Bodies a cell builds privately compile in body-storage; cell links in cell-link.",
+  "patterns": [
+    "sdk/lib/rust/target/body-storage-v1-{arch}-*",
+    "sdk/lib/rust/target/cell-link-v1-{arch}-*"
+  ]
+}

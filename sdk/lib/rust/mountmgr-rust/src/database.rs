@@ -123,22 +123,10 @@ const FSCTL_GET_REPARSE_POINT: u32 = 0x000900A8;
 const OBJ_KERNEL_HANDLE: u32 = 0x00000200;
 const OBJ_CASE_INSENSITIVE: u32 = 0x00000040;
 
-#[repr(C)]
-struct MOUNT_POINT_REPARSE_BUFFER {
-    SubstituteNameOffset: u16,
-    SubstituteNameLength: u16,
-    PrintNameOffset: u16,
-    PrintNameLength: u16,
-    PathBuffer: u16,
-}
-
-#[repr(C)]
-struct REPARSE_DATA_BUFFER {
-    ReparseTag: u32,
-    ReparseDataLength: u16,
-    Reserved: u16,
-    MountPointReparseBuffer: MOUNT_POINT_REPARSE_BUFFER,
-}
+// ntifs.h's REPARSE_DATA_BUFFER, from the -sys bindgen. The hand copy kept only the
+// MountPoint arm of the union, so it was 20 bytes where C's is 24 (the SymbolicLink arm
+// carries an extra ULONG Flags).
+use ntkrnl_sys::ddk::REPARSE_DATA_BUFFER;
 
 const UNICODE_NULL: u16 = 0;
 const STATUS_STOPPED_ON_SYMLINK: NTSTATUS = 0x8000002Du32 as i32;
@@ -1605,7 +1593,7 @@ pub unsafe extern "C" fn QueryVolumeName(
         return status;
     }
 
-    let substitute_name_length = (*reparse_data_buffer).MountPointReparseBuffer.SubstituteNameLength;
+    let substitute_name_length = (*reparse_data_buffer).__bindgen_anon_1.MountPointReparseBuffer.SubstituteNameLength;
     if substitute_name_length + 2u16 > (*SymbolicName).MaximumLength {
         FreePool(reparse_data_buffer as *mut core::ffi::c_void);
         ZwClose(handle);
@@ -1613,8 +1601,8 @@ pub unsafe extern "C" fn QueryVolumeName(
     }
 
     (*SymbolicName).Length = substitute_name_length;
-    let src = (core::ptr::addr_of!((*reparse_data_buffer).MountPointReparseBuffer.PathBuffer) as *mut u8)
-        .add((*reparse_data_buffer).MountPointReparseBuffer.SubstituteNameOffset as usize) as *mut u16;
+    let src = (core::ptr::addr_of!((*reparse_data_buffer).__bindgen_anon_1.MountPointReparseBuffer.PathBuffer) as *mut u8)
+        .add((*reparse_data_buffer).__bindgen_anon_1.MountPointReparseBuffer.SubstituteNameOffset as usize) as *mut u16;
     RtlCopyMemory(
         (*SymbolicName).Buffer as *mut core::ffi::c_void,
         src as *const core::ffi::c_void,

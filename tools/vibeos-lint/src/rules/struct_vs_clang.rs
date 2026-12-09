@@ -502,19 +502,39 @@ struct CSide {
     unclean: BTreeSet<PathBuf>,
     probed: bool,
     error: Option<String>,
+    /// Every probe failed on a header the build generates and has not made.
+    unjudged: Option<String>,
+    /// Some TUs did: names only they define read as "no C record" until it is built.
+    partly_unjudged: Option<String>,
+    /// site -> its own TU, which needs a header the build has not generated.
+    own_gap: BTreeMap<usize, PathBuf>,
+}
+
+/// The C TU a Rust file translates, by file stem (`collection.rs` -> `collection.c`): its
+/// answer wins. Two TUs can define different file-local structs of one name (dmusic's
+/// `instrument_entry` in band.c and collection.c) or see one header under different defines
+/// (rpcrt4's ndr_typelib.c sets USE_STUBLESS_PROXY, cproxy.c does not).
+pub fn own_tu<'a>(rust_file: &Path, tus: &'a [PathBuf]) -> Option<&'a PathBuf> {
+    let stem = rust_file.file_stem()?;
+    let mut hits = tus.iter().filter(|t| t.file_stem() == Some(stem));
+    let first = hits.next()?;
+    hits.next().is_none().then_some(first)
 }
 
 fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
     let mut out = CSide::default();
     let stem = u.krate.trim_end_matches("-rust");
     let mut pending: Vec<usize> = (0..u.sites.len()).collect();
+    let own: Vec<Option<&PathBuf>> = u.sites.iter().map(|s| own_tu(&s.file, &u.tus)).collect();
     let mut headers: Option<String> = None;
     let mut errors = Vec::new();
+    let mut gap_tus: BTreeSet<PathBuf> = BTreeSet::new();
     for tu in &u.tus {
-        if pending.is_empty() {
-            break;
+        let owned: Vec<usize> = (0..u.sites.len()).filter(|&i| own[i] == Some(tu)).collect();
+        if pending.is_empty() && owned.is_empty() {
+            continue;
         }
-        let todo: Vec<usize> = if out.probed {
+        let mut todo: Vec<usize> = if out.probed {
             let text = std::fs::read_to_string(dbs.root.join(tu)).unwrap_or_default();
             let hdrs = headers.get_or_insert_with(|| cvc::module_headers(&dbs.root, &u.tus));
             pending
@@ -528,6 +548,9 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
         } else {
             pending.clone()
         };
+        todo.extend(owned);
+        todo.sort_unstable();
+        todo.dedup();
         if todo.is_empty() {
             continue;
         }
@@ -547,7 +570,16 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
         for (arch, r) in per_arch {
             match r {
                 ArchProbe::NoCommand => {}
-                ArchProbe::Failed(e) => errors.push(e),
+                ArchProbe::Failed(e) => {
+                    if cvc::generated_header_gap(std::slice::from_ref(&e), &|a: &str, h: &str| {
+                        dbs.is_build_output(a, h)
+                    })
+                    .is_some()
+                    {
+                        gap_tus.insert(tu.clone());
+                    }
+                    errors.push(e)
+                }
                 ArchProbe::Done {
                     argv,
                     derived,
@@ -571,11 +603,12 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
                             .map(|((_, f, sl), o)| (*sl, *f, o))
                             .collect();
                         if let Some(l) = c_layout(sites[j], cxx, &got) {
-                            out.got
-                                .entry(site)
-                                .or_default()
-                                .entry(arch)
-                                .or_insert((l, tu.clone()));
+                            let per = out.got.entry(site).or_default();
+                            if own[site] == Some(tu) {
+                                per.insert(arch, (l, tu.clone()));
+                            } else {
+                                per.entry(arch).or_insert((l, tu.clone()));
+                            }
                         }
                     }
                     out.argv_of.insert((arch, tu.clone()), argv);
@@ -584,7 +617,29 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
         }
         pending.retain(|i| !out.got.contains_key(i));
     }
+    // A type whose OWN TU needs a header the build has not generated: another TU's answer
+    // may be a different struct or other defines (rpcrt4's ndr_typelib.c without
+    // ndr_types.h fell back to cproxy.c's CInterfaceProxyHeader), so it waits for the build.
+    for (i, o) in own.iter().enumerate() {
+        if let Some(tu) = o.filter(|t| gap_tus.contains(*t)) {
+            out.got.remove(&i);
+            out.own_gap.insert(i, (*tu).clone());
+        }
+    }
+    if out.probed {
+        let gap =
+            cvc::partial_generated_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h));
+        if !gap.is_empty() {
+            out.partly_unjudged = Some(cvc::render_gap(&gap));
+        }
+    }
     if !out.probed {
+        if let Some(gap) =
+            cvc::generated_header_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h))
+        {
+            out.unjudged = Some(cvc::render_gap(&gap));
+            return out;
+        }
         out.error = Some(
             errors
                 .first()
@@ -1003,6 +1058,8 @@ fn cargo_probe(
             "--message-format=json",
             "--target",
             triple(arch),
+            "-j",
+            &cargo_jobs().to_string(),
         ])
         .env("CARGO_TARGET_DIR", base.join("target"))
         .env("RUSTFLAGS", "--cap-lints=allow")
@@ -1100,6 +1157,13 @@ fn cargo_probe(
 }
 
 /// Every crate's Rust-side diagnostics on `arch` (cache, then one cargo run for the misses).
+/// rustc processes a probe `cargo check` may run at once: half the rayon grant (the
+/// width the broker admitted this lint at, `--cpus N`), since a rustc over one of the
+/// big translated crates holds 1-2 GiB where a clang probe holds a few hundred MiB.
+pub fn cargo_jobs() -> usize {
+    (rayon::current_num_threads() / 2).max(1)
+}
+
 fn rust_side(
     root: &Path,
     arch: &'static str,
@@ -1226,6 +1290,8 @@ fn rust_side(
 
 #[derive(Default)]
 struct Counts {
+    unjudged: usize,
+    waiting: usize,
     structs: usize,
     in_twin_crates: usize,
     matched: usize,
@@ -1256,23 +1322,16 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
     let t3 = std::time::Instant::now();
     let memo_deps = Mutex::new(HashMap::new());
     let memo_stamp = Mutex::new(HashMap::new());
-    let rust: Vec<(&'static str, HashMap<usize, (RustJob, Diags)>)> = std::thread::scope(|sc| {
-        let handles: Vec<_> = dbs
-            .arches
-            .iter()
-            .map(|&arch| {
-                let (units, cs, md, ms) = (&units, &cs, &memo_deps, &memo_stamp);
-                sc.spawn(move || rust_side(root, arch, units, cs, (md, ms)).map(|r| (arch, r)))
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| {
-                h.join()
-                    .unwrap_or_else(|_| Err("rust-side thread panicked".into()))
-            })
-            .collect::<Result<Vec<_>, String>>()
-    })?;
+    // One arch at a time: three concurrent `cargo check`s at the default `-j` (every core)
+    // held ~30 GiB of rustc at once and wedged the host-jobs broker, which reserves a lint
+    // by its learned peak. `cargo_jobs` keeps each run inside the lint's own grant.
+    let rust: Vec<(&'static str, HashMap<usize, (RustJob, Diags)>)> = dbs
+        .arches
+        .iter()
+        .map(|&arch| {
+            rust_side(root, arch, &units, &cs, (&memo_deps, &memo_stamp)).map(|r| (arch, r))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     timing("rust_side", t3);
     if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
         eprintln!(
@@ -1297,6 +1356,38 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         twins += 1;
         counts.in_twin_crates += u.sites.len();
         let c = &cs[ui];
+        if let Some(gap) = &c.unjudged {
+            counts.unjudged += 1;
+            listed.push(format!(
+                "struct-vs-clang cannot judge: {}: {gap} (the gate judges it after its builds)",
+                u.krate
+            ));
+            continue;
+        }
+        if let Some(gap) = &c.partly_unjudged {
+            counts.unjudged += 1;
+            // Types translated from one of those TUs wait for it, not for a sibling's answer.
+            let mut waiting: BTreeMap<&Path, usize> = BTreeMap::new();
+            for tu in c.own_gap.values() {
+                *waiting.entry(tu.as_path()).or_default() += 1;
+            }
+            let waiting = if waiting.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; not compared until then, translated from them: {}",
+                    waiting
+                        .iter()
+                        .map(|(tu, n)| format!("{} ({n} types)", tu.display()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            listed.push(format!(
+                "struct-vs-clang cannot judge: {} (in part: types only those TUs define count as having no C record): {gap}{waiting} (the gate judges it after its builds)",
+                u.krate
+            ));
+        }
         if let Some(why) = &c.error {
             counts.unevaluable += u.sites.len();
             findings.push(format!(
@@ -1324,6 +1415,10 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         let mut bad: Vec<(usize, BTreeMap<&'static str, Vec<String>>, PathBuf)> = Vec::new();
         for (si, site) in u.sites.iter().enumerate() {
             let s = &site.s;
+            if c.own_gap.contains_key(&si) {
+                counts.waiting += 1;
+                continue;
+            }
             let Some(per) = c.got.get(&si) else {
                 counts.no_c += 1;
                 no_c.push(&s.name);
@@ -1530,7 +1625,7 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
     let mut out = findings;
     out.extend(listed);
     out.push(format!(
-        "struct-vs-clang summary: {} hand-written repr(C) types in {} crates; {} in {} crates with a C twin ({} probed); {} matched, {} mismatched, {} unevaluable, {} with no C record of that name; {} C TUs with errors of their own; arches {}",
+        "struct-vs-clang summary: {} hand-written repr(C) types in {} crates; {} in {} crates with a C twin ({} probed); {} matched, {} mismatched, {} unevaluable, {} with no C record of that name; {} C TUs with errors of their own; {} crates cannot be judged until their generated headers are built ({} types translated from such a TU wait for it); arches {}",
         counts.structs,
         units.len(),
         counts.in_twin_crates,
@@ -1541,6 +1636,8 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         counts.unevaluable,
         counts.no_c,
         unclean_tus,
+        counts.unjudged,
+        counts.waiting,
         dbs.arches.join(",")
     ));
     Ok(out)
@@ -1597,6 +1694,85 @@ pub struct CF { #[cfg(target_arch = "x86")] pub a: u8 }
         assert_eq!(got[3].skip, Some("generic"));
         assert_eq!(got[4].skip, Some("defined inside a block"));
         assert_eq!(got[5].skip, Some("a field under #[cfg]"));
+    }
+
+    #[test]
+    fn a_missing_generated_header_cannot_be_judged() {
+        let outs = cvc::ninja_outputs(
+            "build base/applications/network/arp/arp_msg.h base/applications/network/arp/arp_msg.rc | ${cmake_ninja_workdir}base/x.h: CUSTOM_COMMAND a.mc\n\
+             build sdk/include/psdk/d3d$ common.h: CUSTOM_COMMAND d.idl\n\
+             build obj/a.c.obj: C_COMPILER a.c\n",
+        );
+        assert!(outs.contains("base/applications/network/arp/arp_msg.h"));
+        assert!(outs.contains("sdk/include/psdk/d3d common.h"));
+        assert!(!outs.iter().any(|o| o.contains("a.mc")));
+        let is_output = |_arch: &str, h: &str| {
+            outs.contains(h) || outs.iter().any(|o| o.ends_with(&format!("/{h}")))
+        };
+        let gen = vec![
+            "base/applications/network/arp/arp.c on amd64: fatal error: 'arp_msg.h' file not found"
+                .to_owned(),
+            "base/applications/network/arp/arp.c on i386: fatal error: 'arp_msg.h' file not found"
+                .to_owned(),
+        ];
+        let gap = cvc::generated_header_gap(&gen, &is_output).unwrap();
+        assert_eq!(
+            cvc::render_gap(&gap),
+            "generated header arp_msg.h not built in build-amd64, build-i386"
+        );
+    }
+
+    #[test]
+    fn a_header_nothing_generates_stays_a_failure() {
+        let is_output = |_arch: &str, h: &str| h == "arp_msg.h";
+        // A header that exists nowhere and is no build output: a real cannot-probe.
+        let missing = vec![
+            "base/applications/fltmc/fltmc.cpp on amd64: fatal error: 'atlstr.h' file not found"
+                .to_owned(),
+        ];
+        assert_eq!(cvc::generated_header_gap(&missing, &is_output), None);
+        // One generated, one not: still a failure.
+        let mixed = vec![
+            "a.c on amd64: fatal error: 'arp_msg.h' file not found".to_owned(),
+            "b.c on amd64: fatal error: 'config.h' file not found".to_owned(),
+        ];
+        assert_eq!(cvc::generated_header_gap(&mixed, &is_output), None);
+        // Any other failure, or none recorded at all: not a build-state question.
+        let other = vec!["a.c on amd64: fatal error: too many errors emitted".to_owned()];
+        assert_eq!(cvc::generated_header_gap(&other, &is_output), None);
+        assert_eq!(cvc::generated_header_gap(&[], &is_output), None);
+        // A crate whose OTHER TUs probed: only the generated-header failures are a gap.
+        let partial = cvc::partial_generated_gap(&mixed, &is_output);
+        assert_eq!(
+            cvc::render_gap(&partial),
+            "generated header arp_msg.h not built in build-amd64"
+        );
+    }
+
+    #[test]
+    fn the_translated_tu_answers_for_its_rust_file() {
+        let tus: Vec<PathBuf> = [
+            "dll/x/band.c",
+            "dll/x/collection.c",
+            "dll/x/sub/collection.c",
+            "dll/x/cproxy.c",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+        assert_eq!(
+            own_tu(Path::new("sdk/lib/rust/x-rust/src/x/band.rs"), &tus),
+            Some(&tus[0])
+        );
+        // Two TUs share the stem: no preference rather than a guess.
+        assert_eq!(
+            own_tu(Path::new("sdk/lib/rust/x-rust/src/collection.rs"), &tus),
+            None
+        );
+        assert_eq!(
+            own_tu(Path::new("sdk/lib/rust/x-rust/src/prelude.rs"), &tus),
+            None
+        );
     }
 
     #[test]

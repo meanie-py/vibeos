@@ -47,7 +47,7 @@
 //! pre-expansion. Out-of-band input still checked in:
 //!   - `tools/gen_hal_res.py` → hal-cargo/data/hal-i386.rc.res (i386 only)
 //!
-//! Post-link pefixup / fix_lld_forwarding.py are applied by add_cargo_module
+//! Post-link pefixup / build-infra fix-lld-forwarding are applied by add_cargo_module
 //! (KIND kerneldll) when this is driven from the main build.
 
 use reactos_link::{AsmDefineSet, Linker, ModuleKind};

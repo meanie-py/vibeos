@@ -1353,6 +1353,22 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         ));
     } else {
         push(repo, run, &head)?;
+        // The integrator's accepted queue: what this push landed is no longer queued.
+        run.add(match crate::land_queue::prune_landed(repo, &head) {
+            Ok(gone) if gone.is_empty() => {
+                Stage::new("land-queue", "ok", "no queued slot landed")
+            }
+            Ok(gone) => Stage::new(
+                "land-queue",
+                "ok",
+                format!("dropped landed slot(s): {}", gone.join(", ")),
+            ),
+            Err(e) => Stage::new(
+                "land-queue",
+                "warn",
+                format!("could not prune the queue: {e}"),
+            ),
+        });
     }
     drop(lock);
     run.extra["branch"] = json!(branch);

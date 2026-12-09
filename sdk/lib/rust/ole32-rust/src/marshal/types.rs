@@ -943,6 +943,7 @@ pub struct oletls {
     pub spies: list, // Spies installed with CoRegisterInitializeSpy
     pub spies_lock: DWORD,
     pub cancelcount: DWORD,
+    pub implicit_mta_cookie: *mut c_void, // CO_MTA_USAGE_COOKIE
 }
 
 /// compobj_private.h static inline apartment_getoxid()

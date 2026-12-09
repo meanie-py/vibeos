@@ -160,7 +160,10 @@ pub unsafe extern "system" fn HidUsb_ReadReportCompletion(
         //
         // FIXME handle error
         //
+        // A cancelled read (hidclass cancels its pending reads on close/removal) completes
+        // with USBD_STATUS_CANCELED: upstream 60d40933098 admits it.
         ntkrnl_sys::ASSERT!((*Urb).__bindgen_anon_1.UrbHeader.Status == crate::glue::USBD_STATUS_SUCCESS
+                || (*Urb).__bindgen_anon_1.UrbHeader.Status == crate::glue::USBD_STATUS_CANCELED
                 || (*Urb).__bindgen_anon_1.UrbHeader.Status == crate::glue::USBD_STATUS_DEVICE_GONE);
 
         //

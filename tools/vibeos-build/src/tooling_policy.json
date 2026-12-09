@@ -10,7 +10,6 @@
     "pytest:tools/test_marshal_codegen.py",
     "pytest:tools/test_nested_cargo_deps.py",
     "pytest:tools/test_tooling_receipts.py",
-    "pytest:tools/test_verify_ucrtbase_cohab.py",
     "pytest:tools/wow64gen/test_wow64gen.py"
   ],
   "_AUDITED_PYTEST": [

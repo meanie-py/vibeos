@@ -95,12 +95,18 @@ RtlStringCbPrintfW(
 
 /*
  * RtlZeroMemory: on i386, sdk/lib/rtl/i386/rtlmem.s in libblrtl.a provides
- * the stdcall `_RtlZeroMemory@8`. amd64/arm64 have no blrtl-side
- * RtlZeroMemory implementation, yet freeldr-rust references it (NTAPI).
- * Provide a portable C definition for those arches. The Rust extern decl
- * is `extern "system"` which is cdecl on non-i386, so this matches.
+ * the stdcall `_RtlZeroMemory@8`; on amd64 blrtl-rust's `mem` crate (mem.c,
+ * amd64-only per blrtl.cmake) exports it. Only arm64 has no blrtl-side
+ * RtlZeroMemory, yet freeldr-rust references it (NTAPI), so only arm64 gets
+ * this portable C definition. The Rust extern decl is `extern "system"`,
+ * cdecl on non-i386, so this matches.
+ *
+ * Defining it on amd64 too was a latent duplicate: it linked only while
+ * nothing pulled `mem`'s object out of libblrtl_rust. The EMS headless path
+ * (RtlCompareMemory) made rosload pull it, and link-guard refused the
+ * duplicate (2026-12-07).
  */
-#if !defined(__i386__) && !defined(_M_IX86)
+#if !defined(__i386__) && !defined(_M_IX86) && !defined(__x86_64__) && !defined(_M_AMD64)
 void RtlZeroMemory(void *dst, unsigned long len)
 {
     unsigned char *p = (unsigned char *)dst;

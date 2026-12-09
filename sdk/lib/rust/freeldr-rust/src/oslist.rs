@@ -27,6 +27,9 @@ extern "C" {
 pub struct OperatingSystemItem {
     pub SectionId: usize,
     pub LoadIdentifier: PCSTR,
+    /// Per-OS human-readable boot-option descriptions (upstream advopts.c), shown under the
+    /// menu once F5/F8 options are chosen for this entry.
+    pub AdvBootOptsDesc: [CHAR; 260],
 }
 
 // ---- file-scope preamble (translated) ----
@@ -215,6 +218,8 @@ pub unsafe extern "C" fn InitOperatingSystemList(
 
         (*Items.offset(i as isize)).SectionId = SectionId;
         (*Items.offset(i as isize)).LoadIdentifier = CopyString(TitleStart as PCSTR);
+        // The C leans on the heap allocator for this; say it.
+        (*Items.offset(i as isize)).AdvBootOptsDesc[0] = 0;
 
         i += 1;
     }

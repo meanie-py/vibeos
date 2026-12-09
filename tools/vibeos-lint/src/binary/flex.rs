@@ -870,7 +870,8 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
     // Match the legacy scanner's bounded parallel sweep; BinaryContext memoizes each
     // objdump extraction by its complete tool/input identity.
     let scanned = rayon::ThreadPoolBuilder::new()
-        .num_threads(8)
+        // At most 8, as the legacy scanner, and never past the run's granted width.
+        .num_threads(rayon::current_num_threads().min(8))
         .build()
         .map_err(|e| e.to_string())?
         .install(|| {

@@ -22,6 +22,15 @@ built=$(
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
     unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP
     unset CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
+    # Anything cargo folds into the PROFILE fingerprint must not depend on the caller
+    # either. The build policy exports CARGO_INCREMENTAL=0 to everything a build runs, so
+    # callers inside a build and callers outside one wanted two different binaries, and
+    # whichever ran second after a source change recompiled all 219 MB of it at --jobs 1
+    # while holding provision.lock. Gate 297 went red on that (20261208-185543-DLVd0s:
+    # test_cargo_cell_gen's _rpc hit pytest's 300 s; the two builds' fingerprints differ
+    # only in the profile hash).
+    unset CARGO_INCREMENTAL CARGO_BUILD_INCREMENTAL
+    while read -r var; do unset "$var"; done < <(compgen -e | grep '^CARGO_PROFILE_' || true)
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     if [[ -z "$toolchain" ]]; then
         echo "codegen: missing pinned channel in $repo/rust-toolchain.toml" >&2

@@ -5,6 +5,14 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{ARC_DISK_SIGNATURE, ARC_STATUS, BOOT_DRIVER_LIST_ENTRY, BOOT_DRIVER_NODE, FILEINFORMATION, HEADLESS_LOADER_BLOCK, KiSystemStartup, LOADER_PARAMETER_EXTENSION, MEMORY_ALLOCATION_DESCRIPTOR, PARC_DISK_SIGNATURE, PBOOT_DRIVER_LIST_ENTRY, PBOOT_DRIVER_NODE, PCCH, PCSTR, PLDR_DATA_TABLE_ENTRY, PLOADER_PARAMETER_BLOCK, PLOADER_PARAMETER_EXTENSION, PMEMORY_ALLOCATION_DESCRIPTOR, PSETUP_LOADER_BLOCK, PSTR, PUNICODE_STRING, _BOOT_DRIVER_LIST_ENTRY, _LDR_DATA_TABLE_ENTRY};
 // freeldr_ddk_imports dropped (not in ddk): File, PaeEnabled
 use core::ffi::c_void;
+// The real definition where it exists, so its signature is checked (a hand-kept extern here
+// went stale when upstream gave it a size argument). Other builds keep the import.
+#[cfg(any(feature = "uefi", feature = "rosload"))]
+use crate::advopts::AppendBootTimeOptions;
+#[cfg(not(any(feature = "uefi", feature = "rosload")))]
+extern "C" {
+    fn AppendBootTimeOptions(BootOptions: PCHAR, BootOptionsSize: SIZE_T);
+}
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -115,7 +123,6 @@ extern "C" {
     fn UiGetScreenHeight() -> u32;
     fn UiDrawProgressBarCenter(text: PCSTR);
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn AppendBootTimeOptions(Options: PCHAR);
     fn RamDiskInitialize(bReportError: u8, LoadOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiResetForSOS();
     fn WinLdrInitSystemHive(LoaderBlock: PLOADER_PARAMETER_BLOCK, BootPath: PCSTR, bUpdate: u8) -> u8;
@@ -215,6 +222,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     SystemRoot: PCSTR,
     BootPath: PCSTR,
     VersionToBoot: u16,
+    SystemPartition: PCSTR,
 ) {
 
     let mut LoadOptions: PSTR;
@@ -246,7 +254,15 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
         (*LoaderBlock).SetupLdrBlock = PaToVa((*LoaderBlock).SetupLdrBlock as *mut core::ffi::c_void) as PSETUP_LOADER_BLOCK;
     }
 
-    (*LoaderBlock).ArcHalDeviceName = (*WinLdrSystemBlock).ArcBootDeviceName.as_mut_ptr();
+    // Upstream 9baf0933fb8: the HAL device is the firmware SYSTEM partition the loader came
+    // from, not the OS boot device. They differ on every ramdisk/livecd boot (the CD vs
+    // ramdisk(0)), and the kernel creates \ArcName\<this> and matches its disk by it.
+    (*LoaderBlock).ArcHalDeviceName = (*WinLdrSystemBlock).ArcHalDeviceName.as_mut_ptr();
+    RtlStringCbCopyA(
+        (*LoaderBlock).ArcHalDeviceName,
+        core::mem::size_of_val(&(*WinLdrSystemBlock).ArcHalDeviceName),
+        SystemPartition,
+    );
     (*LoaderBlock).ArcHalDeviceName = PaToVa((*LoaderBlock).ArcHalDeviceName as *mut core::ffi::c_void) as PSTR;
 
     (*LoaderBlock).NtBootPathName = (*WinLdrSystemBlock).NtBootPathName.as_mut_ptr();
@@ -353,7 +369,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
         List_PaToVa(core::ptr::addr_of_mut!((*Extension).BootApplicationPersistentData) as *mut _);
     }
 
-    #[cfg(target_arch = "x86")]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if WinLdrTerminalConnected != 0 {
             (*Extension).HeadlessLoaderBlock = core::ptr::addr_of_mut!((*WinLdrSystemBlock).HeadlessLoaderBlock) as ntkrnl_sys::ddk::PHEADLESS_LOADER_BLOCK;
@@ -1061,6 +1077,32 @@ unsafe fn WinLdrInitErrataInf(
     return 1u8;
 }
 
+/// winldr.c NtLdrNormalizeOptions: normalize NT boot options in place — every option
+/// re-emitted separated by one space, its leading '/' and any TABs dropped. The kernel's
+/// parsers `strstr` for bare names (NOGUIBOOT, SOS, DEBUGPORT), as Windows'.
+#[no_mangle]
+pub unsafe extern "C" fn NtLdrNormalizeOptions(LoadOptions: PSTR) {
+    let mut NewOptions: PSTR = LoadOptions;
+    let mut Options: PCSTR = LoadOptions;
+    let mut OptionLength: u32 = 0;
+    loop {
+        let Option = crate::ntldropts::NtLdrGetNextOption(&mut Options, &mut OptionLength);
+        if Option.is_null() {
+            break;
+        }
+        if NewOptions > LoadOptions {
+            *NewOptions = b' ' as CHAR;
+            NewOptions = NewOptions.add(1);
+        }
+        // Options only ever move back: what was skipped is at least as long as one space.
+        if (NewOptions as PCSTR) < Option {
+            core::ptr::copy(Option, NewOptions, OptionLength as usize);
+        }
+        NewOptions = NewOptions.add(OptionLength as usize);
+    }
+    *NewOptions = 0;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn LoadAndBootWindows(
     Argc: u32,
@@ -1138,8 +1180,6 @@ pub unsafe extern "C" fn LoadAndBootWindows(
         RtlStringCbCopyA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
     }
 
-    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR);
-
     if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"HAL=\0".as_ptr() as PCSTR).is_null() {
         ArgValue = GetArgumentValue(Argc, Argv, b"Hal\0".as_ptr() as PCSTR);
         if !ArgValue.is_null() && *ArgValue != 0 {
@@ -1154,6 +1194,11 @@ pub unsafe extern "C" fn LoadAndBootWindows(
             RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
         }
     }
+
+    // Boot-time options go AFTER Hal=/Kernel= (as winldr.c): the x86 HAL override must be
+    // able to remove the `/HAL=` those just added. Then normalize, as the C does.
+    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR, BootOptions.len());
+    NtLdrNormalizeOptions(BootOptions.as_mut_ptr() as PSTR);
 
     TRACE!("BootOptions: '%s'\n", (BootOptions.as_ptr()) as usize);
 
@@ -1199,7 +1244,7 @@ pub unsafe extern "C" fn LoadAndBootWindows(
     Success = WinLdrInitErrataInf(LoaderBlock, OperatingSystemVersion, BootPath.as_ptr() as PCSTR);
     TRACE!("Firmware Errata file %s\n", (if Success != 0 { b"loaded\0".as_ptr() } else { b"not loaded\0".as_ptr() }) as usize);
 
-    return LoadAndBootWindowsCommon(OperatingSystemVersion, LoaderBlock, BootOptions.as_ptr() as PCSTR, BootPath.as_ptr() as PCSTR);
+    return LoadAndBootWindowsCommon(OperatingSystemVersion, LoaderBlock, BootOptions.as_ptr() as PCSTR, SystemPartition, BootPath.as_ptr() as PCSTR);
 }
 
 #[no_mangle]
@@ -1207,6 +1252,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     OperatingSystemVersion: u16,
     LoaderBlock: PLOADER_PARAMETER_BLOCK,
     BootOptions: PCSTR,
+    SystemPartition: PCSTR,
     BootPath: PCSTR,
 ) -> ARC_STATUS {
 
@@ -1216,7 +1262,10 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     let KiSystemStartup: unsafe extern "C" fn(PLOADER_PARAMETER_BLOCK);
     let SystemRoot: PCSTR;
 
-    #[cfg(target_arch = "x86")]
+    // Upstream 7fc926974f2 enabled EMS on all platforms; `REDIRECT=` was silently ignored on
+    // amd64. Not arm64: the headless port probe is x86 port I/O (upstream's uartinfo.h
+    // #errors there too).
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         WinLdrSetupEms(BootOptions);
     }
@@ -1263,6 +1312,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
         SystemRoot,
         BootPath,
         OperatingSystemVersion,
+        SystemPartition,
     );
 
     UiUpdateProgressBar(100, core::ptr::null_mut());

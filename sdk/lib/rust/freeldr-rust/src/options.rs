@@ -32,228 +32,107 @@ unsafe impl Sync for PcstrSync {}
 pub struct PcstrArraySync<const N: usize>(pub [PCSTR; N]);
 unsafe impl<const N: usize> Sync for PcstrArraySync<N> {}
 
-pub static OptionsMenuList: PcstrArraySync<16> = PcstrArraySync([
-    b"Safe Mode\0".as_ptr() as PCSTR,
-    b"Safe Mode with Networking\0".as_ptr() as PCSTR,
-    b"Safe Mode with Command Prompt\0".as_ptr() as PCSTR,
-
-    core::ptr::null(),
-
-    b"Enable Boot Logging\0".as_ptr() as PCSTR,
-    b"Enable VGA Mode\0".as_ptr() as PCSTR,
-    b"Last Known Good Configuration\0".as_ptr() as PCSTR,
-    b"Directory Services Restore Mode\0".as_ptr() as PCSTR,
-    b"Debugging Mode\0".as_ptr() as PCSTR,
-    b"FreeLdr debugging\0".as_ptr() as PCSTR,
-
-    core::ptr::null(),
-
-    b"Start ReactOS normally\0".as_ptr() as PCSTR,
-    b"Edit Boot Command Line (F10)\0".as_ptr() as PCSTR,
-    b"Custom Boot\0".as_ptr() as PCSTR,
-    b"Reboot\0".as_ptr() as PCSTR,
-    core::ptr::null(),
-]);
-
 pub static FrldrDbgMsg: PcstrSync = PcstrSync(b"Enable FreeLdr debug channels\nAcceptable syntax: [level1]#channel1[,[level2]#channel2]\nlevel can be one of: trace,warn,fixme,err\n  if the level is omitted all levels\n  are enabled for the specified channel\n# can be either + or -\nchannel can be one of the following:\n  all,warning,memory,filesystem,inifile,ui,disk,cache,registry,\n  reactos,linux,hwdetect,windows,peloader,scsiport,heap\nExamples:\n  trace+windows,trace+reactos\n  +hwdetect,err-disk\n  +peloader\nNOTE: all letters must be lowercase, no spaces allowed.\0".as_ptr() as PCSTR);
 
-pub const NO_OPTION: u32 = 0;
-pub const SAFE_MODE: u32 = 1;
-pub const SAFE_MODE_WITH_NETWORKING: u32 = 2;
-pub const SAFE_MODE_WITH_COMMAND_PROMPT: u32 = 3;
-pub const LAST_KNOWN_GOOD_CONFIGURATION: u32 = 4;
-pub const DIRECTORY_SERVICES_RESTORE_MODE: u32 = 5;
+// Named menu IDs (options.c FRLDR_SETUP_ACTION). options.h defines both
+// HAS_OPTION_MENU_EDIT_CMDLINE and HAS_OPTION_MENU_CUSTOM_BOOT.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Separator,
+    Debugging,
+    EditBootCmdLine,
+    CustomBoot,
+    Reboot,
+    BackToPrevMenu,
+}
 
-static mut BootOptionChoice: u32 = NO_OPTION;
-static mut BootLogging: u8 = 0u8;
-static mut VgaMode: u8 = 0u8;
-static mut DebuggingMode: u8 = 0u8;
+static FRLDR_OPTIONS: [(Action, &[u8]); 6] = [
+    (Action::Debugging, b"FreeLdr debugging\0"),
+    (Action::Separator, b""),
+    (Action::EditBootCmdLine, b"Edit Boot Command Line (F10)\0"),
+    (Action::CustomBoot, b"Custom Boot\0"),
+    (Action::Reboot, b"Reboot\0"),
+    (Action::BackToPrevMenu, b"Return to OS Choices menu\0"),
+];
 
+/// options.c FreeLdrSetupMenu: the F2 "Setup and Configuration" menu, and the fallback when
+/// there is no usable freeldr.ini (`OperatingSystem` null: no "Return to OS Choices", no
+/// command-line edit, and ESC reboots). The advanced boot options it used to share a menu
+/// with are the NT entries' own F5/F8 menu now (advopts.rs).
 #[no_mangle]
-pub unsafe extern "C" fn DoOptionsMenu(OperatingSystem: *mut OperatingSystemItem) {
+pub unsafe extern "C" fn FreeLdrSetupMenu(OperatingSystem: *mut OperatingSystemItem) {
+    let mut actions = [Action::Separator; FRLDR_OPTIONS.len()];
+    let mut list: [PCSTR; FRLDR_OPTIONS.len()] = [core::ptr::null(); FRLDR_OPTIONS.len()];
+    let mut count = 0usize;
     let mut SelectedMenuItem: ULONG = 0;
-    let mut DebugChannelString: [CHAR; 100] = [0; 100];
 
-    if UiDisplayMenu(
-        b"Select an option:\0".as_ptr() as PCSTR,
-        core::ptr::null(),
-        OptionsMenuList.0.as_ptr().cast_mut(),
-        (core::mem::size_of_val(&OptionsMenuList.0) / core::mem::size_of::<PCSTR>()) as ULONG,
-        11,
-        -1 as LONG,
-        &mut SelectedMenuItem,
-        1u8,
-        None,
-        core::ptr::null_mut(),
-    ) == 0
-    {
-        return;
+    for (id, item) in FRLDR_OPTIONS.iter() {
+        if matches!(id, Action::BackToPrevMenu | Action::EditBootCmdLine) && OperatingSystem.is_null() {
+            continue;
+        }
+        actions[count] = *id;
+        list[count] = if item.is_empty() { core::ptr::null() } else { item.as_ptr() as PCSTR };
+        count += 1;
     }
 
-    UiDrawBackdrop(UiGetScreenHeight());
+    loop {
+        UiDrawBackdrop(UiGetScreenHeight());
+        if UiDisplayMenu(
+            FREELDR_SETUP_TITLE.as_ptr() as PCSTR,
+            if OperatingSystem.is_null() { b"Press ESC to reboot.\0".as_ptr() as PCSTR } else { core::ptr::null() },
+            list.as_mut_ptr(),
+            count as ULONG,
+            SelectedMenuItem,
+            -1,
+            &mut SelectedMenuItem,
+            1,
+            None,
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            return; // ESC
+        }
 
-    match SelectedMenuItem {
-        0 => {
-            BootOptionChoice = SAFE_MODE;
-            BootLogging = 1u8;
-        }
-        1 => {
-            BootOptionChoice = SAFE_MODE_WITH_NETWORKING;
-            BootLogging = 1u8;
-        }
-        2 => {
-            BootOptionChoice = SAFE_MODE_WITH_COMMAND_PROMPT;
-            BootLogging = 1u8;
-        }
-        4 => {
-            BootLogging = 1u8;
-        }
-        5 => {
-            VgaMode = 1u8;
-        }
-        6 => {
-            BootOptionChoice = LAST_KNOWN_GOOD_CONFIGURATION;
-        }
-        7 => {
-            BootOptionChoice = DIRECTORY_SERVICES_RESTORE_MODE;
-        }
-        8 => {
-            DebuggingMode = 1u8;
-        }
-        9 => {
-            DebugChannelString[0] = 0;
-            if UiEditBox(
-                FrldrDbgMsg.0,
-                DebugChannelString.as_mut_ptr(),
-                (core::mem::size_of_val(&DebugChannelString) / core::mem::size_of::<CHAR>()) as ULONG,
-            ) != 0
-            {
-                DbgParseDebugChannels(DebugChannelString.as_mut_ptr());
+        match actions[SelectedMenuItem as usize] {
+            Action::Debugging => {
+                let mut DebugChannelString: [CHAR; 100] = [0; 100];
+                if UiEditBox(FrldrDbgMsg.0, DebugChannelString.as_mut_ptr(), DebugChannelString.len() as ULONG) != 0 {
+                    DbgParseDebugChannels(DebugChannelString.as_mut_ptr());
+                }
             }
-        }
-        11 => {
-            BootOptionChoice = NO_OPTION;
-            BootLogging = 0u8;
-            VgaMode = 0u8;
-            DebuggingMode = 0u8;
-        }
-        // options.h #defines HAS_OPTION_MENU_EDIT_CMDLINE and _CUSTOM_BOOT, and today's
-        // options.c offers Reboot unconditionally. These arms were cfg'd on names nothing
-        // set, so the three menu entries the list shows did nothing when chosen.
-        12 => {
-            if !OperatingSystem.is_null() {
-                EditOperatingSystemEntry(OperatingSystem);
+            Action::EditBootCmdLine => {
+                if !OperatingSystem.is_null() {
+                    EditOperatingSystemEntry(OperatingSystem);
+                }
             }
+            Action::CustomBoot => OptionMenuCustomBoot(),
+            Action::Reboot => {
+                OptionMenuReboot();
+                return;
+            }
+            Action::BackToPrevMenu | Action::Separator => return,
         }
-        13 => {
-            OptionMenuCustomBoot();
-        }
-        14 => {
-            OptionMenuReboot();
-        }
-        _ => {}
     }
 }
 
+/// ver.h `VERSION " Setup and Configuration"` (VERSION = "FreeLoader v3.2").
+const FREELDR_SETUP_TITLE: &[u8] = b"FreeLoader v3.2 Setup and Configuration\0";
+
+/// Show an entry's chosen boot options at the bottom of the screen (upstream made this
+/// per-OS: each entry keeps its own description, advopts.rs).
 #[no_mangle]
-pub unsafe extern "C" fn DisplayBootTimeOptions() {
-
-    const COLOR_LIGHTBLUE: i32 = 9;
-    const ANSI_NULL: i8 = 0;
-
-    let mut BootOptions: [i8; 260] = [0; 260];
-
-    match BootOptionChoice {
-        1 => {
-            strcpy(BootOptions.as_mut_ptr(), OptionsMenuList.0[0]);
-        }
-        2 => {
-            strcpy(BootOptions.as_mut_ptr(), OptionsMenuList.0[1]);
-        }
-        3 => {
-            strcpy(BootOptions.as_mut_ptr(), OptionsMenuList.0[2]);
-        }
-        4 => {
-            strcpy(BootOptions.as_mut_ptr(), OptionsMenuList.0[6]);
-        }
-        5 => {
-            strcpy(BootOptions.as_mut_ptr(), OptionsMenuList.0[7]);
-        }
-        _ => {
-            BootOptions[0] = ANSI_NULL;
-        }
+pub unsafe extern "C" fn DisplayBootTimeOptions(OperatingSystem: *mut OperatingSystemItem) {
+    const COLOR_LIGHTBLUE: UCHAR = 9;
+    if OperatingSystem.is_null() || (*OperatingSystem).AdvBootOptsDesc[0] == 0 {
+        return;
     }
-
-    if BootLogging != 0 {
-        if BootOptionChoice != 1 && BootOptionChoice != 2 && BootOptionChoice != 3 {
-            if BootOptions[0] != ANSI_NULL {
-                strcat(BootOptions.as_mut_ptr(), b", \0".as_ptr() as *const i8);
-            }
-            strcat(BootOptions.as_mut_ptr(), OptionsMenuList.0[4]);
-        }
-    }
-
-    if VgaMode != 0 {
-        if BootOptions[0] != ANSI_NULL {
-            strcat(BootOptions.as_mut_ptr(), b", \0".as_ptr() as *const i8);
-        }
-        strcat(BootOptions.as_mut_ptr(), OptionsMenuList.0[5]);
-    }
-
-    if DebuggingMode != 0 {
-        if BootOptions[0] != ANSI_NULL {
-            strcat(BootOptions.as_mut_ptr(), b", \0".as_ptr() as *const i8);
-        }
-        strcat(BootOptions.as_mut_ptr(), OptionsMenuList.0[8]);
-    }
-
     UiDrawText(
         0,
         UiGetScreenHeight() - 2,
-        BootOptions.as_ptr() as PCSTR,
-        ATTR(COLOR_LIGHTBLUE as UCHAR, UiGetMenuBgColor()),
+        (*OperatingSystem).AdvBootOptsDesc.as_ptr(),
+        ATTR(COLOR_LIGHTBLUE, UiGetMenuBgColor()),
     );
 }
-
-#[no_mangle]
-pub unsafe extern "C" fn AppendBootTimeOptions(BootOptions: PCHAR) {
-    match BootOptionChoice {
-        SAFE_MODE => {
-            strcat(BootOptions, b" /SAFEBOOT:MINIMAL /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
-        }
-
-        SAFE_MODE_WITH_NETWORKING => {
-            strcat(BootOptions, b" /SAFEBOOT:NETWORK /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
-        }
-
-        SAFE_MODE_WITH_COMMAND_PROMPT => {
-            strcat(BootOptions, b" /SAFEBOOT:MINIMAL(ALTERNATESHELL) /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
-        }
-
-        LAST_KNOWN_GOOD_CONFIGURATION => {
-            DbgPrint(b"Last known good configuration is not supported yet!\n\0".as_ptr() as *const i8);
-        }
-
-        DIRECTORY_SERVICES_RESTORE_MODE => {
-            strcat(BootOptions, b" /SAFEBOOT:DSREPAIR /SOS\0".as_ptr() as PCHAR);
-        }
-
-        _ => {}
-    }
-
-    if BootLogging != 0 {
-        strcat(BootOptions, b" /BOOTLOG\0".as_ptr() as PCHAR);
-    }
-
-    if VgaMode != 0 {
-        strcat(BootOptions, b" /BASEVIDEO\0".as_ptr() as PCHAR);
-    }
-
-    if DebuggingMode != 0 {
-        strcat(BootOptions, b" /DEBUG\0".as_ptr() as PCHAR);
-    }
-}
-
 
 // ============================================================================
 // ORIGINAL C SOURCE

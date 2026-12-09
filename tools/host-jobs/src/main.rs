@@ -213,6 +213,8 @@ fn quote(s: &str) -> String {
 struct Broker {
     root: PathBuf,
     slots: usize,
+    /// `VIBEOS_HOST_CPU_LEASES`' default: the policy's, else 4.
+    leases: usize,
     links: usize,
     memory: admission::Policy,
     wakeup: Rc<Wakeup>,
@@ -277,10 +279,19 @@ impl Broker {
             env::var_os("VIBEOS_HOSTLOCK_DIR")
                 .unwrap_or_else(|| "/tmp/vibeos-qemu-locks/host".into()),
         );
+        // The host policy governs every brokered job, not just the builds `vibeos-cli build`
+        // hands it to as `VIBEOS_HOST_JOB_SLOTS` (build_policy::active). The variable still
+        // wins: the build exports the same numbers, and tests set their own.
+        let policy = match env::var_os("VIBEOS_HOST_JOB_SLOTS") {
+            Some(_) => None,
+            None => build_policy::active(&[env::current_exe()?, env::current_dir()?])
+                .map_err(io::Error::other)?,
+        };
         let slots = positive(
             "VIBEOS_HOST_JOB_SLOTS",
-            thread::available_parallelism()?.get(),
+            policy.map_or(thread::available_parallelism()?.get(), |p| p.slots()),
         )?;
+        let leases = policy.map_or(4, |p| p.leases);
         let mem = fs::read_to_string("/proc/meminfo")?
             .lines()
             .find_map(|l| {
@@ -298,6 +309,7 @@ impl Broker {
         Ok(Self {
             root,
             slots,
+            leases,
             links,
             memory: admission::Policy::read()?,
             wakeup,
@@ -419,7 +431,7 @@ impl Broker {
         Ok(rows)
     }
     fn legacy_budget(&self) -> io::Result<usize> {
-        let count = positive("VIBEOS_HOST_CPU_LEASES", 4)?;
+        let count = positive("VIBEOS_HOST_CPU_LEASES", self.leases)?;
         let mut held = 0;
         for i in 0..count {
             let p = self.root.join(format!("cpuheavy-{i:02}"));
@@ -540,7 +552,7 @@ impl Broker {
         };
         let mut cpus = free("cpu", max_cpu)?;
         let mut links = free("link", max_link)?;
-        let leases = positive("VIBEOS_HOST_CPU_LEASES", 4)?;
+        let leases = positive("VIBEOS_HOST_CPU_LEASES", self.leases)?;
         let mut held = 0;
         for i in 0..leases {
             let p = self.root.join(format!("cpuheavy-{i:02}"));

@@ -211,17 +211,7 @@
     [
       ".",
       ".",
-      "tools/test_rank_unused_assignments.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_apply_dead_assignments.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_apply_rustc_suggestions.py"
     ],
     [
       ".",
@@ -396,11 +386,6 @@
     [
       ".",
       ".",
-      "tools/test_verify_ucrtbase_cohab.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_ucrt_tier2_refset.py"
     ],
     [
@@ -527,11 +512,6 @@
       ".",
       ".",
       "tools/test_rust_module_tree.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_strip_msvc_cmake.py"
     ],
     [
       ".",

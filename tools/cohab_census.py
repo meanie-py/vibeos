@@ -36,8 +36,13 @@ with a count so a duplicated line cannot hide.
 
 USAGE
 -----
-    python3 tools/cohab_census.py --write     # snapshot -> tools/cohab-census.txt
-    python3 tools/cohab_census.py             # findings on stdout; empty == unchanged
+    tools/codegen cohab-census --write        # snapshot -> tools/cohab-census.txt
+    ./vibeos-cli check                        # the `cohab_census` lint: the diff
+
+The census itself is native (vibeos_codegen::cohab_census, shared with the lint). This
+module is a COMPATIBILITY FACADE: running it execs `tools/codegen cohab-census` with the
+same arguments, and `cmake_files` / `SRC_IN_COMMENT` stay importable because
+upstream_triage.py and flipped_upstream_drift.py walk the tree with them.
 
 Findings baseline is EMPTY = strict. After a DELIBERATE flip (or un-flip),
 re-run --write in the same commit that makes the change, so the snapshot always
@@ -46,15 +51,13 @@ records a decision somebody made on purpose.
 
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
-from collections import Counter
 from pathlib import Path
+from typing import NoReturn
 
 REPO = Path(__file__).resolve().parent.parent
-CENSUS = REPO / "tools" / "cohab-census.txt"
 
 # Any comment line naming something that looks like a source file.
 SRC_IN_COMMENT = re.compile(
@@ -103,107 +106,13 @@ def cmake_files(root: Path = REPO) -> list[Path]:
     return sorted(out)
 
 
-def census(root: Path = REPO) -> Counter:
-    c: Counter = Counter()
-    for p in cmake_files(root):
-        rel = p.relative_to(root).as_posix()
-        try:
-            text = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for line in text.splitlines():
-            if SRC_IN_COMMENT.match(line):
-                c[(rel, " ".join(line.split()))] += 1
-    return c
-
-
-def render(c: Counter) -> str:
-    return "".join(f"{f}\t{n}\t{t}\n" for (f, t), n in sorted(c.items()))
-
-
-def load(path: Path) -> Counter:
-    c: Counter = Counter()
-    if not path.is_file():
-        return c
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        f, n, t = line.split("\t", 2)
-        c[(f, t)] = int(n)
-    return c
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--write", action="store_true", help="write the snapshot and exit")
-    # --root/--census exist so the TEST can build its own fixture tree instead of
-    # editing a tracked file in whatever worktree it happens to run from. A test
-    # that mutates shared state to prove a point is not hermetic: this one passed
-    # here and failed in the merge queue's integration worktree, which cost a
-    # landing to diagnose.
-    ap.add_argument("--root", type=Path, default=REPO, help="tree to scan")
-    ap.add_argument("--census", type=Path, default=None, help="snapshot file")
-    args = ap.parse_args()
-
-    root: Path = args.root.resolve()
-    census_path: Path = (
-        args.census
-        if args.census is not None
-        else (CENSUS if root == REPO else root / "cohab-census.txt")
-    )
-
-    now = census(root)
-    if args.write:
-        census_path.write_text(render(now), encoding="utf-8")
-        print(f"cohab_census: wrote {len(now)} entries to {census_path}")
-        return 0
-
-    was = load(census_path)
-    if not census_path.is_file():
-        print(f"[CENSUS-MISSING] {census_path} absent -- run --write to seed it")
-        return 1
-
-    findings = []
-    removed = 0
-    for key in sorted(set(was) | set(now)):
-        f, t = key
-        before, after = was.get(key, 0), now.get(key, 0)
-        if before == after:
-            continue
-        if after < before:
-            tag, removed = "CENSUS-REMOVED", removed + 1
-        else:
-            tag = "CENSUS-ADDED"
-        findings.append(f"[{tag}] {f}: {before} -> {after}: {t}")
-    for line in findings:
-        print(line)
-
-    if findings:
-        # The two directions are NOT equally alarming, and saying so is the difference
-        # between a gate people read and a gate people rubber-stamp.
-        print()
-        if removed:
-            print(
-                f"  {removed} REMOVED: a comment-out disappeared. That is the dangerous "
-                "direction --\n"
-                "  it can mean a flipped .c went back into the build beside its Rust twin, "
-                "which\n"
-                "  is the 2026-09-19 partial flip that froze the guest while smoke passed on "
-                "all\n"
-                "  three arches. Read each one before accepting it."
-            )
-        if len(findings) - removed:
-            print(
-                f"  {len(findings) - removed} ADDED: a new comment-out. Routine -- it is what "
-                "flipping a\n  module to Rust looks like."
-            )
-        print()
-        print("  If every line above is a change you MEANT to make (including one that")
-        print("  arrived by merging another lane's flip), re-record the snapshot:")
-        print("      python3 tools/cohab_census.py --write")
-        print("  and commit tools/cohab-census.txt with that change.")
-    return 1 if findings else 0
+def main() -> NoReturn:
+    tool = REPO / "tools" / "codegen"
+    try:
+        os.execv(str(tool), [str(tool), "cohab-census", *sys.argv[1:]])
+    except OSError as error:
+        raise SystemExit(f"cannot launch native census {tool}: {error}") from error
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

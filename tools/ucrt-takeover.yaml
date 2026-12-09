@@ -6,7 +6,7 @@
 # last export moved; the last of it went on 2026-10-03.
 #
 # Every one of those Rust bodies DISPLACES a Microsoft body — which is the exact
-# shape of the accident `verify_ucrtbase_cohab.py` exists to prevent, and is
+# shape of the accident the `verify_ucrtbase_cohab` lint exists to prevent, and is
 # invisible at link time because ucrtbase links with --allow-multiple-definition.
 # The only thing separating the intended case from the accident is that somebody
 # declared it and named the oracle that grades it. This file is that declaration.
@@ -17,13 +17,13 @@
 #   * a symbol listed here that the archive does not define -> failure, because a
 #     stale declaration is how a list like this stops being read
 #
-# `tools/ucrt_burndown.py` reads the same file, so "how much Microsoft C is
+# `tools/codegen ucrt-burndown` reads the same file, so "how much Microsoft C is
 # left" and "what have we claimed" cannot drift apart.
 #
 # Adding a family: implement it in ucrt-rust behind a cargo feature, enable that
 # feature in crt-shared-cargo, add the block here with its oracle, and delete the
 # Microsoft source files once they own no remaining export
-# (`tools/ucrt_burndown.py --arch i386 --file <src>` says).
+# (`tools/codegen ucrt-burndown --arch i386 --file <src>` says).
 
 # The RATCHET. How many of ucrtbase's exports are still answered by vendored
 # Microsoft C, per arch, as last recorded. `check()` fails if a build shows MORE
@@ -34,7 +34,7 @@
 # cover a ucrtbase export; failing on "better than recorded" would bounce lanes
 # for improving the tree, which is how a gate gets switched off. A decrease
 # prints a note asking for the ceiling below to be lowered by hand, to what
-# `python3 tools/ucrt_burndown.py --arch <a>` reports as MICROSOFT.
+# `tools/codegen ucrt-burndown --arch <a>` reports as MICROSOFT.
 #
 # arm64 sits below the other two because a few exports are `-arch=!arm64` in the
 # .spec and so are not exports there at all. Per-arch numbers, not one number,

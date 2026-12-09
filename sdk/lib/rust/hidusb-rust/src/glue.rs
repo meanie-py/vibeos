@@ -69,6 +69,7 @@ pub const STATUS_INVALID_BUFFER_SIZE: NTSTATUS = 0xC0000206_u32 as i32;
 // ============================================================================
 pub const USBD_STATUS_SUCCESS: USBD_STATUS = 0x00000000_u32 as i32;
 pub const USBD_STATUS_DEVICE_GONE: USBD_STATUS = 0xC0007000_u32 as i32;
+pub const USBD_STATUS_CANCELED: USBD_STATUS = 0xC0010000_u32 as i32;
 
 // USBD_SUCCESS(Status) == ((USBD_STATUS)(Status) >= 0)   [usb.h:167]
 #[inline]

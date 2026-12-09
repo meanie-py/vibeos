@@ -32,7 +32,7 @@
 # ucrtbase without someone deliberately moving the file here.
 #
 # The build enforces it anyway rather than trusting the boundary —
-# `tools/verify_ucrtbase_cohab.py`, wired into `vibeos-cli check`, asserts the
+# the `verify_ucrtbase_cohab` lint, wired into `vibeos-cli check`, asserts the
 # archive's symbols are a subset of what msvcrt_shared's C objects define.
 [package]
 name = "crt-shared-rust"

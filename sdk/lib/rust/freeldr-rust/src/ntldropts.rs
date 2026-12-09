@@ -191,6 +191,93 @@ pub unsafe extern "C" fn NtLdrAddOptions(
     }
 }
 
+/// ntldropts.c NtLdrUpdateOptions (upstream moved it here from setupldr.c and renamed it from
+/// NtLdrUpdateLoadOptions; the port had kept the old private copy, with Rust ABI).
+#[no_mangle]
+pub unsafe extern "C" fn NtLdrUpdateOptions(
+    LoadOptions: PSTR,
+    BufferSize: u32,
+    Append: u8,
+    OptionsToAdd: *const PCSTR,
+    OptionsToRemove: *const PCSTR,
+) {
+    let mut NextOptions: PCSTR;
+    let mut NextOpt: PCSTR;
+    let mut Options: PSTR;
+    let mut Option: PSTR;
+    let mut NextOptLength: u32 = 0;
+    let mut OptionLength: u32 = 0;
+
+    if LoadOptions.is_null() || BufferSize == 0 {
+        return;
+    }
+
+    let mut remove_ptr = OptionsToRemove;
+    while !remove_ptr.is_null() && !(*remove_ptr).is_null() {
+        NextOptions = *remove_ptr;
+        loop {
+            NextOpt = NtLdrGetNextOption(
+                core::ptr::addr_of_mut!(NextOptions),
+                core::ptr::addr_of_mut!(NextOptLength),
+            );
+            if NextOpt.is_null() {
+                break;
+            }
+
+            Options = LoadOptions;
+            loop {
+                Option = NtLdrGetNextOption(
+                    core::ptr::addr_of_mut!(Options) as *mut PCSTR,
+                    core::ptr::addr_of_mut!(OptionLength),
+                ) as PSTR;
+                if Option.is_null() {
+                    break;
+                }
+
+                if OptionLength >= NextOptLength
+                    && _strnicmp(Option, NextOpt, NextOptLength as usize) == 0
+                {
+                    if OptionLength == NextOptLength
+                        || *NextOpt.offset((NextOptLength - 1) as isize) == b'=' as i8
+                        || *NextOpt.offset((NextOptLength - 1) as isize) == b':' as i8
+                    {
+                        while Option > LoadOptions
+                            && (*Option.offset(-1) == b'/' as i8
+                                || *Option.offset(-1) == b' ' as i8
+                                || *Option.offset(-1) == b'\t' as i8)
+                        {
+                            Option = Option.offset(-1);
+                        }
+
+                        if Option > LoadOptions
+                            && *Option.offset(-1) != b' ' as i8
+                            && *Option.offset(-1) != b'\t' as i8
+                            && *Options != 0
+                        {
+                            *Option = b' ' as i8;
+                            Option = Option.offset(1);
+                        }
+
+                        core::ptr::copy(
+                            Options,
+                            Option,
+                            (strlen(Options) + 1) as usize,
+                        );
+
+                        Options = Option;
+                    }
+                }
+            }
+        }
+        remove_ptr = remove_ptr.offset(1);
+    }
+
+    let mut add_ptr = OptionsToAdd;
+    while !add_ptr.is_null() && !(*add_ptr).is_null() {
+        NtLdrAddOptions(LoadOptions, BufferSize, Append, *add_ptr);
+        add_ptr = add_ptr.offset(1);
+    }
+}
 
 // ============================================================================
 // ORIGINAL C SOURCE

@@ -60,11 +60,15 @@ pub struct _LOADER_SYSTEM_BLOCK {
     pub LoaderBlock: ntkrnl_sys::ddk::_LOADER_PARAMETER_BLOCK,
     pub Extension: ntkrnl_sys::ddk::_LOADER_PARAMETER_EXTENSION,
     pub SetupBlock: ntkrnl_sys::ddk::_SETUP_LOADER_BLOCK,
-    #[cfg(target_arch = "x86")]
+    // EMS on every PC arch (upstream 7fc926974f2); arm64 has no x86 COM ports to redirect.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     pub HeadlessLoaderBlock: ntkrnl_sys::ddk::_HEADLESS_LOADER_BLOCK,
     pub NlsDataBlock: ntkrnl_sys::ddk::_NLS_DATA_BLOCK,
     pub LoadOptions: [::core::ffi::c_char; 256],
     pub ArcBootDeviceName: [::core::ffi::c_char; 261],
+    // Upstream 9baf0933fb8: the firmware system ("HAL") partition, no longer aliased to
+    // ArcBootDeviceName. Loader-internal block, so only the loader sees this layout.
+    pub ArcHalDeviceName: [::core::ffi::c_char; 261],
     pub NtBootPathName: [::core::ffi::c_char; 261],
     pub NtHalPathName: [::core::ffi::c_char; 261],
     pub ArcDiskInformation: ntkrnl_sys::ddk::_ARC_DISK_INFORMATION,

@@ -292,6 +292,27 @@ unsafe fn walk_xsdt<T>(address: u64, probe: impl Fn(&[u8]) -> Option<T>) -> Opti
     None
 }
 
+/// The first table with `signature` that a root table lists: an XSDT (8-byte entries) or an
+/// RSDT (4-byte entries). Every table is length- and checksum-validated (`table_at`).
+pub unsafe fn find_listed<'a>(root: u64, signature: &[u8; 4]) -> Option<&'a [u8]> {
+    let table = table_at(root)?;
+    let width = match table.get(..4)? {
+        b"XSDT" => size_of::<u64>(),
+        b"RSDT" => size_of::<u32>(),
+        _ => return None,
+    };
+    let entries = table.get(size_of::<Header>()..)?;
+    for entry in entries.chunks_exact(width) {
+        let address = if width == 8 { read::<u64>(entry, 0)? } else { read::<u32>(entry, 0)? as u64 };
+        if let Some(child) = table_at(address) {
+            if child.get(..4)? == signature {
+                return Some(child);
+            }
+        }
+    }
+    None
+}
+
 /// The console UART: the SPCR's (the table that names the console), else a
 /// DBG2 debug port's. Real firmware has one SPCR; a test rig that adds another
 /// (`-acpitable`, which QEMU lists after its own) means it, so the last wins.

@@ -110,3 +110,30 @@ impl ChaChaDrbg {
         self.since_reseed = self.since_reseed.wrapping_add(out.len() as u64);
     }
 }
+
+/// A user-mode instance's reseed decision (advapi32's in-process RtlGenRandom), pure so the
+/// host tests pin it. `Required`: output without a fresh seed is forbidden: never seeded, or
+/// the state was inherited by a clone (another process id), whose parent would emit the same
+/// bytes. `Yes`: reseed for age or volume, but a failed reseed may keep serving from the
+/// current key (fast key erasure still holds).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reseed {
+    No,
+    Yes,
+    Required,
+}
+pub const USER_RESEED_BYTES: u64 = 1 << 20;
+pub const USER_RESEED_MS: u64 = 5 * 60 * 1000;
+pub fn must_reseed(seeded: bool, seeded_pid: u32, pid: u32, seeded_ms: u64, now_ms: u64, since_reseed: u64) -> Reseed {
+    if !seeded || seeded_pid != pid {
+        Reseed::Required
+    } else if since_reseed >= USER_RESEED_BYTES || now_ms.wrapping_sub(seeded_ms) >= USER_RESEED_MS {
+        Reseed::Yes
+    } else {
+        Reseed::No
+    }
+}
+/// May the caller produce output after a reseed attempt (`reseeded`: it succeeded)?
+pub fn may_generate(decision: Reseed, reseeded: bool) -> bool {
+    decision != Reseed::Required || reseeded
+}

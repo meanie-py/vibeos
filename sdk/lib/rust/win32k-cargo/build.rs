@@ -34,7 +34,7 @@
 //! version resource is the
 //! checked-in per-arch `data/win32k-<arch>.rc.res` (byte-identical to cmake's
 //! win32k.rc.res; regenerate via tools/gen_win32k_res.py when version blocks
-//! change). Post-link pefixup --kernelmodedriver / fix_lld_forwarding.py run
+//! change). Post-link pefixup --kernelmodedriver / build-infra fix-lld-forwarding run
 //! from add_cargo_module.
 
 use reactos_link::{Linker, ModuleKind};

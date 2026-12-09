@@ -9,7 +9,7 @@
 //! -I chain), so there is no offline pre-expansion. Only out-of-band input:
 //!   - `tools/gen_ntoskrnl_res.py --arch <a>` → data/ntoskrnl-<arch>.rc.res
 //!
-//! Post-link pefixup / fix_lld_forwarding.py run separately.
+//! Post-link pefixup / build-infra fix-lld-forwarding run separately.
 
 use reactos_link::{AsmDefineSet, Linker, ModuleKind};
 use std::env;

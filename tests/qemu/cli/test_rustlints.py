@@ -464,35 +464,6 @@ def test_native_binary_tool_failure_and_empty_corpus_are_not_clean(tmp_path):
     assert "clean" not in result["stdout"]
 
 
-def test_native_layout_compares_generator_output_without_changing_committed_files(tmp_path):
-    root = tmp_path / "sdk/lib/rust/ntkrnl-sys"
-    (root / "src").mkdir(parents=True)
-    for arch in ("i386", "amd64", "arm64"):
-        header = tmp_path / f"build-{arch}/sdk/include/psdk/ntdef.h"
-        header.parent.mkdir(parents=True)
-        header.write_text("fixture header\n")
-        for prefix in ("size_check", "offset_check"):
-            (root / f"src/{prefix}_{arch}.rs").write_text("correct assertion\n")
-    for path, prefix in (
-        (root / "verify_sizes.py", "size_check"),
-        (tmp_path / "tools/verify_offsets.py", "offset_check"),
-    ):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            "import pathlib, sys\n"
-            "dest = pathlib.Path(sys.argv[sys.argv.index('--output-dir')+1])\n"
-            "for arch in ('i386','amd64','arm64'):\n"
-            f"    (dest / ('{prefix}_' + arch + '.rs')).write_text('correct assertion\\n')\n"
-        )
-    result = _native_binary(tmp_path, "verify_layout")
-    assert result["returncode"] == 0, result
-    committed = root / "src/offset_check_arm64.rs"
-    committed.write_text("stale assertion\n")
-    result = _native_binary(tmp_path, "verify_layout")
-    assert result["returncode"] == 1 and "DRIFT" in result["stdout"]
-    assert committed.read_text() == "stale assertion\n"
-
-
 def test_generator_recipe_json_preserves_missing_entries_without_stdout_noise(tmp_path):
     repo = Path(__file__).resolve().parents[3]
     build = tmp_path / "build-amd64"

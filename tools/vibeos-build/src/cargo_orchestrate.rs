@@ -435,11 +435,14 @@ pub fn execute_manifest(
                             let args = shlex::split(step).ok_or_else(|| {
                                 Error::new(format!("invalid post-link step {step:?}"))
                             })?;
+                            if args == ["fix_lld_forwarding"] {
+                                crate::lld_forwarding::fix_file(&output.destination)?;
+                                continue;
+                            }
                             let executable = match args.first().map(String::as_str) {
                                 Some("pefixup") if args.len() == 2 => {
                                     pefixup.to_string_lossy().into_owned()
                                 }
-                                Some("fix_lld_forwarding") if args.len() == 1 => "python3".into(),
                                 Some("strip") if args.len() >= 2 => {
                                     strip.to_string_lossy().into_owned()
                                 }
@@ -450,13 +453,6 @@ pub fn execute_manifest(
                                 }
                             };
                             let mut command = vec![executable];
-                            if args[0] == "fix_lld_forwarding" {
-                                command.push(
-                                    root.join("sdk/tools/fix_lld_forwarding.py")
-                                        .to_string_lossy()
-                                        .into_owned(),
-                                );
-                            }
                             command.extend(args[1..].iter().cloned());
                             command.push(output.destination.to_string_lossy().into_owned());
                             checked(&mut cargo_worker_command(root, &command)?)?;
@@ -1597,20 +1593,29 @@ fn legacy_run(
             }
             for step in &o.post {
                 let args = shlex::split(step).ok_or("invalid post-link step")?;
+                if args == ["fix_lld_forwarding"] {
+                    // In-process (crate::lld_forwarding); the trace names the equivalent command.
+                    let command = vec![
+                        root.join("tools/build-infra")
+                            .to_string_lossy()
+                            .into_owned(),
+                        "fix-lld-forwarding".into(),
+                        o.destination.to_string_lossy().into_owned(),
+                    ];
+                    if dry {
+                        println!("[ws5] DRY  {}", command.join(" "));
+                    } else {
+                        traces.push(shell_line(&command, None));
+                        crate::lld_forwarding::fix_file(&o.destination)?;
+                    }
+                    continue;
+                }
                 let executable = match args.first().map(String::as_str) {
                     Some("pefixup") => pefixup.to_path_buf(),
                     Some("strip") => strip.to_path_buf(),
-                    Some("fix_lld_forwarding") => PathBuf::from("python3"),
                     _ => return Err(Error::new(format!("unknown post-link step {step:?}"))),
                 };
                 let mut command = vec![executable.to_string_lossy().into_owned()];
-                if args[0] == "fix_lld_forwarding" {
-                    command.push(
-                        root.join("sdk/tools/fix_lld_forwarding.py")
-                            .to_string_lossy()
-                            .into_owned(),
-                    );
-                }
                 command.extend(args[1..].iter().cloned());
                 command.push(o.destination.to_string_lossy().into_owned());
                 if dry {

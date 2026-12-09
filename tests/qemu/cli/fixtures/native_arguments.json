@@ -9774,6 +9774,7 @@
       "cmd": "land-status",
       "json": false,
       "tip": null,
+      "set_queue": null,
       "fn": {
         "callable": "tests.qemu.cli.land:cmd_land_status"
       }
@@ -9788,6 +9789,7 @@
       "cmd": "land-status",
       "json": true,
       "tip": null,
+      "set_queue": null,
       "fn": {
         "callable": "tests.qemu.cli.land:cmd_land_status"
       }
@@ -9833,10 +9835,34 @@
       "cmd": "land-status",
       "json": false,
       "tip": "fixture",
+      "set_queue": null,
       "fn": {
         "callable": "tests.qemu.cli.land:cmd_land_status"
       }
     }
+  },
+  {
+    "argv": [
+      "land-status",
+      "--set-queue",
+      "-"
+    ],
+    "arguments": {
+      "cmd": "land-status",
+      "json": false,
+      "tip": null,
+      "set_queue": "-",
+      "fn": {
+        "callable": "tests.qemu.cli.land:cmd_land_status"
+      }
+    }
+  },
+  {
+    "argv": [
+      "land-status",
+      "--set-queue"
+    ],
+    "code": 2
   },
   {
     "argv": [

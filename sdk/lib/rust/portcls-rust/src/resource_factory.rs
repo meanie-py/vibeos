@@ -1,7 +1,7 @@
 //! resource.cpp factories. Allocation order and failure output behavior follow the C++.
 use crate::resource_owner::*;
 use crate::resource_support::*;
-use crate::types::*;
+use crate::resource_types::*;
 use ntkrnl_sys::constants::{STATUS_INVALID_PARAMETER, STATUS_UNSUCCESSFUL};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::rtl::RtlCopyMemory;

@@ -422,6 +422,9 @@ class Lowerer:
             k = n.get("kind")
             if k == "CXXThisExpr" and not _implicit(n):
                 put(n["range"]["begin"], 4, "this_", "this")
+            elif k == "MemberExpr" and self._alias_macro(n, f, lo, hi, edits):
+                walk(n.get("inner", []), n)  # the receiver; the call text is rewritten
+                return
             elif k == "MemberExpr" and self._static_via_object(n, f, lo, hi, edits):
                 return  # `obj.f` is now `Class::f`: the object is gone, so is its walk
             elif k == "MemberExpr":
@@ -554,7 +557,13 @@ class Lowerer:
         name = cdp_text(f, exp["offset"], exp["offset"] + exp.get("tokLen", 0))
         if m is None or m.group(1) != name:
             return  # a function-like macro, or a nested expansion: not this shape
-        edits.append((exp["offset"] - lo, len(name), f"({m.group(2).strip()})"))
+        body = m.group(2).strip()
+        # A STATEMENT macro (debug.h's `UNIMPLEMENTED_ONCE`, `do { static int bWarnedOnce
+        # .. } while (0)`, whose own local is the reference) is inlined bare: parenthesized,
+        # `(do { .. } while (0));` is no C at all, and the scanner lost the 15 functions
+        # after the first one in portcls's pin_wavert.
+        stmt = re.match(r"(?:do|if|for|while|switch)\b|\{", body) or body.endswith(";")
+        edits.append((exp["offset"] - lo, len(name), body if stmt else f"({body})"))
 
     def _plain_base_field(self, n: dict, base: dict, put) -> bool:
         """`m_rcOld.left` where CRect DERIVES from RECT: clang wraps the object in a
@@ -582,6 +591,69 @@ class Lowerer:
         if not path:
             return False
         put(n["range"]["end"], 0, path, n.get("name", "?"))
+        return True
+
+    def _alias_macro(self, n: dict, f: str, lo: int, hi: int, edits) -> bool:
+        """`ResourceList->FindTranslatedPort(0)`: portcls.h's `#define FindTranslatedPort(n)
+        FindTranslatedEntry(CmResourceTypePort, (n))`, a METHOD alias that only the
+        preprocessor knows. The model kept the alias name, a method nothing has. The tell is
+        clang's: the member is spelled on a `#define` line and expanded here, under a
+        different name. Expanded exactly as cpp would, arguments substituted."""
+        loc = (n.get("range") or {}).get("end") or {}  # the member token (no "loc" here)
+        spell, exp = loc.get("spellingLoc"), loc.get("expansionLoc")
+        name = n.get("name")
+        if not name or not spell or not exp or exp.get("isMacroArgExpansion"):
+            return False
+        if exp.get("_file") != f or not lo <= exp.get("offset", -1) < hi:
+            return False
+        src_file = spell.get("_file")
+        if not src_file or src_file.startswith("<") or "offset" not in spell:
+            return False
+        written = cdp_text(f, exp["offset"], exp["offset"] + exp.get("tokLen", 0))
+        if not re.fullmatch(r"[A-Za-z_]\w*", written or "") or written == name:
+            return False
+        cdp_text(src_file, 0, 0)
+        data = _SRC[src_file].decode("utf-8", errors="replace")
+        m = re.search(
+            rf"(?m)^[ \t]*#[ \t]*define[ \t]+{re.escape(written)}\(([^)]*)\)"
+            r"((?:[^\n]*\\\n)*[^\n]*)",
+            data,
+        )
+        if m is None:
+            return False
+        params = [x.strip() for x in m.group(1).split(",") if x.strip()]
+        body = " ".join(m.group(2).replace("\\\n", " ").split())
+        if not re.match(rf"{re.escape(name)}\s*\(", body):
+            return False  # not an alias of THIS method
+        text = cdp_text(f, lo, hi)
+        at = exp["offset"] - lo + len(written)
+        call = re.match(r"\s*\(", text[at:])
+        if call is None:
+            return False
+        depth, j = 0, at + call.end() - 1
+        while j < len(text):
+            depth += (text[j] == "(") - (text[j] == ")")
+            if depth == 0:
+                break
+            j += 1
+        if j >= len(text):
+            return False
+        args, cur, depth = [], [], 0
+        for ch in text[at + call.end() : j]:
+            depth += (ch in "([{") - (ch in ")]}")
+            if ch == "," and depth == 0:
+                args.append("".join(cur).strip())
+                cur = []
+            else:
+                cur.append(ch)
+        if "".join(cur).strip():
+            args.append("".join(cur).strip())
+        if len(args) != len(params):
+            return False
+        subst = dict(zip(params, args, strict=True))
+        out = re.sub(r"\b[A-Za-z_]\w*\b", lambda t: subst.get(t.group(0), t.group(0)), body)
+        start = exp["offset"] - lo
+        edits.append((start, j + 1 - start, out))
         return True
 
     def _static_via_object(self, n: dict, f: str, lo: int, hi: int, edits) -> bool:
@@ -849,6 +921,26 @@ class Lowerer:
                 return
             tm = re.fullmatch(r"void \*\((?:std::)?size_t, const ([\w:]+) &\) noexcept", sig)
             pm = re.match(r"new\s*\((?:[^()]|\([^()]*\))*\)\s*", t)
+            if tm is None and re.fullmatch(
+                rf"{vp} ?\((?:std::)?(?:size_t|SIZE_T|unsigned (?:int|long(?: long)?)), .+\)"
+                r"(?: noexcept)?",
+                sig,
+            ):
+                # An ALLOCATOR taking arguments: kcom.h's `operator new(size_t, POOL_TYPE,
+                # ULONG)`, portcls's `new(NonPagedPool, TAG_PORTCLASS) CPortWaveCyclic(NULL)`
+                # (25 sites). Unlowered, the model wrote an invented `new(..)` plus a call to
+                # a method named after the class.
+                self._placement_new(
+                    n,
+                    f,
+                    lo,
+                    span,
+                    t,
+                    alloc_type=n.get("type", {}),
+                    edits=edits,
+                    allocator=self._allocator(n.get("operatorNewDecl", {})),
+                )
+                return
             if tm is None or pm is None:
                 return
             # `new(std::nothrow) T(..)` (shlwapi's querysrc.cpp; libc++ declares it over
@@ -893,8 +985,26 @@ class Lowerer:
             return
         edits.append((span[0], span[1] - span[0], f"{cls.name}__new_{idx}{rest}"))
 
+    def _allocator(self, decl: dict) -> str:
+        """The Rust name of the `operator new` clang chose: the module's own free one
+        (`cxx_operator_new`, cpp_model's name for it). A CLASS-specific operator new is not
+        rendered as a callable, so it allocates through the free one too -- for portcls's
+        CDmaChannelInit that also zero-fills, which its own allocator does not: a superset."""
+        info = self.decls.get(decl.get("id", ""))
+        return (
+            info.rust_name if info is not None and info.kind == "function" else "cxx_operator_new"
+        )
+
     def _placement_new(
-        self, n: dict, f: str, lo: int, span: tuple[int, int], t: str, alloc_type: dict, edits
+        self,
+        n: dict,
+        f: str,
+        lo: int,
+        span: tuple[int, int],
+        t: str,
+        alloc_type: dict,
+        edits,
+        allocator: str | None = None,
     ) -> None:
         """`new (buf) T(args)` -> `T__new_in_N((buf) as *mut T, args)`: construct IN PLACE,
         which is exactly what the generated `__new_in_N` does. ucx01000 constructs every
@@ -926,13 +1036,20 @@ class Lowerer:
         construct = next((x for x in n.get("inner", []) if "Construct" in x.get("kind", "")), None)
         idx = self._ctor_n(cls, construct)
         name = f"{cls.name}__new_in_{idx}"
-        edits.append((span[0], head.end(), f"{name}(("))
+        # With an allocator, the placement arguments are ITS arguments after the size, and
+        # __new_in_N constructs into what it returns (or returns NULL, unconstructed).
+        open_, shut = (
+            (f"{name}(({allocator}(core::mem::size_of::<{cls.name}>(), ", "))")
+            if allocator
+            else (f"{name}((", ")")
+        )
+        edits.append((span[0], head.end(), open_))
         if after < len(t) and t[after] == "(":
             has_args = bool(t[after + 1 : t.rfind(")")].strip())
             sep = ", " if has_args else ""
-            edits.append((span[0] + close, after + 1 - close, f") as *mut {cls.name}{sep}"))
+            edits.append((span[0] + close, after + 1 - close, f"{shut} as *mut {cls.name}{sep}"))
         else:
-            edits.append((span[0] + close, after - close, f") as *mut {cls.name})"))
+            edits.append((span[0] + close, after - close, f"{shut} as *mut {cls.name})"))
 
     def _delete(self, n: dict, put, f: str, lo: int, hi: int, edits) -> None:
         span = _node_span(n, f, lo, hi)
@@ -976,7 +1093,9 @@ class Lowerer:
         if span is None:
             unplaced.append(f"upcast {src}->{dst}")
             return
-        pointer = "*" in n.get("type", {}).get("qualType", "")
+        # `PUNKNOWN(x)`: a pointer typedef spells no `*`; the desugared type does.
+        ty = n.get("type", {})
+        pointer = "*" in (ty.get("desugaredQualType") or ty.get("qualType", ""))
         if pointer:
             edits.append((span[0], 0, "(&("))
             edits.append((span[1], 0, ")->" + path.rstrip(".") + ")"))

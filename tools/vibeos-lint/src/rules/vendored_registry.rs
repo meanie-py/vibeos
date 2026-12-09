@@ -1,4 +1,4 @@
-//! Default vendor registry audit; write/report APIs remain in tools/vendored.py.
+//! Default vendor registry audit; the writers and reports are `tools/codegen vendored`.
 use crate::{
     vendor_registry::{self, AuditSnapshot},
     Corpus, Rule,
@@ -20,118 +20,6 @@ fn read(c: &Corpus, path: &str) -> Result<String, String> {
         })
         .map_err(|e| format!("{path}: {e}"))
 }
-fn named_inputs(value: &Value, paths: &mut BTreeSet<String>) {
-    match value {
-        Value::Object(map) => {
-            for (key, value) in map {
-                if matches!(
-                    key.as_str(),
-                    "path" | "license_file" | "license_ref" | "patch" | "file"
-                ) {
-                    if let Some(path) = value.as_str() {
-                        paths.insert(path.into());
-                    }
-                }
-                named_inputs(value, paths);
-            }
-        }
-        Value::Array(values) => {
-            for value in values {
-                named_inputs(value, paths);
-            }
-        }
-        _ => (),
-    }
-}
-fn snapshot(c: &Corpus, registry: &Value) -> Result<AuditSnapshot, String> {
-    let mut required: BTreeSet<String> = [
-        "vendor.yaml",
-        "tools/rust-crates.yaml",
-        "sdk/lib/rust/Cargo.lock",
-        "THIRD-PARTY-NOTICES.md",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    named_inputs(registry, &mut required);
-    fn walk(
-        c: &Corpus,
-        rel: &Path,
-        required: &BTreeSet<String>,
-        out: &mut AuditSnapshot,
-    ) -> Result<(), String> {
-        let name = rel.to_string_lossy().replace('\\', "/");
-        if !rel.as_os_str().is_empty() {
-            for marker in [".git", ".rustc_info.json", "CACHEDIR.TAG"] {
-                if c.root.join(rel).join(marker).exists() {
-                    out.markers.insert(format!("{name}/{marker}"));
-                    return Ok(());
-                }
-            }
-        }
-        out.directories.insert(name.clone());
-        out.ordered_directories.push(name);
-        let entries = fs::read_dir(c.root.join(rel))
-            .map_err(|e| format!("vendor inventory {}: {e}", rel.display()))?;
-        let mut dirs = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let path = rel.join(entry.file_name());
-            let name = path.to_string_lossy().replace('\\', "/");
-            let kind = entry.file_type().map_err(|e| e.to_string())?;
-            // read_dir already supplies the file type on supported filesystems.
-            // Only symlinks need a separate stat to preserve os.walk's treatment
-            // of directory links (recorded, but never descended).
-            if kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()) {
-                out.directories.insert(name.clone());
-                if !kind.is_symlink()
-                    && ![
-                        ".git",
-                        ".claude",
-                        "build-i386",
-                        "build-amd64",
-                        "build-arm64",
-                    ]
-                    .contains(&name.as_str())
-                {
-                    dirs.push(path);
-                }
-            } else {
-                let source = path.extension().is_some_and(|ext| {
-                    ["c", "cpp", "cxx", "cc", "h", "hpp", "hxx"]
-                        .iter()
-                        .any(|want| ext.to_string_lossy().eq_ignore_ascii_case(want))
-                });
-                let text = if source || required.contains(&name) || entry.file_name() == "VENDORED"
-                {
-                    read(c, &name)?
-                } else {
-                    String::new()
-                };
-                out.ordered_files.push(name.clone());
-                out.files.insert(name, text);
-            }
-        }
-        for dir in dirs {
-            walk(c, &dir, required, out)?;
-        }
-        Ok(())
-    }
-    let mut out = AuditSnapshot {
-        // Standalone --root registries do not inherit this project's tolerated
-        // licence debts. A project checkout carries the canonical writer API.
-        is_project_repo: c.root.join("tools/vendored.py").is_file(),
-        ..Default::default()
-    };
-    walk(c, Path::new(""), &required, &mut out)?;
-    // Registry-selected files can live below an otherwise pruned directory.
-    for path in required {
-        if c.root.join(&path).is_file() && !out.files.contains_key(&path) {
-            out.files.insert(path.clone(), read(c, &path)?);
-        }
-    }
-    Ok(out)
-}
 impl Rule for VendoredRegistry {
     fn needs_workspace_rust(&self) -> bool {
         false
@@ -142,7 +30,7 @@ impl Rule for VendoredRegistry {
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
         let registry = crate::yaml::parse(&read(c, "vendor.yaml")?)?;
         let started = std::time::Instant::now();
-        let snapshot = snapshot(c, &registry)?;
+        let snapshot = vendor_registry::inventory(&c.root, &registry, &|p| read(c, p))?;
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
                 "TIMING\tvendor_inventory\t{:.3}\t{} files",
@@ -155,7 +43,7 @@ impl Rule for VendoredRegistry {
             .map(crate::yaml::parse)
             .transpose()?
             .unwrap_or(Value::Null);
-        let problems = vendor_registry::audit(c, &registry, &crates, &snapshot)?;
+        let problems = vendor_registry::audit(&registry, &crates, &snapshot)?;
         if problems.is_empty() {
             return Ok(vec![]);
         }
@@ -189,7 +77,7 @@ mod tests {
     #[test]
     fn selected_paths_include_version_probes_and_licences() {
         let mut paths = BTreeSet::new();
-        named_inputs(
+        vendor_registry::named_inputs(
             &serde_json::json!({"trees":[{"license_file":"COPYING", "version":{"file":"version.h"}}]}),
             &mut paths,
         );
@@ -208,7 +96,7 @@ mod tests {
         let c = Corpus::new(root.into(), vec![]);
         let registry = crate::yaml::parse(&read(&c, "vendor.yaml").unwrap()).unwrap();
         let mut paths = BTreeSet::new();
-        named_inputs(&registry, &mut paths);
+        vendor_registry::named_inputs(&registry, &mut paths);
         let mut snapshot = AuditSnapshot::default();
         for path in paths {
             if root.join(&path).is_file() {
@@ -236,5 +124,26 @@ mod tests {
             a.get(first..(first + 3).min(a.len())),
             b.get(first..(first + 3).min(b.len()))
         );
+    }
+    #[test]
+    fn every_tree_has_a_reproducible_grant_or_says_why_not() {
+        // Ported from tools/test_vendored.py: a registry that names a grant it cannot
+        // quote would ship a notices file with a silent hole in it.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let c = Corpus::new(root.into(), vec![]);
+        let registry = crate::yaml::parse(&read(&c, "vendor.yaml").unwrap()).unwrap();
+        let mut paths = BTreeSet::new();
+        vendor_registry::named_inputs(&registry, &mut paths);
+        let mut snapshot = AuditSnapshot::default();
+        for path in paths {
+            if root.join(&path).is_file() {
+                snapshot.files.insert(path.clone(), read(&c, &path).unwrap());
+            }
+        }
+        let reg = vibeos_codegen::vendor_registry::Registry::parse(&registry).unwrap();
+        for t in &reg.trees {
+            let (source, text) = vendor_registry::license_text(t, &snapshot).unwrap();
+            assert!(!text.trim().is_empty(), "{}: empty licence text from {source}", t.name);
+        }
     }
 }

@@ -132,7 +132,7 @@ def test_shared_receipts_normalize_worktree_paths(repo, tmp_path):
 
 
 def test_live_suites_are_never_reused(repo):
-    for label in ("pytest:tools/test_host_jobs.py", "pytest:tools/test_verify_ucrtbase_cohab.py"):
+    for label in ("pytest:tools/test_host_jobs.py", "pytest:tools/test_build_invalidation.py"):
         assert not receipts.eligibility(label)
         for _ in range(2):
             with receipts.ReceiptSession(repo) as session:

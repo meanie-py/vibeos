@@ -456,22 +456,7 @@ fn run_many(
                 shellcheck_bin(python).ok_or_else(|| Error::new("shellcheck is unavailable"))?;
             argv.extend(["--shellcheck".into(), sc.display().to_string()]);
         }
-        let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-        // The run's real width (vibeos-lint's pool is min(CPUs, 8) unless told otherwise):
-        // it holds that many broker slots and sizes its pool to what it was granted.
-        let width = std::thread::available_parallelism()
-            .map_or(1, |n| n.get())
-            .min(8);
-        let mut full = vec![
-            broker.display().to_string(),
-            "--kind".into(),
-            "lint".into(),
-            "--cpus".into(),
-            width.to_string(),
-            "--".into(),
-        ];
-        full.extend(argv);
-        Ok(full)
+        brokered_lint(repo, argv)
     };
     let cp = match attempt() {
         Ok(argv) => match run {
@@ -901,6 +886,27 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
+/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
+/// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
+pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
+    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    let width = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    let mut full = vec![
+        broker.display().to_string(),
+        "--kind".into(),
+        "lint".into(),
+        "--cpus".into(),
+        width.to_string(),
+        "--".into(),
+    ];
+    full.extend(argv);
+    Ok(full)
+}
+
 /// `rustlints.run_binary`.
 fn run_binary(
     run: &mut Run,
@@ -923,6 +929,7 @@ fn run_binary(
             "--python".into(),
             python.into(),
         ];
+        let argv = brokered_lint(repo, argv)?;
         let cp = command(run, repo, &argv, repo, stage)?;
         split_binary_output(&cp, names)
     };

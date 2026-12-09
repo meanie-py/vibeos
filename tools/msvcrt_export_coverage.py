@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """How much of msvcrt.dll's export table is Rust-backed, measured from the BINARIES.
 
+THIS FILE IS NOW A FACADE. The tool is `tools/codegen msvcrt-export-coverage`
+(vibeos_codegen::export_census), proven byte-identical against this file's last full
+version (902c68ec086) on 16 worktrees' real builds, every mode; running this file execs it
+with the same arguments. One deliberate divergence: when two spellings of a backing symbol
+are both defined, the census now names the one the spec writes (the symbol the export
+binds) instead of whichever a hash-ordered set yielded first.
+
 WHY THIS IS A TOOL AND NOT A NUMBER IN A DOC
 --------------------------------------------
 `docs/engineering/rust-port-status.md` carries this figure in its summary table, and it
@@ -13,7 +20,7 @@ command behind the rule.
 WHAT IT MEASURES
 ----------------
 For each export the DLL builds on the arch, which input of its REAL link line answers it:
-`export_census.census()`, which reads the link line out of build.ninja and asks `llvm-nm`
+the census (`tools/codegen export-census`), which reads the link line and asks `llvm-nm`
 which of those inputs defines the backing symbol, in resolution order. Rust-backed means a
 Rust archive answered (msvcrt-crt-rust, or the pseh-rust / setjmp-rust user builds named
 ahead of ntdll's import library).
@@ -32,82 +39,26 @@ FLEET ISOLATION: reads THIS worktree's build-<arch> only, and hard-fails if it i
 or older than the Rust sources (the census's own checks).
 
 Usage:
-    python3 tools/msvcrt_export_coverage.py [--arch amd64] [--list]
+    tools/codegen msvcrt-export-coverage [--arch amd64] [--list] [--dll msvcrt]
 """
 
 from __future__ import annotations
 
-import argparse
+import os
 import sys
 from pathlib import Path
+from typing import NoReturn
 
-REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
-import export_census  # noqa: E402
-
-#: Every CRT DLL whose cargo cell links msvcrt-crt-cargo (BODY_CRATE in its CMakeLists).
-#: msvcrt20/msvcrt40/crtdll are i386-only.
-DLLS = ("msvcrt", "msvcrt20", "msvcrt40", "crtdll")
-
-#: Imported names that are deliberate, with why.
-DELIBERATE_IMPORTS = {"memmove": "deliberately NOT Rust — field manual §9.65"}
+ROOT = Path(__file__).resolve().parent.parent
 
 
-def classify(label: str) -> str:
-    """One census bucket label -> rust / imported / excluded / C."""
-    if label == "rust" or (label.startswith("archive: ") and "_rust" in label):
-        return "rust"
-    if label in ("stub", "forward"):
-        return "excluded"
-    if label in ("archive: libntdll.a", "archive: libkernel32.a"):
-        return "imported"
-    return "C"
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--arch", default="amd64", choices=["i386", "amd64", "arm64"])
-    ap.add_argument("--list", action="store_true", help="print the names in each non-Rust group")
-    ap.add_argument("--dll", default="msvcrt", choices=DLLS, help="which CRT DLL to measure")
-    args = ap.parse_args()
-
-    if not (REPO / f"build-{args.arch}/dll/win32/{args.dll}/{args.dll}.dll").is_file():
-        sys.exit(
-            f"FAIL: {args.dll} is not built for {args.arch} (msvcrt20/msvcrt40/crtdll are "
-            f"i386-only).\nfix: ./vibeos-cli build --arch {args.arch}"
-        )
-    r = export_census.census(args.dll, args.arch)
-    groups: dict[str, list[tuple[str, str]]] = {"rust": [], "imported": [], "excluded": [], "C": []}
-    cxx = 0
-    for label, names in r["buckets"].items():
-        for name, member in names:
-            if name.startswith("?"):
-                cxx += 1
-                continue
-            groups[classify(label)].append((name, f"{label} {member}".strip()))
-    if "UNRESOLVED" in r["buckets"]:
-        sys.exit("FAIL: the census could not attribute every export — run tools/export_census.py")
-
-    denom = len(groups["rust"]) + len(groups["imported"]) + len(groups["C"])
-    if not denom:
-        sys.exit("FAIL: 0 implemented exports — the spec parser is broken")
-    print(f"{args.dll}.dll export coverage ({args.arch})")
-    print(
-        f"  {len(groups['rust'])} of {denom} implemented exports Rust-backed "
-        f"— {100 * len(groups['rust']) // denom}%"
-    )
-    print(f"  excluded: {len(groups['excluded'])} stubs/forwards, {cxx} C++-mangled")
-    misbound = [n for n, _ in groups["imported"] if n not in DELIBERATE_IMPORTS]
-    for name, _ in sorted(groups["imported"]):
-        why = DELIBERATE_IMPORTS.get(name, "MISBOUND: another DLL's import library answers it")
-        print(f"  imported: {name} ({why})")
-    print(f"  still C: {len(groups['C'])}")
-    if args.list:
-        for name, where in sorted(groups["C"]):
-            print(f"    {name}  <- {where}")
-    # Loud on purpose: either one is a binding the Rust does not own and nobody chose.
-    return 1 if misbound or groups["C"] else 0
+def main() -> NoReturn:
+    tool = ROOT / "tools" / "codegen"
+    try:
+        os.execv(str(tool), [str(tool), "msvcrt-export-coverage", *sys.argv[1:]])
+    except OSError as error:
+        raise SystemExit(f"cannot launch native tool {tool}: {error}") from error
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

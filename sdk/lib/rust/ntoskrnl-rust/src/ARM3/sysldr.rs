@@ -80,6 +80,21 @@ unsafe fn MiCacheImageSymbols(base_address: PVOID) -> PVOID {
     debug_directory
 }
 
+/// Tear down a system image mapped by MiLoadImageSection: free its pages, then give the
+/// system PTEs it reserved back (upstream 6c515f5aa66). Before this, every driver unload --
+/// and every load that failed after mapping -- leaked the image's whole PTE range.
+unsafe fn MiUnmapSystemImage(image_base: PVOID, image_size: ULONG) {
+    let base_pte = MiAddressToPte(image_base);
+    let number_of_pages = (ROUND_TO_PAGES(image_size as usize) >> PAGE_SHIFT) as ULONG;
+
+    // Large-page and session image mappings are not supported (MiUseLargeDriverPage is a
+    // stub and session loads are refused, so neither can reach here).
+    ntkrnl_sys::ASSERT!(!MI_IS_SESSION_ADDRESS(image_base));
+
+    MiDeleteSystemPageableVm(base_pte, number_of_pages as PFN_NUMBER, 0, core::ptr::null_mut());
+    MiReleaseSystemPtes(base_pte, number_of_pages, SystemPteSpace);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MiLoadImageSection(
     section_ptr: *mut PSECTION,
@@ -926,6 +941,22 @@ pub unsafe extern "system" fn MmUnloadSystemImage(image_handle: PVOID) -> NTSTAT
     // MiDereferenceImports((*ldr_entry).LoadedImports);
     MiClearImports(ldr_entry);
 
+    // Delete the image mapping and return its system PTEs (upstream 6c515f5aa66; the C
+    // used to say "FIXME: Free the driver" and leak it). Only images MmLoadSystemImage
+    // put into system PTE space carry LDRP_SYSTEM_MAPPED -- the boot drivers still sit
+    // wherever the loader placed them, and are left alone.
+    if ((*ldr_entry).Flags & LDRP_SYSTEM_MAPPED) != 0 {
+        MiUnmapSystemImage((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage);
+    } else {
+        extern "C" {
+            fn DbgPrint(Format: *const i8, ...) -> u32;
+        }
+        DbgPrint(
+            b"Leaking non system-mapped image: %wZ\n\0".as_ptr() as *const i8,
+            core::ptr::addr_of_mut!((*ldr_entry).BaseDllName),
+        );
+    }
+
     if had_entry != 0 {
         if !(*ldr_entry).FullDllName.Buffer.is_null() {
             ExFreePoolWithTag((*ldr_entry).FullDllName.Buffer as PVOID, TAG_LDR_WSTR);
@@ -1275,6 +1306,10 @@ pub unsafe extern "system" fn MmLoadSystemImage(
     let mut lock_owned = false;
     let mut ldr_entry: *mut LDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
     let mut loaded_imports: PVOID = MM_SYSLDR_NO_IMPORTS;
+    // Set once MiLoadImageSection has reserved system PTEs: a failure after that point
+    // must give them back (the C's `Quickie` teardown).
+    let mut module_load_base: PVOID = core::ptr::null_mut();
+    let mut driver_size: ULONG = 0;
 
     // Split FileName into BaseDirectory + BaseName.
     let mut base_name: _UNICODE_STRING = core::mem::zeroed();
@@ -1450,7 +1485,6 @@ pub unsafe extern "system" fn MmLoadSystemImage(
     }
 
     // Load the image into a kernel-mode region.
-    let mut module_load_base: PVOID = core::ptr::null_mut();
     let st = MiLoadImageSection(
         core::ptr::addr_of_mut!(section),
         core::ptr::addr_of_mut!(module_load_base),
@@ -1459,7 +1493,7 @@ pub unsafe extern "system" fn MmLoadSystemImage(
         core::ptr::null_mut(),
     );
 
-    let driver_size = (*((*section).Segment as *mut _MM_IMAGE_SECTION_OBJECT))
+    driver_size = (*((*section).Segment as *mut _MM_IMAGE_SECTION_OBJECT))
         .ImageInformation.ImageFileSize as ULONG;
 
     if flags == 0 {
@@ -1616,6 +1650,14 @@ pub unsafe extern "system" fn MmLoadSystemImage(
         Ok(()) => STATUS_SUCCESS,
         Err(s) => s,
     };
+
+    // A failure after the image was mapped tears the mapping down. module_load_base is
+    // set only once MiLoadImageSection has reserved the PTEs, and the load lock is still
+    // held then. (`Err(STATUS_SUCCESS)` is the already-loaded early out, before any map.)
+    if !NT_SUCCESS(final_status) && !module_load_base.is_null() {
+        ntkrnl_sys::ASSERT!(lock_owned);
+        MiUnmapSystemImage(module_load_base, driver_size);
+    }
 
     if lock_owned {
         KeReleaseMutant(core::ptr::addr_of_mut!(MmSystemLoadLock), MUTANT_INCREMENT, 0, 0);

@@ -333,7 +333,19 @@ class _Parser:
         node = self.primary()
         while True:
             tok = self.peek()
-            if tok == "(":
+            if (
+                tok == "("
+                and node.kind == "ident"
+                and (node.text in _INT or node.text in self.types)
+            ):
+                # A C++ functional cast, `ULONGLONG(t)` (portcls.h's GTI_MILLISECONDS): the
+                # same conversion as `(ULONGLONG)t`. Read as a call it came out as
+                # `ULONGLONG((t) as _)`, a call of a type alias.
+                self.take()
+                inner = self.assign()
+                self.take(")")
+                node = Node("cast", kids=(inner,), ctype=(node.text, False), volatile=False)
+            elif tok == "(":
                 self.take()
                 args: list[Node] = []
                 if self.peek() != ")":
@@ -1218,6 +1230,29 @@ def guid_initializer(name: str, expansion: str) -> str | None:
     )
 
 
+def _has_sizeof(n: Node) -> bool:
+    return n.kind == "sizeof_type" or any(_has_sizeof(k) for k in n.kids if isinstance(k, Node))
+
+
+def _size_arith(n: Node) -> bool:
+    """Only integer literals and `sizeof(T)` under `+ - * / << >>`: a size, nothing read."""
+    if n.kind in ("num", "sizeof_type"):
+        return True
+    if n.kind == "binary" and n.text in ("+", "-", "*", "/", "<<", ">>"):
+        return all(_size_arith(k) for k in n.kids)
+    return n.kind == "comma" and len(n.kids) == 1 and _size_arith(n.kids[0])
+
+
+def _usize_arith(n: Node) -> str:
+    if n.kind == "num":
+        return f"{_c_literal(n.text)}usize" if not n.text.endswith("usize") else n.text
+    if n.kind == "sizeof_type":
+        return emit(n)
+    if n.kind == "comma":
+        return _usize_arith(n.kids[0])
+    return f"({_usize_arith(n.kids[0])} {n.text} {_usize_arith(n.kids[1])})"
+
+
 def lowers_as_cast(expansion: str, island: set[str]) -> bool:
     """Whether `object_items` takes this expansion as a cast-typed constant, i.e. whether it
     is the macros stage's and not resolve's clang facts. Resolve used to decide by the TEXT
@@ -1334,6 +1369,12 @@ def object_items(
                 # `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)` (ucx01000's
                 # hostctl.h): no integer fact can own a size, so the skip below lost it.
                 out[n] = f"pub const {n}: usize = {emit(node)};"
+                continue
+            if _size_arith(node) and _has_sizeof(node):
+                # portcls.h's `PORT_CLASS_DEVICE_EXTENSION_SIZE ( 64 * sizeof(ULONG_PTR) )`:
+                # 256 on 32-bit, 512 on 64-bit, so resolve's one-value-per-tree fact refuses
+                # it -- and `size_of` is exactly the per-target answer.
+                out[n] = f"pub const {n}: usize = {_usize_arith(node)};"
                 continue
             if node.kind != "cast" or node.ctype[0] == "()":
                 continue  # an integer constant: resolve's facts own it (lowers_as_cast)

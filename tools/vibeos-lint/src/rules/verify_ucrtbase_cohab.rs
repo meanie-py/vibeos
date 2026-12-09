@@ -1,4 +1,6 @@
-//! Rust source-rule port of `verify_ucrtbase_cohab.py`.
+//! Keeps msvcrt's CRT out of ucrtbase (the native port of the retired
+//! verify_ucrtbase_cohab.py). Its objects-and-nm model is shared with
+//! `tools/codegen ucrt-burndown` (vibeos_codegen::ucrt_burndown).
 use crate::{Corpus, Rule, SourceFile, SourceSet};
 use regex::Regex;
 use serde_json::Value;
@@ -6,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use vibeos_codegen::ucrt_burndown::{
+    archive_path, cell_own_objects, nm_defined, objects_under, parse_spec_exports,
+};
 
 pub struct VerifyUcrtbaseCohab;
 const INPUTS: &[SourceSet] = &[
@@ -63,12 +68,6 @@ const REBUILD: &[(&str, &str, &str)] = &[
         "msvcrt-crt-cargo",
     ),
 ];
-const ARCH_TAGS: &[(&str, &[&str])] = &[
-    ("i386", &["i386", "win32"]),
-    ("amd64", &["x86_64", "win64"]),
-    ("arm64", &["arm64", "win64"]),
-];
-const UCRT_OBJ_DIR: &str = "sdk/lib/ucrt/CMakeFiles/ucrt.dir";
 
 fn re(p: &'static str) -> &'static Regex {
     static R: OnceLock<BTreeMap<&'static str, Regex>> = OnceLock::new();
@@ -337,64 +336,6 @@ fn check_win32_abi(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
 /// archive it linked and the cell's OUT_DIR (whose objs/ holds the spec2def stubs it
 /// compiled). Never a fixed path in the build dir: a tree that linked ucrtbase through cmake
 /// left a libcrt_shared_cargo.a there that nothing rebuilds.
-fn cell_link(root: &Path, build: &Path) -> Option<(PathBuf, PathBuf)> {
-    let dep = std::fs::read_to_string(build.join("dll/win32/ucrtbase/ucrtbase.dll.d")).ok()?;
-    let real = |t: &str| match t.strip_prefix("/tmp/vibeos/") {
-        Some(rest) => root.join(rest),
-        None => PathBuf::from(t),
-    };
-    let toks: Vec<&str> = dep
-        .split_whitespace()
-        .map(|t| t.trim_end_matches(':'))
-        .collect();
-    let archive = toks
-        .iter()
-        .find(|t| t.ends_with("/libcrt_shared_cargo.a"))?;
-    let stubs = toks
-        .iter()
-        .find(|t| t.ends_with("/out/spec-gen/module_stubs.c"))?;
-    let out = Path::new(stubs).parent()?.parent()?.to_str()?;
-    let archive = real(archive);
-    archive.is_file().then(|| (archive, real(out)))
-}
-fn archive_path(root: &Path, build: &Path) -> Option<PathBuf> {
-    cell_link(root, build).map(|(a, _)| a)
-}
-/// The cell's own objects: what spec2def generated for ucrtbase.spec (`*-module_stubs.o`).
-fn cell_own_objects(root: &Path, build: &Path) -> Vec<PathBuf> {
-    let Some((_, out)) = cell_link(root, build) else {
-        return Vec::new();
-    };
-    let mut found: Vec<PathBuf> = objects_under(&out.join("objs"))
-        .into_iter()
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with("-module_stubs.o"))
-        })
-        .collect();
-    // reactos-link's native-object path compiles the stubs as `native-<hash>.o` in the OUT_DIR
-    // root instead, with a `native-<hash>.d` beside it naming the source it compiled.
-    if let Ok(entries) = std::fs::read_dir(&out) {
-        for dep in entries.flatten().map(|e| e.path()) {
-            let is_native_d = dep
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("native-") && n.ends_with(".d"));
-            if !is_native_d {
-                continue;
-            }
-            let names_stubs =
-                std::fs::read_to_string(&dep).is_ok_and(|t| t.contains("/spec-gen/module_stubs.c"));
-            let obj = dep.with_extension("o");
-            if names_stubs && obj.is_file() {
-                found.push(obj);
-            }
-        }
-    }
-    found.sort();
-    found
-}
 fn archive_crates(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
     let manifests = files
         .iter()
@@ -518,34 +459,6 @@ fn stale_against(
     }
     None
 }
-fn nm_defined(root: &Path, paths: &[PathBuf]) -> Option<BTreeSet<String>> {
-    if paths.is_empty() {
-        return Some(BTreeSet::new());
-    }
-    let mut commands = vec![
-        root.join(".build-tools/llvm-mingw/bin/llvm-nm"),
-        PathBuf::from("llvm-nm"),
-        PathBuf::from("nm"),
-    ];
-    while let Some(nm) = commands.first().cloned() {
-        commands.remove(0);
-        let Ok(out) = Command::new(&nm).arg("--defined-only").args(paths).output() else {
-            continue;
-        };
-        if !out.status.success() {
-            continue;
-        }
-        let mut syms = BTreeSet::new();
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            let p = line.split_whitespace().collect::<Vec<_>>();
-            if p.len() == 3 && p[1].len() == 1 && "TDBR".contains(p[1]) {
-                syms.insert(p[2].to_owned());
-            }
-        }
-        return Some(syms);
-    }
-    None
-}
 fn graph_objects(build: &Path) -> Option<BTreeSet<PathBuf>> {
     let text = std::fs::read_to_string(build.join("build.ninja")).ok()?;
     let mut out = BTreeSet::new();
@@ -558,75 +471,6 @@ fn graph_objects(build: &Path) -> Option<BTreeSet<PathBuf>> {
         }
     }
     Some(out)
-}
-fn objects_under(path: &Path) -> Vec<PathBuf> {
-    if path.is_file() {
-        return vec![path.to_owned()];
-    }
-    let mut out = Vec::new();
-    let Ok(iter) = std::fs::read_dir(path) else {
-        return out;
-    };
-    let mut entries = iter
-        .filter_map(Result::ok)
-        .map(|x| x.path())
-        .collect::<Vec<_>>();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            out.extend(objects_under(&p));
-        } else if p.extension().is_some_and(|e| e == "obj" || e == "o") {
-            out.push(p);
-        }
-    }
-    out
-}
-fn parse_spec_exports(text: &str, arch: &str) -> Result<BTreeSet<String>, String> {
-    let tag_re = crate::regexes::cached(r"-arch=(\S+)").unwrap();
-    let spec_re = crate::regexes::cached(
-        r"^\s*(?:@|\d+)\s+(\S+)((?:\s+-\S+)*)\s+(\S+?)\s*(\(.*\))?(?:\s+(\S+))?\s*$",
-    )
-    .unwrap();
-    let wanted = ARCH_TAGS
-        .iter()
-        .find(|(a, _)| *a == arch)
-        .map(|(_, x)| *x)
-        .ok_or_else(|| format!("unknown arch {arch}"))?;
-    let known = ["i386", "win32", "x86_64", "win64", "arm64", "arm"];
-    let mut out = BTreeSet::new();
-    for raw in text.lines() {
-        let line = raw.split('#').next().unwrap_or("").trim_end();
-        let Some(m) = spec_re.captures(line) else {
-            continue;
-        };
-        let flags = &m[2];
-        if let Some(a) = tag_re.captures(flags) {
-            let tags = a[1].split(',').collect::<Vec<_>>();
-            let yes = tags
-                .iter()
-                .copied()
-                .filter(|t| !t.starts_with('!'))
-                .collect::<BTreeSet<_>>();
-            let no = tags
-                .iter()
-                .filter_map(|t| t.strip_prefix('!'))
-                .collect::<BTreeSet<_>>();
-            for t in yes.union(&no) {
-                if !known.contains(t) {
-                    return Err(format!(
-                        "export_census: ucrtbase.spec: unknown -arch= tag(s) {t}"
-                    ));
-                }
-            }
-            if no.iter().any(|t| wanted.contains(t))
-                || (!yes.is_empty() && !yes.iter().any(|t| wanted.contains(t)))
-            {
-                continue;
-            }
-        }
-        out.insert(m[3].to_owned());
-    }
-    Ok(out)
 }
 fn takeovers(
     root: &Path,
@@ -856,21 +700,33 @@ fn check_export_imports(
             ));
             continue;
         };
-        for name in exports {
-            if let Some(import) = imports.get(&name) {
-                let allowed = [
-                    "memchr", "memcmp", "memcpy", "memmove", "memset", "strchr", "strrchr",
-                    "strstr", "wcschr", "wcsrchr", "wcsstr",
-                ]
-                .contains(&name.as_str())
-                    && import.to_lowercase() == "ntdll.dll";
-                if !allowed {
-                    out.push(format!("ucrtbase {arch}: `{name}` is exported but answered by an import from {import} -- no object on the link line defines it, so the import library did. A takeover deleted its body without porting it. fix: port it into ucrt-rust (or, if the forward is deliberate, add it to EXPORT_IMPORT_ALLOWED with the reason)"));
-                }
+        out.extend(export_import_findings(arch, &exports, &imports));
+    }
+    Ok(out)
+}
+
+/// Exports that the DLL answers by importing them. The deliberate forwards to ntdll are
+/// allowed, but ONLY from ntdll.
+fn export_import_findings(
+    arch: &str,
+    exports: &BTreeSet<String>,
+    imports: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in exports {
+        if let Some(import) = imports.get(name) {
+            let allowed = [
+                "memchr", "memcmp", "memcpy", "memmove", "memset", "strchr", "strrchr", "strstr",
+                "wcschr", "wcsrchr", "wcsstr",
+            ]
+            .contains(&name.as_str())
+                && import.to_lowercase() == "ntdll.dll";
+            if !allowed {
+                out.push(format!("ucrtbase {arch}: `{name}` is exported but answered by an import from {import} -- no object on the link line defines it, so the import library did. A takeover deleted its body without porting it. fix: port it into ucrt-rust (or, if the forward is deliberate, add it to EXPORT_IMPORT_ALLOWED with the reason)"));
             }
         }
     }
-    Ok(out)
+    out
 }
 
 fn burndown_stale(
@@ -912,53 +768,17 @@ fn burndown_stale(
     None
 }
 
-fn undecorate(s: &str) -> &str {
-    s.trim_start_matches('_').split('@').next().unwrap_or(s)
-}
-
+/// MICROSOFT-bucket size from the shared model (tools/codegen ucrt-burndown), so the
+/// ratchet and the report count the same thing.
 fn burndown_count(
     root: &Path,
     files: &BTreeMap<PathBuf, &SourceFile>,
     arch: &str,
 ) -> Option<usize> {
-    let build = root.join(format!("build-{arch}"));
-    let ninja = std::fs::read_to_string(build.join("build.ninja")).ok()?;
-    let linked_re = Regex::new(&format!(r"{}/\S+?\.obj", regex::escape(UCRT_OBJ_DIR))).ok()?;
-    let ucrt_objs = linked_re
-        .find_iter(&ninja)
-        .map(|m| build.join(m.as_str()))
-        .filter(|p| p.is_file())
-        .collect::<BTreeSet<_>>();
-    let mut ours_paths = Vec::new();
-    for (_, rel) in OURS.iter().take(8) {
-        ours_paths.extend(objects_under(&build.join(rel)));
-    }
-    ours_paths.extend(cell_own_objects(root, &build));
-    if let Some(a) = archive_path(root, &build) {
-        ours_paths.push(a);
-    }
-    let ours = nm_defined(root, &ours_paths)?
-        .into_iter()
-        .map(|s| undecorate(&s).to_owned())
-        .collect::<BTreeSet<_>>();
-    let mut ms = BTreeSet::new();
-    for obj in ucrt_objs {
-        if let Some(syms) = nm_defined(root, &[obj]) {
-            ms.extend(syms.into_iter().map(|s| undecorate(&s).to_owned()));
-        }
-    }
     let spec = content(files, "dll/win32/ucrtbase/ucrtbase.spec")?;
-    let exported = parse_spec_exports(spec, arch)
-        .ok()?
-        .into_iter()
-        .map(|s| undecorate(&s).to_owned())
-        .collect::<BTreeSet<_>>();
-    Some(
-        exported
-            .intersection(&ms)
-            .filter(|x| !ours.contains(*x))
-            .count(),
-    )
+    vibeos_codegen::ucrt_burndown::classify(root, arch, spec)
+        .ok()
+        .map(|b| b.microsoft.len())
 }
 
 fn check_burndown(
@@ -984,18 +804,73 @@ fn check_burndown(
         let Some(have) = burndown_count(&c.root, files, arch) else {
             continue;
         };
-        if have > ceiling {
-            out.push(format!(
-                "ucrt burn-down REGRESSED on {arch}: {have} exports are answered by vendored Microsoft C, up from the recorded {ceiling}. Something re-enabled a sdk/lib/ucrt body or dropped one of ours. Investigate before re-recording: the ceiling in tools/ucrt-takeover.yaml only ever goes DOWN. (python3 tools/ucrt_burndown.py --arch {arch})"
-            ));
-        }
+        out.extend(burndown_finding(arch, have, ceiling));
     }
     Ok(out)
+}
+
+/// The ratchet: more vendored-C answers than the recorded ceiling fails; fewer is fine
+/// (the ceiling is re-recorded by hand, and only ever DOWN).
+fn burndown_finding(arch: &str, have: usize, ceiling: usize) -> Option<String> {
+    (have > ceiling).then(|| format!(
+        "ucrt burn-down REGRESSED on {arch}: {have} exports are answered by vendored Microsoft C, up from the recorded {ceiling}. Something re-enabled a sdk/lib/ucrt body or dropped one of ours. Investigate before re-recording: the ceiling in tools/ucrt-takeover.yaml only ever goes DOWN. (tools/codegen ucrt-burndown --arch {arch})"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_export_answered_by_an_import_is_caught_and_only_ntdll_forwards_are_allowed() {
+        let exports: BTreeSet<String> = ["memcpy", "strstr", "_wcsdup", "ceilf"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let imports: BTreeMap<String, String> = [
+            ("memcpy", "NTDLL.dll"),   // allow-listed, from ntdll: fine
+            ("strstr", "msvcrt.dll"),  // allow-listed NAME from the wrong DLL: caught
+            ("_wcsdup", "msvcrt.dll"), // not allow-listed: caught
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        let found = export_import_findings("amd64", &exports, &imports);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found
+            .iter()
+            .any(|f| f.contains("`strstr`") && f.contains("msvcrt.dll")));
+        assert!(found.iter().any(|f| f.contains("`_wcsdup`")));
+        // ceilf is defined (not imported): nothing to say.
+        assert!(!found.iter().any(|f| f.contains("ceilf")));
+    }
+
+    #[test]
+    fn the_burndown_ratchet_fails_a_regression_and_accepts_an_improvement() {
+        assert!(burndown_finding("i386", 101, 100)
+            .unwrap()
+            .contains("REGRESSED on i386: 101"));
+        assert_eq!(burndown_finding("i386", 100, 100), None);
+        assert_eq!(burndown_finding("i386", 42, 100), None);
+    }
+
+    #[test]
+    fn a_missing_build_is_neither_a_pass_verdict_nor_a_finding() {
+        // No build-<arch> at all: the build-dependent checks say nothing (the source checks
+        // still run); they never invent an archive verdict.
+        let t = std::env::temp_dir().join(format!("ucrt-cohab-nobuild-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        let c = Corpus::new(t.clone(), vec![]);
+        let fs = files(&[(
+            "tools/ucrt-takeover.yaml",
+            "burndown:\n  i386: 1\n  amd64: 1\n  arm64: 1\n",
+        )]);
+        assert_eq!(check_archive(&c, &fs).unwrap(), Vec::<String>::new());
+        assert_eq!(check_burndown(&c, &fs).unwrap(), Vec::<String>::new());
+        assert_eq!(check_export_imports(&c, &fs).unwrap(), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&t);
+    }
 
     fn files(items: &[(&str, &str)]) -> BTreeMap<PathBuf, &'static SourceFile> {
         let owned = items

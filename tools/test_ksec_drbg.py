@@ -22,4 +22,4 @@ def test_ksec_drbg(tmp_path: Path) -> None:
         text=True,
     )
     result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
-    assert "8 passed; 0 failed" in result.stdout
+    assert "10 passed; 0 failed" in result.stdout

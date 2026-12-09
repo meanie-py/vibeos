@@ -4,7 +4,7 @@
 #
 # `crt-shared-rust` is the Rust twin of cmake's `msvcrt_shared`: the handful of
 # TUs compiled into BOTH msvcrt.dll and ucrtbase.dll. It is deliberately walled
-# off — no dependency edge to `msvcrt-crt-rust`, and `verify_ucrtbase_cohab.py`
+# off — no dependency edge to `msvcrt-crt-rust`, and the `verify_ucrtbase_cohab` lint
 # asserts its archive is a SUBSET of what our C on ucrtbase's link line defines.
 # That wall stops the 856-body accident: linking msvcrt's archive into ucrtbase
 # would silently replace genuine UCRT bodies with ones graded at `_MSVCR_VER=0`,
@@ -20,7 +20,7 @@
 # somebody declared it and graded it. So every symbol this crate defines must be
 # listed in `tools/ucrt-takeover.yaml` with the family's argument and its oracle,
 # and the gate fails BOTH ways: an undeclared symbol here, or a declaration that
-# no longer matches a symbol. `tools/ucrt_burndown.py` reads the same list, so
+# no longer matches a symbol. `tools/codegen ucrt-burndown` reads the same list, so
 # "how much Microsoft C is left" and "what have we claimed" cannot drift apart.
 #
 # ── THE RULE THAT KEEPS THE WALL STANDING ────────────────────────────────────

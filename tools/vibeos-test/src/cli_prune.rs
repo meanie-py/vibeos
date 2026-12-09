@@ -229,6 +229,9 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         None => Value::Null,
         Some(_) => json!(vibeos_build::diskspace::free_bytes(f.repo)?),
     };
+    // The survey reads every lane's build outputs; say so before a silence that can last a
+    // minute on a cold cache, or the operator kills it as hung.
+    eprintln!("prune: measuring build outputs in {} worktree(s)...", worktrees.len());
     let plan = prune_op(f.repo, "plan", json!({
         "repo": f.repo, "worktrees": worktrees, "live": f.live_qemu(&worktrees)?,
         "active": f.active_builds(&worktrees)?, "now": now(), "allow_self": o.allow_self,

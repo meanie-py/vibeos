@@ -1,101 +1,28 @@
 #!/usr/bin/env python3
 """Replace a crate's per-module `extern` redeclarations with `use` of ONE declaration.
 
-    python3 tools/extern_to_use.py sdk/lib/rust/fastfat-rust/src FatRaiseStatus,FatIsFat32
-    python3 tools/extern_to_use.py <src> NAME,NAME --to externs [--dry-run]
+The command is native: `tools/codegen extern-to-use` (vibeos_codegen::extern_to_use) --
+own definitions, `--to`, `--canonical`, `--census` and `--bridges`. Proven byte-identical
+against this file's last full version on stdout, stderr, exit code and every rewritten
+file, over all 595 crates under sdk/lib/rust in every mode (1,557 files rewritten).
 
-Translated crates declare the same function in every module that calls it, each with its own
-guess at the signature; `clashing_extern_declarations` counts the disagreements and nothing
-checks them against the truth. Two cases, one move:
+    tools/codegen extern-to-use sdk/lib/rust/fastfat-rust/src FatRaiseStatus,FatIsFat32
+    tools/codegen extern-to-use <src> NAME,NAME --to externs [--dry-run]
 
-  * the crate DEFINES the function (a `#[no_mangle] pub ... fn` in one module): every other
-    module's declaration becomes `use crate::<that module>::<name>;`, so each call is checked
-    against the real definition.
-  * the function lives outside the crate: write one canonical declaration in a module (e.g.
-    `externs.rs`, from the C or the -sys bindgen) and pass `--to externs`.
-
-Then build: the type errors that appear are exactly the call sites that disagreed with the
-truth. Run `rustconv crate-repair` for the mechanical ones and read the rest against the C
-(fastfat, 2026-10-11: 311 redeclarations, 242 errors, a handful real). Only declarations
-starting a line are removed; a one-line `} extern "C" { fn X(..); }` fragment is reported
-by the build as a duplicate name and needs a hand edit.
+This file is a COMPATIBILITY FACADE: running it execs that command with the same arguments.
+It keeps the crate module walk (`module_files`, `module_path`) and `GENERATED` importable,
+for tools/rustconv/struct_to_island.py and drop_crate_globals.py.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
+import os
 import re
 import sys
 from pathlib import Path
+from typing import NoReturn
 
-DEF = (
-    r"^\s*(?:#\[[^\]\n]*\]\s*)*pub(?:\(crate\))?\s+(?:unsafe\s+)?"
-    r"(?:extern\s+\"[^\"]+\"\s+)?fn\s+{n}\b"
-)
-MARK_OWN = "// The crate's own functions: the definition is the declaration."
-MARK_TO = "// One declaration per external symbol: {to}.rs."
-
-
-def decl_re(name: str) -> re.Pattern[str]:
-    """A bodiless `fn NAME(..) [-> T];` starting a line, with nested parens, and its newline,
-    together with the attribute lines right above it (`attrs`): an attribute belongs to the
-    declaration, and a `#[link_name]` makes it a different symbol."""
-    # Its `///` doc comment goes with it: left behind, it documents nothing and is a parse
-    # error before a closing `}` (shell32, 2026-10-17: three of them explained the very
-    # re-declarations being removed).
-    return re.compile(
-        rf"^(?P<docs>(?:[ \t]*///[^\n]*\n)*)"
-        # An attribute may also sit on the `fn` line itself (`#[link_name = "X"] fn Y(..);`).
-        rf"(?P<attrs>(?:[ \t]*#\[[^\n]*\][ \t]*\n)*(?:[ \t]*#\[[^\]\n]*\][ \t]*)*)"
-        rf"[ \t]*(?P<vis>pub(?:\([^)]*\))?\s+)?"
-        rf"fn\s+{name}\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"
-        rf"\s*(?:->\s*[^;{{]+?)?\s*;[ \t]*\n?",
-        re.M,
-    )
-
-
-def _has_body(text: str, at: int) -> bool:
-    """The signature starting at `at` reaches a `{` before a `;` at paren depth 0: a
-    definition, not a bindgen island's bodiless `pub fn X(..);` in an extern block."""
-    depth = 0
-    for c in text[at:]:
-        if c in "([<":
-            depth += 1
-        elif c in ")]>":
-            depth -= 1
-        elif depth <= 0 and c in "{;":
-            return c == "{"
-    return False
-
-
-def find_defs(files: dict[str, str], names: list[str]) -> dict[str, str]:
-    """name -> the module that defines it. Refuses a name defined zero or several times."""
-    out = {}
-    for n in names:
-        defs = [
-            (m, d)
-            for m, t in files.items()
-            for d in re.finditer(DEF.format(n=n), t, re.M)
-            if _has_body(t, d.end())
-        ]
-        hits = sorted({m for m, _ in defs})
-        if len(hits) != 1:
-            raise SystemExit(f"{n}: defined in {hits or 'no module'}; pass --to <module>")
-        # A definition under `#[cfg(..)]` does not exist on every target, so a `use` of it
-        # fails where it is compiled out: cdrom's KeQueryTickCount is defined only off i386
-        # (a real kernel export there), and the declarations it replaced were the i386 path.
-        if any(re.search(r"#\[cfg\(", d.group(0)) for _, d in defs):
-            raise SystemExit(f"{n}: its definition is cfg-gated; declare the other targets' path")
-        out[n] = hits[0]
-    return out
-
-
-def insert_uses(text: str, uses: list[str], mark: str) -> str:
-    """After the first top-level `use` statement, or after the leading comments/attributes."""
-    m = re.search(r"^use [^;]*;\n", text, re.M)
-    at = m.end() if m else re.match(r"(?:(?://[^\n]*|#!\[[^\n]*\]|[ \t]*)\n)*", text).end()
-    return text[:at] + mark + "\n" + "\n".join(uses) + "\n" + text[at:]
+REPO = Path(__file__).resolve().parent.parent
 
 
 # Case-insensitive: own_exports_decls.rs says "do not edit by hand", and missing it let the
@@ -126,187 +53,6 @@ def _inline_mods_around(text: str, at: int) -> list[str]:
         if m.end() <= at < k:
             names.append(m.group(1))
     return names
-
-
-def _inline_mod_at(text: str, at: int) -> int | None:
-    """Offset just past the `{` of the innermost inline `mod x { .. }` enclosing `at`, or
-    None at file level. A `use` for a declaration removed from `mod k32 { extern .. }` must
-    go inside it: callers spell it `k32::HeapAlloc` (ole32's winrt_string.rs)."""
-    best = None
-    for m in _INLINE_MOD.finditer(text, 0, at):
-        depth, k = 0, m.end() - 1
-        while k < len(text):
-            if text[k] == "{":
-                depth += 1
-            elif text[k] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            k += 1
-        if m.end() <= at < k:
-            best = m.end()
-    return best
-
-
-def _norm_attrs(attrs: str) -> str:
-    return " ".join(attrs.split())
-
-
-def convert(
-    files: dict[str, str],
-    home: dict[str, str],
-    mark: str,
-    attrs_of: dict[str, str] | None = None,
-) -> tuple[dict, list[str]]:
-    """({module: new text} for changed modules, report lines). A generated module (a
-    bindgen island, `types_<arch>.rs`) is never edited: its declarations are the C header's,
-    the very signatures the hand-written ones are being replaced by."""
-    changed, report = {}, []
-    attrs_of = attrs_of or {}
-    for mod, text in files.items():
-        if GENERATED.search(text[:2048]):
-            continue
-        new, uses = text, []
-        for n, where in home.items():
-            if where == mod:
-                continue
-            r, found, vis, inner = decl_re(n), False, "", None
-            want = attrs_of.get(n, "")
-            pos = 0
-            while m := r.search(new, pos):
-                if _norm_attrs(m.group("attrs")) != want:
-                    # Same Rust name, different attributes: a `link_name` (or a cfg) can bind a
-                    # different symbol on some arch (menuband's GetWindowLongPtrW is
-                    # GetWindowLongW on 32-bit). Never merged; left for a human.
-                    line = new.count("\n", 0, m.start()) + 1
-                    report.append(f"KEPT {mod}.rs:{line}: {n}: attributes differ from the one kept")
-                    pos = m.end()
-                    continue
-                line = new.count("\n", 0, m.start()) + 1
-                report.append(f"{mod}.rs:{line}: {' '.join(m.group(0).split())}")
-                inner = inner if inner is not None else _inline_mod_at(new, m.start())
-                new = new[: m.start()] + new[m.end() :]
-                found = True
-                # A `pub` declaration may be what other modules import the name through
-                # (kernel32: `use crate::proc_getters::CloseHandle`), so the `use` keeps it.
-                vis = vis or (m.group("vis") or "").strip()
-            if found:
-                prefix = f"{vis} " if vis else ""
-                line = f"{prefix}use crate::{where + '::' if where else ''}{n};"
-                if inner is not None:
-                    new = new[:inner] + f"\n    {line}" + new[inner:]
-                else:
-                    uses.append(line)
-        if uses:
-            changed[mod] = insert_uses(new, uses, mark)
-        elif new != text:
-            changed[mod] = new
-    return changed, report
-
-
-_EXTERN_BLOCK = re.compile(
-    r"^(?P<attrs>(?:[ \t]*#\[[^\n]*\][ \t]*\n)*)[ \t]*(?:unsafe\s+)?extern\s+\"[^\"]+\"\s*\{",
-    re.M,
-)
-MARK_BRIDGE = "// Renamed imports of each symbol's one declaration: a crate export or the island's."
-_LINK_NAME = re.compile(r'^\s*#\[link_name\s*=\s*"(\w+)"\]\s*$')
-
-
-def island_fns(src: Path, module: str = "island") -> set[str]:
-    """Functions the bindgen island declares on EVERY arch (`<module>_<arch>.rs`); empty when
-    the crate has no island. A name on some arches only (GetWindowLongPtrW is a macro on
-    i386) is not a home for an every-target `use`."""
-    found = [
-        set(re.findall(r"^\s*pub fn (\w+)\s*\(", p.read_text(errors="replace"), re.M))
-        for p in (src / f"{module}_{a}.rs" for a in ("i386", "amd64", "arm64"))
-        if p.is_file()
-    ]
-    return set.intersection(*found) if len(found) == 3 else set()
-
-
-def bridges(
-    files: dict[str, str], island: set[str] | frozenset[str] = frozenset()
-) -> tuple[dict, list[str]]:
-    """Every `#[link_name = "T"] fn N(..);` whose T the crate itself defines becomes
-    `use crate::<home>::T as N;`. shell32's `_RustBridge` exports were C-linkage forwarders a
-    .cpp published; once the forwarder moved into Rust, each caller still bound it by symbol
-    name with its own guess at the signature (36 clashes per arch, 2026-11-01).
-
-    The module that DEFINES T keeps its declaration: a bridge calls the real N, and binding N
-    to T in T's own module makes the bridge call itself (drvdefext_tu.rs shipped that once).
-    Only a lone `link_name` attribute qualifies; one beside a cfg is per-target and stays.
-
-    A T the crate does not define but its bindgen island declares on every arch (`island`)
-    binds to that: `#[link_name = "HeapAlloc"] fn cpp_com_HeapAlloc(..)` in eight modules,
-    each with its own SIZE_T, becomes `use crate::island::HeapAlloc as cpp_com_HeapAlloc;`."""
-    decl = decl_re(r"(?P<name>\w+)")
-    targets = {
-        m.group(1)
-        for t in files.values()
-        for d in decl.finditer(t)
-        if (m := _LINK_NAME.match(d.group("attrs").strip("\n")))
-        and d.group("attrs").count("#[") == 1
-    }
-    home: dict[str, str] = {}
-    report: list[str] = []
-    for t in sorted(targets):
-        try:
-            where = find_defs(files, [t])[t]
-        except SystemExit as e:
-            if t in island:
-                home[t] = "island"
-            else:
-                report.append(f"KEPT {e}")
-            continue
-        # Only an exported definition IS the symbol: shell32's `cfs_folder::HeapAlloc` is a
-        # generic Rust helper, and `link_name = "HeapAlloc"` binds kernel32's.
-        d = re.search(DEF.format(n=t), files[where], re.M)
-        if d and re.search(rf'no_mangle|export_name\s*=\s*"{t}"', d.group(0)):
-            home[t] = where
-        elif t in island:
-            home[t] = "island"
-        else:
-            report.append(f"KEPT {t}: crate::{where}::{t} is not exported under that symbol")
-    changed = {}
-    for mod, text in files.items():
-        if GENERATED.search(text[:2048]):
-            continue
-        new, uses, pos, gone = text, [], 0, 0
-        while d := decl.search(new, pos):
-            m = _LINK_NAME.match(d.group("attrs").strip("\n"))
-            if not m or d.group("attrs").count("#[") != 1 or m.group(1) not in home:
-                pos = d.end()
-                continue
-            t, n = m.group(1), d.group("name")
-            block = list(_EXTERN_BLOCK.finditer(new, 0, d.start()))
-            if block and "cfg" in block[-1].group("attrs"):
-                # A per-target block: shell_link's i386 `GetWindowLongPtr` is GetWindowLongW,
-                # and an unconditional `use` would collide with the 64-bit block's own.
-                pos = d.end()
-                continue
-            line = new.count("\n", 0, d.start()) + 1 + gone
-            if home[t] == mod:
-                report.append(f"KEPT {mod}.rs:{line}: {n}: {t} is defined in this module")
-                pos = d.end()
-                continue
-            vis = (d.group("vis") or "").strip()
-            use = f"{vis + ' ' if vis else ''}use crate::{home[t] + '::' if home[t] else ''}{t}"
-            use += "" if n == t else f" as {n}"
-            inner = _inline_mod_at(new, d.start())
-            report.append(f"{mod}.rs:{line}: {n} -> {use}")
-            gone += d.group(0).count("\n")
-            new = new[: d.start()] + new[d.end() :]
-            if inner is not None:
-                new = new[:inner] + f"\n    {use};" + new[inner:]
-                pos = inner
-            else:
-                uses.append(use + ";")
-                pos = d.start()
-        if uses:
-            changed[mod] = insert_uses(new, sorted(set(uses)), MARK_BRIDGE)
-        elif new != text:
-            changed[mod] = new
-    return changed, report
 
 
 def module_key(rel: str) -> str:
@@ -373,151 +119,13 @@ def module_path(src: Path, key: str) -> Path:
     raise SystemExit(f"no file for module `{key}` under {src}")
 
 
-MARK_CANON = "// One declaration per external symbol: the variant matching the C prototype."
-
-
-def canonical_attrs(text: str, name: str, line: int) -> str:
-    """The normalized attributes on the declaration whose `fn` line is `line`."""
-    for m in decl_re(name).finditer(text):
-        if text.count("\n", 0, m.start() + len(m.group("attrs"))) + 1 == line:
-            return _norm_attrs(m.group("attrs"))
-    raise SystemExit(f"{name}: no declaration at line {line}")
-
-
-def promote(text: str, name: str, line: int) -> str:
-    """Make the bodiless declaration of `name` starting at `line` (1-based) `pub`,
-    so the crate's other modules can `use` it (and re-export it, where the removed
-    declaration was `pub` and other modules imported through it). Refuses if it is not there."""
-    for m in decl_re(name).finditer(text):
-        fn_at = m.start() + len(m.group("attrs"))
-        if text.count("\n", 0, fn_at) + 1 == line:
-            if m.group("vis"):
-                return text
-            at = fn_at + len(text[fn_at : m.end()]) - len(text[fn_at : m.end()].lstrip())
-            return text[:at] + "pub " + text[at:]
-    raise SystemExit(f"{name}: no declaration at line {line}")
-
-
-def apply_canonical(src: Path, rows: list[dict]) -> tuple[dict[str, str], list[str]]:
-    """Graded rows (`{"name", "canonical": {"module", "line"}}`) -> ({module: new text},
-    report): promote each canonical declaration, then replace every other module's
-    declaration of that name with a `use` of it. Rows without a canonical are skipped."""
-    files = module_files(src)
-    report: list[str] = []
-    home: dict[str, str] = {}
-    attrs: dict[str, str] = {}
-    for r in rows:
-        c = r.get("canonical")
-        if not c:
-            report.append(f"SKIP {r['name']}: no OK variant")
-            continue
-        files[c["module"]] = promote(files[c["module"]], r["name"], int(c["line"]))
-        home[r["name"]] = c["module"]
-        attrs[r["name"]] = canonical_attrs(files[c["module"]], r["name"], int(c["line"]))
-    changed, removed = convert(files, home, MARK_CANON, attrs)
-    for mod in {c["module"] for r in rows if (c := r.get("canonical"))}:
-        changed.setdefault(mod, files[mod])
-    return changed, report + removed
-
-
-def from_census(root: Path, census: Path, crates: list[str], dry_run: bool) -> int:
-    """The crate-defined half of every clash the census names, per crate: each becomes a
-    `use` of the definition. The rest (external symbols) are listed for `--canonical`."""
-    by: dict[str, set[str]] = {}
-    for x in json.loads(census.read_text()):
-        if x["lint"] != "clashing_extern_declarations":
-            continue
-        m = re.search(r"`(\w+)`", x["msg"])
-        if m:
-            by.setdefault(x["path"].split("/")[0], set()).add(m.group(1))
-    for crate in crates or sorted(by):
-        src = root / crate / "src"
-        if not (src / "lib.rs").is_file() and not (src / "main.rs").is_file():
-            # An empty crate defines nothing, so every name would be reported "external" and
-            # the run would look like a finding (2026-10-17: `src` passed as `.`, not sdk/lib/rust).
-            raise SystemExit(
-                f"extern_to_use: no crate at {src}; with --census, src is sdk/lib/rust"
-            )
-        files = module_files(src)
-        home: dict[str, str] = {}
-        ext: list[str] = []
-        for n in sorted(by.get(crate, ())):
-            try:
-                home.update(find_defs(files, [n]))
-            except SystemExit:
-                ext.append(n)
-        changed, report = convert(files, home, MARK_OWN) if home else ({}, [])
-        if not dry_run:
-            for mod, text in changed.items():
-                module_path(src, mod).write_text(text)
-        print(f"{crate}: own {len(home)} ({len(report)} decls removed), external {len(ext)}")
-        for line in report:
-            print(f"  {line}")
-        if ext:
-            print(f"  external (grade, then --canonical): {','.join(ext)}")
-    return 0
-
-
-def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("src", type=Path, help="the crate's src/ directory")
-    ap.add_argument("names", nargs="?", default="", help="comma-separated function names")
-    ap.add_argument(
-        "--canonical",
-        type=Path,
-        help="graded JSONL ({name, canonical: {module, line}}): promote that variant, use it",
-    )
-    ap.add_argument("--to", help="module holding the one declaration (external symbols)")
-    ap.add_argument(
-        "--census",
-        type=Path,
-        help="`rust_warning_census.py --json` output: take each crate's clashing names from "
-        "it; `src` is then sdk/lib/rust, and --crate picks crates (repeatable)",
-    )
-    ap.add_argument("--crate", action="append", default=[], help="with --census")
-    ap.add_argument(
-        "--bridges",
-        action="store_true",
-        help="every `#[link_name]` declaration of a symbol the crate defines becomes a "
-        "renamed `use` of the definition",
-    )
-    ap.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args(argv)
-
-    if a.census:
-        return from_census(a.src, a.census, a.crate, a.dry_run)
-
-    if a.bridges:
-        changed, report = bridges(module_files(a.src), island_fns(a.src))
-        print("\n".join(report))
-        print(f"{len(changed)} module(s) changed", file=sys.stderr)
-        if not a.dry_run:
-            for mod, text in changed.items():
-                module_path(a.src, mod).write_text(text)
-        return 0
-
-    if a.canonical:
-        rows = [json.loads(x) for x in a.canonical.read_text().splitlines() if x.strip()]
-        changed, report = apply_canonical(a.src, rows)
-        print("\n".join(report))
-        if not a.dry_run:
-            for mod, text in changed.items():
-                module_path(a.src, mod).write_text(text)
-        return 0
-    files = module_files(a.src)
-    names = [n for n in a.names.split(",") if n]
-    home = {n: a.to for n in names} if a.to else find_defs(files, names)
-    mark = MARK_TO.format(to=a.to) if a.to else MARK_OWN
-    changed, report = convert(files, home, mark)
-    print("\n".join(report))
-    print(f"{len(report)} declaration(s) removed in {len(changed)} module(s)", file=sys.stderr)
-    if not a.dry_run:
-        for mod, text in changed.items():
-            module_path(a.src, mod).write_text(text)
-    return 0
+def main() -> NoReturn:
+    tool = REPO / "tools" / "codegen"
+    try:
+        os.execv(str(tool), [str(tool), "extern-to-use", *sys.argv[1:]])
+    except OSError as error:
+        raise SystemExit(f"cannot launch native extern-to-use {tool}: {error}") from error
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    main()

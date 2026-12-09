@@ -60,7 +60,7 @@ if [ "${RUN_SMOKE:-0}" = "1" ]; then
   cc -O2 -DTARGET_i386 -D_CRT_NON_CONFORMING_SWPRINTFS -D__REACTOS__ \
      -I sdk/include/host -I sdk/tools -o "$PEFIXUP" sdk/tools/pefixup.c
   "$PEFIXUP" --kerneldll "$HALDLL"
-  python3 sdk/tools/fix_lld_forwarding.py "$HALDLL"
+  tools/build-infra fix-lld-forwarding "$HALDLL"
   swapped_sha=$(sha256sum "$HALDLL" | cut -d' ' -f1)
   ( cd build-i386 && ninja livecd >/dev/null )
   # Assert ninja packed OUR (post-linked cargo) bytes — didn't relink the cmake

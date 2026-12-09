@@ -46,9 +46,11 @@ static SUMMARY_LINE: LazyLock<Regex> = LazyLock::new(|| {
         r"|^\s*mismatches\s*: *\d+",
         // scan_const_vs_clang's report lines: what it could NOT compare (pointer/struct/GUID
         // constants clang cannot make integers of) and its tallies. Listed, never failed.
-        r"|^\s*const-vs-clang (?:unevaluable|summary): ",
+        // ... and `cannot judge:` -- a C twin whose header the build generates and this build
+        // (headers-only, partial) has not made; the gate judges it after its own builds.
+        r"|^\s*const-vs-clang (?:unevaluable|summary|cannot judge): ",
         // scan_struct_vs_clang's: types it could not compare and names with no C record.
-        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary): ",
+        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary|cannot judge): ",
         // scan_comment_named_literals': twins it could not probe, and its tallies.
         r"|^\s*comment-literal (?:unevaluable|summary): )",
     ))

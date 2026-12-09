@@ -2,7 +2,7 @@
      Produced 2026-09-20 by a read-only survey agent, reviewed before landing.
      This is a FINDINGS document, not a plan of record: it says what the UCRT
      contract is and where our existing msvcrt-graded Rust differs from it. The
-     burn-down it feeds is `python3 tools/ucrt_burndown.py --arch i386`; the
+     burn-down it feeds is `tools/codegen ucrt-burndown --arch i386`; the
      declaration each implemented family lands in is tools/ucrt-takeover.yaml.
      Claims here are cited to file:line -- re-derive before acting on one. -->
 

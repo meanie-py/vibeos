@@ -38,8 +38,8 @@ Clang, rustc, Cargo and binutils remain compiler/tool authorities. Generator log
 in `vibeos-codegen`: drift checks use its library or invoke retained compatibility
 entry points and compare results with committed artifacts. Legacy bindgen/layout
 oracles remain external tools. The Python CLI and migration reports are separate
-migrations. `rust_warning_census.py` remains a reporting utility; its gate's deny policy
-lives in Rust.
+migrations. The warnings census is `tools/codegen warning-census` and shares its unit reader
+(`vibeos_codegen::cargo_units`, `cargo_unit_dirs.json`) with the `rust_ub_deny` gate.
 
 For parity against historical scanner bytes (including retired imports):
 

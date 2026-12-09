@@ -278,6 +278,32 @@ impl Door<'_> {
         self.policy_lock = None;
     }
 
+    /// The scope `_build_supervised` runs in: a fresh EntryBindings sharing only the run and
+    /// the args, so its own locks and supervisor, all closed on return. NOT its own disk
+    /// reservation: the supervised build never opens one, it runs under the one
+    /// `build_reservation_open` took just before it, so that lease and its growth stay in
+    /// place for the nested commands and survive for the caller's `build_reservation_close`.
+    /// Moving them out with the locks left every nested `command` unmeasured
+    /// (`command_measured` saw None): a full build's lease never gained `consumed` and was
+    /// charged its whole 12 GiB for its whole life (gate 20261208-130337: 8 live build
+    /// leases, none with `consumed`; amd64 refused admission with 137 GiB free).
+    fn supervised_scope<T>(&mut self, nested: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = (
+            self.policy_lock.take(),
+            self.dir_lock.take(),
+            std::mem::take(&mut self.source_locks),
+            self.supervisor.take(),
+        );
+        let result = nested(self);
+        // close_resources also drops the reservation: keep it for the caller.
+        let held = (self.reservation.take(), self.growth.take());
+        self.close_supervisor();
+        self.close_resources();
+        (self.policy_lock, self.dir_lock, self.source_locks, self.supervisor) = outer;
+        (self.reservation, self.growth) = held;
+        result
+    }
+
     /// `refresh` on the held lease, after a command and between the watcher's samples.
     fn refresh_growth(&mut self) {
         let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
@@ -605,27 +631,15 @@ impl Host for Door<'_> {
             }
             "build_locked" => self.locked(&a),
             "build_supervised" => {
-                // `_build_supervised` is a fresh EntryBindings sharing only the run and the
-                // args: its own locks, reservation and supervisor, all closed on return.
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
-                let outer = (
-                    self.policy_lock.take(),
-                    self.dir_lock.take(),
-                    std::mem::take(&mut self.source_locks),
-                    self.reservation.take(),
-                    self.growth.take(),
-                    self.supervisor.take(),
-                );
-                let result = vibeos_build::cli_build_entry::dispatch(
-                    &repo,
-                    &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
-                    self,
-                );
-                self.close_supervisor();
-                self.close_resources();
-                (self.policy_lock, self.dir_lock, self.source_locks, self.reservation, self.growth, self.supervisor) = outer;
-                result
+                self.supervised_scope(|door| {
+                    vibeos_build::cli_build_entry::dispatch(
+                        &repo,
+                        &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
+                        door,
+                    )
+                })
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),
@@ -757,5 +771,44 @@ mod tests {
         assert!(during >= 4 << 20, "consumed during the command: {during}");
         assert!(warnings.is_empty());
         assert!(lease.meta["consumed"]["1"].as_u64().unwrap() >= 4 << 20);
+    }
+
+    /// The door's real `build_supervised` scope, the one the full-build path takes. The
+    /// nested build must see the outer reservation (or none of its commands is measured),
+    /// and the caller must still hold it afterwards; the locks are the nested scope's own.
+    #[test]
+    fn the_supervised_build_runs_under_the_outer_reservation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let volumes = vec![json!({"device": "1", "path": "/fixture", "free_bytes": 100u64 << 30})];
+        let lease = vibeos_build::diskspace::claim_lease(&root, "build", &volumes, tmp.path()).unwrap();
+        let mut door = Door {
+            bindings: Bindings { repo: tmp.path(), run: None },
+            args: json!({}),
+            arch: "amd64".into(),
+            cfg: json!({}),
+            build_dir: tmp.path().join("build-amd64"),
+            cold: false,
+            hooks: Vec::new(),
+            policy_lock: Some(fs::File::open(tmp.path()).unwrap()),
+            dir_lock: None,
+            source_locks: Vec::new(),
+            reservation: Some(lease),
+            growth: Some(Growth {
+                root: root.clone(),
+                device: "1".into(),
+                baseline: 0,
+                last: Instant::now(),
+                warned: false,
+            }),
+            supervisor: None,
+        };
+        let inside = door.supervised_scope(|d| {
+            (d.reservation.is_some(), d.growth.is_some(), d.policy_lock.is_some())
+        });
+        assert_eq!(inside, (true, true, false), "reservation, growth, outer lock");
+        assert!(door.reservation.is_some() && door.growth.is_some());
+        assert!(door.policy_lock.is_some(), "the outer lock comes back");
+        assert_eq!(vibeos_build::diskspace::live(&root, false).unwrap().len(), 1);
     }
 }

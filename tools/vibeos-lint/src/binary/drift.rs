@@ -58,9 +58,6 @@ impl Drop for TempDir {
     }
 }
 
-fn python() -> String {
-    std::env::var("VIBEOS_LINT_PYTHON").unwrap_or_else(|_| "python3".to_owned())
-}
 fn command(
     root: &Path,
     program: &str,
@@ -416,8 +413,6 @@ fn first_obj(dir: &Path, filename: &str) -> Result<Option<PathBuf>, String> {
 }
 fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
     let nm = ctx.root.join(".build-tools/llvm-mingw/bin/llvm-nm");
-    let py = python();
-    let w2r = ctx.root.join("tools/widl_to_rust.py");
     for (stub, rs_template, c_template, obj_dir) in WIDL_STUBS {
         let src = ctx.root.join(fmt_arch(c_template, arch));
         let object_root = ctx.root.join(fmt_arch(obj_dir, arch));
@@ -443,22 +438,27 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             );
             continue;
         }
-        let tmp = TempDir::new()?;
-        let dst = tmp.path().join("out.rs");
-        let args = vec![
-            w2r.to_string_lossy().into_owned(),
-            src.to_string_lossy().into_owned(),
-            "--symobj".into(),
-            obj.to_string_lossy().into_owned(),
-            "--arch".into(),
-            arch.to_owned(),
-            "--nm".into(),
-            nm.to_string_lossy().into_owned(),
-            "-o".into(),
-            dst.to_string_lossy().into_owned(),
-        ];
-        let output = command(&ctx.root, &py, &args, Some(&ctx.root))?;
-        if !output.status.success() || !dst.exists() {
+        // In-process `tools/codegen widl-to-rust` (vibeos_codegen::widl_rust): the companion
+        // header beside the .c, the symbols from nm.
+        let regenerated = (|| -> Result<String, String> {
+            let c = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+            let header = fs::read_to_string(src.with_extension("h")).unwrap_or_default();
+            let listing = command(
+                &ctx.root,
+                &nm.to_string_lossy(),
+                &[obj.to_string_lossy().into_owned()],
+                Some(&ctx.root),
+            )?;
+            let nm_text = String::from_utf8_lossy(&listing.stdout);
+            vibeos_codegen::widl_rust::translate(&vibeos_codegen::widl_rust::Input {
+                c: &c,
+                header: &header,
+                nm: &nm_text,
+                arch,
+            })
+            .map(|out| out.rust)
+        })();
+        let Ok(regenerated) = regenerated else {
             add(
                 rows,
                 "widl .rs",
@@ -467,7 +467,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
                 "widl_to_rust replay failed",
             );
             continue;
-        }
+        };
         if !committed.exists() {
             add(
                 rows,
@@ -482,10 +482,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             rows,
             "widl .rs",
             format!("{stub}.{arch}"),
-            if compare_text(
-                &committed,
-                &fs::read_to_string(&dst).map_err(|e| e.to_string())?,
-            )? {
+            if compare_text(&committed, &regenerated)? {
                 OK
             } else {
                 DRIFT
@@ -533,28 +530,37 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
         );
         return Ok(());
     }
-    for (name, rel) in [
-        ("size_check", "sdk/lib/rust/ntkrnl-sys/verify_sizes.py"),
-        ("offset_check", "tools/verify_offsets.py"),
-    ] {
-        let temporary = TempDir::new()?;
-        let args = vec![
-            ctx.root.join(rel).to_string_lossy().into_owned(),
-            "--output-dir".into(),
-            temporary.path().to_string_lossy().into_owned(),
-        ];
-        let output = command(&ctx.root, &python(), &args, Some(&ctx.root))?;
-        let matches = output.status.success()
-            && ARCHES.iter().all(|arch| {
-                let filename = format!("{name}_{arch}.rs");
-                match (
-                    fs::read(temporary.path().join(&filename)),
-                    fs::read(ctx.root.join("sdk/lib/rust/ntkrnl-sys/src").join(&filename)),
-                ) {
-                    (Ok(fresh), Ok(committed)) => fresh == committed,
-                    _ => false,
-                }
-            });
+    // In-process `tools/codegen layout-checks` (vibeos_codegen::layout_checks): this
+    // tree's headers, every arch, compared without touching the committed files.
+    compare_layout(ctx, rows, &|name, arch| {
+        let arch = vibeos_codegen::layout_checks::arch(arch)?;
+        let mut log = vec![];
+        if name == "size_check" {
+            vibeos_codegen::layout_checks::size_checks(&ctx.root, arch, &mut log)
+        } else {
+            vibeos_codegen::layout_checks::offset_checks(&ctx.root, arch, &mut log)
+        }
+    });
+    Ok(())
+}
+/// Compare each `<name>_<arch>.rs` that `generate(name, arch)` renders with the committed
+/// copy; a generator failure on any arch is DRIFT, never a skip.
+fn compare_layout(
+    ctx: &BinaryContext,
+    rows: &mut Vec<Row>,
+    generate: &dyn Fn(&str, &str) -> Result<String, String>,
+) {
+    for name in ["size_check", "offset_check"] {
+        let matches = ARCHES.iter().all(|arch| {
+            let filename = format!("{name}_{arch}.rs");
+            match (
+                generate(name, arch),
+                fs::read(ctx.root.join("sdk/lib/rust/ntkrnl-sys/src").join(&filename)),
+            ) {
+                (Ok(fresh), Ok(committed)) => fresh.as_bytes() == committed,
+                _ => false,
+            }
+        });
         add(
             rows,
             "layout",
@@ -563,7 +569,6 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
             "C headers vs committed asserts",
         );
     }
-    Ok(())
 }
 
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
@@ -607,6 +612,39 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_compares_generated_text_and_never_writes_the_committed_files() {
+        let t = TempDir::new().unwrap();
+        let src = t.0.join("sdk/lib/rust/ntkrnl-sys/src");
+        fs::create_dir_all(&src).unwrap();
+        for arch in ARCHES {
+            for name in ["size_check", "offset_check"] {
+                fs::write(src.join(format!("{name}_{arch}.rs")), "correct\n").unwrap();
+            }
+        }
+        let ctx = BinaryContext::new(t.0.clone(), t.0.clone(), "amd64".into());
+        let run = |gen: &dyn Fn(&str, &str) -> Result<String, String>| {
+            let mut rows = vec![];
+            compare_layout(&ctx, &mut rows, gen);
+            rows.iter().map(|r| r.2).collect::<Vec<_>>()
+        };
+        assert_eq!(run(&|_, _| Ok("correct\n".into())), [OK, OK]);
+        fs::write(src.join("offset_check_arm64.rs"), "stale\n").unwrap();
+        assert_eq!(run(&|_, _| Ok("correct\n".into())), [OK, DRIFT]);
+        assert_eq!(
+            fs::read_to_string(src.join("offset_check_arm64.rs")).unwrap(),
+            "stale\n"
+        );
+        // A generator that fails on one arch is DRIFT, not a skip.
+        assert_eq!(
+            run(&|n, a| if n == "size_check" && a == "i386" {
+                Err("clang".into())
+            } else {
+                Ok("correct\n".into())
+            }),
+            [DRIFT, DRIFT]
+        );
+    }
     #[test]
     fn coff_section_and_asmdef_are_decoded() {
         let mut obj = vec![0u8; 20 + 40 + 64];

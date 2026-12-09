@@ -140,7 +140,7 @@ def enum_constants(ast: dict) -> dict[str, tuple[int | None, str]]:
     STATUS_CONTINUE_COMPLETION`, a cast that clang leaves unevaluated and neither file reads.
     """
     out: dict[str, tuple[int | None, str]] = {}
-    for d in ast.get("inner", []):
+    for d in _top(ast):
         if d.get("kind") != "EnumDecl":
             continue
         nxt: int | None = 0
@@ -170,6 +170,21 @@ class Rec:
     rust: str | None = None  # bindgen's name, for an anonymous record (`A__bindgen_ty_1`)
 
 
+# A C++ TU (portcls's guid.cpp) names a struct CXXRecordDecl and nests headers' declarations
+# under `extern "C" { }` (LinkageSpecDecl): the C reader saw neither, so GUID was "not a
+# struct this tool can see".
+_RECORD_KINDS = ("RecordDecl", "CXXRecordDecl")
+
+
+def _top(ast: dict):
+    """The TU's top-level declarations, in order, with `extern "C"` blocks opened."""
+    for d in ast.get("inner", []):
+        if d.get("kind") == "LinkageSpecDecl":
+            yield from _top(d)
+        else:
+            yield d
+
+
 def records(ast: dict) -> dict[str, Rec]:
     """Every struct and union by the names an initializer's qualType can use: its typedef,
     `struct X`/`union X`, and for an anonymous member's record the qualType clang gives it
@@ -178,8 +193,8 @@ def records(ast: dict) -> dict[str, Rec]:
     by_id: dict[str, dict] = {}
     names: dict[str, str] = {}  # record id -> bindgen's name, for top-level records
     aliases: dict[str, str] = {}  # typedef name -> record id
-    for d in ast.get("inner", []):
-        if d.get("kind") == "RecordDecl" and d.get("completeDefinition"):
+    for d in _top(ast):
+        if d.get("kind") in _RECORD_KINDS and d.get("completeDefinition"):
             by_id[d["id"]] = d
             if d.get("name"):
                 names.setdefault(d["id"], d["name"])
@@ -199,7 +214,7 @@ def records(ast: dict) -> dict[str, Rec]:
         last: Rec | None = None  # the anonymous record the next field's type names
         for f in rec.get("inner", []):
             k = f.get("kind")
-            if k == "RecordDecl" and f.get("completeDefinition") and not f.get("name"):
+            if k in _RECORD_KINDS and f.get("completeDefinition") and not f.get("name"):
                 nested += 1
                 last = walk(f, f"{rust}__bindgen_ty_{nested}")
                 last.rust = f"{rust}__bindgen_ty_{nested}"
@@ -501,7 +516,7 @@ def typedefs(ast: dict) -> dict[str, str]:
     """typedef name -> the C type it names (one level; `desugar` follows the chain)."""
     return {
         d["name"]: d["type"]["qualType"]
-        for d in ast.get("inner", [])
+        for d in _top(ast)
         if d.get("kind") == "TypedefDecl" and "type" in d
     }
 
@@ -1373,9 +1388,25 @@ def _crate_references(crate_src: Path) -> set[str]:
 
     names: set[str] = set()
     for f in source_files(crate_src):
-        if f.parent == crate_src:
-            continue  # lib.rs, prelude.rs, types_*.rs
+        # The islands and the crate's glue, by NAME: excluding every top-level file also
+        # excluded portcls's resource_*.rs (an earlier hand port), and IID_IResourceList --
+        # which only they use -- got no storage: undefined at link on all three arches.
+        if f.parent == crate_src and (
+            f.name in ("lib.rs", "prelude.rs")
+            or re.search(r"(?:^|_)(?:types|bindgen)_(?:i386|amd64|arm64)\.rs$", f.name)
+        ):
+            continue
         names |= set(re.findall(r"\b[A-Za-z_]\w*\b", f.read_text(errors="replace")))
+    # The prelude's sdk aliases (`pub use crate::types::__uuid__X as X;`): a use of `X` links
+    # against `__uuid__X`, not `X`, so storage must carry the aliased name.
+    prelude = crate_src / "prelude.rs"
+    if prelude.is_file():
+        for src, alias in re.findall(
+            r"(?m)^pub use crate::\w+::(\w+) as (\w+);", prelude.read_text(errors="replace")
+        ):
+            if alias in names:
+                names.discard(alias)
+                names.add(src)
     return names
 
 
@@ -1423,7 +1454,7 @@ def tables(
     out: list[Table] = []
     referenced = _crate_references(crate_src)
     found: set[str] = set()
-    for d in ast.get("inner", []):
+    for d in _top(ast):
         if d.get("kind") != "VarDecl" or not d.get("init"):
             continue
         if only and d.get("name") not in only:
@@ -1436,7 +1467,17 @@ def tables(
         # A header DEFINE_GUID that `#include <initguid.h>` turns into a definition in THIS
         # TU: ndis's guid.c is nothing else, and without it GUID_BUS_INTERFACE_STANDARD was an
         # unresolved import. Only the ones the crate uses -- wdmguid.h alone instantiates dozens.
-        guid = d["type"].get("qualType") in _GUID_TYPES and d["name"] in referenced
+        is_guid = d["type"].get("qualType") in _GUID_TYPES
+        # ks.h's C++ DEFINE_GUIDSTRUCT is a selectany `__uuid__X` in EVERY C++ TU, so no TU
+        # ever defined plain `X`; the crate's bindgen island reads the header as C, where it
+        # is `extern GUID X`. Ported, the C++ TUs' COMDAT copies are gone: emit storage under
+        # whichever spelling the crate names (portcls: KSPROPSETID_Pin and 10 more undefined).
+        names = (
+            [n for n in (d["name"], d["name"][len("__uuid__") :]) if n in referenced]
+            if is_guid and d["name"].startswith("__uuid__")
+            else [d["name"]]
+        )
+        guid = is_guid and any(n in referenced for n in names)
         if (
             not in_header
             and not guid
@@ -1460,9 +1501,9 @@ def tables(
         for twin in ctx.flex:  # a flexible-array struct's object is its twin, not the island type
             if init.startswith(f"{twin} {{"):
                 rust_ty = twin
-        out.append(
+        out.extend(
             Table(
-                d["name"],
+                name,
                 f,
                 "static" if d.get("storageClass") == "static" else "extern",
                 rust_ty,
@@ -1472,6 +1513,7 @@ def tables(
                 set(ctx.helpers),
                 [t for n, t in ctx.flex.items() if n not in known or n == rust_ty],
             )
+            for name in names
         )
     lengths = _island_lengths(crate_src, arch)
     for t in out:

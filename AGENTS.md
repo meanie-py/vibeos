@@ -577,7 +577,8 @@ real incidents.
    `vibeos-cli build` enforces this with an `ISOLATION_FAIL` preflight that refuses a tree
    sharing inodes (build-* at links>1; cargo target at links>2 — cargo hardlinks deps↔final).
 8. **Fleet isolation applies to READS too.** Never resolve *generated* artifacts from a sibling
-   worktree. `verify_signatures`/`verify_offsets`/`verify_offsets_win32k` once fell back to any
+   worktree. The signature and offset verifiers (today the `verify_signatures` lint,
+   `tools/codegen layout-checks` and `scan_struct_vs_clang`) once fell back to any
    sibling carrying a `build-*` dir (it's gitignored, so a fresh worktree
    lacks one) — silently checking THIS tree's Rust against ANOTHER lane's headers at another
    commit. `verify_signatures` picked `vibeos-conformance/build-amd64` and its mismatch count
@@ -607,7 +608,7 @@ or status into memory, stop and put it in its committed home.
 |---|---|
 | A reusable bug / recipe / gotcha that will recur | `docs/engineering/translation-debugging-field-manual.md`, in the section its **symptom** belongs to (see below) |
 | Per-subsystem / driver / lib status | `docs/engineering/rust-port-status.md` (single source of truth for Rust-vs-C coverage) |
-| That a tree is vendored / NOT a translation target | `vendor.yaml` (repo root) — the only list; `tools/vendored.py --emit` reads it, `vibeos-cli check` gates it |
+| That a tree is vendored / NOT a translation target | `vendor.yaml` (repo root) — the only list; `tools/codegen vendored --emit` reads it, `vibeos-cli check` gates it |
 | A roadmap / strategy / design | product: `docs/product/vibeos-roadmap.md`; engineering: `docs/engineering/*-roadmap.md` / `*-design.md` / `*-plan.md` / `*-quest.md` |
 | A cohab / cargo-cutover / link recipe | `docs/engineering/rust-in-kernel.md` |
 | A command, path, or platform detail | `docs/engineering/agent-reference.md` |
