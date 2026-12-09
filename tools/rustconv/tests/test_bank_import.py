@@ -65,3 +65,32 @@ def test_a_namespace_claimed_by_another_file_and_other_modules_are_left_alone(tm
 
     assert rep.foreign == ["cppapp__main_cpp__factseal_v1"]
     assert rep.files == 0 and not dst.exists()
+
+
+def test_a_unit_banked_in_a_sibling_or_staged_is_found_before_buying(tmp_path):
+    # avifil32 (2026-12-09): bought in vibeos-conformance, nearly bought again elsewhere.
+    unit = tmp_path / "dll" / "avifil32" / "api.c"
+    sib = tmp_path / "vibeos-conformance" / "tools" / "rustconv" / ".responses"
+    ns = "avifil32__api__factseal_v1__callseal_v1__wideseal_v1__diag_v1"
+    _bank(sib, ns, {"AVIFileInit": "fn f() {}"}, str(unit))
+    _bank(sib, "avifil32__empty__factseal_v1", {}, None)  # a namespace with no body: no claim
+    stage = tmp_path / "staging"
+    (stage / "avifil32-rust").mkdir(parents=True)
+    (stage / "avifil32x").mkdir()  # another module whose name merely starts the same way
+
+    got = bank_import.units_banked_elsewhere([unit], tmp_path, banks=[sib], staging=stage)
+
+    assert got == {tmp_path / "vibeos-conformance": [ns], stage: ["avifil32-rust"]}
+
+
+def test_a_fresh_module_and_a_foreign_claim_are_not_banked_elsewhere(tmp_path):
+    unit = tmp_path / "dll" / "msacm32" / "format.c"
+    other = tmp_path / "elsewhere" / "msacm32" / "format.c"  # same `<dir>__<stem>`, other file
+    sib = tmp_path / "vibeos-x" / "tools" / "rustconv" / ".responses"
+    _bank(sib, "msacm32__format__factseal_v1", {"f": "fn f() {}"}, str(other))
+
+    got = bank_import.units_banked_elsewhere(
+        [unit], tmp_path, banks=[sib], staging=tmp_path / "none"
+    )
+
+    assert got == {}
