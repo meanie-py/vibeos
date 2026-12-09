@@ -65,6 +65,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -5780,10 +5781,12 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    forwarders = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
-            f"pub use win32macros_rust::{{{', '.join(names)}}};\n"
+            f"pub use win32macros_rust::{{{', '.join(names)}}};\n" + forwarders
         )
     write(
         out_dir / "Cargo.toml",
@@ -6109,6 +6112,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {p}", file=sys.stderr)
 
     return 1 if dp.errors else 0
+
+
+#: Macros core's prelude also provides. A shared crate's copy of one cannot be re-exported by
+#: name: `pub use win32macros_rust::assert` reaches every module through `use
+#: crate::prelude::*`, a GLOB, and a glob-imported macro is ambiguous with the prelude's
+#: (E0659 at every `assert!` -- dxgi's first check had ten). A `macro_rules!` forwarder in the
+#: `#[macro_use]` prelude is TEXTUAL scope, which beats core's, so that is what these get.
+CORE_PRELUDE_MACROS = frozenset({"assert"})
+
+
+def core_macro_forwarders(krate: str, names: Iterable[str]) -> str:
+    """The textual forwarders for the `CORE_PRELUDE_MACROS` among `names`, as prelude text."""
+    return "".join(
+        f"// <assert.h>-style `{n}!`: {krate}'s, forwarded so it beats core's prelude `{n}!`.\n"
+        f"macro_rules! {n} {{\n    ($($t:tt)*) => {{ ::{krate}::{n}!($($t)*) }};\n}}\n"
+        for n in sorted(set(names) & CORE_PRELUDE_MACROS)
+    )
 
 
 def exported_macro_names(macro_src: Path) -> list[str]:

@@ -1453,6 +1453,12 @@ members = [
     "strmbase-rust",
     "dplayx-rust",
     "d3drm-rust",
+    "dmime-rust",
+    "dmstyle-rust",
+    "dmloader-rust",
+    "dmcompos-rust",
+    "dmband-rust",
+    "dmscript-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
@@ -1466,6 +1472,7 @@ members = [
     "installfreeldr-rust",
     "qcap-rust",
     "devenum-rust",
+    "dxgi-rust",
 ]
 resolver = "2"
 

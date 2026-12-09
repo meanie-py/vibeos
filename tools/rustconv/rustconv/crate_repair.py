@@ -2908,6 +2908,69 @@ def _switch_break_rule(
     )
 
 
+_ASSIGN_LHS = re.compile(rb"\s*(\*?[A-Za-z_][\w.]*(?:\[[^\]]*\])?(?:\.[A-Za-z_]\w*)*)\s*=(?![=])")
+
+
+def _assignment_value_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 `expected (), found integer` on the right of a comparison whose left is C's
+    `(x = f(..))`: a C assignment is an expression with the assigned value, a Rust one is `()`.
+    `(hr = parse(..)) < 0` becomes `{ hr = parse(..); hr } < 0` -- the same store, then the same
+    value read back, so the comparison and its short-circuiting are C's exactly. The place must
+    be a plain local or field path (`hr`, `(*This).x`, `*p`); anything with a call in it would be
+    evaluated twice, and stays red. dmime kept six, d3drm a handful more."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    span = _primary(diagnostic)
+    if "expected `()`" not in str((span or {}).get("label") or diagnostic.get("rendered") or ""):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, _end = got
+    m = re.search(rb"\)\s*(?:<=|>=|==|!=|<|>)\s*$", masked[:start])
+    if m is None:
+        return [], [], False
+    close = m.start()
+    depth, i = 0, close
+    while i >= 0:
+        c = masked[i : i + 1]
+        if c in b")]}":
+            depth += 1
+        elif c in b"([{":
+            depth -= 1
+            if depth == 0:
+                break
+        i -= 1
+    if i < 0 or masked[i : i + 1] != b"(":
+        return [], [], False
+    inner = masked[i + 1 : close]
+    lhs = _ASSIGN_LHS.match(inner)
+    if lhs is None or b"(" in lhs.group(1).replace(b"(*", b"").replace(b")", b""):
+        return [], [], False
+    place = data[i + 1 + lhs.start(1) : i + 1 + lhs.end(1)].decode()
+    body = data[i + 1 : close].decode().strip()
+    note = "C's assignment is an expression with the assigned value; Rust's is `()`"
+    return (
+        [
+            _simple_edit(
+                RULE_OBJECT_DEREF,
+                file_name,
+                data,
+                i,
+                close + 1,
+                f"{{ {body}; {place} }}",
+                note,
+                span,
+                ctx,
+            )
+        ],
+        [],
+        True,
+    )
+
+
 def _integer_handle_is_null_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -8092,6 +8155,7 @@ _RULE_TABLE: dict[
         _int_float_arith_rule,
         _guid_eq_rule,
         _switch_break_rule,
+        _assignment_value_rule,
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
         _flag_ptr_cast_rule,
