@@ -3892,6 +3892,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "fusion_1_1-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5554,6 +5566,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mciavi32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "mcicda-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6064,6 +6087,17 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "msacm32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -6613,6 +6647,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "msvfw32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -9052,6 +9098,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "scrrun-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

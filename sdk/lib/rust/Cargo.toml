@@ -1479,6 +1479,11 @@ members = [
     "dwrite-rust",
     "usbhub3-rust",
     "xmllite-rust",
+    "msvfw32-rust",
+    "mciavi32-rust",
+    "scrrun-rust",
+    "msacm32-rust",
+    "fusion-rust",
 ]
 resolver = "2"
 
