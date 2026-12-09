@@ -970,6 +970,49 @@ fn run() -> io::Result<i32> {
         Broker::new()?.status()?;
         return Ok(0);
     }
+    if let Some(op) = args
+        .first()
+        .and_then(|s| s.to_str())
+        .filter(|s| ["--show-profile", "--forget-profile"].contains(s))
+        .map(str::to_owned)
+    {
+        if args.len() < 2 {
+            return Err(io::Error::other(format!(
+                "usage: host-jobs {op} KEY [KEY...]"
+            )));
+        }
+        let root = PathBuf::from(
+            env::var_os("VIBEOS_HOSTLOCK_DIR")
+                .unwrap_or_else(|| "/tmp/vibeos-qemu-locks/host".into()),
+        )
+        .join("memory-profiles");
+        let gib = |k: usize| format!("{:.1}", k as f64 / (1024.0 * 1024.0));
+        for key in &args[1..] {
+            let key = key.to_string_lossy();
+            let (peak, window) = if op == "--forget-profile" {
+                profiles::forget(&root, &key)?
+            } else {
+                profiles::show(&root, &key)?
+            };
+            let window: Vec<String> = window.into_iter().map(gib).collect();
+            println!(
+                "{key}\t{}{}\tprofile={} GiB\twindow=[{}] GiB",
+                if op == "--forget-profile" {
+                    "forgot"
+                } else {
+                    "current"
+                },
+                if peak.is_none() && window.is_empty() {
+                    " (none)"
+                } else {
+                    ""
+                },
+                peak.map_or("-".into(), gib),
+                window.join(", ")
+            );
+        }
+        return Ok(0);
+    }
     let mut cached = false;
     let mut cpus = 1usize;
     let kind = if args.first().is_some_and(|s| s == "--kind") {
