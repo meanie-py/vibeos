@@ -1,6 +1,9 @@
 #[allow(unused_imports)] use crate::{NT_ASSERT};
 use crate::types::*;
 use crate::prelude::size_t;
+use crate::ddk_shims::{CDROM_DEVICE_EXTENSION_TYPE_INFO, CDROM_REQUEST_CONTEXT_TYPE_INFO, FILE_OBJECT_CONTEXT_TYPE_INFO};
+use ntkrnl_sys::ddk::{IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation};
+use ntkrnl_sys::ddk::PCSTR;
 use kmdf_sys::*;
 use crate::scratch::CompressSrbHistoryData;
 use crate::ddk_shims::Int64ShrlMod32;
@@ -20,11 +23,78 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
-use ntkrnl_sys::inline::tier1::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{DISK_GEOMETRY, DISK_GEOMETRY_EX, IoAllocateMdl, IoBuildPartialMdl, IoInvalidateDeviceRelations, KeDelayExecutionThread, KeQueryPerformanceCounter, LARGE_INTEGER, PDISK_GEOMETRY, PDISK_GEOMETRY_EX, PIO_STACK_LOCATION, PIRP, PLONGLONG, PSTORAGE_DEVICE_NUMBER, PSTORAGE_READ_CAPACITY, STORAGE_DEVICE_NUMBER, STORAGE_READ_CAPACITY};
 use core::ffi::c_void;
+
+
+// ---- constants: values from the headers the C compiles against (tools/harvest_consts.py),
+// never recalled. Several of these names are ALSO private consts in sibling modules, some
+// of which were recalled wrong (see 4c2959ab330); none is shared from there.
+const STATUS_DEVICE_BUSY: NTSTATUS = 0x80000011u32 as NTSTATUS; // ntstatus.h:277
+const STATUS_VERIFY_REQUIRED: NTSTATUS = 0x80000016u32 as NTSTATUS; // ntstatus.h:282
+const STATUS_NO_MEDIA_IN_DEVICE: NTSTATUS = 0xC0000013u32 as NTSTATUS; // ntstatus.h:349
+const STATUS_INTEGER_OVERFLOW: NTSTATUS = 0xC0000095u32 as NTSTATUS; // ntstatus.h
+const FeatureRandomWritable: FEATURE_NUMBER = 0x0020; // ntddmmc.h
+const FeatureIncrementalStreamingWritable: FEATURE_NUMBER = 0x0021; // ntddmmc.h
+const FeatureDefectManagement: FEATURE_NUMBER = 0x0024; // ntddmmc.h
+const FeatureRestrictedOverwrite: FEATURE_NUMBER = 0x0026; // ntddmmc.h
+const FeatureRigidRestrictedOverwrite: FEATURE_NUMBER = 0x002C; // ntddmmc.h
+const SL_OVERRIDE_VERIFY_VOLUME: UCHAR = 0x02; // iotypes.h:1823
+const DO_VERIFY_VOLUME: ULONG = 0x00000002; // iotypes.h:246
+const IRP_PAGING_IO: ULONG = 0x00000002; // iotypes.h:1857
+const IRP_SYNCHRONOUS_PAGING_IO: ULONG = 0x00000040; // iotypes.h:1864
+const IRP_MJ_SCSI: UCHAR = 0x0f; // iotypes.h:1902
+const SENSE_BUFFER_SIZE: usize = core::mem::size_of::<SENSE_DATA>(); // scsi.h:595
+const SCSI_REQUEST_BLOCK_SIZE: usize = core::mem::size_of::<SCSI_REQUEST_BLOCK>(); // srb.h
+use ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_BusRelations as BusRelations;
+
+// IOCTL codes, COMPUTED from their CTL_CODE() definitions by `tools/codegen ioctl-consts`
+// (ntddcdrm.h, ntdddisk.h, ntddscsi.h, ntddstor.h, mountdev.h). Unresolved, each of
+// these was a match PATTERN that binds every value.
+const IOCTL_CDROM_GET_DRIVE_GEOMETRY: u32 = 0x0002404c; // CTL_CODE(IOCTL_CDROM_BASE, 0x0013, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_CDROM_GET_DRIVE_GEOMETRY_EX: u32 = 0x00024050; // CTL_CODE(IOCTL_CDROM_BASE, 0x0014, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_CDROM_GET_LAST_SESSION: u32 = 0x00024038; // CTL_CODE(IOCTL_CDROM_BASE, 0x000E, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_CDROM_READ_TOC: u32 = 0x00024000; // CTL_CODE(IOCTL_CDROM_BASE, 0x0000, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_CDROM_READ_TOC_EX: u32 = 0x00024054; // CTL_CODE(IOCTL_CDROM_BASE, 0x0015, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_DISK_GET_DRIVE_GEOMETRY: u32 = 0x00070000; // CTL_CODE(IOCTL_DISK_BASE, 0x0000, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const IOCTL_DISK_GET_DRIVE_GEOMETRY_EX: u32 = 0x000700a0; // CTL_CODE(IOCTL_DISK_BASE, 0x0028, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const IOCTL_MOUNTDEV_LINK_CREATED: u32 = 0x004dc010; // CTL_CODE(MOUNTDEVCONTROLTYPE, 4, METHOD_BUFFERED, EXPECTED_ACCESS)
+const IOCTL_MOUNTDEV_LINK_DELETED: u32 = 0x004dc014; // CTL_CODE(MOUNTDEVCONTROLTYPE, 5, METHOD_BUFFERED, EXPECTED_ACCESS)
+const IOCTL_MOUNTDEV_QUERY_STABLE_GUID: u32 = 0x004d0018; // CTL_CODE(MOUNTDEVCONTROLTYPE, 6, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const IOCTL_SCSI_GET_CAPABILITIES: u32 = 0x00041010; // CTL_CODE(IOCTL_SCSI_BASE,0x0404,METHOD_BUFFERED,FILE_ANY_ACCESS)
+const IOCTL_STORAGE_CHECK_VERIFY: u32 = 0x002d4800; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0200, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_STORAGE_CHECK_VERIFY2: u32 = 0x002d0800; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0200, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const IOCTL_STORAGE_FIND_NEW_DEVICES: u32 = 0x002d4818; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0206, METHOD_BUFFERED, FILE_READ_ACCESS)
+const IOCTL_STORAGE_GET_DEVICE_NUMBER: u32 = 0x002d1080; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0420, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const IOCTL_STORAGE_READ_CAPACITY: u32 = 0x002d5140; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0450, METHOD_BUFFERED, FILE_READ_ACCESS)
+
+/// FIELD_OFFSET!(T, f) / FIELD_OFFSET!(T, f[n]) -- ntdef.h's offsetof, array index included.
+macro_rules! FIELD_OFFSET {
+    ($t:ty, $f:ident[$n:expr]) => {{
+        let u = core::mem::MaybeUninit::<$t>::uninit();
+        let b = u.as_ptr();
+        (core::ptr::addr_of!((*b).$f[$n]) as usize) - (b as usize)
+    }};
+    ($t:ty, $f:ident) => { core::mem::offset_of!($t, $f) };
+}
+/// RTL_FIELD_SIZE!(T, f) = sizeof(((T *)0)->f).
+macro_rules! RTL_FIELD_SIZE {
+    ($t:ty, $f:ident) => {{
+        const fn pointee_size<P>(_: *const P) -> usize { core::mem::size_of::<P>() }
+        let u = core::mem::MaybeUninit::<$t>::uninit();
+        pointee_size(core::ptr::addr_of!((*u.as_ptr()).$f))
+    }};
+}
+/// RTL_SIZEOF_THROUGH_FIELD!(T, f) = FIELD_OFFSET!(T, f) + RTL_FIELD_SIZE!(T, f).
+macro_rules! RTL_SIZEOF_THROUGH_FIELD {
+    ($t:ty, $f:ident) => { FIELD_OFFSET!($t, $f) + RTL_FIELD_SIZE!($t, $f) };
+}
+
+extern "C" {
+    fn DbgPrintEx(ComponentId: ULONG, Level: ULONG, Format: PCSTR, ...) -> ULONG;
+}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -68,13 +138,13 @@ pub unsafe extern "C" fn CdromRustScratchAllocatePartialMdl(
 unsafe extern "C" fn CdromGetRequestContext(Request: WDFREQUEST) -> PCDROM_REQUEST_CONTEXT {
     return WdfObjectGetTypedContextWorker(
         Request as WDFOBJECT,
-        CDROM_REQUEST_CONTEXT_TYPE_INFO.UniqueType,
+        CDROM_REQUEST_CONTEXT_TYPE_INFO.0.UniqueType,
     ) as PCDROM_REQUEST_CONTEXT;
 }
 unsafe extern "C" fn CdromGetDeviceExtension(Device: WDFDEVICE) -> PCDROM_DEVICE_EXTENSION {
     return WdfObjectGetTypedContextWorker(
         Device as WDFOBJECT,
-        CDROM_DEVICE_EXTENSION_TYPE_INFO.UniqueType,
+        CDROM_DEVICE_EXTENSION_TYPE_INFO.0.UniqueType,
     ) as PCDROM_DEVICE_EXTENSION;
 }
 unsafe extern "C" fn CdromGetFileObjectContext(
@@ -82,7 +152,7 @@ unsafe extern "C" fn CdromGetFileObjectContext(
 ) -> PFILE_OBJECT_CONTEXT {
     return WdfObjectGetTypedContextWorker(
         FileObject as WDFOBJECT,
-        FILE_OBJECT_CONTEXT_TYPE_INFO.UniqueType,
+        FILE_OBJECT_CONTEXT_TYPE_INFO.0.UniqueType,
     ) as PFILE_OBJECT_CONTEXT;
 }
 unsafe extern "C" fn CdromGetBlockLength(DeviceExtension: PCDROM_DEVICE_EXTENSION) -> ULONG {
@@ -154,7 +224,7 @@ unsafe extern "C" fn CdromCompleteToc(
 ) -> NTSTATUS {
     let mut Toc: PCDROM_TOC = core::ptr::null_mut();
     let mut Status: NTSTATUS;
-    let mut Bytes: ULONG_PTR = FIELD_OFFSET(CDROM_TOC, TrackData[2]) as ULONG_PTR;
+    let mut Bytes: ULONG_PTR = FIELD_OFFSET!(CDROM_TOC, TrackData[2]) as ULONG_PTR;
 
     Status = WdfRequestRetrieveOutputBuffer(
         Request,
@@ -173,7 +243,7 @@ unsafe extern "C" fn CdromCompleteToc(
     core::ptr::write_bytes(Toc as *mut u8, 0, Bytes as usize);
     (*Toc).Length[0] = 0;
     (*Toc).Length[1] =
-        (Bytes - RTL_FIELD_SIZE(CDROM_TOC, Length) as ULONG_PTR) as UCHAR;
+        (Bytes - RTL_FIELD_SIZE!(CDROM_TOC, Length) as ULONG_PTR) as UCHAR;
     (*Toc).FirstTrack = 1;
     (*Toc).LastTrack = 1;
     CdromFillTrackData(
@@ -218,7 +288,7 @@ unsafe extern "C" fn CdromCompleteLastSession(
     );
     (*SessionData).Length[0 as usize] = 0 as UCHAR;
     (*SessionData).Length[1 as usize] = (core::mem::size_of::<CDROM_TOC_SESSION_DATA>()
-        - RTL_FIELD_SIZE(CDROM_TOC_SESSION_DATA, Length)) as UCHAR;
+        - RTL_FIELD_SIZE!(CDROM_TOC_SESSION_DATA, Length)) as UCHAR;
     (*SessionData).FirstCompleteSession = 1 as UCHAR;
     (*SessionData).LastCompleteSession = 1 as UCHAR;
     CdromFillTrackData(
@@ -264,7 +334,7 @@ unsafe extern "C" fn CdromEnsurePartialMdl(
     }
 
     if (*DeviceExtension).DeviceAdditionalData.MaxPageAlignedTransferBytes
-        > (MAXULONG - PAGE_SIZE)
+        > (MAXULONG - PAGE_SIZE as ULONG)
     {
         return STATUS_INTEGER_OVERFLOW;
     }
@@ -328,8 +398,8 @@ unsafe extern "C" fn CdromScratchBufferBeginUse(
     NT_ASSERT!(Tmp == core::ptr::null_mut());
     UNREFERENCED_PARAMETER!(Tmp);
 
-    (*DeviceExtension).ScratchContext.ScratchInUseFileName = __FILE__;
-    (*DeviceExtension).ScratchContext.ScratchInUseLineNumber = __LINE__;
+    (*DeviceExtension).ScratchContext.ScratchInUseFileName = concat!(file!(), "\0").as_ptr() as PCSTR; // the C records its own __FILE__; diagnostics only
+    (*DeviceExtension).ScratchContext.ScratchInUseLineNumber = line!() as ULONG;
 
     Irp = WdfRequestWdmGetIrp((*DeviceExtension).ScratchContext.ScratchRequest);
 
@@ -528,7 +598,7 @@ unsafe extern "C" fn CdromValidateReadWrite(
                 || sch == (FeatureRestrictedOverwrite as ::core::ffi::c_uint)
             {
                 if (Int64ShrlMod32(StartingOffset, ((*DeviceExtension).SectorShift) as _)
-                    % (*CdData).Mmc.Blocking)
+                    % (*CdData).Mmc.Blocking as LONGLONG)
                     != (0 as _)
                 {
                     IsValid = FALSE;
@@ -591,19 +661,19 @@ unsafe extern "C" fn CdromScratchBufferSetupReadWriteSrb(
     };
     (*IrpStack).Parameters.Scsi.Srb = (Srb as *mut _SCSI_REQUEST_BLOCK).cast();
 
-    (*Srb).Length = SCSI_REQUEST_BLOCK_SIZE;
+    (*Srb).Length = (SCSI_REQUEST_BLOCK_SIZE) as u16;
     (*Srb).Function = (SRB_FUNCTION_EXECUTE_SCSI as u8);
     (*Srb).QueueAction = (SRB_SIMPLE_TAG_REQUEST as u8);
     (*Srb).SrbStatus = 0;
     (*Srb).ScsiStatus = 0;
     (*Srb).NextSrb = core::ptr::null_mut();
-    (*Srb).SenseInfoBufferLength = SENSE_BUFFER_SIZE;
+    (*Srb).SenseInfoBufferLength = (SENSE_BUFFER_SIZE) as u8;
     (*Srb).SenseInfoBuffer = (*DeviceExtension).ScratchContext.ScratchSense as PVOID;
     (*Srb).DataBuffer = DataBuffer as PVOID;
     (*Srb).DataTransferLength = RequiredLength;
-    (*Srb).__bindgen_anon_1.QueueSortKey = LogicalBlockAddr.__bindgen_anon_1.LowPart;
+    *(*Srb).__bindgen_anon_1.QueueSortKey.as_mut() = LogicalBlockAddr.__bindgen_anon_1.LowPart;
     if LogicalBlockAddr.QuadPart > 0xFFFFFFFF {
-        (*Srb).__bindgen_anon_1.QueueSortKey = 0xFFFFFFFF;
+        *(*Srb).__bindgen_anon_1.QueueSortKey.as_mut() = 0xFFFFFFFF;
     }
     (*Srb).OriginalRequest = Irp as PVOID;
     (*Srb).TimeOutValue = (*DeviceExtension).TimeOutValue;
@@ -613,17 +683,17 @@ unsafe extern "C" fn CdromScratchBufferSetupReadWriteSrb(
         core::mem::size_of_val(&(*Cdb).CDB10),
     );
     (*Cdb).CDB10.as_mut().LogicalBlockByte0 =
-        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).Byte3;
+        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte3;
     (*Cdb).CDB10.as_mut().LogicalBlockByte1 =
-        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).Byte2;
+        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte2;
     (*Cdb).CDB10.as_mut().LogicalBlockByte2 =
-        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).Byte1;
+        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte1;
     (*Cdb).CDB10.as_mut().LogicalBlockByte3 =
-        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).Byte0;
+        (*(core::ptr::addr_of_mut!(LogicalBlockAddr.__bindgen_anon_1.LowPart) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte0;
     (*Cdb).CDB10.as_mut().TransferBlocksMsb =
-        (*(core::ptr::addr_of_mut!(NumTransferBlocks) as PFOUR_BYTE)).Byte1;
+        (*(core::ptr::addr_of_mut!(NumTransferBlocks) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte1;
     (*Cdb).CDB10.as_mut().TransferBlocksLsb =
-        (*(core::ptr::addr_of_mut!(NumTransferBlocks) as PFOUR_BYTE)).Byte0;
+        (*(core::ptr::addr_of_mut!(NumTransferBlocks) as PFOUR_BYTE)).__bindgen_anon_1.as_ref().Byte0;
     (*Cdb).CDB10.as_mut().OperationCode = if IsReadRequest != 0 {
         (SCSIOP_READ as u8)
     } else {
@@ -675,7 +745,7 @@ unsafe extern "C" fn CdromScratchBufferSendSrbSynchronously(
     let mut Item: PSRB_HISTORY_ITEM = core::ptr::null_mut();
     let mut SenseSize: ULONG;
 
-    (*Srb).__bindgen_anon_1.InternalStatus = 0;
+    *(*Srb).__bindgen_anon_1.InternalStatus.as_mut() = 0;
     (*Srb).SrbStatus = 0;
 
     if !SrbHistoryItem.is_null() {
@@ -693,7 +763,7 @@ unsafe extern "C" fn CdromScratchBufferSendSrbSynchronously(
                 Item as *mut core::ffi::c_void,
                 core::mem::size_of::<_SRB_HISTORY_ITEM>(),
             );
-            KeQueryTickCount(&raw mut (*Item).TickCountSent as *mut i64);
+            KeQueryTickCount(&raw mut (*Item).TickCountSent as *mut LARGE_INTEGER);
         }
     }
 
@@ -729,14 +799,14 @@ unsafe extern "C" fn CdromScratchBufferSendSrbSynchronously(
     }
 
     if !Item.is_null() {
-        KeQueryTickCount(&raw mut (*Item).TickCountCompleted as *mut i64);
+        KeQueryTickCount(&raw mut (*Item).TickCountCompleted as *mut LARGE_INTEGER);
         (*Item).SrbStatus = (*Srb).SrbStatus;
 
         if (*Srb).SenseInfoBufferLength as usize
-            >= RTL_SIZEOF_THROUGH_FIELD(SENSE_DATA, AdditionalSenseLength) as usize
+            >= RTL_SIZEOF_THROUGH_FIELD!(SENSE_DATA, AdditionalSenseLength) as usize
         {
             let Sense: PSENSE_DATA = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-            SenseSize = (RTL_SIZEOF_THROUGH_FIELD(SENSE_DATA, AdditionalSenseLength)
+            SenseSize = (RTL_SIZEOF_THROUGH_FIELD!(SENSE_DATA, AdditionalSenseLength)
                 as usize
                 + (*Sense).AdditionalSenseLength as usize) as ULONG;
             SenseSize = min(
@@ -824,7 +894,7 @@ unsafe extern "C" fn CdromScratchBufferPerformReadWriteSynchronously(
         FirstTry = FALSE;
 
         if ((*(*DeviceExtension).ScratchContext.ScratchSrb).SrbStatus == (SRB_STATUS_ABORTED as u8))
-            && ((*(*DeviceExtension).ScratchContext.ScratchSrb).__bindgen_anon_1.InternalStatus == STATUS_CANCELLED)
+            && (*(*(*DeviceExtension).ScratchContext.ScratchSrb).__bindgen_anon_1.InternalStatus.as_ref() == STATUS_CANCELLED as ULONG)
         {
             Status = STATUS_CANCELLED;
             break;
@@ -1023,25 +1093,10 @@ pub unsafe extern "C" fn CdromMcnPollMark() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn CdromGapLog() {
-    static mut s_last: LARGE_INTEGER = _LARGE_INTEGER {
-        c2rust_unnamed: C2RustUnnamed_3 {
-            LowPart: 0 as ULONG,
-            HighPart: 0,
-        },
-    };
+    static mut s_last: LARGE_INTEGER = unsafe { core::mem::zeroed() };
     static mut s_seq: ULONG = 0 as ULONG;
-    let mut now: LARGE_INTEGER = _LARGE_INTEGER {
-        c2rust_unnamed: C2RustUnnamed_3 {
-            LowPart: 0,
-            HighPart: 0,
-        },
-    };
-    let mut freq: LARGE_INTEGER = _LARGE_INTEGER {
-        c2rust_unnamed: C2RustUnnamed_3 {
-            LowPart: 0,
-            HighPart: 0,
-        },
-    };
+    let mut now: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+    let mut freq: LARGE_INTEGER = unsafe { core::mem::zeroed() };
     let mcn: LONG = core::ptr::read_volatile(core::ptr::addr_of!(g_cdromMcnSinceRead));
     core::ptr::write_volatile(
         core::ptr::addr_of_mut!(g_cdromMcnSinceRead),
@@ -1223,10 +1278,10 @@ pub unsafe extern "C" fn CdromTryHandleStorageControl(
 
         IOCTL_DISK_GET_DRIVE_GEOMETRY_EX | IOCTL_CDROM_GET_DRIVE_GEOMETRY_EX => {
             if ((*RequestParameters).Parameters.DeviceIoControl.as_ref().OutputBufferLength as usize)
-                < FIELD_OFFSET(DISK_GEOMETRY_EX, Data) as usize
+                < FIELD_OFFSET!(DISK_GEOMETRY_EX, Data) as usize
             {
                 Status = STATUS_BUFFER_TOO_SMALL;
-                Information = FIELD_OFFSET(DISK_GEOMETRY_EX, Data) as ULONG_PTR;
+                Information = FIELD_OFFSET!(DISK_GEOMETRY_EX, Data) as ULONG_PTR;
             } else {
                 Status = if InZeroPowerState != 0 {
                     STATUS_NO_MEDIA_IN_DEVICE
@@ -1498,7 +1553,7 @@ pub unsafe extern "C" fn CdromTryHandleSerializedStorageControl(
         IOCTL_DISK_GET_DRIVE_GEOMETRY_EX | IOCTL_CDROM_GET_DRIVE_GEOMETRY_EX => {
             Status = WdfRequestRetrieveOutputBuffer(
                 Request,
-                FIELD_OFFSET(DISK_GEOMETRY_EX, Data) as size_t,
+                FIELD_OFFSET!(DISK_GEOMETRY_EX, Data) as size_t,
                 &mut GenericOutputBuffer,
                 core::ptr::null_mut::<size_t>(),
             );
@@ -1506,7 +1561,7 @@ pub unsafe extern "C" fn CdromTryHandleSerializedStorageControl(
                 let GeometryEx: PDISK_GEOMETRY_EX = GenericOutputBuffer as PDISK_GEOMETRY_EX;
                 (*GeometryEx).Geometry = (*DeviceExtension).DiskGeometry;
                 (*GeometryEx).DiskSize = (*DeviceExtension).PartitionLength;
-                Information = FIELD_OFFSET(DISK_GEOMETRY_EX, Data) as ULONG_PTR;
+                Information = FIELD_OFFSET!(DISK_GEOMETRY_EX, Data) as ULONG_PTR;
             }
             CdromRequestCompletion(DeviceExtension, Request, Status, Information);
             return TRUE;
@@ -1586,7 +1641,7 @@ pub unsafe extern "C" fn CdromPrepareRequestContext(Request: WDFREQUEST, DeviceE
     }
 
     (*RequestContext).DeviceExtension = DeviceExtension;
-    KeQueryTickCount(core::ptr::addr_of_mut!(TickCount) as *mut i64);
+    KeQueryTickCount(core::ptr::addr_of_mut!(TickCount) as *mut LARGE_INTEGER);
     (*RequestContext).TimeReceived = TickCount;
 }
 #[no_mangle]
@@ -1726,7 +1781,7 @@ pub unsafe extern "system" fn CdromSequentialQueueEvtIoReadWrite(
 
     if ((*(*DeviceExtension).DeviceObject).Flags & DO_VERIFY_VOLUME) != 0
         && (RequestParameters.MinorFunction as ::core::ffi::c_int != (CDROM_VOLUME_VERIFY_CHECKED as i32))
-        && ((*CurrentIrpStack).Flags as ::core::ffi::c_int & SL_OVERRIDE_VERIFY_VOLUME) == 0
+        && ((*CurrentIrpStack).Flags & SL_OVERRIDE_VERIFY_VOLUME) == 0
     {
         CdromRequestCompletion(DeviceExtension, Request, STATUS_VERIFY_REQUIRED, 0);
         return;
