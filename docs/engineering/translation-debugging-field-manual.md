@@ -3713,6 +3713,32 @@ Field access through it still type-checks wherever the two share fields, so the 
 symptom is the size. Before trusting a `size_of::<Y>()` that stands for a C `sizeof`, check
 what Y is bound to.
 
+---
+
+### A layout fix made at one reader of a shared array must reach every reader
+**Symptom.** About half of all Chrome boots on amd64 (20/43) had the crashpad handler hit
+int3 at `chrome_elf.dll+0x11d0c1`, PartitionAlloc's free-path "not in any pool" CHECK. The
+freed pointer (`rdi`) was `chrome.exe+0x31af40`, in `.rdata`. `rbx` sat in a PA reservation
+only because PA had already computed metadata from the bogus pointer, which made it look like
+PA had misclassified its own memory. The stack was `ExitThread -> LdrShutdownThread`.
+
+**Cause.** `PEB.FlsCallback` holds `FLS_CALLBACK_INFO` pairs `{Callback, Unknown}`, and both
+allocators write it that way (kernel32 `FlsAlloc`, ntdll `RtlFlsAllocEx`). kernel32's
+`BaseRundownFls` had been fixed to read pairs. ntdll's thread-exit loop in `LdrShutdownThread`
+still indexed bindgen's `*mut PVOID`, so it took slot n's callback from pair n/2. chrome_elf
+held slot 1 and chrome.exe slot 2, so at thread exit chrome_elf's UCRT `destroy_fls` ran on
+chrome.exe's ptd and freed `_pxcptacttab`, chrome.exe's static exception-action table. It
+only crashed when the exiting thread had a chrome.exe ptd, hence the ~46% rate.
+
+**Fix.** `ldrinit.rs` reads through `rtl::fls::FLS_CALLBACK_INFO`. Result: 0/8 boots, 32/32
+Chrome exits.
+
+**Generalize.** When you fix how one reader interprets a field whose bindgen type is wrong,
+grep every reader of that field (`grep -rn FlsCallback sdk/lib/rust`). The comment on the
+first fix described this exact failure, and the second copy was still live. For a pointer
+the allocator never produced, check which module's section it falls in before suspecting
+the allocator.
+
 ## Constants: invented, guessed, and swallowed match arms
 
 **This is the single largest translation bug class in the repo, and the least visible.** rustc
