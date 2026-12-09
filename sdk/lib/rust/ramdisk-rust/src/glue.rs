@@ -246,7 +246,11 @@ pub struct BIOS_PARAMETER_BLOCK {
     pub HiddenSectors: ULONG32,
     pub LargeSectors: ULONG32,
     pub LargeSectorsPerFat: ULONG32,
-    pub ExtendedFlags: USHORT, // union{ USHORT; bitfield } — first member
+    // fs_rec.h: `union { USHORT ExtendedFlags; struct { ULONG ActiveFat:4; .. }; }` -- the
+    // ULONG bitfield arm makes the union 4 bytes, so FsVersion is at 36, not 34. ExtendedFlags
+    // is its low half on every target (all little-endian).
+    pub ExtendedFlags: USHORT,
+    pub _ExtendedFlagsHigh: USHORT,
     pub FsVersion: USHORT,
     pub RootDirFirstCluster: ULONG32,
     pub FsInfoSector: USHORT,

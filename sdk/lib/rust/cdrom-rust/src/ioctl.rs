@@ -288,11 +288,13 @@ const IOCTL_CDROM_EXCLUSIVE_ACCESS: u32 = 0x0002C05C;
 const STATUS_INVALID_DEVICE_STATE: i32 = 0xC0000184u32 as i32;
 
 // GUID is imported from ntkrnl_sys::ddk (same layout: Data1/2/3/4).
+// ioevent.h. The translation had it all-zero: the exclusive-lock notification went out
+// as GUID_NULL, which no listener matches.
 const GUID_IO_CDROM_EXCLUSIVE_LOCK: GUID = GUID {
-    Data1: 0x00000000,
-    Data2: 0x0000,
-    Data3: 0x0000,
-    Data4: [0; 8],
+    Data1: 0xBC56C139,
+    Data2: 0x7A10,
+    Data3: 0x47EE,
+    Data4: [0xA2, 0x94, 0x4C, 0x6A, 0x38, 0xF0, 0x14, 0x9A],
 };
 
 /// Constants used by TracePrint – the caller must provide the actual definitions

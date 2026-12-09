@@ -143,6 +143,32 @@ class Control:
 # request returned 0 (1544 editor failures vs the C's 83); cryptnet's revocation check had
 # the same collapse. GOOD: distinct operands, a mixed chain, a repeated side-effecting call
 # (cmd's strtoclr.c), and string literals that differ only in content.
+# scan_com_vtbl_c_abi. Seeded from urlmon 2026-12-06: c2rust drops __stdcall, so uri.c's
+# IMarshalVtbl came back with `extern "C"` slots -- harmless on 64-bit, a stack imbalance on
+# i386 at every call through the table. GOOD: the `"system"` form, a module-private table with
+# no `*mut <Iface>` slot (cdecl in its C), and a waived cdecl table.
+_COM_VTBL_BAD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "C" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "C" fn(*mut IMarshal) -> ULONG>,
+}
+"""
+_COM_VTBL_GOOD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "system" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "system" fn(*mut IMarshal) -> ULONG>,
+}
+pub struct stgmed_objVtbl {
+    pub release: unsafe extern "C" fn(*mut stgmed_obj_t),
+}
+pub struct IBarVtbl { // nolint: com-vtbl-c-abi (bar.h declares the slots __cdecl)
+    pub f: Option<unsafe extern "C" fn(*mut IBar)>,
+}
+"""
 _DUPCOND_BAD = """
 fn f(dst: *mut X) -> i32 {
     if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
@@ -3771,6 +3797,12 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        name="scan_com_vtbl_c_abi",
+        script="tools/vibeos-lint/src/rules/com_vtbl_c_abi.rs",
+        bad={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_BAD},
+        good={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_GOOD},
+    ),
+    Control(
         name="scan_duplicate_conditions",
         script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
         bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
@@ -4108,6 +4140,21 @@ UNCOVERED: dict[str, str] = {
         "driven directly in tools/test_cargo_cell_gen.py: a module the generator accepts must "
         "read `(convertible)` and a refused one `(refused)`, with a nonzero exit while any remain."
     ),
+    "scan_const_vs_clang": (
+        "it asks clang for each value under the module's real compile command from the "
+        "configured build-<arch>/compile_commands.json, which a fixture directory does not "
+        "have. Its parsing, folding, width normalisation, generated-block exclusion and "
+        "diagnostic reading are unit tests in tools/vibeos-lint/src/rules/const_vs_clang.rs; "
+        "driven on the real tree when it landed, it flagged umpnpmgr's PROCESS_ALL_ACCESS "
+        "(0x1FFFFF, the Vista arm, vs the 0x1F0FFF its _WIN32_WINNT=0x502 compile gets)."
+    ),
+    "scan_struct_vs_clang": (
+        "it needs clang under the module's real compile command from the configured "
+        "build-<arch>/compile_commands.json and a cargo check of each crate per arch, which a "
+        "fixture directory does not have. Its struct parsing, generated-file and block "
+        "exclusion, keyword-escape mapping, record detection, probe lines, rustc read-back and "
+        "manifest mirroring are unit tests in tools/vibeos-lint/src/rules/struct_vs_clang.rs."
+    ),
     "scan_pack_drift": (
         "it maps every flipped module to its crate through the tree's own CMakeLists flip "
         "comments, so a fixture directory has no module to resolve. Driven directly in "
@@ -4150,7 +4197,8 @@ UNCOVERED: dict[str, str] = {
         "each way a faithful translation legitimately SPELLS a literal differently"
     ),
     "verify_ucrtbase_cohab": (
-        "covered by tools/test_verify_ucrtbase_cohab.py (8 tests) — positive control is the "
+        "covered by tools/vibeos-lint/src/rules/verify_ucrtbase_cohab.rs (11 tests) — positive "
+        "control is the "
         "one-line accident the crate split exists to prevent, `crt-shared-cargo` depending on "
         "`msvcrt-crt-rust`, plus the transitive form; negatives are the correct wiring and a "
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
@@ -4396,6 +4444,14 @@ UNCOVERED: dict[str, str] = {
         "scan with usbport's MapTransferList flush in both argument forms and under a different "
         "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
         "list nobody inserts under a lock (negatives)."
+    ),
+    "scan_cpp_secondary_base_cast": (
+        "pairs each cppapp class's `__baseK` layout with the `this` subobject casts in its "
+        "impl blocks, crate by crate, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/cpp_secondary_base_cast.rs drives run with portcls's "
+        "CPortTopology answering IID_IPortEvents/IID_ISubdevice and passing PcNewRegistryKey "
+        "the primary `__base0.__base0` (positives), the corrected subobjects, and zipfldr's "
+        "IShellFolder reached through its IShellFolder2 field (negatives)."
     ),
     "scan_nt_version_sync": (
         "compares two fixed files (sdk/include/reactos/version.cmake against ex-rust's init.rs), "

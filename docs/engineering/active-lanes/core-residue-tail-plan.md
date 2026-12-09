@@ -6,7 +6,7 @@ bugs). Budget: Haiku only (`-m haiku`), up to $15 per request; $199 of credit ex
 2026-12-22.
 
 **The surface** is about 37K live C/C++ lines in ~40 small pieces. Numbers are from
-`python3 tools/port_audit.py --detail "<surface>"` on master 4c5b8248642. Re-run it before
+`tools/codegen port-audit --detail "<surface>"` on master 4c5b8248642. Re-run it before
 starting a piece: never price from this list.
 
 ## Order of work, per piece

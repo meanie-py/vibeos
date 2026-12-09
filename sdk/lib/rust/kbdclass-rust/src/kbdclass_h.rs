@@ -120,15 +120,23 @@ pub struct PORT_DEVICE_EXTENSION {
 }
 pub type PPORT_DEVICE_EXTENSION = *mut PORT_DEVICE_EXTENSION;
 
+// typedef struct _READ_DATA { ... } READ_DATA;  (upstream 7f754b4e420: the read state left the
+// class extension so that a port DO's reads share its class DO's queue)
+#[repr(C)]
+pub struct READ_DATA {
+    pub SpinLock: usize,
+    pub PendingIrp: PIRP,
+    pub InputCount: SIZE_T,
+    pub PortData: PKEYBOARD_INPUT_DATA,
+}
+pub type PREAD_DATA = *mut READ_DATA;
+
 // typedef struct _CLASS_DEVICE_EXTENSION {
 //     COMMON_DEVICE_EXTENSION Common;
 //     PCLASS_DRIVER_EXTENSION DriverExtension;
 //     LIST_ENTRY ListHead;
 //     KSPIN_LOCK ListSpinLock;
-//     KSPIN_LOCK SpinLock;
-//     PIRP PendingIrp;
-//     SIZE_T InputCount;
-//     PKEYBOARD_INPUT_DATA PortData;
+//     PREAD_DATA ReadData;
 //     LPCWSTR DeviceName;
 // } CLASS_DEVICE_EXTENSION, *PCLASS_DEVICE_EXTENSION;
 #[repr(C)]
@@ -137,10 +145,7 @@ pub struct CLASS_DEVICE_EXTENSION {
     pub DriverExtension: PCLASS_DRIVER_EXTENSION,
     pub ListHead: LIST_ENTRY,
     pub ListSpinLock: usize,
-    pub SpinLock: usize,
-    pub PendingIrp: PIRP,
-    pub InputCount: SIZE_T,
-    pub PortData: PKEYBOARD_INPUT_DATA,
+    pub ReadData: PREAD_DATA,
     pub DeviceName: LPCWSTR,
 }
 pub type PCLASS_DEVICE_EXTENSION = *mut CLASS_DEVICE_EXTENSION;

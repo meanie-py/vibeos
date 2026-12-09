@@ -7,7 +7,7 @@
 # ucrtbase must never depend on that crate: it carries msvcrt's whole
 # `_MSVCR_VER=0` floor, and `--allow-multiple-definition` would let it replace
 # genuine UCRT bodies silently (see ucrt-rust/Cargo.toml and
-# tools/verify_ucrtbase_cohab.py, whose `check_structure` forbids the edge).
+# the verify_ucrtbase_cohab lint, whose `check_structure` forbids the edge).
 #
 # So a body moves HERE only when two things are both true:
 #   * it graded MATCH against Microsoft's UCRT in the guest (Tier 2 --
