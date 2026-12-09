@@ -2607,6 +2607,29 @@ def stage_translate(
             or _unit_stale(state, t)
         ]
     )
+    # Bought somewhere else already? Checked BEFORE paying, for the units this run would buy
+    # (no output here yet), not after a replay misses. VIBEOS_REBUY_SIBLING=1 overrides, loudly.
+    buying = [t for t in todo if not _has_body(_tu_output(state, t))]
+    if buying and not dry_run and not replay_only:
+        elsewhere = bank_import.units_banked_elsewhere(
+            [Path(t) if Path(t).is_absolute() else REPO / t for t in buying], REPO
+        )
+        if elsewhere and os.environ.get("VIBEOS_REBUY_SIBLING") != "1":
+            raise PortError(
+                f"translate: {stem} was already bought elsewhere -- import it, don't re-buy:\n"
+                + "".join(
+                    f"  {root}: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}\n"
+                    for root, names in sorted(elsewhere.items())
+                )
+                + f"fix: `rustconv port bank-import {stem} --from <root>`, then translate again "
+                "(it replays for $0); talk to that lane first if it is theirs. "
+                "Re-buying on purpose: VIBEOS_REBUY_SIBLING=1"
+            )
+        if elsewhere:
+            print(
+                "translate: VIBEOS_REBUY_SIBLING=1 -- re-buying units banked in "
+                f"{sorted(elsewhere)}"
+            )
     # A TU bought FRESH that calls a macro jumping to the caller's label (mmc_new's CHK_HR)
     # is bought with those macros expanded: no macro_rules! can reach the caller's label, and
     # every such body came back naming a `'CleanUp` that does not exist. Only fresh ones --
