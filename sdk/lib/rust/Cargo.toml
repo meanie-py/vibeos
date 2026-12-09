@@ -1473,6 +1473,7 @@ members = [
     "qcap-rust",
     "devenum-rust",
     "dxgi-rust",
+    "d2d1-rust",
 ]
 resolver = "2"
 

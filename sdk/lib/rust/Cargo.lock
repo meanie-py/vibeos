@@ -1599,6 +1599,7 @@ version = "0.1.0"
 dependencies = [
  "ci-thunks",
  "msvcrt-sys",
+ "ntdll-sys",
  "winedebug-rust",
 ]
 
@@ -1773,6 +1774,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "d2d1-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

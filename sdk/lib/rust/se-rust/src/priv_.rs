@@ -140,7 +140,7 @@ unsafe fn SepPrivilegeCheck(
     0u8
 }
 
-unsafe fn SepSinglePrivilegeCheck(
+pub(crate) unsafe fn SepSinglePrivilegeCheck(
     privilege_value: LUID,
     token: PTOKEN,
     previous_mode: KPROCESSOR_MODE,

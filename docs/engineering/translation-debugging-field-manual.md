@@ -2138,6 +2138,20 @@ found kdgdb defining its own `KdComPortInUse`, a HAL *data* export, so the HAL n
 the debug port was taken, and four drivers whose empty `RtlAssert` hid every failed ASSERT.
 A data export must be imported through `#[link(kind = "raw-dylib")]`, never defined.
 
+### `(float)sqrt(x)` written in Rust links as `_sqrtf`, which ucrtbase lacks on i386
+**Symptom:** a user-mode cell links on amd64/arm64 but i386 fails on `undefined symbol: _sqrtf`
+(or `_ceilf`, `_floorf`, ...), though no Rust source names the float form.
+**Cause:** ucrtbase and msvcrt export no float `<math.h>` on i386 (`-arch=!i386` in their
+specs). The i386 headers make `sqrtf(x)` a static inline `(float)sqrt(x)`, and the C keeps it
+that way with `-fno-builtin-sqrtf` in its CMakeLists. A Rust wrapper `sqrt(x as f64) as f32`
+has no such flag, and LLVM's libcall simplifier shrinks the widen-call-narrow back into
+`sqrtf` -- the import-side twin of the memcpy fold above. d2d1, 2026-12-08.
+**Fix:** per target, as the C compiles. On i386, widen through `core::hint::black_box(x as f64)`,
+which hides the fpext the simplifier matches (Rust's `-fno-builtin`). On amd64/arm64, import the
+real float functions, which the C calls there. `d2d1-rust/src/prelude.rs` has the pattern.
+msvcrt-family cells on i386 get `ceilf`/`floorf` from `msvcrtex_crt()`'s asm instead; a ucrtbase
+cell (`engine:c:vcstartup`) has no provider at all.
+
 ### captures(none)-class hardening that is still worth doing
 - **Stale/hoisted load through a `static mut` table across a foreign call** — a by-handle
   lookup wrongly rejects an object; a `DbgPrint` between the reads "fixes" it. `read_volatile`
@@ -7561,6 +7575,19 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A SECURITY_INFORMATION bit one layer does not name is silently dropped
+
+**Symptom:** `SetSecurityInfo(.., LABEL_SECURITY_INFORMATION, .., sacl)` returns success and
+`GetSecurityInfo(LABEL_SECURITY_INFORMATION)` returns no label, though the kernel supports
+labels (`ilprobe`, 2026-12-05).
+**Cause:** each layer tests the bits it knows and ignores the rest. advapi32 copied the SACL
+into the descriptor only for `SACL_SECURITY_INFORMATION`, and ntmarta returned the SACL only
+for that bit, so a label-only call reached the kernel carrying no SACL, which reads as "remove
+the label". The bit is not rejected anywhere, so nothing fails.
+**Fix:** treat every bit that shares a descriptor slot like its siblings at EVERY layer
+(advapi32 `pSet/pGetSecurityInfoCheck`, ntmarta's get path and access masks, se-rust's
+query/set/access masks). Test it end to end from user mode; a kernel-only test cannot see this.
 
 ### A merged ACL that keeps only the new entries: the object locks out its own creator
 
@@ -14038,6 +14065,16 @@ calling the lock "vacuous" on a UP port. At `-smp 2` vioblk's completion interru
 while `HwStartIo` was mid-submit on CPU 0, matched a token not yet recorded, and handed
 virtio-drivers a zero-length buffer (`assert_ne!` in `queue.rs` `recycle_descriptors`). A lock
 held on one side only is no lock: check the thread side AND the interrupt side.
+
+Fifth, the same one-sided shape in a ported driver: **usbport's `USBPORT_FlushMapTransfers`
+pops `MapTransferList` under `KeRaiseIrql(DISPATCH_LEVEL)` alone, while its producer inserts
+under `MapTransferSpinLock`** (C `usbport.c:2540`, ported verbatim). At `-smp 2` two flushes
+mapped the same transfer twice, so it sat on `Endpoint->TransferList` twice and outlived its
+free. That gave a cross-linked-walk hang, a garbage-Flink panic, and finally a SPECIALPOOL catch
+of the freed entry, 3 in ~360 boots on amd64-bios. Detection recipe: for each list a driver
+declares beside a `KSPIN_LOCK`, grep every `RemoveHeadList`/`IsListEmpty` of it and confirm
+the lock is held there too. A raise to DISPATCH right before the pop is this bug's signature,
+not its alibi.
 
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom:** a threadpool work item takes 0-470 ms to start on an idle guest, every sample near

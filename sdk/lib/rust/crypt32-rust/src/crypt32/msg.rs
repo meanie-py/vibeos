@@ -504,7 +504,7 @@ unsafe extern "C" fn CDataEncodeMsg_Update(
     {
         SetLastError(CRYPT_E_MSG_ERROR as DWORD);
     } else if (*msg).base.streamed != 0 {
-        {
+        if ntdll_sys::seh::page_fault_catch(|| {
             if (*msg).base.state as ::core::ffi::c_uint
                 != MsgStateUpdated as ::core::ffi::c_int as ::core::ffi::c_uint
             {
@@ -605,8 +605,7 @@ unsafe extern "C" fn CDataEncodeMsg_Update(
                     );
                 }
             }
-        }
-        if _SEH2_Volatile0 != 0 {
+        }) {
             SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
             ret = FALSE as BOOL;
         }

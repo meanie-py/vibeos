@@ -3144,3 +3144,20 @@ def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeyp
     other = tmp_path / "dll" / "win32" / "n"
     other.mkdir()
     assert port._layout_keep(other, None, None) == frozenset()
+
+
+def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
+    old = SCRIPT.replace(
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n'
+        '    UNBLOCK="IStream"\n'
+        "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n",
+    )
+    arm = '  alpha)\n    USERMODE=1\n    DRIVER_DIR="${SRC}/dll/win32/alpha"\n    ;;\n'
+    new = port.upsert_profile_arm(old, arm, "alpha")
+    assert "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n    ;;" in new
+    assert "UNBLOCK" not in new
+    err = capsys.readouterr().err
+    assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
+    port.upsert_profile_arm(new, arm, "alpha")
+    assert "WARNING" not in capsys.readouterr().err

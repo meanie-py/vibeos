@@ -698,7 +698,7 @@ pub unsafe extern "C" fn CRYPT_ReadSerializedElement(mut pbElement: *const BYTE,
         return core::ptr::null();
     }
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut contextInterface: *const WINE_CONTEXT_INTERFACE = core::ptr::null();
         let mut hdr: *const WINE_CERT_PROP_HEADER = core::ptr::null();
         let mut type_0: DWORD = 0 as DWORD;
@@ -805,8 +805,7 @@ pub unsafe extern "C" fn CRYPT_ReadSerializedElement(mut pbElement: *const BYTE,
                 context = core::ptr::null();
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         context = core::ptr::null();
     }

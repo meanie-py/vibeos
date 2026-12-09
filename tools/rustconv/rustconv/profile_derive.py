@@ -5784,7 +5784,7 @@ def scaffold_crate(
     forwarders = core_macro_forwarders("win32macros_rust", names)
     names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if names:
-        win32_reexport = (
+        win32_reexport += (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
             f"pub use win32macros_rust::{{{', '.join(names)}}};\n" + forwarders
         )

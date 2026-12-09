@@ -103,6 +103,9 @@ pub struct oletls {
     pub spies: list,                  // Spies installed with CoRegisterInitializeSpy
     pub spies_lock: DWORD,
     pub cancelcount: DWORD,           // Co{Enable,Disable}CallCancellation nesting
+    /// CO_MTA_USAGE_COOKIE: mta referenced by roapi from an sta thread. Nothing reads it
+    /// yet, but this is TEB->ReservedForOle, so the block is sized as compobj_private.h's.
+    pub implicit_mta_cookie: *mut c_void,
 }
 
 // The ABI anchors (combase_private.h comments), and the marshal module's copy must agree.
@@ -115,6 +118,8 @@ const _: () = {
     assert!(offset_of!(oletls, state) == offset_of!(crate::marshal::types::oletls, state));
     assert!(offset_of!(oletls, spies) == offset_of!(crate::marshal::types::oletls, spies));
     assert!(size_of::<oletls>() == size_of::<crate::marshal::types::oletls>());
+    // compobj_private.h's size, measured with clang (scan_struct_vs_clang).
+    assert!(size_of::<oletls>() == if P == 4 { 276 } else { 320 });
 };
 
 /// combase_private.h `enum tlsdata_flags`

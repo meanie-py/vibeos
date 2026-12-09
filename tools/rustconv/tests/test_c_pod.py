@@ -74,3 +74,13 @@ fn main() {
         check=True,
     )
     subprocess.run([str(tmp_path / "t")], check=True)
+
+
+def test_a_commented_field_is_still_checked():
+    """A field line ending in `// ...` must count: skipped, a non-POD field hid behind it."""
+    rs = (
+        "#[repr(C)]\npub struct ok {\n    pub a: *const u16, // NULL ends the list\n}\n"
+        "#[repr(C)]\npub struct bad {\n    pub a: u32,\n    pub b: NotCopy, // the one that matters\n}\n"
+    )
+    out, copied = derive_copy(rs, [])
+    assert copied == ["ok"]

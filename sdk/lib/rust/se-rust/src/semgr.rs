@@ -483,8 +483,13 @@ pub unsafe extern "system" fn SeQuerySecurityAccessMask(
 ) {
     *desired_access = 0;
 
+    // The label is readable on READ_CONTROL and writable on WRITE_OWNER, not on
+    // ACCESS_SYSTEM_SECURITY like the rest of the SACL it lives in.
     if (security_information
-        & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION))
+        & (OWNER_SECURITY_INFORMATION
+            | GROUP_SECURITY_INFORMATION
+            | DACL_SECURITY_INFORMATION
+            | crate::integrity::LABEL_SECURITY_INFORMATION))
         != 0
     {
         *desired_access |= READ_CONTROL;
@@ -502,7 +507,12 @@ pub unsafe extern "system" fn SeSetSecurityAccessMask(
 ) {
     *desired_access = 0;
 
-    if (security_information & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)) != 0 {
+    if (security_information
+        & (OWNER_SECURITY_INFORMATION
+            | GROUP_SECURITY_INFORMATION
+            | crate::integrity::LABEL_SECURITY_INFORMATION))
+        != 0
+    {
         *desired_access |= WRITE_OWNER;
     }
 

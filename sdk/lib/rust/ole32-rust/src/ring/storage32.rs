@@ -157,7 +157,9 @@ pub struct OLECONVERT_ISTORAGE_COMPOBJ {
     pub strOleTypeName: [i8; OLESTREAM_MAX_STR_LEN],
     pub dwProgIDNameLength: DWORD,
     pub strProgIDName: [i8; OLESTREAM_MAX_STR_LEN],
-    pub byUnknown2: [u16; 16],
+    // storage32.c:9365 `BYTE byUnknown2[16]`. As [u16; 16] the CompObj stream got 32 bytes
+    // here (the write is size_of_val), 16 more than the C writes.
+    pub byUnknown2: [u8; 16],
 }
 pub type POLECONVERT_ISTORAGE_COMPOBJ = *mut OLECONVERT_ISTORAGE_COMPOBJ;
 
