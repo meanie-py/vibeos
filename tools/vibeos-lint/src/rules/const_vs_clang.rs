@@ -1642,8 +1642,8 @@ impl CompileDbs {
     }
 
     /// A compile command for a TU of a FULLY cargo-linked module, which compiles no C at all
-    /// (no own entry, no sibling): a real TU's command of the same mode (user: ufat.c, kernel:
-    /// pcix's usage.c, as macro_authority's derived entries use) for the compiler, target and
+    /// (no own entry, no sibling): a real TU's command (`derived_base`: ufat.c / pcix's usage.c while
+    /// they compile, else a cohab stub; macro_authority's derived entries use the same) for the compiler, target and
     /// repo-wide defines, plus what the module's CMakeLists (and its ancestors') add:
     /// `add_definitions`, `remove_definitions`, `include_directories`, `set_wine_module*`,
     /// `target_compile_definitions` / `target_include_directories`. UNICODE comes from the
@@ -1662,13 +1662,15 @@ impl CompileDbs {
             || ["drivers", "sdk/lib/drivers", "ntoskrnl", "hal"]
                 .iter()
                 .any(|p| moddir.starts_with(p));
-        let base_rel = Path::new(if kernel {
-            "drivers/bus/pcix/usage.c"
-        } else {
-            "dll/win32/ufat/ufat.c"
-        });
         let (index, entries) = self.by_arch.get(arch)?;
-        let base = &entries[*index.get(&self.root.join(base_rel))?.first()?];
+        let base = derived_base(&self.root, index, entries, kernel)?;
+        let base_rel = base
+            .file
+            .strip_prefix(&self.root)
+            .ok()?
+            .strip_prefix(format!("build-{arch}"))
+            .or_else(|_| base.file.strip_prefix(&self.root))
+            .ok()?;
         let base_dirs = [
             self.root.join(base_rel.parent()?),
             self.root
@@ -2665,7 +2667,11 @@ fn per_arch_values(
             .collect::<Vec<_>>()
             .join("; ")
     };
-    let rust = if r.len() == 1 { r[0].0.clone() } else { join(&r) };
+    let rust = if r.len() == 1 {
+        r[0].0.clone()
+    } else {
+        join(&r)
+    };
     (rust, join(&c), String::new())
 }
 
@@ -2870,14 +2876,114 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
     out
 }
 
+/// The compile command `derived_argv` borrows compiler, target and repo-wide defines from.
+/// Kernel and user modules compile with the same flags (usage.c's and ufat.c's argv differ
+/// only in their output paths), so any C TU will do. The named ones come first, so verdicts
+/// don't move; then, deterministically, the first compiled `rust_cohab_stub.c` under the same
+/// side of the tree (every cohab cell compiles one). Hardcoding one real TU failed as soon as
+/// it was ported: ctail's pcix flip took usage.c out of the DB, and every fully cargo-linked
+/// kernel crate (beep, atapi, hal, fastfat, ...) then had "no compile command on any built
+/// arch", 79 findings, under both const- and struct-vs-clang.
+fn derived_base<'a>(
+    root: &Path,
+    index: &HashMap<PathBuf, Vec<usize>>,
+    entries: &'a [Entry],
+    kernel: bool,
+) -> Option<&'a Entry> {
+    let named = if kernel {
+        "drivers/bus/pcix/usage.c"
+    } else {
+        "dll/win32/ufat/ufat.c"
+    };
+    if let Some(&i) = index.get(&root.join(named)).and_then(|v| v.first()) {
+        return Some(&entries[i]);
+    }
+    let side: &[&str] = if kernel {
+        &["drivers", "sdk/lib/drivers", "ntoskrnl", "hal"]
+    } else {
+        &["dll", "base", "win32ss"]
+    };
+    let stubs = || {
+        entries
+            .iter()
+            .filter(|e| e.file.file_name().is_some_and(|n| n == "rust_cohab_stub.c"))
+    };
+    let on_side = |e: &&Entry| {
+        e.file
+            .strip_prefix(root)
+            .is_ok_and(|r| side.iter().any(|s| r.starts_with(s)))
+    };
+    stubs()
+        .filter(on_side)
+        .min_by(|a, b| a.file.cmp(&b.file))
+        .or_else(|| stubs().min_by(|a, b| a.file.cmp(&b.file)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn a_ported_derived_base_falls_back_to_a_cohab_stub() {
+        // ctail ported pcix's usage.c: with the named kernel base gone from the DB, every fully
+        // cargo-linked kernel crate lost its derived command ("no compile command on any built
+        // arch", 79 findings). Any C TU's flags serve, so a same-side cohab stub stands in.
+        let root = PathBuf::from("/r");
+        let e = |f: &str| Entry {
+            file: root.join(f),
+            argv: vec!["clang".into(), "-DX".into()],
+            target: None,
+        };
+        let mk = |files: &[&str]| {
+            let entries: Vec<Entry> = files.iter().map(|f| e(f)).collect();
+            let mut index: HashMap<PathBuf, Vec<usize>> = HashMap::new();
+            for (i, x) in entries.iter().enumerate() {
+                index.entry(x.file.clone()).or_default().push(i);
+            }
+            (index, entries)
+        };
+        let with_named = mk(&[
+            "dll/foo/rust_cohab_stub.c",
+            "drivers/bus/pcix/usage.c",
+            "drivers/z/rust_cohab_stub.c",
+        ]);
+        let pick = |db: &(HashMap<PathBuf, Vec<usize>>, Vec<Entry>), k: bool| {
+            derived_base(&root, &db.0, &db.1, k).map(|x| x.file.clone())
+        };
+        assert_eq!(
+            pick(&with_named, true),
+            Some(root.join("drivers/bus/pcix/usage.c"))
+        );
+        let ported = mk(&[
+            "dll/foo/rust_cohab_stub.c",
+            "drivers/z/rust_cohab_stub.c",
+            "drivers/a/rust_cohab_stub.c",
+        ]);
+        assert_eq!(
+            pick(&ported, true),
+            Some(root.join("drivers/a/rust_cohab_stub.c"))
+        );
+        assert_eq!(
+            pick(&ported, false),
+            Some(root.join("dll/foo/rust_cohab_stub.c"))
+        );
+        // No stub on the module's side: any stub still beats no command at all.
+        let one = mk(&["base/x/rust_cohab_stub.c"]);
+        assert_eq!(
+            pick(&one, true),
+            Some(root.join("base/x/rust_cohab_stub.c"))
+        );
+        assert_eq!(pick(&mk(&["dll/a/a.c"]), true), None);
+    }
+
+    #[test]
     fn a_per_arch_c_value_is_named_per_arch() {
         let render = |v: i128, _b: u32| format!("0x{v:X}");
-        let bad = [("i386", 0x1F4, 0x98, 32), ("amd64", 0x1F4, 0xF0, 32), ("arm64", 0x1F4, 0xF0, 32)];
+        let bad = [
+            ("i386", 0x1F4, 0x98, 32),
+            ("amd64", 0x1F4, 0xF0, 32),
+            ("arm64", 0x1F4, 0xF0, 32),
+        ];
         let (r, c, on) = super::per_arch_values(&bad, &render);
         assert_eq!(r, "0x1F4");
         assert_eq!(c, "0x98 on i386; 0xF0 on amd64,arm64");
@@ -2890,8 +2996,10 @@ mod tests {
                  const PRIVATE_ONE: u32 = 7;\n\
                  fn f() {\n    const LOCAL: u32 = 1;\n}\n\
                  impl X {\n    pub const ASSOC: u32 = 2;\n}\n";
-        let got: Vec<(String, String)> =
-            module_consts(t).into_iter().map(|h| (h.name, h.expr)).collect();
+        let got: Vec<(String, String)> = module_consts(t)
+            .into_iter()
+            .map(|h| (h.name, h.expr))
+            .collect();
         assert_eq!(
             got,
             vec![
