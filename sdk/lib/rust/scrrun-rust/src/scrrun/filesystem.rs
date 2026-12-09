@@ -244,7 +244,7 @@ unsafe extern "C" fn is_file_data(data: *const WIN32_FIND_DATAW) -> BOOL {
 
 unsafe extern "C" fn get_full_path(path: BSTR, data: *const WIN32_FIND_DATAW) -> BSTR {
     let len: ::core::ffi::c_int = SysStringLen(path) as ::core::ffi::c_int;
-    let mut buffW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut buffW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
     lstrcpyW(core::ptr::addr_of_mut!(buffW) as LPWSTR, path as LPCWSTR);
     if *path.offset((len - 1) as isize) != '\\' as WCHAR {
@@ -328,13 +328,13 @@ unsafe extern "C" fn textstream_check_iomode(This: *mut textstream, type_: iotyp
 unsafe extern "system" fn textstream_QueryInterface(iface: *mut ITextStream, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut textstream = impl_from_ITextStream(iface);
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_ITextStream))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_ITextStream))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
     {
         *obj = core::ptr::addr_of_mut!((*This).ITextStream_iface) as *mut core::ffi::c_void;
     }
-    else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo))
+    else if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo))) != 0)
     {
         *obj = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut core::ffi::c_void;
     }
@@ -451,7 +451,7 @@ unsafe extern "system" fn textstream_get_AtEndOfStream(iface: *mut ITextStream, 
         return E_POINTER;
     }
 
-    if textstream_check_iomode(This, IORead) != 0 {
+    if textstream_check_iomode(This, (IORead) as iotype) != 0 {
         *eos = VARIANT_TRUE;
         return CTL_E_BADFILEMODE;
     }
@@ -579,7 +579,7 @@ unsafe extern "C" fn read_from_buffer(stream: *mut textstream, mut len: size_t, 
 
     *ret = SysAllocStringLen((*stream).read_buf, len as UINT);
     if (*ret).is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     len = len.wrapping_add(skip);
@@ -593,7 +593,7 @@ unsafe extern "C" fn read_from_buffer(stream: *mut textstream, mut len: size_t, 
     } else {
         free((*stream).read_buf as *mut core::ffi::c_void);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "system" fn textstream_Read(iface: *mut ITextStream, mut len: LONG, text: *mut BSTR) -> HRESULT {
     let This: *mut textstream = impl_from_ITextStream(iface);
@@ -610,7 +610,7 @@ unsafe extern "system" fn textstream_Read(iface: *mut ITextStream, mut len: LONG
             E_INVALIDARG
         };
     }
-    if textstream_check_iomode(This, IORead) != 0 {
+    if textstream_check_iomode(This, (IORead) as iotype) != 0 {
         return CTL_E_BADFILEMODE;
     }
     while (*This).eof == 0 && (len as usize) > (*This).read_buf_size {
@@ -644,7 +644,7 @@ unsafe extern "system" fn textstream_ReadLine(iface: *mut ITextStream, text: *mu
     }
 
     *text = ::core::ptr::null_mut::<OLECHAR>();
-    if textstream_check_iomode(This, IORead) != 0 {
+    if textstream_check_iomode(This, (IORead) as iotype) != 0 {
         return CTL_E_BADFILEMODE;
     }
 
@@ -701,7 +701,7 @@ unsafe extern "system" fn textstream_ReadAll(iface: *mut ITextStream, text: *mut
     }
 
     *text = core::ptr::null_mut();
-    if textstream_check_iomode(This, IORead) != 0 {
+    if textstream_check_iomode(This, (IORead) as iotype) != 0 {
         return CTL_E_BADFILEMODE;
     }
 
@@ -727,7 +727,7 @@ unsafe extern "C" fn textstream_write(stream: *mut textstream, text: BSTR) -> HR
     let mut written: DWORD = 0;
     let mut ret: BOOL;
 
-    if textstream_check_iomode(stream, IOWrite) != 0 {
+    if textstream_check_iomode(stream, (IOWrite) as iotype) != 0 {
         return CTL_E_BADFILEMODE;
     }
 
@@ -1138,12 +1138,12 @@ unsafe extern "system" fn drive_QueryInterface(iface: *mut IDrive, riid: REFIID,
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IDrive)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IDrive)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = core::ptr::addr_of_mut!((*This).IDrive_iface) as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
+    } else if IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
         *obj = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -1310,11 +1310,11 @@ unsafe extern "system" fn drive_get_RootFolder(iface: *mut IDrive, folder: *mut 
 unsafe extern "C" fn variant_from_largeint(src: *const ULARGE_INTEGER, v: *mut VARIANT) -> HRESULT {
     let mut hr: HRESULT = S_OK;
     if (*src).u.HighPart != 0 || (*src).u.LowPart > INT_MAX as DWORD {
-        *V_VT(v) = VT_R8 as VARTYPE;
-        hr = VarR8FromUI8((*src).QuadPart as ULONG64, V_R8(v));
+        V_VT!(v) = VT_R8 as VARTYPE;
+        hr = VarR8FromUI8((*src).QuadPart as ULONG64, core::ptr::addr_of_mut!(V_R8!(v)));
     } else {
-        *V_VT(v) = VT_I4 as VARTYPE;
-        *V_I4(v) = (*src).u.LowPart as LONG;
+        V_VT!(v) = VT_I4 as VARTYPE;
+        V_I4!(v) = (*src).u.LowPart as LONG;
     }
     return hr;
 }
@@ -1384,7 +1384,7 @@ unsafe extern "system" fn drive_get_TotalSize(iface: *mut IDrive, v: *mut VARIAN
 
 unsafe extern "system" fn drive_get_VolumeName(iface: *mut IDrive, name: *mut BSTR) -> HRESULT {
     let This: *mut drive = impl_from_IDrive(iface);
-    let mut nameW: [WCHAR; MAX_PATH + 1] = [0; MAX_PATH + 1];
+    let mut nameW: [WCHAR; (MAX_PATH + 1) as _] = [0; (MAX_PATH + 1) as _];
     let mut ret: BOOL;
 
     TRACE!("(%p)->(%p)\n", This, name);
@@ -1417,7 +1417,7 @@ unsafe extern "system" fn drive_put_VolumeName(mut iface: *mut IDrive, mut name:
 
 unsafe extern "system" fn drive_get_FileSystem(iface: *mut IDrive, fs: *mut BSTR) -> HRESULT {
     let This: *mut drive = impl_from_IDrive(iface);
-    let mut nameW: [WCHAR; MAX_PATH + 1] = [0; MAX_PATH + 1];
+    let mut nameW: [WCHAR; (MAX_PATH + 1) as _] = [0; (MAX_PATH + 1) as _];
     let mut ret: BOOL;
 
     TRACE!("(%p)->(%p)\n", This, fs);
@@ -1517,8 +1517,8 @@ unsafe extern "system" fn enumvariant_QueryInterface(iface: *mut IEnumVARIANT, r
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = iface as *mut core::ffi::c_void;
         IEnumVARIANT_AddRef(iface);
@@ -1552,7 +1552,7 @@ unsafe extern "system" fn foldercoll_enumvariant_Release(iface: *mut IEnumVARIAN
 }
 
 unsafe extern "C" fn start_enumeration(path: *const WCHAR, data: *mut WIN32_FIND_DATAW, file: BOOL) -> HANDLE {
-    let mut pathW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut pathW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut len: i32;
     let mut handle: HANDLE;
 
@@ -1564,7 +1564,7 @@ unsafe extern "C" fn start_enumeration(path: *const WCHAR, data: *mut WIN32_FIND
     wcscat(addr_of_mut!(pathW) as *mut WCHAR, RUSTCONV_WSTR_E8A4B2EE7EDE.as_ptr());
     handle = FindFirstFileW(addr_of_mut!(pathW) as *mut WCHAR as LPCWSTR, data);
     if handle == INVALID_HANDLE_VALUE {
-        return 0;
+        return core::ptr::null_mut();
     }
 
     /* find first dir/file */
@@ -1580,7 +1580,7 @@ unsafe extern "C" fn start_enumeration(path: *const WCHAR, data: *mut WIN32_FIND
 
         if FindNextFileW(handle, data) == 0 {
             FindClose(handle);
-            return 0;
+            return core::ptr::null_mut();
         }
     }
     return handle;
@@ -1604,7 +1604,7 @@ unsafe extern "system" fn foldercoll_enumvariant_Next(iface: *mut IEnumVARIANT, 
         handle = start_enumeration(
             (*(*This).data.u.foldercoll.coll).path as *const WCHAR,
             core::ptr::addr_of_mut!(data),
-            FALSE,
+            (FALSE) as BOOL,
         );
         if handle.is_null() {
             return S_FALSE;
@@ -1630,8 +1630,8 @@ unsafe extern "system" fn foldercoll_enumvariant_Next(iface: *mut IEnumVARIANT, 
                 return hr;
             }
 
-            *V_VT(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
-            *V_DISPATCH(var.offset(count as isize)) = folder as *mut IDispatch;
+            V_VT!(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
+            V_DISPATCH!(var.offset(count as isize)) = folder as *mut IDispatch;
             count = count.wrapping_add(1);
 
             if count >= celt {
@@ -1665,7 +1665,7 @@ unsafe extern "system" fn foldercoll_enumvariant_Skip(iface: *mut IEnumVARIANT, 
         handle = start_enumeration(
             (*(*This).data.u.foldercoll.coll).path as *const WCHAR,
             &raw mut data,
-            FALSE,
+            (FALSE) as BOOL,
         );
         if handle.is_null() {
             return S_FALSE;
@@ -1764,7 +1764,7 @@ unsafe extern "system" fn filecoll_enumvariant_Next(
         handle = start_enumeration(
             (*(*This).data.u.filecoll.coll).path as *const WCHAR,
             &raw mut data,
-            TRUE,
+            (TRUE) as BOOL,
         );
         if handle.is_null() {
             return S_FALSE;
@@ -1787,8 +1787,8 @@ unsafe extern "system" fn filecoll_enumvariant_Next(
                 return hr;
             }
 
-            *V_VT(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
-            *V_DISPATCH(var.offset(count as isize)) = file as *mut IDispatch;
+            V_VT!(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
+            V_DISPATCH!(var.offset(count as isize)) = file as *mut IDispatch;
             count = count.wrapping_add(1);
             if count >= celt {
                 break;
@@ -1823,7 +1823,7 @@ unsafe extern "system" fn filecoll_enumvariant_Skip(mut iface: *mut IEnumVARIANT
         handle = start_enumeration(
             (*(*This).data.u.filecoll.coll).path as *const WCHAR,
             &raw mut data,
-            TRUE,
+            (TRUE) as BOOL,
         );
         if handle.is_null() {
             return S_FALSE;
@@ -1941,8 +1941,8 @@ unsafe extern "system" fn drivecoll_enumvariant_Next(
             return hr;
         }
 
-        *V_VT(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
-        *V_DISPATCH(var.offset(count as isize)) = drive as *mut IDispatch;
+        V_VT!(var.offset(count as isize)) = VT_DISPATCH as VARTYPE;
+        V_DISPATCH!(var.offset(count as isize)) = drive as *mut IDispatch;
 
         count = count.wrapping_add(1);
         if count >= celt {
@@ -2014,12 +2014,12 @@ unsafe extern "system" fn foldercoll_QueryInterface(iface: *mut IFolderCollectio
     WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_guid(riid as *const _GUID), obj);
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IFolderCollection)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IFolderCollection)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = core::ptr::addr_of_mut!((*This).IFolderCollection_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
+    } else if IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
         *obj = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut ::core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -2139,7 +2139,7 @@ unsafe extern "system" fn foldercoll_get_Count(
 ) -> HRESULT {
     let mut This: *mut foldercollection = impl_from_IFolderCollection(iface);
     let mut data: WIN32_FIND_DATAW = core::mem::zeroed();
-    let mut pathW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut pathW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut handle: HANDLE = core::ptr::null_mut();
     WINE_TRACE!("(%p)->(%p)\n", This, count);
     if count.is_null() {
@@ -2197,13 +2197,13 @@ unsafe extern "system" fn filecoll_QueryInterface(iface: *mut IFileCollection, r
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IFileCollection)) != 0 ||
-        IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch)) != 0 ||
-        IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IFileCollection)) != 0 ||
+        IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch)) != 0 ||
+        IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = core::ptr::addr_of_mut!((*This).IFileCollection_iface) as *mut core::ffi::c_void;
     }
-    else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0
+    else if IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0
     {
         *obj = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut core::ffi::c_void;
     }
@@ -2275,7 +2275,7 @@ unsafe extern "system" fn filecoll_Invoke(iface: *mut IFileCollection, dispIdMem
 
     hr = get_typeinfo(IFileCollection_tid, &mut typeinfo);
     if hr >= 0 {
-        hr = ITypeInfo_Invoke(typeinfo, iface, dispIdMember, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
+        hr = ITypeInfo_Invoke(typeinfo, (iface).cast(), dispIdMember, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
         ITypeInfo_Release(typeinfo);
     }
 
@@ -2303,7 +2303,7 @@ unsafe extern "system" fn filecoll_get__NewEnum(
 unsafe extern "system" fn filecoll_get_Count(iface: *mut IFileCollection, count: *mut LONG) -> HRESULT {
     let This: *mut filecollection = impl_from_IFileCollection(iface);
     let mut data: WIN32_FIND_DATAW = core::mem::zeroed();
-    let mut pathW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut pathW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut handle: HANDLE;
 
     TRACE!("(%p)->(%p)\n", This, count);
@@ -2366,12 +2366,12 @@ unsafe extern "system" fn drivecoll_QueryInterface(iface: *mut IDriveCollection,
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IDriveCollection)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IDriveCollection)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = core::ptr::addr_of_mut!((*This).IDriveCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
+    } else if IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
         *obj = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -2535,12 +2535,12 @@ unsafe extern "system" fn folder_QueryInterface(iface: *mut IFolder, riid: REFII
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, &raw const IID_IFolder) != 0
-        || IsEqualIID(riid, &raw const IID_IDispatch) != 0
-        || IsEqualIID(riid, &raw const IID_IUnknown) != 0
+    if IsEqualIID!(riid, &raw const IID_IFolder) != 0
+        || IsEqualIID!(riid, &raw const IID_IDispatch) != 0
+        || IsEqualIID!(riid, &raw const IID_IUnknown) != 0
     {
         *obj = &raw mut (*This).IFolder_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IProvideClassInfo) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IProvideClassInfo) != 0 {
         *obj = &raw mut (*This).classinfo.IProvideClassInfo_iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -2790,7 +2790,7 @@ unsafe extern "system" fn folder_CreateTextFile(
         return hres;
     }
 
-    disposition = (if overwrite as ::core::ffi::c_int == VARIANT_TRUE {
+    disposition = (if overwrite as ::core::ffi::c_int == (VARIANT_TRUE) as _ {
         CREATE_ALWAYS
     } else {
         CREATE_NEW
@@ -2869,12 +2869,12 @@ unsafe extern "system" fn file_QueryInterface(iface: *mut IFile, riid: *const II
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, &raw const IID_IFile)
-        || IsEqualIID(riid, &raw const IID_IDispatch)
-        || IsEqualIID(riid, &raw const IID_IUnknown)
+    if ((IsEqualIID!(riid, &raw const IID_IFile)) != 0)
+        || ((IsEqualIID!(riid, &raw const IID_IDispatch)) != 0)
+        || ((IsEqualIID!(riid, &raw const IID_IUnknown)) != 0)
     {
         *obj = &raw mut (*This).IFile_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IProvideClassInfo) {
+    } else if IsEqualIID!(riid, &raw const IID_IProvideClassInfo) != 0 {
         *obj = &raw mut (*This).classinfo.IProvideClassInfo_iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -3240,18 +3240,18 @@ unsafe extern "C" fn create_file(path: BSTR, file: *mut *mut IFile) -> HRESULT {
 unsafe extern "system" fn filesys_QueryInterface(iface: *mut IFileSystem3, riid: REFIID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut filesystem = impl_from_IFileSystem3(iface);
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IFileSystem3)) != 0
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IFileSystem)) != 0
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatch)) != 0
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IFileSystem3)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IFileSystem)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatch)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
     {
         *ppvObject = core::ptr::addr_of_mut!((*This).IFileSystem3_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != 0 {
+    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) != false {
         *ppvObject = core::ptr::addr_of_mut!((*This).classinfo.IProvideClassInfo_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatchEx)) != 0 {
+    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatchEx)) != false {
         *ppvObject = core::ptr::null_mut();
         return E_NOINTERFACE;
-    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IObjectWithSite)) != 0 {
+    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IObjectWithSite)) != false {
         *ppvObject = core::ptr::null_mut();
         return E_NOINTERFACE;
     } else {
@@ -3314,7 +3314,7 @@ unsafe extern "system" fn filesys_Invoke(iface: *mut IFileSystem3, dispIdMember:
 
     hr = get_typeinfo(IFileSystem3_tid, &mut typeinfo);
     if hr >= 0 {
-        hr = ITypeInfo_Invoke(typeinfo, iface, dispIdMember, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
+        hr = ITypeInfo_Invoke(typeinfo, (iface).cast(), dispIdMember, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
         ITypeInfo_Release(typeinfo);
     }
 
@@ -3560,7 +3560,7 @@ unsafe extern "system" fn filesys_GetAbsolutePathName(
     mut path: BSTR,
     mut pbstrResult: *mut BSTR,
 ) -> HRESULT {
-    let mut buf: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ch: WCHAR = 0;
     let mut i: DWORD = 0;
     let mut beg: DWORD = 0;
@@ -3822,7 +3822,7 @@ unsafe extern "system" fn filesys_GetSpecialFolder(
     SpecialFolder: SpecialFolderConst,
     folder: *mut *mut IFolder,
 ) -> HRESULT {
-    let mut pathW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut pathW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ret: DWORD;
 
     if folder.is_null() {
@@ -3879,7 +3879,7 @@ unsafe extern "C" fn delete_file(
     mut file_len: DWORD,
     mut force: VARIANT_BOOL,
 ) -> HRESULT {
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut len: DWORD = 0;
     let mut name_len: DWORD = 0;
     let mut ffd: WIN32_FIND_DATAW = core::mem::zeroed();
@@ -3970,7 +3970,7 @@ unsafe extern "system" fn filesys_DeleteFile(
 }
 
 unsafe extern "C" fn delete_folder(folder: *const WCHAR, folder_len: DWORD, force: VARIANT_BOOL) -> HRESULT {
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut len: DWORD = 0;
     let mut name_len: DWORD = 0;
     let mut ffd: WIN32_FIND_DATAW = core::mem::zeroed();
@@ -4250,12 +4250,12 @@ unsafe extern "C" fn copy_folder(source: *const WCHAR, source_len: DWORD, destin
     let mut src_len: DWORD = 0;
     let mut dst_len: DWORD = 0;
     let mut name_len: DWORD = 0;
-    let mut src: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut dst: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut src: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut dst: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ffd: WIN32_FIND_DATAW = core::mem::zeroed();
     let mut f: HANDLE = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
-    let mut copied: BOOL = FALSE;
+    let mut copied: BOOL = (FALSE) as BOOL;
 
     if *source.add(0 as usize) == 0 || *destination.add(0 as usize) == 0 {
         return E_INVALIDARG;
@@ -4289,7 +4289,7 @@ unsafe extern "C" fn copy_folder(source: *const WCHAR, source_len: DWORD, destin
                 return create_error(GetLastError());
             }
         }
-        copied = TRUE;
+        copied = (TRUE) as BOOL;
 
         src_len = source_len;
         if src_len.wrapping_add(2) >= MAX_PATH {
@@ -4391,7 +4391,7 @@ unsafe extern "C" fn copy_folder(source: *const WCHAR, source_len: DWORD, destin
                 FindClose(f);
                 return create_error(GetLastError());
             }
-            copied = TRUE;
+            copied = (TRUE) as BOOL;
 
             hr = copy_file(
                 core::ptr::addr_of_mut!(src) as *mut WCHAR,

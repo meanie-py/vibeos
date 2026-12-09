@@ -391,6 +391,73 @@ pub const grfdexPropExtraAll: u32 = 192;
 pub const grfdexPropAll: u32 = 16383;
 pub const DISPATCH_CONSTRUCT: u32 = 16384;
 pub const DISPID_STARTENUM: i32 = -1;
+pub const MICROSOFT_KERBEROS_NAME_A: &[u8; 9] = b"Kerberos\0";
+pub const MICROSOFT_KERBEROS_NAME_W: &[u16; 9] = &[0x004B, 0x0065, 0x0072, 0x0062, 0x0065, 0x0072, 0x006F, 0x0073, 0x0000]; // L"Kerberos"
+pub const KERB_TICKET_FLAGS_reserved: u32 = 2147483648;
+pub const KERB_TICKET_FLAGS_forwardable: u32 = 1073741824;
+pub const KERB_TICKET_FLAGS_forwarded: u32 = 536870912;
+pub const KERB_TICKET_FLAGS_proxiable: u32 = 268435456;
+pub const KERB_TICKET_FLAGS_proxy: u32 = 134217728;
+pub const KERB_TICKET_FLAGS_may_postdate: u32 = 67108864;
+pub const KERB_TICKET_FLAGS_postdated: u32 = 33554432;
+pub const KERB_TICKET_FLAGS_invalid: u32 = 16777216;
+pub const KERB_TICKET_FLAGS_renewable: u32 = 8388608;
+pub const KERB_TICKET_FLAGS_initial: u32 = 4194304;
+pub const KERB_TICKET_FLAGS_pre_authent: u32 = 2097152;
+pub const KERB_TICKET_FLAGS_hw_authent: u32 = 1048576;
+pub const KERB_TICKET_FLAGS_ok_as_delegate: u32 = 262144;
+pub const KERB_TICKET_FLAGS_name_canonicalize: u32 = 65536;
+pub const KERB_TICKET_FLAGS_cname_in_pa_data: u32 = 262144;
+pub const KERB_TICKET_FLAGS_reserved1: u32 = 1;
+pub const KERB_ETYPE_NULL: u32 = 0;
+pub const KERB_ETYPE_DES_CBC_CRC: u32 = 1;
+pub const KERB_ETYPE_DES_CBC_MD4: u32 = 2;
+pub const KERB_ETYPE_DES_CBC_MD5: u32 = 3;
+pub const KERB_ETYPE_AES128_CTS_HMAC_SHA1_96: u32 = 17;
+pub const KERB_ETYPE_AES256_CTS_HMAC_SHA1_96: u32 = 18;
+pub const KERB_ETYPE_RC4_MD4: i32 = -128;
+pub const KERB_ETYPE_RC4_PLAIN2: i32 = -129;
+pub const KERB_ETYPE_RC4_LM: i32 = -130;
+pub const KERB_ETYPE_RC4_SHA: i32 = -131;
+pub const KERB_ETYPE_DES_PLAIN: i32 = -132;
+pub const KERB_ETYPE_RC4_HMAC_OLD: i32 = -133;
+pub const KERB_ETYPE_RC4_PLAIN_OLD: i32 = -134;
+pub const KERB_ETYPE_RC4_HMAC_OLD_EXP: i32 = -135;
+pub const KERB_ETYPE_RC4_PLAIN_OLD_EXP: i32 = -136;
+pub const KERB_ETYPE_RC4_PLAIN: i32 = -140;
+pub const KERB_ETYPE_RC4_PLAIN_EXP: i32 = -141;
+pub const KERB_ETYPE_AES128_CTS_HMAC_SHA1_96_PLAIN: i32 = -148;
+pub const KERB_ETYPE_AES256_CTS_HMAC_SHA1_96_PLAIN: i32 = -149;
+pub const KERB_ETYPE_DSA_SHA1_CMS: u32 = 9;
+pub const KERB_ETYPE_RSA_MD5_CMS: u32 = 10;
+pub const KERB_ETYPE_RSA_SHA1_CMS: u32 = 11;
+pub const KERB_ETYPE_RC2_CBC_ENV: u32 = 12;
+pub const KERB_ETYPE_RSA_ENV: u32 = 13;
+pub const KERB_ETYPE_RSA_ES_OEAP_ENV: u32 = 14;
+pub const KERB_ETYPE_DES_EDE3_CBC_ENV: u32 = 15;
+pub const KERB_ETYPE_DSA_SIGN: u32 = 8;
+pub const KERB_ETYPE_RSA_PRIV: u32 = 9;
+pub const KERB_ETYPE_RSA_PUB: u32 = 10;
+pub const KERB_ETYPE_RSA_PUB_MD5: u32 = 11;
+pub const KERB_ETYPE_RSA_PUB_SHA1: u32 = 12;
+pub const KERB_ETYPE_PKCS7_PUB: u32 = 13;
+pub const KERB_ETYPE_DES3_CBC_MD5: u32 = 5;
+pub const KERB_ETYPE_DES3_CBC_SHA1: u32 = 7;
+pub const KERB_ETYPE_DES3_CBC_SHA1_KD: u32 = 16;
+pub const KERB_ETYPE_DES_CBC_MD5_NT: u32 = 20;
+pub const KERB_ETYPE_RC4_HMAC_NT: u32 = 23;
+pub const KERB_ETYPE_RC4_HMAC_NT_EXP: u32 = 24;
+pub const VS_VERSION_INFO: u32 = 1;
+pub const VS_USER_DEFINED: u32 = 100;
+pub const VFFF_ISSHAREDFILE: u32 = 1;
+pub const VFF_CURNEDEST: u32 = 1;
+pub const VFF_FILEINUSE: u32 = 2;
+pub const VFF_BUFFTOOSMALL: u32 = 4;
+pub const VIFF_FORCEINSTALL: u32 = 1;
+pub const VIFF_DONTDELETEOLD: u32 = 2;
+pub const FILE_VER_GET_LOCALISED: u32 = 1;
+pub const FILE_VER_GET_NEUTRAL: u32 = 2;
+pub const FILE_VER_GET_PREFETCHED: u32 = 4;
 pub type I_RPC_HANDLE = *mut ::core::ffi::c_void;
 pub type RPC_STATUS = ::core::ffi::c_int;
 pub type RPC_AUTH_IDENTITY_HANDLE = *mut ::core::ffi::c_void;
@@ -6635,6 +6702,558 @@ pub struct provideclassinfo {
     pub outer: *mut IUnknown,
     pub guid: *const GUID,
 }
+pub const _SECURITY_LOGON_TYPE_UndefinedLogonType: _SECURITY_LOGON_TYPE = 0;
+pub const _SECURITY_LOGON_TYPE_Interactive: _SECURITY_LOGON_TYPE = 2;
+pub const _SECURITY_LOGON_TYPE_Network: _SECURITY_LOGON_TYPE = 3;
+pub const _SECURITY_LOGON_TYPE_Batch: _SECURITY_LOGON_TYPE = 4;
+pub const _SECURITY_LOGON_TYPE_Service: _SECURITY_LOGON_TYPE = 5;
+pub const _SECURITY_LOGON_TYPE_Proxy: _SECURITY_LOGON_TYPE = 6;
+pub const _SECURITY_LOGON_TYPE_Unlock: _SECURITY_LOGON_TYPE = 7;
+pub const _SECURITY_LOGON_TYPE_NetworkCleartext: _SECURITY_LOGON_TYPE = 8;
+pub const _SECURITY_LOGON_TYPE_NewCredentials: _SECURITY_LOGON_TYPE = 9;
+pub const _SECURITY_LOGON_TYPE_RemoteInteractive: _SECURITY_LOGON_TYPE = 10;
+pub const _SECURITY_LOGON_TYPE_CachedInteractive: _SECURITY_LOGON_TYPE = 11;
+pub const _SECURITY_LOGON_TYPE_CachedRemoteInteractive: _SECURITY_LOGON_TYPE = 12;
+pub const _SECURITY_LOGON_TYPE_CachedUnlock: _SECURITY_LOGON_TYPE = 13;
+pub type _SECURITY_LOGON_TYPE = ::core::ffi::c_uint;
+pub use self::_SECURITY_LOGON_TYPE as SECURITY_LOGON_TYPE;
+pub type PSECURITY_LOGON_TYPE = *mut _SECURITY_LOGON_TYPE;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategorySystem: _POLICY_AUDIT_EVENT_TYPE = 0;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryLogon: _POLICY_AUDIT_EVENT_TYPE = 1;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryObjectAccess: _POLICY_AUDIT_EVENT_TYPE = 2;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryPrivilegeUse: _POLICY_AUDIT_EVENT_TYPE = 3;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryDetailedTracking: _POLICY_AUDIT_EVENT_TYPE = 4;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryPolicyChange: _POLICY_AUDIT_EVENT_TYPE = 5;
+pub const _POLICY_AUDIT_EVENT_TYPE_AuditCategoryAccountManagement: _POLICY_AUDIT_EVENT_TYPE = 6;
+pub type _POLICY_AUDIT_EVENT_TYPE = ::core::ffi::c_uint;
+pub use self::_POLICY_AUDIT_EVENT_TYPE as POLICY_AUDIT_EVENT_TYPE;
+pub type PPOLICY_AUDIT_EVENT_TYPE = *mut _POLICY_AUDIT_EVENT_TYPE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _SecHandle {
+    pub dwLower: ULONG_PTR,
+    pub dwUpper: ULONG_PTR,
+}
+pub type SecHandle = _SecHandle;
+pub type PSecHandle = *mut _SecHandle;
+pub type LSA_UNICODE_STRING = UNICODE_STRING;
+pub type PLSA_UNICODE_STRING = *mut UNICODE_STRING;
+pub type LSA_STRING = STRING;
+pub type PLSA_STRING = *mut STRING;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _LSA_OBJECT_ATTRIBUTES {
+    pub Length: ULONG,
+    pub RootDirectory: HANDLE,
+    pub ObjectName: PLSA_UNICODE_STRING,
+    pub Attributes: ULONG,
+    pub SecurityDescriptor: PVOID,
+    pub SecurityQualityOfService: PVOID,
+}
+pub type LSA_OBJECT_ATTRIBUTES = _LSA_OBJECT_ATTRIBUTES;
+pub type PLSA_OBJECT_ATTRIBUTES = *mut _LSA_OBJECT_ATTRIBUTES;
+pub type LSA_HANDLE = PVOID;
+pub type PLSA_HANDLE = *mut PVOID;
+pub type LSA_ENUMERATION_HANDLE = ULONG;
+pub type PLSA_ENUMERATION_HANDLE = *mut ULONG;
+pub type LSA_OPERATIONAL_MODE = ULONG;
+pub type PLSA_OPERATIONAL_MODE = *mut ULONG;
+pub const POLICY_INFORMATION_CLASS_PolicyAuditLogInformation: POLICY_INFORMATION_CLASS = 1;
+pub const POLICY_INFORMATION_CLASS_PolicyAuditEventsInformation: POLICY_INFORMATION_CLASS = 2;
+pub const POLICY_INFORMATION_CLASS_PolicyPrimaryDomainInformation: POLICY_INFORMATION_CLASS = 3;
+pub const POLICY_INFORMATION_CLASS_PolicyPdAccountInformation: POLICY_INFORMATION_CLASS = 4;
+pub const POLICY_INFORMATION_CLASS_PolicyAccountDomainInformation: POLICY_INFORMATION_CLASS = 5;
+pub const POLICY_INFORMATION_CLASS_PolicyLsaServerRoleInformation: POLICY_INFORMATION_CLASS = 6;
+pub const POLICY_INFORMATION_CLASS_PolicyReplicaSourceInformation: POLICY_INFORMATION_CLASS = 7;
+pub const POLICY_INFORMATION_CLASS_PolicyDefaultQuotaInformation: POLICY_INFORMATION_CLASS = 8;
+pub const POLICY_INFORMATION_CLASS_PolicyModificationInformation: POLICY_INFORMATION_CLASS = 9;
+pub const POLICY_INFORMATION_CLASS_PolicyAuditFullSetInformation: POLICY_INFORMATION_CLASS = 10;
+pub const POLICY_INFORMATION_CLASS_PolicyAuditFullQueryInformation: POLICY_INFORMATION_CLASS = 11;
+pub const POLICY_INFORMATION_CLASS_PolicyDnsDomainInformation: POLICY_INFORMATION_CLASS = 12;
+pub type POLICY_INFORMATION_CLASS = ::core::ffi::c_uint;
+pub type PPOLICY_INFORMATION_CLASS = *mut POLICY_INFORMATION_CLASS;
+pub type POLICY_AUDIT_EVENT_OPTIONS = ULONG;
+pub type PPOLICY_AUDIT_EVENT_OPTIONS = *mut ULONG;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _POLICY_AUDIT_EVENTS_INFO {
+    pub AuditingMode: BOOLEAN,
+    pub EventAuditingOptions: PPOLICY_AUDIT_EVENT_OPTIONS,
+    pub MaximumAuditEventCount: ULONG,
+}
+pub type POLICY_AUDIT_EVENTS_INFO = _POLICY_AUDIT_EVENTS_INFO;
+pub type PPOLICY_AUDIT_EVENTS_INFO = *mut _POLICY_AUDIT_EVENTS_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _POLICY_PRIMARY_DOMAIN_INFO {
+    pub Name: LSA_UNICODE_STRING,
+    pub Sid: PSID,
+}
+pub type POLICY_PRIMARY_DOMAIN_INFO = _POLICY_PRIMARY_DOMAIN_INFO;
+pub type PPOLICY_PRIMARY_DOMAIN_INFO = *mut _POLICY_PRIMARY_DOMAIN_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _POLICY_ACCOUNT_DOMAIN_INFO {
+    pub DomainName: LSA_UNICODE_STRING,
+    pub DomainSid: PSID,
+}
+pub type POLICY_ACCOUNT_DOMAIN_INFO = _POLICY_ACCOUNT_DOMAIN_INFO;
+pub type PPOLICY_ACCOUNT_DOMAIN_INFO = *mut _POLICY_ACCOUNT_DOMAIN_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _POLICY_DNS_DOMAIN_INFO {
+    pub Name: LSA_UNICODE_STRING,
+    pub DnsDomainName: LSA_UNICODE_STRING,
+    pub DnsForestName: LSA_UNICODE_STRING,
+    pub DomainGuid: GUID,
+    pub Sid: PSID,
+}
+pub type POLICY_DNS_DOMAIN_INFO = _POLICY_DNS_DOMAIN_INFO;
+pub type PPOLICY_DNS_DOMAIN_INFO = *mut _POLICY_DNS_DOMAIN_INFO;
+pub const _POLICY_LSA_SERVER_ROLE_PolicyServerRoleBackup: _POLICY_LSA_SERVER_ROLE = 2;
+pub const _POLICY_LSA_SERVER_ROLE_PolicyServerRolePrimary: _POLICY_LSA_SERVER_ROLE = 3;
+pub type _POLICY_LSA_SERVER_ROLE = ::core::ffi::c_uint;
+pub use self::_POLICY_LSA_SERVER_ROLE as POLICY_LSA_SERVER_ROLE;
+pub type PPOLICY_LSA_SERVER_ROLE = *mut _POLICY_LSA_SERVER_ROLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _POLICY_LSA_SERVER_ROLE_INFO {
+    pub LsaServerRole: POLICY_LSA_SERVER_ROLE,
+}
+pub type POLICY_LSA_SERVER_ROLE_INFO = _POLICY_LSA_SERVER_ROLE_INFO;
+pub type PPOLICY_LSA_SERVER_ROLE_INFO = *mut _POLICY_LSA_SERVER_ROLE_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _POLICY_MODIFICATION_INFO {
+    pub ModifiedId: LARGE_INTEGER,
+    pub DatabaseCreationTime: LARGE_INTEGER,
+}
+pub type POLICY_MODIFICATION_INFO = _POLICY_MODIFICATION_INFO;
+pub type PPOLICY_MODIFICATION_INFO = *mut _POLICY_MODIFICATION_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _LSA_LAST_INTER_LOGON_INFO {
+    pub LastSuccessfulLogon: LARGE_INTEGER,
+    pub LastFailedLogon: LARGE_INTEGER,
+    pub FailedAttemptCountSinceLastSuccessfulLogon: ULONG,
+}
+pub type LSA_LAST_INTER_LOGON_INFO = _LSA_LAST_INTER_LOGON_INFO;
+pub type PLSA_LAST_INTER_LOGON_INFO = *mut _LSA_LAST_INTER_LOGON_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _SECURITY_LOGON_SESSION_DATA {
+    pub Size: ULONG,
+    pub LogonId: LUID,
+    pub UserName: LSA_UNICODE_STRING,
+    pub LogonDomain: LSA_UNICODE_STRING,
+    pub AuthenticationPackage: LSA_UNICODE_STRING,
+    pub LogonType: ULONG,
+    pub Session: ULONG,
+    pub Sid: PSID,
+    pub LogonTime: LARGE_INTEGER,
+    pub LogonServer: LSA_UNICODE_STRING,
+    pub DnsDomainName: LSA_UNICODE_STRING,
+    pub Upn: LSA_UNICODE_STRING,
+    pub UserFlags: ULONG,
+    pub LastLogonInfo: LSA_LAST_INTER_LOGON_INFO,
+    pub LogonScript: LSA_UNICODE_STRING,
+    pub ProfilePath: LSA_UNICODE_STRING,
+    pub HomeDirectory: LSA_UNICODE_STRING,
+    pub HomeDirectoryDrive: LSA_UNICODE_STRING,
+    pub LogoffTime: LARGE_INTEGER,
+    pub KickOffTime: LARGE_INTEGER,
+    pub PasswordLastSet: LARGE_INTEGER,
+    pub PasswordCanChange: LARGE_INTEGER,
+    pub PasswordMustChange: LARGE_INTEGER,
+}
+pub type SECURITY_LOGON_SESSION_DATA = _SECURITY_LOGON_SESSION_DATA;
+pub type PSECURITY_LOGON_SESSION_DATA = *mut _SECURITY_LOGON_SESSION_DATA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct LSA_TRANSLATED_NAME {
+    pub Use: SID_NAME_USE,
+    pub Name: LSA_UNICODE_STRING,
+    pub DomainIndex: LONG,
+}
+pub type PLSA_TRANSLATED_NAME = *mut LSA_TRANSLATED_NAME;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct LSA_TRUST_INFORMATION {
+    pub Name: LSA_UNICODE_STRING,
+    pub Sid: PSID,
+}
+pub type PLSA_TRUST_INFORMATION = *mut LSA_TRUST_INFORMATION;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct LSA_REFERENCED_DOMAIN_LIST {
+    pub Entries: ULONG,
+    pub Domains: PLSA_TRUST_INFORMATION,
+}
+pub type PLSA_REFERENCED_DOMAIN_LIST = *mut LSA_REFERENCED_DOMAIN_LIST;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _LSA_TRANSLATED_SID {
+    pub Use: SID_NAME_USE,
+    pub RelativeId: ULONG,
+    pub DomainIndex: LONG,
+}
+pub type LSA_TRANSLATED_SID = _LSA_TRANSLATED_SID;
+pub type PLSA_TRANSLATED_SID = *mut _LSA_TRANSLATED_SID;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TRUSTED_DOMAIN_INFORMATION_EX {
+    pub Name: LSA_UNICODE_STRING,
+    pub FlatName: LSA_UNICODE_STRING,
+    pub Sid: PSID,
+    pub TrustDirection: ULONG,
+    pub TrustType: ULONG,
+    pub TrustAttributes: ULONG,
+}
+pub type TRUSTED_DOMAIN_INFORMATION_EX = _TRUSTED_DOMAIN_INFORMATION_EX;
+pub type PTRUSTED_DOMAIN_INFORMATION_EX = *mut _TRUSTED_DOMAIN_INFORMATION_EX;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _LSA_AUTH_INFORMATION {
+    pub LastUpdateTime: LARGE_INTEGER,
+    pub AuthType: ULONG,
+    pub AuthInfoLength: ULONG,
+    pub AuthInfo: PUCHAR,
+}
+pub type LSA_AUTH_INFORMATION = _LSA_AUTH_INFORMATION;
+pub type PLSA_AUTH_INFORMATION = *mut _LSA_AUTH_INFORMATION;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TRUSTED_DOMAIN_AUTH_INFORMATION {
+    pub IncomingAuthInfos: ULONG,
+    pub IncomingAuthenticationInformation: PLSA_AUTH_INFORMATION,
+    pub IncomingPreviousAuthenticationInformation: PLSA_AUTH_INFORMATION,
+    pub OutgoingAuthInfos: ULONG,
+    pub OutgoingAuthenticationInformation: PLSA_AUTH_INFORMATION,
+    pub OutgoingPreviousAuthenticationInformation: PLSA_AUTH_INFORMATION,
+}
+pub type TRUSTED_DOMAIN_AUTH_INFORMATION = _TRUSTED_DOMAIN_AUTH_INFORMATION;
+pub type PTRUSTED_DOMAIN_AUTH_INFORMATION = *mut _TRUSTED_DOMAIN_AUTH_INFORMATION;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _LSA_TRANSLATED_SID2 {
+    pub Use: SID_NAME_USE,
+    pub Sid: PSID,
+    pub DomainIndex: LONG,
+    pub Flags: ULONG,
+}
+pub type LSA_TRANSLATED_SID2 = _LSA_TRANSLATED_SID2;
+pub type PLSA_TRANSLATED_SID2 = *mut _LSA_TRANSLATED_SID2;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedDomainNameInformation: _TRUSTED_INFORMATION_CLASS = 1;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedControllersInformation: _TRUSTED_INFORMATION_CLASS = 2;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedPosixOffsetInformation: _TRUSTED_INFORMATION_CLASS = 3;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedPasswordInformation: _TRUSTED_INFORMATION_CLASS = 4;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedDomainInformationBasic: _TRUSTED_INFORMATION_CLASS = 5;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedDomainInformationEx: _TRUSTED_INFORMATION_CLASS = 6;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedDomainAuthInformation: _TRUSTED_INFORMATION_CLASS = 7;
+pub const _TRUSTED_INFORMATION_CLASS_TrustedDomainFullInformation: _TRUSTED_INFORMATION_CLASS = 8;
+pub type _TRUSTED_INFORMATION_CLASS = ::core::ffi::c_uint;
+pub use self::_TRUSTED_INFORMATION_CLASS as TRUSTED_INFORMATION_CLASS;
+pub type PTRUSTED_INFORMATION_CLASS = *mut _TRUSTED_INFORMATION_CLASS;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyAuditEventsInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 1;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyAccountDomainInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 2;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyServerRoleInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 3;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyDnsDomainInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 4;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyDomainEfsInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 5;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyDomainKerberosTicketInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 6;
+pub const _POLICY_NOTIFICATION_INFORMATION_CLASS_PolicyNotifyMachineAccountPasswordInformation:
+    _POLICY_NOTIFICATION_INFORMATION_CLASS = 7;
+pub type _POLICY_NOTIFICATION_INFORMATION_CLASS = ::core::ffi::c_uint;
+pub use self::_POLICY_NOTIFICATION_INFORMATION_CLASS as POLICY_NOTIFICATION_INFORMATION_CLASS;
+pub type PPOLICY_NOTIFICATION_INFORMATION_CLASS = *mut _POLICY_NOTIFICATION_INFORMATION_CLASS;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _AUDIT_POLICY_INFORMATION {
+    pub AuditSubCategoryGuid: GUID,
+    pub AuditingInformation: ULONG,
+    pub AuditCategoryGuid: GUID,
+}
+pub type AUDIT_POLICY_INFORMATION = _AUDIT_POLICY_INFORMATION;
+pub type PAUDIT_POLICY_INFORMATION = *mut _AUDIT_POLICY_INFORMATION;
+pub const NEGOTIATE_MESSAGES_NegEnumPackagePrefixes: NEGOTIATE_MESSAGES = 0;
+pub const NEGOTIATE_MESSAGES_NegGetCallerName: NEGOTIATE_MESSAGES = 1;
+pub const NEGOTIATE_MESSAGES_NegTransferCredentials: NEGOTIATE_MESSAGES = 2;
+pub const NEGOTIATE_MESSAGES_NegMsgReserved1: NEGOTIATE_MESSAGES = 3;
+pub const NEGOTIATE_MESSAGES_NegCallPackageMax: NEGOTIATE_MESSAGES = 4;
+pub type NEGOTIATE_MESSAGES = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _NEGOTIATE_CALLER_NAME_REQUEST {
+    pub MessageType: ULONG,
+    pub LogonId: LUID,
+}
+pub type NEGOTIATE_CALLER_NAME_REQUEST = _NEGOTIATE_CALLER_NAME_REQUEST;
+pub type PNEGOTIATE_CALLER_NAME_REQUEST = *mut _NEGOTIATE_CALLER_NAME_REQUEST;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _NEGOTIATE_CALLER_NAME_RESPONSE {
+    pub MessageType: ULONG,
+    pub CallerName: PWSTR,
+}
+pub type NEGOTIATE_CALLER_NAME_RESPONSE = _NEGOTIATE_CALLER_NAME_RESPONSE;
+pub type PNEGOTIATE_CALLER_NAME_RESPONSE = *mut _NEGOTIATE_CALLER_NAME_RESPONSE;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbDebugRequestMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 0;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryTicketCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 1;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbChangeMachinePasswordMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 2;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbVerifyPacMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 3;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbRetrieveTicketMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 4;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbUpdateAddressesMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 5;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbPurgeTicketCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 6;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbChangePasswordMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 7;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbRetrieveEncodedTicketMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 8;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbDecryptDataMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 9;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbAddBindingCacheEntryMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    10;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbSetPasswordMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 11;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbSetPasswordExMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 12;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbVerifyCredentialsMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    13;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryTicketCacheExMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    14;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbPurgeTicketCacheExMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    15;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbRefreshSmartcardCredentialsMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 16;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbAddExtraCredentialsMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    17;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQuerySupplementalCredentialsMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 18;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbTransferCredentialsMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    19;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryTicketCacheEx2Message: _KERB_PROTOCOL_MESSAGE_TYPE =
+    20;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbSubmitTicketMessage: _KERB_PROTOCOL_MESSAGE_TYPE = 21;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbAddExtraCredentialsExMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 22;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryKdcProxyCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    23;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbPurgeKdcProxyCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    24;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryTicketCacheEx3Message: _KERB_PROTOCOL_MESSAGE_TYPE =
+    25;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbCleanupMachinePkinitCredsMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 26;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbAddBindingCacheEntryExMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 27;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryBindingCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    28;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbPurgeBindingCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    29;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryDomainExtendedPoliciesMessage:
+    _KERB_PROTOCOL_MESSAGE_TYPE = 30;
+pub const _KERB_PROTOCOL_MESSAGE_TYPE_KerbQueryS4U2ProxyCacheMessage: _KERB_PROTOCOL_MESSAGE_TYPE =
+    31;
+pub type _KERB_PROTOCOL_MESSAGE_TYPE = ::core::ffi::c_uint;
+pub use self::_KERB_PROTOCOL_MESSAGE_TYPE as KERB_PROTOCOL_MESSAGE_TYPE;
+pub type PKERB_PROTOCOL_MESSAGE_TYPE = *mut _KERB_PROTOCOL_MESSAGE_TYPE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_TICKET_CACHE_INFO {
+    pub ServerName: UNICODE_STRING,
+    pub RealmName: UNICODE_STRING,
+    pub StartTime: LARGE_INTEGER,
+    pub EndTime: LARGE_INTEGER,
+    pub RenewTime: LARGE_INTEGER,
+    pub EncryptionType: LONG,
+    pub TicketFlags: ULONG,
+}
+pub type KERB_TICKET_CACHE_INFO = _KERB_TICKET_CACHE_INFO;
+pub type PKERB_TICKET_CACHE_INFO = *mut _KERB_TICKET_CACHE_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_TICKET_CACHE_INFO_EX {
+    pub ClientName: UNICODE_STRING,
+    pub ClientRealm: UNICODE_STRING,
+    pub ServerName: UNICODE_STRING,
+    pub ServerRealm: UNICODE_STRING,
+    pub StartTime: LARGE_INTEGER,
+    pub EndTime: LARGE_INTEGER,
+    pub RenewTime: LARGE_INTEGER,
+    pub EncryptionType: LONG,
+    pub TicketFlags: ULONG,
+}
+pub type KERB_TICKET_CACHE_INFO_EX = _KERB_TICKET_CACHE_INFO_EX;
+pub type PKERB_TICKET_CACHE_INFO_EX = *mut _KERB_TICKET_CACHE_INFO_EX;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_TICKET_CACHE_INFO_EX2 {
+    pub ClientName: UNICODE_STRING,
+    pub ClientRealm: UNICODE_STRING,
+    pub ServerName: UNICODE_STRING,
+    pub ServerRealm: UNICODE_STRING,
+    pub StartTime: LARGE_INTEGER,
+    pub EndTime: LARGE_INTEGER,
+    pub RenewTime: LARGE_INTEGER,
+    pub EncryptionType: LONG,
+    pub TicketFlags: ULONG,
+    pub SessionKeyType: ULONG,
+    pub BranchId: ULONG,
+}
+pub type KERB_TICKET_CACHE_INFO_EX2 = _KERB_TICKET_CACHE_INFO_EX2;
+pub type PKERB_TICKET_CACHE_INFO_EX2 = *mut _KERB_TICKET_CACHE_INFO_EX2;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_TICKET_CACHE_INFO_EX3 {
+    pub ClientName: UNICODE_STRING,
+    pub ClientRealm: UNICODE_STRING,
+    pub ServerName: UNICODE_STRING,
+    pub ServerRealm: UNICODE_STRING,
+    pub StartTime: LARGE_INTEGER,
+    pub EndTime: LARGE_INTEGER,
+    pub RenewTime: LARGE_INTEGER,
+    pub EncryptionType: LONG,
+    pub TicketFlags: ULONG,
+    pub SessionKeyType: ULONG,
+    pub BranchId: ULONG,
+    pub CacheFlags: ULONG,
+    pub KdcCalled: UNICODE_STRING,
+}
+pub type KERB_TICKET_CACHE_INFO_EX3 = _KERB_TICKET_CACHE_INFO_EX3;
+pub type PKERB_TICKET_CACHE_INFO_EX3 = *mut _KERB_TICKET_CACHE_INFO_EX3;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_CRYPTO_KEY {
+    pub KeyType: LONG,
+    pub Length: ULONG,
+    pub Value: PUCHAR,
+}
+pub type KERB_CRYPTO_KEY = _KERB_CRYPTO_KEY;
+pub type PKERB_CRYPTO_KEY = *mut _KERB_CRYPTO_KEY;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_EXTERNAL_NAME {
+    pub NameType: SHORT,
+    pub NameCount: USHORT,
+    pub Names: [UNICODE_STRING; 1usize],
+}
+pub type KERB_EXTERNAL_NAME = _KERB_EXTERNAL_NAME;
+pub type PKERB_EXTERNAL_NAME = *mut _KERB_EXTERNAL_NAME;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_EXTERNAL_TICKET {
+    pub ServiceName: PKERB_EXTERNAL_NAME,
+    pub TargetName: PKERB_EXTERNAL_NAME,
+    pub ClientName: PKERB_EXTERNAL_NAME,
+    pub DomainName: UNICODE_STRING,
+    pub TargetDomainName: UNICODE_STRING,
+    pub AltTargetDomainName: UNICODE_STRING,
+    pub SessionKey: KERB_CRYPTO_KEY,
+    pub TicketFlags: ULONG,
+    pub Flags: ULONG,
+    pub KeyExpirationTime: LARGE_INTEGER,
+    pub StartTime: LARGE_INTEGER,
+    pub EndTime: LARGE_INTEGER,
+    pub RenewUntil: LARGE_INTEGER,
+    pub TimeSkew: LARGE_INTEGER,
+    pub EncodedTicketSize: ULONG,
+    pub EncodedTicket: PUCHAR,
+}
+pub type KERB_EXTERNAL_TICKET = _KERB_EXTERNAL_TICKET;
+pub type PKERB_EXTERNAL_TICKET = *mut _KERB_EXTERNAL_TICKET;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_QUERY_TKT_CACHE_REQUEST {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub LogonId: LUID,
+}
+pub type KERB_QUERY_TKT_CACHE_REQUEST = _KERB_QUERY_TKT_CACHE_REQUEST;
+pub type PKERB_QUERY_TKT_CACHE_REQUEST = *mut _KERB_QUERY_TKT_CACHE_REQUEST;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_QUERY_TKT_CACHE_RESPONSE {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub CountOfTickets: ULONG,
+    pub Tickets: [KERB_TICKET_CACHE_INFO; 1usize],
+}
+pub type KERB_QUERY_TKT_CACHE_RESPONSE = _KERB_QUERY_TKT_CACHE_RESPONSE;
+pub type PKERB_QUERY_TKT_CACHE_RESPONSE = *mut _KERB_QUERY_TKT_CACHE_RESPONSE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_QUERY_TKT_CACHE_EX_RESPONSE {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub CountOfTickets: ULONG,
+    pub Tickets: [KERB_TICKET_CACHE_INFO_EX; 1usize],
+}
+pub type KERB_QUERY_TKT_CACHE_EX_RESPONSE = _KERB_QUERY_TKT_CACHE_EX_RESPONSE;
+pub type PKERB_QUERY_TKT_CACHE_EX_RESPONSE = *mut _KERB_QUERY_TKT_CACHE_EX_RESPONSE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_QUERY_TKT_CACHE_EX2_RESPONSE {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub CountOfTickets: ULONG,
+    pub Tickets: [KERB_TICKET_CACHE_INFO_EX2; 1usize],
+}
+pub type KERB_QUERY_TKT_CACHE_EX2_RESPONSE = _KERB_QUERY_TKT_CACHE_EX2_RESPONSE;
+pub type PKERB_QUERY_TKT_CACHE_EX2_RESPONSE = *mut _KERB_QUERY_TKT_CACHE_EX2_RESPONSE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_QUERY_TKT_CACHE_EX3_RESPONSE {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub CountOfTickets: ULONG,
+    pub Tickets: [KERB_TICKET_CACHE_INFO_EX3; 1usize],
+}
+pub type KERB_QUERY_TKT_CACHE_EX3_RESPONSE = _KERB_QUERY_TKT_CACHE_EX3_RESPONSE;
+pub type PKERB_QUERY_TKT_CACHE_EX3_RESPONSE = *mut _KERB_QUERY_TKT_CACHE_EX3_RESPONSE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_RETRIEVE_TKT_REQUEST {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub LogonId: LUID,
+    pub TargetName: UNICODE_STRING,
+    pub TicketFlags: ULONG,
+    pub CacheOptions: ULONG,
+    pub EncryptionType: LONG,
+    pub CredentialsHandle: SecHandle,
+}
+pub type KERB_RETRIEVE_TKT_REQUEST = _KERB_RETRIEVE_TKT_REQUEST;
+pub type PKERB_RETRIEVE_TKT_REQUEST = *mut _KERB_RETRIEVE_TKT_REQUEST;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_RETRIEVE_TKT_RESPONSE {
+    pub Ticket: KERB_EXTERNAL_TICKET,
+}
+pub type KERB_RETRIEVE_TKT_RESPONSE = _KERB_RETRIEVE_TKT_RESPONSE;
+pub type PKERB_RETRIEVE_TKT_RESPONSE = *mut _KERB_RETRIEVE_TKT_RESPONSE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _KERB_PURGE_TKT_CACHE_REQUEST {
+    pub MessageType: KERB_PROTOCOL_MESSAGE_TYPE,
+    pub LogonId: LUID,
+    pub ServerName: UNICODE_STRING,
+    pub RealmName: UNICODE_STRING,
+}
+pub type KERB_PURGE_TKT_CACHE_REQUEST = _KERB_PURGE_TKT_CACHE_REQUEST;
+pub type PKERB_PURGE_TKT_CACHE_REQUEST = *mut _KERB_PURGE_TKT_CACHE_REQUEST;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagVS_FIXEDFILEINFO {
+    pub dwSignature: DWORD,
+    pub dwStrucVersion: DWORD,
+    pub dwFileVersionMS: DWORD,
+    pub dwFileVersionLS: DWORD,
+    pub dwProductVersionMS: DWORD,
+    pub dwProductVersionLS: DWORD,
+    pub dwFileFlagsMask: DWORD,
+    pub dwFileFlags: DWORD,
+    pub dwFileOS: DWORD,
+    pub dwFileType: DWORD,
+    pub dwFileSubtype: DWORD,
+    pub dwFileDateMS: DWORD,
+    pub dwFileDateLS: DWORD,
+}
+pub type VS_FIXEDFILEINFO = tagVS_FIXEDFILEINFO;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _NDR_PROC_CONTEXT {

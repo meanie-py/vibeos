@@ -316,8 +316,10 @@ pub static IID_IFileSystem: GUID = GUID { Data1: 0x0ab5a3d0, Data2: 0xe5b6, Data
 #[macro_export] macro_rules! V_UNKNOWN { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.punkVal }; } // gen:79ae51ee2046
 #[macro_export] macro_rules! V_UNKNOWNREF { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.ppunkVal }; } // gen:30b00d63900e
 #[macro_export] macro_rules! V_VT { ($p0:expr $(,)?) => { (*$p0).n1.n2.vt }; } // gen:bb0eb6ad6416
-#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((((((((_finite((($p0) as double))) as isize == 0) as c_int)) as isize) != 0) && ((((((_isnan((($p0) as double))) as isize == 0) as c_int)) as isize) != 0)) as c_int) }; } // gen:1a9fd1ff1fc3
-#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as double)) != 0) as c_int) }; } // gen:193e7c5b14af
+// math.h's isinf/isnan, lowered through MSVC's _finite/_isnan on a C `double`: the f64
+// tests are the same predicate, and need no CRT import.
+#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((($p0) as f64).is_infinite() as ::core::ffi::c_int) }; }
+#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((($p0) as f64).is_nan() as ::core::ffi::c_int) }; }
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
 pub const CTL_E_BADFILEMODE: SCODE = 0x800a0036usize as SCODE; // gen:2be667aa57c8
 pub const CTL_E_DEVICEUNAVAILABLE: SCODE = 0x800a0044usize as SCODE; // gen:f28a4e08e15f

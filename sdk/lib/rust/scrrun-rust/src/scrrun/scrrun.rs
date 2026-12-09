@@ -251,9 +251,9 @@ unsafe extern "C" fn impl_from_IProvideClassInfo(iface: *mut IProvideClassInfo) 
 unsafe extern "system" fn scrruncf_QueryInterface(iface: *mut IClassFactory, riid: REFIID, ppv: *mut LPVOID) -> HRESULT {
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = iface as LPVOID;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IClassFactory), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IClassFactory), riid) != false {
         *ppv = iface as LPVOID;
     }
 
@@ -372,7 +372,7 @@ unsafe extern "C" fn release_typelib() {
 unsafe extern "system" fn provideclassinfo_QueryInterface(iface: *mut IProvideClassInfo, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut provideclassinfo = impl_from_IProvideClassInfo(iface);
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo) as *const GUID) != 0 {
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo) as *const GUID) != 0 {
         *obj = iface as *mut core::ffi::c_void;
         IProvideClassInfo_AddRef(iface);
         return S_OK;
@@ -394,7 +394,7 @@ unsafe extern "system" fn provideclassinfo_Release(iface: *mut IProvideClassInfo
 unsafe extern "system" fn provideclassinfo_GetClassInfo(iface: *mut IProvideClassInfo, ti: *mut *mut ITypeInfo) -> HRESULT {
     let This: *mut provideclassinfo = impl_from_IProvideClassInfo(iface);
     TRACE!("(%p)->(%p)\n", This, ti);
-    return get_typeinfo_of_guid(core::ptr::addr_of!((*This).guid), ti);
+    return get_typeinfo_of_guid((*This).guid, ti);
 }
 #[no_mangle]
 pub unsafe extern "C" fn init_classinfo(
@@ -422,12 +422,12 @@ pub unsafe extern "system" fn DllMain(hinst: HINSTANCE, reason: DWORD, reserved:
         }
         _ => {}
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, ppv: *mut LPVOID) -> HRESULT {
-    if IsEqualGUID!(core::ptr::addr_of!(CLSID_FileSystemObject), rclsid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(CLSID_FileSystemObject), rclsid) != false {
         TRACE!(
             "(CLSID_FileSystemObject %s %p)\n",
             debugstr_guid(riid),
@@ -438,7 +438,7 @@ pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, 
             riid,
             ppv as *mut *mut core::ffi::c_void,
         );
-    } else if IsEqualGUID!(core::ptr::addr_of!(CLSID_Dictionary), rclsid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(CLSID_Dictionary), rclsid) != false {
         TRACE!(
             "(CLSID_Dictionary %s %p)\n",
             debugstr_guid(riid),
@@ -483,5 +483,5 @@ pub static provideclassinfovtbl: IProvideClassInfoVtbl = IProvideClassInfoVtbl {
     QueryInterface: Some(provideclassinfo_QueryInterface),
     AddRef: Some(provideclassinfo_AddRef),
     Release: Some(provideclassinfo_Release),
-    GetClassInfoA: Some(provideclassinfo_GetClassInfo),
+    GetClassInfo: Some(provideclassinfo_GetClassInfo),
 };

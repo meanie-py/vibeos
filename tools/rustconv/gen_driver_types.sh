@@ -12978,6 +12978,14 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/scrrun-rust/src}"
+    # >>> hand
+    # `port island` generates only the main group, so filesystem.c's two extra headers
+    # (winver.h: VS_FIXEDFILEINFO for GetFileVersion; ntsecapi.h) ride in the main wrapper.
+    if [ "$DRIVER" = scrrun ]; then
+      WRAPPER_INC+=$'\n#include "ntsecapi.h"\n#include <winver.h>'
+      ALLOW_FILES+=( --allowlist-file '.*[/\\]ntsecapi\.h' )
+    fi
+    # <<< hand
     ;;
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so

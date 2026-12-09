@@ -57,11 +57,11 @@ unsafe extern "C" fn get_bucket_head(dict: *mut dictionary, hash: DWORD) -> *mut
 }
 
 unsafe extern "C" fn is_string_key(key: *const VARIANT) -> BOOL {
-    return (V_VT(key) == VT_BSTR) as BOOL;
+    return (V_VT!(key) == (VT_BSTR as u16)) as BOOL;
 }
 
 unsafe extern "C" fn is_ptr_key(key: *const VARIANT) -> BOOL {
-    if V_VT(key) == VT_UNKNOWN || V_VT(key) == VT_DISPATCH {
+    if V_VT!(key) == (VT_UNKNOWN as u16) || V_VT!(key) == (VT_DISPATCH as u16) {
         return 1;
     } else {
         return 0;
@@ -69,25 +69,25 @@ unsafe extern "C" fn is_ptr_key(key: *const VARIANT) -> BOOL {
 }
 
 unsafe extern "C" fn is_numeric_key(key: *const VARIANT) -> BOOL {
-    let vt = V_VT(key);
-    if vt == VT_UI1
-        || vt == VT_I2
-        || vt == VT_I4
-        || vt == VT_DATE
-        || vt == VT_R4
-        || vt == VT_R8
+    let vt = V_VT!(key);
+    if vt == (VT_UI1 as u16)
+        || vt == (VT_I2 as u16)
+        || vt == (VT_I4 as u16)
+        || vt == (VT_DATE as u16)
+        || vt == (VT_R4 as u16)
+        || vt == (VT_R8 as u16)
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "C" fn get_key_strptr(key: *const VARIANT) -> *mut WCHAR {
-    if V_VT(key) == VT_BSTR {
-        return V_BSTR(key);
+    if V_VT!(key) == (VT_BSTR as u16) {
+        return V_BSTR!(key);
     }
-    if !V_BSTRREF(key).is_null() {
-        return *V_BSTRREF(key);
+    if !V_BSTRREF!(key).is_null() {
+        return *V_BSTRREF!(key);
     }
     return core::ptr::null_mut();
 }
@@ -130,27 +130,27 @@ unsafe extern "C" fn numeric_key_eq(key1: *const VARIANT, key2: *const VARIANT) 
         return FALSE as BOOL;
     }
 
-    return (V_R4(core::ptr::addr_of_mut!(v1)) == V_R4(core::ptr::addr_of_mut!(v2))) as BOOL;
+    return (V_R4!(core::ptr::addr_of_mut!(v1)) == V_R4!(core::ptr::addr_of_mut!(v2))) as BOOL;
 }
 
 unsafe extern "C" fn is_matching_key(dict: *const dictionary, pair: *const keyitem_pair, key: *const VARIANT, hash: DWORD) -> BOOL {
     if is_string_key(key) != is_string_key(&raw const (*pair).key) {
-        return FALSE;
+        return (FALSE) as BOOL;
     } else if is_string_key(key) != 0 && is_string_key(&raw const (*pair).key) != 0 {
         return (hash == (*pair).hash && strcmp_key(dict, key, &raw const (*pair).key) == 0) as BOOL;
     } else if is_ptr_key(key) != is_ptr_key(&raw const (*pair).key) {
-        return FALSE;
+        return (FALSE) as BOOL;
     } else if is_ptr_key(key) != 0 && is_ptr_key(&raw const (*pair).key) != 0 {
-        return (hash == (*pair).hash && V_UNKNOWN(key) == V_UNKNOWN(&raw const (*pair).key)) as BOOL;
+        return (hash == (*pair).hash && V_UNKNOWN!(key) == V_UNKNOWN!(&raw const (*pair).key)) as BOOL;
     } else if is_numeric_key(key) != is_numeric_key(&raw const (*pair).key) {
-        return FALSE;
+        return (FALSE) as BOOL;
     } else if is_numeric_key(key) != 0 && is_numeric_key(&raw const (*pair).key) != 0 {
         return (hash == (*pair).hash && numeric_key_eq(key, &raw const (*pair).key) != 0) as BOOL;
-    } else if V_VT(&raw const (*pair).key) == VT_EMPTY || V_VT(&raw const (*pair).key) == VT_NULL {
-        return (V_VT(&raw const (*pair).key) == V_VT(key)) as BOOL;
+    } else if V_VT!(&raw const (*pair).key) == (VT_EMPTY as u16) || V_VT!(&raw const (*pair).key) == (VT_NULL as u16) {
+        return (V_VT!(&raw const (*pair).key) == V_VT!(key)) as BOOL;
     } else {
-        WARN!("Unexpected key type %#x.\n", V_VT(key));
-        return FALSE;
+        WARN!("Unexpected key type %#x.\n", V_VT!(key) as ::core::ffi::c_uint);
+        return (FALSE) as BOOL;
     }
 }
 
@@ -167,7 +167,7 @@ unsafe extern "C" fn get_keyitem_pair(mut dict: *mut dictionary, mut key: *mut V
         return core::ptr::null_mut();
     }
 
-    head = get_bucket_head(dict, V_I4(&raw mut hash) as DWORD);
+    head = get_bucket_head(dict, V_I4!(&raw mut hash) as DWORD);
     if (*head).next.is_null() || list_empty(head) != 0 {
         return core::ptr::null_mut();
     }
@@ -183,7 +183,7 @@ unsafe extern "C" fn get_keyitem_pair(mut dict: *mut dictionary, mut key: *mut V
         pair = (entry as *mut core::ffi::c_char)
             .offset(-(core::mem::offset_of!(keyitem_pair, bucket) as isize))
             as *mut keyitem_pair;
-        if is_matching_key(dict, pair, &raw mut v, V_I4(&raw mut hash) as DWORD) != 0 {
+        if is_matching_key(dict, pair, &raw mut v, V_I4!(&raw mut hash) as DWORD) != 0 {
             VariantClear(&raw mut v);
             return pair;
         }
@@ -214,7 +214,7 @@ unsafe extern "C" fn add_keyitem_pair(mut dict: *mut dictionary, mut key: *mut V
         return E_OUTOFMEMORY;
     }
 
-    (*pair).hash = V_I4(core::ptr::addr_of_mut!(hash)) as DWORD;
+    (*pair).hash = V_I4!(core::ptr::addr_of_mut!(hash)) as DWORD;
     VariantInit(core::ptr::addr_of_mut!((*pair).key));
     VariantInit(core::ptr::addr_of_mut!((*pair).item));
 
@@ -252,12 +252,12 @@ unsafe extern "C" fn add_keyitem_pair(mut dict: *mut dictionary, mut key: *mut V
 unsafe extern "C" fn free_keyitem_pair(pair: *mut keyitem_pair) {
     VariantClear(core::ptr::addr_of_mut!((*pair).key));
     VariantClear(core::ptr::addr_of_mut!((*pair).item));
-    free(pair);
+    free((pair).cast());
 }
 unsafe extern "system" fn dict_enum_QueryInterface(iface: *mut IEnumVARIANT, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut dictionary_enum = impl_from_IEnumVARIANT(iface);
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != 0 || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 {
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != 0 || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 {
         *obj = iface as *mut core::ffi::c_void;
         IEnumVARIANT_AddRef(iface);
         return S_OK;
@@ -411,12 +411,12 @@ unsafe extern "system" fn dictionary_QueryInterface(iface: *mut IDictionary, rii
 
     *obj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDispatch))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IDictionary))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IDispatch))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IDictionary))) != 0)
     {
         *obj = core::ptr::addr_of_mut!((*dictionary).IDictionary_iface) as *mut c_void;
-    } else if IsEqualIID(riid, core::ptr::addr_of!(IID_IProvideClassInfo)) {
+    } else if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IProvideClassInfo))) != 0) {
         *obj = core::ptr::addr_of_mut!((*dictionary).classinfo.IProvideClassInfo_iface) as *mut c_void;
     } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatchEx)) {
         *obj = core::ptr::null_mut();
@@ -834,14 +834,14 @@ unsafe extern "C" fn get_str_hash(mut str: *const WCHAR, mut method: CompareMeth
 }
 
 unsafe extern "C" fn get_num_hash(mut num: FLOAT) -> DWORD {
-    return (*(core::ptr::addr_of_mut!(num) as *mut DWORD)) % DICT_HASH_MOD;
+    return (*(core::ptr::addr_of_mut!(num) as *mut DWORD)) % (DICT_HASH_MOD as u32);
 }
 
 unsafe extern "C" fn get_flt_hash(flt: FLOAT, hash: *mut LONG) -> HRESULT {
-    if isinf(flt) != 0 {
+    if isinf!(flt) != 0 {
         *hash = 0;
         return S_OK;
-    } else if !(isnan(flt) != 0) {
+    } else if !(isnan!(flt) != 0) {
         *hash = get_num_hash(flt) as LONG;
         return S_OK;
     }
@@ -853,82 +853,87 @@ unsafe extern "C" fn get_flt_hash(flt: FLOAT, hash: *mut LONG) -> HRESULT {
 
 unsafe extern "C" fn get_ptr_hash(mut ptr: *mut ::core::ffi::c_void) -> DWORD {
     let mut hash: DWORD = PtrToUlong!(ptr) as DWORD;
-    hash ^= ((ptr as ULONG_PTR) >> 32) as DWORD;
+    // _WIN64 only, as in the C: on i386 a 32-bit ULONG_PTR >> 32 panics in debug and masks
+    // to `>> 0` in release, which XORs the hash with itself -- every object hashed to 0.
+    #[cfg(target_pointer_width = "64")]
+    {
+        hash ^= ((ptr as ULONG_PTR) >> 32) as DWORD;
+    }
     return hash % 1201;
 }
 
 unsafe extern "system" fn dictionary_get_HashVal(iface: *mut IDictionary, key: *mut VARIANT, hash: *mut VARIANT) -> HRESULT {
     let dictionary: *mut dictionary = impl_from_IDictionary(iface);
 
-    *V_VT(hash) = VT_I4;
-    match V_VT(key) {
-        x if x == (VT_BSTR | VT_BYREF) || x == VT_BSTR => {
-            *V_I4(hash) = get_str_hash(get_key_strptr(key), (*dictionary).method);
+    V_VT!(hash) = (VT_I4 as u16);
+    match (V_VT!(key)) as i32 {
+        x if (x) as i32 == (VT_BSTR | VT_BYREF) || (x) as i32 == VT_BSTR => {
+            V_I4!(hash) = (get_str_hash(get_key_strptr(key), (*dictionary).method)) as i32;
         }
-        x if x == (VT_UI1 | VT_BYREF) || x == VT_UI1 => {
-            *V_I4(hash) = get_num_hash(if V_VT(key) & (VT_BYREF) != 0 { *V_UI1REF(key) } else { V_UI1(key) });
+        x if (x) as i32 == (VT_UI1 | VT_BYREF) || (x) as i32 == VT_UI1 => {
+            V_I4!(hash) = (get_num_hash((if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_UI1REF!(key) } else { V_UI1!(key) }) as FLOAT)) as i32;
         }
-        x if x == (VT_I2 | VT_BYREF) || x == VT_I2 => {
-            *V_I4(hash) = get_num_hash(if V_VT(key) & (VT_BYREF) != 0 { *V_I2REF(key) } else { V_I2(key) });
+        x if (x) as i32 == (VT_I2 | VT_BYREF) || (x) as i32 == VT_I2 => {
+            V_I4!(hash) = (get_num_hash((if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_I2REF!(key) } else { V_I2!(key) }) as FLOAT)) as i32;
         }
-        x if x == (VT_I4 | VT_BYREF) || x == VT_I4 => {
-            *V_I4(hash) = get_num_hash(if V_VT(key) & (VT_BYREF) != 0 { *V_I4REF(key) } else { V_I4(key) });
+        x if (x) as i32 == (VT_I4 | VT_BYREF) || (x) as i32 == VT_I4 => {
+            V_I4!(hash) = (get_num_hash((if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_I4REF!(key) } else { V_I4!(key) }) as FLOAT)) as i32;
         }
-        x if x == (VT_UNKNOWN | VT_BYREF)
-            || x == (VT_DISPATCH | VT_BYREF)
-            || x == VT_UNKNOWN
-            || x == VT_DISPATCH =>
+        x if (x) as i32 == (VT_UNKNOWN | VT_BYREF)
+            || (x) as i32 == (VT_DISPATCH | VT_BYREF)
+            || (x) as i32 == VT_UNKNOWN
+            || (x) as i32 == VT_DISPATCH =>
         {
-            let src: *mut IUnknown = if (V_VT(key) & (VT_BYREF)) != 0 { *V_UNKNOWNREF(key) } else { V_UNKNOWN(key) };
+            let src: *mut IUnknown = if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_UNKNOWNREF!(key) } else { V_UNKNOWN!(key) };
             let mut unk: *mut IUnknown = core::ptr::null_mut::<IUnknown>();
 
             if src.is_null() {
-                *V_I4(hash) = 0;
+                V_I4!(hash) = 0;
                 return S_OK;
             }
 
             IUnknown_QueryInterface(src, core::ptr::addr_of!(IID_IUnknown), core::ptr::addr_of_mut!(unk) as *mut *mut ::core::ffi::c_void);
             if unk.is_null() {
-                *V_I4(hash) = !0;
+                V_I4!(hash) = !0;
                 return CTL_E_ILLEGALFUNCTIONCALL;
             }
-            *V_I4(hash) = get_ptr_hash(unk);
+            V_I4!(hash) = (get_ptr_hash((unk).cast())) as i32;
             IUnknown_Release(unk);
         }
-        x if x == (VT_DATE | VT_BYREF) || x == VT_DATE => {
+        x if (x) as i32 == (VT_DATE | VT_BYREF) || (x) as i32 == VT_DATE => {
             return get_flt_hash(
-                if V_VT(key) & (VT_BYREF) != 0 { *V_DATEREF(key) } else { V_DATE(key) },
-                core::ptr::addr_of_mut!(*V_I4(hash)),
+                (if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_DATEREF!(key) } else { V_DATE!(key) }) as FLOAT,
+                core::ptr::addr_of_mut!(V_I4!(hash)),
             );
         }
-        x if x == (VT_R4 | VT_BYREF) || x == VT_R4 => {
+        x if (x) as i32 == (VT_R4 | VT_BYREF) || (x) as i32 == VT_R4 => {
             return get_flt_hash(
-                if V_VT(key) & (VT_BYREF) != 0 { *V_R4REF(key) } else { V_R4(key) },
-                core::ptr::addr_of_mut!(*V_I4(hash)),
+                if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_R4REF!(key) } else { V_R4!(key) },
+                core::ptr::addr_of_mut!(V_I4!(hash)),
             );
         }
-        x if x == (VT_R8 | VT_BYREF) || x == VT_R8 => {
+        x if (x) as i32 == (VT_R8 | VT_BYREF) || (x) as i32 == VT_R8 => {
             return get_flt_hash(
-                if V_VT(key) & (VT_BYREF) != 0 { *V_R8REF(key) } else { V_R8(key) },
-                core::ptr::addr_of_mut!(*V_I4(hash)),
+                (if (V_VT!(key) as i32 & VT_BYREF) != 0 { *V_R8REF!(key) } else { V_R8!(key) }) as FLOAT,
+                core::ptr::addr_of_mut!(V_I4!(hash)),
             );
         }
-        x if x == VT_EMPTY || x == VT_NULL => {
-            *V_I4(hash) = 0;
+        x if (x) as i32 == VT_EMPTY || (x) as i32 == VT_NULL => {
+            V_I4!(hash) = 0;
             return S_OK;
         }
-        x if x == VT_INT
-            || x == VT_UINT
-            || x == VT_I1
-            || x == VT_I8
-            || x == VT_UI2
-            || x == VT_UI4 =>
+        x if (x) as i32 == VT_INT
+            || (x) as i32 == VT_UINT
+            || (x) as i32 == VT_I1
+            || (x) as i32 == VT_I8
+            || (x) as i32 == VT_UI2
+            || (x) as i32 == VT_UI4 =>
         {
-            *V_I4(hash) = !0;
+            V_I4!(hash) = !0;
             return CTL_E_ILLEGALFUNCTIONCALL;
         }
         _ => {
-            FIXME!("not implemented for type %d\n", V_VT(key));
+            FIXME!("not implemented for type %d\n", V_VT!(key) as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }
