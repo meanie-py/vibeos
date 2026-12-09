@@ -2262,7 +2262,9 @@ def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, mon
         '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
     )
     out = port._flip_cell_build_rs(build_rs, state, new)
-    assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    assert (
+        '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    )
     assert out.count('.rust_staticlib("js-rust")') == 1
     assert '&["x.o", "body", "engine:uuid"]' in out
     assert "body_rustflags" not in out
@@ -3197,3 +3199,37 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
     port.upsert_profile_arm(new, arm, "alpha")
     assert "WARNING" not in capsys.readouterr().err
+
+
+def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
+    # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
+    # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
+    from types import SimpleNamespace
+
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text(
+        'if (t == streamtypeVIDEO) f(); /* inCommentOnly */ s = "inStringOnly";\n'
+    )
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text("")
+    asked: list[list[str]] = []
+
+    def fake(repo, tu, names):
+        asked.append(sorted(names))
+        fact = SimpleNamespace(
+            name="streamtypeVIDEO", value=0x73646976, c_type="DWORD|unsigned long", literal=None
+        )
+        return SimpleNamespace(facts=[fact], unresolved={})
+
+    monkeypatch.setattr(sdk_facts, "resolve", fake)
+    monkeypatch.setattr(port, "_island_constants", lambda state: set())
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "usermode": True}
+    left = port._resolve_facts(state, prelude, ["streamtypeVIDEO", "inCommentOnly", "inStringOnly"])
+    assert asked == [["streamtypeVIDEO"]]
+    assert left == ["inCommentOnly", "inStringOnly"]
+    assert "streamtypeVIDEO" in prelude.read_text()
