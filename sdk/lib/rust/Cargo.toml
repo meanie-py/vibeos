@@ -1471,6 +1471,9 @@ members = [
     "dwrite-rust",
     "usbhub3-rust",
     "xmllite-rust",
+    "advpack-rust",
+    "mpr-rust",
+    "mapi32-rust",
 ]
 resolver = "2"
 
