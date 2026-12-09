@@ -2012,7 +2012,15 @@ def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> Sca
         live,
     )
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=False, _text=live)
-    have = {f.name for f in result.functions}
+    # "Drops none" counts only REAL definitions. cdrom's shim declares
+    # `CdromRustScratchBufferAllocate(#if _M_IX86 ..) __asm__("..@4"); #else ..); #endif` --
+    # both arms live, no module pins the arch -- and the plain scan glues the doubled
+    # parameter list onto the NEXT function, reporting its body under the prototype's name.
+    # Requiring that phantom in the retry refused the scan that recovers the real
+    # CdromRustScratchAllocatePartialMdl, and translate refused the TU.
+    from .c_defs import c_functions
+
+    have = {f.name for f in result.functions} & c_functions(live)
     again = {f.name for f in retry.functions}
     return retry if len(lost - again) < len(lost) and have <= again else result
 

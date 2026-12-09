@@ -48,3 +48,22 @@ def test_the_last_line_of_a_multiline_condition_gets_no_semicolon(tmp_path: Path
     bodies = {f.name: f.body_text for f in scan_file(c).functions}
     assert "Wheel" in bodies
     assert "WHEEL_DELTA)\n" in bodies["Wheel"] and "WHEEL_DELTA);" not in bodies["Wheel"]
+
+
+def test_a_phantom_from_an_arch_switched_prototype_does_not_veto_the_recovery(tmp_path: Path):
+    # cdrom's shim: a prototype whose `__asm__` label differs per arch, both arms live. The
+    # plain scan reports the NEXT body under the prototype's name; requiring that phantom in
+    # the recovering scan kept the real definition out of the plan.
+    c = tmp_path / "shim.c"
+    c.write_text(
+        "BOOLEAN\nAllocateIt(\n"
+        "#if defined(_M_IX86)\n"
+        '    PVOID Ext) __asm__("_Allocate@4");\n'
+        "#else\n"
+        '    PVOID Ext) __asm__("Allocate");\n'
+        "#endif\n\n"
+        "NTSTATUS\nMakeMdl(\n    PVOID Ext)\n{\n    return 0;\n}\n\n"
+        "NTSTATUS\nUseIt(PVOID Ext)\n{\n    return AllocateIt(Ext) ? MakeMdl(Ext) : 1;\n}\n"
+    )
+    names = {f.name for f in scan_file(c).functions}
+    assert {"MakeMdl", "UseIt"} <= names and "AllocateIt" not in names
