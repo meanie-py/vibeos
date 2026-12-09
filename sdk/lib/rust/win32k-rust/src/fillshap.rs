@@ -113,7 +113,7 @@ unsafe fn IntLPtoDP(pdc: PDC, points: PPOINT, count: i32) -> BOOL {
 }
 
 // ---- file-scope preamble (translated) ----
-pub const TAG_SHAPE: u32 = 0x70616853;
+pub const TAG_SHAPE: u32 = 0x70685347; // was 0x70616853; win32ss/reactx/ntddraw/d3d.c compiles 0x70685347 (scan_const_vs_clang)
 
 pub const M_PI: f64 = 3.14159265358979323846;
 

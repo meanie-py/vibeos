@@ -159,6 +159,9 @@ pub fn consts(text: &str, all: bool) -> Vec<HandConst> {
 }
 
 /// Every file-scope `[pub] const NAME: T = expr;` of a module file (generated blocks skipped).
+static WAIVER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"//.*\bnolint:\s*const-(?:vs-clang|contradiction)\s*\(\S").unwrap());
+
 pub fn module_consts(text: &str) -> Vec<HandConst> {
     consts_by(text, false, &MODULE_DECL)
 }
@@ -205,6 +208,15 @@ fn consts_by(text: &str, all: bool, decl: &Regex) -> Vec<HandConst> {
             j += 1;
         }
         if j >= bytes.len() {
+            continue;
+        }
+        // `// nolint: const-vs-clang (why)` on the const's last line waives a deliberate
+        // divergence where the reader sees it; the reason is required. A const-contradiction
+        // waiver says the same thing (this const deliberately differs from the C) and counts. Kept beside the code
+        // rather than in the baseline, which --update-baseline regenerates.
+        let end_line = text[..j].rfind('\n').map_or(0, |p| p + 1);
+        let tail = &text[end_line..text[j..].find('\n').map_or(text.len(), |p| j + p)];
+        if WAIVER.is_match(tail) {
             continue;
         }
         let (arches, cfg_unknown) = cfg_of(&text[..whole.start()]);
@@ -866,6 +878,13 @@ pub struct Unit {
     pub unicode: bool,
     /// The C sources to probe, repo-relative, in order; empty = no C twin found.
     pub tus: Vec<PathBuf>,
+    /// Module files with file-scope consts that the module tree from lib.rs never reaches
+    /// (repo-relative). Not compiled, so not compared, but LISTED: a walker miss must show.
+    pub outside: Vec<PathBuf>,
+    /// File-scope consts whose file's arch scope could not be decided (listed, not compared).
+    pub scope_unknown: usize,
+    /// The files those consts live in (repo-relative), LISTED.
+    pub undecided: Vec<PathBuf>,
 }
 
 type SysKey = (PathBuf, &'static str);
@@ -957,14 +976,21 @@ fn c_sources_in(root: &Path, dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A module file's stem as the C file it translates would spell it: `static_.rs` is
+/// static.c, the `_` only dodging a Rust keyword.
+fn c_stem(rs: &Path) -> Option<String> {
+    let s = rs.file_stem()?.to_string_lossy();
+    Some(s.strip_suffix('_').filter(|t| !t.is_empty()).unwrap_or(&s).to_owned())
+}
+
 fn rs_stems(dir: &Path, out: &mut BTreeSet<String>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
         if p.is_dir() {
             rs_stems(&p, out);
         } else if p.extension().is_some_and(|x| x == "rs") {
-            if let Some(s) = p.file_stem() {
-                out.insert(s.to_string_lossy().into_owned());
+            if let Some(s) = c_stem(&p) {
+                out.insert(s);
             }
         }
     }
@@ -1012,13 +1038,29 @@ fn unit_of(
     };
     let mut hand = consts(&prelude_text, false);
     let mut module_texts = Vec::new();
+    let scopes = module_scopes(&src);
+    let (mut outside, mut scope_unknown, mut undecided) = (Vec::new(), 0usize, Vec::new());
     for f in module_files(&src) {
         let Ok(text) = std::fs::read_to_string(&f) else {
             continue;
         };
         let rel = f.strip_prefix(root).unwrap().to_path_buf();
+        // Not in the module tree: not compiled, so nothing to compare.
+        let Some(scope) = scopes.get(&f) else {
+            if !module_consts(&text).is_empty() {
+                outside.push(rel);
+            }
+            continue;
+        };
+        if scope.unknown && !module_consts(&text).is_empty() {
+            scope_unknown += module_consts(&text).len();
+            undecided.push(rel.clone());
+        }
         for mut h in module_consts(&text) {
             h.file = Some(rel.clone());
+            let s = scope.and(h.arches.take(), h.cfg_unknown);
+            h.arches = s.arches;
+            h.cfg_unknown = s.unknown;
             hand.push(h);
         }
         module_texts.push((rel, text));
@@ -1068,7 +1110,244 @@ fn unit_of(
         sys,
         unicode,
         tus,
+        outside,
+        scope_unknown,
+        undecided,
     }))
+}
+
+/// A module file's arch scope: the arches its `mod` chain admits (None = every arch), and
+/// whether some link of the chain could not be decided.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scope {
+    pub arches: Option<BTreeSet<&'static str>>,
+    pub unknown: bool,
+}
+
+impl Scope {
+    fn and(&self, arches: Option<BTreeSet<&'static str>>, unknown: bool) -> Scope {
+        Scope {
+            arches: match (&self.arches, arches) {
+                (Some(a), Some(b)) => Some(a.intersection(&b).copied().collect()),
+                (Some(a), None) => Some(a.clone()),
+                (None, b) => b,
+            },
+            unknown: self.unknown || unknown,
+        }
+    }
+}
+
+/// A `#[cfg(...)]` / `#![cfg(...)]` / `#[cfg_attr(.., path ..)]` / `#[path = "..."]` attribute run, as
+/// (arches, unknown, path). A cfg on anything but the target (a feature, `test`) is unknown:
+/// such a module may not even be compiled, so its consts are listed, never compared.
+/// `attrs` is the raw source and `blank` the same span with comments and strings blanked:
+/// attributes are found in `blank` (a comment that QUOTES `#![cfg(..)]` is not one), and only
+/// a `path = ".."` value is read back from `attrs` at the same offsets.
+fn attrs_scope(attrs: &str, blank: &str) -> (Option<BTreeSet<&'static str>>, bool, Option<String>) {
+    static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#!?\[\s*(cfg_attr|cfg|path)\b").unwrap());
+    static PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^=\s*"([^"]+)""#).unwrap());
+    let (mut set, mut unknown, mut path) = (None::<BTreeSet<&'static str>>, false, None);
+    let bytes = blank.as_bytes();
+    for m in HEAD.captures_iter(blank) {
+        // The attribute's body runs to the `]` matching its `[` (strings are blanked).
+        let open = m.get(0).unwrap().start() + blank[m.get(0).unwrap().start()..].find('[').unwrap();
+        let mut depth = 0i32;
+        let mut close = None;
+        for (i, &c) in bytes.iter().enumerate().skip(open) {
+            match c {
+                b'[' => depth += 1,
+                b']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(close) = close else {
+            unknown = true;
+            continue;
+        };
+        // Found and bracket-matched in `blank`; READ from `attrs`, whose strings are intact
+        // (blanking keeps offsets). Reading `blank` turned `target_arch = "x86"` into an empty
+        // arch set and silently dropped every arch-gated module's consts.
+        let body = attrs[m.get(0).unwrap().end()..close].trim();
+        match &m[1] {
+            // `#![cfg_attr(not(test), no_std)]`-style switches do not decide whether the file
+            // is compiled; only a conditional `path` (or nested cfg) can move or drop it.
+            "cfg_attr" if body.contains("path") || body.contains("cfg(") => unknown = true,
+            "cfg_attr" => {}
+            "path" => path = PATH.captures(body).map(|c| c[1].to_owned()),
+            _ => match body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).map(scope_eval) {
+                Some(Ok(Some(a))) => {
+                    set = Some(match set {
+                        Some(s) => s.intersection(&a).copied().collect(),
+                        None => a,
+                    })
+                }
+                Some(Ok(None)) => {}
+                Some(Err(())) | None => unknown = true,
+            },
+        }
+    }
+    (set, unknown, path)
+}
+
+/// A module's cfg predicate as an arch scope, three-valued: `Ok(Some(arches))` constrains,
+/// `Ok(None)` is unconstrained, and `Err` cannot be decided. A `feature = ".."` atom is
+/// unconstrained: the module is compiled in SOME build, and its consts still translate the C
+/// (hal's `#[cfg(feature = "smp")] mod mpboot;` under `arm64`). `test` is no arch (the shipping
+/// build never has it), `target_os = "windows"` every arch; anything else cannot be decided.
+fn scope_eval(pred: &str) -> Result<Option<BTreeSet<&'static str>>, ()> {
+    let p = pred.trim();
+    let all: BTreeSet<&'static str> = ARCHES.into_iter().collect();
+    let args = |rest: &str| -> Result<Vec<String>, ()> {
+        let s = rest.trim().strip_prefix('(').and_then(|s| s.strip_suffix(')')).ok_or(())?;
+        let (mut out, mut cur, mut d) = (Vec::new(), String::new(), 0);
+        for ch in s.chars() {
+            match ch {
+                '(' => d += 1,
+                ')' => d -= 1,
+                ',' if d == 0 => {
+                    out.push(std::mem::take(&mut cur));
+                    continue;
+                }
+                _ => {}
+            }
+            cur.push(ch);
+        }
+        if !cur.trim().is_empty() {
+            out.push(cur);
+        }
+        Ok(out)
+    };
+    if let Some(rest) = p.strip_prefix("not") {
+        let a = args(rest)?;
+        return Ok(scope_eval(a.first().ok_or(())?)?.map(|i| all.difference(&i).copied().collect()));
+    }
+    if let Some(rest) = p.strip_prefix("any") {
+        let mut acc = BTreeSet::new();
+        for a in args(rest)? {
+            match scope_eval(&a)? {
+                Some(x) => acc.extend(x),
+                None => return Ok(None),
+            }
+        }
+        return Ok(Some(acc));
+    }
+    if let Some(rest) = p.strip_prefix("all") {
+        let mut acc: Option<BTreeSet<&'static str>> = None;
+        for a in args(rest)? {
+            if let Some(x) = scope_eval(&a)? {
+                acc = Some(acc.map_or(x.clone(), |c| c.intersection(&x).copied().collect()));
+            }
+        }
+        return Ok(acc);
+    }
+    if p.split_once('=').is_some_and(|(k, _)| k.trim() == "feature") {
+        return Ok(None);
+    }
+    // The shipping build is never `cfg(test)`: a test-only module is compiled on no arch.
+    if p == "test" {
+        return Ok(Some(BTreeSet::new()));
+    }
+    // Every target this tree builds is Windows.
+    if let Some((k, v)) = p.split_once('=') {
+        if k.trim() == "target_os" {
+            return Ok(Some(if v.trim().trim_matches('"') == "windows" { all } else { BTreeSet::new() }));
+        }
+    }
+    cfg_eval(p).map(Some).ok_or(())
+}
+
+/// Every module file reachable from `src/lib.rs` through out-of-line `mod x;` declarations, with
+/// the arch scope its chain of `#[cfg]`s (and each file's own `#![cfg]`) gives it. A crate's
+/// per-arch modules (`#[cfg(target_arch = "aarch64")] mod arm64;`) must only be compared with
+/// that arch's C: hal-rust's arm64 `CLOCK_LEVEL` is not i386's. A `mod` that is not at brace
+/// depth 0 (inside `cfg_if!` or another macro or block) cannot be scoped, so it is unknown.
+/// Files the tree never reaches are not compiled and get no entry.
+pub fn module_scopes(src: &Path) -> HashMap<PathBuf, Scope> {
+    // Events in source order: `mod x;`, `mod x {`, and every other brace.
+    static EVENT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\bmod\s+(?:r#)?([A-Za-z_]\w*)\s*([;{])|[{}]").unwrap()
+    });
+    // One brace frame: an inline `mod name { .. }` (its path segment and scope) or anything else.
+    enum Frame {
+        Inline(String, Scope),
+        Other,
+    }
+    let mut out = HashMap::new();
+    let mut stack = vec![(src.join("lib.rs"), Scope::default())];
+    while let Some((file, scope)) = stack.pop() {
+        if out.contains_key(&file) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let blank = crate::twins::blank_rust(&text);
+        // The file's own inner attributes, before its first item.
+        let inner_end = blank
+            .lines()
+            .take_while(|l| l.trim().is_empty() || l.trim_start().starts_with("#!"))
+            .map(|l| l.len() + 1)
+            .sum::<usize>()
+            .min(text.len());
+        let (ia, iu, _) = attrs_scope(&text[..inner_end], &blank[..inner_end]);
+        let scope = scope.and(ia, iu);
+        let dir = file.parent().unwrap().to_path_buf();
+        let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
+        let mod_rs = matches!(stem.as_str(), "lib" | "main" | "mod");
+        let child_dir = if mod_rs { dir.clone() } else { dir.join(&stem) };
+        let mut frames: Vec<Frame> = Vec::new();
+        for m in EVENT.captures_iter(&blank) {
+            let whole = m.get(0).unwrap();
+            match (m.get(1), m.get(2).map(|g| g.as_str())) {
+                (None, _) if whole.as_str() == "}" => {
+                    frames.pop();
+                }
+                (None, _) => frames.push(Frame::Other),
+                (Some(name), Some(term)) => {
+                    // Attributes: back from `mod` (and any `pub(..)`) to the previous item's end.
+                    let lo = blank[..whole.start()].rfind([';', '}', '{']).map_or(0, |i| i + 1);
+                    let span = lo.max(inner_end.min(whole.start()))..whole.start();
+                    let (a, u, path) = attrs_scope(&text[span.clone()], &blank[span]);
+                    let mut here = scope.clone();
+                    let mut opaque = false;
+                    let mut segs = Vec::new();
+                    for f in &frames {
+                        match f {
+                            Frame::Inline(n, s) => {
+                                here = here.and(s.arches.clone(), s.unknown);
+                                segs.push(n.clone());
+                            }
+                            Frame::Other => opaque = true,
+                        }
+                    }
+                    let here = here.and(a, u || opaque);
+                    if term == "{" {
+                        // An inline module: its own scope applies to everything declared in it.
+                        let own = Scope::default().and(here.arches.clone(), here.unknown);
+                        frames.push(Frame::Inline(name.as_str().to_owned(), own));
+                        continue;
+                    }
+                    let base = segs.iter().fold(child_dir.clone(), |d, s| d.join(s));
+                    let target = match path {
+                        Some(p) => segs.iter().fold(dir.clone(), |d, s| d.join(s)).join(p),
+                        None => {
+                            let flat = base.join(format!("{}.rs", name.as_str()));
+                            if flat.is_file() { flat } else { base.join(name.as_str()).join("mod.rs") }
+                        }
+                    };
+                    // The frames' scopes were folded into `here` already: pass it whole.
+                    stack.push((target, Scope { arches: here.arches, unknown: here.unknown }));
+                }
+                _ => {}
+            }
+        }
+        out.insert(file, scope);
+    }
+    out
 }
 
 /// The crate's non-generated module `.rs` files: not the prelude, types/bindgen islands, lib.rs.
@@ -2295,12 +2574,18 @@ struct UnitReport {
     clang_uneval: usize,
     rust_uneval: usize,
     no_c: usize,
+    outside: Vec<PathBuf>,
+    scope_unknown: usize,
+    undecided: Vec<PathBuf>,
 }
 
 fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     let mut rep = UnitReport {
         krate: u.krate.clone(),
         has_twin: !u.tus.is_empty(),
+        outside: u.outside.clone(),
+        scope_unknown: u.scope_unknown,
+        undecided: u.undecided.clone(),
         ..Default::default()
     };
     if u.tus.is_empty() {
@@ -2420,7 +2705,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     let mut by_tu: BTreeMap<&PathBuf, BTreeSet<String>> = BTreeMap::new();
     for h in &u.hand {
         let Some(file) = &h.file else { continue };
-        let Some(fstem) = file.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+        let Some(fstem) = c_stem(file) else {
             continue;
         };
         if let Some(tu) = u
@@ -2455,7 +2740,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     }
     let answer = |h: &HandConst| -> Option<&BTreeMap<&'static str, (Outcome, PathBuf)>> {
         let own = h.file.as_ref().and_then(|f| {
-            let fstem = f.file_stem()?.to_string_lossy().into_owned();
+            let fstem = c_stem(f)?;
             let tu = u
                 .tus
                 .iter()
@@ -2592,6 +2877,49 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
             sites.extend(definition_sites(&dbs.root, arch, argv, tu, ns));
         }
     }
+    // A name the crate-wide fallback answered from ANOTHER TU's own `#define` (in its .c, not
+    // a header) is that file's private name, not this one's: freeldr's fat.rs SECTORSIZE (512)
+    // was judged against iso.c's file-local SECTORSIZE (2048). When the Rust file has its own
+    // twin TU and the define lives in some other C source, it is not this const's C.
+    let own_tu = |h: &HandConst| -> Option<&PathBuf> {
+        let fstem = c_stem(h.file.as_ref()?)?;
+        u.tus
+            .iter()
+            .find(|t| t.file_stem().is_some_and(|s| s.to_string_lossy() == fstem))
+    };
+    let mismatches: Vec<_> = mismatches
+        .into_iter()
+        .filter(|(h, _, _)| {
+            let Some(site) = sites.get(&h.name) else { return true };
+            let is_source = Path::new(site)
+                .extension()
+                .is_some_and(|e| matches!(e.to_str(), Some("c" | "cpp" | "cc" | "cxx")));
+            // The twin may also sit on disk beside the defining file without being a TU the
+            // derived flags built: kdgdb's amd64_sup.rs was judged against i386_sup.c's enum.
+            let sibling_twin = || {
+                let (Some(cs), Some(dir)) = (h.file.as_deref().and_then(c_stem), Path::new(site).parent())
+                else {
+                    return false;
+                };
+                Path::new(site).file_stem().is_some_and(|s| s.to_string_lossy() != cs)
+                    && ["c", "cpp", "cc"].iter().any(|e| dbs.root.join(dir).join(format!("{cs}.{e}")).is_file())
+            };
+            let foreign = is_source
+                && (own_tu(h).is_some_and(|t| Path::new(site) != t.as_path()) || sibling_twin());
+            if foreign {
+                rep.compared -= 1;
+                rep.mismatched -= 1;
+                rep.no_c += 1;
+                rep.unevaluable.push(format!(
+                    "{} {}: only {site} defines it, file-locally; {} has its own twin",
+                    u.krate,
+                    h.name,
+                    h.file.as_ref().map(|f| f.display().to_string()).unwrap_or_default()
+                ));
+            }
+            !foreign
+        })
+        .collect();
     for (h, bad, tu) in mismatches {
         let render = |v: i128, bits: u32| {
             let u = wrap(v, bits, false);
@@ -2856,6 +3184,19 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
             .into_iter()
             .map(|l| format!("const-vs-clang unevaluable: {l}")),
     );
+    let mut outside: Vec<String> = reports
+        .iter()
+        .flat_map(|r| r.outside.iter().map(|p| format!("const-vs-clang outside module tree: {}", p.display())))
+        .collect();
+    outside.sort();
+    let n_outside = outside.len();
+    out.extend(outside);
+    let mut undecided: Vec<String> = reports
+        .iter()
+        .flat_map(|r| r.undecided.iter().map(|p| format!("const-vs-clang undecidable arch scope: {}", p.display())))
+        .collect();
+    undecided.sort();
+    out.extend(undecided);
     let mut unjudged: Vec<String> = reports.iter().filter_map(|r| r.unjudged.clone()).collect();
     unjudged.sort();
     let n_unjudged = unjudged.len();
@@ -2866,7 +3207,7 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
         .map(|r| r.krate.as_str())
         .collect();
     out.push(format!(
-        "const-vs-clang summary: arches probed {}; {} crates with hand consts, {} probed, {} without a C twin ({}); {} consts compared, {} agree, {} mismatch, {} clang-unevaluable, {} rust-unfoldable, {} not declared by the C; {} crates cannot be judged until their generated headers are built",
+        "const-vs-clang summary: arches probed {}; {} crates with hand consts, {} probed, {} without a C twin ({}); {} consts compared, {} agree, {} mismatch, {} clang-unevaluable, {} rust-unfoldable, {} not declared by the C; {} files outside the module tree, {} consts in an undecidable arch scope; {} crates cannot be judged until their generated headers are built",
         dbs.arches.join(","),
         reports.len(),
         reports.iter().filter(|r| r.probed).count(),
@@ -2878,6 +3219,8 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
         sum(|r| r.clang_uneval),
         sum(|r| r.rust_uneval),
         sum(|r| r.no_c),
+        n_outside,
+        sum(|r| r.scope_unknown),
         n_unjudged,
     ));
     out
@@ -2886,6 +3229,71 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_keyword_escaped_module_file_answers_to_its_c_twin() {
+        assert_eq!(c_stem(Path::new("src/controls/static_.rs")).as_deref(), Some("static"));
+        assert_eq!(c_stem(Path::new("src/region.rs")).as_deref(), Some("region"));
+        assert_eq!(c_stem(Path::new("src/_.rs")).as_deref(), Some("_"));
+    }
+
+    #[test]
+    fn a_waived_const_is_not_read_and_the_waiver_needs_a_reason() {
+        let t = "const A: u32 = 1; // nolint: const-vs-clang (deliberate)\n\
+                 const B: u32 = 2; // nolint: const-vs-clang\n\
+                 const C: u32 = 3; /* note */ // nolint: const-vs-clang (why)\n\
+                 const E: u32 = 5; // nolint: const-contradiction (the sibling rule's waiver)\n\
+                 const D: u32 =\n    4; // nolint: const-vs-clang (multi-line, waived on its last line)\n";
+        let names: Vec<_> = module_consts(t).into_iter().map(|h| h.name).collect();
+        assert_eq!(names, ["B"]);
+    }
+
+    #[test]
+    fn cfg_scopes_are_three_valued() {
+        let all = |v: &[&'static str]| Ok(Some(v.iter().copied().collect::<BTreeSet<_>>()));
+        assert_eq!(scope_eval(r#"target_arch = "x86""#), all(&["i386"]));
+        assert_eq!(scope_eval(r#"not(target_arch = "x86")"#), all(&["amd64", "arm64"]));
+        assert_eq!(scope_eval(r#"feature = "uefi""#), Ok(None));
+        assert_eq!(scope_eval("test"), all(&[]));
+        assert_eq!(scope_eval(r#"target_os = "windows""#), all(&["i386", "amd64", "arm64"]));
+        assert!(scope_eval(r#"target_vendor = "pc""#).is_err());
+    }
+
+    #[test]
+    fn module_files_take_the_scope_of_the_tree_that_reaches_them() {
+        let root = std::env::temp_dir().join(format!("cvc-scopes-{}", std::process::id()));
+        let src = root.join("src");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(src.join("outer")).unwrap();
+        std::fs::create_dir_all(src.join("elsewhere")).unwrap();
+        let w = |p: &str, t: &str| std::fs::write(src.join(p), t).unwrap();
+        w(
+            "lib.rs",
+            "//! docs that quote #![cfg(test)] must not count\n\
+             #![cfg_attr(not(test), no_std)]\n\
+             #[cfg(target_arch = \"x86\")]\n\
+             mod x86only;\n\
+             mod r#move;\n\
+             #[path = \"elsewhere/moved.rs\"] pub mod moved;\n\
+             pub mod outer {\n    #[cfg(target_arch = \"aarch64\")]\n    pub mod inner;\n}\n\
+             fn f() { if true { mod hidden; } }\n",
+        );
+        w("x86only.rs", "");
+        w("move.rs", "");
+        w("elsewhere/moved.rs", "#![cfg(not(target_arch = \"x86\"))]\n");
+        w("outer/inner.rs", "");
+        w("hidden.rs", "");
+        let m = module_scopes(&src);
+        let arches = |p: &str| m.get(&src.join(p)).map(|s| (s.arches.clone(), s.unknown));
+        let set = |v: &[&'static str]| Some(v.iter().copied().collect::<BTreeSet<_>>());
+        assert_eq!(arches("lib.rs"), Some((None, false)));
+        assert_eq!(arches("x86only.rs"), Some((set(&["i386"]), false)));
+        assert_eq!(arches("move.rs"), Some((None, false)));
+        assert_eq!(arches("elsewhere/moved.rs"), Some((set(&["amd64", "arm64"]), false)));
+        assert_eq!(arches("outer/inner.rs"), Some((set(&["arm64"]), false)));
+        assert_eq!(arches("hidden.rs").map(|a| a.1), Some(true));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_per_arch_c_value_is_named_per_arch() {

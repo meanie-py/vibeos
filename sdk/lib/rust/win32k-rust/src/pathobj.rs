@@ -37,7 +37,7 @@ use ntkrnl_sys::rtl::RtlZeroMemory;
 // 0x626F5061) match the *exact* multi-char tags used by the C source's
 // per-callsite GDITAG_PATHOBJ macros (treated as multi-char literals), we
 // keep them verbatim to preserve pool-tag-trace identity.
-pub const GDITAG_PATHOBJ: u32 = 0x626F5044;
+pub const GDITAG_PATHOBJ: u32 = 0x74617047; // was 0x626F5044; win32ss/reactx/ntddraw/d3d.c compiles 0x74617047 (scan_const_vs_clang)
 pub const PATHTYPE_KEEPME: u32 = 0x00000001;
 
 // ---- EngCreatePath (was dropped by rustconv) ----

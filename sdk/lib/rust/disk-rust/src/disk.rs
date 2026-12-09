@@ -592,7 +592,8 @@ const SCSIOP_TEST_UNIT_READY: UCHAR = 0x00;
 const MODE_DSP_WRITE_PROTECT: i32 = 0x80;
 
 
-const SCSI_REQUEST_BLOCK_SIZE: ULONG = 0x58;
+// SCSI_REQUEST_BLOCK_SIZE comes from crate::glue (size_of::<SCSI_REQUEST_BLOCK>()). A local
+// literal 0x58 here shadowed it: that is the 64-bit size, and i386's SRB is 0x40.
 
 
 const DISK_TAG_SRB: ULONG = 0x53446353;

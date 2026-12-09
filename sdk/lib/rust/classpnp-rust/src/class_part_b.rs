@@ -168,7 +168,12 @@ const IRP_MN_SCSI_CLASS: u8 = 0x01u8;
 const WMIREG_ACTION_DEREGISTER: u32 = 2u32;
 // CLASS_TAG_DEVICE_CONTROL pool tag
 const CLASS_TAG_DEVICE_CONTROL: u32 = 0x4F496353;
-// iotypes.h: min(PORT_MAXIMUM_MESSAGE_LENGTH, ERROR_LOG_LIMIT_SIZE(240) + H) - H = 240 (clang agrees on all 3 arches); the recalled 248 let a log entry exceed what IoAllocateErrorLogEntry takes.
+// iotypes.h: ERROR_LOG_MAXIMUM_SIZE = min(PORT_MAXIMUM_MESSAGE_LENGTH, 240 + H) - H. On 64-bit the
+// port limit (512) is the larger, giving 240. On i386 it is 256, which is smaller, so the result
+// is 256 - H = 152. An earlier note here claimed 240 "on all 3 arches"; clang says 0x98 on i386.
+#[cfg(target_arch = "x86")]
+const ERROR_LOG_MAXIMUM_SIZE: u32 = 0x98;
+#[cfg(not(target_arch = "x86"))]
 const ERROR_LOG_MAXIMUM_SIZE: u32 = 240;
 // Missing STATUS codes
 const STATUS_FILES_OPEN: NTSTATUS              = 0xC0000107u32 as i32;

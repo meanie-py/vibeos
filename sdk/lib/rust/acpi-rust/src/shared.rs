@@ -28,8 +28,14 @@ pub const AE_BUFFER_OVERFLOW: ACPI_STATUS = 0x000B; // EXCEP_ENV(0x000B)
 pub const AE_BAD_PARAMETER: ACPI_STATUS = 0x1001; // EXCEP_PGM(0x0001)
 
 pub const ACPI_BUS_COMPONENT: u32 = 0x00010000;
-// ACPI_ROOT_OBJECT = (ACPI_HANDLE) ACPI_MAX_PTR (all-ones pointer, width per arch).
+// ACPI_ROOT_OBJECT = (ACPI_HANDLE) ACPI_MAX_PTR, and ACPI_MAX_PTR follows ACPICA's
+// ACPI_MACHINE_WIDTH, not the pointer: 32 on arm64 (as on i386), so the vendored C hands out
+// 0x00000000FFFFFFFF there. usize::MAX never compared equal to it on arm64
+// (scan_const_vs_clang, 2026-12-09). Same split as acpica-sys's ACPI_SIZE.
+#[cfg(target_arch = "x86_64")]
 pub const ACPI_ROOT_OBJECT: ACPI_HANDLE = usize::MAX as ACPI_HANDLE;
+#[cfg(not(target_arch = "x86_64"))]
+pub const ACPI_ROOT_OBJECT: ACPI_HANDLE = 0xFFFF_FFFFusize as ACPI_HANDLE;
 
 // The glue uses the uppercase LIST_HEAD spelling; bindgen emits `list_head`.
 pub type LIST_HEAD = list_head;

@@ -1696,11 +1696,14 @@ const E_NOINTERFACE: HRESULT = 0x80004002u32 as HRESULT;
 const E_NOTIMPL: HRESULT = 0x80004001u32 as HRESULT;
 const CLASS_E_CLASSNOTAVAILABLE: HRESULT = 0x80040111u32 as HRESULT;
 const CLASS_E_NOAGGREGATION: HRESULT = 0x80040110u32 as HRESULT;
-const MAX_RFC1766_NAME: usize = 32;
-const MAX_LOCALE_NAME: usize = 85;
+// mlang.h's values, measured by clang (scan_const_vs_clang, 2026-12-09). The names, script ids,
+// SCRIPTCONTF_*/CPIOD_PEEK flags and CP_USASCII here had been guessed. (RFC1766INFO spells its
+// array sizes as literals, so its layout was right; the guessed names only sized local buffers.)
+const MAX_RFC1766_NAME: usize = 6;
+const MAX_LOCALE_NAME: usize = 0x20;
 const MAX_MIMEFACE_NAME: u32 = 32;
-const MAX_MIMECSET_NAME: usize = 64;
-const MAX_SCRIPT_NAME: u32 = 50;
+const MAX_MIMECSET_NAME: usize = 0x32;
+const MAX_SCRIPT_NAME: u32 = 0x30;
 const LOCALE_SISO639LANGNAME: u32 = 0x59;
 const LOCALE_SISO3166CTRYNAME: u32 = 0x5A;
 const LOCALE_USER_DEFAULT: u32 = 0x0400;
@@ -1708,13 +1711,13 @@ const LOCALE_SLANGUAGE: u32 = 0x00000002;
 const LOCALE_SENGLANGUAGE: u32 = 0x00001001;
 const LCMAP_LOWERCASE: u32 = 0x00000100;
 const CP_ACP: UINT = 0;
-const CP_USASCII: u32 = 20127;
+const CP_USASCII: u32 = 0x4E4;
 const CP_UTF7: u32 = 65000;
 const CP_UTF8: u32 = 65001;
 const CP_UNICODE: u32 = 1200;
-const SCRIPTCONTF_SCRIPT_USER: u32 = 1;
-const SCRIPTCONTF_SCRIPT_HIDE: u32 = 2;
-const SCRIPTCONTF_SCRIPT_SYSTEM: u32 = 4;
+const SCRIPTCONTF_SCRIPT_USER: u32 = 0x10000;
+const SCRIPTCONTF_SCRIPT_HIDE: u32 = 0x20000;
+const SCRIPTCONTF_SCRIPT_SYSTEM: u32 = 0x40000;
 const SCRIPTCONTF_FIXED_FONT: DWORD = 1;
 const SCRIPTCONTF_PROPORTIONAL_FONT: DWORD = 2;
 const TCI_SRCCODEPAGE: u32 = 2; // wingdi.h:962 (was 1 = TCI_SRCCHARSET)
@@ -1725,22 +1728,22 @@ const REG_SZ: u32 = 1;
 const REG_DWORD: u32 = 4;
 const HKEY_CLASSES_ROOT: HKEY = 0x8000_0000u32 as i32 as isize as HKEY;
 const OBJ_FONT: u32 = 6; // wingdi.h:694 (was 7 = OBJ_BITMAP)
-const CPIOD_PEEK: u32 = 0x00000400;
+const CPIOD_PEEK: u32 = 0x40000000;
 const WC_NO_BEST_FIT_CHARS: u32 = 0x00000400;
 const STATFLAG_NONAME: u32 = 1;
 const MAXLONG: i64 = 0x7FFFFFFF;
 
 // Script IDs (4-byte tags)
-const sidAsciiLatin: SCRIPT_ID = 0x00;
-const sidArabic: SCRIPT_ID = 0x01;
-const sidHan: SCRIPT_ID = 0x12;
-const sidBopomofo: SCRIPT_ID = 0x13;
-const sidCyrillic: SCRIPT_ID = 0x04;
+const sidAsciiLatin: SCRIPT_ID = 3;
+const sidArabic: SCRIPT_ID = 9;
+const sidHan: SCRIPT_ID = 0x1A;
+const sidBopomofo: SCRIPT_ID = 0x19;
+const sidCyrillic: SCRIPT_ID = 6;
 const sidGreek: SCRIPT_ID = 0x05;
-const sidHebrew: SCRIPT_ID = 0x06;
-const sidKana: SCRIPT_ID = 0x15;
-const sidHangul: SCRIPT_ID = 0x16;
-const sidThai: SCRIPT_ID = 0x17;
+const sidHebrew: SCRIPT_ID = 8;
+const sidKana: SCRIPT_ID = 0x18;
+const sidHangul: SCRIPT_ID = 0x17;
+const sidThai: SCRIPT_ID = 0x13;
 
 // CLSIDs
 const CLSID_CMultiLanguage: CLSID = GUID { Data1: 0x275c23e2, Data2: 0x3747, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
