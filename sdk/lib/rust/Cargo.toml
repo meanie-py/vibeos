@@ -1471,6 +1471,7 @@ members = [
     "dxgi-rust",
     "dpnet-rust",
     "d2d1-rust",
+    "dpwsockx-rust",
 ]
 resolver = "2"
 

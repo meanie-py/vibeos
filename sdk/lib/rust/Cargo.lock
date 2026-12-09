@@ -3025,6 +3025,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dpwsockx-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
+]
+
+[[package]]
 name = "drmk-cargo"
 version = "0.1.0"
 dependencies = [
