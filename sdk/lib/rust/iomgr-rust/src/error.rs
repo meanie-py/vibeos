@@ -99,7 +99,9 @@ const ELF_PORT_NAME: &[u16] = &[
     b't' as u16, 0
 ];
 
-const ERROR_LOG_MAXIMUM_SIZE: UCHAR = 255;
+// iotypes.h: min(PORT_MAXIMUM_MESSAGE_LENGTH, ERROR_LOG_LIMIT_SIZE(240) + H) - H = 240 (clang agrees on all 3 arches). The recalled 255 accepted
+// entries of 241..=255 bytes that the C IoAllocateErrorLogEntry (error.c:561) rejects.
+const ERROR_LOG_MAXIMUM_SIZE: UCHAR = 240;
 const IO_ERROR_OBJECT_NAMES_LENGTH: usize = 100;
 // iotypes.h, verbatim: min(PORT_MAXIMUM_MESSAGE_LENGTH, ERROR_LOG_LIMIT_SIZE + header), where the
 // header is sizeof(IO_ERROR_LOG_MESSAGE) - sizeof(IO_ERROR_LOG_PACKET) + 40 WCHARs. The

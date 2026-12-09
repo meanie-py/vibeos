@@ -1464,6 +1464,7 @@ members = [
     "installfreeldr-rust",
     "d2d1-rust",
     "dwrite-rust",
+    "usbhub3-rust",
 ]
 resolver = "2"
 

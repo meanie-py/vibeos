@@ -10941,6 +10941,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "usbhub3-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ddk-macros-rust",
+ "kmdf-sys",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "usbohci-cargo"
 version = "0.1.0"
 dependencies = [

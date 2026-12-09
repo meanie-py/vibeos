@@ -82,10 +82,10 @@ use crate::types::_CDB__GET_PERFORMANCE as GetPerformanceCdb;
 type size_t = usize;
 use ntkrnl_sys::ddk::{STORAGE_PROPERTY_QUERY, VERIFY_INFORMATION, STORAGE_ADAPTER_DESCRIPTOR, _UNICODE_STRING};
 // DVD key/structure lengths (from ntddcdvd.h)
-const DVD_CHALLENGE_KEY_LENGTH: u32 = 16;
-const DVD_BUS_KEY_LENGTH: u32 = 12;
-const DVD_TITLE_KEY_LENGTH: u32 = 8;
-const DVD_ASF_LENGTH: u32 = 8;
+const DVD_CHALLENGE_KEY_LENGTH: u32 = 0x24; // ntddcdvd.h; the model recalled 0x10
+const DVD_BUS_KEY_LENGTH: u32 = 0x20; // ntddcdvd.h; the model recalled 0xC
+const DVD_TITLE_KEY_LENGTH: u32 = 0x20; // ntddcdvd.h; the model recalled 8
+const DVD_ASF_LENGTH: u32 = 0x1C; // ntddcdvd.h; the model recalled 8
 const DVD_END_ALL_SESSIONS: u8 = 0xFF;
 // IOCTLs (CTL_CODE-computed values from ntdddisk.h / ntddcdrm.h)
 const IOCTL_DISK_GET_PARTITION_INFO: u32 = 0x00074004;
@@ -306,7 +306,7 @@ const GUID_IO_CDROM_EXCLUSIVE_LOCK: GUID = GUID {
 const DUID_INCLUDE_SOFTWARE_IDS: u32 = 1;
 const DUID_HARDWARE_IDS_ONLY: u32 = 0;
 const DUID_VERSION_1: u32 = 1;
-const DuidExactMatch: i32 = 10;
+const DuidExactMatch: i32 = 0; // storduid.h; the model recalled 0xA
 
 const SCSI_GET_CONFIGURATION_REQUEST_TYPE_ALL: u32 = 0;
 const SCSI_GET_CONFIGURATION_REQUEST_TYPE_CURRENT: u32 = 1;
@@ -339,16 +339,16 @@ const TRACE_LEVEL_VERBOSE: u32 = 5; // storswtr.h:26-30
 const TRACE_FLAG_MCN: u32 = 12; // storswtr.h:80-98 (an ORDINAL enum, not a bitmask)
 
 const IOCTL_STORAGE_EJECTION_CONTROL: u32 = 0x002D0940; // TODO: value
-const SecureMediaLock: i32 = 0;
-const SimpleMediaLock: i32 = 1;
+const SecureMediaLock: i32 = 1; // cdromp.h; the model recalled 0
+const SimpleMediaLock: i32 = 0; // cdromp.h; the model recalled 1
 
 const STATUS_INVALID_HANDLE: NTSTATUS = 0xC0000008u32 as i32;
 const STATUS_INVALID_DEVICE_REQUEST: NTSTATUS = 0xC0000010u32 as i32;
 const FDO_HACK_NO_STREAMING: u32 = 0x20;  // was 0x00000040 (LLM-invented); bindgen-correct
-const CdromStreamingDisable: u32 = 0;
-const CdromStreamingEnableForReadOnly: u32 = 1;
-const CdromStreamingEnableForWriteOnly: u32 = 2;
-const CdromStreamingEnableForReadWrite: u32 = 3;
+const CdromStreamingDisable: u32 = 1; // ntddcdrm.h; the model recalled 0
+const CdromStreamingEnableForReadOnly: u32 = 2; // ntddcdrm.h; the model recalled 1
+const CdromStreamingEnableForWriteOnly: u32 = 3; // ntddcdrm.h; the model recalled 2
+const CdromStreamingEnableForReadWrite: u32 = 4; // ntddcdrm.h; the model recalled 3
 
 // External declarations for functions not in ntkrnl_sys
 
@@ -623,7 +623,7 @@ pub unsafe extern "C" fn ReadDvdStructure(
         if fmt > DvdMaxDescriptor as u8 {
             TracePrint!(
                 5, // TRACE_LEVEL_VERBOSE
-                0x01, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 c"READ_DVD_STRUCTURE format %x = %s (%x bytes)\n".as_ptr() as *const i8,
                 fmt as u32,
                 READ_DVD_STRUCTURE_FORMAT_STRINGS[DvdMaxDescriptor as usize],
@@ -632,7 +632,7 @@ pub unsafe extern "C" fn ReadDvdStructure(
         } else {
             TracePrint!(
                 5, // TRACE_LEVEL_VERBOSE
-                0x01, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 c"READ_DVD_STRUCTURE format %x = %s (%x bytes)\n".as_ptr() as *const i8,
                 fmt as u32,
                 READ_DVD_STRUCTURE_FORMAT_STRINGS[fmt as usize],
@@ -802,8 +802,8 @@ const AUDIO_STATUS_IN_PROGRESS: u8 = 0x11; // AUDIO_STATUS_IN_PROGRESS
 // Constants (placeholders – actual values from DDK/ntifs)
 const IOCTL_DVD_READ_KEY: u32 = 0x00335004; // FIXED 2026-07-05: translation invented wrong value (verified vs psdk headers)          // approximate
 const IOCTL_DVD_START_SESSION: u32 = 0x00335000; // FIXED 2026-07-05: translation invented wrong value (verified vs psdk headers)     // approximate
-const DvdDiskKeyDescriptor: u8 = 0x10;
-const DVD_DISK_KEY_LENGTH: u32 = 2048;
+const DvdDiskKeyDescriptor: u8 = 2; // ntddcdvd.h; the model recalled 0x10
+const DVD_DISK_KEY_LENGTH: u32 = 0x818; // ntddcdvd.h; the model recalled 0x800
 const STATUS_INTERNAL_ERROR: i32 = (0xC00000E5u32 as i32);   // ntstatus.h
 const STATUS_INSUFFICIENT_RESOURCES: i32 = (0xC000009Au32 as i32);
 const STATUS_SUCCESS: i32 = 0;
@@ -822,8 +822,8 @@ const SCSIOP_READ_TOC: u8 = 0x43; // READ TOC opcode
 
 // External function declarations for callees not yet translated.
 
-const DvdCopyrightDescriptor: u8 = 0;
-const DVD_RPC_KEY_LENGTH: usize = 8;
+const DvdCopyrightDescriptor: u8 = 1; // ntddcdvd.h; the model recalled 0
+const DVD_RPC_KEY_LENGTH: usize = 0x1C; // ntddcdvd.h; the model recalled 8
 
 #[no_mangle]
 pub unsafe extern "system" fn RequestHandleUnknownIoctl(
@@ -1561,7 +1561,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
         if RequestParameters.Parameters.DeviceIoControl.as_ref().InputBufferLength < core::mem::size_of::<DVD_READ_STRUCTURE>() {
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - input buffer length too small (was %d should be %d)\n\0".as_ptr() as *const i8,
                 RequestParameters.Parameters.DeviceIoControl.as_ref().InputBufferLength as i32,
                 core::mem::size_of::<DVD_READ_STRUCTURE>() as i32,
@@ -1570,7 +1570,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
         } else if RequestParameters.Parameters.DeviceIoControl.as_ref().OutputBufferLength < core::mem::size_of::<READ_DVD_STRUCTURES_HEADER>() {
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - output buffer cannot hold header information\n\0".as_ptr() as *const i8,
             );
             status = STATUS_BUFFER_TOO_SMALL;
@@ -1579,7 +1579,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
             // MAXUSHORT
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - output buffer too large\n\0".as_ptr() as *const i8,
             );
             status = STATUS_INVALID_PARAMETER;
@@ -2267,7 +2267,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
     if KeGetCurrentIrql() != PASSIVE_LEVEL {
         TracePrint!(
             2, // TRACE_LEVEL_ERROR
-            0x20, // TRACE_FLAG_IOCTL
+            4, // TRACE_FLAG_IOCTL
             b"RequestValidateExclusiveAccess: IOCTL must be called at passive level.\n\0"
                 .as_ptr()
                 as *const i8,
@@ -2278,7 +2278,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
     {
         TracePrint!(
             2, // TRACE_LEVEL_ERROR
-            0x20, // TRACE_FLAG_IOCTL
+            4, // TRACE_FLAG_IOCTL
             b"RequestValidateExclusiveAccess: Input buffer too small\n\0"
                 .as_ptr()
                 as *const i8,
@@ -2304,7 +2304,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                     // Output buffer too small.
                     TracePrint!(
                         2, // TRACE_LEVEL_ERROR
-                        0x20, // TRACE_FLAG_IOCTL
+                        4, // TRACE_FLAG_IOCTL
                         b"RequestValidateExclusiveAccess: Output buffer too small\n\0"
                             .as_ptr()
                             as *const i8,
@@ -2321,7 +2321,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                     // Input buffer too small
                     TracePrint!(
                         2, // TRACE_LEVEL_ERROR
-                        0x20, // TRACE_FLAG_IOCTL
+                        4, // TRACE_FLAG_IOCTL
                         b"RequestValidateExclusiveAccess: Input buffer too small\n\0"
                             .as_ptr()
                             as *const i8,
@@ -2338,7 +2338,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                 // Unknown request type.
                 TracePrint!(
                     2, // TRACE_LEVEL_ERROR
-                    0x20, // TRACE_FLAG_IOCTL
+                    4, // TRACE_FLAG_IOCTL
                     b"RequestValidateExclusiveAccess: Invalid request type\n\0"
                         .as_ptr()
                         as *const i8,
@@ -2889,10 +2889,10 @@ pub unsafe extern "system" fn RequestHandleQueryPropertyWriteCache(
         if KeGetCurrentIrql() >= 2u8 /* DISPATCH_LEVEL */ {
             NT_ASSERT!(0i32);
             status = STATUS_INVALID_LEVEL;
-        } else if (*query).QueryType == 0 /* PropertyExistsQuery */ {
+        } else if (*query).QueryType == 1 /* PropertyExistsQuery */ {
             information = 0;
             status = 0; // STATUS_SUCCESS
-        } else if (*query).QueryType != 1 /* PropertyStandardQuery */ {
+        } else if (*query).QueryType != 0 /* PropertyStandardQuery */ {
             status = STATUS_NOT_SUPPORTED;
         }
     }
@@ -5131,21 +5131,21 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
             core::mem::size_of::<CDB>(),
         );
 
-        if (*inputBuffer).RequestType == 0 /* CdromPerformanceRequest */ {
+        if (*inputBuffer).RequestType == 1 /* CdromPerformanceRequest */ {
             cdb.GET_PERFORMANCE.as_mut().Type = 0;
             // 10b is the only defined tolerance in MMCr6
             cdb.GET_PERFORMANCE.as_mut().set_Tolerance(2);
 
             match (*inputBuffer).Exceptions {
-                0 /* CdromNominalPerformance */ => {
+                1 /* CdromNominalPerformance */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(0);
                     descriptorSize = core::mem::size_of::<CDROM_NOMINAL_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
-                1 /* CdromEntirePerformanceList */ => {
+                2 /* CdromEntirePerformanceList */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(1);
                     descriptorSize = core::mem::size_of::<CDROM_NOMINAL_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
-                2 /* CdromPerformanceExceptionsOnly */ => {
+                3 /* CdromPerformanceExceptionsOnly */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(2);
                     descriptorSize = core::mem::size_of::<CDROM_EXCEPTION_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
@@ -5153,8 +5153,8 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
             }
 
             match (*inputBuffer).PerformanceType {
-                0 /* CdromReadPerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(0),
-                1 /* CdromWritePerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(1),
+                1 /* CdromReadPerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(0),
+                2 /* CdromWritePerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(1),
                 _ => {}
             }
 
@@ -5162,7 +5162,7 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
                 (&mut cdb.GET_PERFORMANCE.as_mut().StartingLBA as *mut _ as *mut core::ffi::c_void).cast(),
                 (&(*inputBuffer).StaringLba as *const _ as *const core::ffi::c_void).cast(),
             );
-        } else if (*inputBuffer).RequestType == 1 /* CdromWriteSpeedRequest */ {
+        } else if (*inputBuffer).RequestType == 2 /* CdromWriteSpeedRequest */ {
             cdb.GET_PERFORMANCE.as_mut().Type = 3;
             descriptorSize = core::mem::size_of::<CDROM_WRITE_SPEED_DESCRIPTOR>() as u16;
         }
@@ -5201,7 +5201,7 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
                 1, // TRUE
                 &raw mut cdb,
                 (core::mem::size_of::<GetPerformanceCdb>() as u32) as _,
-                10 /* CDROM_GET_PERFORMANCE_TIMEOUT */,
+                0x14 /* CDROM_GET_PERFORMANCE_TIMEOUT */,
             );
         }
 
@@ -5308,9 +5308,9 @@ pub unsafe extern "C" fn RequestIsRealtimeStreaming(Request: WDFREQUEST, IsReadR
 const TRACE_FLAG_RW: u32 = 3; // storswtr.h:80-98 (an ORDINAL enum, not a bitmask)
 const FeatureRandomWritable: u32 = 0x0020;
 const FeatureIncrementalStreamingWritable: u32 = 0x0021;
-const FeatureRestrictedOverwrite: u32 = 0x0022;
-const FeatureRigidRestrictedOverwrite: u32 = 0x0023;
-const FeatureDefectManagement: u32 = 0x0008;
+const FeatureRestrictedOverwrite: u32 = 0x26; // ntddmmc.h; the model recalled 0x22
+const FeatureRigidRestrictedOverwrite: u32 = 0x2C; // ntddmmc.h; the model recalled 0x23
+const FeatureDefectManagement: u32 = 0x24; // ntddmmc.h; the model recalled 8
 #[no_mangle]
 pub unsafe extern "C" fn RequestValidateReadWrite(
     DeviceExtension: *mut CDROM_DEVICE_EXTENSION,
