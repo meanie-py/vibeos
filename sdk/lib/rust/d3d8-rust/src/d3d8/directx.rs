@@ -461,17 +461,14 @@ unsafe extern "system" fn d3d8_CreateDevice(
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d8_init(d3d8: *mut d3d8) -> BOOL {
-    let flags: DWORD = (WINED3D_LEGACY_DEPTH_BIAS | WINED3D_HANDLE_RESTORE
-            | WINED3D_PIXEL_CENTER_INTEGER | WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR
-            | WINED3D_NO_PRIMITIVE_RESTART | WINED3D_LEGACY_CUBEMAP_FILTERING
-            | WINED3D_NO_DRAW_INDIRECT) as DWORD;
-    let mut adapter_idx: ::core::ffi::c_uint;
-    let mut output_idx: ::core::ffi::c_uint;
-    let mut adapter_count: ::core::ffi::c_uint;
-    let mut output_count: ::core::ffi::c_uint = 0;
-    let mut wined3d_adapter: *mut wined3d_adapter;
+    let flags: DWORD = (WINED3D_LEGACY | WINED3D_LEGACY_DEPTH_BIAS | WINED3D_HANDLE_RESTORE) as DWORD;
+    let mut adapter_idx: ::core::ffi::c_uint = 0;
+    let mut output_idx: ::core::ffi::c_uint = 0;
+    let mut adapter_count: ::core::ffi::c_uint = 0;
+    let mut output_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut wined3d_adapter: *mut wined3d_adapter = ::core::ptr::null_mut::<wined3d_adapter>();
 
-    (*d3d8).IDirect3D8_iface.lpVtbl = core::ptr::addr_of!(d3d8_vtbl) as *const IDirect3D8Vtbl;
+    (*d3d8).IDirect3D8_iface.lpVtbl = &raw const d3d8_vtbl as *const IDirect3D8Vtbl;
     (*d3d8).refcount = 1 as LONG;
 
     wined3d_mutex_lock();
@@ -482,7 +479,7 @@ pub unsafe extern "C" fn d3d8_init(d3d8: *mut d3d8) -> BOOL {
     }
 
     adapter_count = wined3d_get_adapter_count((*d3d8).wined3d) as ::core::ffi::c_uint;
-    adapter_idx = 0;
+    adapter_idx = 0 as ::core::ffi::c_uint;
     while adapter_idx < adapter_count {
         wined3d_adapter = wined3d_get_adapter((*d3d8).wined3d, adapter_idx);
         output_count = output_count.wrapping_add(wined3d_adapter_get_output_count(wined3d_adapter));
@@ -499,17 +496,17 @@ pub unsafe extern "C" fn d3d8_init(d3d8: *mut d3d8) -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    (*d3d8).wined3d_output_count = 0;
-    adapter_idx = 0;
+    (*d3d8).wined3d_output_count = 0 as ::core::ffi::c_uint;
+    adapter_idx = 0 as ::core::ffi::c_uint;
     while adapter_idx < adapter_count {
         wined3d_adapter = wined3d_get_adapter((*d3d8).wined3d, adapter_idx);
         output_count = wined3d_adapter_get_output_count(wined3d_adapter);
-        output_idx = 0;
+        output_idx = 0 as ::core::ffi::c_uint;
         while output_idx < output_count {
-            *(*d3d8)
+            let slot = (*d3d8)
                 .wined3d_outputs
-                .offset((*d3d8).wined3d_output_count as isize)
-                = wined3d_adapter_get_output(wined3d_adapter, output_idx);
+                .offset((*d3d8).wined3d_output_count as isize);
+            *slot = wined3d_adapter_get_output(wined3d_adapter, output_idx);
             (*d3d8).wined3d_output_count = (*d3d8).wined3d_output_count.wrapping_add(1);
             output_idx = output_idx.wrapping_add(1);
         }

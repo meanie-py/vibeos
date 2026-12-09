@@ -622,6 +622,15 @@ appeared as a misleading number.
   mod that defines it, and the comments above each are one contiguous piece; anything else
   between them is refused. The 19 entries the usetup agent wrote by hand re-capture
   byte-identically.
+- **A whole-module bank (`port hand <stem> f.rs:*`) is C-pinned** (2026-12-09): it records the
+  unit's `c_sha` like a function bank, and `apply_hand` refuses it when the unit's C changed or
+  any function of it was bought since capture. Before this a `*` bank was exempt, and a
+  wine-11.23 sync would have had `port integrate` put 25 d3dwine modules back to 11.19 text.
+  **Owed:** the bank store (`~/vibeos-rust-staging/port/<stem>/hand`) has ONE slot per stem
+  and is shared by every worktree, so one lane's re-capture changes what every other tree
+  replays. The guard turns that into a refusal (master refuses `integrate d3dwine`/`ddraw`
+  until upstream-sync-dx lands), which is the minimum. The structural fix is to key banks by
+  (stem, C pin), so an 11.19 and an 11.23 capture coexist and each tree resolves its own.
 - **Kernel `DPRINT1` prints** (closed 2026-10-07): kernel scaffolds depend on
   win32macros-rust and take its `DPRINT1` (DbgPrint is cdecl in ntoskrnl as in ntdll)
   instead of a no-op.

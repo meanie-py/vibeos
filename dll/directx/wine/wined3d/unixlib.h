@@ -27,7 +27,15 @@
 #include <stdint.h>
 #include "objbase.h"
 #include "wine/wined3d.h"
+#ifdef __REACTOS__
+/* No unix side here (Wine's va.c drives VA-API from wined3d.so). Every call fails as an
+ * unsupported init, so decoder creation reports no hardware video decode instead of a
+ * half-working device -- the qcap V4L_CALL precedent. */
+#define __wine_init_unix_call() STATUS_NOT_SUPPORTED
+#define WINE_UNIX_CALL(code, args) STATUS_NOT_SUPPORTED
+#else
 #include "wine/unixlib.h"
+#endif
 
 #define VA_DECODER_SURFACE_COUNT 17
 

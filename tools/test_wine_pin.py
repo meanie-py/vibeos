@@ -229,3 +229,60 @@ def test_an_attribute_macro_before_the_name_is_not_the_name():
         "static HRESULT WINAPI plain(int x)\n{\n    c;\n}\n"
     )
     assert sorted(wine_pin.functions(src)) == ["declare_in_varying", "declare_out_varying", "plain"]
+
+
+RESIDUE_BASE = """\
+static void exec_nop(struct cs *cs, const void *data)
+{
+}
+
+static void exec_transform(struct cs *cs, const void *data)
+{
+}
+
+static void exec_draw(struct cs *cs, const void *data)
+{
+}
+"""
+
+RESIDUE_C = """\
+static void exec_nop(struct cs *cs, const void *data)
+{
+}
+
+static void exec_discard(struct cs *cs, const void *data)
+{
+}
+
+static void exec_draw(struct cs *cs, const void *data)
+{
+}
+
+static void (* const handlers[])(struct cs *cs, const void *data) =
+{
+    /* OP_NOP     */ exec_nop,
+    /* OP_DISCARD */ exec_discard,
+    /* OP_DRAW    */ exec_draw,
+};
+"""
+
+
+def test_residue_names_a_dropped_function_and_a_table_out_of_order():
+    """wine-11.23: wined3d dropped exec_transform-class functions the Rust kept, and inserted
+    DISCARD at opcode 3 of an opcode-indexed table the 11.19 Rust still compiled without."""
+    stale = (
+        'unsafe extern "C" fn exec_nop() {}\nunsafe extern "C" fn exec_transform() {}\n'
+        'unsafe extern "C" fn exec_discard() {}\nunsafe extern "C" fn exec_draw() {}\n'
+        "static mut handlers: [Option<fn()>; 2] = [Some(exec_nop as fn()), Some(exec_draw)];\n"
+    )
+    out = wine_pin.residue({"cs.c": RESIDUE_BASE}, {"cs.c": RESIDUE_C}, {"cs.rs": stale})
+    assert out["removed"] == ["exec_transform"]
+    assert [(t["table"], t["missing"]) for t in out["tables"]] == [("handlers", ["exec_discard"])]
+    fixed = stale.replace("exec_transform", "exec_kept_by_rust_only").replace(
+        "[Some(exec_nop as fn()), Some(exec_draw)]",
+        "[Some(exec_nop as fn()), Some(exec_discard), Some(exec_draw)]",
+    )
+    assert wine_pin.residue({"cs.c": RESIDUE_BASE}, {"cs.c": RESIDUE_C}, {"cs.rs": fixed}) == {
+        "removed": [],
+        "tables": [],
+    }

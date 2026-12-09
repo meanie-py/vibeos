@@ -565,3 +565,33 @@ pub struct IFoo2 {
     got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
     assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
     assert "b: f32" in got
+
+
+def test_a_self_referential_header_macro_is_refused_not_recursed():
+    """winnt.h `#define WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))`: the inner
+    name is the function. Banged as a known macro it hit rustc's recursion limit."""
+    from rustconv.sdk_macros import bang_macro_calls
+
+    lowered = {
+        "WriteRelease": "#[macro_export] macro_rules! WriteRelease { ($p0:expr, $p1:expr $(,)?) "
+        "=> { WriteRelease((($p0) as *mut c_long), ($p1)) }; }",
+        "IsEqualIID": "#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) "
+        "=> { IsEqualGUID((($p0) as _), (($p1) as _)) }; }",
+        "MyWrite": "#[macro_export] macro_rules! MyWrite { ($p0:expr $(,)?) "
+        "=> { x::MyWrite($p0) }; }",
+    }
+    out, refused = bang_macro_calls(lowered, {"WriteRelease", "IsEqualGUID", "IsEqualIID"})
+    assert set(refused) == {"WriteRelease"}
+    assert "self-referential" in refused["WriteRelease"]
+    # The ordinary case still gets its bang, and the `as _` casts go.
+    assert "IsEqualGUID!(($p0), ($p1))" in out["IsEqualIID"]
+    # A path-qualified call of the same name is not a self-reference.
+    assert "x::MyWrite($p0)" in out["MyWrite"]
+
+
+def test_a_surviving_probe_placeholder_is_refused():
+    """d3d11's offsetof lowered to `core::mem::offset_of!(__rcv_p0__, __rcv_p1__)`."""
+    from rustconv.sdk_macros import LowerError, render_macro
+
+    with pytest.raises(LowerError, match="placeholder"):
+        render_macro("offsetof", 2, "(core::mem::offset_of!(__rcv_p0__, __rcv_p1__))")

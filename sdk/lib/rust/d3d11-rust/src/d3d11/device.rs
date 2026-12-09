@@ -21,10 +21,12 @@ pub struct C2RustUnnamed_40 {
     pub flag: D3D11_FORMAT_SUPPORT,
 }
 
-static mut d3d_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+#[no_mangle]
+pub static mut d3d_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
-            d3d_null_wined3d_object_destroyed,
+            d3d_null_wined3d_object_destroyed
+                as unsafe extern "system" fn(*mut ::core::ffi::c_void) -> (),
         ),
     }
 };
@@ -128,14 +130,14 @@ unsafe extern "C" fn d3d_device_context_state_private_addref(state: *mut d3d_dev
 
 unsafe extern "system" fn d3d_device_context_state_AddRef(iface: *mut ID3DDeviceContextState) -> ULONG {
     let state: *mut d3d_device_context_state = impl_from_ID3DDeviceContextState(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut ::core::ffi::c_long) as ULONG;
 
     if refcount == 1 {
         d3d_device_context_state_private_addref(state);
-        ID3D11Device2_AddRef((*state).device);
+        ID3D11Device5_AddRef((*state).device);
     }
 
-    return refcount;
+    refcount
 }
 unsafe extern "C" fn d3d_device_remove_context_state(device: *mut d3d_device, state: *mut d3d_device_context_state) {
     let mut i: core::ffi::c_uint = 0;
@@ -181,11 +183,13 @@ unsafe extern "C" fn d3d_device_context_state_private_release(state: *mut d3d_de
 
 unsafe extern "system" fn d3d_device_context_state_Release(iface: *mut ID3DDeviceContextState) -> ULONG {
     let state: *mut d3d_device_context_state = impl_from_ID3DDeviceContextState(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut _) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(&raw mut (*state).refcount as *mut core::ffi::c_long) as ULONG;
+
     if refcount == 0 {
-        ID3D11Device2_Release((*state).device);
+        ID3D11Device5_Release((*state).device);
         d3d_device_context_state_private_release(state);
     }
+
     refcount
 }
 
@@ -286,14 +290,8 @@ unsafe extern "C" fn d3d_device_context_state_get_wined3d_state(state: *mut d3d_
     }
     wined3d_state
 }
-unsafe extern "C" fn d3d_device_context_state_init(
-    state: *mut d3d_device_context_state,
-    device: *mut d3d_device,
-    feature_level: D3D_FEATURE_LEVEL,
-    emulated_interface: *const IID,
-) {
-    (*state).ID3DDeviceContextState_iface.lpVtbl =
-        &d3d_device_context_state_vtbl as *const ID3DDeviceContextStateVtbl;
+unsafe extern "C" fn d3d_device_context_state_init(state: *mut d3d_device_context_state, device: *mut d3d_device, feature_level: D3D_FEATURE_LEVEL, emulated_interface: REFIID) {
+    (*state).ID3DDeviceContextState_iface.lpVtbl = core::ptr::addr_of!(d3d_device_context_state_vtbl) as *const ID3DDeviceContextStateVtbl;
     (*state).private_refcount = 0;
     (*state).refcount = (*state).private_refcount;
 
@@ -303,7 +301,7 @@ unsafe extern "C" fn d3d_device_context_state_init(
     (*state).emulated_interface = *emulated_interface;
     (*state).wined3d_device = (*device).wined3d_device;
     wined3d_device_incref((*state).wined3d_device);
-    (*state).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
+    (*state).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
 
     d3d_device_context_state_AddRef(core::ptr::addr_of_mut!((*state).ID3DDeviceContextState_iface));
 }
@@ -337,12 +335,14 @@ unsafe extern "system" fn d3d11_command_list_AddRef(iface: *mut ID3D11CommandLis
 
 unsafe extern "system" fn d3d11_command_list_Release(iface: *mut ID3D11CommandList) -> ULONG {
     let list: *mut d3d11_command_list = impl_from_ID3D11CommandList(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*list).refcount) as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*list).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
         wined3d_command_list_decref((*list).wined3d_list);
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*list).private_store));
-        ID3D11Device2_Release((*list).device);
+        ID3D11Device5_Release((*list).device);
         free(list as *mut ::core::ffi::c_void);
     }
 
@@ -352,7 +352,7 @@ unsafe extern "system" fn d3d11_command_list_Release(iface: *mut ID3D11CommandLi
 unsafe extern "system" fn d3d11_command_list_GetDevice(iface: *mut ID3D11CommandList, device: *mut *mut ID3D11Device) {
     let list: *mut d3d11_command_list = impl_from_ID3D11CommandList(iface);
     *device = (*list).device as *mut ID3D11Device;
-    ID3D11Device2_AddRef((*list).device);
+    ID3D11Device5_AddRef((*list).device);
 }
 
 unsafe extern "system" fn d3d11_command_list_GetPrivateData(
@@ -396,115 +396,98 @@ unsafe extern "C" fn unsafe_impl_from_ID3D11CommandList(iface: *mut ID3D11Comman
 unsafe extern "C" fn d3d11_device_context_cleanup(context: *mut d3d11_device_context) {
     wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*context).private_store));
 }
-unsafe extern "C" fn impl_from_ID3D11DeviceContext1(iface: *mut ID3D11DeviceContext1) -> *mut d3d11_device_context {
-    (iface as usize).wrapping_sub(
-        core::mem::offset_of!(d3d11_device_context, ID3D11DeviceContext1_iface) as usize,
-    ) as *mut d3d11_device_context
-}
 
 unsafe extern "system" fn d3d11_device_context_QueryInterface(
-    iface: *mut ID3D11DeviceContext1,
-    iid: *const GUID,
-    out: *mut *mut core::ffi::c_void,
+    iface: *mut ID3D11DeviceContext4,
+    iid: REFIID,
+    out: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
-    if IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext1)
+    if IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext4)
+        || IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext3)
+        || IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext2)
+        || IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext1)
         || IsEqualGUID!(iid, &raw const IID_ID3D11DeviceContext)
         || IsEqualGUID!(iid, &raw const IID_ID3D11DeviceChild)
         || IsEqualGUID!(iid, &raw const IID_IUnknown)
     {
-        *out = &raw mut (*context).ID3D11DeviceContext1_iface as *mut core::ffi::c_void;
-    } else if (*context).type_ as core::ffi::c_uint == D3D11_DEVICE_CONTEXT_IMMEDIATE as core::ffi::c_uint
+        *out = &raw mut (*context).ID3D11DeviceContext4_iface as *mut ::core::ffi::c_void;
+    } else if (*context).type_ as ::core::ffi::c_uint == D3D11_DEVICE_CONTEXT_IMMEDIATE
         && IsEqualGUID!(iid, &raw const IID_ID3D11Multithread)
     {
-        *out = &raw mut (*context).ID3D11Multithread_iface as *mut core::ffi::c_void;
-    } else if (*context).type_ as core::ffi::c_uint == D3D11_DEVICE_CONTEXT_IMMEDIATE as core::ffi::c_uint
+        *out = &raw mut (*context).ID3D11Multithread_iface as *mut ::core::ffi::c_void;
+    } else if (*context).type_ as ::core::ffi::c_uint == D3D11_DEVICE_CONTEXT_IMMEDIATE
         && IsEqualGUID!(iid, &raw const IID_ID3D11VideoContext)
     {
-        *out = &raw mut (*context).ID3D11VideoContext_iface as *mut core::ffi::c_void;
+        *out = &raw mut (*context).ID3D11VideoContext_iface as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(iid, &raw const IID_ID3DUserDefinedAnnotation) {
-        *out = &raw mut (*context).ID3DUserDefinedAnnotation_iface as *mut core::ffi::c_void;
+        *out = &raw mut (*context).ID3DUserDefinedAnnotation_iface as *mut ::core::ffi::c_void;
     } else {
         WARN!(
-            b"%s not implemented, returning E_NOINTERFACE.\n\0".as_ptr() as PCHAR,
+            b"%s not implemented, returning E_NOINTERFACE.\n\0".as_ptr() as *const ::core::ffi::c_char,
             debugstr_guid(iid),
         );
         *out = core::ptr::null_mut();
         return E_NOINTERFACE;
     }
 
-    ID3D11DeviceContext1_AddRef(iface);
+    ID3D11DeviceContext4_AddRef(iface);
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_context_AddRef(iface: *mut ID3D11DeviceContext1) -> ULONG {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*context).refcount) as *mut ::core::ffi::c_long) as ULONG;
+unsafe extern "system" fn d3d11_device_context_AddRef(iface: *mut ID3D11DeviceContext4) -> ULONG {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*context).refcount) as *mut LONG) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef(core::ptr::addr_of_mut!((*(*context).device).ID3D11Device2_iface));
+        ID3D11Device5_AddRef(core::ptr::addr_of_mut!((*(*context).device).ID3D11Device5_iface));
     }
 
     return refcount;
 }
 
-unsafe extern "system" fn d3d11_device_context_Release(iface: *mut ID3D11DeviceContext1) -> ULONG {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*context).refcount) as *mut core::ffi::c_long) as ULONG;
-
+unsafe extern "system" fn d3d11_device_context_Release(iface: *mut ID3D11DeviceContext4) -> ULONG {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*context).refcount) as *mut ::core::ffi::c_long) as ULONG;
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = core::ptr::addr_of_mut!((*(*context).device).ID3D11Device2_iface);
-        if (*context).type_ != D3D11_DEVICE_CONTEXT_IMMEDIATE {
+        let device: *mut ID3D11Device5 = core::ptr::addr_of_mut!((*(*context).device).ID3D11Device5_iface);
+        if (*context).type_ as ::core::ffi::c_uint != D3D11_DEVICE_CONTEXT_IMMEDIATE as ::core::ffi::c_uint {
             wined3d_deferred_context_destroy((*context).wined3d_context);
             d3d11_device_context_cleanup(context);
-            free(context as *mut core::ffi::c_void);
+            free(context as *mut ::core::ffi::c_void);
         }
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
-
-    refcount
+    return refcount;
 }
-unsafe extern "C" fn d3d11_device_context_get_constant_buffers(
-    iface: *mut ID3D11DeviceContext1,
-    type_0: wined3d_shader_type,
-    start_slot: ::core::ffi::c_uint,
-    buffer_count: ::core::ffi::c_uint,
-    buffers: *mut *mut ID3D11Buffer,
-    offsets: *mut ::core::ffi::c_uint,
-    counts: *mut ::core::ffi::c_uint,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: ::core::ffi::c_uint;
+unsafe extern "C" fn d3d11_device_context_get_constant_buffers(iface: *mut ID3D11DeviceContext4, type_: wined3d_shader_type, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *mut *mut ID3D11Buffer, offsets: *mut core::ffi::c_uint, counts: *mut core::ffi::c_uint) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: core::ffi::c_uint;
 
     wined3d_mutex_lock();
     i = 0;
     while i < buffer_count {
         let mut state: wined3d_constant_buffer_state = wined3d_constant_buffer_state {
-            buffer: core::ptr::null_mut::<wined3d_buffer>(),
+            buffer: core::ptr::null_mut(),
             offset: 0,
             size: 0,
         };
         let mut buffer_impl: *mut d3d_buffer;
 
-        wined3d_device_context_get_constant_buffer(
-            (*context).wined3d_context,
-            type_0,
-            start_slot.wrapping_add(i),
-            &raw mut state,
-        );
+        wined3d_device_context_get_constant_buffer((*context).wined3d_context, type_, start_slot.wrapping_add(i), &raw mut state);
 
         if !offsets.is_null() {
-            *offsets.offset(i as isize) = ((state.offset as usize)
-                / core::mem::size_of::<wined3d_vec4>()) as ::core::ffi::c_uint;
+            *offsets.offset(i as isize) = (state.offset as usize)
+                .wrapping_div(core::mem::size_of::<wined3d_vec4>()) as core::ffi::c_uint;
         }
         if !counts.is_null() {
-            *counts.offset(i as isize) = ((state.size as usize)
-                / core::mem::size_of::<wined3d_vec4>()) as ::core::ffi::c_uint;
+            *counts.offset(i as isize) = (state.size as usize)
+                .wrapping_div(core::mem::size_of::<wined3d_vec4>()) as core::ffi::c_uint;
         }
 
         if state.buffer.is_null() {
-            *buffers.offset(i as isize) = core::ptr::null_mut::<ID3D11Buffer>();
+            *buffers.offset(i as isize) = core::ptr::null_mut();
             i = i.wrapping_add(1);
             continue;
         }
@@ -517,48 +500,33 @@ unsafe extern "C" fn d3d11_device_context_get_constant_buffers(
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "C" fn d3d11_device_context_set_constant_buffers(
-    iface: *mut ID3D11DeviceContext1,
-    type_: wined3d_shader_type,
-    start_slot: c_uint,
-    buffer_count: c_uint,
-    buffers: *const *mut ID3D11Buffer,
-    offsets: *const c_uint,
-    counts: *const c_uint,
-) {
-    const alignment: c_uint = D3D11_COMMONSHADER_CONSTANT_BUFFER_PARTIAL_UPDATE_EXTENTS_BYTE_ALIGNMENT;
-    let mut wined3d_buffers: [wined3d_constant_buffer_state; (D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as _)] = [wined3d_constant_buffer_state {
-        buffer: core::ptr::null_mut(),
-        offset: 0,
-        size: 0,
-    }; (D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as _)];
-    let context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: c_uint = 0;
+unsafe extern "C" fn d3d11_device_context_set_constant_buffers(iface: *mut ID3D11DeviceContext4, type_: wined3d_shader_type, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer, offsets: *const core::ffi::c_uint, counts: *const core::ffi::c_uint) {
+    static alignment: core::ffi::c_uint = D3D11_COMMONSHADER_CONSTANT_BUFFER_PARTIAL_UPDATE_EXTENTS_BYTE_ALIGNMENT;
+    let mut wined3d_buffers: [wined3d_constant_buffer_state; (D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as _)] = core::mem::zeroed();
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: core::ffi::c_uint = 0;
 
-    if buffer_count as usize > ARRAY_SIZE!(wined3d_buffers) as usize {
+    if buffer_count > ARRAY_SIZE!(wined3d_buffers) as core::ffi::c_uint {
         WARN!(b"Buffer count %u exceeds limit; ignoring call.\n\0".as_ptr() as PCHAR, buffer_count);
         return;
     }
 
     if offsets.is_null() != counts.is_null() {
-        WARN!(
-            b"Got offsets pointer %p but counts pointer %p; ignoring call.\n\0".as_ptr() as PCHAR,
-            offsets,
-            counts,
-        );
+        WARN!(b"Got offsets pointer %p but counts pointer %p; ignoring call.\n\0".as_ptr() as PCHAR, offsets, counts);
         return;
     }
 
+    i = 0;
     while i < buffer_count {
-        let buffer = unsafe_impl_from_ID3D11Buffer(*buffers.add(i as usize));
+        let buffer: *mut d3d_buffer = unsafe_impl_from_ID3D11Buffer(*buffers.offset(i as isize));
 
-        if !offsets.is_null() && (*offsets.add(i as usize) & (alignment - 1)) != 0 {
-            WARN!(b"Offset %u is not aligned.\n\0".as_ptr() as PCHAR, *offsets.add(i as usize));
+        if !offsets.is_null() && (*offsets.offset(i as isize) & (alignment - 1)) != 0 {
+            WARN!(b"Offset %u is not aligned.\n\0".as_ptr() as PCHAR, *offsets.offset(i as isize));
             return;
         }
 
-        if !counts.is_null() && (*counts.add(i as usize) & (alignment - 1)) != 0 {
-            WARN!(b"Count %u is not aligned.\n\0".as_ptr() as PCHAR, *counts.add(i as usize));
+        if !counts.is_null() && (*counts.offset(i as isize) & (alignment - 1)) != 0 {
+            WARN!(b"Count %u is not aligned.\n\0".as_ptr() as PCHAR, *counts.offset(i as isize));
             return;
         }
 
@@ -568,33 +536,26 @@ unsafe extern "C" fn d3d11_device_context_set_constant_buffers(
             core::ptr::null_mut()
         };
         wined3d_buffers[i as usize].offset = ((if !offsets.is_null() {
-            *offsets.add(i as usize)
+            *offsets.offset(i as isize)
         } else {
             0
         }) as usize)
-            .wrapping_mul(core::mem::size_of::<wined3d_vec4>() as usize) as c_uint;
+            .wrapping_mul(core::mem::size_of::<wined3d_vec4>() as usize) as core::ffi::c_uint;
         wined3d_buffers[i as usize].size = ((if !counts.is_null() {
-            *counts.add(i as usize)
+            *counts.offset(i as isize)
         } else {
             WINED3D_MAX_CONSTANT_BUFFER_SIZE
         }) as usize)
-            .wrapping_mul(core::mem::size_of::<wined3d_vec4>() as usize) as c_uint;
-
+            .wrapping_mul(core::mem::size_of::<wined3d_vec4>() as usize) as core::ffi::c_uint;
         i = i.wrapping_add(1);
     }
 
-    wined3d_device_context_set_constant_buffers(
-        (*context).wined3d_context,
-        type_,
-        start_slot,
-        buffer_count,
-        &raw mut wined3d_buffers as *mut wined3d_constant_buffer_state,
-    );
+    wined3d_device_context_set_constant_buffers((*context).wined3d_context, type_, start_slot, buffer_count, wined3d_buffers.as_mut_ptr());
 }
-unsafe extern "C" fn d3d11_device_context_set_shader_resource_views(iface: *mut ID3D11DeviceContext1, type_0: wined3d_shader_type, start_slot: ::core::ffi::c_uint, count: ::core::ffi::c_uint, views: *const *mut ID3D11ShaderResourceView) {
-    let mut wined3d_views: [*mut wined3d_shader_resource_view; (D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as _)] = [core::ptr::null_mut(); (D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as _)];
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: ::core::ffi::c_uint;
+unsafe extern "C" fn d3d11_device_context_set_shader_resource_views(iface: *mut ID3D11DeviceContext4, type_: wined3d_shader_type, start_slot: core::ffi::c_uint, count: core::ffi::c_uint, views: *const *mut ID3D11ShaderResourceView) {
+    let mut wined3d_views: [*mut wined3d_shader_resource_view; (D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as _)] = [core::ptr::null_mut::<wined3d_shader_resource_view>(); (D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as _)];
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: core::ffi::c_uint;
 
     if count as usize > ARRAY_SIZE!(wined3d_views) as usize {
         WARN!(b"View count %u exceeds limit; ignoring call.\n\0".as_ptr() as PCHAR, count);
@@ -603,87 +564,89 @@ unsafe extern "C" fn d3d11_device_context_set_shader_resource_views(iface: *mut 
 
     i = 0;
     while i < count {
-        let view: *mut d3d_shader_resource_view = unsafe_impl_from_ID3D11ShaderResourceView(*views.offset(i as isize));
+        let view: *mut d3d_shader_resource_view = unsafe_impl_from_ID3D11ShaderResourceView(*views.add(i as usize));
 
         wined3d_views[i as usize] = if !view.is_null() {
             (*view).wined3d_view
         } else {
-            core::ptr::null_mut()
+            core::ptr::null_mut::<wined3d_shader_resource_view>()
         };
         i = i.wrapping_add(1);
     }
 
-    wined3d_device_context_set_shader_resource_views(
-        (*context).wined3d_context,
-        type_0,
-        start_slot,
-        count,
-        wined3d_views.as_mut_ptr(),
-    );
+    wined3d_device_context_set_shader_resource_views((*context).wined3d_context, type_, start_slot, count, wined3d_views.as_mut_ptr());
 }
-unsafe extern "C" fn d3d11_device_context_set_samplers(iface: *mut ID3D11DeviceContext1, type_: wined3d_shader_type, start_slot: ::core::ffi::c_uint, count: ::core::ffi::c_uint, samplers: *const *mut ID3D11SamplerState) {
-    let mut wined3d_samplers: [*mut wined3d_sampler; (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT as _)] = [core::ptr::null_mut::<wined3d_sampler>(); (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT as _)];
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: ::core::ffi::c_uint;
+unsafe extern "C" fn d3d11_device_context_set_samplers(iface: *mut ID3D11DeviceContext4, type_: wined3d_shader_type, start_slot: core::ffi::c_uint, count: core::ffi::c_uint, samplers: *const *mut ID3D11SamplerState) {
+    let mut wined3d_samplers: [*mut wined3d_sampler; (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT as _)] = [core::ptr::null_mut(); (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT as _)];
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: core::ffi::c_uint;
 
-    if (count as usize) > ARRAY_SIZE!(wined3d_samplers) as usize
-    {
+    if (count as usize) > ARRAY_SIZE!(wined3d_samplers) as usize {
         WARN!(b"Sampler count %u exceeds limit; ignoring call.\n\0".as_ptr() as PCHAR, count);
         return;
     }
 
     i = 0;
-    while i < count
-    {
+    while i < count {
         let sampler: *mut d3d_sampler_state = unsafe_impl_from_ID3D11SamplerState(*samplers.add(i as usize));
 
-        wined3d_samplers[i as usize] = if !sampler.is_null() { (*sampler).wined3d_sampler } else { core::ptr::null_mut::<wined3d_sampler>() };
+        wined3d_samplers[i as usize] = if !sampler.is_null() { (*sampler).wined3d_sampler } else { core::ptr::null_mut() };
         i = i.wrapping_add(1);
     }
 
     wined3d_device_context_set_samplers((*context).wined3d_context, type_, start_slot, count, wined3d_samplers.as_mut_ptr());
 }
 
-unsafe extern "system" fn d3d11_device_context_GetDevice(iface: *mut ID3D11DeviceContext1, device: *mut *mut ID3D11Device) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_GetDevice(iface: *mut ID3D11DeviceContext4, device: *mut *mut ID3D11Device) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
-    *device = core::ptr::addr_of_mut!((*(*context).device).ID3D11Device2_iface) as *mut ID3D11Device;
+    *device = core::ptr::addr_of_mut!((*(*context).device).ID3D11Device5_iface) as *mut ID3D11Device;
     ID3D11Device_AddRef(*device);
 }
 
-unsafe extern "system" fn d3d11_device_context_GetPrivateData(iface: *mut ID3D11DeviceContext1, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-
+unsafe extern "system" fn d3d11_device_context_GetPrivateData(
+    iface: *mut ID3D11DeviceContext4,
+    guid: *const GUID,
+    data_size: *mut UINT,
+    data: *mut core::ffi::c_void,
+) -> HRESULT {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    WINE_TRACE!("iface %p, guid %s, data_size %p, data %p.\n", iface, debugstr_guid(guid as *const _GUID), data_size, data);
     return d3d_get_private_data(core::ptr::addr_of_mut!((*context).private_store), guid, data_size, data);
 }
 
-unsafe extern "system" fn d3d11_device_context_SetPrivateData(iface: *mut ID3D11DeviceContext1, guid: *const GUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_SetPrivateData(
+    iface: *mut ID3D11DeviceContext4,
+    guid: REFGUID,
+    data_size: UINT,
+    data: *const core::ffi::c_void,
+) -> HRESULT {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
     return d3d_set_private_data(core::ptr::addr_of_mut!((*context).private_store), guid, data_size, data);
 }
 
-unsafe extern "system" fn d3d11_device_context_SetPrivateDataInterface(iface: *mut ID3D11DeviceContext1, guid: *const GUID, data: *const IUnknown) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_SetPrivateDataInterface(iface: *mut ID3D11DeviceContext4, guid: *const GUID, data: *const IUnknown) -> HRESULT {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
     return d3d_set_private_data_interface(core::ptr::addr_of_mut!((*context).private_store), guid, data);
 }
 
-unsafe extern "system" fn d3d11_device_context_VSSetConstantBuffers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer) {
+unsafe extern "system" fn d3d11_device_context_VSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer) {
     d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot, buffer_count, buffers, core::ptr::null(), core::ptr::null());
 }
 
-unsafe extern "system" fn d3d11_device_context_PSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+unsafe extern "system" fn d3d11_device_context_PSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
     d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot, view_count, views);
 }
 
 unsafe extern "system" fn d3d11_device_context_PSSetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut ID3D11PixelShader,
     class_instances: *const *mut ID3D11ClassInstance,
     class_instance_count: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let ps: *mut d3d_pixel_shader = unsafe_impl_from_ID3D11PixelShader(shader);
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
@@ -700,19 +663,18 @@ unsafe extern "system" fn d3d11_device_context_PSSetShader(
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_PSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_PSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot, sampler_count, samplers);
 }
 
 unsafe extern "system" fn d3d11_device_context_VSSetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut ID3D11VertexShader,
     class_instances: *const *mut ID3D11ClassInstance,
     class_instance_count: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let vs: *mut d3d_vertex_shader = unsafe_impl_from_ID3D11VertexShader(shader);
-
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
         WINE_FIXME!("Dynamic linking is not implemented yet.\n");
@@ -728,42 +690,43 @@ unsafe extern "system" fn d3d11_device_context_VSSetShader(
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_DrawIndexed(
-    iface: *mut ID3D11DeviceContext1,
-    index_count: UINT,
-    start_index_location: UINT,
-    base_vertex_location: INT,
+unsafe extern "system" fn d3d11_device_context_DrawIndexed(iface: *mut ID3D11DeviceContext4, index_count: UINT, start_index_location: UINT, base_vertex_location: INT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    wined3d_device_context_draw_indexed((*context).wined3d_context, base_vertex_location, start_index_location, index_count, 0, 0);
+}
+
+unsafe extern "system" fn d3d11_device_context_Draw(
+    iface: *mut ID3D11DeviceContext4,
+    vertex_count: UINT,
+    start_vertex_location: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    WINE_TRACE!("iface %p, index_count %u, start_index_location %u, base_vertex_location %d.\n", iface, index_count, start_index_location, base_vertex_location);
-    wined3d_device_context_draw_indexed(
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    WINE_TRACE!("iface %p, vertex_count %u, start_vertex_location %u.\n", iface, vertex_count, start_vertex_location);
+    wined3d_device_context_draw(
         (*context).wined3d_context,
-        base_vertex_location as ::core::ffi::c_int,
-        start_index_location as ::core::ffi::c_uint,
-        index_count as ::core::ffi::c_uint,
+        start_vertex_location as ::core::ffi::c_uint,
+        vertex_count as ::core::ffi::c_uint,
         0,
         0,
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_Draw(iface: *mut ID3D11DeviceContext1, vertex_count: UINT, start_vertex_location: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-
-    wined3d_device_context_draw((*context).wined3d_context, start_vertex_location, vertex_count, 0, 0);
-}
-
 unsafe extern "system" fn d3d11_device_context_Map(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     resource: *mut ID3D11Resource,
     subresource_idx: UINT,
     map_type: D3D11_MAP,
     map_flags: UINT,
     mapped_subresource: *mut D3D11_MAPPED_SUBRESOURCE,
 ) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
-    let mut map_desc: wined3d_map_desc = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
+    let mut map_desc: wined3d_map_desc = wined3d_map_desc {
+        row_pitch: 0,
+        slice_pitch: 0,
+        data: core::ptr::null_mut(),
+    };
+    let mut hr: HRESULT;
 
     WINE_TRACE!("iface %p, resource %p, subresource_idx %u, map_type %u, map_flags %#x, mapped_subresource %p.\n", iface, resource, subresource_idx, map_type as ::core::ffi::c_uint, map_flags, mapped_subresource);
 
@@ -773,12 +736,9 @@ unsafe extern "system" fn d3d11_device_context_Map(
 
     (*mapped_subresource).pData = core::ptr::null_mut();
 
-    if (*context).type_ as ::core::ffi::c_uint
-        != D3D11_DEVICE_CONTEXT_IMMEDIATE as ::core::ffi::c_uint
-        && map_type as ::core::ffi::c_uint
-            != D3D11_MAP_WRITE_DISCARD as ::core::ffi::c_uint
-        && map_type as ::core::ffi::c_uint
-            != D3D11_MAP_WRITE_NO_OVERWRITE as ::core::ffi::c_uint
+    if (*context).type_ as ::core::ffi::c_uint != D3D11_DEVICE_CONTEXT_IMMEDIATE as ::core::ffi::c_uint
+        && map_type as ::core::ffi::c_uint != D3D11_MAP_WRITE_DISCARD as ::core::ffi::c_uint
+        && map_type as ::core::ffi::c_uint != D3D11_MAP_WRITE_NO_OVERWRITE as ::core::ffi::c_uint
     {
         return E_INVALIDARG;
     }
@@ -789,10 +749,11 @@ unsafe extern "system" fn d3d11_device_context_Map(
         (*context).wined3d_context,
         wined3d_resource,
         subresource_idx as ::core::ffi::c_uint,
-        &raw mut map_desc,
+        core::ptr::addr_of_mut!(map_desc),
         core::ptr::null::<wined3d_box>(),
         wined3d_map_flags_from_d3d11_map_type(map_type) as ::core::ffi::c_uint,
     );
+
     if hr >= 0 {
         (*mapped_subresource).pData = map_desc.data;
         (*mapped_subresource).RowPitch = map_desc.row_pitch;
@@ -802,48 +763,32 @@ unsafe extern "system" fn d3d11_device_context_Map(
     return hr;
 }
 
-unsafe extern "system" fn d3d11_device_context_Unmap(iface: *mut ID3D11DeviceContext1, resource: *mut ID3D11Resource, subresource_idx: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_Unmap(iface: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource, subresource_idx: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
-    WINE_TRACE!("iface %p, resource %p, subresource_idx %u.\n", iface, resource, subresource_idx);
+
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
-    wined3d_device_context_unmap((*context).wined3d_context, wined3d_resource, subresource_idx);
+
+    wined3d_device_context_unmap((*context).wined3d_context, wined3d_resource, subresource_idx as core::ffi::c_uint);
 }
-unsafe extern "system" fn d3d11_device_context_PSSetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_PIXEL,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null(),
-        core::ptr::null(),
-    );
+unsafe extern "system" fn d3d11_device_context_PSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot, buffer_count, buffers, core::ptr::null(), core::ptr::null());
 }
 
-unsafe extern "system" fn d3d11_device_context_IASetInputLayout(
-    iface: *mut ID3D11DeviceContext1,
-    input_layout: *mut ID3D11InputLayout,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_IASetInputLayout(iface: *mut ID3D11DeviceContext4, input_layout: *mut ID3D11InputLayout) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let layout: *mut d3d_input_layout = unsafe_impl_from_ID3D11InputLayout(input_layout);
-    WINE_TRACE!("iface %p, input_layout %p.\n", iface, input_layout);
     wined3d_device_context_set_vertex_declaration(
         (*context).wined3d_context,
         if !layout.is_null() {
             (*layout).wined3d_decl
         } else {
-            ::core::ptr::null_mut::<wined3d_vertex_declaration>()
+            core::ptr::null_mut()
         },
     );
 }
 unsafe extern "system" fn d3d11_device_context_IASetVertexBuffers(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     start_slot: UINT,
     mut buffer_count: UINT,
     buffers: *const *mut ID3D11Buffer,
@@ -851,26 +796,12 @@ unsafe extern "system" fn d3d11_device_context_IASetVertexBuffers(
     offsets: *const UINT,
 ) {
     let mut streams: [wined3d_stream_state; (D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT as _)] = core::mem::zeroed();
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT;
 
-    TRACE!(
-        b"iface %p, start_slot %u, buffer_count %u, buffers %p, strides %p, offsets %p.\n\0"
-            .as_ptr() as PCHAR,
-        iface,
-        start_slot,
-        buffer_count,
-        buffers,
-        strides,
-        offsets,
-    );
-
-    if buffer_count > ARRAY_SIZE!(streams) {
-        WARN!(
-            b"Buffer count %u exceeds limit.\n\0".as_ptr() as PCHAR,
-            buffer_count,
-        );
-        buffer_count = ARRAY_SIZE!(streams);
+    if buffer_count as usize > ARRAY_SIZE!(streams) as usize {
+        WARN!(b"Buffer count %u exceeds limit.\n\0".as_ptr() as PCHAR, buffer_count);
+        buffer_count = ARRAY_SIZE!(streams) as UINT;
     }
 
     i = 0;
@@ -897,74 +828,60 @@ unsafe extern "system" fn d3d11_device_context_IASetVertexBuffers(
     );
 }
 unsafe extern "system" fn d3d11_device_context_IASetIndexBuffer(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     buffer: *mut ID3D11Buffer,
     format: DXGI_FORMAT,
     offset: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let buffer_impl: *mut d3d_buffer = unsafe_impl_from_ID3D11Buffer(buffer);
+    WINE_TRACE!("iface %p, buffer %p, format %s, offset %u.\n", iface, buffer, debug_dxgi_format(format), offset);
     wined3d_device_context_set_index_buffer(
         (*context).wined3d_context,
         if !buffer_impl.is_null() {
             (*buffer_impl).wined3d_buffer
         } else {
-            core::ptr::null_mut()
+            core::ptr::null_mut::<wined3d_buffer>()
         },
         wined3dformat_from_dxgi_format(format),
-        offset,
+        offset as core::ffi::c_uint,
     );
 }
 
 unsafe extern "system" fn d3d11_device_context_DrawIndexedInstanced(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     instance_index_count: UINT,
     instance_count: UINT,
     start_index_location: UINT,
     base_vertex_location: INT,
     start_instance_location: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
     wined3d_device_context_draw_indexed(
         (*context).wined3d_context,
-        base_vertex_location as ::core::ffi::c_int,
-        start_index_location as ::core::ffi::c_uint,
-        instance_index_count as ::core::ffi::c_uint,
-        start_instance_location as ::core::ffi::c_uint,
-        instance_count as ::core::ffi::c_uint,
+        base_vertex_location,
+        start_index_location,
+        instance_index_count,
+        start_instance_location,
+        instance_count,
     );
 }
-unsafe extern "system" fn d3d11_device_context_DrawInstanced(iface: *mut ID3D11DeviceContext1, instance_vertex_count: UINT, instance_count: UINT, start_vertex_location: UINT, start_instance_location: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-
-    wined3d_device_context_draw((*context).wined3d_context, start_vertex_location,
-            instance_vertex_count, start_instance_location, instance_count);
+unsafe extern "system" fn d3d11_device_context_DrawInstanced(iface: *mut ID3D11DeviceContext4, instance_vertex_count: UINT, instance_count: UINT, start_vertex_location: UINT, start_instance_location: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    wined3d_device_context_draw((*context).wined3d_context, start_vertex_location, instance_vertex_count, start_instance_location, instance_count);
 }
-unsafe extern "system" fn d3d11_device_context_GSSetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_GEOMETRY,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null(),
-        core::ptr::null(),
-    )
+unsafe extern "system" fn d3d11_device_context_GSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, buffer_count, buffers, core::ptr::null(), core::ptr::null());
 }
 
 unsafe extern "system" fn d3d11_device_context_GSSetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut ID3D11GeometryShader,
     class_instances: *const *mut ID3D11ClassInstance,
     class_instance_count: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let gs: *mut d3d_geometry_shader = unsafe_impl_from_ID3D11GeometryShader(shader);
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
@@ -982,50 +899,64 @@ unsafe extern "system" fn d3d11_device_context_GSSetShader(
 }
 
 unsafe extern "system" fn d3d11_device_context_IASetPrimitiveTopology(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     topology: D3D11_PRIMITIVE_TOPOLOGY,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut primitive_type: wined3d_primitive_type = WINED3D_PT_UNDEFINED;
-    let mut patch_vertex_count: core::ffi::c_uint = 0;
-    WINE_TRACE!("iface %p, topology %#x.\n", iface, topology as core::ffi::c_uint);
-    wined3d_primitive_type_from_d3d11_primitive_topology(topology, &mut primitive_type, &mut patch_vertex_count);
+    let mut patch_vertex_count: ::core::ffi::c_uint = 0;
+
+    wined3d_primitive_type_from_d3d11_primitive_topology(
+        topology,
+        core::ptr::addr_of_mut!(primitive_type),
+        core::ptr::addr_of_mut!(patch_vertex_count),
+    );
+
     wined3d_device_context_set_primitive_type((*context).wined3d_context, primitive_type, patch_vertex_count);
 }
-unsafe extern "system" fn d3d11_device_context_VSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+unsafe extern "system" fn d3d11_device_context_VSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, view_count: core::ffi::c_uint, views: *const *mut ID3D11ShaderResourceView) {
     d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot, view_count, views);
 }
 
-unsafe extern "system" fn d3d11_device_context_VSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_VSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot, sampler_count, samplers);
 }
 
-unsafe extern "system" fn d3d11_device_context_Begin(iface: *mut ID3D11DeviceContext1, asynchronous: *mut ID3D11Asynchronous) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_Begin(iface: *mut ID3D11DeviceContext4, asynchronous: *mut ID3D11Asynchronous) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let query: *mut d3d_query = unsafe_impl_from_ID3D11Asynchronous(asynchronous);
-
+    WINE_TRACE!("iface %p, asynchronous %p.\n", iface, asynchronous);
     wined3d_device_context_issue_query((*context).wined3d_context, (*query).wined3d_query, WINED3DISSUE_BEGIN);
 }
 
-unsafe extern "system" fn d3d11_device_context_End(iface: *mut ID3D11DeviceContext1, asynchronous: *mut ID3D11Asynchronous) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_End(iface: *mut ID3D11DeviceContext4, asynchronous: *mut ID3D11Asynchronous) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let query: *mut d3d_query = unsafe_impl_from_ID3D11Asynchronous(asynchronous);
     wined3d_device_context_issue_query((*context).wined3d_context, (*query).wined3d_query, WINED3DISSUE_END);
 }
 
 unsafe extern "system" fn d3d11_device_context_GetData(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     asynchronous: *mut ID3D11Asynchronous,
-    data: *mut ::core::ffi::c_void,
+    data: *mut core::ffi::c_void,
     data_size: UINT,
     data_flags: UINT,
 ) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let query: *mut d3d_query = unsafe_impl_from_ID3D11Asynchronous(asynchronous);
-    let mut wined3d_flags: ::core::ffi::c_uint = 0;
+    let mut wined3d_flags: core::ffi::c_uint = 0;
     let mut hr: HRESULT = 0;
 
-    if (*context).type_ as ::core::ffi::c_uint != D3D11_DEVICE_CONTEXT_IMMEDIATE as ::core::ffi::c_uint {
+    TRACE!(
+        b"iface %p, asynchronous %p, data %p, data_size %u, data_flags %#x.\n\0".as_ptr() as PCHAR,
+        iface,
+        asynchronous,
+        data,
+        data_size,
+        data_flags,
+    );
+
+    if (*context).type_ != D3D11_DEVICE_CONTEXT_IMMEDIATE {
         return DXGI_ERROR_INVALID_CALL;
     }
 
@@ -1033,21 +964,19 @@ unsafe extern "system" fn d3d11_device_context_GetData(
         return E_INVALIDARG;
     }
 
-    wined3d_flags = wined3d_getdata_flags_from_d3d11_async_getdata_flags(data_flags as ::core::ffi::c_uint);
+    wined3d_flags = wined3d_getdata_flags_from_d3d11_async_getdata_flags(data_flags);
 
     wined3d_mutex_lock();
     if data_size == 0 || wined3d_query_get_data_size((*query).wined3d_query) == data_size {
-        hr = wined3d_query_get_data(
-            (*query).wined3d_query,
-            data,
-            data_size,
-            wined3d_flags as uint32_t,
-        );
+        hr = wined3d_query_get_data((*query).wined3d_query, data, data_size, wined3d_flags);
         if hr == WINED3DERR_INVALIDCALL {
             hr = DXGI_ERROR_INVALID_CALL;
         }
     } else {
-        WARN!("Invalid data size %u.\n", data_size);
+        WARN!(
+            b"Invalid data size %u.\n\0".as_ptr() as PCHAR,
+            data_size,
+        );
         hr = E_INVALIDARG;
     }
     wined3d_mutex_unlock();
@@ -1055,14 +984,9 @@ unsafe extern "system" fn d3d11_device_context_GetData(
     return hr;
 }
 
-unsafe extern "system" fn d3d11_device_context_SetPredication(
-    iface: *mut ID3D11DeviceContext1,
-    predicate: *mut ID3D11Predicate,
-    value: BOOL,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut query: *mut d3d_query;
-    WINE_TRACE!("iface %p, predicate %p, value %#x.\n", iface, predicate, value);
+unsafe extern "system" fn d3d11_device_context_SetPredication(iface: *mut ID3D11DeviceContext4, predicate: *mut ID3D11Predicate, value: BOOL) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut query: *mut d3d_query = core::ptr::null_mut();
     query = unsafe_impl_from_ID3D11Query(predicate as *mut ID3D11Query);
     wined3d_device_context_set_predication(
         (*context).wined3d_context,
@@ -1074,51 +998,47 @@ unsafe extern "system" fn d3d11_device_context_SetPredication(
         value,
     );
 }
-unsafe extern "system" fn d3d11_device_context_GSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+unsafe extern "system" fn d3d11_device_context_GSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
     d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, view_count, views);
 }
 
-unsafe extern "system" fn d3d11_device_context_GSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_GSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, sampler_count, samplers);
 }
 
 unsafe extern "system" fn d3d11_device_context_OMSetRenderTargets(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     mut rtv_count: UINT,
     rtvs: *const *mut ID3D11RenderTargetView,
     depth_stencil_view: *mut ID3D11DepthStencilView,
 ) {
     let mut wined3d_rtvs: [*mut wined3d_rendertarget_view; (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as _)] =
-        [core::ptr::null_mut(); (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as _)];
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+        [core::ptr::null_mut::<wined3d_rendertarget_view>(); (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as _)];
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut dsv: *mut d3d_depthstencil_view;
-    let mut i: ::core::ffi::c_uint;
+    let mut i: core::ffi::c_uint;
 
     TRACE!(
-        b"iface %p, rtv_count %u, rtvs %p, depth_stencil_view %p.\n\0".as_ptr()
-            as *const ::core::ffi::c_char,
+        "iface %p, rtv_count %u, rtvs %p, depth_stencil_view %p.\n",
         iface,
         rtv_count,
         rtvs,
         depth_stencil_view,
     );
 
-    if rtv_count > ARRAY_SIZE!(wined3d_rtvs) as UINT {
-        WARN!(
-            b"View count %u exceeds limit.\n\0".as_ptr() as *const ::core::ffi::c_char,
-            rtv_count,
-        );
+    if rtv_count as usize > ARRAY_SIZE!(wined3d_rtvs) as usize {
+        WARN!("View count %u exceeds limit.\n", rtv_count);
         rtv_count = ARRAY_SIZE!(wined3d_rtvs) as UINT;
     }
 
     i = 0;
     while i < rtv_count {
-        let rtv: *mut d3d_rendertarget_view = unsafe_impl_from_ID3D11RenderTargetView(*rtvs.offset(i as isize));
+        let rtv: *mut d3d_rendertarget_view = unsafe_impl_from_ID3D11RenderTargetView(*rtvs.add(i as usize));
 
         wined3d_rtvs[i as usize] = if !rtv.is_null() {
             (*rtv).wined3d_view
         } else {
-            core::ptr::null_mut()
+            core::ptr::null_mut::<wined3d_rendertarget_view>()
         };
         i = i.wrapping_add(1);
     }
@@ -1127,21 +1047,21 @@ unsafe extern "system" fn d3d11_device_context_OMSetRenderTargets(
 
     wined3d_device_context_set_render_targets_and_unordered_access_views(
         (*context).wined3d_context,
-        ARRAY_SIZE!(wined3d_rtvs) as ::core::ffi::c_uint,
+        ARRAY_SIZE!(wined3d_rtvs) as core::ffi::c_uint,
         wined3d_rtvs.as_mut_ptr(),
         if !dsv.is_null() {
             (*dsv).wined3d_view
         } else {
-            core::ptr::null_mut()
+            core::ptr::null_mut::<wined3d_rendertarget_view>()
         },
-        !(0 as UINT),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
+        !0,
+        core::ptr::null_mut::<*mut wined3d_unordered_access_view>(),
+        core::ptr::null::<core::ffi::c_uint>(),
     );
 }
 
 unsafe extern "system" fn d3d11_device_context_OMSetRenderTargetsAndUnorderedAccessViews(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     mut render_target_view_count: UINT,
     render_target_views: *const *mut ID3D11RenderTargetView,
     depth_stencil_view: *mut ID3D11DepthStencilView,
@@ -1155,10 +1075,10 @@ unsafe extern "system" fn d3d11_device_context_OMSetRenderTargetsAndUnorderedAcc
         [core::ptr::null_mut(); (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as _)];
     let mut wined3d_uavs: [*mut wined3d_unordered_access_view; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)] =
         [core::ptr::null_mut(); (D3D11_PS_CS_UAV_REGISTER_COUNT as _)];
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_initial_counts: [::core::ffi::c_uint; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)] =
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_initial_counts: [core::ffi::c_uint; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)] =
         [0; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)];
-    let mut i: ::core::ffi::c_uint;
+    let mut i: core::ffi::c_uint = 0;
 
     if render_target_view_count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL {
         render_target_view_count = !(0 as UINT);
@@ -1171,7 +1091,7 @@ unsafe extern "system" fn d3d11_device_context_OMSetRenderTargetsAndUnorderedAcc
             render_target_view_count = ARRAY_SIZE!(wined3d_rtvs) as UINT;
         }
 
-        i = 0;
+        i = 0 as core::ffi::c_uint;
         while i < render_target_view_count {
             let rtv: *mut d3d_rendertarget_view =
                 unsafe_impl_from_ID3D11RenderTargetView(*render_target_views.offset(i as isize));
@@ -1181,7 +1101,7 @@ unsafe extern "system" fn d3d11_device_context_OMSetRenderTargetsAndUnorderedAcc
             } else {
                 core::ptr::null_mut()
             };
-            i += 1;
+            i = i.wrapping_add(1);
         }
     }
 
@@ -1202,63 +1122,66 @@ unsafe extern "system" fn d3d11_device_context_OMSetRenderTargetsAndUnorderedAcc
 
         memset(
             wined3d_initial_counts.as_mut_ptr() as *mut core::ffi::c_void,
-            0xff as ::core::ffi::c_int,
+            0xff as core::ffi::c_int,
             core::mem::size_of_val(&wined3d_initial_counts),
         );
 
-        i = 0;
+        i = 0 as core::ffi::c_uint;
         while i < uav_count {
             let view: *mut d3d11_unordered_access_view =
                 unsafe_impl_from_ID3D11UnorderedAccessView(*uavs.offset(i as isize));
 
-            wined3d_uavs[(uav_start_idx + i) as usize] = if !view.is_null() {
+            wined3d_uavs[(uav_start_idx.wrapping_add(i)) as usize] = if !view.is_null() {
                 (*view).wined3d_view
             } else {
                 core::ptr::null_mut()
             };
-            wined3d_initial_counts[(uav_start_idx + i) as usize] = if !initial_counts.is_null() {
-                *initial_counts.offset(i as isize)
-            } else {
-                !(0 as UINT)
-            };
-            i += 1;
+            wined3d_initial_counts[(uav_start_idx.wrapping_add(i)) as usize] =
+                if !initial_counts.is_null() {
+                    *initial_counts.offset(i as isize)
+                } else {
+                    !(0 as core::ffi::c_uint)
+                };
+            i = i.wrapping_add(1);
         }
     }
 
     wined3d_device_context_set_render_targets_and_unordered_access_views(
         (*context).wined3d_context,
-        if render_target_view_count == !(0 as UINT) {
+        (if render_target_view_count == !(0 as UINT) {
             !(0 as UINT)
         } else {
             ARRAY_SIZE!(wined3d_rtvs) as UINT
-        },
+        }) as core::ffi::c_uint,
         wined3d_rtvs.as_mut_ptr(),
         if !dsv.is_null() {
             (*dsv).wined3d_view
         } else {
             core::ptr::null_mut()
         },
-        if uav_count == !(0 as UINT) {
+        (if uav_count == !(0 as UINT) {
             !(0 as UINT)
         } else {
             ARRAY_SIZE!(wined3d_uavs) as UINT
-        },
+        }) as UINT,
         wined3d_uavs.as_mut_ptr(),
         wined3d_initial_counts.as_mut_ptr(),
     );
 }
 unsafe extern "system" fn d3d11_device_context_OMSetBlendState(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     blend_state: *mut ID3D11BlendState,
     mut blend_factor: *const f32,
     sample_mask: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    static default_blend_factor: [f32; 4] = [1.0f32, 1.0f32, 1.0f32, 1.0f32];
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    static default_blend_factor: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
     let mut blend_state_impl: *mut d3d_blend_state = core::ptr::null_mut();
 
+    WINE_TRACE!("iface %p, blend_state %p, blend_factor %s, sample_mask 0x%08x.\n", iface, blend_state, debug_float4(blend_factor as *const f32), sample_mask);
+
     if blend_factor.is_null() {
-        blend_factor = core::ptr::addr_of!(default_blend_factor) as *const f32;
+        blend_factor = default_blend_factor.as_ptr();
     }
 
     blend_state_impl = unsafe_impl_from_ID3D11BlendState(blend_state);
@@ -1279,13 +1202,9 @@ unsafe extern "system" fn d3d11_device_context_OMSetBlendState(
     }
 }
 
-unsafe extern "system" fn d3d11_device_context_OMSetDepthStencilState(
-    iface: *mut ID3D11DeviceContext1,
-    depth_stencil_state: *mut ID3D11DepthStencilState,
-    stencil_ref: UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut state_impl: *mut d3d_depthstencil_state = core::ptr::null_mut();
+unsafe extern "system" fn d3d11_device_context_OMSetDepthStencilState(iface: *mut ID3D11DeviceContext4, depth_stencil_state: *mut ID3D11DepthStencilState, stencil_ref: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut state_impl: *mut d3d_depthstencil_state;
 
     state_impl = unsafe_impl_from_ID3D11DepthStencilState(depth_stencil_state);
     if state_impl.is_null() {
@@ -1296,71 +1215,82 @@ unsafe extern "system" fn d3d11_device_context_OMSetDepthStencilState(
     wined3d_device_context_set_depth_stencil_state((*context).wined3d_context, (*state_impl).wined3d_state, stencil_ref);
 }
 
-unsafe extern "system" fn d3d11_device_context_SOSetTargets(iface: *mut ID3D11DeviceContext1, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, offsets: *const UINT) {
-    let mut outputs: [wined3d_stream_output; (WINED3D_MAX_STREAM_OUTPUT_BUFFERS as _)] = [wined3d_stream_output { buffer: core::ptr::null_mut(), offset: 0 }; (WINED3D_MAX_STREAM_OUTPUT_BUFFERS as _)];
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut count: ::core::ffi::c_uint;
-    let mut i: ::core::ffi::c_uint;
+unsafe extern "system" fn d3d11_device_context_SOSetTargets(iface: *mut ID3D11DeviceContext4, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, offsets: *const UINT) {
+    let mut outputs: [wined3d_stream_output; (WINED3D_MAX_STREAM_OUTPUT_BUFFERS as _)] = core::mem::zeroed();
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut count: UINT;
+    let mut i: UINT;
 
-    count = min!(buffer_count, ARRAY_SIZE!(outputs) as UINT) as ::core::ffi::c_uint;
+    count = min!(buffer_count, ARRAY_SIZE!(outputs) as UINT);
     i = 0;
     while i < count {
-        let buffer: *mut d3d_buffer = unsafe_impl_from_ID3D11Buffer(*buffers.offset(i as isize));
+        let buffer: *mut d3d_buffer = unsafe_impl_from_ID3D11Buffer(*buffers.add(i as usize));
 
-        outputs[i as usize].buffer = if !buffer.is_null() { (*buffer).wined3d_buffer } else { core::ptr::null_mut() };
-        outputs[i as usize].offset = if !offsets.is_null() { *offsets.offset(i as isize) } else { 0 as UINT } as ::core::ffi::c_uint;
-        i = i.wrapping_add(1);
+        outputs[i as usize].buffer = if !buffer.is_null() {
+            (*buffer).wined3d_buffer
+        } else {
+            core::ptr::null_mut()
+        };
+        outputs[i as usize].offset = if !offsets.is_null() {
+            *offsets.add(i as usize)
+        } else {
+            0
+        };
+        i += 1;
     }
 
-    wined3d_device_context_set_stream_outputs((*context).wined3d_context, &raw mut outputs as *mut wined3d_stream_output as *const wined3d_stream_output);
+    wined3d_device_context_set_stream_outputs((*context).wined3d_context, outputs.as_ptr());
 }
-unsafe extern "system" fn d3d11_device_context_DrawAuto(iface: *mut ID3D11DeviceContext1) {
-    FIXME!("iface %p stub!\n", iface);
+unsafe extern "system" fn d3d11_device_context_DrawAuto(iface: *mut ID3D11DeviceContext4) {
+    // FIXME("iface %p stub!\n", iface);
 }
 
 unsafe extern "system" fn d3d11_device_context_DrawIndexedInstancedIndirect(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     buffer: *mut ID3D11Buffer,
     offset: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut d3d_buffer: *mut d3d_buffer = core::ptr::null_mut();
-    WINE_TRACE!("iface %p, buffer %p, offset %u.\n", iface, buffer, offset);
 
     d3d_buffer = unsafe_impl_from_ID3D11Buffer(buffer);
 
-    wined3d_device_context_draw_indirect(
-        (*context).wined3d_context,
-        (*d3d_buffer).wined3d_buffer,
-        offset as core::ffi::c_uint,
-        true,
-    );
+    wined3d_device_context_draw_indirect((*context).wined3d_context, (*d3d_buffer).wined3d_buffer, offset, true);
 }
 
-unsafe extern "system" fn d3d11_device_context_DrawInstancedIndirect(iface: *mut ID3D11DeviceContext1, buffer: *mut ID3D11Buffer, offset: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut d3d_buffer: *mut d3d_buffer;
-
+unsafe extern "system" fn d3d11_device_context_DrawInstancedIndirect(iface: *mut ID3D11DeviceContext4, buffer: *mut ID3D11Buffer, offset: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let d3d_buffer: *mut d3d_buffer;
     d3d_buffer = unsafe_impl_from_ID3D11Buffer(buffer);
-
     wined3d_device_context_draw_indirect((*context).wined3d_context, (*d3d_buffer).wined3d_buffer, offset, false);
 }
-unsafe extern "system" fn d3d11_device_context_Dispatch(iface: *mut ID3D11DeviceContext1, thread_group_count_x: UINT, thread_group_count_y: UINT, thread_group_count_z: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    wined3d_device_context_dispatch((*context).wined3d_context, thread_group_count_x, thread_group_count_y, thread_group_count_z);
+unsafe extern "system" fn d3d11_device_context_Dispatch(
+    iface: *mut ID3D11DeviceContext4,
+    thread_group_count_x: UINT,
+    thread_group_count_y: UINT,
+    thread_group_count_z: UINT,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    wined3d_device_context_dispatch(
+        (*context).wined3d_context,
+        thread_group_count_x,
+        thread_group_count_y,
+        thread_group_count_z,
+    );
 }
-unsafe extern "system" fn d3d11_device_context_DispatchIndirect(iface: *mut ID3D11DeviceContext1, buffer: *mut ID3D11Buffer, offset: UINT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut buffer_impl: *mut d3d_buffer = core::ptr::null_mut();
+unsafe extern "system" fn d3d11_device_context_DispatchIndirect(iface: *mut ID3D11DeviceContext4, buffer: *mut ID3D11Buffer, offset: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let buffer_impl: *mut d3d_buffer;
 
     buffer_impl = unsafe_impl_from_ID3D11Buffer(buffer);
 
     wined3d_device_context_dispatch_indirect((*context).wined3d_context, (*buffer_impl).wined3d_buffer, offset);
 }
 
-unsafe extern "system" fn d3d11_device_context_RSSetState(iface: *mut ID3D11DeviceContext1, rasterizer_state: *mut ID3D11RasterizerState) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_RSSetState(iface: *mut ID3D11DeviceContext4, rasterizer_state: *mut ID3D11RasterizerState) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut rasterizer_state_impl: *mut d3d_rasterizer_state = core::ptr::null_mut();
+
     rasterizer_state_impl = unsafe_impl_from_ID3D11RasterizerState(rasterizer_state);
     wined3d_device_context_set_rasterizer_state(
         (*context).wined3d_context,
@@ -1372,36 +1302,33 @@ unsafe extern "system" fn d3d11_device_context_RSSetState(iface: *mut ID3D11Devi
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_RSSetViewports(iface: *mut ID3D11DeviceContext1, viewport_count: UINT, viewports: *const D3D11_VIEWPORT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_RSSetViewports(iface: *mut ID3D11DeviceContext4, viewport_count: UINT, viewports: *const D3D11_VIEWPORT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_vp: [wined3d_viewport; (WINED3D_MAX_VIEWPORTS as _)] = core::mem::zeroed();
-    let mut i: UINT = 0;
+    let mut i: UINT;
 
-    if viewport_count as usize > ARRAY_SIZE!(wined3d_vp) as usize {
+    if viewport_count > ARRAY_SIZE!(wined3d_vp) {
         return;
     }
 
+    i = 0;
     while i < viewport_count {
-        wined3d_vp[i as usize].x = (*viewports.offset(i as isize)).TopLeftX as FLOAT;
-        wined3d_vp[i as usize].y = (*viewports.offset(i as isize)).TopLeftY as FLOAT;
-        wined3d_vp[i as usize].width = (*viewports.offset(i as isize)).Width as FLOAT;
-        wined3d_vp[i as usize].height = (*viewports.offset(i as isize)).Height as FLOAT;
-        wined3d_vp[i as usize].min_z = (*viewports.offset(i as isize)).MinDepth as FLOAT;
-        wined3d_vp[i as usize].max_z = (*viewports.offset(i as isize)).MaxDepth as FLOAT;
+        wined3d_vp[i as usize].x = (*viewports.add(i as usize)).TopLeftX;
+        wined3d_vp[i as usize].y = (*viewports.add(i as usize)).TopLeftY;
+        wined3d_vp[i as usize].width = (*viewports.add(i as usize)).Width;
+        wined3d_vp[i as usize].height = (*viewports.add(i as usize)).Height;
+        wined3d_vp[i as usize].min_z = (*viewports.add(i as usize)).MinDepth;
+        wined3d_vp[i as usize].max_z = (*viewports.add(i as usize)).MaxDepth;
         i = i.wrapping_add(1);
     }
 
     wined3d_device_context_set_viewports((*context).wined3d_context, viewport_count, wined3d_vp.as_mut_ptr());
 }
 
-unsafe extern "system" fn d3d11_device_context_RSSetScissorRects(
-    iface: *mut ID3D11DeviceContext1,
-    rect_count: UINT,
-    rects: *const D3D11_RECT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_RSSetScissorRects(iface: *mut ID3D11DeviceContext4, rect_count: UINT, rects: *const D3D11_RECT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
-    if rect_count > WINED3D_MAX_VIEWPORTS {
+    if rect_count > WINED3D_MAX_VIEWPORTS as UINT {
         return;
     }
 
@@ -1409,7 +1336,7 @@ unsafe extern "system" fn d3d11_device_context_RSSetScissorRects(
 }
 
 unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     dst_resource: *mut ID3D11Resource,
     dst_subresource_idx: UINT,
     dst_x: UINT,
@@ -1419,7 +1346,7 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion(
     src_subresource_idx: UINT,
     src_box: *const D3D11_BOX,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_dst_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_src_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_src_box: wined3d_box = wined3d_box {
@@ -1430,10 +1357,11 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion(
         front: 0,
         back: 0,
     };
-    WINE_TRACE!("iface %p, dst_resource %p, dst_subresource_idx %u, dst_x %u, dst_y %u, dst_z %u, src_resource %p, src_subresource_idx %u, src_box %p.\n", iface, dst_resource, dst_subresource_idx, dst_x, dst_y, dst_z, src_resource, src_subresource_idx, src_box);
+
     if dst_resource.is_null() || src_resource.is_null() {
         return;
     }
+
     if !src_box.is_null() {
         wined3d_box_set(
             &raw mut wined3d_src_box,
@@ -1445,6 +1373,7 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion(
             (*src_box).back as core::ffi::c_uint,
         );
     }
+
     wined3d_dst_resource = wined3d_resource_from_d3d11_resource(dst_resource);
     wined3d_src_resource = wined3d_resource_from_d3d11_resource(src_resource);
     wined3d_device_context_copy_sub_resource_region(
@@ -1459,85 +1388,45 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion(
         if !src_box.is_null() {
             &raw mut wined3d_src_box
         } else {
-            core::ptr::null_mut::<wined3d_box>()
+            core::ptr::null_mut()
         },
         0,
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_CopyResource(
-    iface: *mut ID3D11DeviceContext1,
-    dst_resource: *mut ID3D11Resource,
-    src_resource: *mut ID3D11Resource,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_dst_resource: *mut wined3d_resource = core::ptr::null_mut();
-    let mut wined3d_src_resource: *mut wined3d_resource = core::ptr::null_mut();
+unsafe extern "system" fn d3d11_device_context_CopyResource(iface: *mut ID3D11DeviceContext4, dst_resource: *mut ID3D11Resource, src_resource: *mut ID3D11Resource) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_dst_resource: *mut wined3d_resource;
+    let mut wined3d_src_resource: *mut wined3d_resource;
 
     wined3d_dst_resource = wined3d_resource_from_d3d11_resource(dst_resource);
     wined3d_src_resource = wined3d_resource_from_d3d11_resource(src_resource);
     wined3d_device_context_copy_resource((*context).wined3d_context, wined3d_dst_resource, wined3d_src_resource);
 }
 
-unsafe extern "system" fn d3d11_device_context_UpdateSubresource(
-    iface: *mut ID3D11DeviceContext1,
-    resource: *mut ID3D11Resource,
-    subresource_idx: UINT,
-    box_0: *const D3D11_BOX,
-    data: *const core::ffi::c_void,
-    row_pitch: UINT,
-    depth_pitch: UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut::<wined3d_resource>();
-    let mut wined3d_box: wined3d_box = wined3d_box {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-        front: 0,
-        back: 0,
-    };
-    WINE_TRACE!("iface %p, resource %p, subresource_idx %u, box %p, data %p, row_pitch %u, depth_pitch %u.\n", iface, resource, subresource_idx, box_0, data, row_pitch, depth_pitch);
+unsafe extern "system" fn d3d11_device_context_UpdateSubresource(iface: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource, subresource_idx: UINT, box_0: *const D3D11_BOX, data: *const core::ffi::c_void, row_pitch: UINT, depth_pitch: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut wined3d_box: wined3d_box = core::mem::zeroed();
+
     if !box_0.is_null() {
-        wined3d_box_set(
-            &raw mut wined3d_box,
-            (*box_0).left as core::ffi::c_uint,
-            (*box_0).top as core::ffi::c_uint,
-            (*box_0).right as core::ffi::c_uint,
-            (*box_0).bottom as core::ffi::c_uint,
-            (*box_0).front as core::ffi::c_uint,
-            (*box_0).back as core::ffi::c_uint,
-        );
+        wined3d_box_set(&raw mut wined3d_box, (*box_0).left, (*box_0).top, (*box_0).right, (*box_0).bottom, (*box_0).front, (*box_0).back);
     }
+
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
-    wined3d_device_context_update_sub_resource(
-        (*context).wined3d_context,
-        wined3d_resource,
-        subresource_idx as core::ffi::c_uint,
-        if !box_0.is_null() {
-            &raw mut wined3d_box
-        } else {
-            core::ptr::null_mut::<wined3d_box>()
-        },
-        data,
-        row_pitch as core::ffi::c_uint,
-        depth_pitch as core::ffi::c_uint,
-        0 as core::ffi::c_uint,
-    );
+    wined3d_device_context_update_sub_resource((*context).wined3d_context, wined3d_resource,
+            subresource_idx, if !box_0.is_null() { &raw mut wined3d_box } else { core::ptr::null_mut() }, data, row_pitch, depth_pitch, 0);
 }
 
 unsafe extern "system" fn d3d11_device_context_CopyStructureCount(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     dst_buffer: *mut ID3D11Buffer,
     dst_offset: UINT,
     src_view: *mut ID3D11UnorderedAccessView,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut uav: *mut d3d11_unordered_access_view = core::ptr::null_mut();
     let mut buffer_impl: *mut d3d_buffer = core::ptr::null_mut();
-
-    WINE_TRACE!("iface %p, dst_buffer %p, dst_offset %u, src_view %p.\n", iface, dst_buffer, dst_offset, src_view);
 
     buffer_impl = unsafe_impl_from_ID3D11Buffer(dst_buffer);
     uav = unsafe_impl_from_ID3D11UnorderedAccessView(src_view);
@@ -1545,68 +1434,83 @@ unsafe extern "system" fn d3d11_device_context_CopyStructureCount(
     wined3d_device_context_copy_uav_counter(
         (*context).wined3d_context,
         (*buffer_impl).wined3d_buffer,
-        dst_offset as core::ffi::c_uint,
+        dst_offset,
         (*uav).wined3d_view,
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_ClearRenderTargetView(iface: *mut ID3D11DeviceContext1, render_target_view: *mut ID3D11RenderTargetView, color_rgba: *const f32) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_ClearRenderTargetView(
+    iface: *mut ID3D11DeviceContext4,
+    render_target_view: *mut ID3D11RenderTargetView,
+    color_rgba: *const f32,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let view: *mut d3d_rendertarget_view = unsafe_impl_from_ID3D11RenderTargetView(render_target_view);
-    let color = wined3d_color {
-        r: *color_rgba.offset(0 as isize),
-        g: *color_rgba.offset(1 as isize),
-        b: *color_rgba.offset(2 as isize),
-        a: *color_rgba.offset(3 as isize),
+    let color: wined3d_color = wined3d_color {
+        r: *color_rgba.add(0 as usize),
+        g: *color_rgba.add(1 as usize),
+        b: *color_rgba.add(2 as usize),
+        a: *color_rgba.add(3 as usize),
     };
-    let hr: HRESULT;
+    let mut hr: HRESULT;
 
     if view.is_null() {
         return;
     }
 
-    hr = wined3d_device_context_clear_rendertarget_view(
-        (*context).wined3d_context,
-        (*view).wined3d_view,
-        core::ptr::null::<RECT>(),
-        WINED3DCLEAR_TARGET,
-        &color,
-        0.0f32,
-        0,
-    );
-    if hr < 0 {
-        ERR!(b"Failed to clear view, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+    if {
+        hr = wined3d_device_context_clear_rendertarget_view(
+            (*context).wined3d_context,
+            (*view).wined3d_view,
+            core::ptr::null_mut::<RECT>(),
+            WINED3DCLEAR_TARGET,
+            &color,
+            0.0f32,
+            0,
+        );
+        hr < 0
+    } {
+        ERR!(
+            b"Failed to clear view, hr %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
+            hr,
+        );
     }
 }
 
 unsafe extern "system" fn d3d11_device_context_ClearUnorderedAccessViewUint(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     unordered_access_view: *mut ID3D11UnorderedAccessView,
     values: *const UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut view: *mut d3d11_unordered_access_view = core::ptr::null_mut();
-
-    view = unsafe_impl_from_ID3D11UnorderedAccessView(unordered_access_view);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let view: *mut d3d11_unordered_access_view = unsafe_impl_from_ID3D11UnorderedAccessView(unordered_access_view);
     wined3d_device_context_clear_uav_uint(
         (*context).wined3d_context,
         (*view).wined3d_view,
         values as *const wined3d_uvec4,
     );
 }
-unsafe extern "system" fn d3d11_device_context_ClearUnorderedAccessViewFloat(iface: *mut ID3D11DeviceContext1, unordered_access_view: *mut ID3D11UnorderedAccessView, values: *const FLOAT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut view: *mut d3d11_unordered_access_view = core::ptr::null_mut();
+unsafe extern "system" fn d3d11_device_context_ClearUnorderedAccessViewFloat(
+    iface: *mut ID3D11DeviceContext4,
+    unordered_access_view: *mut ID3D11UnorderedAccessView,
+    values: *const f32,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut view: *mut d3d11_unordered_access_view;
 
     view = unsafe_impl_from_ID3D11UnorderedAccessView(unordered_access_view);
-    wined3d_device_context_clear_uav_float((*context).wined3d_context, (*view).wined3d_view, values as *const wined3d_vec4);
+    wined3d_device_context_clear_uav_float(
+        (*context).wined3d_context,
+        (*view).wined3d_view,
+        values as *const wined3d_vec4,
+    );
 }
 
-unsafe extern "system" fn d3d11_device_context_ClearDepthStencilView(iface: *mut ID3D11DeviceContext1, depth_stencil_view: *mut ID3D11DepthStencilView, flags: UINT, depth: FLOAT, stencil: UINT8) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_ClearDepthStencilView(iface: *mut ID3D11DeviceContext4, depth_stencil_view: *mut ID3D11DepthStencilView, flags: UINT, depth: FLOAT, stencil: UINT8) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let view: *mut d3d_depthstencil_view = unsafe_impl_from_ID3D11DepthStencilView(depth_stencil_view);
-    let mut wined3d_flags: DWORD;
-    let mut hr: HRESULT;
+    let mut wined3d_flags: DWORD = 0;
+    let mut hr: HRESULT = 0;
 
     if view.is_null() {
         return;
@@ -1614,53 +1518,48 @@ unsafe extern "system" fn d3d11_device_context_ClearDepthStencilView(iface: *mut
 
     wined3d_flags = wined3d_clear_flags_from_d3d11_clear_flags(flags);
 
-    hr = wined3d_device_context_clear_rendertarget_view(
-        (*context).wined3d_context,
-        (*view).wined3d_view,
-        core::ptr::null_mut(),
-        wined3d_flags,
-        core::ptr::null_mut(),
-        depth,
-        stencil as UINT,
-    );
+    hr = wined3d_device_context_clear_rendertarget_view((*context).wined3d_context, (*view).wined3d_view, core::ptr::null_mut(), wined3d_flags, core::ptr::null_mut(), depth, stencil as UINT);
 
     if hr < 0 {
         ERR!(b"Failed to clear view, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
     }
 }
 
-unsafe extern "system" fn d3d11_device_context_GenerateMips(iface: *mut ID3D11DeviceContext1, view: *mut ID3D11ShaderResourceView) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_GenerateMips(
+    iface: *mut ID3D11DeviceContext4,
+    view: *mut ID3D11ShaderResourceView,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let srv: *mut d3d_shader_resource_view = unsafe_impl_from_ID3D11ShaderResourceView(view);
     WINE_TRACE!("iface %p, view %p.\n", iface, view);
     wined3d_device_context_generate_mipmaps((*context).wined3d_context, (*srv).wined3d_view);
 }
 unsafe extern "system" fn d3d11_device_context_SetResourceMinLOD(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     resource: *mut ID3D11Resource,
     min_lod: FLOAT,
 ) {
-    FIXME!("iface %p, resource %p, min_lod %f stub!\n", iface, resource, min_lod as core::ffi::c_double);
+    // FIXME("iface %p, resource %p, min_lod %f stub!\n", iface, resource, min_lod);
 }
-unsafe extern "system" fn d3d11_device_context_GetResourceMinLOD(iface: *mut ID3D11DeviceContext1, resource: *mut ID3D11Resource) -> FLOAT {
-    FIXME!("iface %p, resource %p stub!\n", iface, resource);
-
+unsafe extern "system" fn d3d11_device_context_GetResourceMinLOD(
+    iface: *mut ID3D11DeviceContext4,
+    resource: *mut ID3D11Resource,
+) -> FLOAT {
+    let _ = (iface, resource);
     0.0f32
 }
 unsafe extern "system" fn d3d11_device_context_ResolveSubresource(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     dst_resource: *mut ID3D11Resource,
     dst_subresource_idx: UINT,
     src_resource: *mut ID3D11Resource,
     src_subresource_idx: UINT,
     format: DXGI_FORMAT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_dst_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_src_resource: *mut wined3d_resource = core::ptr::null_mut();
-    let mut wined3d_format: wined3d_format_id = WINED3DFMT_UNKNOWN;
-
-    WINE_TRACE!("iface %p, dst_resource %p, dst_subresource_idx %u, src_resource %p, src_subresource_idx %u, format %s.\n", iface, dst_resource, dst_subresource_idx, src_resource, src_subresource_idx, debug_dxgi_format(format));
+    let mut wined3d_format: wined3d_format_id;
 
     wined3d_dst_resource = wined3d_resource_from_d3d11_resource(dst_resource);
     wined3d_src_resource = wined3d_resource_from_d3d11_resource(src_resource);
@@ -1671,27 +1570,36 @@ unsafe extern "system" fn d3d11_device_context_ResolveSubresource(
         dst_subresource_idx,
         wined3d_src_resource,
         src_subresource_idx,
+        WINED3D_BLT_RAW,
         wined3d_format,
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_ExecuteCommandList(iface: *mut ID3D11DeviceContext1, command_list: *mut ID3D11CommandList, restore_state: BOOL) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_ExecuteCommandList(
+    iface: *mut ID3D11DeviceContext4,
+    command_list: *mut ID3D11CommandList,
+    restore_state: BOOL,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let list_impl: *mut d3d11_command_list = unsafe_impl_from_ID3D11CommandList(command_list);
-
-    wined3d_device_context_execute_command_list((*context).wined3d_context, (*list_impl).wined3d_list, restore_state != 0);
+    WINE_TRACE!("iface %p, command_list %p, restore_state %#x.\n", iface, command_list, restore_state);
+    wined3d_device_context_execute_command_list(
+        (*context).wined3d_context,
+        (*list_impl).wined3d_list,
+        restore_state != 0,
+    );
 }
-unsafe extern "system" fn d3d11_device_context_HSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
-    d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_HULL, start_slot, view_count, views);
+unsafe extern "system" fn d3d11_device_context_HSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+    d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_HULL, start_slot as core::ffi::c_uint, view_count as core::ffi::c_uint, views);
 }
 
 unsafe extern "system" fn d3d11_device_context_HSSetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut ID3D11HullShader,
     class_instances: *const *mut ID3D11ClassInstance,
     class_instance_count: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let hs: *mut d3d11_hull_shader = unsafe_impl_from_ID3D11HullShader(shader);
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
@@ -1703,42 +1611,29 @@ unsafe extern "system" fn d3d11_device_context_HSSetShader(
         if !hs.is_null() {
             (*hs).wined3d_shader
         } else {
-            core::ptr::null_mut()
+            ::core::ptr::null_mut::<wined3d_shader>()
         },
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_HSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_HSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, sampler_count: core::ffi::c_uint, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_HULL, start_slot, sampler_count, samplers);
 }
-unsafe extern "system" fn d3d11_device_context_HSSetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_HULL,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null(),
-        core::ptr::null(),
-    );
+unsafe extern "system" fn d3d11_device_context_HSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_HULL, start_slot, buffer_count, buffers, core::ptr::null(), core::ptr::null());
 }
 
-unsafe extern "system" fn d3d11_device_context_DSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+unsafe extern "system" fn d3d11_device_context_DSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
     d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, view_count, views);
 }
 
 unsafe extern "system" fn d3d11_device_context_DSSetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut ID3D11DomainShader,
     class_instances: *const *mut ID3D11ClassInstance,
     class_instance_count: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let ds: *mut d3d11_domain_shader = unsafe_impl_from_ID3D11DomainShader(shader);
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
@@ -1754,53 +1649,29 @@ unsafe extern "system" fn d3d11_device_context_DSSetShader(
         },
     );
 }
-unsafe extern "system" fn d3d11_device_context_DSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_DSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, sampler_count: core::ffi::c_uint, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, sampler_count, samplers);
 }
-unsafe extern "system" fn d3d11_device_context_DSSetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_DOMAIN,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null(),
-        core::ptr::null(),
-    );
+unsafe extern "system" fn d3d11_device_context_DSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, buffer_count, buffers, core::ptr::null::<core::ffi::c_uint>(), core::ptr::null::<core::ffi::c_uint>());
 }
-unsafe extern "system" fn d3d11_device_context_CSSetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
+unsafe extern "system" fn d3d11_device_context_CSSetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11ShaderResourceView) {
     d3d11_device_context_set_shader_resource_views(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, view_count, views);
 }
 
-unsafe extern "system" fn d3d11_device_context_CSSetUnorderedAccessViews(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    view_count: UINT,
-    views: *const *mut ID3D11UnorderedAccessView,
-    initial_counts: *const UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_views: [*mut wined3d_unordered_access_view; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)] =
-        [core::ptr::null_mut::<wined3d_unordered_access_view>(); (D3D11_PS_CS_UAV_REGISTER_COUNT as _)];
+unsafe extern "system" fn d3d11_device_context_CSSetUnorderedAccessViews(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *const *mut ID3D11UnorderedAccessView, initial_counts: *const UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_views: [*mut wined3d_unordered_access_view; (D3D11_PS_CS_UAV_REGISTER_COUNT as _)] = [core::ptr::null_mut::<wined3d_unordered_access_view>(); (D3D11_PS_CS_UAV_REGISTER_COUNT as _)];
     let mut i: UINT;
 
     if view_count as usize > ARRAY_SIZE!(wined3d_views) as usize {
-        WARN!(
-            b"View count %u exceeds limit; ignoring call.\n\0".as_ptr() as PCHAR,
-            view_count,
-        );
+        WARN!(b"View count %u exceeds limit; ignoring call.\n\0".as_ptr() as *const ::core::ffi::c_char, view_count);
         return;
     }
 
     i = 0;
     while i < view_count {
-        let view: *mut d3d11_unordered_access_view =
-            unsafe_impl_from_ID3D11UnorderedAccessView(*views.add(i as usize));
+        let view: *mut d3d11_unordered_access_view = unsafe_impl_from_ID3D11UnorderedAccessView(*views.offset(i as isize));
 
         wined3d_views[i as usize] = if !view.is_null() {
             (*view).wined3d_view
@@ -1810,23 +1681,12 @@ unsafe extern "system" fn d3d11_device_context_CSSetUnorderedAccessViews(
         i = i.wrapping_add(1);
     }
 
-    wined3d_device_context_set_unordered_access_views(
-        (*context).wined3d_context,
-        WINED3D_PIPELINE_COMPUTE,
-        start_slot,
-        view_count,
-        wined3d_views.as_mut_ptr(),
-        initial_counts,
-    );
+    wined3d_device_context_set_unordered_access_views((*context).wined3d_context, WINED3D_PIPELINE_COMPUTE,
+            start_slot, view_count, wined3d_views.as_mut_ptr(), initial_counts);
 }
 
-unsafe extern "system" fn d3d11_device_context_CSSetShader(
-    iface: *mut ID3D11DeviceContext1,
-    shader: *mut ID3D11ComputeShader,
-    class_instances: *const *mut ID3D11ClassInstance,
-    class_instance_count: UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_CSSetShader(iface: *mut ID3D11DeviceContext4, shader: *mut ID3D11ComputeShader, class_instances: *const *mut ID3D11ClassInstance, class_instance_count: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let cs: *mut d3d11_compute_shader = unsafe_impl_from_ID3D11ComputeShader(shader);
     WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %u.\n", iface, shader, class_instances, class_instance_count);
     if class_instance_count != 0 {
@@ -1838,72 +1698,38 @@ unsafe extern "system" fn d3d11_device_context_CSSetShader(
         if !cs.is_null() {
             (*cs).wined3d_shader
         } else {
-            ::core::ptr::null_mut::<wined3d_shader>()
+            ::core::ptr::null_mut()
         },
     );
 }
-unsafe extern "system" fn d3d11_device_context_CSSetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: ::core::ffi::c_uint, sampler_count: ::core::ffi::c_uint, samplers: *const *mut ID3D11SamplerState) {
+unsafe extern "system" fn d3d11_device_context_CSSetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *const *mut ID3D11SamplerState) {
     d3d11_device_context_set_samplers(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, sampler_count, samplers);
 }
 
-unsafe extern "system" fn d3d11_device_context_CSSetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_COMPUTE,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null(),
-        core::ptr::null(),
-    )
+unsafe extern "system" fn d3d11_device_context_CSSetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, buffer_count, buffers, core::ptr::null::<core::ffi::c_uint>(), core::ptr::null::<core::ffi::c_uint>());
 }
-unsafe extern "system" fn d3d11_device_context_VSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_VERTEX,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_VSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot as core::ffi::c_uint, buffer_count as core::ffi::c_uint, buffers, core::ptr::null_mut::<core::ffi::c_uint>(), core::ptr::null_mut::<core::ffi::c_uint>());
 }
 
-unsafe extern "system" fn d3d11_device_context_PSGetShaderResources(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    view_count: UINT,
-    views: *mut *mut ID3D11ShaderResourceView,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: UINT = 0;
+unsafe extern "system" fn d3d11_device_context_PSGetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11ShaderResourceView) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT;
 
     wined3d_mutex_lock();
+    i = 0;
     while i < view_count {
-        let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
-        let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
+        let mut wined3d_view: *mut wined3d_shader_resource_view;
+        let mut view_impl: *mut d3d_shader_resource_view;
 
         wined3d_view = wined3d_device_context_get_shader_resource_view(
-            (*context).wined3d_context,
-            WINED3D_SHADER_TYPE_PIXEL,
-            start_slot.wrapping_add(i),
-        );
+            (*context).wined3d_context, WINED3D_SHADER_TYPE_PIXEL, start_slot.wrapping_add(i));
         if wined3d_view.is_null() {
             *views.offset(i as isize) = core::ptr::null_mut();
         } else {
             view_impl = wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
-            *views.offset(i as isize) =
-                core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
+            *views.offset(i as isize) = core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
             ID3D11ShaderResourceView_AddRef(*views.offset(i as isize));
         }
         i = i.wrapping_add(1);
@@ -1911,15 +1737,10 @@ unsafe extern "system" fn d3d11_device_context_PSGetShaderResources(
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_PSGetShader(
-    iface: *mut ID3D11DeviceContext1,
-    shader: *mut *mut ID3D11PixelShader,
-    class_instances: *mut *mut ID3D11ClassInstance,
-    class_instance_count: *mut UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_PSGetShader(iface: *mut ID3D11DeviceContext4, shader: *mut *mut ID3D11PixelShader, class_instances: *mut *mut ID3D11ClassInstance, class_instance_count: *mut UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
-    let mut shader_impl: *mut d3d_pixel_shader = core::ptr::null_mut();
+    let mut shader_impl: *mut d3d_pixel_shader;
 
     if !class_instance_count.is_null() {
         *class_instance_count = 0;
@@ -1939,38 +1760,43 @@ unsafe extern "system" fn d3d11_device_context_PSGetShader(
     ID3D11PixelShader_AddRef(*shader);
 }
 
-unsafe extern "system" fn d3d11_device_context_PSGetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_PSGetSamplers(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    sampler_count: UINT,
+    samplers: *mut *mut ID3D11SamplerState,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
 
     wined3d_mutex_lock();
     while i < sampler_count {
-        let wined3d_sampler: *mut wined3d_sampler = wined3d_device_context_get_sampler(
+        let mut wined3d_sampler: *mut wined3d_sampler = core::ptr::null_mut();
+        let mut sampler_impl: *mut d3d_sampler_state;
+
+        wined3d_sampler = wined3d_device_context_get_sampler(
             (*context).wined3d_context,
             WINED3D_SHADER_TYPE_PIXEL,
             start_slot.wrapping_add(i),
         );
         if wined3d_sampler.is_null() {
-            *samplers.offset(i as isize) = core::ptr::null_mut();
-        } else {
-            let sampler_impl: *mut d3d_sampler_state = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-            *samplers.offset(i as isize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
-            ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
+            *samplers.add(i as usize) = core::ptr::null_mut();
+            i = i.wrapping_add(1);
+            continue;
         }
+
+        sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
+        *samplers.add(i as usize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+        ID3D11SamplerState_AddRef(*samplers.add(i as usize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_VSGetShader(
-    iface: *mut ID3D11DeviceContext1,
-    shader: *mut *mut ID3D11VertexShader,
-    class_instances: *mut *mut ID3D11ClassInstance,
-    class_instance_count: *mut UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let shader_impl: *mut d3d_vertex_shader;
-    let wined3d_shader: *mut wined3d_shader;
+unsafe extern "system" fn d3d11_device_context_VSGetShader(iface: *mut ID3D11DeviceContext4, shader: *mut *mut ID3D11VertexShader, class_instances: *mut *mut ID3D11ClassInstance, class_instance_count: *mut UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut shader_impl: *mut d3d_vertex_shader = core::ptr::null_mut();
+    let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
 
     if !class_instance_count.is_null() {
         *class_instance_count = 0;
@@ -1989,32 +1815,14 @@ unsafe extern "system" fn d3d11_device_context_VSGetShader(
     *shader = core::ptr::addr_of_mut!((*shader_impl).ID3D11VertexShader_iface);
     ID3D11VertexShader_AddRef(*shader);
 }
-unsafe extern "system" fn d3d11_device_context_PSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_PIXEL,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_PSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot as core::ffi::c_uint, buffer_count as core::ffi::c_uint, buffers, core::ptr::null_mut(), core::ptr::null_mut());
 }
 
-unsafe extern "system" fn d3d11_device_context_IAGetInputLayout(
-    iface: *mut ID3D11DeviceContext1,
-    input_layout: *mut *mut ID3D11InputLayout,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_IAGetInputLayout(iface: *mut ID3D11DeviceContext4, input_layout: *mut *mut ID3D11InputLayout) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_declaration: *mut wined3d_vertex_declaration = core::ptr::null_mut();
     let mut input_layout_impl: *mut d3d_input_layout = core::ptr::null_mut();
-
-    WINE_TRACE!("iface %p, input_layout %p.\n", iface, input_layout);
 
     wined3d_mutex_lock();
     wined3d_declaration = wined3d_device_context_get_vertex_declaration((*context).wined3d_context);
@@ -2024,39 +1832,36 @@ unsafe extern "system" fn d3d11_device_context_IAGetInputLayout(
         return;
     }
 
-    input_layout_impl =
-        wined3d_vertex_declaration_get_parent(wined3d_declaration) as *mut d3d_input_layout;
+    input_layout_impl = wined3d_vertex_declaration_get_parent(wined3d_declaration) as *mut d3d_input_layout;
     wined3d_mutex_unlock();
     *input_layout = core::ptr::addr_of_mut!((*input_layout_impl).ID3D11InputLayout_iface);
     ID3D11InputLayout_AddRef(*input_layout);
 }
 
 unsafe extern "system" fn d3d11_device_context_IAGetVertexBuffers(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     start_slot: UINT,
     buffer_count: UINT,
     buffers: *mut *mut ID3D11Buffer,
     strides: *mut UINT,
     offsets: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
-
-    TRACE!("iface %p, start_slot %u, buffer_count %u, buffers %p, strides %p, offsets %p.\n", iface, start_slot, buffer_count, buffers, strides, offsets);
 
     wined3d_mutex_lock();
     while i < buffer_count {
         let mut wined3d_buffer: *mut wined3d_buffer = core::ptr::null_mut();
+        let mut buffer_impl: *mut d3d_buffer;
 
         if wined3d_device_context_get_stream_source(
             (*context).wined3d_context,
             start_slot.wrapping_add(i),
-            &mut wined3d_buffer,
+            &raw mut wined3d_buffer,
             offsets.offset(i as isize),
             strides.offset(i as isize),
         ) < 0
         {
-            FIXME!("Failed to get vertex buffer %u.\n", start_slot.wrapping_add(i));
             if !strides.is_null() {
                 *strides.offset(i as isize) = 0;
             }
@@ -2068,8 +1873,7 @@ unsafe extern "system" fn d3d11_device_context_IAGetVertexBuffers(
         if wined3d_buffer.is_null() {
             *buffers.offset(i as isize) = core::ptr::null_mut();
         } else {
-            let buffer_impl: *mut d3d_buffer =
-                wined3d_buffer_get_parent(wined3d_buffer) as *mut d3d_buffer;
+            buffer_impl = wined3d_buffer_get_parent(wined3d_buffer) as *mut d3d_buffer;
             *buffers.offset(i as isize) = &raw mut (*buffer_impl).ID3D11Buffer_iface;
             ID3D11Buffer_AddRef(*buffers.offset(i as isize));
         }
@@ -2079,57 +1883,45 @@ unsafe extern "system" fn d3d11_device_context_IAGetVertexBuffers(
 }
 
 unsafe extern "system" fn d3d11_device_context_IAGetIndexBuffer(
-    mut iface: *mut ID3D11DeviceContext1,
-    mut buffer: *mut *mut ID3D11Buffer,
-    mut format: *mut DXGI_FORMAT,
-    mut offset: *mut UINT,
+    iface: *mut ID3D11DeviceContext4,
+    buffer: *mut *mut ID3D11Buffer,
+    format: *mut DXGI_FORMAT,
+    offset: *mut UINT,
 ) {
-    let mut context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_format: wined3d_format_id = WINED3DFMT_UNKNOWN;
-    let mut wined3d_buffer: *mut wined3d_buffer = ::core::ptr::null_mut::<wined3d_buffer>();
-    let mut buffer_impl: *mut d3d_buffer = ::core::ptr::null_mut::<d3d_buffer>();
-    WINE_TRACE!("iface %p, buffer %p, format %p, offset %p.\n", iface, buffer, format, offset);
+    let mut wined3d_buffer: *mut wined3d_buffer = core::ptr::null_mut();
+    let mut buffer_impl: *mut d3d_buffer = core::ptr::null_mut();
+
     wined3d_mutex_lock();
     wined3d_buffer = wined3d_device_context_get_index_buffer(
         (*context).wined3d_context,
         &raw mut wined3d_format,
-        offset as *mut ::core::ffi::c_uint,
+        offset as *mut core::ffi::c_uint,
     );
     *format = dxgi_format_from_wined3dformat(wined3d_format);
     if wined3d_buffer.is_null() {
         wined3d_mutex_unlock();
-        *buffer = ::core::ptr::null_mut::<ID3D11Buffer>();
+        *buffer = core::ptr::null_mut();
         return;
     }
+
     buffer_impl = wined3d_buffer_get_parent(wined3d_buffer) as *mut d3d_buffer;
     wined3d_mutex_unlock();
     *buffer = &raw mut (*buffer_impl).ID3D11Buffer_iface;
     ID3D11Buffer_AddRef(*buffer);
 }
 
-unsafe extern "system" fn d3d11_device_context_GSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_GEOMETRY,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_GSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, buffer_count, buffers, core::ptr::null_mut(), core::ptr::null_mut());
 }
 unsafe extern "system" fn d3d11_device_context_GSGetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut *mut ID3D11GeometryShader,
     class_instances: *mut *mut ID3D11ClassInstance,
     class_instance_count: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut shader_impl: *mut d3d_geometry_shader = core::ptr::null_mut();
     let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
 
@@ -2154,96 +1946,79 @@ unsafe extern "system" fn d3d11_device_context_GSGetShader(
 }
 
 unsafe extern "system" fn d3d11_device_context_IAGetPrimitiveTopology(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     topology: *mut D3D11_PRIMITIVE_TOPOLOGY,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut primitive_type: wined3d_primitive_type = WINED3D_PT_UNDEFINED;
-    let mut patch_vertex_count: ::core::ffi::c_uint = 0;
-
+    let mut patch_vertex_count: core::ffi::c_uint = 0;
+    WINE_TRACE!("iface %p, topology %p.\n", iface, topology);
     wined3d_mutex_lock();
     wined3d_device_context_get_primitive_type(
         (*context).wined3d_context,
-        core::ptr::addr_of_mut!(primitive_type),
-        core::ptr::addr_of_mut!(patch_vertex_count),
+        &raw mut primitive_type,
+        &raw mut patch_vertex_count,
     );
     wined3d_mutex_unlock();
-
     d3d11_primitive_topology_from_wined3d_primitive_type(primitive_type, patch_vertex_count, topology);
 }
 
-unsafe extern "system" fn d3d11_device_context_VSGetShaderResources(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    view_count: UINT,
-    views: *mut *mut ID3D11ShaderResourceView,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: ::core::ffi::c_uint;
-    WINE_TRACE!("iface %p, start_slot %u, view_count %u, views %p.\n", iface, start_slot, view_count, views);
+unsafe extern "system" fn d3d11_device_context_VSGetShaderResources(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11ShaderResourceView) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT = 0;
+
     wined3d_mutex_lock();
-    i = 0;
     while i < view_count {
-        let mut wined3d_view: *mut wined3d_shader_resource_view =
-            core::ptr::null_mut::<wined3d_shader_resource_view>();
-        let mut view_impl: *mut d3d_shader_resource_view =
-            core::ptr::null_mut::<d3d_shader_resource_view>();
+        let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
+        let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
 
         wined3d_view = wined3d_device_context_get_shader_resource_view(
-            (*context).wined3d_context,
-            WINED3D_SHADER_TYPE_VERTEX,
-            (start_slot as ::core::ffi::c_uint).wrapping_add(i),
-        );
+            (*context).wined3d_context, WINED3D_SHADER_TYPE_VERTEX, start_slot.wrapping_add(i));
         if wined3d_view.is_null() {
-            *views.add(i as usize) = core::ptr::null_mut::<ID3D11ShaderResourceView>();
+            *views.add(i as usize) = core::ptr::null_mut();
         } else {
             view_impl = wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
-            *views.add(i as usize) =
-                core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
+            *views.add(i as usize) = core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
             ID3D11ShaderResourceView_AddRef(*views.add(i as usize));
         }
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "system" fn d3d11_device_context_VSGetSamplers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    sampler_count: UINT,
-    samplers: *mut *mut ID3D11SamplerState,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: UINT;
+unsafe extern "system" fn d3d11_device_context_VSGetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: ::core::ffi::c_uint;
 
     wined3d_mutex_lock();
-    i = 0;
+    i = 0 as ::core::ffi::c_uint;
     while i < sampler_count {
-        let mut wined3d_sampler: *mut wined3d_sampler = core::ptr::null_mut();
+        let mut wined3d_sampler: *mut wined3d_sampler;
         let mut sampler_impl: *mut d3d_sampler_state;
 
         wined3d_sampler = wined3d_device_context_get_sampler(
             (*context).wined3d_context,
-            WINED3D_SHADER_TYPE_VERTEX,
-            start_slot.wrapping_add(i),
+            WINED3D_SHADER_TYPE_VERTEX as _,
+            (start_slot as ::core::ffi::c_uint).wrapping_add(i),
         );
         if wined3d_sampler.is_null() {
-            *samplers.add(i as usize) = core::ptr::null_mut();
+            *samplers.offset(i as isize) = ::core::ptr::null_mut::<ID3D11SamplerState>();
             i = i.wrapping_add(1);
             continue;
         }
 
         sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-        *samplers.add(i as usize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
-        ID3D11SamplerState_AddRef(*samplers.add(i as usize));
+        *samplers.offset(i as isize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+        ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_GetPredication(iface: *mut ID3D11DeviceContext1, predicate: *mut *mut ID3D11Predicate, value: *mut BOOL) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_GetPredication(iface: *mut ID3D11DeviceContext4, predicate: *mut *mut ID3D11Predicate, value: *mut BOOL) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_predicate: *mut wined3d_query = core::ptr::null_mut();
     let mut predicate_impl: *mut d3d_query = core::ptr::null_mut();
+
     WINE_TRACE!("iface %p, predicate %p, value %p.\n", iface, predicate, value);
 
     wined3d_mutex_lock();
@@ -2259,52 +2034,61 @@ unsafe extern "system" fn d3d11_device_context_GetPredication(iface: *mut ID3D11
     *predicate = core::ptr::addr_of_mut!((*predicate_impl).ID3D11Query_iface) as *mut ID3D11Predicate;
     ID3D11Predicate_AddRef(*predicate);
 }
-unsafe extern "system" fn d3d11_device_context_GSGetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11ShaderResourceView) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_GSGetShaderResources(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    view_count: UINT,
+    views: *mut *mut ID3D11ShaderResourceView,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
 
     wined3d_mutex_lock();
     while i < view_count {
         let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
         let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
-        'body: {
-            wined3d_view = wined3d_device_context_get_shader_resource_view(
-                (*context).wined3d_context, WINED3D_SHADER_TYPE_GEOMETRY, start_slot.wrapping_add(i));
-            if wined3d_view.is_null() {
-                *views.add(i as usize) = core::ptr::null_mut();
-                break 'body;
-            }
 
+        wined3d_view = wined3d_device_context_get_shader_resource_view(
+            (*context).wined3d_context,
+            WINED3D_SHADER_TYPE_GEOMETRY,
+            start_slot.wrapping_add(i),
+        );
+        if wined3d_view.is_null() {
+            *views.offset(i as isize) = core::ptr::null_mut();
+        } else {
             view_impl = wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
-            *views.add(i as usize) = core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
-            ID3D11ShaderResourceView_AddRef(*views.add(i as usize));
+            *views.offset(i as isize) =
+                core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
+            ID3D11ShaderResourceView_AddRef(*views.offset(i as isize));
         }
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "system" fn d3d11_device_context_GSGetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
-    let mut context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: ::core::ffi::c_uint = 0;
-    WINE_TRACE!("iface %p, start_slot %u, sampler_count %u, samplers %p.\n", iface, start_slot, sampler_count, samplers);
+unsafe extern "system" fn d3d11_device_context_GSGetSamplers(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    sampler_count: UINT,
+    samplers: *mut *mut ID3D11SamplerState,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT = 0;
+
     wined3d_mutex_lock();
-    i = 0;
     while i < sampler_count {
-        let mut sampler_impl: *mut d3d_sampler_state = ::core::ptr::null_mut::<d3d_sampler_state>();
-        let mut wined3d_sampler: *mut wined3d_sampler = ::core::ptr::null_mut::<wined3d_sampler>();
-        wined3d_sampler = wined3d_device_context_get_sampler(
+        let wined3d_sampler: *mut wined3d_sampler = wined3d_device_context_get_sampler(
             (*context).wined3d_context,
             WINED3D_SHADER_TYPE_GEOMETRY,
-            (start_slot as ::core::ffi::c_uint).wrapping_add(i),
+            start_slot.wrapping_add(i),
         );
         if wined3d_sampler.is_null() {
-            let fresh42 = samplers.offset(i as isize);
-            *fresh42 = ::core::ptr::null_mut::<ID3D11SamplerState>();
+            *samplers.add(i as usize) = core::ptr::null_mut();
         } else {
-            sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-            let fresh43 = samplers.offset(i as isize);
-            *fresh43 = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
-            ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
+            let sampler_impl: *mut d3d_sampler_state =
+                wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
+            *samplers.add(i as usize) =
+                core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+            ID3D11SamplerState_AddRef(*samplers.add(i as usize));
         }
         i = i.wrapping_add(1);
     }
@@ -2312,45 +2096,50 @@ unsafe extern "system" fn d3d11_device_context_GSGetSamplers(iface: *mut ID3D11D
 }
 
 unsafe extern "system" fn d3d11_device_context_OMGetRenderTargets(
-    iface: *mut ID3D11DeviceContext1,
-    render_target_view_count: ::core::ffi::c_uint,
+    iface: *mut ID3D11DeviceContext4,
+    render_target_view_count: UINT,
     render_target_views: *mut *mut ID3D11RenderTargetView,
     depth_stencil_view: *mut *mut ID3D11DepthStencilView,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_view: *mut wined3d_rendertarget_view = core::ptr::null_mut();
 
     wined3d_mutex_lock();
     if !render_target_views.is_null() {
-        let mut i: ::core::ffi::c_uint = 0;
+        let mut view_impl: *mut d3d_rendertarget_view = core::ptr::null_mut();
+        let mut i: UINT;
+
+        i = 0;
         while i < render_target_view_count {
             wined3d_view = wined3d_device_context_get_rendertarget_view((*context).wined3d_context, i);
-            let mut view_impl: *mut d3d_rendertarget_view = core::ptr::null_mut();
-            if !wined3d_view.is_null() {
+            if wined3d_view.is_null() || {
                 view_impl = wined3d_rendertarget_view_get_parent(wined3d_view) as *mut d3d_rendertarget_view;
-            }
-            if wined3d_view.is_null() || view_impl.is_null() {
+                view_impl.is_null()
+            } {
                 *render_target_views.add(i as usize) = core::ptr::null_mut();
-            } else {
-                *render_target_views.add(i as usize) =
-                    core::ptr::addr_of_mut!((*view_impl).ID3D11RenderTargetView_iface);
-                ID3D11RenderTargetView_AddRef(*render_target_views.add(i as usize));
+                i += 1;
+                continue;
             }
+
+            *render_target_views.add(i as usize) =
+                core::ptr::addr_of_mut!((*view_impl).ID3D11RenderTargetView_iface);
+            ID3D11RenderTargetView_AddRef(*render_target_views.add(i as usize));
             i += 1;
         }
     }
 
     if !depth_stencil_view.is_null() {
-        let mut view_impl_0: *mut d3d_depthstencil_view = core::ptr::null_mut();
+        let mut view_impl: *mut d3d_depthstencil_view = core::ptr::null_mut();
+
         wined3d_view = wined3d_device_context_get_depth_stencil_view((*context).wined3d_context);
-        if !wined3d_view.is_null() {
-            view_impl_0 = wined3d_rendertarget_view_get_parent(wined3d_view) as *mut d3d_depthstencil_view;
-        }
-        if wined3d_view.is_null() || view_impl_0.is_null() {
+        if wined3d_view.is_null() || {
+            view_impl = wined3d_rendertarget_view_get_parent(wined3d_view) as *mut d3d_depthstencil_view;
+            view_impl.is_null()
+        } {
             *depth_stencil_view = core::ptr::null_mut();
         } else {
             *depth_stencil_view =
-                core::ptr::addr_of_mut!((*view_impl_0).ID3D11DepthStencilView_iface);
+                core::ptr::addr_of_mut!((*view_impl).ID3D11DepthStencilView_iface);
             ID3D11DepthStencilView_AddRef(*depth_stencil_view);
         }
     }
@@ -2358,18 +2147,18 @@ unsafe extern "system" fn d3d11_device_context_OMGetRenderTargets(
 }
 
 unsafe extern "system" fn d3d11_device_context_OMGetRenderTargetsAndUnorderedAccessViews(
-    iface: *mut ID3D11DeviceContext1,
-    render_target_view_count: ::core::ffi::c_uint,
+    iface: *mut ID3D11DeviceContext4,
+    render_target_view_count: UINT,
     render_target_views: *mut *mut ID3D11RenderTargetView,
     depth_stencil_view: *mut *mut ID3D11DepthStencilView,
-    unordered_access_view_start_slot: ::core::ffi::c_uint,
-    unordered_access_view_count: ::core::ffi::c_uint,
+    unordered_access_view_start_slot: UINT,
+    unordered_access_view_count: UINT,
     unordered_access_views: *mut *mut ID3D11UnorderedAccessView,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_view: *mut wined3d_unordered_access_view;
-    let mut view_impl: *mut d3d11_unordered_access_view;
-    let mut i: ::core::ffi::c_uint;
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_view: *mut wined3d_unordered_access_view = core::ptr::null_mut();
+    let mut view_impl: *mut d3d11_unordered_access_view = core::ptr::null_mut();
+    let mut i: UINT;
 
     if !render_target_views.is_null() || !depth_stencil_view.is_null() {
         d3d11_device_context_OMGetRenderTargets(
@@ -2390,16 +2179,13 @@ unsafe extern "system" fn d3d11_device_context_OMGetRenderTargetsAndUnorderedAcc
                 unordered_access_view_start_slot.wrapping_add(i),
             );
             if wined3d_view.is_null() {
+                *unordered_access_views.add(i as usize) = core::ptr::null_mut();
+            } else {
+                view_impl = wined3d_unordered_access_view_get_parent(wined3d_view) as *mut d3d11_unordered_access_view;
                 *unordered_access_views.add(i as usize) =
-                    ::core::ptr::null_mut::<ID3D11UnorderedAccessView>();
-                i = i.wrapping_add(1);
-                continue;
+                    core::ptr::addr_of_mut!((*view_impl).ID3D11UnorderedAccessView_iface);
+                ID3D11UnorderedAccessView_AddRef(*unordered_access_views.add(i as usize));
             }
-
-            view_impl = wined3d_unordered_access_view_get_parent(wined3d_view) as *mut d3d11_unordered_access_view;
-            *unordered_access_views.add(i as usize) =
-                core::ptr::addr_of_mut!((*view_impl).ID3D11UnorderedAccessView_iface);
-            ID3D11UnorderedAccessView_AddRef(*unordered_access_views.add(i as usize));
             i = i.wrapping_add(1);
         }
         wined3d_mutex_unlock();
@@ -2407,18 +2193,16 @@ unsafe extern "system" fn d3d11_device_context_OMGetRenderTargetsAndUnorderedAcc
 }
 
 unsafe extern "system" fn d3d11_device_context_OMGetBlendState(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     blend_state: *mut *mut ID3D11BlendState,
     mut blend_factor: *mut FLOAT,
     mut sample_mask: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_state: *mut wined3d_blend_state = core::ptr::null_mut();
     let mut blend_state_impl: *mut d3d_blend_state = core::ptr::null_mut();
-    let mut tmp_sample_mask: core::ffi::c_uint = 0;
+    let mut tmp_sample_mask: UINT = 0;
     let mut tmp_blend_factor: [FLOAT; 4] = [0.0; 4];
-
-    WINE_TRACE!("iface %p, blend_state %p, blend_factor %p, sample_mask %p.\n", iface, blend_state, blend_factor, sample_mask);
 
     wined3d_mutex_lock();
     if blend_factor.is_null() {
@@ -2430,14 +2214,12 @@ unsafe extern "system" fn d3d11_device_context_OMGetBlendState(
     wined3d_state = wined3d_device_context_get_blend_state(
         (*context).wined3d_context,
         blend_factor as *mut wined3d_color,
-        sample_mask as *mut core::ffi::c_uint,
+        sample_mask,
     );
     if !blend_state.is_null() {
         if !wined3d_state.is_null() {
-            blend_state_impl =
-                wined3d_blend_state_get_parent(wined3d_state) as *mut d3d_blend_state;
-            *blend_state =
-                &raw mut (*blend_state_impl).ID3D11BlendState1_iface as *mut ID3D11BlendState;
+            blend_state_impl = wined3d_blend_state_get_parent(wined3d_state) as *mut d3d_blend_state;
+            *blend_state = &raw mut (*blend_state_impl).ID3D11BlendState1_iface as *mut ID3D11BlendState;
             ID3D11BlendState_AddRef(*blend_state);
         } else {
             *blend_state = core::ptr::null_mut();
@@ -2447,21 +2229,26 @@ unsafe extern "system" fn d3d11_device_context_OMGetBlendState(
 }
 
 unsafe extern "system" fn d3d11_device_context_OMGetDepthStencilState(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     depth_stencil_state: *mut *mut ID3D11DepthStencilState,
     stencil_ref: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut wined3d_state: *mut wined3d_depth_stencil_state;
-    let mut state_impl: *mut d3d_depthstencil_state;
-    let mut stencil_ref_tmp: UINT = 0;
     let mut stencil_ref = stencil_ref;
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_state: *mut wined3d_depth_stencil_state = core::ptr::null_mut();
+    let mut state_impl: *mut d3d_depthstencil_state = core::ptr::null_mut();
+    let mut stencil_ref_tmp: UINT = 0;
+
+    WINE_TRACE!("iface %p, depth_stencil_state %p, stencil_ref %p.\n", iface, depth_stencil_state, stencil_ref);
 
     wined3d_mutex_lock();
     if stencil_ref.is_null() {
         stencil_ref = &raw mut stencil_ref_tmp;
     }
-    wined3d_state = wined3d_device_context_get_depth_stencil_state((*context).wined3d_context, stencil_ref);
+    wined3d_state = wined3d_device_context_get_depth_stencil_state(
+        (*context).wined3d_context,
+        stencil_ref as *mut ::core::ffi::c_uint,
+    );
     if !depth_stencil_state.is_null() {
         if !wined3d_state.is_null() {
             state_impl = wined3d_depth_stencil_state_get_parent(wined3d_state) as *mut d3d_depthstencil_state;
@@ -2473,15 +2260,14 @@ unsafe extern "system" fn d3d11_device_context_OMGetDepthStencilState(
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "system" fn d3d11_device_context_SOGetTargets(iface: *mut ID3D11DeviceContext1, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: UINT;
+unsafe extern "system" fn d3d11_device_context_SOGetTargets(iface: *mut ID3D11DeviceContext4, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT = 0;
 
     wined3d_mutex_lock();
-    i = 0;
     while i < buffer_count {
         let mut wined3d_buffer: *mut wined3d_buffer = core::ptr::null_mut();
-        let mut buffer_impl: *mut d3d_buffer;
+        let mut buffer_impl: *mut d3d_buffer = core::ptr::null_mut();
 
         wined3d_buffer = wined3d_device_context_get_stream_output((*context).wined3d_context, i, core::ptr::null_mut());
         if wined3d_buffer.is_null() {
@@ -2499,35 +2285,32 @@ unsafe extern "system" fn d3d11_device_context_SOGetTargets(iface: *mut ID3D11De
 }
 
 unsafe extern "system" fn d3d11_device_context_RSGetState(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     rasterizer_state: *mut *mut ID3D11RasterizerState,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut rasterizer_state_impl: *mut d3d_rasterizer_state = core::ptr::null_mut();
     let mut wined3d_state: *mut wined3d_rasterizer_state = core::ptr::null_mut();
-
-    WINE_TRACE!("iface %p, rasterizer_state %p.\n", iface, rasterizer_state);
 
     wined3d_mutex_lock();
     wined3d_state = wined3d_device_context_get_rasterizer_state((*context).wined3d_context);
     if !wined3d_state.is_null() {
         rasterizer_state_impl =
             wined3d_rasterizer_state_get_parent(wined3d_state) as *mut d3d_rasterizer_state;
-        *rasterizer_state = core::ptr::addr_of_mut!(
-            (*rasterizer_state_impl).ID3D11RasterizerState1_iface
-        ) as *mut ID3D11RasterizerState;
+        *rasterizer_state = core::ptr::addr_of_mut!((*rasterizer_state_impl).ID3D11RasterizerState2_iface)
+            as *mut ID3D11RasterizerState;
         ID3D11RasterizerState_AddRef(*rasterizer_state);
     } else {
-        *rasterizer_state = core::ptr::null_mut::<ID3D11RasterizerState>();
+        *rasterizer_state = core::ptr::null_mut();
     }
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_RSGetViewports(iface: *mut ID3D11DeviceContext1, viewport_count: *mut UINT, viewports: *mut D3D11_VIEWPORT) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_RSGetViewports(iface: *mut ID3D11DeviceContext4, viewport_count: *mut UINT, viewports: *mut D3D11_VIEWPORT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_vp: [wined3d_viewport; (WINED3D_MAX_VIEWPORTS as _)] = core::mem::zeroed();
-    let mut actual_count: ::core::ffi::c_uint = ARRAY_SIZE!(wined3d_vp) as ::core::ffi::c_uint;
-    let mut i: ::core::ffi::c_uint = 0;
+    let mut actual_count: UINT = ARRAY_SIZE!(wined3d_vp) as UINT;
+    let mut i: UINT = 0;
 
     if viewport_count.is_null() {
         return;
@@ -2537,28 +2320,25 @@ unsafe extern "system" fn d3d11_device_context_RSGetViewports(iface: *mut ID3D11
     wined3d_device_context_get_viewports(
         (*context).wined3d_context,
         &raw mut actual_count,
-        if !viewports.is_null() {
-            wined3d_vp.as_mut_ptr()
-        } else {
-            core::ptr::null_mut()
-        },
+        if !viewports.is_null() { wined3d_vp.as_mut_ptr() } else { core::ptr::null_mut() },
     );
     wined3d_mutex_unlock();
 
     if viewports.is_null() {
-        *viewport_count = actual_count as UINT;
+        *viewport_count = actual_count;
         return;
     }
 
     if *viewport_count > actual_count {
         memset(
-            viewports.add(actual_count as usize) as *mut ::core::ffi::c_void,
+            viewports.add(actual_count as usize) as *mut core::ffi::c_void,
             0,
             ((*viewport_count - actual_count) as usize) * core::mem::size_of::<D3D11_VIEWPORT>(),
         );
     }
 
-    *viewport_count = min!(actual_count, *viewport_count) as UINT;
+    *viewport_count = min!(actual_count, *viewport_count);
+    i = 0;
     while i < *viewport_count {
         (*viewports.add(i as usize)).TopLeftX = wined3d_vp[i as usize].x as FLOAT;
         (*viewports.add(i as usize)).TopLeftY = wined3d_vp[i as usize].y as FLOAT;
@@ -2566,16 +2346,12 @@ unsafe extern "system" fn d3d11_device_context_RSGetViewports(iface: *mut ID3D11
         (*viewports.add(i as usize)).Height = wined3d_vp[i as usize].height as FLOAT;
         (*viewports.add(i as usize)).MinDepth = wined3d_vp[i as usize].min_z as FLOAT;
         (*viewports.add(i as usize)).MaxDepth = wined3d_vp[i as usize].max_z as FLOAT;
-        i += 1;
+        i = i.wrapping_add(1);
     }
 }
 
-unsafe extern "system" fn d3d11_device_context_RSGetScissorRects(
-    iface: *mut ID3D11DeviceContext1,
-    rect_count: *mut UINT,
-    rects: *mut D3D11_RECT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_RSGetScissorRects(iface: *mut ID3D11DeviceContext4, rect_count: *mut UINT, rects: *mut D3D11_RECT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut actual_count: UINT;
 
     if rect_count.is_null() {
@@ -2585,32 +2361,39 @@ unsafe extern "system" fn d3d11_device_context_RSGetScissorRects(
     actual_count = *rect_count;
 
     wined3d_mutex_lock();
-    wined3d_device_context_get_scissor_rects((*context).wined3d_context, &mut actual_count, rects as *mut RECT);
+    wined3d_device_context_get_scissor_rects((*context).wined3d_context, core::ptr::addr_of_mut!(actual_count), rects as *mut RECT);
     wined3d_mutex_unlock();
 
     if !rects.is_null() && *rect_count > actual_count {
-        memset(
-            rects.add(actual_count as usize) as *mut core::ffi::c_void,
-            0,
-            ((*rect_count - actual_count) as usize) * core::mem::size_of::<D3D11_RECT>(),
-        );
+        memset(rects.add(actual_count as usize) as *mut ::core::ffi::c_void, 0, (*rect_count - actual_count) as usize * core::mem::size_of::<D3D11_RECT>());
     }
     *rect_count = actual_count;
 }
-unsafe extern "system" fn d3d11_device_context_HSGetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11ShaderResourceView) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_HSGetShaderResources(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    view_count: UINT,
+    views: *mut *mut ID3D11ShaderResourceView,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
 
     wined3d_mutex_lock();
     while i < view_count {
-        let wined3d_view: *mut wined3d_shader_resource_view = wined3d_device_context_get_shader_resource_view(
-            (*context).wined3d_context, WINED3D_SHADER_TYPE_HULL, start_slot.wrapping_add(i));
+        let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
+        let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
+
+        wined3d_view = wined3d_device_context_get_shader_resource_view(
+            (*context).wined3d_context,
+            WINED3D_SHADER_TYPE_HULL,
+            start_slot.wrapping_add(i),
+        );
         if wined3d_view.is_null() {
             *views.offset(i as isize) = core::ptr::null_mut();
         } else {
-            let view_impl: *mut d3d_shader_resource_view =
-                wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
-            *views.offset(i as isize) = core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
+            view_impl = wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
+            *views.offset(i as isize) =
+                core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
             ID3D11ShaderResourceView_AddRef(*views.offset(i as isize));
         }
         i = i.wrapping_add(1);
@@ -2619,19 +2402,17 @@ unsafe extern "system" fn d3d11_device_context_HSGetShaderResources(iface: *mut 
 }
 
 unsafe extern "system" fn d3d11_device_context_HSGetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut *mut ID3D11HullShader,
     class_instances: *mut *mut ID3D11ClassInstance,
     class_instance_count: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut shader_impl: *mut d3d11_hull_shader = core::ptr::null_mut();
     let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
 
-    WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %p.\n", iface, shader, class_instances, class_instance_count);
-
     if !class_instance_count.is_null() {
-        *class_instance_count = 0;
+        *class_instance_count = 0 as UINT;
     }
 
     wined3d_mutex_lock();
@@ -2647,88 +2428,83 @@ unsafe extern "system" fn d3d11_device_context_HSGetShader(
     *shader = &raw mut (*shader_impl).ID3D11HullShader_iface;
     ID3D11HullShader_AddRef(*shader);
 }
-unsafe extern "system" fn d3d11_device_context_HSGetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_HSGetSamplers(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    sampler_count: UINT,
+    samplers: *mut *mut ID3D11SamplerState,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT;
 
     wined3d_mutex_lock();
     i = 0;
     while i < sampler_count {
-        let mut wined3d_sampler: *mut wined3d_sampler;
-        let mut sampler_impl: *mut d3d_sampler_state;
+        let mut wined3d_sampler: *mut wined3d_sampler = core::ptr::null_mut();
+        let mut sampler_impl: *mut d3d_sampler_state = core::ptr::null_mut();
 
         wined3d_sampler = wined3d_device_context_get_sampler(
-            (*context).wined3d_context, WINED3D_SHADER_TYPE_HULL, start_slot.wrapping_add(i));
+            (*context).wined3d_context,
+            WINED3D_SHADER_TYPE_HULL,
+            start_slot.wrapping_add(i),
+        );
         if wined3d_sampler.is_null() {
-            *samplers.offset(i as isize) = core::ptr::null_mut();
-            i = i.wrapping_add(1);
-            continue;
+            *samplers.add(i as usize) = core::ptr::null_mut();
+        } else {
+            sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
+            let fresh = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+            *samplers.add(i as usize) = fresh;
+            ID3D11SamplerState_AddRef(fresh);
         }
-
-        sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-        *samplers.offset(i as isize) = &raw mut (*sampler_impl).ID3D11SamplerState_iface;
-        ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "system" fn d3d11_device_context_HSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_HULL,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_HSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_HULL, start_slot, buffer_count, buffers, core::ptr::null_mut(), core::ptr::null_mut());
 }
 
-unsafe extern "system" fn d3d11_device_context_DSGetShaderResources(iface: *mut ID3D11DeviceContext1, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11ShaderResourceView) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: UINT;
+unsafe extern "system" fn d3d11_device_context_DSGetShaderResources(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    view_count: UINT,
+    views: *mut *mut ID3D11ShaderResourceView,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT = 0;
 
     wined3d_mutex_lock();
-    i = 0;
     while i < view_count {
-        let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
-        let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
-
-        wined3d_view = wined3d_device_context_get_shader_resource_view(
-            (*context).wined3d_context, WINED3D_SHADER_TYPE_DOMAIN, start_slot.wrapping_add(i));
+        let wined3d_view: *mut wined3d_shader_resource_view = wined3d_device_context_get_shader_resource_view(
+            (*context).wined3d_context,
+            WINED3D_SHADER_TYPE_DOMAIN,
+            start_slot.wrapping_add(i),
+        );
         if wined3d_view.is_null() {
             *views.offset(i as isize) = core::ptr::null_mut();
-            i = i.wrapping_add(1);
-            continue;
+        } else {
+            let view_impl: *mut d3d_shader_resource_view =
+                wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
+            *views.offset(i as isize) = &raw mut (*view_impl).ID3D11ShaderResourceView_iface;
+            ID3D11ShaderResourceView_AddRef(*views.offset(i as isize));
         }
-
-        view_impl = wined3d_shader_resource_view_get_parent(wined3d_view) as *mut d3d_shader_resource_view;
-        *views.offset(i as isize) = core::ptr::addr_of_mut!((*view_impl).ID3D11ShaderResourceView_iface);
-        ID3D11ShaderResourceView_AddRef(*views.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
 
 unsafe extern "system" fn d3d11_device_context_DSGetShader(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     shader: *mut *mut ID3D11DomainShader,
     class_instances: *mut *mut ID3D11ClassInstance,
     class_instance_count: *mut UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut shader_impl: *mut d3d11_domain_shader = core::ptr::null_mut();
     let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
 
-    WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %p.\n", iface, shader, class_instances, class_instance_count);
-
     if !class_instance_count.is_null() {
-        *class_instance_count = 0 as UINT;
+        *class_instance_count = 0;
     }
 
     wined3d_mutex_lock();
@@ -2744,68 +2520,44 @@ unsafe extern "system" fn d3d11_device_context_DSGetShader(
     *shader = &raw mut (*shader_impl).ID3D11DomainShader_iface;
     ID3D11DomainShader_AddRef(*shader);
 }
-unsafe extern "system" fn d3d11_device_context_DSGetSamplers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    sampler_count: UINT,
-    samplers: *mut *mut ID3D11SamplerState,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_DSGetSamplers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
-
     wined3d_mutex_lock();
-    i = 0;
     while i < sampler_count {
-        let mut wined3d_sampler: *mut wined3d_sampler = core::ptr::null_mut();
-        let mut sampler_impl: *mut d3d_sampler_state = core::ptr::null_mut();
-
+        let mut wined3d_sampler: *mut wined3d_sampler = core::ptr::null_mut::<wined3d_sampler>();
+        let mut sampler_impl: *mut d3d_sampler_state = core::ptr::null_mut::<d3d_sampler_state>();
         wined3d_sampler = wined3d_device_context_get_sampler(
             (*context).wined3d_context,
             WINED3D_SHADER_TYPE_DOMAIN,
             start_slot.wrapping_add(i),
         );
         if wined3d_sampler.is_null() {
-            *samplers.offset(i as isize) = core::ptr::null_mut();
-            i = i.wrapping_add(1);
-            continue;
+            *samplers.offset(i as isize) = core::ptr::null_mut::<ID3D11SamplerState>();
+        } else {
+            sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
+            *samplers.offset(i as isize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+            ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
         }
-
-        sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-        *samplers.offset(i as isize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
-        ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_DSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_DOMAIN,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_DSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, buffer_count, buffers, core::ptr::null_mut(), core::ptr::null_mut());
 }
 
 unsafe extern "system" fn d3d11_device_context_CSGetShaderResources(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     start_slot: UINT,
     view_count: UINT,
     views: *mut *mut ID3D11ShaderResourceView,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut i: UINT;
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut i: UINT = 0;
 
     wined3d_mutex_lock();
-    i = 0;
     while i < view_count {
         let mut wined3d_view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
         let mut view_impl: *mut d3d_shader_resource_view = core::ptr::null_mut();
@@ -2827,48 +2579,38 @@ unsafe extern "system" fn d3d11_device_context_CSGetShaderResources(
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_CSGetUnorderedAccessViews(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    view_count: UINT,
-    views: *mut *mut ID3D11UnorderedAccessView,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_CSGetUnorderedAccessViews(iface: *mut ID3D11DeviceContext4, start_slot: UINT, view_count: UINT, views: *mut *mut ID3D11UnorderedAccessView) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT;
 
     wined3d_mutex_lock();
     i = 0;
     while i < view_count {
-        let mut wined3d_view: *mut wined3d_unordered_access_view;
-        let mut view_impl: *mut d3d11_unordered_access_view;
+        let mut wined3d_view: *mut wined3d_unordered_access_view = core::ptr::null_mut();
+        let mut view_impl: *mut d3d11_unordered_access_view = core::ptr::null_mut();
 
         wined3d_view = wined3d_device_context_get_unordered_access_view(
-            (*context).wined3d_context,
-            WINED3D_PIPELINE_COMPUTE,
-            start_slot.wrapping_add(i),
-        );
+            (*context).wined3d_context, WINED3D_PIPELINE_COMPUTE, start_slot.wrapping_add(i));
         if wined3d_view.is_null() {
             *views.offset(i as isize) = core::ptr::null_mut();
-        } else {
-            view_impl = wined3d_unordered_access_view_get_parent(wined3d_view) as *mut d3d11_unordered_access_view;
-            *views.offset(i as isize) =
-                core::ptr::addr_of_mut!((*view_impl).ID3D11UnorderedAccessView_iface);
-            ID3D11UnorderedAccessView_AddRef(*views.offset(i as isize));
+            i = i.wrapping_add(1);
+            continue;
         }
+
+        view_impl = wined3d_unordered_access_view_get_parent(wined3d_view) as *mut d3d11_unordered_access_view;
+        *views.offset(i as isize) = core::ptr::addr_of_mut!((*view_impl).ID3D11UnorderedAccessView_iface);
+        ID3D11UnorderedAccessView_AddRef(*views.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
 
-unsafe extern "system" fn d3d11_device_context_CSGetShader(
-    iface: *mut ID3D11DeviceContext1,
-    shader: *mut *mut ID3D11ComputeShader,
-    class_instances: *mut *mut ID3D11ClassInstance,
-    class_instance_count: *mut UINT,
-) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    let mut shader_impl: *mut d3d11_compute_shader;
-    let mut wined3d_shader: *mut wined3d_shader;
+unsafe extern "system" fn d3d11_device_context_CSGetShader(iface: *mut ID3D11DeviceContext4, shader: *mut *mut ID3D11ComputeShader, class_instances: *mut *mut ID3D11ClassInstance, class_instance_count: *mut UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut shader_impl: *mut d3d11_compute_shader = core::ptr::null_mut();
+    let mut wined3d_shader: *mut wined3d_shader = core::ptr::null_mut();
+
+    WINE_TRACE!("iface %p, shader %p, class_instances %p, class_instance_count %p.\n", iface, shader, class_instances, class_instance_count);
 
     if !class_instance_count.is_null() {
         *class_instance_count = 0;
@@ -2887,8 +2629,13 @@ unsafe extern "system" fn d3d11_device_context_CSGetShader(
     *shader = &raw mut (*shader_impl).ID3D11ComputeShader_iface;
     ID3D11ComputeShader_AddRef(*shader);
 }
-unsafe extern "system" fn d3d11_device_context_CSGetSamplers(iface: *mut ID3D11DeviceContext1, start_slot: UINT, sampler_count: UINT, samplers: *mut *mut ID3D11SamplerState) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_CSGetSamplers(
+    iface: *mut ID3D11DeviceContext4,
+    start_slot: UINT,
+    sampler_count: UINT,
+    samplers: *mut *mut ID3D11SamplerState,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT;
 
     wined3d_mutex_lock();
@@ -2898,7 +2645,10 @@ unsafe extern "system" fn d3d11_device_context_CSGetSamplers(iface: *mut ID3D11D
         let mut sampler_impl: *mut d3d_sampler_state;
 
         wined3d_sampler = wined3d_device_context_get_sampler(
-            (*context).wined3d_context, WINED3D_SHADER_TYPE_COMPUTE, start_slot.wrapping_add(i));
+            (*context).wined3d_context,
+            WINED3D_SHADER_TYPE_COMPUTE,
+            start_slot.wrapping_add(i),
+        );
         if wined3d_sampler.is_null() {
             *samplers.offset(i as isize) = core::ptr::null_mut();
             i = i.wrapping_add(1);
@@ -2906,91 +2656,92 @@ unsafe extern "system" fn d3d11_device_context_CSGetSamplers(iface: *mut ID3D11D
         }
 
         sampler_impl = wined3d_sampler_get_parent(wined3d_sampler) as *mut d3d_sampler_state;
-        *samplers.offset(i as isize) = core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
+        *samplers.offset(i as isize) =
+            core::ptr::addr_of_mut!((*sampler_impl).ID3D11SamplerState_iface);
         ID3D11SamplerState_AddRef(*samplers.offset(i as isize));
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 }
-unsafe extern "system" fn d3d11_device_context_CSGetConstantBuffers(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_COMPUTE,
-        start_slot,
-        buffer_count,
-        buffers,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+unsafe extern "system" fn d3d11_device_context_CSGetConstantBuffers(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, buffer_count, buffers, core::ptr::null_mut(), core::ptr::null_mut());
 }
 
-unsafe extern "system" fn d3d11_device_context_ClearState(iface: *mut ID3D11DeviceContext1) {
-    let mut context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
-    WINE_TRACE!("iface %p.\n", iface);
+unsafe extern "system" fn d3d11_device_context_ClearState(iface: *mut ID3D11DeviceContext4) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+
     wined3d_device_context_reset_state((*context).wined3d_context);
 }
 
-unsafe extern "system" fn d3d11_device_context_Flush(iface: *mut ID3D11DeviceContext1) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_Flush(iface: *mut ID3D11DeviceContext4) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+
     wined3d_device_context_flush((*context).wined3d_context);
 }
-unsafe extern "system" fn d3d11_device_context_GetType(iface: *mut ID3D11DeviceContext1) -> D3D11_DEVICE_CONTEXT_TYPE {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_GetType(iface: *mut ID3D11DeviceContext4) -> D3D11_DEVICE_CONTEXT_TYPE {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
 
     return (*context).type_;
 }
 unsafe extern "system" fn d3d11_device_context_GetContextFlags(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
 ) -> UINT {
-    TRACE!("iface %p.\n", iface);
+    // TRACE("iface %p.\n", iface);
     0
 }
 
 unsafe extern "system" fn d3d11_device_context_FinishCommandList(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     restore: BOOL,
     command_list: *mut *mut ID3D11CommandList,
 ) -> HRESULT {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut object: *mut d3d11_command_list;
     let mut hr: HRESULT;
 
     if (*context).type_ == D3D11_DEVICE_CONTEXT_IMMEDIATE {
-        WARN!("Attempt to record command list on an immediate context; returning DXGI_ERROR_INVALID_CALL.\n");
+        WARN!(b"Attempt to record command list on an immediate context; returning DXGI_ERROR_INVALID_CALL.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    object = calloc(1, (::core::mem::size_of::<d3d11_command_list>() as size_t) as _) as *mut d3d11_command_list;
+    object = calloc(
+        (1 as size_t) as _,
+        (::core::mem::size_of::<d3d11_command_list>() as size_t) as _,
+    ) as *mut d3d11_command_list;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    hr = wined3d_deferred_context_record_command_list((*context).wined3d_context, restore != 0, &raw mut (*object).wined3d_list);
+    hr = wined3d_deferred_context_record_command_list(
+        (*context).wined3d_context,
+        (restore != 0),
+        core::ptr::addr_of_mut!((*object).wined3d_list),
+    );
     if hr < 0 {
-        WARN!("Failed to record wined3d command list, hr %#lx.\n", hr);
-        free(object as *mut core::ffi::c_void);
+        WARN!(b"Failed to record wined3d command list, hr %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char, hr);
+        free(object as *mut ::core::ffi::c_void);
         return hr;
     }
 
-    (*object).ID3D11CommandList_iface.lpVtbl = &raw const d3d11_command_list_vtbl as *const ID3D11CommandListVtbl;
-    (*object).refcount = 1;
-    (*object).device = &raw mut (*(*context).device).ID3D11Device2_iface;
-    wined3d_private_store_init(&raw mut (*object).private_store);
+    (*object).ID3D11CommandList_iface.lpVtbl =
+        &d3d11_command_list_vtbl as *const _ as *const ID3D11CommandListVtbl;
+    (*object).refcount = 1 as LONG;
+    (*object).device = core::ptr::addr_of_mut!((*(*context).device).ID3D11Device5_iface);
+    wined3d_private_store_init(core::ptr::addr_of_mut!((*object).private_store));
 
-    ID3D11Device2_AddRef((*object).device);
+    ID3D11Device5_AddRef((*object).device);
 
-    *command_list = &raw mut (*object).ID3D11CommandList_iface;
+    if command_list.is_null() {
+        ID3D11CommandList_Release(core::ptr::addr_of_mut!((*object).ID3D11CommandList_iface));
+        return E_UNEXPECTED;
+    }
+    *command_list = core::ptr::addr_of_mut!((*object).ID3D11CommandList_iface);
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion1(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     dst_resource: *mut ID3D11Resource,
     dst_subresource_idx: UINT,
     dst_x: UINT,
@@ -3001,19 +2752,10 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion1(
     src_box: *const D3D11_BOX,
     flags: UINT,
 ) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_dst_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_src_resource: *mut wined3d_resource = core::ptr::null_mut();
-    let mut wined3d_src_box: wined3d_box = wined3d_box {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-        front: 0,
-        back: 0,
-    };
-
-    WINE_TRACE!("iface %p, dst_resource %p, dst_subresource_idx %u, dst_x %u, dst_y %u, dst_z %u, src_resource %p, src_subresource_idx %u, src_box %p, flags %#x.\n", iface, dst_resource, dst_subresource_idx, dst_x, dst_y, dst_z, src_resource, src_subresource_idx, src_box, flags);
+    let mut wined3d_src_box: wined3d_box = core::mem::zeroed();
 
     if dst_resource.is_null() || src_resource.is_null() {
         return;
@@ -3021,13 +2763,13 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion1(
 
     if !src_box.is_null() {
         wined3d_box_set(
-            &raw mut wined3d_src_box,
-            (*src_box).left as core::ffi::c_uint,
-            (*src_box).top as core::ffi::c_uint,
-            (*src_box).right as core::ffi::c_uint,
-            (*src_box).bottom as core::ffi::c_uint,
-            (*src_box).front as core::ffi::c_uint,
-            (*src_box).back as core::ffi::c_uint,
+            core::ptr::addr_of_mut!(wined3d_src_box),
+            (*src_box).left as UINT,
+            (*src_box).top as UINT,
+            (*src_box).right as UINT,
+            (*src_box).bottom as UINT,
+            (*src_box).front as UINT,
+            (*src_box).back as UINT,
         );
     }
 
@@ -3036,44 +2778,35 @@ unsafe extern "system" fn d3d11_device_context_CopySubresourceRegion1(
     wined3d_device_context_copy_sub_resource_region(
         (*context).wined3d_context,
         wined3d_dst_resource,
-        dst_subresource_idx as core::ffi::c_uint,
-        dst_x as core::ffi::c_uint,
-        dst_y as core::ffi::c_uint,
-        dst_z as core::ffi::c_uint,
+        dst_subresource_idx,
+        dst_x,
+        dst_y,
+        dst_z,
         wined3d_src_resource,
-        src_subresource_idx as core::ffi::c_uint,
+        src_subresource_idx,
         if !src_box.is_null() {
-            &raw mut wined3d_src_box
+            core::ptr::addr_of_mut!(wined3d_src_box)
         } else {
-            core::ptr::null_mut::<wined3d_box>()
+            core::ptr::null_mut()
         },
-        flags as core::ffi::c_uint,
+        flags,
     );
 }
 
-unsafe extern "system" fn d3d11_device_context_UpdateSubresource1(
-    iface: *mut ID3D11DeviceContext1,
-    resource: *mut ID3D11Resource,
-    subresource_idx: UINT,
-    box_0: *const D3D11_BOX,
-    data: *const core::ffi::c_void,
-    row_pitch: UINT,
-    depth_pitch: UINT,
-    flags: UINT,
-) {
-    let context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_UpdateSubresource1(iface: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource, subresource_idx: UINT, box_: *const D3D11_BOX, data: *const core::ffi::c_void, row_pitch: UINT, depth_pitch: UINT, flags: UINT) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_box: wined3d_box = core::mem::zeroed();
 
-    if !box_0.is_null() {
+    if !box_.is_null() {
         wined3d_box_set(
             &raw mut wined3d_box,
-            (*box_0).left,
-            (*box_0).top,
-            (*box_0).right,
-            (*box_0).bottom,
-            (*box_0).front,
-            (*box_0).back,
+            (*box_).left,
+            (*box_).top,
+            (*box_).right,
+            (*box_).bottom,
+            (*box_).front,
+            (*box_).back,
         );
     }
 
@@ -3082,7 +2815,7 @@ unsafe extern "system" fn d3d11_device_context_UpdateSubresource1(
         (*context).wined3d_context,
         wined3d_resource,
         subresource_idx,
-        if !box_0.is_null() {
+        if !box_.is_null() {
             &raw mut wined3d_box
         } else {
             core::ptr::null_mut()
@@ -3093,221 +2826,81 @@ unsafe extern "system" fn d3d11_device_context_UpdateSubresource1(
         flags,
     );
 }
-unsafe extern "system" fn d3d11_device_context_DiscardResource(
-    iface: *mut ID3D11DeviceContext1,
-    resource: *mut ID3D11Resource,
-) {
-    FIXME!("iface %p, resource %p stub!\n", iface, resource);
+unsafe extern "system" fn d3d11_device_context_DiscardResource(iface: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
+    wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
+    wined3d_device_context_discard_resource((*context).wined3d_context, wined3d_resource, core::ptr::null_mut());
 }
-unsafe extern "system" fn d3d11_device_context_DiscardView(
-    iface: *mut ID3D11DeviceContext1,
-    view: *mut ID3D11View,
-) {
-    FIXME!("iface %p, view %p stub!\n", iface, view);
+unsafe extern "system" fn d3d11_device_context_DiscardView(iface: *mut ID3D11DeviceContext4, view: *mut ID3D11View) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
+    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut desc: wined3d_view_desc = core::mem::zeroed();
+    let mut resource: *mut ID3D11Resource = core::ptr::null_mut();
+    WINE_TRACE!("iface %p, view %p.\n", iface, view);
+    ID3D11View_GetResource(view, core::ptr::addr_of_mut!(resource));
+    wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
+    wined3d_view_desc_from_d3d11_view(view, core::ptr::addr_of_mut!(desc));
+    wined3d_device_context_discard_resource((*context).wined3d_context, wined3d_resource, core::ptr::addr_of_mut!(desc));
+    ID3D11Resource_Release(resource);
 }
-unsafe extern "system" fn d3d11_device_context_VSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-    first_constant: *const UINT,
-    num_constants: *const UINT,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_VERTEX,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_VSSetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, first_constant: *const UINT, num_constants: *const UINT) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot as core::ffi::c_uint, buffer_count as core::ffi::c_uint, buffers, first_constant as *const core::ffi::c_uint, num_constants as *const core::ffi::c_uint)
 }
 
-unsafe extern "system" fn d3d11_device_context_HSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-    first_constant: *const UINT,
-    num_constants: *const UINT,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_HULL,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_HSSetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, first_constant: *const UINT, num_constants: *const UINT) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_HULL, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
 unsafe extern "system" fn d3d11_device_context_DSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     start_slot: UINT,
     buffer_count: UINT,
     buffers: *const *mut ID3D11Buffer,
     first_constant: *const UINT,
     num_constants: *const UINT,
 ) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_DOMAIN,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
-unsafe extern "system" fn d3d11_device_context_GSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-    first_constant: *const UINT,
-    num_constants: *const UINT,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_GEOMETRY,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_GSSetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, first_constant: *const UINT, num_constants: *const UINT) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_PSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *const *mut ID3D11Buffer,
-    first_constant: *const UINT,
-    num_constants: *const UINT,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_PIXEL,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_PSSetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *const *mut ID3D11Buffer, first_constant: *const UINT, num_constants: *const UINT) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_CSSetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: core::ffi::c_uint,
-    buffer_count: core::ffi::c_uint,
-    buffers: *const *mut ID3D11Buffer,
-    first_constant: *const core::ffi::c_uint,
-    num_constants: *const core::ffi::c_uint,
-) {
-    d3d11_device_context_set_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_COMPUTE,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_CSSetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *const *mut ID3D11Buffer, first_constant: *const core::ffi::c_uint, num_constants: *const core::ffi::c_uint) {
+    d3d11_device_context_set_constant_buffers(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_VSGetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-    first_constant: *mut UINT,
-    num_constants: *mut UINT,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_VERTEX,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_VSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *mut *mut ID3D11Buffer, first_constant: *mut core::ffi::c_uint, num_constants: *mut core::ffi::c_uint) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_VERTEX, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_HSGetConstantBuffers1(iface: *mut ID3D11DeviceContext1, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer, first_constant: *mut UINT, num_constants: *mut UINT) {
+unsafe extern "system" fn d3d11_device_context_HSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer, first_constant: *mut UINT, num_constants: *mut UINT) {
     d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_HULL, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
-unsafe extern "system" fn d3d11_device_context_DSGetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-    first_constant: *mut UINT,
-    num_constants: *mut UINT,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_DOMAIN,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_DSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer, first_constant: *mut UINT, num_constants: *mut UINT) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_DOMAIN, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
-unsafe extern "system" fn d3d11_device_context_GSGetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-    first_constant: *mut UINT,
-    num_constants: *mut UINT,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_GEOMETRY,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_GSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer, first_constant: *mut UINT, num_constants: *mut UINT) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_GEOMETRY, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_PSGetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-    first_constant: *mut UINT,
-    num_constants: *mut UINT,
-) {
+unsafe extern "system" fn d3d11_device_context_PSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: core::ffi::c_uint, buffer_count: core::ffi::c_uint, buffers: *mut *mut ID3D11Buffer, first_constant: *mut core::ffi::c_uint, num_constants: *mut core::ffi::c_uint) {
     d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_PIXEL, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
 
-unsafe extern "system" fn d3d11_device_context_CSGetConstantBuffers1(
-    iface: *mut ID3D11DeviceContext1,
-    start_slot: UINT,
-    buffer_count: UINT,
-    buffers: *mut *mut ID3D11Buffer,
-    first_constant: *mut UINT,
-    num_constants: *mut UINT,
-) {
-    d3d11_device_context_get_constant_buffers(
-        iface,
-        WINED3D_SHADER_TYPE_COMPUTE,
-        start_slot,
-        buffer_count,
-        buffers,
-        first_constant,
-        num_constants,
-    );
+unsafe extern "system" fn d3d11_device_context_CSGetConstantBuffers1(iface: *mut ID3D11DeviceContext4, start_slot: UINT, buffer_count: UINT, buffers: *mut *mut ID3D11Buffer, first_constant: *mut UINT, num_constants: *mut UINT) {
+    d3d11_device_context_get_constant_buffers(iface, WINED3D_SHADER_TYPE_COMPUTE, start_slot, buffer_count, buffers, first_constant, num_constants);
 }
-unsafe extern "system" fn d3d11_device_context_SwapDeviceContextState(iface: *mut ID3D11DeviceContext1, state: *mut ID3DDeviceContextState, prev: *mut *mut ID3DDeviceContextState) {
-    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext1(iface);
+unsafe extern "system" fn d3d11_device_context_SwapDeviceContextState(
+    iface: *mut ID3D11DeviceContext4,
+    state: *mut ID3DDeviceContextState,
+    prev: *mut *mut ID3DDeviceContextState,
+) {
+    let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut state_impl: *mut d3d_device_context_state = core::ptr::null_mut();
     let mut prev_impl: *mut d3d_device_context_state = core::ptr::null_mut();
     let device: *mut d3d_device = (*context).device;
@@ -3319,7 +2912,7 @@ unsafe extern "system" fn d3d11_device_context_SwapDeviceContextState(iface: *mu
     }
 
     if (*context).type_ != D3D11_DEVICE_CONTEXT_IMMEDIATE {
-        WARN!(b"SwapDeviceContextState is not allowed on a deferred context.\n\0".as_ptr() as PCHAR);
+        WARN!(b"SwapDeviceContextState is not allowed on a deferred context.\n\0".as_ptr() as *const core::ffi::c_char);
         return;
     }
 
@@ -3333,15 +2926,13 @@ unsafe extern "system" fn d3d11_device_context_SwapDeviceContextState(iface: *mu
     state_impl = impl_from_ID3DDeviceContextState(state);
     wined3d_state = d3d_device_context_state_get_wined3d_state(state_impl, device);
     if wined3d_state.is_null() {
-        ERR!(b"Failed to get wined3d state for device context state %p.\n\0".as_ptr() as PCHAR, state_impl);
+        ERR!(b"Failed to get wined3d state for device context state %p.\n\0".as_ptr() as *const core::ffi::c_char, state_impl);
     }
     wined3d_device_context_set_state((*context).wined3d_context, wined3d_state);
 
     if !prev.is_null() {
-        ID3DDeviceContextState_AddRef({
-            *prev = core::ptr::addr_of_mut!((*prev_impl).ID3DDeviceContextState_iface);
-            *prev
-        });
+        *prev = core::ptr::addr_of_mut!((*prev_impl).ID3DDeviceContextState_iface);
+        ID3DDeviceContextState_AddRef(*prev);
     }
 
     d3d_device_context_state_private_addref(state_impl);
@@ -3349,31 +2940,30 @@ unsafe extern "system" fn d3d11_device_context_SwapDeviceContextState(iface: *mu
     d3d_device_context_state_private_release(prev_impl);
 
     if d3d_device_is_d3d10_active(device) != 0 && {
-        let v = once;
+        let fresh = once;
         once = once.wrapping_add(1);
-        v == 0
+        fresh == 0
     } {
-        FIXME!(b"D3D10 interface emulation not fully implemented yet!\n\0".as_ptr() as PCHAR);
+        FIXME!(b"D3D10 interface emulation not fully implemented yet!\n\0".as_ptr() as *const core::ffi::c_char);
     }
     wined3d_mutex_unlock();
 }
 
 unsafe extern "system" fn d3d11_device_context_ClearView(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     view: *mut ID3D11View,
     color: *const FLOAT,
     rect: *const D3D11_RECT,
     num_rects: UINT,
 ) {
-    WINE_FIXME!("iface %p, view %p, color %p, rect %p, num_rects %u stub!\n", iface, view, color, rect, num_rects);
 }
 unsafe extern "system" fn d3d11_device_context_DiscardView1(
-    iface: *mut ID3D11DeviceContext1,
+    iface: *mut ID3D11DeviceContext4,
     view: *mut ID3D11View,
     rects: *const D3D11_RECT,
     num_rects: UINT,
 ) {
-    FIXME!("iface %p, view %p, rects %p, num_rects %u stub!\n", iface, view, rects, num_rects);
+    // FIXME("iface %p, view %p, rects %p, num_rects %u stub!\n", iface, view, rects, num_rects);
 }
 unsafe extern "C" fn impl_from_ID3D11VideoContext(iface: *mut ID3D11VideoContext) -> *mut d3d11_device_context {
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3d11_device_context, ID3D11VideoContext_iface)) as *mut d3d11_device_context
@@ -3381,69 +2971,123 @@ unsafe extern "C" fn impl_from_ID3D11VideoContext(iface: *mut ID3D11VideoContext
 
 unsafe extern "system" fn d3d11_video_context_QueryInterface(
     iface: *mut ID3D11VideoContext,
-    iid: *const GUID,
-    out: *mut *mut core::ffi::c_void,
+    iid: REFIID,
+    out: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
 
-    return d3d11_device_context_QueryInterface(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface), iid, out);
+    return d3d11_device_context_QueryInterface(
+        &raw mut (*context).ID3D11DeviceContext4_iface,
+        iid,
+        out,
+    );
 }
 
 unsafe extern "system" fn d3d11_video_context_AddRef(iface: *mut ID3D11VideoContext) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
-
-    d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface))
+    return d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_video_context_Release(iface: *mut ID3D11VideoContext) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
 
-    d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface))
+    return d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_video_context_GetDevice(iface: *mut ID3D11VideoContext, device: *mut *mut ID3D11Device) {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
-
-    return d3d11_device_context_GetDevice(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface), device);
+    return d3d11_device_context_GetDevice(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface), device);
 }
 
-unsafe extern "system" fn d3d11_video_context_GetPrivateData(iface: *mut ID3D11VideoContext, guid: *const GUID, size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn d3d11_video_context_GetPrivateData(
+    iface: *mut ID3D11VideoContext,
+    guid: *const GUID,
+    size: *mut UINT,
+    data: *mut core::ffi::c_void,
+) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
-    return d3d11_device_context_GetPrivateData(&raw mut (*context).ID3D11DeviceContext1_iface, guid, size, data);
+
+    return d3d11_device_context_GetPrivateData(
+        core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface),
+        guid,
+        size,
+        data,
+    );
 }
 unsafe extern "system" fn d3d11_video_context_SetPrivateData(
     iface: *mut ID3D11VideoContext,
-    guid: *const GUID,
+    guid: REFGUID,
     size: UINT,
     data: *const core::ffi::c_void,
 ) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
 
-    return d3d11_device_context_SetPrivateData(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface), guid, size, data);
+    return d3d11_device_context_SetPrivateData(
+        core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface),
+        guid,
+        size,
+        data,
+    );
 }
 
 unsafe extern "system" fn d3d11_video_context_SetPrivateDataInterface(iface: *mut ID3D11VideoContext, guid: *const GUID, data: *const IUnknown) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3D11VideoContext(iface);
-
-    return d3d11_device_context_SetPrivateDataInterface(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface), guid, data);
+    return d3d11_device_context_SetPrivateDataInterface(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface), guid, data);
 }
 unsafe extern "system" fn d3d11_video_context_GetDecoderBuffer(
     iface: *mut ID3D11VideoContext,
     decoder: *mut ID3D11VideoDecoder,
-    r#type: D3D11_VIDEO_DECODER_BUFFER_TYPE,
+    type_: D3D11_VIDEO_DECODER_BUFFER_TYPE,
     size: *mut UINT,
-    buffer: *mut *mut core::ffi::c_void,
+    data: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    FIXME!("iface %p, decoder %p, type %#x, size %p, buffer %p, stub!\n", iface, decoder, r#type, size, buffer);
-    E_NOTIMPL
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+    let mut map_desc: wined3d_map_desc = wined3d_map_desc {
+        row_pitch: 0,
+        slice_pitch: 0,
+        data: core::ptr::null_mut(),
+    };
+    let mut buffer: *mut wined3d_resource = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
+
+    buffer = wined3d_decoder_get_buffer(
+        (*decoder_impl).wined3d_decoder,
+        type_ as wined3d_decoder_buffer_type,
+    );
+    if buffer.is_null() {
+        return E_NOTIMPL;
+    }
+
+    hr = wined3d_resource_map(
+        buffer,
+        0,
+        &mut map_desc,
+        core::ptr::null(),
+        WINED3D_MAP_WRITE | WINED3D_MAP_DISCARD,
+    );
+    if hr >= 0 {
+        *size = map_desc.row_pitch;
+        *data = map_desc.data;
+    }
+    hr
 }
 unsafe extern "system" fn d3d11_video_context_ReleaseDecoderBuffer(
     iface: *mut ID3D11VideoContext,
     decoder: *mut ID3D11VideoDecoder,
-    r#type: D3D11_VIDEO_DECODER_BUFFER_TYPE,
+    type_: D3D11_VIDEO_DECODER_BUFFER_TYPE,
 ) -> HRESULT {
-    FIXME!("iface %p, decoder %p, type %#x, stub!\n", iface, decoder, r#type);
-    E_NOTIMPL
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+    let mut buffer: *mut wined3d_resource = core::ptr::null_mut();
+
+    buffer = wined3d_decoder_get_buffer(
+        (*decoder_impl).wined3d_decoder,
+        type_ as wined3d_decoder_buffer_type,
+    );
+    if buffer.is_null() {
+        return E_NOTIMPL;
+    }
+
+    return wined3d_resource_unmap(buffer, 0);
 }
 unsafe extern "system" fn d3d11_video_context_DecoderBeginFrame(
     iface: *mut ID3D11VideoContext,
@@ -3452,15 +3096,21 @@ unsafe extern "system" fn d3d11_video_context_DecoderBeginFrame(
     key_size: UINT,
     key: *const core::ffi::c_void,
 ) -> HRESULT {
-    FIXME!("iface %p, decoder %p, view %p, key_size %u, key %p, stub!\n", iface, decoder, view, key_size, key);
-    E_NOTIMPL
+    let view_impl: *mut d3d_video_decoder_output_view = unsafe_impl_from_ID3D11VideoDecoderOutputView(view);
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+
+    WINE_TRACE!("iface %p, decoder %p, view %p, key_size %u, key %p.\n", iface, decoder, view, key_size, key);
+
+    if key_size != 0 {
+        WINE_FIXME!("Ignoring encryption key.\n");
+    }
+
+    return wined3d_decoder_begin_frame((*decoder_impl).wined3d_decoder, (*view_impl).wined3d_view);
 }
-unsafe extern "system" fn d3d11_video_context_DecoderEndFrame(
-    iface: *mut ID3D11VideoContext,
-    decoder: *mut ID3D11VideoDecoder,
-) -> HRESULT {
-    FIXME!("iface %p, decoder %p, stub!\n", iface, decoder);
-    E_NOTIMPL
+unsafe extern "system" fn d3d11_video_context_DecoderEndFrame(iface: *mut ID3D11VideoContext, decoder: *mut ID3D11VideoDecoder) -> HRESULT {
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+
+    return wined3d_decoder_end_frame((*decoder_impl).wined3d_decoder);
 }
 unsafe extern "system" fn d3d11_video_context_SubmitDecoderBuffers(
     iface: *mut ID3D11VideoContext,
@@ -3468,16 +3118,42 @@ unsafe extern "system" fn d3d11_video_context_SubmitDecoderBuffers(
     count: UINT,
     buffers: *const D3D11_VIDEO_DECODER_BUFFER_DESC,
 ) -> HRESULT {
-    FIXME!("iface %p, decoder %p, count %u, buffers %p, stub!\n", iface, decoder, count, buffers);
-    E_NOTIMPL
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+    let mut bitstream_size: UINT = 0;
+    let mut slice_control_size: UINT = 0;
+
+    let mut i: UINT = 0;
+    while i < count {
+        let buffer: *const D3D11_VIDEO_DECODER_BUFFER_DESC = buffers.add(i as usize);
+
+        match (*buffer).BufferType as UINT {
+            D3D11_VIDEO_DECODER_BUFFER_BITSTREAM => {
+                bitstream_size = (*buffer).DataSize;
+            }
+            D3D11_VIDEO_DECODER_BUFFER_SLICE_CONTROL => {
+                slice_control_size = (*buffer).DataSize;
+            }
+            _ => {}
+        }
+        i = i.wrapping_add(1);
+    }
+
+    wined3d_decoder_decode((*decoder_impl).wined3d_decoder, bitstream_size, slice_control_size)
 }
 unsafe extern "system" fn d3d11_video_context_DecoderExtension(
     iface: *mut ID3D11VideoContext,
     decoder: *mut ID3D11VideoDecoder,
     extension: *const D3D11_VIDEO_DECODER_EXTENSION,
 ) -> HRESULT {
-    FIXME!("iface %p, decoder %p, extension %p, stub!\n", iface, decoder, extension);
-    E_NOTIMPL
+    let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
+    return wined3d_decoder_extension(
+        (*decoder_impl).wined3d_decoder,
+        (*extension).Function as core::ffi::c_uint,
+        (*extension).pPrivateInputData,
+        (*extension).PrivateInputDataSize as core::ffi::c_uint,
+        (*extension).pPrivateOutputData,
+        (*extension).PrivateOutputDataSize as core::ffi::c_uint,
+    );
 }
 unsafe extern "system" fn d3d11_video_context_VideoProcessorSetOutputTargetRect(
     iface: *mut ID3D11VideoContext,
@@ -3493,7 +3169,7 @@ unsafe extern "system" fn d3d11_video_context_VideoProcessorSetOutputBackgroundC
     yuv: BOOL,
     color: *const D3D11_VIDEO_COLOR,
 ) {
-    FIXME!("iface %p, processor %p, yuv %d, color {%.8e, %.8e, %.8e, %.8e}, stub!\n", iface, processor, yuv, (*color).u.RGBA.R as core::ffi::c_double, (*color).u.RGBA.G as core::ffi::c_double, (*color).u.RGBA.B as core::ffi::c_double, (*color).u.RGBA.A as core::ffi::c_double);
+    // FIXME("iface %p, processor %p, yuv %d, color {%.8e, %.8e, %.8e, %.8e}, stub!\n", iface, processor, yuv, color->RGBA.R, color->RGBA.G, color->RGBA.B, color->RGBA.A);
 }
 unsafe extern "system" fn d3d11_video_context_VideoProcessorSetOutputColorSpace(
     iface: *mut ID3D11VideoContext,
@@ -3960,13 +3636,13 @@ unsafe extern "C" fn impl_from_ID3D11Multithread(iface: *mut ID3D11Multithread) 
 
 unsafe extern "system" fn d3d11_multithread_QueryInterface(
     iface: *mut ID3D11Multithread,
-    iid: *const GUID,
-    out: *mut *mut core::ffi::c_void,
+    iid: REFIID,
+    out: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3D11Multithread(iface);
 
     return d3d11_device_context_QueryInterface(
-        core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface),
+        core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface),
         iid,
         out,
     );
@@ -3975,13 +3651,12 @@ unsafe extern "system" fn d3d11_multithread_QueryInterface(
 unsafe extern "system" fn d3d11_multithread_AddRef(iface: *mut ID3D11Multithread) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3D11Multithread(iface);
 
-    return d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface));
+    return d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_multithread_Release(iface: *mut ID3D11Multithread) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3D11Multithread(iface);
-
-    return d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface));
+    return d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_multithread_Enter(iface: *mut ID3D11Multithread) {
@@ -4012,21 +3687,29 @@ unsafe extern "C" fn impl_from_ID3DUserDefinedAnnotation(iface: *mut ID3DUserDef
     )) as *mut d3d11_device_context
 }
 
-unsafe extern "system" fn d3d11_user_defined_annotation_QueryInterface(iface: *mut ID3DUserDefinedAnnotation, iid: *const GUID, out: *mut *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn d3d11_user_defined_annotation_QueryInterface(
+    iface: *mut ID3DUserDefinedAnnotation,
+    iid: REFIID,
+    out: *mut *mut ::core::ffi::c_void,
+) -> HRESULT {
     let context: *mut d3d11_device_context = impl_from_ID3DUserDefinedAnnotation(iface);
-    return d3d11_device_context_QueryInterface(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface), iid, out);
+    return d3d11_device_context_QueryInterface(
+        core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface),
+        iid,
+        out,
+    );
 }
 
 unsafe extern "system" fn d3d11_user_defined_annotation_AddRef(iface: *mut ID3DUserDefinedAnnotation) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3DUserDefinedAnnotation(iface);
 
-    return d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface));
+    return d3d11_device_context_AddRef(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_user_defined_annotation_Release(iface: *mut ID3DUserDefinedAnnotation) -> ULONG {
     let context: *mut d3d11_device_context = impl_from_ID3DUserDefinedAnnotation(iface);
 
-    return d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext1_iface));
+    return d3d11_device_context_Release(core::ptr::addr_of_mut!((*context).ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d11_user_defined_annotation_BeginEvent(iface: *mut ID3DUserDefinedAnnotation, name: *const WCHAR) -> core::ffi::c_int {
@@ -4054,53 +3737,58 @@ unsafe extern "C" fn d3d11_device_context_init(
     device: *mut d3d_device,
     type_0: D3D11_DEVICE_CONTEXT_TYPE,
 ) {
-    (*context).ID3D11DeviceContext1_iface.lpVtbl =
-        &raw const d3d11_device_context_vtbl as *const ID3D11DeviceContext1Vtbl;
+    (*context).ID3D11DeviceContext4_iface.lpVtbl =
+        core::ptr::addr_of!(d3d11_device_context_vtbl) as *const ID3D11DeviceContext4Vtbl;
     (*context).ID3D11Multithread_iface.lpVtbl =
-        &raw const d3d11_multithread_vtbl as *const ID3D11MultithreadVtbl;
-    (*context).ID3D11VideoContext_iface.lpVtbl = &raw const d3d11_video_context_vtbl;
+        core::ptr::addr_of!(d3d11_multithread_vtbl) as *const ID3D11MultithreadVtbl;
+    (*context).ID3D11VideoContext_iface.lpVtbl =
+        core::ptr::addr_of!(d3d11_video_context_vtbl) as *const ID3D11VideoContextVtbl;
     (*context).ID3DUserDefinedAnnotation_iface.lpVtbl =
-        &raw const d3d11_user_defined_annotation_vtbl as *const ID3DUserDefinedAnnotationVtbl;
-    (*context).refcount = 1;
+        core::ptr::addr_of!(d3d11_user_defined_annotation_vtbl) as *const ID3DUserDefinedAnnotationVtbl;
+    (*context).refcount = 1 as LONG;
     (*context).type_ = type_0;
 
     (*context).device = device;
-    ID3D11Device2_AddRef(&raw mut (*device).ID3D11Device2_iface);
+    ID3D11Device5_AddRef(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface));
 
-    wined3d_private_store_init(&raw mut (*context).private_store);
+    wined3d_private_store_init(core::ptr::addr_of_mut!((*context).private_store));
 }
-unsafe extern "system" fn d3d11_device_QueryInterface(iface: *mut ID3D11Device2, iid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    return IUnknown_QueryInterface((*device).outer_unk, iid, out);
+unsafe extern "system" fn d3d11_device_QueryInterface(iface: *mut ID3D11Device5, iid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    IUnknown_QueryInterface((*device).outer_unk, iid, out)
 }
 
-unsafe extern "system" fn d3d11_device_AddRef(iface: *mut ID3D11Device2) -> ULONG {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_AddRef(iface: *mut ID3D11Device5) -> ULONG {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     IUnknown_AddRef((*device).outer_unk)
 }
 
-unsafe extern "system" fn d3d11_device_Release(iface: *mut ID3D11Device2) -> ULONG {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_Release(iface: *mut ID3D11Device5) -> ULONG {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     IUnknown_Release((*device).outer_unk)
 }
 
-unsafe extern "system" fn d3d11_device_CreateBuffer(iface: *mut ID3D11Device2, desc: *const D3D11_BUFFER_DESC, data: *const D3D11_SUBRESOURCE_DATA, buffer: *mut *mut ID3D11Buffer) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateBuffer(iface: *mut ID3D11Device5, desc: *const D3D11_BUFFER_DESC, data: *const D3D11_SUBRESOURCE_DATA, buffer: *mut *mut ID3D11Buffer) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_buffer = core::ptr::null_mut();
-    let hr: HRESULT = d3d_buffer_create(device, desc, data, core::ptr::addr_of_mut!(object));
+    let mut hr: HRESULT = 0;
+
+    hr = d3d_buffer_create(device, desc, data, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
+
     *buffer = core::ptr::addr_of_mut!((*object).ID3D11Buffer_iface);
+
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateTexture1D(iface: *mut ID3D11Device2, desc: *const D3D11_TEXTURE1D_DESC, data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture1D) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateTexture1D(iface: *mut ID3D11Device5, desc: *const D3D11_TEXTURE1D_DESC, data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture1D) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_texture1d = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    hr = d3d_texture1d_create(device, desc, data, &raw mut object);
+    hr = d3d_texture1d_create(device, desc, data, &mut object);
     if hr < 0 {
         return hr;
     }
@@ -4110,97 +3798,92 @@ unsafe extern "system" fn d3d11_device_CreateTexture1D(iface: *mut ID3D11Device2
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateTexture2D(iface: *mut ID3D11Device2, desc: *const D3D11_TEXTURE2D_DESC, data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture2D) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateTexture2D(iface: *mut ID3D11Device5, desc: *const D3D11_TEXTURE2D_DESC, data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture2D) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_texture2d = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
     hr = d3d_texture2d_create(device, desc, core::ptr::null_mut(), data, &mut object);
     if hr < 0 {
         return hr;
     }
 
-    *texture = core::ptr::addr_of_mut!((*object).ID3D11Texture2D_iface);
+    *texture = core::ptr::addr_of_mut!((*object).ID3D11Texture2D_iface) as *mut ID3D11Texture2D;
 
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateTexture3D(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     desc: *const D3D11_TEXTURE3D_DESC,
     data: *const D3D11_SUBRESOURCE_DATA,
     texture: *mut *mut ID3D11Texture3D,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_texture3d = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
-    hr = d3d_texture3d_create(device, desc, data, &raw mut object);
+    hr = d3d_texture3d_create(device, desc, data, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
 
-    *texture = &raw mut (*object).ID3D11Texture3D_iface;
+    *texture = core::ptr::addr_of_mut!((*object).ID3D11Texture3D_iface) as *mut ID3D11Texture3D;
 
-    S_OK
+    return S_OK;
 }
 unsafe extern "system" fn d3d11_device_CreateShaderResourceView(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: *mut ID3D11Resource,
     desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC,
     view: *mut *mut ID3D11ShaderResourceView,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let mut device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_shader_resource_view = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
+    let mut hr: HRESULT = 0;
+    WINE_TRACE!("iface %p, resource %p, desc %p, view %p.\n", iface, resource, desc, view);
     *view = core::ptr::null_mut();
-
     if resource.is_null() {
         return E_INVALIDARG;
     }
-
     hr = d3d_shader_resource_view_create(device, resource, desc, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
-
-    *view = core::ptr::addr_of_mut!((*object).ID3D11ShaderResourceView_iface) as *mut ID3D11ShaderResourceView;
-
+    *view = core::ptr::addr_of_mut!((*object).ID3D11ShaderResourceView_iface);
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateUnorderedAccessView(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: *mut ID3D11Resource,
     desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC,
     view: *mut *mut ID3D11UnorderedAccessView,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_unordered_access_view = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     *view = core::ptr::null_mut();
 
-    hr = d3d11_unordered_access_view_create(device, resource, desc, &raw mut object);
+    hr = d3d11_unordered_access_view_create(device, resource, desc, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
 
-    *view = &raw mut (*object).ID3D11UnorderedAccessView_iface;
+    *view = core::ptr::addr_of_mut!((*object).ID3D11UnorderedAccessView_iface);
 
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateRenderTargetView(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: *mut ID3D11Resource,
     desc: *const D3D11_RENDER_TARGET_VIEW_DESC,
     view: *mut *mut ID3D11RenderTargetView,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_rendertarget_view = core::ptr::null_mut();
-    let mut hr: HRESULT;
 
     *view = core::ptr::null_mut();
 
@@ -4208,25 +3891,25 @@ unsafe extern "system" fn d3d11_device_CreateRenderTargetView(
         return E_INVALIDARG;
     }
 
-    hr = d3d_rendertarget_view_create(device, resource, desc, core::ptr::addr_of_mut!(object));
+    let hr: HRESULT = d3d_rendertarget_view_create(device, resource, desc, &raw mut object);
     if hr < 0 {
         return hr;
     }
 
-    *view = core::ptr::addr_of_mut!((*object).ID3D11RenderTargetView_iface);
+    *view = &raw mut (*object).ID3D11RenderTargetView_iface;
 
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateDepthStencilView(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: *mut ID3D11Resource,
     desc: *const D3D11_DEPTH_STENCIL_VIEW_DESC,
     view: *mut *mut ID3D11DepthStencilView,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_depthstencil_view = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
     *view = core::ptr::null_mut();
 
@@ -4235,20 +3918,20 @@ unsafe extern "system" fn d3d11_device_CreateDepthStencilView(
         return hr;
     }
 
-    *view = core::ptr::addr_of_mut!((*object).ID3D11DepthStencilView_iface) as *mut ID3D11DepthStencilView;
+    *view = core::ptr::addr_of_mut!((*object).ID3D11DepthStencilView_iface);
 
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateInputLayout(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     element_descs: *const D3D11_INPUT_ELEMENT_DESC,
     element_count: UINT,
     shader_byte_code: *const core::ffi::c_void,
     shader_byte_code_length: SIZE_T,
     input_layout: *mut *mut ID3D11InputLayout,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_input_layout = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -4258,7 +3941,7 @@ unsafe extern "system" fn d3d11_device_CreateInputLayout(
         element_count,
         shader_byte_code,
         shader_byte_code_length,
-        &mut object,
+        core::ptr::addr_of_mut!(object),
     );
     if hr < 0 {
         return hr;
@@ -4269,9 +3952,38 @@ unsafe extern "system" fn d3d11_device_CreateInputLayout(
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateVertexShader(iface: *mut ID3D11Device2, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11VertexShader) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    let mut object: *mut d3d_vertex_shader = core::ptr::null_mut();
+unsafe extern "system" fn d3d11_device_CreateVertexShader(
+    iface: *mut ID3D11Device5,
+    byte_code: *const core::ffi::c_void,
+    byte_code_length: SIZE_T,
+    class_linkage: *mut ID3D11ClassLinkage,
+    shader: *mut *mut ID3D11VertexShader,
+) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    let mut object: *mut d3d_vertex_shader = core::ptr::null_mut::<d3d_vertex_shader>();
+    let mut hr: HRESULT;
+
+    WINE_TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+
+    *shader = core::ptr::null_mut::<ID3D11VertexShader>();
+
+    if !class_linkage.is_null() {
+        WINE_FIXME!("Class linkage is not implemented yet.\n");
+    }
+
+    hr = d3d_vertex_shader_create(device, byte_code, byte_code_length, &raw mut object);
+    if hr < 0 {
+        return hr;
+    }
+
+    *shader = &raw mut (*object).ID3D11VertexShader_iface;
+
+    return S_OK;
+}
+
+unsafe extern "system" fn d3d11_device_CreateGeometryShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11GeometryShader) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    let mut object: *mut d3d_geometry_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
     WINE_TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
@@ -4282,45 +3994,16 @@ unsafe extern "system" fn d3d11_device_CreateVertexShader(iface: *mut ID3D11Devi
         WINE_FIXME!("Class linkage is not implemented yet.\n");
     }
 
-    hr = d3d_vertex_shader_create(device, byte_code, byte_code_length, &mut object);
-    if hr < 0 {
-        return hr;
-    }
-
-    *shader = core::ptr::addr_of_mut!((*object).ID3D11VertexShader_iface);
-
-    return S_OK;
-}
-
-unsafe extern "system" fn d3d11_device_CreateGeometryShader(
-    iface: *mut ID3D11Device2,
-    byte_code: *const core::ffi::c_void,
-    byte_code_length: SIZE_T,
-    class_linkage: *mut ID3D11ClassLinkage,
-    shader: *mut *mut ID3D11GeometryShader,
-) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    let mut object: *mut d3d_geometry_shader = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
-    TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
-
-    *shader = core::ptr::null_mut();
-
-    if !class_linkage.is_null() {
-        FIXME!("Class linkage is not implemented yet.\n");
-    }
-
     hr = d3d_geometry_shader_create(
         device,
         byte_code,
         byte_code_length,
-        core::ptr::null_mut(),
+        core::ptr::null(),
         0,
         core::ptr::null(),
         0,
         0,
-        core::ptr::addr_of_mut!(object),
+        &mut object,
     );
     if hr < 0 {
         return hr;
@@ -4332,7 +4015,7 @@ unsafe extern "system" fn d3d11_device_CreateGeometryShader(
 }
 
 unsafe extern "system" fn d3d11_device_CreateGeometryShaderWithStreamOutput(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     byte_code: *const core::ffi::c_void,
     byte_code_length: SIZE_T,
     so_entries: *const D3D11_SO_DECLARATION_ENTRY,
@@ -4343,7 +4026,7 @@ unsafe extern "system" fn d3d11_device_CreateGeometryShaderWithStreamOutput(
     class_linkage: *mut ID3D11ClassLinkage,
     shader: *mut *mut ID3D11GeometryShader,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_geometry_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -4376,25 +4059,30 @@ unsafe extern "system" fn d3d11_device_CreateGeometryShaderWithStreamOutput(
 }
 
 unsafe extern "system" fn d3d11_device_CreatePixelShader(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     byte_code: *const core::ffi::c_void,
     byte_code_length: SIZE_T,
     class_linkage: *mut ID3D11ClassLinkage,
     shader: *mut *mut ID3D11PixelShader,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    let mut object: *mut d3d_pixel_shader = core::ptr::null_mut::<d3d_pixel_shader>();
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    let mut object: *mut d3d_pixel_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
     WINE_TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
 
-    *shader = core::ptr::null_mut::<ID3D11PixelShader>();
+    *shader = core::ptr::null_mut();
 
     if !class_linkage.is_null() {
         WINE_FIXME!("Class linkage is not implemented yet.\n");
     }
 
-    hr = d3d_pixel_shader_create(device, byte_code, byte_code_length, core::ptr::addr_of_mut!(object));
+    hr = d3d_pixel_shader_create(
+        device,
+        byte_code,
+        byte_code_length,
+        core::ptr::addr_of_mut!(object),
+    );
     if hr < 0 {
         return hr;
     }
@@ -4404,47 +4092,37 @@ unsafe extern "system" fn d3d11_device_CreatePixelShader(
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateHullShader(iface: *mut ID3D11Device2, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11HullShader) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateHullShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11HullShader) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_hull_shader = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     *shader = core::ptr::null_mut();
 
     if !class_linkage.is_null() {
-        FIXME!(b"Class linkage is not implemented yet.\n\0".as_ptr() as PCHAR);
     }
 
-    hr = d3d11_hull_shader_create(device, byte_code, byte_code_length, &mut object);
+    hr = d3d11_hull_shader_create(device, byte_code, byte_code_length, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
 
-    *shader = core::ptr::addr_of_mut!((*object).ID3D11HullShader_iface) as *mut ID3D11HullShader;
+    *shader = core::ptr::addr_of_mut!((*object).ID3D11HullShader_iface);
 
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateDomainShader(
-    iface: *mut ID3D11Device2,
-    byte_code: *const core::ffi::c_void,
-    byte_code_length: SIZE_T,
-    class_linkage: *mut ID3D11ClassLinkage,
-    shader: *mut *mut ID3D11DomainShader,
-) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateDomainShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11DomainShader) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_domain_shader = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
-
-    WINE_TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+    let mut hr: HRESULT;
 
     *shader = core::ptr::null_mut();
 
     if !class_linkage.is_null() {
-        WINE_FIXME!("Class linkage is not implemented yet.\n");
     }
 
-    hr = d3d11_domain_shader_create(device, byte_code, byte_code_length, &mut object);
+    hr = d3d11_domain_shader_create(device, byte_code, byte_code_length, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
@@ -4454,35 +4132,32 @@ unsafe extern "system" fn d3d11_device_CreateDomainShader(
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateComputeShader(
-    iface: *mut ID3D11Device2,
-    byte_code: *const core::ffi::c_void,
-    byte_code_length: SIZE_T,
-    class_linkage: *mut ID3D11ClassLinkage,
-    shader: *mut *mut ID3D11ComputeShader,
-) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateComputeShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11ComputeShader) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_compute_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
-    WINE_TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+
     *shader = core::ptr::null_mut();
-    if !class_linkage.is_null() {
-        WINE_FIXME!("Class linkage is not implemented yet.\n");
-    }
-    hr = d3d11_compute_shader_create(device, byte_code, byte_code_length, &mut object);
+
+    hr = d3d11_compute_shader_create(device, byte_code, byte_code_length, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
+
     *shader = core::ptr::addr_of_mut!((*object).ID3D11ComputeShader_iface);
+
     S_OK
 }
 
-unsafe extern "system" fn d3d11_device_CreateClassLinkage(iface: *mut ID3D11Device2, class_linkage: *mut *mut ID3D11ClassLinkage) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateClassLinkage(
+    iface: *mut ID3D11Device5,
+    class_linkage: *mut *mut ID3D11ClassLinkage,
+) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_class_linkage = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    hr = d3d11_class_linkage_create(device, &mut object);
+    hr = d3d11_class_linkage_create(device, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
@@ -4492,8 +4167,12 @@ unsafe extern "system" fn d3d11_device_CreateClassLinkage(iface: *mut ID3D11Devi
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateBlendState1(iface: *mut ID3D11Device2, desc: *const D3D11_BLEND_DESC1, state: *mut *mut ID3D11BlendState1) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateBlendState1(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_BLEND_DESC1,
+    state: *mut *mut ID3D11BlendState1,
+) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_blend_state = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -4502,22 +4181,27 @@ unsafe extern "system" fn d3d11_device_CreateBlendState1(iface: *mut ID3D11Devic
         return hr;
     }
 
-    *state = core::ptr::addr_of_mut!((*object).ID3D11BlendState1_iface);
+    *state = core::ptr::addr_of_mut!((*object).ID3D11BlendState1_iface) as *mut ID3D11BlendState1;
 
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateBlendState(iface: *mut ID3D11Device2, desc: *const D3D11_BLEND_DESC, blend_state: *mut *mut ID3D11BlendState) -> HRESULT {
+unsafe extern "system" fn d3d11_device_CreateBlendState(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_BLEND_DESC,
+    blend_state: *mut *mut ID3D11BlendState,
+) -> HRESULT {
     let mut d3d11_1_desc: D3D11_BLEND_DESC1 = core::mem::zeroed();
-    let mut i: ::core::ffi::c_uint = 0;
-    WINE_TRACE!("iface %p, desc %p, blend_state %p.\n", iface, desc, blend_state);
+    let mut i: u32;
+
     if desc.is_null() {
         return E_INVALIDARG;
     }
+
     d3d11_1_desc.AlphaToCoverageEnable = (*desc).AlphaToCoverageEnable;
     d3d11_1_desc.IndependentBlendEnable = (*desc).IndependentBlendEnable;
-    i = 0 as ::core::ffi::c_uint;
-    while i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as ::core::ffi::c_uint {
+    i = 0 as u32;
+    while i < (D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT) as u32 {
         d3d11_1_desc.RenderTarget[i as usize].BlendEnable = (*desc).RenderTarget[i as usize].BlendEnable;
         d3d11_1_desc.RenderTarget[i as usize].LogicOpEnable = (FALSE as i32);
         d3d11_1_desc.RenderTarget[i as usize].SrcBlend = (*desc).RenderTarget[i as usize].SrcBlend;
@@ -4530,6 +4214,7 @@ unsafe extern "system" fn d3d11_device_CreateBlendState(iface: *mut ID3D11Device
         d3d11_1_desc.RenderTarget[i as usize].RenderTargetWriteMask = (*desc).RenderTarget[i as usize].RenderTargetWriteMask;
         i = i.wrapping_add(1);
     }
+
     return d3d11_device_CreateBlendState1(
         iface,
         core::ptr::addr_of_mut!(d3d11_1_desc),
@@ -4537,118 +4222,108 @@ unsafe extern "system" fn d3d11_device_CreateBlendState(iface: *mut ID3D11Device
     );
 }
 
-unsafe extern "system" fn d3d11_device_CreateDepthStencilState(iface: *mut ID3D11Device2, desc: *const D3D11_DEPTH_STENCIL_DESC, depth_stencil_state: *mut *mut ID3D11DepthStencilState) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateDepthStencilState(iface: *mut ID3D11Device5, desc: *const D3D11_DEPTH_STENCIL_DESC, depth_stencil_state: *mut *mut ID3D11DepthStencilState) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_depthstencil_state = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
-    if {
-        hr = d3d_depthstencil_state_create(device, desc, &mut object);
-        hr
-    } < 0
-    {
+    let hr: HRESULT = d3d_depthstencil_state_create(device, desc, core::ptr::addr_of_mut!(object));
+    if hr < 0 {
         return hr;
     }
-
-    *depth_stencil_state = core::ptr::addr_of_mut!((*object).ID3D11DepthStencilState_iface) as *mut ID3D11DepthStencilState;
-
+    *depth_stencil_state = core::ptr::addr_of_mut!((*object).ID3D11DepthStencilState_iface);
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateRasterizerState(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     desc: *const D3D11_RASTERIZER_DESC,
     rasterizer_state: *mut *mut ID3D11RasterizerState,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_rasterizer_state = core::ptr::null_mut();
-    let mut desc1: D3D11_RASTERIZER_DESC1 = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
+    let mut desc2: D3D11_RASTERIZER_DESC2 = core::mem::zeroed();
+    let mut hr: HRESULT;
 
     if desc.is_null() {
         return E_INVALIDARG;
     }
 
     memcpy(
-        &raw mut desc1 as *mut core::ffi::c_void,
+        &raw mut desc2 as *mut core::ffi::c_void,
         desc as *const core::ffi::c_void,
-        core::mem::size_of::<D3D11_RASTERIZER_DESC>(),
+        core::mem::size_of::<D3D11_RASTERIZER_DESC>() as size_t,
     );
-    desc1.ForcedSampleCount = 0;
+    desc2.ForcedSampleCount = 0;
+    desc2.ConservativeRaster = D3D11_CONSERVATIVE_RASTERIZATION_MODE_OFF;
 
-    hr = d3d_rasterizer_state_create(device, &raw mut desc1, &raw mut object);
+    hr = d3d_rasterizer_state_create(device, &raw mut desc2, &raw mut object);
     if hr < 0 {
         return hr;
     }
 
-    *rasterizer_state = core::ptr::addr_of_mut!((*object).ID3D11RasterizerState1_iface)
-        as *mut ID3D11RasterizerState;
+    *rasterizer_state =
+        &raw mut (*object).ID3D11RasterizerState2_iface as *mut ID3D11RasterizerState;
 
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateSamplerState(iface: *mut ID3D11Device2, desc: *const D3D11_SAMPLER_DESC, sampler_state: *mut *mut ID3D11SamplerState) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateSamplerState(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_SAMPLER_DESC,
+    sampler_state: *mut *mut ID3D11SamplerState,
+) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_sampler_state = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
-    hr = d3d_sampler_state_create(device, desc, &mut object);
+    let hr: HRESULT = d3d_sampler_state_create(device, desc, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
-
     *sampler_state = core::ptr::addr_of_mut!((*object).ID3D11SamplerState_iface);
-
     return S_OK;
 }
 
 unsafe extern "system" fn d3d11_device_CreateQuery(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     desc: *const D3D11_QUERY_DESC,
     query: *mut *mut ID3D11Query,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_query = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    hr = d3d_query_create(device, desc, (FALSE) as BOOL, &raw mut object);
+    hr = d3d_query_create(device, desc, (FALSE) as BOOL, core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
 
     if !query.is_null() {
-        *query = &raw mut (*object).ID3D11Query_iface;
+        *query = core::ptr::addr_of_mut!((*object).ID3D11Query_iface) as *mut ID3D11Query;
         return S_OK;
     }
 
-    ID3D11Query_Release(&raw mut (*object).ID3D11Query_iface);
+    ID3D11Query_Release(core::ptr::addr_of_mut!((*object).ID3D11Query_iface) as *mut ID3D11Query);
     return S_FALSE;
 }
 
-unsafe extern "system" fn d3d11_device_CreatePredicate(iface: *mut ID3D11Device2, desc: *const D3D11_QUERY_DESC, predicate: *mut *mut ID3D11Predicate) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreatePredicate(iface: *mut ID3D11Device5, desc: *const D3D11_QUERY_DESC, predicate: *mut *mut ID3D11Predicate) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_query = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
-    hr = d3d_query_create(device, desc, (TRUE) as BOOL, core::ptr::addr_of_mut!(object));
+    let hr: HRESULT = d3d_query_create(device, desc, (TRUE) as BOOL, &mut object);
     if hr < 0 {
         return hr;
     }
-
     if !predicate.is_null() {
         *predicate = core::ptr::addr_of_mut!((*object).ID3D11Query_iface) as *mut ID3D11Predicate;
         return S_OK;
     }
-
     ID3D11Query_Release(core::ptr::addr_of_mut!((*object).ID3D11Query_iface));
-    return S_FALSE;
+    S_FALSE
 }
 unsafe extern "system" fn d3d11_device_CreateCounter(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     desc: *const D3D11_COUNTER_DESC,
     counter: *mut *mut ID3D11Counter,
 ) -> HRESULT {
-    FIXME!("iface %p, desc %p, counter %p stub!\n", iface, desc, counter);
+    // FIXME("iface %p, desc %p, counter %p stub!\n", iface, desc, counter);
     E_NOTIMPL
 }
 unsafe extern "C" fn d3d11_deferred_context_create(
@@ -4683,188 +4358,129 @@ unsafe extern "C" fn d3d11_deferred_context_create(
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateDeferredContext(iface: *mut ID3D11Device2, flags: UINT, context: *mut *mut ID3D11DeviceContext) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateDeferredContext(iface: *mut ID3D11Device5, flags: UINT, context: *mut *mut ID3D11DeviceContext) -> HRESULT {
+    let device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_device_context = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    hr = d3d11_deferred_context_create(device, flags, core::ptr::addr_of_mut!(object));
+    hr = d3d11_deferred_context_create(device, flags, &raw mut object);
     if hr < 0 {
         return hr;
     }
 
-    *context = core::ptr::addr_of_mut!((*object).ID3D11DeviceContext1_iface) as *mut ID3D11DeviceContext;
+    *context = core::ptr::addr_of_mut!((*object).ID3D11DeviceContext4_iface) as *mut ID3D11DeviceContext;
     return S_OK;
 }
 unsafe extern "system" fn d3d11_device_OpenSharedResource(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: HANDLE,
     iid: REFIID,
     out: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    FIXME!("iface %p, resource %p, iid %s, out %p stub!\n", iface, resource, debugstr_guid(iid), out);
+    // FIXME("iface %p, resource %p, iid %s, out %p stub!\n", iface, resource, debugstr_guid(iid), out);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn d3d11_device_CheckFormatSupport(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     format: DXGI_FORMAT,
     format_support: *mut UINT,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    struct FlagMapping {
+        rtype: wined3d_resource_type,
+        bind_flags: UINT,
+        usage: UINT,
+        flag: D3D11_FORMAT_SUPPORT,
+    }
+    static flag_mapping: [FlagMapping; 12] = [
+        FlagMapping { rtype: WINED3D_RTYPE_BUFFER, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: 0, flag: D3D11_FORMAT_SUPPORT_BUFFER },
+        FlagMapping { rtype: WINED3D_RTYPE_BUFFER, bind_flags: WINED3D_BIND_VERTEX_BUFFER, usage: 0, flag: D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER },
+        FlagMapping { rtype: WINED3D_RTYPE_BUFFER, bind_flags: WINED3D_BIND_INDEX_BUFFER, usage: 0, flag: D3D11_FORMAT_SUPPORT_IA_INDEX_BUFFER },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_1D, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: 0, flag: D3D11_FORMAT_SUPPORT_TEXTURE1D },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_2D, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: 0, flag: D3D11_FORMAT_SUPPORT_TEXTURE2D },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_3D, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: 0, flag: D3D11_FORMAT_SUPPORT_TEXTURE3D },
+        FlagMapping { rtype: WINED3D_RTYPE_NONE, bind_flags: WINED3D_BIND_RENDER_TARGET, usage: 0, flag: D3D11_FORMAT_SUPPORT_RENDER_TARGET },
+        FlagMapping { rtype: WINED3D_RTYPE_NONE, bind_flags: WINED3D_BIND_DEPTH_STENCIL, usage: 0, flag: D3D11_FORMAT_SUPPORT_DEPTH_STENCIL },
+        FlagMapping { rtype: WINED3D_RTYPE_NONE, bind_flags: WINED3D_BIND_UNORDERED_ACCESS, usage: 0, flag: D3D11_FORMAT_SUPPORT_TYPED_UNORDERED_ACCESS_VIEW },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_2D, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: WINED3DUSAGE_QUERY_WRAPANDMIP, flag: D3D11_FORMAT_SUPPORT_MIP },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_2D, bind_flags: WINED3D_BIND_SHADER_RESOURCE, usage: WINED3DUSAGE_QUERY_GENMIPMAP, flag: D3D11_FORMAT_SUPPORT_MIP_AUTOGEN },
+        FlagMapping { rtype: WINED3D_RTYPE_TEXTURE_2D, bind_flags: WINED3D_BIND_RENDER_TARGET, usage: WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING, flag: D3D11_FORMAT_SUPPORT_BLENDABLE },
+    ];
+
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut params: wined3d_device_creation_parameters = core::mem::zeroed();
     let mut wined3d_adapter: *mut wined3d_adapter = core::ptr::null_mut();
-    let mut wined3d_format: wined3d_format_id = WINED3DFMT_UNKNOWN;
-    let mut feature_level: D3D_FEATURE_LEVEL = 0 as D3D_FEATURE_LEVEL;
-    let mut wined3d: *mut wined3d = core::ptr::null_mut();
-    let mut i: ::core::ffi::c_uint;
-    let flag_mapping: [C2RustUnnamed_40; 12] = [
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_BUFFER,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_BUFFER,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_BUFFER,
-            bind_flags: WINED3D_BIND_VERTEX_BUFFER as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_BUFFER,
-            bind_flags: WINED3D_BIND_INDEX_BUFFER as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_IA_INDEX_BUFFER,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_1D,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_TEXTURE1D,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_2D,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_TEXTURE2D,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_3D,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_TEXTURE3D,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_NONE,
-            bind_flags: WINED3D_BIND_RENDER_TARGET as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_RENDER_TARGET,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_NONE,
-            bind_flags: WINED3D_BIND_DEPTH_STENCIL as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_DEPTH_STENCIL,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_NONE,
-            bind_flags: WINED3D_BIND_UNORDERED_ACCESS as ::core::ffi::c_uint,
-            usage: 0 as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_TYPED_UNORDERED_ACCESS_VIEW,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_2D,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: WINED3DUSAGE_QUERY_WRAPANDMIP as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_MIP,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_2D,
-            bind_flags: WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint,
-            usage: WINED3DUSAGE_QUERY_GENMIPMAP as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_MIP_AUTOGEN,
-        },
-        C2RustUnnamed_40 {
-            rtype: WINED3D_RTYPE_TEXTURE_2D,
-            bind_flags: WINED3D_BIND_RENDER_TARGET as ::core::ffi::c_uint,
-            usage: WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING as ::core::ffi::c_uint,
-            flag: D3D11_FORMAT_SUPPORT_BLENDABLE,
-        },
-    ];
+    let wined3d_format: wined3d_format_id = wined3dformat_from_dxgi_format(format);
+    let mut feature_level: D3D_FEATURE_LEVEL;
+    let mut wined3d: *mut wined3d;
+    let mut i: UINT;
     let mut hr: HRESULT;
 
-    wined3d_format = wined3dformat_from_dxgi_format(format);
-    if (format as UINT) != 0 && (wined3d_format as u64) == 0 {
-        WARN!(
-            b"Invalid format %#x.\n\0".as_ptr() as PCHAR,
-            format as ::core::ffi::c_uint,
-        );
-        *format_support = 0 as UINT;
+    if format != 0 && (wined3d_format as u64) == 0 {
+        WARN!(b"Invalid format %#x.\n\0".as_ptr() as PCHAR, format);
+        *format_support = 0;
         return E_FAIL;
     }
 
-    *format_support = 0 as UINT;
+    *format_support = 0;
 
     wined3d_mutex_lock();
     feature_level = (*(*device).state).feature_level;
     wined3d = wined3d_device_get_wined3d((*device).wined3d_device);
-    wined3d_device_get_creation_parameters((*device).wined3d_device, &mut params);
-    wined3d_adapter = wined3d_get_adapter(wined3d, params.adapter_idx as ::core::ffi::c_uint);
-    i = 0 as ::core::ffi::c_uint;
+    wined3d_device_get_creation_parameters((*device).wined3d_device, core::ptr::addr_of_mut!(params));
+    wined3d_adapter = wined3d_get_adapter(wined3d, params.adapter_idx as UINT);
+    i = 0;
     while (i as usize) < ARRAY_SIZE!(flag_mapping) as usize {
-        hr = wined3d_check_device_format(
-            wined3d,
-            wined3d_adapter,
-            params.device_type,
-            WINED3DFMT_UNKNOWN,
-            flag_mapping[i as usize].usage as uint32_t,
-            flag_mapping[i as usize].bind_flags,
-            flag_mapping[i as usize].rtype,
-            wined3d_format,
-        );
-        if hr == WINED3DERR_NOTAVAILABLE || hr == WINED3DOK_NOMIPGEN {
-            i = i.wrapping_add(1);
-            continue;
-        }
-        if hr != WINED3D_OK {
-            WARN!(
-                b"Failed to check device format support, hr %#lx.\n\0".as_ptr() as PCHAR,
-                hr,
+        'iter: {
+            hr = wined3d_check_device_format(
+                wined3d,
+                wined3d_adapter,
+                params.device_type,
+                WINED3DFMT_UNKNOWN,
+                flag_mapping[i as usize].usage,
+                flag_mapping[i as usize].bind_flags,
+                flag_mapping[i as usize].rtype,
+                wined3d_format,
             );
-            wined3d_mutex_unlock();
-            return E_FAIL;
-        }
+            if hr == WINED3DERR_NOTAVAILABLE || hr == WINED3DOK_NOMIPGEN {
+                break 'iter;
+            }
+            if hr != WINED3D_OK {
+                WARN!(b"Failed to check device format support, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                wined3d_mutex_unlock();
+                return E_FAIL;
+            }
 
-        *format_support |= flag_mapping[i as usize].flag as UINT;
+            *format_support |= flag_mapping[i as usize].flag as UINT;
+        }
         i = i.wrapping_add(1);
     }
     wined3d_mutex_unlock();
 
-    if (feature_level as UINT) < (D3D_FEATURE_LEVEL_10_0 as UINT) {
+    if feature_level < D3D_FEATURE_LEVEL_10_0 {
         *format_support &= !(D3D11_FORMAT_SUPPORT_BUFFER as UINT);
     }
 
     if *format_support
-        & ((D3D11_FORMAT_SUPPORT_TEXTURE1D as UINT)
-            | (D3D11_FORMAT_SUPPORT_TEXTURE2D as UINT)
-            | (D3D11_FORMAT_SUPPORT_TEXTURE3D as UINT))
+        & (D3D11_FORMAT_SUPPORT_TEXTURE1D as UINT
+            | D3D11_FORMAT_SUPPORT_TEXTURE2D as UINT
+            | D3D11_FORMAT_SUPPORT_TEXTURE3D as UINT)
         != 0
     {
         *format_support |= D3D11_FORMAT_SUPPORT_SHADER_LOAD as UINT;
         *format_support |= D3D11_FORMAT_SUPPORT_SHADER_SAMPLE as UINT;
         *format_support |= D3D11_FORMAT_SUPPORT_TEXTURECUBE as UINT;
 
-        if (feature_level as UINT) >= (D3D_FEATURE_LEVEL_10_1 as UINT) {
+        if feature_level >= D3D_FEATURE_LEVEL_10_1 {
             *format_support |= D3D11_FORMAT_SUPPORT_SHADER_GATHER as UINT;
         }
 
         if *format_support & (D3D11_FORMAT_SUPPORT_DEPTH_STENCIL as UINT) != 0 {
-            if (feature_level as UINT) >= (D3D_FEATURE_LEVEL_10_0 as UINT) {
+            if feature_level >= D3D_FEATURE_LEVEL_10_0 {
                 *format_support |= D3D11_FORMAT_SUPPORT_SHADER_SAMPLE_COMPARISON as UINT;
             }
 
-            if (feature_level as UINT) >= (D3D_FEATURE_LEVEL_10_1 as UINT) {
+            if feature_level >= D3D_FEATURE_LEVEL_10_1 {
                 *format_support |= D3D11_FORMAT_SUPPORT_SHADER_GATHER_COMPARISON as UINT;
             }
         }
@@ -4901,12 +4517,12 @@ unsafe extern "system" fn d3d11_device_CheckFormatSupport(
     };
 }
 unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     format: DXGI_FORMAT,
     sample_count: UINT,
     quality_level_count: *mut UINT,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut params: wined3d_device_creation_parameters = core::mem::zeroed();
     let mut wined3d_adapter: *mut wined3d_adapter = core::ptr::null_mut();
     let mut wined3d: *mut wined3d = core::ptr::null_mut();
@@ -4932,7 +4548,7 @@ unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels(
     wined3d_mutex_lock();
     wined3d = wined3d_device_get_wined3d((*device).wined3d_device);
     wined3d_device_get_creation_parameters((*device).wined3d_device, core::ptr::addr_of_mut!(params));
-    wined3d_adapter = wined3d_get_adapter(wined3d, params.adapter_idx as core::ffi::c_uint);
+    wined3d_adapter = wined3d_get_adapter(wined3d, params.adapter_idx);
     hr = wined3d_check_device_multisample_type(
         wined3d_adapter,
         params.device_type,
@@ -4952,13 +4568,13 @@ unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels(
     hr
 }
 unsafe extern "system" fn d3d11_device_CheckCounterInfo(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     info: *mut D3D11_COUNTER_INFO,
 ) {
-    FIXME!("iface %p, info %p stub!\n", iface, info);
+    // FIXME("iface %p, info %p stub!\n", iface, info);
 }
 unsafe extern "system" fn d3d11_device_CheckCounter(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     desc: *const D3D11_COUNTER_DESC,
     r#type: *mut D3D11_COUNTER_TYPE,
     active_counter_count: *mut UINT,
@@ -4969,239 +4585,202 @@ unsafe extern "system" fn d3d11_device_CheckCounter(
     description: *mut i8,
     description_length: *mut UINT,
 ) -> HRESULT {
-    FIXME!("iface %p, desc %p, type %p, active_counter_count %p, name %p, name_length %p, units %p, units_length %p, description %p, description_length %p stub!\n", iface, desc, r#type, active_counter_count, name, name_length, units, units_length, description, description_length);
+    // FIXME("iface %p, desc %p, type %p, active_counter_count %p, name %p, name_length %p, units %p, units_length %p, description %p, description_length %p stub!\n", iface, desc, type, active_counter_count, name, name_length, units, units_length, description, description_length);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn d3d11_device_CheckFeatureSupport(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     feature: D3D11_FEATURE,
-    feature_support_data: *mut ::core::ffi::c_void,
+    feature_support_data: *mut core::ffi::c_void,
     feature_support_data_size: UINT,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device = impl_from_ID3D11Device5(iface);
     let mut wined3d_caps: wined3d_caps = core::mem::zeroed();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
-    TRACE!(
-        b"iface %p, feature %u, feature_support_data %p, feature_support_data_size %u.\n\0"
-            .as_ptr() as PCHAR,
-        iface,
-        feature as UINT,
-        feature_support_data,
-        feature_support_data_size,
-    );
-
-    match feature as ::core::ffi::c_uint {
+    match feature {
         D3D11_FEATURE_THREADING => {
-            let threading_data: *mut D3D11_FEATURE_DATA_THREADING =
-                feature_support_data as *mut D3D11_FEATURE_DATA_THREADING;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_THREADING>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let threading_data = feature_support_data as *mut D3D11_FEATURE_DATA_THREADING;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_THREADING>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
-            FIXME!(b"Returning fake threading support data.\n\0".as_ptr() as PCHAR);
-            (*threading_data).DriverConcurrentCreates = TRUE as BOOL;
-            (*threading_data).DriverCommandLists = TRUE as BOOL;
+            (*threading_data).DriverConcurrentCreates = (TRUE as i32);
+            (*threading_data).DriverCommandLists = (TRUE as i32);
             return S_OK;
         }
 
         D3D11_FEATURE_DOUBLES => {
-            let doubles_data: *mut D3D11_FEATURE_DATA_DOUBLES =
-                feature_support_data as *mut D3D11_FEATURE_DATA_DOUBLES;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_DOUBLES>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let doubles_data = feature_support_data as *mut D3D11_FEATURE_DATA_DOUBLES;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_DOUBLES>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
             wined3d_mutex_lock();
-            hr = wined3d_device_get_device_caps((*device).wined3d_device, &mut wined3d_caps);
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
             wined3d_mutex_unlock();
             if hr < 0 {
-                WARN!(b"Failed to get device caps, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
                 return hr;
             }
 
-            (*doubles_data).DoublePrecisionFloatShaderOps = wined3d_caps.shader_double_precision;
+            (*doubles_data).DoublePrecisionFloatShaderOps = wined3d_caps.shader_double_precision as BOOL;
             return S_OK;
         }
 
         D3D11_FEATURE_D3D9_OPTIONS => {
-            let options: *mut D3D11_FEATURE_DATA_D3D9_OPTIONS =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D9_OPTIONS;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D9_OPTIONS>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options = feature_support_data as *mut D3D11_FEATURE_DATA_D3D9_OPTIONS;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D9_OPTIONS>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
             wined3d_mutex_lock();
-            hr = wined3d_device_get_device_caps((*device).wined3d_device, &mut wined3d_caps);
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
             wined3d_mutex_unlock();
             if hr < 0 {
-                WARN!(b"Failed to get device caps, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
                 return hr;
             }
 
             (*options).FullNonPow2TextureSupport =
-                ((wined3d_caps.TextureCaps & WINED3DPTEXTURECAPS_POW2 as DWORD) == 0) as BOOL;
+                ((wined3d_caps.TextureCaps & WINED3DPTEXTURECAPS_POW2) == 0) as BOOL;
             return S_OK;
         }
 
         D3D11_FEATURE_D3D10_X_HARDWARE_OPTIONS => {
-            let options: *mut D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_0 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
             wined3d_mutex_lock();
-            hr = wined3d_device_get_device_caps((*device).wined3d_device, &mut wined3d_caps);
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
             wined3d_mutex_unlock();
             if hr < 0 {
-                WARN!(b"Failed to get device caps, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
                 return hr;
             }
 
-            (*options).ComputeShaders_Plus_RawAndStructuredBuffers_Via_Shader_4_x =
-                (wined3d_caps.max_feature_level as ::core::ffi::c_uint
-                    >= WINED3D_FEATURE_LEVEL_11 as ::core::ffi::c_uint)
-                    as ::core::ffi::c_int as BOOL;
+            (*options_0).ComputeShaders_Plus_RawAndStructuredBuffers_Via_Shader_4_x =
+                (wined3d_caps.max_feature_level as core::ffi::c_uint >= WINED3D_FEATURE_LEVEL_11 as core::ffi::c_uint) as BOOL;
             return S_OK;
         }
 
         D3D11_FEATURE_D3D11_OPTIONS => {
-            let options: *mut D3D11_FEATURE_DATA_D3D11_OPTIONS =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_1 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
-            FIXME!(b"Returning fake Options support data.\n\0".as_ptr() as PCHAR);
-            (*options).OutputMergerLogicOp = FALSE as BOOL;
-            (*options).UAVOnlyRenderingForcedSampleCount = FALSE as BOOL;
-            (*options).DiscardAPIsSeenByDriver = FALSE as BOOL;
-            (*options).FlagsForUpdateAndCopySeenByDriver = FALSE as BOOL;
-            (*options).ClearView = FALSE as BOOL;
-            (*options).CopyWithOverlap = FALSE as BOOL;
-            (*options).ConstantBufferPartialUpdate = TRUE as BOOL;
-            (*options).ConstantBufferOffsetting = TRUE as BOOL;
-            (*options).MapNoOverwriteOnDynamicConstantBuffer = TRUE as BOOL;
-            (*options).MapNoOverwriteOnDynamicBufferSRV = TRUE as BOOL;
-            (*options).MultisampleRTVWithForcedSampleCountOne = FALSE as BOOL;
-            (*options).SAD4ShaderInstructions = FALSE as BOOL;
-            (*options).ExtendedDoublesShaderInstructions = FALSE as BOOL;
-            (*options).ExtendedResourceSharing = FALSE as BOOL;
+            FIXME!("Returning fake Options support data.\n");
+            (*options_1).OutputMergerLogicOp = (FALSE as i32);
+            (*options_1).UAVOnlyRenderingForcedSampleCount = (FALSE as i32);
+            (*options_1).DiscardAPIsSeenByDriver = (FALSE as i32);
+            (*options_1).FlagsForUpdateAndCopySeenByDriver = (FALSE as i32);
+            (*options_1).ClearView = (FALSE as i32);
+            (*options_1).CopyWithOverlap = (FALSE as i32);
+            (*options_1).ConstantBufferPartialUpdate = (TRUE as i32);
+            (*options_1).ConstantBufferOffsetting = (TRUE as i32);
+            (*options_1).MapNoOverwriteOnDynamicConstantBuffer = (TRUE as i32);
+            (*options_1).MapNoOverwriteOnDynamicBufferSRV = (TRUE as i32);
+            (*options_1).MultisampleRTVWithForcedSampleCountOne = (FALSE as i32);
+            (*options_1).SAD4ShaderInstructions = (FALSE as i32);
+            (*options_1).ExtendedDoublesShaderInstructions = (FALSE as i32);
+            (*options_1).ExtendedResourceSharing = (FALSE as i32);
             return S_OK;
         }
 
         D3D11_FEATURE_D3D11_OPTIONS1 => {
-            let options: *mut D3D11_FEATURE_DATA_D3D11_OPTIONS1 =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS1;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS1>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_2 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS1;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS1>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
-            FIXME!(b"Returning fake Options1 support data.\n\0".as_ptr() as PCHAR);
-            (*options).TiledResourcesTier = D3D11_TILED_RESOURCES_NOT_SUPPORTED;
-            (*options).MinMaxFiltering = FALSE as BOOL;
-            (*options).ClearViewAlsoSupportsDepthOnlyFormats = FALSE as BOOL;
-            (*options).MapOnDefaultBuffers = FALSE as BOOL;
+            wined3d_mutex_lock();
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
+            wined3d_mutex_unlock();
+            if hr < 0 {
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
+                return hr;
+            }
+
+            FIXME!("Returning fake Options1 support data.\n");
+            (*options_2).TiledResourcesTier = D3D11_TILED_RESOURCES_NOT_SUPPORTED;
+            (*options_2).MinMaxFiltering = wined3d_caps.min_max_filtering as BOOL;
+            (*options_2).ClearViewAlsoSupportsDepthOnlyFormats = (FALSE as i32);
+            (*options_2).MapOnDefaultBuffers = (FALSE as i32);
             return S_OK;
         }
 
         D3D11_FEATURE_D3D11_OPTIONS2 => {
-            let options: *mut D3D11_FEATURE_DATA_D3D11_OPTIONS2 =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS2;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS2>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_3 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS2;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS2>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
             wined3d_mutex_lock();
-            hr = wined3d_device_get_device_caps((*device).wined3d_device, &mut wined3d_caps);
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
             wined3d_mutex_unlock();
             if hr < 0 {
-                WARN!(b"Failed to get device caps, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
                 return hr;
             }
 
-            (*options).PSSpecifiedStencilRefSupported = wined3d_caps.stencil_export;
-            (*options).TypedUAVLoadAdditionalFormats = FALSE as BOOL;
-            (*options).ROVsSupported = FALSE as BOOL;
-            (*options).ConservativeRasterizationTier = D3D11_CONSERVATIVE_RASTERIZATION_NOT_SUPPORTED;
-            (*options).TiledResourcesTier = D3D11_TILED_RESOURCES_NOT_SUPPORTED;
-            (*options).MapOnDefaultTextures = FALSE as BOOL;
-            (*options).StandardSwizzle = FALSE as BOOL;
-            (*options).UnifiedMemoryArchitecture = FALSE as BOOL;
+            (*options_3).PSSpecifiedStencilRefSupported = wined3d_caps.stencil_export as BOOL;
+            (*options_3).TypedUAVLoadAdditionalFormats = (FALSE as i32);
+            (*options_3).ROVsSupported = (FALSE as i32);
+            (*options_3).ConservativeRasterizationTier = D3D11_CONSERVATIVE_RASTERIZATION_NOT_SUPPORTED;
+            (*options_3).TiledResourcesTier = D3D11_TILED_RESOURCES_NOT_SUPPORTED;
+            (*options_3).MapOnDefaultTextures = (FALSE as i32);
+            (*options_3).StandardSwizzle = (FALSE as i32);
+            (*options_3).UnifiedMemoryArchitecture = (FALSE as i32);
             return S_OK;
         }
 
         D3D11_FEATURE_D3D11_OPTIONS3 => {
-            let options: *mut D3D11_FEATURE_DATA_D3D11_OPTIONS3 =
-                feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS3;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS3>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_4 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D11_OPTIONS3;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_D3D11_OPTIONS3>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
             wined3d_mutex_lock();
-            hr = wined3d_device_get_device_caps((*device).wined3d_device, &mut wined3d_caps);
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
             wined3d_mutex_unlock();
             if hr < 0 {
-                WARN!(b"Failed to get device caps, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
                 return hr;
             }
 
-            (*options).VPAndRTArrayIndexFromAnyShaderFeedingRasterizer =
-                wined3d_caps.viewport_array_index_any_shader;
+            (*options_4).VPAndRTArrayIndexFromAnyShaderFeedingRasterizer =
+                wined3d_caps.viewport_array_index_any_shader as BOOL;
             return S_OK;
         }
 
         D3D11_FEATURE_ARCHITECTURE_INFO => {
-            let options: *mut D3D11_FEATURE_DATA_ARCHITECTURE_INFO =
-                feature_support_data as *mut D3D11_FEATURE_DATA_ARCHITECTURE_INFO;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_ARCHITECTURE_INFO>() as usize
-            {
-                WARN!(b"Invalid data size.\n\0".as_ptr() as PCHAR);
+            let options_5 = feature_support_data as *mut D3D11_FEATURE_DATA_ARCHITECTURE_INFO;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_ARCHITECTURE_INFO>() as usize {
+                WARN!("Invalid data size.\n");
                 return E_INVALIDARG;
             }
 
-            FIXME!(b"Returning fake data architecture info.\n\0".as_ptr() as PCHAR);
-            (*options).TileBasedDeferredRenderer = FALSE as BOOL;
+            FIXME!("Returning fake data architecture info.\n");
+            (*options_5).TileBasedDeferredRenderer = (FALSE as i32);
             return S_OK;
         }
 
         D3D11_FEATURE_FORMAT_SUPPORT => {
-            let data: *mut D3D11_FEATURE_DATA_FORMAT_SUPPORT =
-                feature_support_data as *mut D3D11_FEATURE_DATA_FORMAT_SUPPORT;
-            if feature_support_data_size as usize
-                != ::core::mem::size_of::<D3D11_FEATURE_DATA_FORMAT_SUPPORT>() as usize
-            {
-                WARN!(
-                    b"Invalid size %u for D3D11_FEATURE_FORMAT_SUPPORT.\n\0".as_ptr() as PCHAR,
-                    feature_support_data_size,
-                );
+            let data = feature_support_data as *mut D3D11_FEATURE_DATA_FORMAT_SUPPORT;
+            if feature_support_data_size as usize != core::mem::size_of::<D3D11_FEATURE_DATA_FORMAT_SUPPORT>() as usize {
+                WARN!("Invalid size %u for D3D11_FEATURE_FORMAT_SUPPORT.\n", feature_support_data_size);
                 return E_INVALIDARG;
             }
 
@@ -5212,18 +4791,39 @@ unsafe extern "system" fn d3d11_device_CheckFeatureSupport(
             );
         }
 
+        D3D11_FEATURE_D3D9_SIMPLE_INSTANCING_SUPPORT => {
+            let data_0 = feature_support_data as *mut D3D11_FEATURE_DATA_D3D9_SIMPLE_INSTANCING_SUPPORT;
+            if feature_support_data_size as usize
+                != core::mem::size_of::<D3D11_FEATURE_DATA_D3D9_SIMPLE_INSTANCING_SUPPORT>() as usize
+            {
+                WARN!("Invalid size %u for D3D11_FEATURE_D3D9_SIMPLE_INSTANCING_SUPPORT.\n", feature_support_data_size);
+                return E_INVALIDARG;
+            }
+
+            wined3d_mutex_lock();
+            hr = wined3d_device_get_device_caps((*device).wined3d_device, core::ptr::addr_of_mut!(wined3d_caps));
+            wined3d_mutex_unlock();
+            if hr < 0 {
+                WARN!("Failed to get device caps, hr %#lx.\n", hr);
+                return hr;
+            }
+
+            (*data_0).SimpleInstancingSupported = wined3d_caps.simple_instancing as BOOL;
+            return S_OK;
+        }
+
         _ => {
-            FIXME!(b"Unhandled feature %#x.\n\0".as_ptr() as PCHAR, feature as UINT);
+            FIXME!("Unhandled feature %#x.\n", feature as core::ffi::c_uint);
             return E_NOTIMPL;
         }
     }
 }
 
-unsafe extern "system" fn d3d11_device_GetPrivateData(iface: *mut ID3D11Device2, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn d3d11_device_GetPrivateData(iface: *mut ID3D11Device5, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
     let mut dxgi_device: *mut IDXGIDevice = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    hr = ID3D11Device2_QueryInterface(iface, &raw const IID_IDXGIDevice, &raw mut dxgi_device as *mut *mut core::ffi::c_void);
+    hr = ID3D11Device5_QueryInterface(iface, &IID_IDXGIDevice, &mut dxgi_device as *mut *mut IDXGIDevice as *mut *mut core::ffi::c_void);
     if hr < 0 {
         return hr;
     }
@@ -5233,11 +4833,11 @@ unsafe extern "system" fn d3d11_device_GetPrivateData(iface: *mut ID3D11Device2,
     hr
 }
 
-unsafe extern "system" fn d3d11_device_SetPrivateData(iface: *mut ID3D11Device2, guid: REFGUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn d3d11_device_SetPrivateData(iface: *mut ID3D11Device5, guid: *const GUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
     let mut dxgi_device: *mut IDXGIDevice = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    hr = ID3D11Device2_QueryInterface(iface, &IID_IDXGIDevice, core::ptr::addr_of_mut!(dxgi_device) as *mut *mut core::ffi::c_void);
+    hr = ID3D11Device5_QueryInterface(iface, &IID_IDXGIDevice, core::ptr::addr_of_mut!(dxgi_device) as *mut *mut core::ffi::c_void);
     if hr < 0 {
         return hr;
     }
@@ -5247,14 +4847,22 @@ unsafe extern "system" fn d3d11_device_SetPrivateData(iface: *mut ID3D11Device2,
     hr
 }
 
-unsafe extern "system" fn d3d11_device_SetPrivateDataInterface(iface: *mut ID3D11Device2, guid: *const GUID, data: *const IUnknown) -> HRESULT {
+unsafe extern "system" fn d3d11_device_SetPrivateDataInterface(
+    iface: *mut ID3D11Device5,
+    guid: REFGUID,
+    data: *const IUnknown,
+) -> HRESULT {
     let mut dxgi_device: *mut IDXGIDevice = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    if ({
-        hr = ID3D11Device2_QueryInterface(iface, &raw const IID_IDXGIDevice, &raw mut dxgi_device as *mut *mut core::ffi::c_void);
+    if {
+        hr = ID3D11Device5_QueryInterface(
+            iface,
+            core::ptr::addr_of!(IID_IDXGIDevice),
+            core::ptr::addr_of_mut!(dxgi_device) as *mut *mut core::ffi::c_void,
+        );
         hr
-    }) < 0
+    } < 0
     {
         return hr;
     }
@@ -5264,51 +4872,52 @@ unsafe extern "system" fn d3d11_device_SetPrivateDataInterface(iface: *mut ID3D1
     return hr;
 }
 
-unsafe extern "system" fn d3d11_device_GetFeatureLevel(iface: *mut ID3D11Device2) -> D3D_FEATURE_LEVEL {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_GetFeatureLevel(iface: *mut ID3D11Device5) -> D3D_FEATURE_LEVEL {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
 
-    (*(*device).state).feature_level
+    return (*(*device).state).feature_level;
 }
-unsafe extern "system" fn d3d11_device_GetCreationFlags(iface: *mut ID3D11Device2) -> UINT {
-    FIXME!("iface %p stub!\n", iface);
+unsafe extern "system" fn d3d11_device_GetCreationFlags(iface: *mut ID3D11Device5) -> UINT {
+    // FIXME("iface %p stub!\n", iface);
     0
 }
 unsafe extern "system" fn d3d11_device_GetDeviceRemovedReason(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
 ) -> HRESULT {
     WARN!("iface %p stub!\n", iface);
     S_OK
 }
 
-unsafe extern "system" fn d3d11_device_GetImmediateContext(iface: *mut ID3D11Device2, immediate_context: *mut *mut ID3D11DeviceContext) {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    *immediate_context = core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext1_iface) as *mut ID3D11DeviceContext;
+unsafe extern "system" fn d3d11_device_GetImmediateContext(iface: *mut ID3D11Device5, immediate_context: *mut *mut ID3D11DeviceContext) {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+
+    *immediate_context = core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface) as *mut ID3D11DeviceContext;
     ID3D11DeviceContext_AddRef(*immediate_context);
 }
 unsafe extern "system" fn d3d11_device_SetExceptionMode(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     flags: UINT,
 ) -> HRESULT {
-    FIXME!("iface %p, flags %#x stub!\n", iface, flags);
+    // FIXME("iface %p, flags %#x stub!\n", iface, flags);
     E_NOTIMPL
 }
-unsafe extern "system" fn d3d11_device_GetExceptionMode(iface: *mut ID3D11Device2) -> UINT {
-    FIXME!("iface %p stub!\n", iface);
+unsafe extern "system" fn d3d11_device_GetExceptionMode(iface: *mut ID3D11Device5) -> UINT {
+    // FIXME("iface %p stub!\n", iface);
     0
 }
 
-unsafe extern "system" fn d3d11_device_GetImmediateContext1(iface: *mut ID3D11Device2, immediate_context: *mut *mut ID3D11DeviceContext1) {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
-    *immediate_context = core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext1_iface);
+unsafe extern "system" fn d3d11_device_GetImmediateContext1(iface: *mut ID3D11Device5, immediate_context: *mut *mut ID3D11DeviceContext1) {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    *immediate_context = core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface) as *mut ID3D11DeviceContext1;
     ID3D11DeviceContext1_AddRef(*immediate_context);
 }
 
 unsafe extern "system" fn d3d11_device_CreateDeferredContext1(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     flags: UINT,
     context: *mut *mut ID3D11DeviceContext1,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_device_context = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -5317,31 +4926,43 @@ unsafe extern "system" fn d3d11_device_CreateDeferredContext1(
         return hr;
     }
 
-    *context = &raw mut (*object).ID3D11DeviceContext1_iface;
+    *context = core::ptr::addr_of_mut!((*object).ID3D11DeviceContext4_iface) as *mut ID3D11DeviceContext1;
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_device_CreateRasterizerState1(iface: *mut ID3D11Device2, desc: *const D3D11_RASTERIZER_DESC1, state: *mut *mut ID3D11RasterizerState1) -> HRESULT {
-    let mut device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+unsafe extern "system" fn d3d11_device_CreateRasterizerState1(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_RASTERIZER_DESC1,
+    state: *mut *mut ID3D11RasterizerState1,
+) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d_rasterizer_state = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut desc2: D3D11_RASTERIZER_DESC2 = core::mem::zeroed();
+    let mut hr: HRESULT = 0;
 
     if desc.is_null() {
         return E_INVALIDARG;
     }
 
-    hr = d3d_rasterizer_state_create(device, desc, core::ptr::addr_of_mut!(object));
+    memcpy(
+        &raw mut desc2 as *mut core::ffi::c_void,
+        desc as *const core::ffi::c_void,
+        core::mem::size_of::<D3D11_RASTERIZER_DESC1>(),
+    );
+    desc2.ConservativeRaster = D3D11_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+
+    hr = d3d_rasterizer_state_create(device, &raw mut desc2, &raw mut object);
     if hr < 0 {
         return hr;
     }
 
-    *state = core::ptr::addr_of_mut!((*object).ID3D11RasterizerState1_iface);
+    *state = core::ptr::addr_of_mut!((*object).ID3D11RasterizerState2_iface) as *mut ID3D11RasterizerState1;
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     flags: UINT,
     feature_levels: *const D3D_FEATURE_LEVEL,
     feature_level_count: UINT,
@@ -5350,17 +4971,11 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
     chosen_feature_level: *mut D3D_FEATURE_LEVEL,
     state: *mut *mut ID3DDeviceContextState,
 ) -> HRESULT {
-    let device: *mut d3d_device = impl_from_ID3D11Device2(iface);
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut state_impl: *mut d3d_device_context_state = core::ptr::null_mut();
     let mut wined3d_state: *mut wined3d_state = core::ptr::null_mut();
     let mut feature_level: D3D_FEATURE_LEVEL = 0 as D3D_FEATURE_LEVEL;
     let mut hr: HRESULT = E_INVALIDARG;
-
-    TRACE!("iface %p, flags %#x, feature_levels %p, feature_level_count %u, sdk_version %u, emulated_interface %s, chosen_feature_level %p, state %p.\n", iface, flags, feature_levels, feature_level_count, sdk_version, debugstr_guid(emulated_interface), chosen_feature_level, state);
-
-    if flags != 0 {
-        FIXME!("Ignoring flags %#x.\n", flags);
-    }
 
     wined3d_mutex_lock();
 
@@ -5373,7 +4988,7 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
             (*device).wined3d_device,
             feature_levels as *const wined3d_feature_level,
             feature_level_count,
-            &mut wined3d_state,
+            core::ptr::addr_of_mut!(wined3d_state),
         );
         if hr < 0 {
             break 'fail;
@@ -5392,8 +5007,8 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
         }
 
         state_impl = calloc(
-            (1 as size_t) as _,
-            (core::mem::size_of::<d3d_device_context_state>() as size_t) as _,
+            1,
+            (core::mem::size_of::<d3d_device_context_state>()) as _,
         ) as *mut d3d_device_context_state;
         if state_impl.is_null() {
             wined3d_state_destroy(wined3d_state);
@@ -5404,12 +5019,12 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
         d3d_device_context_state_init(state_impl, device, feature_level, emulated_interface);
         if d3d_device_context_state_add_entry(state_impl, device, wined3d_state) == 0 {
             wined3d_state_destroy(wined3d_state);
-            ID3DDeviceContextState_Release(&raw mut (*state_impl).ID3DDeviceContextState_iface);
+            ID3DDeviceContextState_Release(core::ptr::addr_of_mut!((*state_impl).ID3DDeviceContextState_iface));
             hr = E_FAIL;
             break 'fail;
         }
 
-        *state = &raw mut (*state_impl).ID3DDeviceContextState_iface;
+        *state = core::ptr::addr_of_mut!((*state_impl).ID3DDeviceContextState_iface);
         (*device).d3d11_only = (FALSE as i32);
         wined3d_mutex_unlock();
 
@@ -5426,40 +5041,40 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
     hr
 }
 unsafe extern "system" fn d3d11_device_OpenSharedResource1(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     handle: HANDLE,
     iid: REFIID,
     resource: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    FIXME!("iface %p, handle %p, iid %s, resource %p stub!\n", iface, handle, debugstr_guid(iid), resource);
+    // FIXME("iface %p, handle %p, iid %s, resource %p stub!\n", iface, handle, debugstr_guid(iid), resource);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_OpenSharedResourceByName(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     name: *const WCHAR,
     access: DWORD,
     iid: REFIID,
     resource: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    FIXME!("iface %p, name %s, access %#lx, iid %s, resource %p stub!\n", iface, debugstr_w(name), access, debugstr_guid(iid), resource);
+    // FIXME("iface %p, name %s, access %#lx, iid %s, resource %p stub!\n", iface, debugstr_w(name), access, debugstr_guid(iid), resource);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_GetImmediateContext2(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     context: *mut *mut ID3D11DeviceContext2,
 ) {
-    FIXME!("iface %p, context %p stub!\n", iface, context);
+    // FIXME("iface %p, context %p stub!\n", iface, context);
 }
 unsafe extern "system" fn d3d11_device_CreateDeferredContext2(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     flags: UINT,
     context: *mut *mut ID3D11DeviceContext2,
 ) -> HRESULT {
-    FIXME!("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
+    // FIXME("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_GetResourceTiling(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     resource: *mut ID3D11Resource,
     tile_count: *mut UINT,
     mip_desc: *mut D3D11_PACKED_MIP_DESC,
@@ -5468,40 +5083,46 @@ unsafe extern "system" fn d3d11_device_GetResourceTiling(
     first_subresource_tiling: UINT,
     subresource_tiling: *mut D3D11_SUBRESOURCE_TILING,
 ) {
-    FIXME!("iface %p, resource %p, tile_count %p, mip_desc %p, tile_shape %p, subresource_tiling_count %p, first_subresource_tiling %u, subresource_tiling %p stub!\n", iface, resource, tile_count, mip_desc, tile_shape, subresource_tiling_count, first_subresource_tiling, subresource_tiling);
+    // FIXME("iface %p, resource %p, tile_count %p, mip_desc %p, tile_shape %p, subresource_tiling_count %p, first_subresource_tiling %u, subresource_tiling %p stub!\n", iface, resource, tile_count, mip_desc, tile_shape, subresource_tiling_count, first_subresource_tiling, subresource_tiling);
 }
 unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels1(
-    iface: *mut ID3D11Device2,
+    iface: *mut ID3D11Device5,
     format: DXGI_FORMAT,
     sample_count: UINT,
     flags: UINT,
     quality_level_count: *mut UINT,
 ) -> HRESULT {
-    FIXME!("iface %p, format %#x, sample_count %u, flags %#x, quality_level_count %p stub!\n", iface, format, sample_count, flags, quality_level_count);
+    // FIXME("iface %p, format %#x, sample_count %u, flags %#x, quality_level_count %p stub!\n", iface, format, sample_count, flags, quality_level_count);
     E_NOTIMPL
 }
 unsafe extern "C" fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut d3d_device {
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3d_device, IUnknown_inner)) as *mut d3d_device
 }
-unsafe extern "system" fn d3d_device_inner_QueryInterface(iface: *mut IUnknown, riid: *const IID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    let device: *mut d3d_device = impl_from_IUnknown(iface);
+unsafe extern "system" fn d3d_device_inner_QueryInterface(iface: *mut IUnknown, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
+    let device = impl_from_IUnknown(iface);
 
-    if IsEqualGUID!(riid, &IID_ID3D11Device2)
-        || IsEqualGUID!(riid, &IID_ID3D11Device1)
-        || IsEqualGUID!(riid, &IID_ID3D11Device)
-        || IsEqualGUID!(riid, &IID_IUnknown)
+    if IsEqualGUID!(riid, &raw const IID_ID3D11Device5)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11Device4)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11Device3)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11Device2)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11Device1)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11Device)
+        || IsEqualGUID!(riid, &raw const IID_IUnknown)
     {
-        *out = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface) as *mut core::ffi::c_void;
+        *out = &raw mut (*device).ID3D11Device5_iface as *mut core::ffi::c_void;
     } else if (*device).d3d11_only == 0
-        && (IsEqualGUID!(riid, &IID_ID3D10Device1) || IsEqualGUID!(riid, &IID_ID3D10Device))
+        && (IsEqualGUID!(riid, &raw const IID_ID3D10Device1)
+            || IsEqualGUID!(riid, &raw const IID_ID3D10Device))
     {
-        *out = core::ptr::addr_of_mut!((*device).ID3D10Device1_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &IID_ID3D10Multithread) {
-        *out = core::ptr::addr_of_mut!((*device).ID3D10Multithread_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &IID_IWineDXGIDeviceParent) {
-        *out = core::ptr::addr_of_mut!((*device).IWineDXGIDeviceParent_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &IID_ID3D11VideoDevice) || IsEqualGUID!(riid, &IID_ID3D11VideoDevice1) {
-        *out = core::ptr::addr_of_mut!((*device).ID3D11VideoDevice1_iface) as *mut core::ffi::c_void;
+        *out = &raw mut (*device).ID3D10Device1_iface as *mut core::ffi::c_void;
+    } else if IsEqualGUID!(riid, &raw const IID_ID3D10Multithread) {
+        *out = &raw mut (*device).ID3D10Multithread_iface as *mut core::ffi::c_void;
+    } else if IsEqualGUID!(riid, &raw const IID_IWineDXGIDeviceParent) {
+        *out = &raw mut (*device).IWineDXGIDeviceParent_iface as *mut core::ffi::c_void;
+    } else if IsEqualGUID!(riid, &raw const IID_ID3D11VideoDevice)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11VideoDevice1)
+    {
+        *out = &raw mut (*device).ID3D11VideoDevice1_iface as *mut core::ffi::c_void;
     } else {
         WARN!(
             b"%s not implemented, returning E_NOINTERFACE.\n\0".as_ptr() as PCHAR,
@@ -5951,11 +5572,11 @@ unsafe extern "system" fn d3d10_device_OMSetBlendState(
     sample_mask: UINT,
 ) {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    let mut blend_state_object: *mut d3d_blend_state = core::ptr::null_mut();
-    WINE_TRACE!("iface %p, blend_state %p, blend_factor %s, sample_mask 0x%08x.\n", iface, blend_state, debug_float4(blend_factor as *const f32), sample_mask);
+    let mut blend_state_object: *mut d3d_blend_state;
+
     blend_state_object = unsafe_impl_from_ID3D10BlendState(blend_state);
     d3d11_device_context_OMSetBlendState(
-        &raw mut (*device).immediate_context.ID3D11DeviceContext1_iface,
+        &raw mut (*device).immediate_context.ID3D11DeviceContext4_iface,
         if !blend_state_object.is_null() {
             &raw mut (*blend_state_object).ID3D11BlendState1_iface as *mut ID3D11BlendState
         } else {
@@ -5966,21 +5587,16 @@ unsafe extern "system" fn d3d10_device_OMSetBlendState(
     );
 }
 
-unsafe extern "system" fn d3d10_device_OMSetDepthStencilState(
-    iface: *mut ID3D10Device1,
-    depth_stencil_state: *mut ID3D10DepthStencilState,
-    stencil_ref: UINT,
-) {
+unsafe extern "system" fn d3d10_device_OMSetDepthStencilState(iface: *mut ID3D10Device1, depth_stencil_state: *mut ID3D10DepthStencilState, stencil_ref: UINT) {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    let mut ds_state_object: *mut d3d_depthstencil_state;
-
+    let ds_state_object: *mut d3d_depthstencil_state;
     ds_state_object = unsafe_impl_from_ID3D10DepthStencilState(depth_stencil_state);
     d3d11_device_context_OMSetDepthStencilState(
-        &raw mut (*device).immediate_context.ID3D11DeviceContext1_iface,
+        core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface),
         if !ds_state_object.is_null() {
-            &raw mut (*ds_state_object).ID3D11DepthStencilState_iface
+            core::ptr::addr_of_mut!((*ds_state_object).ID3D11DepthStencilState_iface)
         } else {
-            core::ptr::null_mut()
+            core::ptr::null_mut::<ID3D11DepthStencilState>()
         },
         stencil_ref,
     );
@@ -6024,14 +5640,14 @@ unsafe extern "system" fn d3d10_device_DrawAuto(iface: *mut ID3D10Device1) {
 }
 
 unsafe extern "system" fn d3d10_device_RSSetState(iface: *mut ID3D10Device1, rasterizer_state: *mut ID3D10RasterizerState) {
-    let mut device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    let mut rasterizer_state_object: *mut d3d_rasterizer_state = core::ptr::null_mut();
+    let device: *mut d3d_device = impl_from_ID3D10Device(iface);
+    let mut rasterizer_state_object: *mut d3d_rasterizer_state;
 
     rasterizer_state_object = unsafe_impl_from_ID3D10RasterizerState(rasterizer_state);
     d3d11_device_context_RSSetState(
-        core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext1_iface),
+        core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface),
         if !rasterizer_state_object.is_null() {
-            core::ptr::addr_of_mut!((*rasterizer_state_object).ID3D11RasterizerState1_iface) as *mut ID3D11RasterizerState
+            core::ptr::addr_of_mut!((*rasterizer_state_object).ID3D11RasterizerState2_iface) as *mut ID3D11RasterizerState
         } else {
             core::ptr::null_mut::<ID3D11RasterizerState>()
         },
@@ -6149,32 +5765,13 @@ unsafe extern "system" fn d3d10_device_CopyResource(iface: *mut ID3D10Device1, d
     );
 }
 
-unsafe extern "system" fn d3d10_device_UpdateSubresource(
-    iface: *mut ID3D10Device1,
-    resource: *mut ID3D10Resource,
-    subresource_idx: UINT,
-    box_0: *const D3D10_BOX,
-    data: *const core::ffi::c_void,
-    row_pitch: UINT,
-    depth_pitch: UINT,
-) {
+unsafe extern "system" fn d3d10_device_UpdateSubresource(iface: *mut ID3D10Device1, resource: *mut ID3D10Resource, subresource_idx: UINT, box_0: *const D3D10_BOX, data: *const core::ffi::c_void, row_pitch: UINT, depth_pitch: UINT) {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
     let mut d3d11_resource: *mut ID3D11Resource = core::ptr::null_mut();
 
-    ID3D10Resource_QueryInterface(
-        resource,
-        &raw const IID_ID3D11Resource,
-        &raw mut d3d11_resource as *mut *mut core::ffi::c_void,
-    );
-    d3d11_device_context_UpdateSubresource(
-        &raw mut (*device).immediate_context.ID3D11DeviceContext1_iface,
-        d3d11_resource,
-        subresource_idx,
-        box_0 as *const D3D11_BOX,
-        data,
-        row_pitch,
-        depth_pitch,
-    );
+    ID3D10Resource_QueryInterface(resource, &raw const IID_ID3D11Resource, core::ptr::addr_of_mut!(d3d11_resource) as *mut *mut core::ffi::c_void);
+    d3d11_device_context_UpdateSubresource(core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface),
+            d3d11_resource, subresource_idx, box_0 as *const D3D11_BOX, data, row_pitch, depth_pitch);
     ID3D11Resource_Release(d3d11_resource);
 }
 
@@ -6260,9 +5857,10 @@ unsafe extern "system" fn d3d10_device_ResolveSubresource(
     wined3d_device_context_resolve_sub_resource(
         (*device).immediate_context.wined3d_context,
         wined3d_dst_resource,
-        dst_subresource_idx,
+        dst_subresource_idx as core::ffi::c_uint,
         wined3d_src_resource,
-        src_subresource_idx,
+        src_subresource_idx as core::ffi::c_uint,
+        WINED3D_BLT_RAW as uint32_t,
         wined3d_format,
     );
 }
@@ -6696,7 +6294,7 @@ unsafe extern "system" fn d3d10_device_OMGetBlendState(
     let mut d3d11_blend_state: *mut ID3D11BlendState = core::ptr::null_mut();
 
     d3d11_device_context_OMGetBlendState(
-        &raw mut (*device).immediate_context.ID3D11DeviceContext1_iface,
+        &raw mut (*device).immediate_context.ID3D11DeviceContext4_iface,
         &raw mut d3d11_blend_state,
         blend_factor,
         sample_mask,
@@ -6718,21 +6316,24 @@ unsafe extern "system" fn d3d10_device_OMGetBlendState(
         ID3D11BlendState_Release(d3d11_blend_state);
     }
 }
-unsafe extern "system" fn d3d10_device_OMGetDepthStencilState(iface: *mut ID3D10Device1, depth_stencil_state: *mut *mut ID3D10DepthStencilState, stencil_ref: *mut UINT) {
+unsafe extern "system" fn d3d10_device_OMGetDepthStencilState(
+    iface: *mut ID3D10Device1,
+    depth_stencil_state: *mut *mut ID3D10DepthStencilState,
+    stencil_ref: *mut UINT,
+) {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
     let mut d3d11_iface: *mut ID3D11DepthStencilState = core::ptr::null_mut();
 
     d3d11_device_context_OMGetDepthStencilState(
-        core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext1_iface),
-        core::ptr::addr_of_mut!(d3d11_iface),
+        &raw mut (*device).immediate_context.ID3D11DeviceContext4_iface,
+        &raw mut d3d11_iface,
         stencil_ref,
     );
 
     if !depth_stencil_state.is_null() {
         if !d3d11_iface.is_null() {
-            *depth_stencil_state = core::ptr::addr_of_mut!(
-                (*impl_from_ID3D11DepthStencilState(d3d11_iface)).ID3D10DepthStencilState_iface
-            );
+            *depth_stencil_state =
+                &raw mut (*impl_from_ID3D11DepthStencilState(d3d11_iface)).ID3D10DepthStencilState_iface;
             ID3D10DepthStencilState_AddRef(*depth_stencil_state);
         } else {
             *depth_stencil_state = core::ptr::null_mut();
@@ -6885,8 +6486,8 @@ unsafe extern "system" fn d3d10_device_SetExceptionMode(
     iface: *mut ID3D10Device1,
     flags: UINT,
 ) -> HRESULT {
-    FIXME!("iface %p, flags %#x stub!\n", iface, flags);
-    E_NOTIMPL
+    // FIXME("iface %p, flags %#x stub!\n", iface, flags);
+    S_OK
 }
 unsafe extern "system" fn d3d10_device_GetExceptionMode(iface: *mut ID3D10Device1) -> UINT {
     FIXME!("iface %p stub!\n", iface);
@@ -6896,21 +6497,27 @@ unsafe extern "system" fn d3d10_device_GetExceptionMode(iface: *mut ID3D10Device
 unsafe extern "system" fn d3d10_device_GetPrivateData(iface: *mut ID3D10Device1, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
 
-    return d3d11_device_GetPrivateData(core::ptr::addr_of_mut!((*device).ID3D11Device2_iface), guid, data_size, data);
+    return d3d11_device_GetPrivateData(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface), guid, data_size, data);
 }
 
-unsafe extern "system" fn d3d10_device_SetPrivateData(iface: *mut ID3D10Device1, guid: REFGUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn d3d10_device_SetPrivateData(iface: *mut ID3D10Device1, guid: *const GUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    d3d11_device_SetPrivateData(core::ptr::addr_of_mut!((*device).ID3D11Device2_iface), guid, data_size, data)
+
+    return d3d11_device_SetPrivateData(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface), guid, data_size, data);
 }
 
-unsafe extern "system" fn d3d10_device_SetPrivateDataInterface(iface: *mut ID3D10Device1, guid: REFGUID, data: *const IUnknown) -> HRESULT {
+unsafe extern "system" fn d3d10_device_SetPrivateDataInterface(
+    iface: *mut ID3D10Device1,
+    guid: REFGUID,
+    data: *const IUnknown,
+) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    return d3d11_device_SetPrivateDataInterface(core::ptr::addr_of_mut!((*device).ID3D11Device2_iface), guid, data);
+    return d3d11_device_SetPrivateDataInterface(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface), guid, data);
 }
 unsafe extern "system" fn d3d10_device_ClearState(iface: *mut ID3D10Device1) {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    d3d11_device_context_ClearState(core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext1_iface));
+
+    d3d11_device_context_ClearState(core::ptr::addr_of_mut!((*device).immediate_context.ID3D11DeviceContext4_iface));
 }
 
 unsafe extern "system" fn d3d10_device_Flush(iface: *mut ID3D10Device1) {
@@ -7147,37 +6754,36 @@ unsafe extern "system" fn d3d10_device_CreateDepthStencilView(
     view: *mut *mut ID3D10DepthStencilView,
 ) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    let mut d3d11_desc: D3D11_DEPTH_STENCIL_VIEW_DESC = D3D11_DEPTH_STENCIL_VIEW_DESC {
-        Format: DXGI_FORMAT_UNKNOWN,
-        ViewDimension: D3D11_DSV_DIMENSION_UNKNOWN,
-        Flags: 0,
-        u: D3D11_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1 { Texture1D: D3D11_TEX1D_DSV { MipSlice: 0 },
-        },
-    };
+    let mut d3d11_desc: D3D11_DEPTH_STENCIL_VIEW_DESC = core::mem::zeroed();
     let mut object: *mut d3d_depthstencil_view = core::ptr::null_mut::<d3d_depthstencil_view>();
     let mut d3d11_resource: *mut ID3D11Resource = core::ptr::null_mut::<ID3D11Resource>();
     let mut hr: HRESULT = 0;
     WINE_TRACE!("iface %p, resource %p, desc %p, view %p.\n", iface, resource, desc, view);
+
     *view = core::ptr::null_mut::<ID3D10DepthStencilView>();
+
     if !desc.is_null() {
         d3d11_desc.Format = (*desc).Format;
         d3d11_desc.ViewDimension = d3d11_dsv_dimension_from_d3d10((*desc).ViewDimension);
-        d3d11_desc.Flags = 0 as UINT;
+        d3d11_desc.Flags = 0;
         memcpy(
-            &raw mut d3d11_desc.u as *mut core::ffi::c_void,
-            &raw const (*desc).u as *const core::ffi::c_void,
-            core::mem::size_of_val(&d3d11_desc.u) as size_t,
+            &raw mut d3d11_desc.__bindgen_anon_1.Texture1DArray as *mut ::core::ffi::c_void,
+            &raw const (*desc).__bindgen_anon_1.Texture1DArray as *const ::core::ffi::c_void,
+            core::mem::size_of::<D3D11_DEPTH_STENCIL_VIEW_DESC>()
+                .wrapping_sub(core::mem::offset_of!(D3D11_DEPTH_STENCIL_VIEW_DESC, __bindgen_anon_1.Texture1DArray)),
         );
     }
+
     hr = ID3D10Resource_QueryInterface(
         resource,
         &raw const IID_ID3D11Resource,
-        &raw mut d3d11_resource as *mut *mut core::ffi::c_void,
+        &raw mut d3d11_resource as *mut *mut ::core::ffi::c_void,
     );
     if hr < 0 {
         WINE_ERR!("Resource does not implement ID3D11Resource.\n");
         return E_FAIL;
     }
+
     hr = d3d_depthstencil_view_create(
         device,
         d3d11_resource,
@@ -7192,7 +6798,9 @@ unsafe extern "system" fn d3d10_device_CreateDepthStencilView(
     if hr < 0 {
         return hr;
     }
+
     *view = &raw mut (*object).ID3D10DepthStencilView_iface;
+
     return S_OK;
 }
 
@@ -7354,13 +6962,17 @@ unsafe extern "system" fn d3d10_device_CreatePixelShader(iface: *mut ID3D10Devic
     S_OK
 }
 
-unsafe extern "system" fn d3d10_device_CreateBlendState1(iface: *mut ID3D10Device1, desc: *const D3D10_BLEND_DESC1, blend_state: *mut *mut ID3D10BlendState1) -> HRESULT {
+unsafe extern "system" fn d3d10_device_CreateBlendState1(
+    iface: *mut ID3D10Device1,
+    desc: *const D3D10_BLEND_DESC1,
+    blend_state: *mut *mut ID3D10BlendState1,
+) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
     let mut object: *mut ID3D11BlendState = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
     hr = d3d11_device_CreateBlendState(
-        core::ptr::addr_of_mut!((*device).ID3D11Device2_iface),
+        core::ptr::addr_of_mut!((*device).ID3D11Device5_iface),
         desc as *const D3D11_BLEND_DESC,
         &mut object,
     );
@@ -7370,7 +6982,7 @@ unsafe extern "system" fn d3d10_device_CreateBlendState1(iface: *mut ID3D10Devic
 
     *blend_state = core::ptr::addr_of_mut!(
         (*impl_from_ID3D11BlendState1(object as *mut ID3D11BlendState1)).ID3D10BlendState1_iface
-    ) as *mut ID3D10BlendState1;
+    );
     return S_OK;
 }
 
@@ -7446,7 +7058,7 @@ unsafe extern "system" fn d3d10_device_CreateRasterizerState(
 ) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
     let mut object: *mut d3d_rasterizer_state = core::ptr::null_mut();
-    let mut desc1: D3D11_RASTERIZER_DESC1 = core::mem::zeroed();
+    let mut desc2: D3D11_RASTERIZER_DESC2 = core::mem::zeroed();
     let mut hr: HRESULT;
 
     if desc.is_null() {
@@ -7454,24 +7066,21 @@ unsafe extern "system" fn d3d10_device_CreateRasterizerState(
     }
 
     memcpy(
-        core::ptr::addr_of_mut!(desc1) as *mut core::ffi::c_void,
+        core::ptr::addr_of_mut!(desc2) as *mut core::ffi::c_void,
         desc as *const core::ffi::c_void,
-        core::mem::size_of::<D3D10_RASTERIZER_DESC>() as usize,
+        core::mem::size_of::<D3D10_RASTERIZER_DESC>(),
     );
-    desc1.ForcedSampleCount = 0;
+    desc2.ForcedSampleCount = 0;
+    desc2.ConservativeRaster = D3D11_CONSERVATIVE_RASTERIZATION_MODE_OFF;
 
-    hr = d3d_rasterizer_state_create(
-        device,
-        core::ptr::addr_of_mut!(desc1),
-        core::ptr::addr_of_mut!(object),
-    );
+    hr = d3d_rasterizer_state_create(device, core::ptr::addr_of_mut!(desc2), core::ptr::addr_of_mut!(object));
     if hr < 0 {
         return hr;
     }
 
     *rasterizer_state = core::ptr::addr_of_mut!((*object).ID3D10RasterizerState_iface);
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "system" fn d3d10_device_CreateSamplerState(iface: *mut ID3D10Device1, desc: *const D3D10_SAMPLER_DESC, sampler_state: *mut *mut ID3D10SamplerState) -> HRESULT {
@@ -7544,17 +7153,9 @@ unsafe extern "system" fn d3d10_device_CreateCounter(
     E_NOTIMPL
 }
 
-unsafe extern "system" fn d3d10_device_CheckFormatSupport(
-    iface: *mut ID3D10Device1,
-    format: DXGI_FORMAT,
-    format_support: *mut UINT,
-) -> HRESULT {
+unsafe extern "system" fn d3d10_device_CheckFormatSupport(iface: *mut ID3D10Device1, format: DXGI_FORMAT, format_support: *mut UINT) -> HRESULT {
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
-    return d3d11_device_CheckFormatSupport(
-        core::ptr::addr_of_mut!((*device).ID3D11Device2_iface),
-        format,
-        format_support,
-    );
+    return d3d11_device_CheckFormatSupport(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface), format, format_support);
 }
 unsafe extern "system" fn d3d10_device_CheckMultisampleQualityLevels(
     iface: *mut ID3D10Device1,
@@ -7565,7 +7166,7 @@ unsafe extern "system" fn d3d10_device_CheckMultisampleQualityLevels(
     let device: *mut d3d_device = impl_from_ID3D10Device(iface);
 
     return d3d11_device_CheckMultisampleQualityLevels(
-        &raw mut (*device).ID3D11Device2_iface,
+        core::ptr::addr_of_mut!((*device).ID3D11Device5_iface),
         format,
         sample_count,
         quality_level_count,
@@ -7780,19 +7381,19 @@ unsafe extern "system" fn d3d11_video_device_CreateVideoProcessorEnumerator(
     FIXME!("iface %p, desc %p, enumerator %p, stub!\n", iface, desc, enumerator);
     E_NOTIMPL
 }
-unsafe extern "system" fn d3d11_video_device_GetVideoDecoderProfileCount(
-    iface: *mut ID3D11VideoDevice1,
-) -> UINT {
-    FIXME!("iface %p, stub!\n", iface);
-    0
+unsafe extern "system" fn d3d11_video_device_GetVideoDecoderProfileCount(iface: *mut ID3D11VideoDevice1) -> UINT {
+    let device: *mut d3d_device = impl_from_ID3D11VideoDevice1(iface);
+
+    return wined3d_adapter_get_decode_profile_count(d3d_device_get_adapter(device)) as UINT;
 }
 unsafe extern "system" fn d3d11_video_device_GetVideoDecoderProfile(
     iface: *mut ID3D11VideoDevice1,
     index: UINT,
     profile: *mut GUID,
 ) -> HRESULT {
-    FIXME!("iface %p, index %u, profile %p, stub!\n", iface, index, profile);
-    E_NOTIMPL
+    let device: *mut d3d_device = impl_from_ID3D11VideoDevice1(iface);
+
+    wined3d_adapter_get_decode_profile(d3d_device_get_adapter(device), index, profile)
 }
 unsafe extern "system" fn d3d11_video_device_CheckVideoDecoderFormat(
     iface: *mut ID3D11VideoDevice1,
@@ -7976,11 +7577,14 @@ unsafe extern "C" fn device_from_wined3d_device_parent(device_parent: *mut wined
     (device_parent as *mut u8).sub(core::mem::offset_of!(d3d_device, device_parent)) as *mut d3d_device
 }
 
-unsafe extern "C" fn device_parent_wined3d_device_created(device_parent: *mut wined3d_device_parent, wined3d_device: *mut wined3d_device) {
-    let device: *mut d3d_device = device_from_wined3d_device_parent(device_parent);
-    let mut state: *mut d3d_device_context_state;
-    let mut wined3d_state: *mut wined3d_state;
-    let mut feature_level: D3D_FEATURE_LEVEL;
+unsafe extern "C" fn device_parent_wined3d_device_created(
+    mut device_parent: *mut wined3d_device_parent,
+    mut wined3d_device: *mut wined3d_device,
+) {
+    let mut device: *mut d3d_device = device_from_wined3d_device_parent(device_parent);
+    let mut state: *mut d3d_device_context_state = core::ptr::null_mut();
+    let mut wined3d_state: *mut wined3d_state = core::ptr::null_mut();
+    let mut feature_level: D3D_FEATURE_LEVEL = 0 as D3D_FEATURE_LEVEL;
 
     wined3d_device_incref(wined3d_device);
     (*device).wined3d_device = wined3d_device;
@@ -7989,10 +7593,7 @@ unsafe extern "C" fn device_parent_wined3d_device_created(device_parent: *mut wi
     wined3d_state = wined3d_device_get_state((*device).wined3d_device);
     feature_level = d3d_feature_level_from_wined3d(wined3d_state_get_feature_level(wined3d_state));
 
-    state = calloc(
-        1,
-        (::core::mem::size_of::<d3d_device_context_state>() as size_t) as _,
-    ) as *mut d3d_device_context_state;
+    state = calloc(1, (core::mem::size_of::<d3d_device_context_state>()) as _) as *mut d3d_device_context_state;
     if state.is_null() {
         ERR!(b"Failed to create the initial device context state.\n\0".as_ptr() as PCHAR);
         return;
@@ -8003,7 +7604,7 @@ unsafe extern "C" fn device_parent_wined3d_device_created(device_parent: *mut wi
         device,
         feature_level,
         if (*device).d3d11_only != 0 {
-            &raw const IID_ID3D11Device2
+            &raw const IID_ID3D11Device5
         } else {
             &raw const IID_ID3D10Device1
         },
@@ -8011,7 +7612,11 @@ unsafe extern "C" fn device_parent_wined3d_device_created(device_parent: *mut wi
 
     (*device).state = state;
     if d3d_device_context_state_add_entry(state, device, wined3d_state) == 0 {
-        ERR!(b"Failed to add entry for wined3d state %p, device %p.\n\0".as_ptr() as PCHAR);
+        ERR!(
+            b"Failed to add entry for wined3d state %p, device %p.\n\0".as_ptr() as PCHAR,
+            wined3d_state,
+            device,
+        );
     }
 
     d3d_device_context_state_private_addref(state);
@@ -8073,68 +7678,53 @@ unsafe extern "C" fn d3d_depthstencil_state_compare(key: *const core::ffi::c_voi
         core::mem::size_of::<D3D11_DEPTH_STENCIL_DESC>(),
     );
 }
-unsafe extern "C" fn d3d_rasterizer_state_compare(key: *const core::ffi::c_void, entry: *const wine_rb_entry) -> core::ffi::c_int {
-    let ka: *const D3D11_RASTERIZER_DESC1 = key as *const D3D11_RASTERIZER_DESC1;
-    let kb: *const D3D11_RASTERIZER_DESC1 = &raw const (*WINE_RB_ENTRY_VALUE!(entry, d3d_rasterizer_state, entry)).desc;
-
-    memcmp(
+unsafe extern "C" fn d3d_rasterizer_state_compare(
+    key: *const core::ffi::c_void,
+    entry: *const rb_entry,
+) -> core::ffi::c_int {
+    let ka: *const D3D11_RASTERIZER_DESC2 = key as *const D3D11_RASTERIZER_DESC2;
+    let kb: *const D3D11_RASTERIZER_DESC2 = &raw const (*((entry as *const u8)
+        .sub(core::mem::offset_of!(d3d_rasterizer_state, entry))
+        as *const d3d_rasterizer_state))
+        .desc;
+    return memcmp(
         ka as *const core::ffi::c_void,
         kb as *const core::ffi::c_void,
-        core::mem::size_of::<D3D11_RASTERIZER_DESC1>() as usize,
-    )
+        core::mem::size_of::<D3D11_RASTERIZER_DESC2>() as usize,
+    );
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_device_init(device: *mut d3d_device, outer_unknown: *mut core::ffi::c_void) {
-    (*device).IUnknown_inner.lpVtbl =
-        &raw const d3d_device_inner_unknown_vtbl as *const IUnknownVtbl;
-    (*device).ID3D11Device2_iface.lpVtbl = &raw const d3d11_device_vtbl as *const ID3D11Device2Vtbl;
-    (*device).ID3D10Device1_iface.lpVtbl =
-        &raw const d3d10_device1_vtbl as *const ID3D10Device1Vtbl;
-    (*device).ID3D10Multithread_iface.lpVtbl =
-        &raw const d3d10_multithread_vtbl as *const ID3D10MultithreadVtbl;
-    (*device).ID3D11VideoDevice1_iface.lpVtbl =
-        &raw const d3d11_video_device1_vtbl as *const ID3D11VideoDevice1Vtbl;
-    (*device).IWineDXGIDeviceParent_iface.lpVtbl =
-        &raw const d3d_dxgi_device_parent_vtbl as *const IWineDXGIDeviceParentVtbl;
-    (*device).device_parent.ops =
-        &raw const d3d_wined3d_device_parent_ops as *const wined3d_device_parent_ops;
-    (*device).refcount = 1;
+    (*device).IUnknown_inner.lpVtbl = &raw const d3d_device_inner_unknown_vtbl as *const IUnknownVtbl;
+    (*device).ID3D11Device5_iface.lpVtbl = &raw const d3d11_device_vtbl as *const ID3D11Device5Vtbl;
+    (*device).ID3D10Device1_iface.lpVtbl = &raw const d3d10_device1_vtbl as *const ID3D10Device1Vtbl;
+    (*device).ID3D10Multithread_iface.lpVtbl = &raw const d3d10_multithread_vtbl as *const ID3D10MultithreadVtbl;
+    (*device).ID3D11VideoDevice1_iface.lpVtbl = &raw const d3d11_video_device1_vtbl as *const ID3D11VideoDevice1Vtbl;
+    (*device).IWineDXGIDeviceParent_iface.lpVtbl = &raw const d3d_dxgi_device_parent_vtbl as *const IWineDXGIDeviceParentVtbl;
+    (*device).device_parent.ops = &raw const d3d_wined3d_device_parent_ops as *const wined3d_device_parent_ops;
+    (*device).refcount = 1 as LONG;
     (*device).outer_unk = outer_unknown as *mut IUnknown;
-    (*device).d3d11_only = (FALSE as i32);
+    (*device).d3d11_only = FALSE as BOOL;
     (*device).state = core::ptr::null_mut::<d3d_device_context_state>();
-    d3d11_device_context_init(
-        &raw mut (*device).immediate_context,
-        device,
-        D3D11_DEVICE_CONTEXT_IMMEDIATE,
-    );
-    ID3D11DeviceContext1_Release(&raw mut (*device).immediate_context.ID3D11DeviceContext1_iface);
+
+    d3d11_device_context_init(&raw mut (*device).immediate_context, device, D3D11_DEVICE_CONTEXT_IMMEDIATE);
+    ID3D11DeviceContext4_Release(&raw mut (*device).immediate_context.ID3D11DeviceContext4_iface);
+
     wine_rb_init(
         &raw mut (*device).blend_states,
-        Some(
-            d3d_blend_state_compare
-                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
-        ),
+        Some(d3d_blend_state_compare as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int),
     );
     wine_rb_init(
         &raw mut (*device).depthstencil_states,
-        Some(
-            d3d_depthstencil_state_compare
-                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
-        ),
+        Some(d3d_depthstencil_state_compare as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int),
     );
     wine_rb_init(
         &raw mut (*device).rasterizer_states,
-        Some(
-            d3d_rasterizer_state_compare
-                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
-        ),
+        Some(d3d_rasterizer_state_compare as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int),
     );
     wine_rb_init(
         &raw mut (*device).sampler_states,
-        Some(
-            d3d_sampler_state_compare
-                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
-        ),
+        Some(d3d_sampler_state_compare as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int),
     );
 }
 
@@ -8162,142 +7752,1249 @@ pub static d3d11_command_list_vtbl: ID3D11CommandListVtbl = ID3D11CommandListVtb
     GetContextFlags: Some(d3d11_command_list_GetContextFlags),
 };
 
-/// device.c:2973 `static const ID3D11DeviceContext1Vtbl d3d11_device_context_vtbl`  (slot order: rust:types_amd64.rs)
-pub static d3d11_device_context_vtbl: ID3D11DeviceContext1Vtbl = ID3D11DeviceContext1Vtbl {
-    QueryInterface: Some(d3d11_device_context_QueryInterface),
-    AddRef: Some(d3d11_device_context_AddRef),
-    Release: Some(d3d11_device_context_Release),
-    GetDevice: Some(d3d11_device_context_GetDevice),
-    GetPrivateData: Some(d3d11_device_context_GetPrivateData),
-    SetPrivateData: Some(d3d11_device_context_SetPrivateData),
-    SetPrivateDataInterface: Some(d3d11_device_context_SetPrivateDataInterface),
-    VSSetConstantBuffers: Some(d3d11_device_context_VSSetConstantBuffers),
-    PSSetShaderResources: Some(d3d11_device_context_PSSetShaderResources),
-    PSSetShader: Some(d3d11_device_context_PSSetShader),
-    PSSetSamplers: Some(d3d11_device_context_PSSetSamplers),
-    VSSetShader: Some(d3d11_device_context_VSSetShader),
-    DrawIndexed: Some(d3d11_device_context_DrawIndexed),
-    Draw: Some(d3d11_device_context_Draw),
-    Map: Some(d3d11_device_context_Map),
-    Unmap: Some(d3d11_device_context_Unmap),
-    PSSetConstantBuffers: Some(d3d11_device_context_PSSetConstantBuffers),
-    IASetInputLayout: Some(d3d11_device_context_IASetInputLayout),
-    IASetVertexBuffers: Some(d3d11_device_context_IASetVertexBuffers),
-    IASetIndexBuffer: Some(d3d11_device_context_IASetIndexBuffer),
-    DrawIndexedInstanced: Some(d3d11_device_context_DrawIndexedInstanced),
-    DrawInstanced: Some(d3d11_device_context_DrawInstanced),
-    GSSetConstantBuffers: Some(d3d11_device_context_GSSetConstantBuffers),
-    GSSetShader: Some(d3d11_device_context_GSSetShader),
-    IASetPrimitiveTopology: Some(d3d11_device_context_IASetPrimitiveTopology),
-    VSSetShaderResources: Some(d3d11_device_context_VSSetShaderResources),
-    VSSetSamplers: Some(d3d11_device_context_VSSetSamplers),
-    Begin: Some(d3d11_device_context_Begin),
-    End: Some(d3d11_device_context_End),
-    GetData: Some(d3d11_device_context_GetData),
-    SetPredication: Some(d3d11_device_context_SetPredication),
-    GSSetShaderResources: Some(d3d11_device_context_GSSetShaderResources),
-    GSSetSamplers: Some(d3d11_device_context_GSSetSamplers),
-    OMSetRenderTargets: Some(d3d11_device_context_OMSetRenderTargets),
-    OMSetRenderTargetsAndUnorderedAccessViews: Some(d3d11_device_context_OMSetRenderTargetsAndUnorderedAccessViews),
-    OMSetBlendState: Some(d3d11_device_context_OMSetBlendState),
-    OMSetDepthStencilState: Some(d3d11_device_context_OMSetDepthStencilState),
-    SOSetTargets: Some(d3d11_device_context_SOSetTargets),
-    DrawAuto: Some(d3d11_device_context_DrawAuto),
-    DrawIndexedInstancedIndirect: Some(d3d11_device_context_DrawIndexedInstancedIndirect),
-    DrawInstancedIndirect: Some(d3d11_device_context_DrawInstancedIndirect),
-    Dispatch: Some(d3d11_device_context_Dispatch),
-    DispatchIndirect: Some(d3d11_device_context_DispatchIndirect),
-    RSSetState: Some(d3d11_device_context_RSSetState),
-    RSSetViewports: Some(d3d11_device_context_RSSetViewports),
-    RSSetScissorRects: Some(d3d11_device_context_RSSetScissorRects),
-    CopySubresourceRegion: Some(d3d11_device_context_CopySubresourceRegion),
-    CopyResource: Some(d3d11_device_context_CopyResource),
-    UpdateSubresource: Some(d3d11_device_context_UpdateSubresource),
-    CopyStructureCount: Some(d3d11_device_context_CopyStructureCount),
-    ClearRenderTargetView: Some(d3d11_device_context_ClearRenderTargetView),
-    ClearUnorderedAccessViewUint: Some(d3d11_device_context_ClearUnorderedAccessViewUint),
-    ClearUnorderedAccessViewFloat: Some(d3d11_device_context_ClearUnorderedAccessViewFloat),
-    ClearDepthStencilView: Some(d3d11_device_context_ClearDepthStencilView),
-    GenerateMips: Some(d3d11_device_context_GenerateMips),
-    SetResourceMinLOD: Some(d3d11_device_context_SetResourceMinLOD),
-    GetResourceMinLOD: Some(d3d11_device_context_GetResourceMinLOD),
-    ResolveSubresource: Some(d3d11_device_context_ResolveSubresource),
-    ExecuteCommandList: Some(d3d11_device_context_ExecuteCommandList),
-    HSSetShaderResources: Some(d3d11_device_context_HSSetShaderResources),
-    HSSetShader: Some(d3d11_device_context_HSSetShader),
-    HSSetSamplers: Some(d3d11_device_context_HSSetSamplers),
-    HSSetConstantBuffers: Some(d3d11_device_context_HSSetConstantBuffers),
-    DSSetShaderResources: Some(d3d11_device_context_DSSetShaderResources),
-    DSSetShader: Some(d3d11_device_context_DSSetShader),
-    DSSetSamplers: Some(d3d11_device_context_DSSetSamplers),
-    DSSetConstantBuffers: Some(d3d11_device_context_DSSetConstantBuffers),
-    CSSetShaderResources: Some(d3d11_device_context_CSSetShaderResources),
-    CSSetUnorderedAccessViews: Some(d3d11_device_context_CSSetUnorderedAccessViews),
-    CSSetShader: Some(d3d11_device_context_CSSetShader),
-    CSSetSamplers: Some(d3d11_device_context_CSSetSamplers),
-    CSSetConstantBuffers: Some(d3d11_device_context_CSSetConstantBuffers),
-    VSGetConstantBuffers: Some(d3d11_device_context_VSGetConstantBuffers),
-    PSGetShaderResources: Some(d3d11_device_context_PSGetShaderResources),
-    PSGetShader: Some(d3d11_device_context_PSGetShader),
-    PSGetSamplers: Some(d3d11_device_context_PSGetSamplers),
-    VSGetShader: Some(d3d11_device_context_VSGetShader),
-    PSGetConstantBuffers: Some(d3d11_device_context_PSGetConstantBuffers),
-    IAGetInputLayout: Some(d3d11_device_context_IAGetInputLayout),
-    IAGetVertexBuffers: Some(d3d11_device_context_IAGetVertexBuffers),
-    IAGetIndexBuffer: Some(d3d11_device_context_IAGetIndexBuffer),
-    GSGetConstantBuffers: Some(d3d11_device_context_GSGetConstantBuffers),
-    GSGetShader: Some(d3d11_device_context_GSGetShader),
-    IAGetPrimitiveTopology: Some(d3d11_device_context_IAGetPrimitiveTopology),
-    VSGetShaderResources: Some(d3d11_device_context_VSGetShaderResources),
-    VSGetSamplers: Some(d3d11_device_context_VSGetSamplers),
-    GetPredication: Some(d3d11_device_context_GetPredication),
-    GSGetShaderResources: Some(d3d11_device_context_GSGetShaderResources),
-    GSGetSamplers: Some(d3d11_device_context_GSGetSamplers),
-    OMGetRenderTargets: Some(d3d11_device_context_OMGetRenderTargets),
-    OMGetRenderTargetsAndUnorderedAccessViews: Some(d3d11_device_context_OMGetRenderTargetsAndUnorderedAccessViews),
-    OMGetBlendState: Some(d3d11_device_context_OMGetBlendState),
-    OMGetDepthStencilState: Some(d3d11_device_context_OMGetDepthStencilState),
-    SOGetTargets: Some(d3d11_device_context_SOGetTargets),
-    RSGetState: Some(d3d11_device_context_RSGetState),
-    RSGetViewports: Some(d3d11_device_context_RSGetViewports),
-    RSGetScissorRects: Some(d3d11_device_context_RSGetScissorRects),
-    HSGetShaderResources: Some(d3d11_device_context_HSGetShaderResources),
-    HSGetShader: Some(d3d11_device_context_HSGetShader),
-    HSGetSamplers: Some(d3d11_device_context_HSGetSamplers),
-    HSGetConstantBuffers: Some(d3d11_device_context_HSGetConstantBuffers),
-    DSGetShaderResources: Some(d3d11_device_context_DSGetShaderResources),
-    DSGetShader: Some(d3d11_device_context_DSGetShader),
-    DSGetSamplers: Some(d3d11_device_context_DSGetSamplers),
-    DSGetConstantBuffers: Some(d3d11_device_context_DSGetConstantBuffers),
-    CSGetShaderResources: Some(d3d11_device_context_CSGetShaderResources),
-    CSGetUnorderedAccessViews: Some(d3d11_device_context_CSGetUnorderedAccessViews),
-    CSGetShader: Some(d3d11_device_context_CSGetShader),
-    CSGetSamplers: Some(d3d11_device_context_CSGetSamplers),
-    CSGetConstantBuffers: Some(d3d11_device_context_CSGetConstantBuffers),
-    ClearState: Some(d3d11_device_context_ClearState),
-    Flush: Some(d3d11_device_context_Flush),
-    GetType: Some(d3d11_device_context_GetType),
-    GetContextFlags: Some(d3d11_device_context_GetContextFlags),
-    FinishCommandList: Some(d3d11_device_context_FinishCommandList),
-    CopySubresourceRegion1: Some(d3d11_device_context_CopySubresourceRegion1),
-    UpdateSubresource1: Some(d3d11_device_context_UpdateSubresource1),
-    DiscardResource: Some(d3d11_device_context_DiscardResource),
-    DiscardView: Some(d3d11_device_context_DiscardView),
-    VSSetConstantBuffers1: Some(d3d11_device_context_VSSetConstantBuffers1),
-    HSSetConstantBuffers1: Some(d3d11_device_context_HSSetConstantBuffers1),
-    DSSetConstantBuffers1: Some(d3d11_device_context_DSSetConstantBuffers1),
-    GSSetConstantBuffers1: Some(d3d11_device_context_GSSetConstantBuffers1),
-    PSSetConstantBuffers1: Some(d3d11_device_context_PSSetConstantBuffers1),
-    CSSetConstantBuffers1: Some(d3d11_device_context_CSSetConstantBuffers1),
-    VSGetConstantBuffers1: Some(d3d11_device_context_VSGetConstantBuffers1),
-    HSGetConstantBuffers1: Some(d3d11_device_context_HSGetConstantBuffers1),
-    DSGetConstantBuffers1: Some(d3d11_device_context_DSGetConstantBuffers1),
-    GSGetConstantBuffers1: Some(d3d11_device_context_GSGetConstantBuffers1),
-    PSGetConstantBuffers1: Some(d3d11_device_context_PSGetConstantBuffers1),
-    CSGetConstantBuffers1: Some(d3d11_device_context_CSGetConstantBuffers1),
-    SwapDeviceContextState: Some(d3d11_device_context_SwapDeviceContextState),
-    ClearView: Some(d3d11_device_context_ClearView),
-    DiscardView1: Some(d3d11_device_context_DiscardView1),
+static mut d3d11_device_context_vtbl: ID3D11DeviceContext4Vtbl = unsafe {
+    ID3D11DeviceContext4Vtbl {
+        QueryInterface: Some(
+            d3d11_device_context_QueryInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        AddRef: Some(
+            d3d11_device_context_AddRef as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> ULONG,
+        ),
+        Release: Some(
+            d3d11_device_context_Release
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> ULONG,
+        ),
+        GetDevice: Some(
+            d3d11_device_context_GetDevice
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut *mut ID3D11Device) -> (),
+        ),
+        GetPrivateData: Some(
+            d3d11_device_context_GetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const GUID,
+                    *mut UINT,
+                    *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateData: Some(
+            d3d11_device_context_SetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const GUID,
+                    UINT,
+                    *const ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateDataInterface: Some(
+            d3d11_device_context_SetPrivateDataInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const GUID,
+                    *const IUnknown,
+                ) -> HRESULT,
+        ),
+        VSSetConstantBuffers: Some(
+            d3d11_device_context_VSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        PSSetShaderResources: Some(
+            d3d11_device_context_PSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        PSSetShader: Some(
+            d3d11_device_context_PSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11PixelShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        PSSetSamplers: Some(
+            d3d11_device_context_PSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        VSSetShader: Some(
+            d3d11_device_context_VSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11VertexShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        DrawIndexed: Some(
+            d3d11_device_context_DrawIndexed
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, UINT, UINT, INT) -> (),
+        ),
+        Draw: Some(
+            d3d11_device_context_Draw
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, UINT, UINT) -> (),
+        ),
+        Map: Some(
+            d3d11_device_context_Map
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    D3D11_MAP,
+                    UINT,
+                    *mut D3D11_MAPPED_SUBRESOURCE,
+                ) -> HRESULT,
+        ),
+        Unmap: Some(
+            d3d11_device_context_Unmap
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Resource, UINT) -> (),
+        ),
+        PSSetConstantBuffers: Some(
+            d3d11_device_context_PSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        IASetInputLayout: Some(
+            d3d11_device_context_IASetInputLayout
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11InputLayout) -> (),
+        ),
+        IASetVertexBuffers: Some(
+            d3d11_device_context_IASetVertexBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        IASetIndexBuffer: Some(
+            d3d11_device_context_IASetIndexBuffer
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Buffer,
+                    DXGI_FORMAT,
+                    UINT,
+                ) -> (),
+        ),
+        DrawIndexedInstanced: Some(
+            d3d11_device_context_DrawIndexedInstanced
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    UINT,
+                    INT,
+                    UINT,
+                ) -> (),
+        ),
+        DrawInstanced: Some(
+            d3d11_device_context_DrawInstanced
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, UINT, UINT, UINT, UINT) -> (),
+        ),
+        GSSetConstantBuffers: Some(
+            d3d11_device_context_GSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        GSSetShader: Some(
+            d3d11_device_context_GSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11GeometryShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        IASetPrimitiveTopology: Some(
+            d3d11_device_context_IASetPrimitiveTopology
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, D3D11_PRIMITIVE_TOPOLOGY) -> (),
+        ),
+        VSSetShaderResources: Some(
+            d3d11_device_context_VSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        VSSetSamplers: Some(
+            d3d11_device_context_VSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        Begin: Some(
+            d3d11_device_context_Begin
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Asynchronous) -> (),
+        ),
+        End: Some(
+            d3d11_device_context_End
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Asynchronous) -> (),
+        ),
+        GetData: Some(
+            d3d11_device_context_GetData
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Asynchronous,
+                    *mut ::core::ffi::c_void,
+                    UINT,
+                    UINT,
+                ) -> HRESULT,
+        ),
+        SetPredication: Some(
+            d3d11_device_context_SetPredication
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Predicate,
+                    BOOL,
+                ) -> (),
+        ),
+        GSSetShaderResources: Some(
+            d3d11_device_context_GSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        GSSetSamplers: Some(
+            d3d11_device_context_GSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        OMSetRenderTargets: Some(
+            d3d11_device_context_OMSetRenderTargets
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *const *mut ID3D11RenderTargetView,
+                    *mut ID3D11DepthStencilView,
+                ) -> (),
+        ),
+        OMSetRenderTargetsAndUnorderedAccessViews: Some(
+            d3d11_device_context_OMSetRenderTargetsAndUnorderedAccessViews
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *const *mut ID3D11RenderTargetView,
+                    *mut ID3D11DepthStencilView,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11UnorderedAccessView,
+                    *const UINT,
+                ) -> (),
+        ),
+        OMSetBlendState: Some(
+            d3d11_device_context_OMSetBlendState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11BlendState,
+                    *const ::core::ffi::c_float,
+                    UINT,
+                ) -> (),
+        ),
+        OMSetDepthStencilState: Some(
+            d3d11_device_context_OMSetDepthStencilState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11DepthStencilState,
+                    UINT,
+                ) -> (),
+        ),
+        SOSetTargets: Some(
+            d3d11_device_context_SOSetTargets
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                ) -> (),
+        ),
+        DrawAuto: Some(
+            d3d11_device_context_DrawAuto as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> (),
+        ),
+        DrawIndexedInstancedIndirect: Some(
+            d3d11_device_context_DrawIndexedInstancedIndirect
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Buffer, UINT) -> (),
+        ),
+        DrawInstancedIndirect: Some(
+            d3d11_device_context_DrawInstancedIndirect
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Buffer, UINT) -> (),
+        ),
+        Dispatch: Some(
+            d3d11_device_context_Dispatch
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, UINT, UINT, UINT) -> (),
+        ),
+        DispatchIndirect: Some(
+            d3d11_device_context_DispatchIndirect
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Buffer, UINT) -> (),
+        ),
+        RSSetState: Some(
+            d3d11_device_context_RSSetState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11RasterizerState,
+                ) -> (),
+        ),
+        RSSetViewports: Some(
+            d3d11_device_context_RSSetViewports
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *const D3D11_VIEWPORT,
+                ) -> (),
+        ),
+        RSSetScissorRects: Some(
+            d3d11_device_context_RSSetScissorRects
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, UINT, *const D3D11_RECT) -> (),
+        ),
+        CopySubresourceRegion: Some(
+            d3d11_device_context_CopySubresourceRegion
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    UINT,
+                    UINT,
+                    UINT,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                ) -> (),
+        ),
+        CopyResource: Some(
+            d3d11_device_context_CopyResource
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    *mut ID3D11Resource,
+                ) -> (),
+        ),
+        UpdateSubresource: Some(
+            d3d11_device_context_UpdateSubresource
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                    *const ::core::ffi::c_void,
+                    UINT,
+                    UINT,
+                ) -> (),
+        ),
+        CopyStructureCount: Some(
+            d3d11_device_context_CopyStructureCount
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Buffer,
+                    UINT,
+                    *mut ID3D11UnorderedAccessView,
+                ) -> (),
+        ),
+        ClearRenderTargetView: Some(
+            d3d11_device_context_ClearRenderTargetView
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11RenderTargetView,
+                    *const ::core::ffi::c_float,
+                ) -> (),
+        ),
+        ClearUnorderedAccessViewUint: Some(
+            d3d11_device_context_ClearUnorderedAccessViewUint
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11UnorderedAccessView,
+                    *const UINT,
+                ) -> (),
+        ),
+        ClearUnorderedAccessViewFloat: Some(
+            d3d11_device_context_ClearUnorderedAccessViewFloat
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11UnorderedAccessView,
+                    *const ::core::ffi::c_float,
+                ) -> (),
+        ),
+        ClearDepthStencilView: Some(
+            d3d11_device_context_ClearDepthStencilView
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11DepthStencilView,
+                    UINT,
+                    FLOAT,
+                    UINT8,
+                ) -> (),
+        ),
+        GenerateMips: Some(
+            d3d11_device_context_GenerateMips
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        SetResourceMinLOD: Some(
+            d3d11_device_context_SetResourceMinLOD
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    FLOAT,
+                ) -> (),
+        ),
+        GetResourceMinLOD: Some(
+            d3d11_device_context_GetResourceMinLOD
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Resource) -> FLOAT,
+        ),
+        ResolveSubresource: Some(
+            d3d11_device_context_ResolveSubresource
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *mut ID3D11Resource,
+                    UINT,
+                    DXGI_FORMAT,
+                ) -> (),
+        ),
+        ExecuteCommandList: Some(
+            d3d11_device_context_ExecuteCommandList
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11CommandList,
+                    BOOL,
+                ) -> (),
+        ),
+        HSSetShaderResources: Some(
+            d3d11_device_context_HSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        HSSetShader: Some(
+            d3d11_device_context_HSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11HullShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        HSSetSamplers: Some(
+            d3d11_device_context_HSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        HSSetConstantBuffers: Some(
+            d3d11_device_context_HSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        DSSetShaderResources: Some(
+            d3d11_device_context_DSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        DSSetShader: Some(
+            d3d11_device_context_DSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11DomainShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        DSSetSamplers: Some(
+            d3d11_device_context_DSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        DSSetConstantBuffers: Some(
+            d3d11_device_context_DSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        CSSetShaderResources: Some(
+            d3d11_device_context_CSSetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        CSSetUnorderedAccessViews: Some(
+            d3d11_device_context_CSSetUnorderedAccessViews
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11UnorderedAccessView,
+                    *const UINT,
+                ) -> (),
+        ),
+        CSSetShader: Some(
+            d3d11_device_context_CSSetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11ComputeShader,
+                    *const *mut ID3D11ClassInstance,
+                    UINT,
+                ) -> (),
+        ),
+        CSSetSamplers: Some(
+            d3d11_device_context_CSSetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        CSSetConstantBuffers: Some(
+            d3d11_device_context_CSSetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        VSGetConstantBuffers: Some(
+            d3d11_device_context_VSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        PSGetShaderResources: Some(
+            d3d11_device_context_PSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        PSGetShader: Some(
+            d3d11_device_context_PSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11PixelShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        PSGetSamplers: Some(
+            d3d11_device_context_PSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        VSGetShader: Some(
+            d3d11_device_context_VSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11VertexShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        PSGetConstantBuffers: Some(
+            d3d11_device_context_PSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        IAGetInputLayout: Some(
+            d3d11_device_context_IAGetInputLayout
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11InputLayout,
+                ) -> (),
+        ),
+        IAGetVertexBuffers: Some(
+            d3d11_device_context_IAGetVertexBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        IAGetIndexBuffer: Some(
+            d3d11_device_context_IAGetIndexBuffer
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11Buffer,
+                    *mut DXGI_FORMAT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        GSGetConstantBuffers: Some(
+            d3d11_device_context_GSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        GSGetShader: Some(
+            d3d11_device_context_GSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11GeometryShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        IAGetPrimitiveTopology: Some(
+            d3d11_device_context_IAGetPrimitiveTopology
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut D3D11_PRIMITIVE_TOPOLOGY,
+                ) -> (),
+        ),
+        VSGetShaderResources: Some(
+            d3d11_device_context_VSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        VSGetSamplers: Some(
+            d3d11_device_context_VSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        GetPredication: Some(
+            d3d11_device_context_GetPredication
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11Predicate,
+                    *mut BOOL,
+                ) -> (),
+        ),
+        GSGetShaderResources: Some(
+            d3d11_device_context_GSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        GSGetSamplers: Some(
+            d3d11_device_context_GSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        OMGetRenderTargets: Some(
+            d3d11_device_context_OMGetRenderTargets
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *mut *mut ID3D11RenderTargetView,
+                    *mut *mut ID3D11DepthStencilView,
+                ) -> (),
+        ),
+        OMGetRenderTargetsAndUnorderedAccessViews: Some(
+            d3d11_device_context_OMGetRenderTargetsAndUnorderedAccessViews
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *mut *mut ID3D11RenderTargetView,
+                    *mut *mut ID3D11DepthStencilView,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11UnorderedAccessView,
+                ) -> (),
+        ),
+        OMGetBlendState: Some(
+            d3d11_device_context_OMGetBlendState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11BlendState,
+                    *mut FLOAT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        OMGetDepthStencilState: Some(
+            d3d11_device_context_OMGetDepthStencilState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11DepthStencilState,
+                    *mut UINT,
+                ) -> (),
+        ),
+        SOGetTargets: Some(
+            d3d11_device_context_SOGetTargets
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        RSGetState: Some(
+            d3d11_device_context_RSGetState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11RasterizerState,
+                ) -> (),
+        ),
+        RSGetViewports: Some(
+            d3d11_device_context_RSGetViewports
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut UINT,
+                    *mut D3D11_VIEWPORT,
+                ) -> (),
+        ),
+        RSGetScissorRects: Some(
+            d3d11_device_context_RSGetScissorRects
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut UINT,
+                    *mut D3D11_RECT,
+                ) -> (),
+        ),
+        HSGetShaderResources: Some(
+            d3d11_device_context_HSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        HSGetShader: Some(
+            d3d11_device_context_HSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11HullShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        HSGetSamplers: Some(
+            d3d11_device_context_HSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        HSGetConstantBuffers: Some(
+            d3d11_device_context_HSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        DSGetShaderResources: Some(
+            d3d11_device_context_DSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        DSGetShader: Some(
+            d3d11_device_context_DSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11DomainShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        DSGetSamplers: Some(
+            d3d11_device_context_DSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        DSGetConstantBuffers: Some(
+            d3d11_device_context_DSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        CSGetShaderResources: Some(
+            d3d11_device_context_CSGetShaderResources
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> (),
+        ),
+        CSGetUnorderedAccessViews: Some(
+            d3d11_device_context_CSGetUnorderedAccessViews
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11UnorderedAccessView,
+                ) -> (),
+        ),
+        CSGetShader: Some(
+            d3d11_device_context_CSGetShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut *mut ID3D11ComputeShader,
+                    *mut *mut ID3D11ClassInstance,
+                    *mut UINT,
+                ) -> (),
+        ),
+        CSGetSamplers: Some(
+            d3d11_device_context_CSGetSamplers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11SamplerState,
+                ) -> (),
+        ),
+        CSGetConstantBuffers: Some(
+            d3d11_device_context_CSGetConstantBuffers
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                ) -> (),
+        ),
+        ClearState: Some(
+            d3d11_device_context_ClearState
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> (),
+        ),
+        Flush: Some(
+            d3d11_device_context_Flush as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> (),
+        ),
+        GetType: Some(
+            d3d11_device_context_GetType
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> D3D11_DEVICE_CONTEXT_TYPE,
+        ),
+        GetContextFlags: Some(
+            d3d11_device_context_GetContextFlags
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> UINT,
+        ),
+        FinishCommandList: Some(
+            d3d11_device_context_FinishCommandList
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    BOOL,
+                    *mut *mut ID3D11CommandList,
+                ) -> HRESULT,
+        ),
+        CopySubresourceRegion1: Some(
+            d3d11_device_context_CopySubresourceRegion1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    UINT,
+                    UINT,
+                    UINT,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                    UINT,
+                ) -> (),
+        ),
+        UpdateSubresource1: Some(
+            d3d11_device_context_UpdateSubresource1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                    *const ::core::ffi::c_void,
+                    UINT,
+                    UINT,
+                    UINT,
+                ) -> (),
+        ),
+        DiscardResource: Some(
+            d3d11_device_context_DiscardResource
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11Resource) -> (),
+        ),
+        DiscardView: Some(
+            d3d11_device_context_DiscardView
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut ID3D11View) -> (),
+        ),
+        VSSetConstantBuffers1: Some(
+            d3d11_device_context_VSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        HSSetConstantBuffers1: Some(
+            d3d11_device_context_HSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        DSSetConstantBuffers1: Some(
+            d3d11_device_context_DSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        GSSetConstantBuffers1: Some(
+            d3d11_device_context_GSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        PSSetConstantBuffers1: Some(
+            d3d11_device_context_PSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        CSSetConstantBuffers1: Some(
+            d3d11_device_context_CSSetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *const *mut ID3D11Buffer,
+                    *const UINT,
+                    *const UINT,
+                ) -> (),
+        ),
+        VSGetConstantBuffers1: Some(
+            d3d11_device_context_VSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        HSGetConstantBuffers1: Some(
+            d3d11_device_context_HSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        DSGetConstantBuffers1: Some(
+            d3d11_device_context_DSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        GSGetConstantBuffers1: Some(
+            d3d11_device_context_GSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        PSGetConstantBuffers1: Some(
+            d3d11_device_context_PSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        CSGetConstantBuffers1: Some(
+            d3d11_device_context_CSGetConstantBuffers1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    UINT,
+                    UINT,
+                    *mut *mut ID3D11Buffer,
+                    *mut UINT,
+                    *mut UINT,
+                ) -> (),
+        ),
+        SwapDeviceContextState: Some(
+            d3d11_device_context_SwapDeviceContextState
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3DDeviceContextState,
+                    *mut *mut ID3DDeviceContextState,
+                ) -> (),
+        ),
+        ClearView: Some(
+            d3d11_device_context_ClearView
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11View,
+                    *const FLOAT,
+                    *const D3D11_RECT,
+                    UINT,
+                ) -> (),
+        ),
+        DiscardView1: Some(
+            d3d11_device_context_DiscardView1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11View,
+                    *const D3D11_RECT,
+                    UINT,
+                ) -> (),
+        ),
+        UpdateTileMappings: Some(
+            d3d11_device_context_UpdateTileMappings
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_TILED_RESOURCE_COORDINATE,
+                    *const D3D11_TILE_REGION_SIZE,
+                    *mut ID3D11Buffer,
+                    UINT,
+                    *const UINT,
+                    *const UINT,
+                    *const UINT,
+                    UINT,
+                ) -> HRESULT,
+        ),
+        CopyTileMappings: Some(
+            d3d11_device_context_CopyTileMappings
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    *const D3D11_TILED_RESOURCE_COORDINATE,
+                    *mut ID3D11Resource,
+                    *const D3D11_TILED_RESOURCE_COORDINATE,
+                    *const D3D11_TILE_REGION_SIZE,
+                    UINT,
+                ) -> HRESULT,
+        ),
+        CopyTiles: Some(
+            d3d11_device_context_CopyTiles
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    *const D3D11_TILED_RESOURCE_COORDINATE,
+                    *const D3D11_TILE_REGION_SIZE,
+                    *mut ID3D11Buffer,
+                    UINT64,
+                    UINT,
+                ) -> (),
+        ),
+        UpdateTiles: Some(
+            d3d11_device_context_UpdateTiles
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Resource,
+                    *const D3D11_TILED_RESOURCE_COORDINATE,
+                    *const D3D11_TILE_REGION_SIZE,
+                    *const ::core::ffi::c_void,
+                    UINT,
+                ) -> (),
+        ),
+        ResizeTilePool: Some(
+            d3d11_device_context_ResizeTilePool
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Buffer,
+                    UINT64,
+                ) -> HRESULT,
+        ),
+        TiledResourceBarrier: Some(
+            d3d11_device_context_TiledResourceBarrier
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11DeviceChild,
+                    *mut ID3D11DeviceChild,
+                ) -> (),
+        ),
+        IsAnnotationEnabled: Some(
+            d3d11_device_context_IsAnnotationEnabled
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> BOOL,
+        ),
+        SetMarkerInt: Some(
+            d3d11_device_context_SetMarkerInt
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const WCHAR,
+                    ::core::ffi::c_int,
+                ) -> (),
+        ),
+        BeginEventInt: Some(
+            d3d11_device_context_BeginEventInt
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *const WCHAR,
+                    ::core::ffi::c_int,
+                ) -> (),
+        ),
+        EndEvent: Some(
+            d3d11_device_context_EndEvent as unsafe extern "system" fn(*mut ID3D11DeviceContext4) -> (),
+        ),
+        Flush1: Some(
+            d3d11_device_context_Flush1
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    D3D11_CONTEXT_TYPE,
+                    HANDLE,
+                ) -> (),
+        ),
+        SetHardwareProtectionState: Some(
+            d3d11_device_context_SetHardwareProtectionState
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, BOOL) -> (),
+        ),
+        GetHardwareProtectionState: Some(
+            d3d11_device_context_GetHardwareProtectionState
+                as unsafe extern "system" fn(*mut ID3D11DeviceContext4, *mut BOOL) -> (),
+        ),
+        Signal: Some(
+            d3d11_device_context_Signal
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Fence,
+                    UINT64,
+                ) -> HRESULT,
+        ),
+        Wait: Some(
+            d3d11_device_context_Wait
+                as unsafe extern "system" fn(
+                    *mut ID3D11DeviceContext4,
+                    *mut ID3D11Fence,
+                    UINT64,
+                ) -> HRESULT,
+        ),
+    }
 };
 
 /// device.c:3584 `static const ID3D11VideoContextVtbl d3d11_video_context_vtbl`  (slot order: rust:types_amd64.rs)
@@ -8391,62 +9088,565 @@ pub static d3d11_user_defined_annotation_vtbl: ID3DUserDefinedAnnotationVtbl = I
     GetStatus: Some(d3d11_user_defined_annotation_GetStatus),
 };
 
-/// device.c:5055 `static const ID3D11Device2Vtbl d3d11_device_vtbl`  (slot order: rust:types_amd64.rs)
-pub static d3d11_device_vtbl: ID3D11Device2Vtbl = ID3D11Device2Vtbl {
-    QueryInterface: Some(d3d11_device_QueryInterface),
-    AddRef: Some(d3d11_device_AddRef),
-    Release: Some(d3d11_device_Release),
-    CreateBuffer: Some(d3d11_device_CreateBuffer),
-    CreateTexture1D: Some(d3d11_device_CreateTexture1D),
-    CreateTexture2D: Some(d3d11_device_CreateTexture2D),
-    CreateTexture3D: Some(d3d11_device_CreateTexture3D),
-    CreateShaderResourceView: Some(d3d11_device_CreateShaderResourceView),
-    CreateUnorderedAccessView: Some(d3d11_device_CreateUnorderedAccessView),
-    CreateRenderTargetView: Some(d3d11_device_CreateRenderTargetView),
-    CreateDepthStencilView: Some(d3d11_device_CreateDepthStencilView),
-    CreateInputLayout: Some(d3d11_device_CreateInputLayout),
-    CreateVertexShader: Some(d3d11_device_CreateVertexShader),
-    CreateGeometryShader: Some(d3d11_device_CreateGeometryShader),
-    CreateGeometryShaderWithStreamOutput: Some(d3d11_device_CreateGeometryShaderWithStreamOutput),
-    CreatePixelShader: Some(d3d11_device_CreatePixelShader),
-    CreateHullShader: Some(d3d11_device_CreateHullShader),
-    CreateDomainShader: Some(d3d11_device_CreateDomainShader),
-    CreateComputeShader: Some(d3d11_device_CreateComputeShader),
-    CreateClassLinkage: Some(d3d11_device_CreateClassLinkage),
-    CreateBlendState: Some(d3d11_device_CreateBlendState),
-    CreateDepthStencilState: Some(d3d11_device_CreateDepthStencilState),
-    CreateRasterizerState: Some(d3d11_device_CreateRasterizerState),
-    CreateSamplerState: Some(d3d11_device_CreateSamplerState),
-    CreateQuery: Some(d3d11_device_CreateQuery),
-    CreatePredicate: Some(d3d11_device_CreatePredicate),
-    CreateCounter: Some(d3d11_device_CreateCounter),
-    CreateDeferredContext: Some(d3d11_device_CreateDeferredContext),
-    OpenSharedResource: Some(d3d11_device_OpenSharedResource),
-    CheckFormatSupport: Some(d3d11_device_CheckFormatSupport),
-    CheckMultisampleQualityLevels: Some(d3d11_device_CheckMultisampleQualityLevels),
-    CheckCounterInfo: Some(d3d11_device_CheckCounterInfo),
-    CheckCounter: Some(d3d11_device_CheckCounter),
-    CheckFeatureSupport: Some(d3d11_device_CheckFeatureSupport),
-    GetPrivateData: Some(d3d11_device_GetPrivateData),
-    SetPrivateData: Some(d3d11_device_SetPrivateData),
-    SetPrivateDataInterface: Some(d3d11_device_SetPrivateDataInterface),
-    GetFeatureLevel: Some(d3d11_device_GetFeatureLevel),
-    GetCreationFlags: Some(d3d11_device_GetCreationFlags),
-    GetDeviceRemovedReason: Some(d3d11_device_GetDeviceRemovedReason),
-    GetImmediateContext: Some(d3d11_device_GetImmediateContext),
-    SetExceptionMode: Some(d3d11_device_SetExceptionMode),
-    GetExceptionMode: Some(d3d11_device_GetExceptionMode),
-    GetImmediateContext1: Some(d3d11_device_GetImmediateContext1),
-    CreateDeferredContext1: Some(d3d11_device_CreateDeferredContext1),
-    CreateBlendState1: Some(d3d11_device_CreateBlendState1),
-    CreateRasterizerState1: Some(d3d11_device_CreateRasterizerState1),
-    CreateDeviceContextState: Some(d3d11_device_CreateDeviceContextState),
-    OpenSharedResource1: Some(d3d11_device_OpenSharedResource1),
-    OpenSharedResourceByName: Some(d3d11_device_OpenSharedResourceByName),
-    GetImmediateContext2: Some(d3d11_device_GetImmediateContext2),
-    CreateDeferredContext2: Some(d3d11_device_CreateDeferredContext2),
-    GetResourceTiling: Some(d3d11_device_GetResourceTiling),
-    CheckMultisampleQualityLevels1: Some(d3d11_device_CheckMultisampleQualityLevels1),
+static mut d3d11_device_vtbl: ID3D11Device5Vtbl = unsafe {
+    ID3D11Device5Vtbl {
+        QueryInterface: Some(
+            d3d11_device_QueryInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        AddRef: Some(d3d11_device_AddRef as unsafe extern "system" fn(*mut ID3D11Device5) -> ULONG),
+        Release: Some(d3d11_device_Release as unsafe extern "system" fn(*mut ID3D11Device5) -> ULONG),
+        CreateBuffer: Some(
+            d3d11_device_CreateBuffer
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_BUFFER_DESC,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Buffer,
+                ) -> HRESULT,
+        ),
+        CreateTexture1D: Some(
+            d3d11_device_CreateTexture1D
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_TEXTURE1D_DESC,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Texture1D,
+                ) -> HRESULT,
+        ),
+        CreateTexture2D: Some(
+            d3d11_device_CreateTexture2D
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_TEXTURE2D_DESC,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Texture2D,
+                ) -> HRESULT,
+        ),
+        CreateTexture3D: Some(
+            d3d11_device_CreateTexture3D
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_TEXTURE3D_DESC,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Texture3D,
+                ) -> HRESULT,
+        ),
+        CreateShaderResourceView: Some(
+            d3d11_device_CreateShaderResourceView
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_SHADER_RESOURCE_VIEW_DESC,
+                    *mut *mut ID3D11ShaderResourceView,
+                ) -> HRESULT,
+        ),
+        CreateUnorderedAccessView: Some(
+            d3d11_device_CreateUnorderedAccessView
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_UNORDERED_ACCESS_VIEW_DESC,
+                    *mut *mut ID3D11UnorderedAccessView,
+                ) -> HRESULT,
+        ),
+        CreateRenderTargetView: Some(
+            d3d11_device_CreateRenderTargetView
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_RENDER_TARGET_VIEW_DESC,
+                    *mut *mut ID3D11RenderTargetView,
+                ) -> HRESULT,
+        ),
+        CreateDepthStencilView: Some(
+            d3d11_device_CreateDepthStencilView
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_DEPTH_STENCIL_VIEW_DESC,
+                    *mut *mut ID3D11DepthStencilView,
+                ) -> HRESULT,
+        ),
+        CreateInputLayout: Some(
+            d3d11_device_CreateInputLayout
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_INPUT_ELEMENT_DESC,
+                    UINT,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut *mut ID3D11InputLayout,
+                ) -> HRESULT,
+        ),
+        CreateVertexShader: Some(
+            d3d11_device_CreateVertexShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11VertexShader,
+                ) -> HRESULT,
+        ),
+        CreateGeometryShader: Some(
+            d3d11_device_CreateGeometryShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11GeometryShader,
+                ) -> HRESULT,
+        ),
+        CreateGeometryShaderWithStreamOutput: Some(
+            d3d11_device_CreateGeometryShaderWithStreamOutput
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *const D3D11_SO_DECLARATION_ENTRY,
+                    UINT,
+                    *const UINT,
+                    UINT,
+                    UINT,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11GeometryShader,
+                ) -> HRESULT,
+        ),
+        CreatePixelShader: Some(
+            d3d11_device_CreatePixelShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11PixelShader,
+                ) -> HRESULT,
+        ),
+        CreateHullShader: Some(
+            d3d11_device_CreateHullShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11HullShader,
+                ) -> HRESULT,
+        ),
+        CreateDomainShader: Some(
+            d3d11_device_CreateDomainShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11DomainShader,
+                ) -> HRESULT,
+        ),
+        CreateComputeShader: Some(
+            d3d11_device_CreateComputeShader
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const ::core::ffi::c_void,
+                    SIZE_T,
+                    *mut ID3D11ClassLinkage,
+                    *mut *mut ID3D11ComputeShader,
+                ) -> HRESULT,
+        ),
+        CreateClassLinkage: Some(
+            d3d11_device_CreateClassLinkage
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut *mut ID3D11ClassLinkage,
+                ) -> HRESULT,
+        ),
+        CreateBlendState: Some(
+            d3d11_device_CreateBlendState
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_BLEND_DESC,
+                    *mut *mut ID3D11BlendState,
+                ) -> HRESULT,
+        ),
+        CreateDepthStencilState: Some(
+            d3d11_device_CreateDepthStencilState
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_DEPTH_STENCIL_DESC,
+                    *mut *mut ID3D11DepthStencilState,
+                ) -> HRESULT,
+        ),
+        CreateRasterizerState: Some(
+            d3d11_device_CreateRasterizerState
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_RASTERIZER_DESC,
+                    *mut *mut ID3D11RasterizerState,
+                ) -> HRESULT,
+        ),
+        CreateSamplerState: Some(
+            d3d11_device_CreateSamplerState
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_SAMPLER_DESC,
+                    *mut *mut ID3D11SamplerState,
+                ) -> HRESULT,
+        ),
+        CreateQuery: Some(
+            d3d11_device_CreateQuery
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_QUERY_DESC,
+                    *mut *mut ID3D11Query,
+                ) -> HRESULT,
+        ),
+        CreatePredicate: Some(
+            d3d11_device_CreatePredicate
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_QUERY_DESC,
+                    *mut *mut ID3D11Predicate,
+                ) -> HRESULT,
+        ),
+        CreateCounter: Some(
+            d3d11_device_CreateCounter
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_COUNTER_DESC,
+                    *mut *mut ID3D11Counter,
+                ) -> HRESULT,
+        ),
+        CreateDeferredContext: Some(
+            d3d11_device_CreateDeferredContext
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT,
+                    *mut *mut ID3D11DeviceContext,
+                ) -> HRESULT,
+        ),
+        OpenSharedResource: Some(
+            d3d11_device_OpenSharedResource
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    HANDLE,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        CheckFormatSupport: Some(
+            d3d11_device_CheckFormatSupport
+                as unsafe extern "system" fn(*mut ID3D11Device5, DXGI_FORMAT, *mut UINT) -> HRESULT,
+        ),
+        CheckMultisampleQualityLevels: Some(
+            d3d11_device_CheckMultisampleQualityLevels
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    DXGI_FORMAT,
+                    UINT,
+                    *mut UINT,
+                ) -> HRESULT,
+        ),
+        CheckCounterInfo: Some(
+            d3d11_device_CheckCounterInfo
+                as unsafe extern "system" fn(*mut ID3D11Device5, *mut D3D11_COUNTER_INFO) -> (),
+        ),
+        CheckCounter: Some(
+            d3d11_device_CheckCounter
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_COUNTER_DESC,
+                    *mut D3D11_COUNTER_TYPE,
+                    *mut UINT,
+                    *mut ::core::ffi::c_char,
+                    *mut UINT,
+                    *mut ::core::ffi::c_char,
+                    *mut UINT,
+                    *mut ::core::ffi::c_char,
+                    *mut UINT,
+                ) -> HRESULT,
+        ),
+        CheckFeatureSupport: Some(
+            d3d11_device_CheckFeatureSupport
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    D3D11_FEATURE,
+                    *mut ::core::ffi::c_void,
+                    UINT,
+                ) -> HRESULT,
+        ),
+        GetPrivateData: Some(
+            d3d11_device_GetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const GUID,
+                    *mut UINT,
+                    *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateData: Some(
+            d3d11_device_SetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const GUID,
+                    UINT,
+                    *const ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateDataInterface: Some(
+            d3d11_device_SetPrivateDataInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const GUID,
+                    *const IUnknown,
+                ) -> HRESULT,
+        ),
+        GetFeatureLevel: Some(
+            d3d11_device_GetFeatureLevel
+                as unsafe extern "system" fn(*mut ID3D11Device5) -> D3D_FEATURE_LEVEL,
+        ),
+        GetCreationFlags: Some(
+            d3d11_device_GetCreationFlags as unsafe extern "system" fn(*mut ID3D11Device5) -> UINT,
+        ),
+        GetDeviceRemovedReason: Some(
+            d3d11_device_GetDeviceRemovedReason
+                as unsafe extern "system" fn(*mut ID3D11Device5) -> HRESULT,
+        ),
+        GetImmediateContext: Some(
+            d3d11_device_GetImmediateContext
+                as unsafe extern "system" fn(*mut ID3D11Device5, *mut *mut ID3D11DeviceContext) -> (),
+        ),
+        SetExceptionMode: Some(
+            d3d11_device_SetExceptionMode
+                as unsafe extern "system" fn(*mut ID3D11Device5, UINT) -> HRESULT,
+        ),
+        GetExceptionMode: Some(
+            d3d11_device_GetExceptionMode as unsafe extern "system" fn(*mut ID3D11Device5) -> UINT,
+        ),
+        GetImmediateContext1: Some(
+            d3d11_device_GetImmediateContext1
+                as unsafe extern "system" fn(*mut ID3D11Device5, *mut *mut ID3D11DeviceContext1) -> (),
+        ),
+        CreateDeferredContext1: Some(
+            d3d11_device_CreateDeferredContext1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT,
+                    *mut *mut ID3D11DeviceContext1,
+                ) -> HRESULT,
+        ),
+        CreateBlendState1: Some(
+            d3d11_device_CreateBlendState1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_BLEND_DESC1,
+                    *mut *mut ID3D11BlendState1,
+                ) -> HRESULT,
+        ),
+        CreateRasterizerState1: Some(
+            d3d11_device_CreateRasterizerState1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_RASTERIZER_DESC1,
+                    *mut *mut ID3D11RasterizerState1,
+                ) -> HRESULT,
+        ),
+        CreateDeviceContextState: Some(
+            d3d11_device_CreateDeviceContextState
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT,
+                    *const D3D_FEATURE_LEVEL,
+                    UINT,
+                    UINT,
+                    *const IID,
+                    *mut D3D_FEATURE_LEVEL,
+                    *mut *mut ID3DDeviceContextState,
+                ) -> HRESULT,
+        ),
+        OpenSharedResource1: Some(
+            d3d11_device_OpenSharedResource1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    HANDLE,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        OpenSharedResourceByName: Some(
+            d3d11_device_OpenSharedResourceByName
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const WCHAR,
+                    DWORD,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        GetImmediateContext2: Some(
+            d3d11_device_GetImmediateContext2
+                as unsafe extern "system" fn(*mut ID3D11Device5, *mut *mut ID3D11DeviceContext2) -> (),
+        ),
+        CreateDeferredContext2: Some(
+            d3d11_device_CreateDeferredContext2
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT,
+                    *mut *mut ID3D11DeviceContext2,
+                ) -> HRESULT,
+        ),
+        GetResourceTiling: Some(
+            d3d11_device_GetResourceTiling
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *mut UINT,
+                    *mut D3D11_PACKED_MIP_DESC,
+                    *mut D3D11_TILE_SHAPE,
+                    *mut UINT,
+                    UINT,
+                    *mut D3D11_SUBRESOURCE_TILING,
+                ) -> (),
+        ),
+        CheckMultisampleQualityLevels1: Some(
+            d3d11_device_CheckMultisampleQualityLevels1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    DXGI_FORMAT,
+                    UINT,
+                    UINT,
+                    *mut UINT,
+                ) -> HRESULT,
+        ),
+        CreateTexture2D1: Some(
+            d3d11_device_CreateTexture2D1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_TEXTURE2D_DESC1,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Texture2D1,
+                ) -> HRESULT,
+        ),
+        CreateTexture3D1: Some(
+            d3d11_device_CreateTexture3D1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_TEXTURE3D_DESC1,
+                    *const D3D11_SUBRESOURCE_DATA,
+                    *mut *mut ID3D11Texture3D1,
+                ) -> HRESULT,
+        ),
+        CreateRasterizerState2: Some(
+            d3d11_device_CreateRasterizerState2
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_RASTERIZER_DESC2,
+                    *mut *mut ID3D11RasterizerState2,
+                ) -> HRESULT,
+        ),
+        CreateShaderResourceView1: Some(
+            d3d11_device_CreateShaderResourceView1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_SHADER_RESOURCE_VIEW_DESC1,
+                    *mut *mut ID3D11ShaderResourceView1,
+                ) -> HRESULT,
+        ),
+        CreateUnorderedAccessView1: Some(
+            d3d11_device_CreateUnorderedAccessView1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_UNORDERED_ACCESS_VIEW_DESC1,
+                    *mut *mut ID3D11UnorderedAccessView1,
+                ) -> HRESULT,
+        ),
+        CreateRenderTargetView1: Some(
+            d3d11_device_CreateRenderTargetView1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    *const D3D11_RENDER_TARGET_VIEW_DESC1,
+                    *mut *mut ID3D11RenderTargetView1,
+                ) -> HRESULT,
+        ),
+        CreateQuery1: Some(
+            d3d11_device_CreateQuery1
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *const D3D11_QUERY_DESC1,
+                    *mut *mut ID3D11Query1,
+                ) -> HRESULT,
+        ),
+        GetImmediateContext3: Some(
+            d3d11_device_GetImmediateContext3
+                as unsafe extern "system" fn(*mut ID3D11Device5, *mut *mut ID3D11DeviceContext3) -> (),
+        ),
+        CreateDeferredContext3: Some(
+            d3d11_device_CreateDeferredContext3
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT,
+                    *mut *mut ID3D11DeviceContext3,
+                ) -> HRESULT,
+        ),
+        WriteToSubresource: Some(
+            d3d11_device_WriteToSubresource
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                    *const ::core::ffi::c_void,
+                    UINT,
+                    UINT,
+                ) -> (),
+        ),
+        ReadFromSubresource: Some(
+            d3d11_device_ReadFromSubresource
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    *mut ::core::ffi::c_void,
+                    UINT,
+                    UINT,
+                    *mut ID3D11Resource,
+                    UINT,
+                    *const D3D11_BOX,
+                ) -> (),
+        ),
+        RegisterDeviceRemovedEvent: Some(
+            d3d11_device_RegisterDeviceRemovedEvent
+                as unsafe extern "system" fn(*mut ID3D11Device5, HANDLE, *mut DWORD) -> HRESULT,
+        ),
+        UnregisterDeviceRemoved: Some(
+            d3d11_device_UnregisterDeviceRemoved
+                as unsafe extern "system" fn(*mut ID3D11Device5, DWORD) -> (),
+        ),
+        OpenSharedFence: Some(
+            d3d11_device_OpenSharedFence
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    HANDLE,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        CreateFence: Some(
+            d3d11_device_CreateFence
+                as unsafe extern "system" fn(
+                    *mut ID3D11Device5,
+                    UINT64,
+                    D3D11_FENCE_FLAG,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+    }
 };
 
 /// device.c:7138 `static const ID3D10Device1Vtbl d3d10_device1_vtbl`  (slot order: rust:types_amd64.rs)
@@ -16396,3 +17596,303 @@ pub static d3d_dxgi_device_parent_vtbl: IWineDXGIDeviceParentVtbl = IWineDXGIDev
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+unsafe extern "C" fn d3d_device_get_adapter(device: *mut d3d_device) -> *mut wined3d_adapter {
+    let wined3d: *mut wined3d = wined3d_device_get_wined3d((*device).wined3d_device);
+    let mut params: wined3d_device_creation_parameters = core::mem::zeroed();
+
+    wined3d_device_get_creation_parameters((*device).wined3d_device, &mut params);
+    return wined3d_get_adapter(wined3d, params.adapter_idx);
+}
+
+unsafe extern "C" fn impl_from_ID3D11DeviceContext4(iface: *mut ID3D11DeviceContext4) -> *mut d3d11_device_context {
+    (iface as *mut u8).sub(core::mem::offset_of!(d3d11_device_context, ID3D11DeviceContext4_iface))
+        as *mut d3d11_device_context
+}
+
+unsafe extern "system" fn d3d11_device_context_UpdateTileMappings(
+    iface: *mut ID3D11DeviceContext4,
+    resource: *mut ID3D11Resource,
+    region_count: UINT,
+    region_start_coordinates: *const D3D11_TILED_RESOURCE_COORDINATE,
+    region_sizes: *const D3D11_TILE_REGION_SIZE,
+    pool: *mut ID3D11Buffer,
+    range_count: UINT,
+    range_flags: *const UINT,
+    pool_start_offsets: *const UINT,
+    range_tile_counts: *const UINT,
+    flags: UINT,
+) -> HRESULT {
+    // FIXME("iface %p, resource %p, region_count %u, region_start_coordinates %p, region_sizes %p, pool %p, range_count %u, range_flags %p, pool_start_offsets %p, range_tile_counts %p, flags %#x stub!\n", iface, resource, region_count, region_start_coordinates, region_sizes, pool, range_count, range_flags, pool_start_offsets, range_tile_counts, flags);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_context_CopyTileMappings(
+    iface: *mut ID3D11DeviceContext4,
+    dst_resource: *mut ID3D11Resource,
+    dst_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE,
+    src_resource: *mut ID3D11Resource,
+    src_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE,
+    region_size: *const D3D11_TILE_REGION_SIZE,
+    flags: UINT,
+) -> HRESULT {
+    // FIXME("iface %p, dst_resource %p, dst_start_coordinate %p, src_resource %p, src_start_coordinate %p, region_size %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, src_resource, src_start_coordinate, region_size, flags);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_context_CopyTiles(
+    iface: *mut ID3D11DeviceContext4,
+    resource: *mut ID3D11Resource,
+    start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE,
+    size: *const D3D11_TILE_REGION_SIZE,
+    buffer: *mut ID3D11Buffer,
+    start_offset: UINT64,
+    flags: UINT,
+) {
+    // FIXME("iface %p, resource %p, start_coordinate %p, size %p, buffer %p, start_offset %I64x, flags %#x stub!\n", iface, resource, start_coordinate, size, buffer, start_offset, flags);
+}
+
+unsafe extern "system" fn d3d11_device_context_UpdateTiles(
+    iface: *mut ID3D11DeviceContext4,
+    dst_resource: *mut ID3D11Resource,
+    dst_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE,
+    dst_region_size: *const D3D11_TILE_REGION_SIZE,
+    src_data: *const core::ffi::c_void,
+    flags: UINT,
+) {
+    // FIXME("iface %p, dst_resource %p, dst_start_coordinate %p, dst_region_size %p, src_data %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, dst_region_size, src_data, flags);
+}
+
+unsafe extern "system" fn d3d11_device_context_ResizeTilePool(
+    iface: *mut ID3D11DeviceContext4,
+    pool: *mut ID3D11Buffer,
+    size: UINT64,
+) -> HRESULT {
+    // FIXME("iface %p, pool %p, size %I64x stub!\n", iface, pool, size);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_context_TiledResourceBarrier(
+    iface: *mut ID3D11DeviceContext4,
+    before_barrier: *mut ID3D11DeviceChild,
+    after_barrier: *mut ID3D11DeviceChild,
+) {
+    // FIXME("iface %p before_barrier %p after_barrier %p stub!\n", iface, before_barrier, after_barrier);
+}
+
+unsafe extern "system" fn d3d11_device_context_IsAnnotationEnabled(
+    iface: *mut ID3D11DeviceContext4,
+) -> BOOL {
+    // FIXME("iface %p stub!\n", iface);
+    (FALSE as i32)
+}
+
+unsafe extern "system" fn d3d11_device_context_SetMarkerInt(
+    iface: *mut ID3D11DeviceContext4,
+    label: *const WCHAR,
+    data: i32,
+) {
+    // FIXME("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
+}
+
+unsafe extern "system" fn d3d11_device_context_BeginEventInt(
+    iface: *mut ID3D11DeviceContext4,
+    label: *const WCHAR,
+    data: i32,
+) {
+    // FIXME("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
+}
+
+unsafe extern "system" fn d3d11_device_context_EndEvent(iface: *mut ID3D11DeviceContext4) {
+    // FIXME("iface %p stub!\n", iface);
+}
+
+unsafe extern "system" fn d3d11_device_context_Flush1(
+    iface: *mut ID3D11DeviceContext4,
+    r#type: D3D11_CONTEXT_TYPE,
+    event: HANDLE,
+) {
+    // FIXME("iface %p, type %d, event %p stub!\n", iface, type, event);
+}
+
+unsafe extern "system" fn d3d11_device_context_SetHardwareProtectionState(
+    iface: *mut ID3D11DeviceContext4,
+    enable: BOOL,
+) {
+    // FIXME("iface %p, enable %d stub!\n", iface, enable);
+}
+
+unsafe extern "system" fn d3d11_device_context_GetHardwareProtectionState(iface: *mut ID3D11DeviceContext4, enable: *mut BOOL) {
+    if !enable.is_null() {
+        *enable = (FALSE as i32);
+    }
+}
+
+unsafe extern "system" fn d3d11_device_context_Signal(
+    iface: *mut ID3D11DeviceContext4,
+    fence: *mut ID3D11Fence,
+    value: UINT64,
+) -> HRESULT {
+    // FIXME("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_context_Wait(
+    iface: *mut ID3D11DeviceContext4,
+    fence: *mut ID3D11Fence,
+    value: UINT64,
+) -> HRESULT {
+    // FIXME("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateTexture2D1(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_TEXTURE2D_DESC1,
+    initial_data: *const D3D11_SUBRESOURCE_DATA,
+    texture: *mut *mut ID3D11Texture2D1,
+) -> HRESULT {
+    // FIXME("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateTexture3D1(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_TEXTURE3D_DESC1,
+    initial_data: *const D3D11_SUBRESOURCE_DATA,
+    texture: *mut *mut ID3D11Texture3D1,
+) -> HRESULT {
+    // FIXME("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateRasterizerState2(iface: *mut ID3D11Device5, desc: *const D3D11_RASTERIZER_DESC2, state: *mut *mut ID3D11RasterizerState2) -> HRESULT {
+    let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
+    let mut object: *mut d3d_rasterizer_state = core::ptr::null_mut();
+    let mut hr: HRESULT;
+
+    if desc.is_null() {
+        return E_INVALIDARG;
+    }
+
+    hr = d3d_rasterizer_state_create(device, desc, &mut object);
+    if hr < 0 {
+        return hr;
+    }
+
+    *state = core::ptr::addr_of_mut!((*object).ID3D11RasterizerState2_iface) as *mut ID3D11RasterizerState2;
+
+    return S_OK;
+}
+
+unsafe extern "system" fn d3d11_device_CreateShaderResourceView1(
+    iface: *mut ID3D11Device5,
+    resource: *mut ID3D11Resource,
+    desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC1,
+    view: *mut *mut ID3D11ShaderResourceView1,
+) -> HRESULT {
+    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateUnorderedAccessView1(
+    iface: *mut ID3D11Device5,
+    resource: *mut ID3D11Resource,
+    desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC1,
+    view: *mut *mut ID3D11UnorderedAccessView1,
+) -> HRESULT {
+    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateRenderTargetView1(
+    iface: *mut ID3D11Device5,
+    resource: *mut ID3D11Resource,
+    desc: *const D3D11_RENDER_TARGET_VIEW_DESC1,
+    view: *mut *mut ID3D11RenderTargetView1,
+) -> HRESULT {
+    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateQuery1(
+    iface: *mut ID3D11Device5,
+    desc: *const D3D11_QUERY_DESC1,
+    query: *mut *mut ID3D11Query1,
+) -> HRESULT {
+    // FIXME("iface %p, desc %p, query %p stub!\n", iface, desc, query);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_GetImmediateContext3(
+    iface: *mut ID3D11Device5,
+    context: *mut *mut ID3D11DeviceContext3,
+) {
+    // FIXME("iface %p, context %p stub!\n", iface, context);
+}
+
+unsafe extern "system" fn d3d11_device_CreateDeferredContext3(
+    iface: *mut ID3D11Device5,
+    flags: UINT,
+    context: *mut *mut ID3D11DeviceContext3,
+) -> HRESULT {
+    // FIXME("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_WriteToSubresource(
+    iface: *mut ID3D11Device5,
+    dst_resource: *mut ID3D11Resource,
+    dst_subresource: UINT,
+    dst_box: *const D3D11_BOX,
+    src_data: *const core::ffi::c_void,
+    src_row_pitch: UINT,
+    src_depth_pitch: UINT,
+) {
+    // FIXME("iface %p, dst_resource %p, dst_subresource %u, dst_box %p, src_data %p, src_row_pitch %u, src_depth_pitch %u stub!\n", iface, dst_resource, dst_subresource, dst_box, src_data, src_row_pitch, src_depth_pitch);
+}
+
+unsafe extern "system" fn d3d11_device_ReadFromSubresource(
+    iface: *mut ID3D11Device5,
+    dst_data: *mut core::ffi::c_void,
+    dst_row_pitch: UINT,
+    dst_depth_pitch: UINT,
+    src_resource: *mut ID3D11Resource,
+    src_subresource: UINT,
+    src_box: *const D3D11_BOX,
+) {
+    // FIXME("iface %p, dst_data %p, dst_row_pitch %u, dst_depth_pitch %u, src_resource %p, src_subresource %u, src_box %p stub!\n", iface, dst_data, dst_row_pitch, dst_depth_pitch, src_resource, src_subresource, src_box);
+}
+
+unsafe extern "system" fn d3d11_device_RegisterDeviceRemovedEvent(iface: *mut ID3D11Device5, event: HANDLE, cookie: *mut DWORD) -> HRESULT {
+    *cookie = 0xdeadbeef;
+    return S_OK;
+}
+
+unsafe extern "system" fn d3d11_device_UnregisterDeviceRemoved(
+    iface: *mut ID3D11Device5,
+    cookie: DWORD,
+) {
+    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+}
+
+unsafe extern "system" fn d3d11_device_OpenSharedFence(
+    iface: *mut ID3D11Device5,
+    handle: HANDLE,
+    iid: REFIID,
+    fence: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    // FIXME("iface %p, handle %p, iid %s, fence %p stub!\n", iface, handle, debugstr_guid(iid), fence);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3d11_device_CreateFence(
+    iface: *mut ID3D11Device5,
+    initial_value: UINT64,
+    flags: D3D11_FENCE_FLAG,
+    iid: REFIID,
+    fence: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    // FIXME("iface %p, initial_value %I64x, flags %d, iid %s, fence %p stub!\n", iface, initial_value, flags, debugstr_guid(iid), fence);
+    E_NOTIMPL
+}

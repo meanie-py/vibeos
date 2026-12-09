@@ -643,6 +643,126 @@ _SYNCED = re.compile(r"^((?:dll|base|win32ss)/\S+?)/?\s+#\s*Synced to\s+(.+?)\s*
 _CELL_BODY = re.compile(r'"([\w-]+-rust)"')
 
 
+_C_TABLE = re.compile(
+    r"^[^\n;{}()#]*?\b(\w+)\s*\[[^\]]*\](?:\s*\[[^\]]*\])*\s*(?:\)\s*\([^)]*\))?\s*=\s*\{", re.M
+)
+_C_FPTR_TABLE = re.compile(
+    r"^[^\n;{}#]*\(\s*\*\s*(?:const\s+)?(\w+)\s*\[[^\]]*\]\s*\)\s*\([^)]*\)\s*=\s*\{", re.M
+)
+
+
+def _balanced(text: str, i: int, open_: str, close: str) -> int:
+    """Index just past the bracket that closes the one at text[i]."""
+    depth = 0
+    for j in range(i, len(text)):
+        depth += (text[j] == open_) - (text[j] == close)
+        if depth == 0:
+            return j + 1
+    raise ValueError("unbalanced")
+
+
+def c_tables(text: str) -> dict[str, str]:
+    """Top-level array initializers by name -> the `{...}` body, comments removed."""
+    text = _COMMENT.sub(" ", text)
+    out: dict[str, str] = {}
+    for rx in (_C_TABLE, _C_FPTR_TABLE):
+        for m in rx.finditer(text):
+            i = m.end() - 1
+            out[m.group(1)] = text[i : _balanced(text, i, "{", "}")]
+    return out
+
+
+def rust_table(text: str, name: str) -> str | None:
+    """The initializer of `static [mut] NAME: [..] = ..;` (a `const` inside a fn counts too)."""
+    m = re.search(rf"\b(?:static(?:\s+mut)?|const)\s+{re.escape(name)}\s*:", text)
+    if m is None:
+        return None
+    eq = text.index("=", text.index("]", m.end()))
+    i = text.index("[", eq)
+    return text[i : _balanced(text, i, "[", "]")]
+
+
+def residue(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> dict:
+    """What a C sync leaves behind in Rust that no compile error and no purchase covers.
+
+    `removed`: a function the base C defined, the synced C does not, and the Rust still
+    does -- wine-11.23 dropped 31 from wined3d and the buy list (changed + added) never
+    named them. `tables`: an array whose entries name the module's functions in an order the
+    Rust twin does not follow. wined3d_cs_op_handlers is indexed by opcode; 11.23 inserted
+    DISCARD_RESOURCE at 3 and the 11.19 table compiled fine while dispatching every later op
+    to the wrong handler. Both inputs are {file: text}."""
+    base_fns = set().union(*(functions(t) for t in base_c.values())) if base_c else set()
+    fns: set[str] = set().union(*(functions(t) for t in c.values())) if c else set()
+    rtext = "\n".join(rust.values())
+    rust_fns = set(_RUST_FN.findall(_RUST_LINE_COMMENT.sub("", rtext)))
+    removed = sorted((base_fns - fns) & rust_fns)
+    tables = []
+    for f in sorted(c):
+        for name, body in sorted(c_tables(c[f]).items()):
+            want = [t for t in re.findall(r"\b[A-Za-z_]\w*\b", body) if t in fns]
+            if not want:
+                continue
+            rbody = rust_table(rtext, name)
+            if rbody is None:
+                continue
+            got = [t for t in re.findall(r"\b[A-Za-z_]\w*\b", rbody) if t in fns]
+            if got != want:
+                tables.append(
+                    {
+                        "file": f,
+                        "table": name,
+                        "c": len(want),
+                        "rust": len(got),
+                        "missing": sorted(set(want) - set(got)),
+                        "extra": sorted(set(got) - set(want)),
+                    }
+                )
+    return {"removed": removed, "tables": tables}
+
+
+def cmd_residue(args) -> int:
+    rel = args.module.resolve().relative_to(REPO)
+
+    def at(rev: str) -> dict[str, str]:
+        names = subprocess.run(
+            ["git", "-C", str(REPO), "ls-tree", "--name-only", f"{rev}:{rel}"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        return {
+            n: subprocess.run(
+                ["git", "-C", str(REPO), "show", f"{rev}:{rel}/{n}"],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=True,
+            ).stdout
+            for n in names
+            if n.endswith((".c", ".h"))
+        }
+
+    c = {p.name: p.read_text(errors="replace") for p in sorted(args.module.glob("*.[ch]"))}
+    rust = {
+        str(p): p.read_text(errors="replace")
+        for p in sorted(args.rust.rglob("*.rs"))
+        if "target" not in p.parts
+    }
+    out = residue(at(args.base), c, rust)
+    if args.json:
+        print(json.dumps(out, indent=1))
+    else:
+        for n in out["removed"]:
+            print(f"REMOVED  {n}: the C no longer defines it; the Rust still does")
+        for t in out["tables"]:
+            print(
+                f"TABLE    {t['file']}:{t['table']}: C names {t['c']} functions, Rust {t['rust']}"
+                f"; missing {t['missing'][:6]} extra {t['extra'][:6]}"
+            )
+        print(f"residue: {len(out['removed'])} removed, {len(out['tables'])} table(s) out of order")
+    return 1 if out["removed"] or out["tables"] else 0
+
+
 def flipped_modules(repo: Path = REPO) -> list[tuple[Path, str, Path | None]]:
     """(module, synced-to, Rust crate src) for every WINESYNC module whose C is cohab-flipped.
 
@@ -774,6 +894,14 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true", help="list the changed functions")
     p.set_defaults(fn=cmd_baseline)
+    p = sub.add_parser(
+        "residue", help="after a C sync: Rust functions the C dropped, tables out of order"
+    )
+    p.add_argument("module", type=Path, help="our module directory (its synced C)")
+    p.add_argument("--rust", type=Path, required=True, help="the Rust crate's src directory")
+    p.add_argument("--base", required=True, help="git revision of the C before the sync")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_residue)
     p = sub.add_parser("sweep", help="baseline every flipped Wine DLL not at the pin")
     p.add_argument("--pin", type=Path, default=Path.home() / "src/wine", help="the Wine checkout")
     p.add_argument("--since", default="wine-9.0", help="oldest tag to consider")

@@ -82,7 +82,11 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+// <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
+macro_rules! assert {
+    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
+}
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
@@ -394,6 +398,7 @@ pub const WINED3DFMT_L4A4_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFM
 pub const WINED3DFMT_L8A8_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_L8A8_UNORM; // island enum // gen:621b76d8945e
 pub const WINED3DFMT_L8_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_L8_UNORM; // island enum // gen:385347c438e3
 pub const WINED3DFMT_MULTI2_ARGB8: wined3d_format_id = wined3d_format_id_WINED3DFMT_MULTI2_ARGB8; // island enum // gen:d42d21bf71ce
+pub const WINED3DFMT_NV12: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12; // island enum // gen:740135c26db6
 pub const WINED3DFMT_NVHS: wined3d_format_id = wined3d_format_id_WINED3DFMT_NVHS; // island enum // gen:07bc4e14b527
 pub const WINED3DFMT_NVHU: wined3d_format_id = wined3d_format_id_WINED3DFMT_NVHU; // island enum // gen:32b7173dc692
 pub const WINED3DFMT_P8_UINT: wined3d_format_id = wined3d_format_id_WINED3DFMT_P8_UINT; // island enum // gen:08be2f398d7b
@@ -484,12 +489,11 @@ pub const WINED3D_TS_WORLD: wined3d_transform_state = wined3d_transform_state_WI
 pub const WINED3D_ZB_FALSE: wined3d_depth_buffer_type = wined3d_depth_buffer_type_WINED3D_ZB_FALSE; // island enum // gen:f6f39574a296
 pub const WINED3D_ZB_TRUE: wined3d_depth_buffer_type = wined3d_depth_buffer_type_WINED3D_ZB_TRUE; // island enum // gen:93340c841fa2
 extern "C" {
-    pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
+    pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:ac9fcfaa03b4
     pub fn fabs(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:e1ed7df7f860
-    pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
-    pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14
-    pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
-    pub fn sqrtf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:dc284b279d22
+    pub fn free(_Memory: *mut ::core::ffi::c_void); // tftpd-rust/src/types_i386.rs // gen:129efe726342
+    pub fn malloc(_Size: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:0a85876e0f04
+    pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:005a307f30f1
 }
 extern "system" {
     pub fn ClipCursor(arg1: LPCRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:01f42bbf5e44
@@ -1090,7 +1094,7 @@ pub unsafe fn format_is_paletteindexed(fmt: *const DDPIXELFORMAT) -> BOOL {
 }
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/ddraw/ddraw_private.h:748: #define DD_STRUCT_COPY_BYSIZE(to, from) DD_STRUCT_COPY_BYSIZE_(to,from,(to)->dwSize,(from)->dwSize) // gen:8efd0f54942c
+// dll/directx/wine/ddraw/ddraw_private.h:744: #define DD_STRUCT_COPY_BYSIZE(to, from) DD_STRUCT_COPY_BYSIZE_(to,from,(to)->dwSize,(from)->dwSize) // gen:f493b99cbed7
 #[allow(unused_macros)]
 macro_rules! DD_STRUCT_COPY_BYSIZE {
     ($to:expr, $from:expr $(,)?) => {
@@ -1099,7 +1103,7 @@ macro_rules! DD_STRUCT_COPY_BYSIZE {
 }
 #[allow(unused_imports)]
 pub(crate) use DD_STRUCT_COPY_BYSIZE;
-// dll/directx/wine/ddraw/ddraw_private.h:737: #define DD_STRUCT_COPY_BYSIZE_(to, from, to_size, from_size) do { DWORD __size = (to)->dwSize; DWORD __resetsize = min(to_size, sizeof(*to)); DWORD __copysize = min(__resetsize, from_size); assert(to != from); memcpy(to, from, __copysize); memset((char*)(to) + __copysize, 0, __resetsize - __copysize); (to)->dwSize = __size; } while (0) // gen:8ca5e54b970d
+// dll/directx/wine/ddraw/ddraw_private.h:733: #define DD_STRUCT_COPY_BYSIZE_(to, from, to_size, from_size) do { DWORD __size = (to)->dwSize; DWORD __resetsize = min(to_size, sizeof(*to)); DWORD __copysize = min(__resetsize, from_size); assert(to != from); memcpy(to, from, __copysize); memset((char*)(to) + __copysize, 0, __resetsize - __copysize); (to)->dwSize = __size; } while (0) // gen:844046b02f97
 #[allow(unused_macros)]
 macro_rules! DD_STRUCT_COPY_BYSIZE_ {
     ($to:expr, $from:expr, $to_size:expr, $from_size:expr $(,)?) => {{
@@ -1118,7 +1122,7 @@ macro_rules! DD_STRUCT_COPY_BYSIZE_ {
 }
 #[allow(unused_imports)]
 pub(crate) use DD_STRUCT_COPY_BYSIZE_;
-// dll/directx/wine/ddraw/ddraw_private.h:615: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:ddc15694dea5
+// dll/directx/wine/ddraw/ddraw_private.h:611: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:218213bc0da7
 #[allow(unused_macros)]
 macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
     ($d3dvtVertexType:expr, $tex_num:expr $(,)?) => {
@@ -1127,7 +1131,7 @@ macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
 }
 #[allow(unused_imports)]
 pub(crate) use GET_TEXCOORD_SIZE_FROM_FVF;
-// dll/directx/wine/ddraw/ddraw_private.h:612: #define GET_TEXCOUNT_FROM_FVF(d3dvtVertexType) (((d3dvtVertexType) & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT) // gen:42649cdaae36
+// dll/directx/wine/ddraw/ddraw_private.h:608: #define GET_TEXCOUNT_FROM_FVF(d3dvtVertexType) (((d3dvtVertexType) & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT) // gen:c78dba90902b
 #[allow(unused_macros)]
 macro_rules! GET_TEXCOUNT_FROM_FVF {
     ($d3dvtVertexType:expr $(,)?) => {
@@ -1136,7 +1140,7 @@ macro_rules! GET_TEXCOUNT_FROM_FVF {
 }
 #[allow(unused_imports)]
 pub(crate) use GET_TEXCOUNT_FROM_FVF;
-// dll/directx/wine/ddraw/ddraw_private.h:147: header-inline `ddraw_set_swapchain_window` // gen:e800a12d7b92
+// dll/directx/wine/ddraw/ddraw_private.h:146: header-inline `ddraw_set_swapchain_window` // gen:e2a012e32d32
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn ddraw_set_swapchain_window(ddraw: *mut ddraw, mut window: HWND) {
@@ -1145,7 +1149,7 @@ pub unsafe fn ddraw_set_swapchain_window(ddraw: *mut ddraw, mut window: HWND) {
     }
     (*ddraw).swapchain_window = window;
 }
-// dll/directx/wine/ddraw/ddraw_private.h:704: header-inline `ddraw_surface_get_any_texture` // gen:42a2445cc76e
+// dll/directx/wine/ddraw/ddraw_private.h:700: header-inline `ddraw_surface_get_any_texture` // gen:caf1a0d0b4c5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn ddraw_surface_get_any_texture(
@@ -1161,7 +1165,7 @@ pub unsafe fn ddraw_surface_get_any_texture(
     assert!(((*surface).texture_location & DDRAW_SURFACE_LOCATION_DRAW) != 0);
     ddraw_surface_get_draw_texture(surface, flags)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:667: header-inline `ddraw_surface_get_default_texture` // gen:61ae6b06c79c
+// dll/directx/wine/ddraw/ddraw_private.h:663: header-inline `ddraw_surface_get_default_texture` // gen:20b186a2b362
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn ddraw_surface_get_default_texture(
@@ -1193,7 +1197,7 @@ pub unsafe fn ddraw_surface_get_default_texture(
     }
     (*surface).wined3d_texture
 }
-// dll/directx/wine/ddraw/ddraw_private.h:685: header-inline `ddraw_surface_get_draw_texture` // gen:cedd47f50a91
+// dll/directx/wine/ddraw/ddraw_private.h:681: header-inline `ddraw_surface_get_draw_texture` // gen:0ada17f5fd53
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn ddraw_surface_get_draw_texture(
@@ -1228,76 +1232,90 @@ pub unsafe fn ddraw_surface_get_draw_texture(
 
     (*surface).draw_texture
 }
-// dll/directx/wine/ddraw/ddraw_private.h:380: header-inline `impl_from_IDirect3DDevice` // gen:9b27076456ea
+// dll/directx/wine/ddraw/ddraw_private.h:378: header-inline `impl_from_IDirect3DDevice` // gen:ba69ea2724e3
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DDevice(iface: *mut IDirect3DDevice) -> *mut d3d_device {
     CONTAINING_RECORD!(iface, d3d_device, IDirect3DDevice_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:385: header-inline `impl_from_IDirect3DDevice2` // gen:58bf5eefc2ac
+// dll/directx/wine/ddraw/ddraw_private.h:383: header-inline `impl_from_IDirect3DDevice2` // gen:4c0c4f56af4d
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DDevice2(iface: *mut IDirect3DDevice2) -> *mut d3d_device {
     CONTAINING_RECORD!(iface, d3d_device, IDirect3DDevice2_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:390: header-inline `impl_from_IDirect3DDevice3` // gen:e016f9d56376
+// dll/directx/wine/ddraw/ddraw_private.h:388: header-inline `impl_from_IDirect3DDevice3` // gen:816b782af9e0
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DDevice3(iface: *mut IDirect3DDevice3) -> *mut d3d_device {
     CONTAINING_RECORD!(iface, d3d_device, IDirect3DDevice3_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:395: header-inline `impl_from_IDirect3DDevice7` // gen:f313b0873edc
+// dll/directx/wine/ddraw/ddraw_private.h:393: header-inline `impl_from_IDirect3DDevice7` // gen:ad23a14b1918
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DDevice7(iface: *mut IDirect3DDevice7) -> *mut d3d_device {
     CONTAINING_RECORD!(iface, d3d_device, IDirect3DDevice7_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:240: header-inline `impl_from_IDirect3DTexture` // gen:89e4f1aed437
+// dll/directx/wine/ddraw/ddraw_private.h:238: header-inline `impl_from_IDirect3DTexture` // gen:c8172176f0b5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DTexture(iface: *mut IDirect3DTexture) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirect3DTexture_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:245: header-inline `impl_from_IDirect3DTexture2` // gen:6b574b5516c1
+// dll/directx/wine/ddraw/ddraw_private.h:243: header-inline `impl_from_IDirect3DTexture2` // gen:794e0e1637b7
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirect3DTexture2(iface: *mut IDirect3DTexture2) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirect3DTexture2_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:433: header-inline `impl_from_IDirectDrawPalette` // gen:b876f32bee9f
+// dll/directx/wine/ddraw/ddraw_private.h:431: header-inline `impl_from_IDirectDrawPalette` // gen:c5cc57ea4a34
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawPalette(iface: *mut IDirectDrawPalette) -> *mut ddraw_palette {
     CONTAINING_RECORD!(iface, ddraw_palette, IDirectDrawPalette_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:250: header-inline `impl_from_IDirectDrawSurface` // gen:042766e9e914
+// dll/directx/wine/ddraw/ddraw_private.h:248: header-inline `impl_from_IDirectDrawSurface` // gen:ec79a0e22676
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawSurface(iface: *mut IDirectDrawSurface) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirectDrawSurface_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:255: header-inline `impl_from_IDirectDrawSurface2` // gen:1b90dc7a49d2
+// dll/directx/wine/ddraw/ddraw_private.h:253: header-inline `impl_from_IDirectDrawSurface2` // gen:fc6ae75f7c5a
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawSurface2(iface: *mut IDirectDrawSurface2) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirectDrawSurface2_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:260: header-inline `impl_from_IDirectDrawSurface3` // gen:312e71f61580
+// dll/directx/wine/ddraw/ddraw_private.h:258: header-inline `impl_from_IDirectDrawSurface3` // gen:0c5047efb73d
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawSurface3(iface: *mut IDirectDrawSurface3) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirectDrawSurface3_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:265: header-inline `impl_from_IDirectDrawSurface4` // gen:a6d55b78a425
+// dll/directx/wine/ddraw/ddraw_private.h:263: header-inline `impl_from_IDirectDrawSurface4` // gen:bca066a61471
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawSurface4(iface: *mut IDirectDrawSurface4) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirectDrawSurface4_iface)
 }
-// dll/directx/wine/ddraw/ddraw_private.h:270: header-inline `impl_from_IDirectDrawSurface7` // gen:e29d81058fd5
+// dll/directx/wine/ddraw/ddraw_private.h:268: header-inline `impl_from_IDirectDrawSurface7` // gen:275c2fc5ff6d
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_IDirectDrawSurface7(iface: *mut IDirectDrawSurface7) -> *mut ddraw_surface {
     CONTAINING_RECORD!(iface, ddraw_surface, IDirectDrawSurface7_iface)
 }
 // ==== end port macros ====
+
+// <math.h>'s sqrtf (wine-11.23 device.c's clip-plane distance). On i386 ReactOS math.h makes it
+// a __CRT_INLINE `(float)sqrt((double)x)` -- msvcrt has no float export there -- while the
+// 64-bit targets call msvcrt's own. Same shape as d2d1-rust's prelude (x87 widen barrier).
+extern "C" {
+    pub fn sqrt(x: f64) -> f64;
+}
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    pub fn sqrtf(x: f32) -> f32;
+}
+#[cfg(target_arch = "x86")]
+#[inline(always)]
+pub unsafe fn sqrtf(x: f32) -> f32 { sqrt(core::hint::black_box(x as f64)) as f32 }

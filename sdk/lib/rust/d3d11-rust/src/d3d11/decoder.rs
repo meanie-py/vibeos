@@ -32,14 +32,13 @@ unsafe extern "system" fn d3d11_video_decoder_AddRef(iface: *mut ID3D11VideoDeco
 
 unsafe extern "system" fn d3d11_video_decoder_Release(iface: *mut ID3D11VideoDecoder) -> ULONG {
     let decoder: *mut d3d_video_decoder = impl_from_ID3D11VideoDecoder(iface);
-    let refcount: ULONG = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*decoder).refcount) as *mut ::core::ffi::c_long,
-    ) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*decoder).refcount) as *mut _) as ULONG;
 
     if refcount == 0 {
-        ID3D11Device2_Release(core::ptr::addr_of_mut!((*(*decoder).device).ID3D11Device2_iface));
+        wined3d_decoder_decref((*decoder).wined3d_decoder);
+        ID3D11Device5_Release(core::ptr::addr_of_mut!((*(*decoder).device).ID3D11Device5_iface));
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*decoder).private_store));
-        free(decoder as *mut ::core::ffi::c_void);
+        free(decoder as *mut core::ffi::c_void);
     }
 
     refcount
@@ -83,23 +82,47 @@ unsafe extern "system" fn d3d11_video_decoder_GetDriverHandle(
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_video_decoder_create(device: *mut d3d_device, desc: *const D3D11_VIDEO_DECODER_DESC, config: *const D3D11_VIDEO_DECODER_CONFIG, decoder: *mut *mut d3d_video_decoder) -> HRESULT {
+    let mut wined3d_desc: wined3d_decoder_desc = core::mem::zeroed();
     let mut object: *mut d3d_video_decoder = core::ptr::null_mut();
+    let mut hr: HRESULT;
 
-    object = calloc(
-        (1 as size_t) as _,
-        (core::mem::size_of::<d3d_video_decoder>() as size_t) as _,
-    ) as *mut d3d_video_decoder;
+    object = calloc(1, (core::mem::size_of::<d3d_video_decoder>()) as _) as *mut d3d_video_decoder;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
     (*object).ID3D11VideoDecoder_iface.lpVtbl =
         core::ptr::addr_of!(d3d11_video_decoder_vtbl) as *const ID3D11VideoDecoderVtbl;
-    (*object).refcount = 1 as LONG;
+    (*object).refcount = 1;
 
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*object).private_store));
+    wined3d_desc.codec = (*desc).Guid;
+    wined3d_desc.width = (*desc).SampleWidth as core::ffi::c_uint;
+    wined3d_desc.height = (*desc).SampleHeight as core::ffi::c_uint;
+    wined3d_desc.output_format = wined3dformat_from_dxgi_format((*desc).OutputFormat);
+    wined3d_desc.long_slice_info = false;
+
+    if IsEqualGUID!(&wined3d_desc.codec, &DXVA_ModeH264_VLD_NoFGT) != false {
+        if (*config).ConfigBitstreamRaw == 1 {
+            wined3d_desc.long_slice_info = true;
+        } else if (*config).ConfigBitstreamRaw != 2 {
+            free(object as *mut core::ffi::c_void);
+            return E_NOTIMPL;
+        }
+    }
+
+    hr = wined3d_decoder_create(
+        (*device).wined3d_device,
+        &mut wined3d_desc,
+        &mut (*object).wined3d_decoder,
+    );
+    if hr < 0 {
+        free(object as *mut core::ffi::c_void);
+        return hr;
+    }
+
+    wined3d_private_store_init(&mut (*object).private_store);
     (*object).device = device;
-    ID3D11Device2_AddRef(core::ptr::addr_of_mut!((*device).ID3D11Device2_iface));
+    ID3D11Device5_AddRef(&mut (*device).ID3D11Device5_iface);
 
     *decoder = object;
     return S_OK;
@@ -288,3 +311,9 @@ pub static d3d11_video_decoder_vtbl: ID3D11VideoDecoderVtbl = ID3D11VideoDecoder
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+#[no_mangle]
+pub unsafe extern "C" fn unsafe_impl_from_ID3D11VideoDecoder(iface: *mut ID3D11VideoDecoder) -> *mut d3d_video_decoder {
+    assert!((*iface).lpVtbl == core::ptr::addr_of!(d3d11_video_decoder_vtbl));
+    return impl_from_ID3D11VideoDecoder(iface);
+}

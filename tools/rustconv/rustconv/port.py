@@ -9303,23 +9303,12 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
     )
     items.update(com)
     refused.update(item_refused)
-    # A lowered body calls what the C expansion calls; when that callee is itself a MACRO
-    # here (msctfime's IsEqualIID -> `IsEqualGUID(a, b)`, and win32macros-rust ports
-    # IsEqualGUID as `macro_rules!`), the call needs its `!` -- crate-repair's macro_call_bang
-    # deliberately leaves macro bodies alone.
     shared = REPO / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     macro_names = set(lowered) | set(re.findall(r"macro_rules!\s+(\w+)", prelude.read_text()))
     for rs in shared.glob("*.rs") if shared.is_dir() else ():
         macro_names |= set(re.findall(r"macro_rules!\s+(\w+)", rs.read_text(errors="replace")))
-    if macro_names:
-        call = re.compile(rf"(?<![\w!:])({'|'.join(map(re.escape, sorted(macro_names)))})\(")
-        for name, text in lowered.items():
-            head, sep, body = text.partition("=> {")
-            if sep and call.search(body):
-                # The C callee took typed parameters, so the lowering cast each argument
-                # `as _`; handed to a macro, those casts have nothing to infer from (E0282).
-                body = re.sub(r"\(\(\$p(\d+)\) as _\)", r"($p\1)", call.sub(r"\1!(", body))
-            lowered[name] = head + sep + body if sep else text
+    lowered, self_ref = sdk_macros.bang_macro_calls(lowered, macro_names)
+    refused.update(self_ref)
     fresh = sdk_macros.render_items(lowered, items)
     kept = generated_items.preserve(
         prelude,

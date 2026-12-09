@@ -110,6 +110,7 @@ static mut d3d9_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops = unsaf
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9)
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3d_dtype_lookup_entry {
     pub format: wined3d_format_id,
     pub component_count: u32,
@@ -472,22 +473,25 @@ unsafe extern "C" fn vertexdeclaration_init(
 ) -> HRESULT {
     let mut wined3d_elements: *mut wined3d_vertex_element = core::ptr::null_mut();
     let mut wined3d_element_count: UINT = 0;
-    let mut element_count: UINT = 0;
+    let mut element_count: UINT;
     let mut hr: HRESULT;
 
     hr = convert_to_wined3d_declaration(
         elements,
-        core::ptr::addr_of_mut!(wined3d_elements),
-        core::ptr::addr_of_mut!(wined3d_element_count),
+        &mut wined3d_elements,
+        &mut wined3d_element_count,
         core::ptr::addr_of_mut!((*declaration).stream_map),
     );
-    if hr < 0 {
-        WARN!("Failed to create wined3d vertex declaration elements, hr %#lx.\n", hr);
+    if (hr) < 0 {
+        WARN!(
+            b"Failed to create wined3d vertex declaration elements, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         return hr;
     }
 
     (*declaration).IDirect3DVertexDeclaration9_iface.lpVtbl =
-        core::ptr::addr_of!(d3d9_vertex_declaration_vtbl) as *const IDirect3DVertexDeclaration9Vtbl;
+        core::ptr::addr_of!(d3d9_vertex_declaration_vtbl) as _;
     (*declaration).refcount = 1;
 
     element_count = wined3d_element_count + 1;
@@ -496,7 +500,9 @@ unsafe extern "C" fn vertexdeclaration_init(
     ) as *mut D3DVERTEXELEMENT9;
     if (*declaration).elements.is_null() {
         free(wined3d_elements as *mut core::ffi::c_void);
-        ERR!("Failed to allocate vertex declaration elements memory.\n");
+        ERR!(
+            b"Failed to allocate vertex declaration elements memory.\n\0".as_ptr() as PCHAR,
+        );
         return D3DERR_OUTOFVIDEOMEMORY;
     }
     memcpy(
@@ -511,15 +517,19 @@ unsafe extern "C" fn vertexdeclaration_init(
         (*device).wined3d_device,
         wined3d_elements,
         wined3d_element_count,
+        core::ptr::null_mut(),
         declaration as *mut core::ffi::c_void,
         core::ptr::addr_of!(d3d9_vertexdeclaration_wined3d_parent_ops),
         core::ptr::addr_of_mut!((*declaration).wined3d_declaration),
     );
     wined3d_mutex_unlock();
     free(wined3d_elements as *mut core::ffi::c_void);
-    if hr < 0 {
+    if (hr) < 0 {
         free((*declaration).elements as *mut core::ffi::c_void);
-        WARN!("Failed to create wined3d vertex declaration, hr %#lx.\n", hr);
+        WARN!(
+            b"Failed to create wined3d vertex declaration, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         if hr == E_INVALIDARG {
             hr = E_FAIL;
         }

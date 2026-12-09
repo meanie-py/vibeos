@@ -5628,6 +5628,28 @@ spelling. A model that had kept `name` for the C's `Name` would have compiled an
 **Fix:** keep the C's field names for an anonymous struct (rename the type only), and check
 each table row's strings against the C. acppage's are fixed and banked.
 
+### `size_of::<C2RustUnnamed_N>()` sizes a different anonymous struct
+
+**Symptom:** none at compile time; a heap overrun at run time. d3dwine's
+`wined3d_device_context_emit_set_unordered_access_views` sized its CS packet as
+`offset_of!(.., uavs) + count * size_of::<C2RustUnnamed_45>()` (master, until 2026-12-09). In
+that crate `_45` is utils.c's 8-byte `{ format id; idx }`; the trailing element is
+`wined3d_cs_uav_entry { view pointer; initial_count }`, 16 bytes on 64-bit. Every UAV bind
+wrote past its packet into the CS ring.
+
+**Cause:** c2rust numbers anonymous types per translation unit, and the crate merges units.
+A body bought against one numbering (here a re-translation of cs.c) still compiles against
+another wherever the number happens to exist. The same thing broke loudly in the wine-11.23
+sync (E0560 for every table naming a moved number); this case stayed quiet because `size_of`
+reads no fields.
+
+**Fix:** name the real type (`wined3d_cs_uav_entry`), or declare a local struct from the C
+next to the use. To find more: a `size_of::<C2RustUnnamed_N>()` is suspect when neither the
+enclosing function nor the pointer it allocates for has type `C2RustUnnamed_N`. Of 14 such
+sites on master, cs.rs was the only one: d2d1, d3d10, dinput, pnpprop, psapi, riched20 and
+winegdi size a local of that type; jscript sizes its field's own type; kernel32 aliases it
+explicitly; taskkill sizes the static it allocates.
+
 ### A string macro beside a literal: the model kept the macro and dropped the literal
 **Symptom.** Report output loses its text but compiles and runs: every drwtsn32 line built as
 `xfprintf(output, "%5d: %ls" NEWLINE, ...)` came back `xfprintf(output, NEWLINE, ...)`, so
@@ -6869,6 +6891,14 @@ Three classes `rustconv port macros` / `postprocess` shipped into e1000-rust's f
   `.__bindgen_anon_1.Status` for IO_STATUS_BLOCK, breaking e1000's descriptor `Status` byte
   (9 x E0609). The rewrite is gone; crate-repair's `anon_union_field` routes the real union
   accesses from the island's own types.
+- **A self-referential macro became infinite recursion.** wine/winnt.h's `#define
+  WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))` names the xdk forceinline in its
+  own body; cpp never re-expands a macro inside itself, so the inner name is the FUNCTION. The
+  lowering kept it, and the pass that bangs calls to known macros then made it
+  `WriteRelease!(..)` inside `macro_rules! WriteRelease`: "recursion limit reached" in d3dwine
+  cs.rs (wine-11.23). `port macros` now refuses such a macro (both `render_macro` and the bang
+  pass), and the function goes above the block by hand. The prelude ports `WriteRelease` as a
+  `Release` store via `AtomicI32::from_ptr`.
 
 ### An unexpanded Win32 macro silently shrinks the translation plan `[§9.128]`
 `EXTERN_C` is `#define EXTERN_C extern "C"` (C++) / `extern` (C). tree-sitter knows neither, so it

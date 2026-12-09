@@ -35,6 +35,7 @@ static mut d3d12_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops 
 pub const INVALID_VK_IMAGE_INDEX: u32 = !0u32;
 
 
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct dxgi_vk_funcs {
     pub p_vkAcquireNextImageKHR: PFN_vkAcquireNextImageKHR,
@@ -77,74 +78,53 @@ pub struct dxgi_vk_funcs {
     pub vulkan_module: *mut core::ffi::c_void,
 }
 
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d12_swapchain {
     pub IDXGISwapChain4_iface: IDXGISwapChain4,
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
-
     pub state: *mut wined3d_swapchain_state,
     pub state_parent: wined3d_swapchain_state_parent,
-
     pub vk_surface: VkSurfaceKHR,
     pub vk_fence: VkFence,
     pub vk_instance: VkInstance,
     pub vk_device: VkDevice,
     pub vk_physical_device: VkPhysicalDevice,
-
     pub worker_thread: HANDLE,
     pub worker_cs: CRITICAL_SECTION,
     pub worker_cv: CONDITION_VARIABLE,
     pub worker_running: bool,
     pub worker_ops: list,
-
-    /* D3D12 side of the swapchain (frontend): these objects are
-     * visible to the IDXGISwapChain client, so they must never be
-     * recreated, except when ResizeBuffers*() is called. */
-    pub buffer_count: core::ffi::c_uint,
+    pub buffer_count: ::core::ffi::c_uint,
     pub vk_memory: VkDeviceMemory,
-    pub vk_images: [VkImage; (DXGI_MAX_SWAP_CHAIN_BUFFERS as _)],
-    pub buffers: [*mut ID3D12Resource; (DXGI_MAX_SWAP_CHAIN_BUFFERS as _)],
-    pub current_buffer_index: core::ffi::c_uint,
+    pub vk_images: [VkImage; 16],
+    pub buffers: [*mut ID3D12Resource; 16],
+    pub current_buffer_index: ::core::ffi::c_uint,
     pub vk_format: VkFormat,
-
-    /* Vulkan side of the swapchain (backend): these objects are also
-     * destroyed and recreated when the Vulkan swapchain becomes out
-     * of date or when the synchronization interval is changed; this
-     * operation should be transparent to the IDXGISwapChain client
-     * (except for timings: recreating the Vulkan swapchain creates a
-     * noticeable delay, unfortunately). */
     pub vk_swapchain: VkSwapchainKHR,
     pub vk_cmd_pool: VkCommandPool,
-    pub vk_swapchain_images: [VkImage; (DXGI_MAX_SWAP_CHAIN_BUFFERS as _)],
-    pub vk_cmd_buffers: [VkCommandBuffer; (DXGI_MAX_SWAP_CHAIN_BUFFERS as _)],
-    pub vk_semaphores: [VkSemaphore; (DXGI_MAX_SWAP_CHAIN_BUFFERS as _)],
-    pub vk_swapchain_width: core::ffi::c_uint,
-    pub vk_swapchain_height: core::ffi::c_uint,
+    pub vk_swapchain_images: [VkImage; 16],
+    pub vk_cmd_buffers: [VkCommandBuffer; 16],
+    pub vk_semaphores: [VkSemaphore; 16],
+    pub vk_swapchain_width: ::core::ffi::c_uint,
+    pub vk_swapchain_height: ::core::ffi::c_uint,
     pub present_mode: VkPresentModeKHR,
     pub backend_desc: DXGI_SWAP_CHAIN_DESC1,
-
     pub present_fence: *mut ID3D12Fence,
-
-    pub vk_image_index: u32,
-
+    pub vk_image_index: uint32_t,
     pub vk_funcs: dxgi_vk_funcs,
-
     pub command_queue: *mut ID3D12CommandQueue,
     pub device: *mut ID3D12Device,
     pub factory: *mut IWineDXGIFactory,
-
     pub window: HWND,
     pub target: *mut IDXGIOutput,
     pub desc: DXGI_SWAP_CHAIN_DESC1,
     pub fullscreen_desc: DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
     pub in_set_fullscreen_state: LONG,
-
-    pub frame_latency_fence: *mut ID3D12Fence,
-    pub frame_latency_event: HANDLE,
-
-    pub frame_number: u64,
-    pub frame_latency: u32,
+    pub frame_latency_semaphore: HANDLE,
+    pub frame_number: uint64_t,
+    pub frame_latency: uint32_t,
 }
 
 pub const D3D12_SWAPCHAIN_OP_PRESENT: i32 = 0;
@@ -181,7 +161,7 @@ pub union d3d12_swapchain_op_body {
 pub struct d3d12_swapchain_op {
     pub entry: list,
     pub type_: i32,
-    pub body: d3d12_swapchain_op_body,
+    pub __bindgen_anon_1: d3d12_swapchain_op_body,
 }
 unsafe extern "C" fn dxgi_swap_effect_from_wined3d(mut swap_effect: wined3d_swap_effect) -> DXGI_SWAP_EFFECT {
     match swap_effect {
@@ -450,38 +430,40 @@ unsafe extern "system" fn d3d11_swapchain_GetDevice(
     return IWineDXGIDevice_QueryInterface((*swapchain).device, riid, device);
 }
 
-unsafe extern "C" fn d3d11_swapchain_present(swapchain: *mut d3d11_swapchain, sync_interval: ::core::ffi::c_uint, flags: ::core::ffi::c_uint) -> HRESULT {
+unsafe extern "C" fn d3d11_swapchain_present(swapchain: *mut d3d11_swapchain, sync_interval: core::ffi::c_uint, flags: core::ffi::c_uint) -> HRESULT {
     let mut hr: HRESULT;
 
     if sync_interval > 4 {
-        WARN!("Invalid sync interval %u.\n", sync_interval);
+        WARN!(b"Invalid sync interval %u.\n\0".as_ptr() as PCHAR, sync_interval);
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    if IsIconic(d3d11_swapchain_get_hwnd(swapchain)) != 0 {
-        return DXGI_STATUS_OCCLUDED;
+    if flags & !(DXGI_PRESENT_TEST | DXGI_PRESENT_ALLOW_TEARING) != 0 {
+        FIXME!(b"Unimplemented flags %#x.\n\0".as_ptr() as PCHAR, flags);
     }
-
-    if (flags & !DXGI_PRESENT_TEST) != 0 {
-        FIXME!("Unimplemented flags %#x.\n", flags);
-    }
-    if (flags & DXGI_PRESENT_TEST) != 0 {
-        WARN!("Returning S_OK for DXGI_PRESENT_TEST.\n");
+    if flags & DXGI_PRESENT_TEST != 0 {
+        if IsIconic(d3d11_swapchain_get_hwnd(swapchain)) != 0 {
+            return DXGI_STATUS_OCCLUDED;
+        }
+        WARN!(b"Returning S_OK for DXGI_PRESENT_TEST.\n\0".as_ptr() as PCHAR);
         return S_OK;
     }
 
     hr = wined3d_swapchain_present(
         (*swapchain).wined3d_swapchain,
-        core::ptr::null::<RECT>(),
-        core::ptr::null::<RECT>(),
+        core::ptr::null(),
+        core::ptr::null(),
         core::ptr::null_mut(),
         sync_interval,
         0,
     );
-    if hr >= 0 {
-        InterlockedIncrement(core::ptr::addr_of_mut!((*swapchain).present_count));
+    if hr == WINED3DOK_PRESENT_OCCLUDED {
+        return DXGI_STATUS_OCCLUDED;
     }
-    return hr;
+    if hr >= 0 {
+        InterlockedIncrement(core::ptr::addr_of_mut!((*swapchain).present_count) as *mut core::ffi::c_long);
+    }
+    hr
 }
 #[no_mangle]
 pub unsafe extern "system" fn d3d11_swapchain_Present(iface: *mut IDXGISwapChain4, sync_interval: UINT, flags: UINT) -> HRESULT {
@@ -532,35 +514,38 @@ pub unsafe extern "system" fn d3d11_swapchain_SetFullscreenState(
     let mut old_fs: BOOL = 0;
     let mut hr: HRESULT = 0;
 
-    TRACE!("iface %p, fullscreen %#x, target %p.\n", iface, fullscreen, target);
-
     if fullscreen == 0 && !target.is_null() {
-        WARN!("Invalid call.\n");
+        WARN!(b"Invalid call.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DXGI_ERROR_INVALID_CALL;
+    }
+
+    if fullscreen != 0 {
+        let mut test_fullscreen_desc: DXGI_SWAP_CHAIN_FULLSCREEN_DESC = (*swapchain).fullscreen_desc;
+        test_fullscreen_desc.Windowed = (FALSE as i32);
+        if dxgi_validate_swapchain_fullscreen_desc(&raw mut test_fullscreen_desc) == 0 {
+            return DXGI_ERROR_INVALID_CALL;
+        }
     }
 
     if !target.is_null() {
         IDXGIOutput_AddRef(target);
     } else {
-        hr = IDXGISwapChain4_GetContainingOutput(iface, core::ptr::addr_of_mut!(target));
+        hr = IDXGISwapChain4_GetContainingOutput(iface, &raw mut target);
         if hr < 0 {
-            WARN!("Failed to get target output for swapchain, hr %#lx.\n", hr);
+            WARN!(b"Failed to get target output for swapchain, hr %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char, hr);
             return hr;
         }
     }
     dxgi_output = unsafe_impl_from_IDXGIOutput(target);
 
-    /* DXGI catches nested SetFullscreenState invocations, earlier versions of d3d
-     * do not. Final Fantasy XIV depends on this behavior. It tries to call SFS on
-     * WM_WINDOWPOSCHANGED messages. */
     in_set_fullscreen_state = InterlockedExchange(
-        core::ptr::addr_of_mut!((*swapchain).in_set_fullscreen_state),
-        1,
-    );
+        &raw mut (*swapchain).in_set_fullscreen_state as *mut ::core::ffi::c_long,
+        1 as ::core::ffi::c_long,
+    ) as LONG;
     if in_set_fullscreen_state != 0 {
-        WARN!("Nested invocation of SetFullscreenState.\n");
+        WARN!(b"Nested invocation of SetFullscreenState.\n\0".as_ptr() as *const ::core::ffi::c_char);
         IDXGIOutput_Release(target);
-        IDXGISwapChain4_GetFullscreenState(iface, core::ptr::addr_of_mut!(old_fs), core::ptr::null_mut());
+        IDXGISwapChain4_GetFullscreenState(iface, &raw mut old_fs, core::ptr::null_mut());
         return if old_fs == fullscreen {
             S_OK
         } else {
@@ -571,17 +556,10 @@ pub unsafe extern "system" fn d3d11_swapchain_SetFullscreenState(
     'done: {
         wined3d_mutex_lock();
         state = wined3d_swapchain_get_state((*swapchain).wined3d_swapchain);
-        wined3d_swapchain_get_desc(
-            (*swapchain).wined3d_swapchain,
-            core::ptr::addr_of_mut!(swapchain_desc),
-        );
+        wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, &raw mut swapchain_desc);
         swapchain_desc.output = (*dxgi_output).wined3d_output as *mut wined3d_output;
-        swapchain_desc.windowed = (fullscreen == 0) as core::ffi::c_int as BOOL;
-        hr = wined3d_swapchain_state_set_fullscreen(
-            state,
-            core::ptr::addr_of_mut!(swapchain_desc),
-            core::ptr::null_mut(),
-        );
+        swapchain_desc.windowed = (fullscreen == 0) as ::core::ffi::c_int as BOOL;
+        hr = wined3d_swapchain_state_set_fullscreen(state, &raw mut swapchain_desc, core::ptr::null());
         if hr < 0 {
             IDXGIOutput_Release(target);
             hr = DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
@@ -598,36 +576,43 @@ pub unsafe extern "system" fn d3d11_swapchain_SetFullscreenState(
         }
         (*swapchain).target = target;
     }
-
     wined3d_mutex_unlock();
     InterlockedExchange(
-        core::ptr::addr_of_mut!((*swapchain).in_set_fullscreen_state),
-        0,
+        &raw mut (*swapchain).in_set_fullscreen_state as *mut ::core::ffi::c_long,
+        0 as ::core::ffi::c_long,
     );
     return hr;
 }
 
-unsafe extern "system" fn d3d11_swapchain_GetFullscreenState(iface: *mut IDXGISwapChain4, fullscreen: *mut BOOL, target: *mut *mut IDXGIOutput) -> HRESULT {
+pub unsafe extern "system" fn d3d11_swapchain_GetFullscreenState(
+    iface: *mut IDXGISwapChain4,
+    fullscreen: *mut BOOL,
+    target: *mut *mut IDXGIOutput,
+) -> HRESULT {
     let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
-    let mut swapchain_desc: wined3d_swapchain_desc = core::mem::zeroed();
+    let mut state: *mut wined3d_swapchain_state = core::ptr::null_mut();
+    let mut windowed: BOOL = core::mem::zeroed();
     let mut hr: HRESULT;
 
     if !fullscreen.is_null() || !target.is_null() {
         wined3d_mutex_lock();
-        wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, &mut swapchain_desc as *mut wined3d_swapchain_desc);
+        state = wined3d_swapchain_get_state((*swapchain).wined3d_swapchain);
+        windowed = wined3d_swapchain_state_is_windowed(state);
         wined3d_mutex_unlock();
     }
 
     if !fullscreen.is_null() {
-        *fullscreen = (swapchain_desc.windowed == 0) as i32 as BOOL;
+        *fullscreen = (windowed == 0) as BOOL;
     }
 
     if !target.is_null() {
-        if swapchain_desc.windowed == 0 {
-            if (*swapchain).target.is_null() && {
-                hr = IDXGISwapChain4_GetContainingOutput(iface, core::ptr::addr_of_mut!((*swapchain).target));
-                hr < 0
-            } {
+        if windowed == 0 {
+            if (*swapchain).target.is_null()
+                && {
+                    hr = IDXGISwapChain4_GetContainingOutput(iface, core::ptr::addr_of_mut!((*swapchain).target));
+                    hr < 0
+                }
+            {
                 return hr;
             }
 
@@ -638,7 +623,7 @@ unsafe extern "system" fn d3d11_swapchain_GetFullscreenState(iface: *mut IDXGISw
         }
     }
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "system" fn d3d11_swapchain_GetDesc(
@@ -680,7 +665,7 @@ unsafe extern "system" fn d3d11_swapchain_GetDesc(
     return S_OK;
 }
 
-unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
+pub unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
     iface: *mut IDXGISwapChain4,
     buffer_count: UINT,
     width: UINT,
@@ -688,6 +673,9 @@ unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
     format: DXGI_FORMAT,
     flags: UINT,
 ) -> HRESULT {
+    static supported_flags: UINT = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH
+            | DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE
+            | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
     let mut wined3d_desc: wined3d_swapchain_desc = core::mem::zeroed();
     let mut texture: *mut wined3d_texture;
@@ -695,25 +683,21 @@ unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
     let mut i: core::ffi::c_uint;
     let mut hr: HRESULT;
 
-    TRACE!(
-        "iface %p, buffer_count %u, width %u, height %u, format %s, flags %#x.\n",
-        iface,
-        buffer_count,
-        width,
-        height,
-        debug_dxgi_format(format),
-        flags
-    );
-
-    if flags != 0 {
-        FIXME!("Ignoring flags %#x.\n", flags);
+    if flags & !supported_flags != 0 {
+        FIXME!(b"Ignoring flags %#x.\n\0".as_ptr() as PCHAR, flags & !supported_flags);
     }
 
     wined3d_mutex_lock();
-    wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, core::ptr::addr_of_mut!(wined3d_desc));
+    wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, &mut wined3d_desc);
+    if ((wined3d_desc.flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) == 0)
+        != ((flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) == 0)
+    {
+        wined3d_mutex_unlock();
+        return E_INVALIDARG;
+    }
     i = 0;
     while i < wined3d_desc.backbuffer_count {
-        texture = wined3d_swapchain_get_back_buffer((*swapchain).wined3d_swapchain, i as UINT);
+        texture = wined3d_swapchain_get_back_buffer((*swapchain).wined3d_swapchain, i);
         parent = wined3d_texture_get_parent(texture) as *mut IUnknown;
         IUnknown_AddRef(parent);
         if IUnknown_Release(parent) != 0 {
@@ -722,9 +706,10 @@ unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
         }
         i = i.wrapping_add(1);
     }
-    if format != DXGI_FORMAT_UNKNOWN {
+    if format as u32 != DXGI_FORMAT_UNKNOWN {
         wined3d_desc.backbuffer_format = wined3dformat_from_dxgi_format(format);
     }
+    wined3d_desc.flags = wined3d_swapchain_flags_from_dxgi(flags) as u32;
     hr = wined3d_swapchain_resize_buffers(
         (*swapchain).wined3d_swapchain,
         buffer_count,
@@ -733,13 +718,14 @@ unsafe extern "system" fn d3d11_swapchain_ResizeBuffers(
         wined3d_desc.backbuffer_format,
         wined3d_desc.multisample_type,
         wined3d_desc.multisample_quality,
+        wined3d_desc.flags,
     );
     /* wined3d_swapchain_resize_buffers() may recreate swapchain textures.
      * We do not need to remove the reference to the wined3d swapchain from the
      * old d3d11 textures: we just validated above that they have 0 references,
      * and therefore they are not actually holding a reference to the wined3d
      * swapchain, and will not do anything with it when they are destroyed. */
-    d3d11_swapchain_create_d3d11_textures(swapchain, (*swapchain).device, core::ptr::addr_of_mut!(wined3d_desc));
+    d3d11_swapchain_create_d3d11_textures(swapchain, (*swapchain).device, &mut wined3d_desc);
     wined3d_mutex_unlock();
 
     return hr;
@@ -828,31 +814,26 @@ unsafe extern "system" fn d3d11_swapchain_GetDesc1(
 
     return S_OK;
 }
-unsafe extern "system" fn d3d11_swapchain_GetFullscreenDesc(
+pub unsafe extern "system" fn d3d11_swapchain_GetFullscreenDesc(
     iface: *mut IDXGISwapChain4,
     desc: *mut DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
 ) -> HRESULT {
     let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
-    let mut wined3d_desc: wined3d_swapchain_desc = core::mem::zeroed();
-
-    TRACE!("iface %p, desc %p.\n", iface, desc);
+    let mut state: *mut wined3d_swapchain_state = core::ptr::null_mut();
+    let mut windowed: BOOL;
 
     if desc.is_null() {
-        WARN!("Invalid pointer.\n");
+        WARN!(b"Invalid pointer.\n\0".as_ptr() as PCHAR);
         return E_INVALIDARG;
     }
 
     wined3d_mutex_lock();
-    wined3d_swapchain_get_desc((*swapchain).wined3d_swapchain, &mut wined3d_desc);
+    state = wined3d_swapchain_get_state((*swapchain).wined3d_swapchain);
+    windowed = wined3d_swapchain_state_is_windowed(state);
     wined3d_mutex_unlock();
 
-    FIXME!("Ignoring ScanlineOrdering and Scaling.\n");
-
-    (*desc).RefreshRate.Numerator = wined3d_desc.refresh_rate as UINT;
-    (*desc).RefreshRate.Denominator = 1;
-    (*desc).ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
-    (*desc).Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
-    (*desc).Windowed = wined3d_desc.windowed;
+    *desc = (*swapchain).fullscreen_desc;
+    (*desc).Windowed = windowed;
 
     return S_OK;
 }
@@ -952,25 +933,28 @@ unsafe extern "system" fn d3d11_swapchain_GetSourceSize(
     // FIXME("iface %p, width %p, height %p stub!\n", iface, width, height);
     E_NOTIMPL
 }
-unsafe extern "system" fn d3d11_swapchain_SetMaximumFrameLatency(
-    iface: *mut IDXGISwapChain4,
-    max_latency: UINT,
-) -> HRESULT {
-    // FIXME("iface %p, max_latency %u stub!\n", iface, max_latency);
-    E_NOTIMPL
+pub unsafe extern "system" fn d3d11_swapchain_SetMaximumFrameLatency(iface: *mut IDXGISwapChain4, max_latency: UINT) -> HRESULT {
+    let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
+    let hr: HRESULT;
+
+    wined3d_mutex_lock();
+    hr = wined3d_swapchain_set_max_frame_latency((*swapchain).wined3d_swapchain, max_latency);
+    wined3d_mutex_unlock();
+    hr
 }
-unsafe extern "system" fn d3d11_swapchain_GetMaximumFrameLatency(
-    iface: *mut IDXGISwapChain4,
-    max_latency: *mut UINT,
-) -> HRESULT {
-    // FIXME("iface %p, max_latency %p stub!\n", iface, max_latency);
-    E_NOTIMPL
+pub unsafe extern "system" fn d3d11_swapchain_GetMaximumFrameLatency(iface: *mut IDXGISwapChain4, max_latency: *mut UINT) -> HRESULT {
+    let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
+    let hr: HRESULT;
+
+    wined3d_mutex_lock();
+    hr = wined3d_swapchain_get_max_frame_latency((*swapchain).wined3d_swapchain, max_latency);
+    wined3d_mutex_unlock();
+    hr
 }
-unsafe extern "system" fn d3d11_swapchain_GetFrameLatencyWaitableObject(
-    iface: *mut IDXGISwapChain4,
-) -> HANDLE {
-    // FIXME("iface %p stub!\n", iface);
-    NULL
+pub unsafe extern "system" fn d3d11_swapchain_GetFrameLatencyWaitableObject(iface: *mut IDXGISwapChain4) -> HANDLE {
+    let swapchain: *mut d3d11_swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
+
+    return wined3d_swapchain_get_frame_latency_waitable_object((*swapchain).wined3d_swapchain);
 }
 unsafe extern "system" fn d3d11_swapchain_SetMatrixTransform(
     iface: *mut IDXGISwapChain4,
@@ -1117,9 +1101,10 @@ pub unsafe extern "C" fn d3d11_swapchain_init(
     swapchain: *mut d3d11_swapchain,
     device: *mut dxgi_device,
     desc: *mut wined3d_swapchain_desc,
+    fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
 ) -> HRESULT {
     let mut state: *mut wined3d_swapchain_state = core::ptr::null_mut();
-    let mut fullscreen: BOOL = 0;
+    let mut fullscreen: BOOL;
     let mut hr: HRESULT = 0;
 
     if (*desc).backbuffer_format == WINED3DFMT_UNKNOWN {
@@ -1132,41 +1117,46 @@ pub unsafe extern "C" fn d3d11_swapchain_init(
         core::ptr::addr_of_mut!((*swapchain).factory) as *mut *mut core::ffi::c_void,
     );
     if hr < 0 {
-        WARN!("Failed to get adapter parent, hr %#lx.\n", hr);
+        WARN!(b"Failed to get adapter parent, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
-
     (*swapchain).device = core::ptr::addr_of_mut!((*device).IWineDXGIDevice_iface);
     IWineDXGIDevice_AddRef((*swapchain).device);
 
-    (*swapchain).IDXGISwapChain4_iface.lpVtbl = core::ptr::addr_of!(d3d11_swapchain_vtbl);
-    (*swapchain).state_parent.ops = core::ptr::addr_of!(d3d11_swapchain_state_parent_ops);
+    (*swapchain).IDXGISwapChain4_iface.lpVtbl =
+        core::ptr::addr_of!(d3d11_swapchain_vtbl) as *const IDXGISwapChain4Vtbl;
+    (*swapchain).state_parent.ops =
+        core::ptr::addr_of!(d3d11_swapchain_state_parent_ops) as *const wined3d_swapchain_state_parent_ops;
+    (*swapchain).fullscreen_desc = *fullscreen_desc;
     (*swapchain).refcount = 1;
     wined3d_mutex_lock();
     wined3d_private_store_init(core::ptr::addr_of_mut!((*swapchain).private_store));
 
     if (*desc).windowed == 0 && ((*desc).backbuffer_width == 0 || (*desc).backbuffer_height == 0) {
-        FIXME!("Fullscreen swapchain with back buffer width/height equal to 0 not supported properly.\n");
+        FIXME!(
+            b"Fullscreen swapchain with back buffer width/height equal to 0 not supported properly.\n\0"
+                .as_ptr() as PCHAR,
+        );
     }
 
-    fullscreen = ((*desc).windowed == 0) as core::ffi::c_int as BOOL;
+    fullscreen = ((*desc).windowed == 0) as BOOL;
     (*desc).windowed = (TRUE as i32);
-    hr = wined3d_swapchain_create(
-        (*device).wined3d_device,
-        desc,
-        core::ptr::addr_of_mut!((*swapchain).state_parent),
-        swapchain as *mut core::ffi::c_void,
-        core::ptr::addr_of!(d3d11_swapchain_wined3d_parent_ops),
-        core::ptr::addr_of_mut!((*swapchain).wined3d_swapchain),
-    );
 
-    'cleanup: {
+    'body: {
+        hr = wined3d_swapchain_create(
+            (*device).wined3d_device,
+            desc,
+            core::ptr::addr_of_mut!((*swapchain).state_parent),
+            swapchain as *mut core::ffi::c_void,
+            core::ptr::addr_of!(d3d11_swapchain_wined3d_parent_ops),
+            core::ptr::addr_of_mut!((*swapchain).wined3d_swapchain),
+        );
         if hr < 0 {
-            WARN!("Failed to create wined3d swapchain, hr %#lx.\n", hr);
+            WARN!(b"Failed to create wined3d swapchain, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             if hr == WINED3DERR_INVALIDCALL {
                 hr = E_INVALIDARG;
             }
-            break 'cleanup;
+            break 'body;
         }
 
         state = wined3d_swapchain_get_state((*swapchain).wined3d_swapchain);
@@ -1182,8 +1172,8 @@ pub unsafe extern "C" fn d3d11_swapchain_init(
             desc,
         );
         if hr < 0 {
-            ERR!("Failed to create d3d11 textures, hr %#lx.\n", hr);
-            break 'cleanup;
+            ERR!(b"Failed to create d3d11 textures, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+            break 'body;
         }
 
         (*swapchain).target = core::ptr::null_mut();
@@ -1195,21 +1185,21 @@ pub unsafe extern "C" fn d3d11_swapchain_init(
                 core::ptr::addr_of_mut!((*swapchain).target),
             );
             if hr < 0 {
-                WARN!("Failed to get target output for fullscreen swapchain, hr %#lx.\n", hr);
+                WARN!(
+                    b"Failed to get target output for fullscreen swapchain, hr %#lx.\n\0"
+                        .as_ptr() as PCHAR,
+                    hr,
+                );
                 wined3d_swapchain_decref((*swapchain).wined3d_swapchain);
-                break 'cleanup;
+                break 'body;
             }
 
-            hr = wined3d_swapchain_state_set_fullscreen(
-                state,
-                desc,
-                core::ptr::null::<wined3d_display_mode>(),
-            );
+            hr = wined3d_swapchain_state_set_fullscreen(state, desc, core::ptr::null());
             if hr < 0 {
-                WARN!("Failed to set fullscreen state, hr %#lx.\n", hr);
+                WARN!(b"Failed to set fullscreen state, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
                 IDXGIOutput_Release((*swapchain).target);
                 wined3d_swapchain_decref((*swapchain).wined3d_swapchain);
-                break 'cleanup;
+                break 'body;
             }
         }
         wined3d_mutex_unlock();
@@ -1221,7 +1211,7 @@ pub unsafe extern "C" fn d3d11_swapchain_init(
     wined3d_mutex_unlock();
     IWineDXGIFactory_Release((*swapchain).factory);
     IWineDXGIDevice_Release((*swapchain).device);
-    return hr;
+    hr
 }
 
 unsafe extern "C" fn hresult_from_vk_result(vr: VkResult) -> HRESULT {
@@ -1252,7 +1242,7 @@ unsafe extern "C" fn d3d12_swapchain_op_destroy(swapchain: *mut d3d12_swapchain,
                 .p_vkDestroyImage
                 .unwrap_unchecked()(
                 (*swapchain).vk_device,
-                (*op).body.resize_buffers.vk_images[i as usize],
+                (*op).__bindgen_anon_1.resize_buffers.vk_images[i as usize],
                 core::ptr::null::<VkAllocationCallbacks>(),
             );
             i = i.wrapping_add(1);
@@ -1262,7 +1252,7 @@ unsafe extern "C" fn d3d12_swapchain_op_destroy(swapchain: *mut d3d12_swapchain,
             .p_vkFreeMemory
             .unwrap_unchecked()(
             (*swapchain).vk_device,
-            (*op).body.resize_buffers.vk_memory,
+            (*op).__bindgen_anon_1.resize_buffers.vk_memory,
             core::ptr::null::<VkAllocationCallbacks>(),
         );
     }
@@ -2274,7 +2264,7 @@ unsafe extern "C" fn d3d12_swapchain_destroy(swapchain: *mut d3d12_swapchain) {
     let vulkan_module: *mut core::ffi::c_void = (*vk_funcs).vulkan_module;
     let mut op: *mut d3d12_swapchain_op = core::ptr::null_mut();
     let mut op2: *mut d3d12_swapchain_op = core::ptr::null_mut();
-    let mut ret: DWORD = 0;
+    let mut ret: DWORD;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*swapchain).worker_cs));
     (*swapchain).worker_running = false;
@@ -2284,11 +2274,17 @@ unsafe extern "C" fn d3d12_swapchain_destroy(swapchain: *mut d3d12_swapchain) {
     if !(*swapchain).worker_thread.is_null() {
         ret = WaitForSingleObject((*swapchain).worker_thread, INFINITE);
         if ret != WAIT_OBJECT_0 {
-            ERR!("Failed to wait for worker thread, return value %ld.\n", ret);
+            ERR!(
+                b"Failed to wait for worker thread, return value %ld.\n\0".as_ptr() as *const core::ffi::c_char,
+                ret,
+            );
         }
 
         if CloseHandle((*swapchain).worker_thread) == 0 {
-            ERR!("Failed to close worker thread, last error %ld.\n", GetLastError());
+            ERR!(
+                b"Failed to close worker thread, last error %ld.\n\0".as_ptr() as *const core::ffi::c_char,
+                GetLastError(),
+            );
         }
     }
 
@@ -2312,12 +2308,8 @@ unsafe extern "C" fn d3d12_swapchain_destroy(swapchain: *mut d3d12_swapchain) {
         ID3D12Fence_Release((*swapchain).present_fence);
     }
 
-    if !(*swapchain).frame_latency_event.is_null() {
-        CloseHandle((*swapchain).frame_latency_event);
-    }
-
-    if !(*swapchain).frame_latency_fence.is_null() {
-        ID3D12Fence_Release((*swapchain).frame_latency_fence);
+    if !(*swapchain).frame_latency_semaphore.is_null() {
+        CloseHandle((*swapchain).frame_latency_semaphore);
     }
 
     if !(*swapchain).command_queue.is_null() {
@@ -2348,7 +2340,7 @@ unsafe extern "C" fn d3d12_swapchain_destroy(swapchain: *mut d3d12_swapchain) {
     }
 
     if !(*swapchain).target.is_null() {
-        WARN!("Destroying fullscreen swapchain.\n");
+        WARN!(b"Destroying fullscreen swapchain.\n\0".as_ptr() as *const core::ffi::c_char);
         IDXGIOutput_Release((*swapchain).target);
     }
 
@@ -2552,15 +2544,15 @@ unsafe extern "C" fn d3d12_swapchain_queue_present(
 }
 
 unsafe extern "C" fn d3d12_swapchain_op_present_execute(swapchain: *mut d3d12_swapchain, op: *mut d3d12_swapchain_op) -> HRESULT {
-    let mut vr: VkResult = 0;
-    let mut hr: HRESULT = 0;
+    let mut vr: VkResult;
+    let mut hr: HRESULT;
 
-    hr = d3d12_swapchain_set_sync_interval(swapchain, (*op).body.present.sync_interval);
+    hr = d3d12_swapchain_set_sync_interval(swapchain, (*op).__bindgen_anon_1.present.sync_interval);
     if hr < 0 {
         return hr;
     }
 
-    vr = d3d12_swapchain_queue_present(swapchain, (*op).body.present.vk_image, (*op).body.present.frame_number as u64);
+    vr = d3d12_swapchain_queue_present(swapchain, (*op).__bindgen_anon_1.present.vk_image, (*op).__bindgen_anon_1.present.frame_number as uint64_t);
     if vr == VK_ERROR_OUT_OF_DATE_KHR {
         d3d12_swapchain_destroy_vulkan_resources(swapchain);
         hr = d3d12_swapchain_create_vulkan_resources(swapchain);
@@ -2568,106 +2560,88 @@ unsafe extern "C" fn d3d12_swapchain_op_present_execute(swapchain: *mut d3d12_sw
             return hr;
         }
 
-        vr = d3d12_swapchain_queue_present(swapchain, (*op).body.present.vk_image, (*op).body.present.frame_number as u64);
+        vr = d3d12_swapchain_queue_present(swapchain, (*op).__bindgen_anon_1.present.vk_image, (*op).__bindgen_anon_1.present.frame_number as uint64_t);
         if vr < 0 {
-            ERR!("Failed to present after recreating swapchain, vr %d.\n", vr);
+            ERR!(b"Failed to present after recreating swapchain, vr %d.\n\0".as_ptr() as PCHAR, vr);
         }
     }
 
     if vr < 0 {
-        ERR!("Failed to queue present, vr %d.\n", vr);
+        ERR!(b"Failed to queue present, vr %d.\n\0".as_ptr() as PCHAR, vr);
         return hresult_from_vk_result(vr);
     }
 
-    if !(*swapchain).frame_latency_fence.is_null() {
-        /* Use the same bias as d3d12_swapchain_present(). Add one to
-         * account for the "++swapchain->frame_number" there. */
-        let mut number: u64 = (*op).body.present.frame_number.wrapping_add(DXGI_MAX_SWAP_CHAIN_BUFFERS as u32).wrapping_add(1) as u64;
-
-        hr = ID3D12CommandQueue_Signal((*swapchain).command_queue, (*swapchain).frame_latency_fence, number);
-        if hr < 0 {
-            ERR!("Failed to signal frame latency fence, hr %#lx.\n", hr);
-            return hr;
-        }
+    if ReleaseSemaphore((*swapchain).frame_latency_semaphore, 1, core::ptr::null_mut()) == 0 {
+        ERR!(
+            b"Failed to release frame latency semaphore, last error %ld.\n\0".as_ptr() as PCHAR,
+            GetLastError(),
+        );
+        return HRESULT_FROM_WIN32!(GetLastError());
     }
 
-    return S_OK;
+    S_OK
 }
 
-unsafe extern "C" fn d3d12_swapchain_present(
-    mut swapchain: *mut d3d12_swapchain,
-    mut sync_interval: ::core::ffi::c_uint,
-    mut flags: ::core::ffi::c_uint,
-) -> HRESULT {
-    let mut op: *mut d3d12_swapchain_op = core::ptr::null_mut::<d3d12_swapchain_op>();
-    let mut frame_latency_event: HANDLE = core::ptr::null_mut::<core::ffi::c_void>();
-    let mut hr: HRESULT = 0;
+unsafe extern "C" fn d3d12_swapchain_present(swapchain: *mut d3d12_swapchain, sync_interval: c_uint, flags: c_uint) -> HRESULT {
+    let mut op: *mut d3d12_swapchain_op = core::ptr::null_mut();
+    let mut hr: HRESULT;
 
     if sync_interval > 4 {
-        WARN!("Invalid sync interval %u.\n", sync_interval);
+        WARN!(b"Invalid sync interval %u.\n\0".as_ptr() as PCHAR, sync_interval);
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    if (flags & !DXGI_PRESENT_TEST) != 0 {
-        FIXME!("Unimplemented flags %#x.\n", flags);
+    if flags & !DXGI_PRESENT_TEST != 0 {
+        FIXME!(b"Unimplemented flags %#x.\n\0".as_ptr() as PCHAR, flags);
     }
-    if (flags & DXGI_PRESENT_TEST) != 0 {
-        WARN!("Returning S_OK for DXGI_PRESENT_TEST.\n");
+    if flags & DXGI_PRESENT_TEST != 0 {
+        WARN!(b"Returning S_OK for DXGI_PRESENT_TEST.\n\0".as_ptr() as PCHAR);
         return S_OK;
     }
 
-    op = calloc(1 as size_t, core::mem::size_of::<d3d12_swapchain_op>() as size_t)
-        as *mut d3d12_swapchain_op;
+    if (*swapchain).desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT == 0 {
+        /* After around two seconds Present() will succeed anyway, without any error. */
+        let mut ret: DWORD = WaitForSingleObject((*swapchain).frame_latency_semaphore, 2000);
+        if ret != WAIT_OBJECT_0 && ret != WAIT_TIMEOUT {
+            ERR!(
+                b"Failed to wait for frame latency semaphore, last error %ld.\n\0".as_ptr() as PCHAR,
+                GetLastError(),
+            );
+            return HRESULT_FROM_WIN32!(GetLastError());
+        }
+    }
+
+    op = calloc(1, core::mem::size_of::<d3d12_swapchain_op>() as _) as *mut d3d12_swapchain_op;
     if op.is_null() {
-        WARN!("Cannot allocate memory.\n");
+        WARN!(b"Cannot allocate memory.\n\0".as_ptr() as PCHAR);
         return E_OUTOFMEMORY;
     }
 
     (*op).type_ = D3D12_SWAPCHAIN_OP_PRESENT;
-    (*op).body.present.sync_interval = sync_interval;
-    (*op).body.present.vk_image =
-        (*swapchain).vk_images[(*swapchain).current_buffer_index as usize];
-    (*op).body.present.frame_number = (*swapchain).frame_number as ::core::ffi::c_uint;
+    (*op).__bindgen_anon_1.present.sync_interval = sync_interval;
+    (*op).__bindgen_anon_1.present.vk_image = (*swapchain).vk_images[(*swapchain).current_buffer_index as usize];
+    (*op).__bindgen_anon_1.present.frame_number = (*swapchain).frame_number as c_uint;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*swapchain).worker_cs));
-    list_add_tail(
-        core::ptr::addr_of_mut!((*swapchain).worker_ops),
-        core::ptr::addr_of_mut!((*op).entry),
-    );
+    list_add_tail(core::ptr::addr_of_mut!((*swapchain).worker_ops), core::ptr::addr_of_mut!((*op).entry));
     WakeAllConditionVariable(core::ptr::addr_of_mut!((*swapchain).worker_cv));
     LeaveCriticalSection(core::ptr::addr_of_mut!((*swapchain).worker_cs));
 
     (*swapchain).frame_number = (*swapchain).frame_number.wrapping_add(1);
-    frame_latency_event = (*swapchain).frame_latency_event;
-    if !frame_latency_event.is_null() {
-        let mut number: uint64_t = (*swapchain)
-            .frame_number
-            .wrapping_add(DXGI_MAX_SWAP_CHAIN_BUFFERS as uint64_t);
-        hr = ID3D12Fence_SetEventOnCompletion(
-            (*swapchain).frame_latency_fence,
-            (number as UINT64).wrapping_sub((*swapchain).frame_latency as UINT64),
-            frame_latency_event,
-        );
-        if hr < 0 {
-            ERR!("Failed to enqueue frame latency event, hr %#lx.\n", hr);
-            return hr;
-        }
-    }
 
-    hr = ID3D12CommandQueue_Signal(
+    hr = vkd3d_queue_signal_on_cpu(
         (*swapchain).command_queue,
         (*swapchain).present_fence,
-        (*swapchain).frame_number as UINT64,
+        (*swapchain).frame_number,
     );
     if hr < 0 {
-        ERR!("Failed to signal present fence, hf %#lx.\n", hr);
+        ERR!(b"Failed to signal present fence, hf %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
 
     (*swapchain).current_buffer_index = ((*swapchain).current_buffer_index as UINT)
         .wrapping_add(1 as UINT)
-        .wrapping_rem((*swapchain).desc.BufferCount)
-        as ::core::ffi::c_uint;
+        .wrapping_rem((*swapchain).desc.BufferCount) as c_uint;
     return S_OK;
 }
 
@@ -2702,8 +2676,8 @@ pub unsafe extern "system" fn d3d12_swapchain_SetFullscreenState(
     mut target: *mut IDXGIOutput,
 ) -> HRESULT {
     let swapchain: *mut d3d12_swapchain = d3d12_swapchain_from_IDXGISwapChain4(iface);
-    let fullscreen_desc: *mut DXGI_SWAP_CHAIN_FULLSCREEN_DESC = core::ptr::addr_of_mut!((*swapchain).fullscreen_desc);
-    let swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1 = core::ptr::addr_of!((*swapchain).desc);
+    let fullscreen_desc: *mut DXGI_SWAP_CHAIN_FULLSCREEN_DESC = &raw mut (*swapchain).fullscreen_desc;
+    let swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1 = &raw const (*swapchain).desc;
     let mut wined3d_desc: wined3d_swapchain_desc = core::mem::zeroed();
     let window: HWND = (*swapchain).window;
     let mut in_set_fullscreen_state: LONG;
@@ -2711,40 +2685,43 @@ pub unsafe extern "system" fn d3d12_swapchain_SetFullscreenState(
     let mut hr: HRESULT;
 
     if fullscreen == 0 && !target.is_null() {
-        WARN!("Invalid call.\n");
+        WARN!(b"Invalid call.\n\0".as_ptr() as PCHAR);
         return DXGI_ERROR_INVALID_CALL;
+    }
+
+    if fullscreen != 0 {
+        let mut test_fullscreen_desc: DXGI_SWAP_CHAIN_FULLSCREEN_DESC = *fullscreen_desc;
+
+        test_fullscreen_desc.Windowed = (FALSE as i32);
+        if dxgi_validate_swapchain_fullscreen_desc(&raw mut test_fullscreen_desc) == 0 {
+            return DXGI_ERROR_INVALID_CALL;
+        }
     }
 
     if !target.is_null() {
         IDXGIOutput_AddRef(target);
     } else {
-        hr = IDXGISwapChain4_GetContainingOutput(iface, core::ptr::addr_of_mut!(target));
+        hr = IDXGISwapChain4_GetContainingOutput(iface, &raw mut target);
         if hr < 0 {
-            WARN!("Failed to get target output for swapchain, hr %#lx.\n", hr);
+            WARN!(b"Failed to get target output for swapchain, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
     }
 
-    hr = wined3d_swapchain_desc_from_dxgi(
-        core::ptr::addr_of_mut!(wined3d_desc),
-        target,
-        window,
-        swapchain_desc,
-        fullscreen_desc,
-    );
+    hr = wined3d_swapchain_desc_from_dxgi(&raw mut wined3d_desc, target, window, swapchain_desc, fullscreen_desc);
     if hr < 0 {
         IDXGIOutput_Release(target);
         return hr;
     }
 
     in_set_fullscreen_state = InterlockedExchange(
-        core::ptr::addr_of_mut!((*swapchain).in_set_fullscreen_state),
+        &raw mut (*swapchain).in_set_fullscreen_state,
         1,
     );
     if in_set_fullscreen_state != 0 {
-        WARN!("Nested invocation of SetFullscreenState.\n");
+        WARN!(b"Nested invocation of SetFullscreenState.\n\0".as_ptr() as PCHAR);
         IDXGIOutput_Release(target);
-        IDXGISwapChain4_GetFullscreenState(iface, core::ptr::addr_of_mut!(old_fs), core::ptr::null_mut());
+        IDXGISwapChain4_GetFullscreenState(iface, &raw mut old_fs, core::ptr::null_mut());
         return if old_fs == fullscreen {
             S_OK
         } else {
@@ -2755,7 +2732,7 @@ pub unsafe extern "system" fn d3d12_swapchain_SetFullscreenState(
     'done: {
         wined3d_mutex_lock();
         wined3d_desc.windowed = (fullscreen == 0) as BOOL;
-        hr = wined3d_swapchain_state_set_fullscreen((*swapchain).state, core::ptr::addr_of_mut!(wined3d_desc), core::ptr::null());
+        hr = wined3d_swapchain_state_set_fullscreen((*swapchain).state, &raw mut wined3d_desc, core::ptr::null());
         if hr < 0 {
             IDXGIOutput_Release(target);
             hr = DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
@@ -2776,7 +2753,7 @@ pub unsafe extern "system" fn d3d12_swapchain_SetFullscreenState(
 
     wined3d_mutex_unlock();
     InterlockedExchange(
-        core::ptr::addr_of_mut!((*swapchain).in_set_fullscreen_state),
+        &raw mut (*swapchain).in_set_fullscreen_state,
         0,
     );
     return hr;
@@ -2861,7 +2838,7 @@ unsafe extern "system" fn d3d12_swapchain_GetDesc(
 unsafe extern "C" fn d3d12_swapchain_op_resize_buffers_execute(mut swapchain: *mut d3d12_swapchain, mut op: *mut d3d12_swapchain_op) -> HRESULT {
     d3d12_swapchain_destroy_vulkan_resources(swapchain);
 
-    (*swapchain).backend_desc = (*op).body.resize_buffers.desc;
+    (*swapchain).backend_desc = (*op).__bindgen_anon_1.resize_buffers.desc;
 
     return d3d12_swapchain_create_vulkan_resources(swapchain);
 }
@@ -2871,28 +2848,37 @@ unsafe extern "C" fn d3d12_swapchain_resize_buffers(
     mut buffer_count: UINT,
     mut width: UINT,
     mut height: UINT,
-    mut format: DXGI_FORMAT,
-    mut flags: UINT,
+    format: DXGI_FORMAT,
+    flags: UINT,
 ) -> HRESULT {
+    let supported_flags: UINT = (DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as ::core::ffi::c_int
+        | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_int) as UINT;
     let mut desc: *mut DXGI_SWAP_CHAIN_DESC1 = core::ptr::null_mut();
     let mut new_desc: DXGI_SWAP_CHAIN_DESC1 = core::mem::zeroed();
     let mut op: *mut d3d12_swapchain_op = core::ptr::null_mut();
     let mut i: UINT = 0;
     let mut refcount: ULONG = 0;
 
-    if flags != 0 {
-        FIXME!("Ignoring flags %#x.\n", flags);
+    if flags & !supported_flags != 0 {
+        FIXME!(
+            b"Ignoring flags %#x.\n\0" as *const u8 as PCHAR,
+            flags & !supported_flags,
+        );
     }
 
-    i = 0;
+    if ((*swapchain).desc.Flags ^ flags) & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as UINT != 0 {
+        return E_INVALIDARG;
+    }
+
+    i = 0 as UINT;
     while i < (*swapchain).desc.BufferCount {
         ID3D12Resource_AddRef((*swapchain).buffers[i as usize]);
         refcount = ID3D12Resource_Release((*swapchain).buffers[i as usize]);
         if refcount != 0 {
             WARN!(
-                "Buffer %p has %lu references left.\n",
+                b"Buffer %p has %lu references left.\n\0" as *const u8 as PCHAR,
                 (*swapchain).buffers[i as usize],
-                refcount
+                refcount,
             );
             return DXGI_ERROR_INVALID_CALL;
         }
@@ -2901,6 +2887,7 @@ unsafe extern "C" fn d3d12_swapchain_resize_buffers(
 
     desc = core::ptr::addr_of_mut!((*swapchain).desc);
     new_desc = (*swapchain).desc;
+    new_desc.Flags = flags;
 
     if buffer_count != 0 {
         new_desc.BufferCount = buffer_count;
@@ -2910,8 +2897,8 @@ unsafe extern "C" fn d3d12_swapchain_resize_buffers(
 
         if GetClientRect((*swapchain).window, core::ptr::addr_of_mut!(client_rect)) == 0 {
             WARN!(
-                "Failed to get client rect, last error %#lx.\n",
-                GetLastError()
+                b"Failed to get client rect, last error %#lx.\n\0" as *const u8 as PCHAR,
+                GetLastError(),
             );
             return DXGI_ERROR_INVALID_CALL;
         }
@@ -2936,36 +2923,37 @@ unsafe extern "C" fn d3d12_swapchain_resize_buffers(
 
     if (*desc).Width == new_desc.Width
         && (*desc).Height == new_desc.Height
-        && (*desc).Format as ::core::ffi::c_uint == new_desc.Format as ::core::ffi::c_uint
+        && (*desc).Format == new_desc.Format
         && (*desc).BufferCount == new_desc.BufferCount
     {
         (*swapchain).current_buffer_index = 0;
+        (*swapchain).desc.Flags = flags;
         return S_OK;
     }
 
     op = calloc(
-        1,
-        core::mem::size_of::<d3d12_swapchain_op>(),
+        1 as size_t,
+        core::mem::size_of::<d3d12_swapchain_op>() as size_t,
     ) as *mut d3d12_swapchain_op;
     if op.is_null() {
-        WARN!("Cannot allocate memory.\n");
+        WARN!(b"Cannot allocate memory.\n\0" as *const u8 as PCHAR);
         return E_OUTOFMEMORY;
     }
 
     (*op).type_ = D3D12_SWAPCHAIN_OP_RESIZE_BUFFERS;
-    (*op).body.resize_buffers.vk_memory = (*swapchain).vk_memory;
-    (*swapchain).vk_memory = (VK_NULL_HANDLE as _);
+    (*op).__bindgen_anon_1.resize_buffers.vk_memory = (*swapchain).vk_memory;
+    (*swapchain).vk_memory = VK_NULL_HANDLE as VkDeviceMemory;
     memcpy(
-        core::ptr::addr_of_mut!((*op).body.resize_buffers.vk_images) as *mut core::ffi::c_void,
-        core::ptr::addr_of!((*swapchain).vk_images) as *const core::ffi::c_void,
-        core::mem::size_of::<[VkImage; 16]>(),
+        core::ptr::addr_of_mut!((*op).__bindgen_anon_1.resize_buffers.vk_images) as *mut ::core::ffi::c_void,
+        core::ptr::addr_of_mut!((*swapchain).vk_images) as *const ::core::ffi::c_void,
+        core::mem::size_of::<[VkImage; 16]>() as size_t,
     );
     memset(
-        core::ptr::addr_of_mut!((*swapchain).vk_images) as *mut core::ffi::c_void,
-        0,
-        core::mem::size_of::<[VkImage; 16]>(),
+        core::ptr::addr_of_mut!((*swapchain).vk_images) as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        core::mem::size_of::<[VkImage; 16]>() as size_t,
     );
-    (*op).body.resize_buffers.desc = new_desc;
+    (*op).__bindgen_anon_1.resize_buffers.desc = new_desc;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*swapchain).worker_cs));
     list_add_tail(
@@ -3207,20 +3195,32 @@ unsafe extern "system" fn d3d12_swapchain_GetSourceSize(
     E_NOTIMPL
 }
 
-unsafe extern "system" fn d3d12_swapchain_SetMaximumFrameLatency(iface: *mut IDXGISwapChain4, max_latency: UINT) -> HRESULT {
-    let mut swapchain: *mut d3d12_swapchain = d3d12_swapchain_from_IDXGISwapChain4(iface);
+pub unsafe extern "system" fn d3d12_swapchain_SetMaximumFrameLatency(iface: *mut IDXGISwapChain4, max_latency: UINT) -> HRESULT {
+    let swapchain: *mut d3d12_swapchain = d3d12_swapchain_from_IDXGISwapChain4(iface);
 
     if ((*swapchain).desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
-        WARN!("DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT not set for swap chain %p.\n", iface);
+        WARN!(b"DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT not set for swap chain %p.\n\0".as_ptr() as PCHAR, iface);
         return DXGI_ERROR_INVALID_CALL;
     }
 
     if max_latency == 0 {
-        WARN!("Invalid maximum frame latency %u.\n", max_latency);
+        WARN!(b"Invalid maximum frame latency %u.\n\0".as_ptr() as PCHAR, max_latency);
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    (*swapchain).frame_latency = max_latency as uint32_t;
+    if max_latency > (*swapchain).frame_latency {
+        if ReleaseSemaphore(
+            (*swapchain).frame_latency_semaphore,
+            (max_latency - (*swapchain).frame_latency) as LONG,
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            ERR!(b"Failed to release frame latency semaphore, last error %lu.\n\0".as_ptr() as PCHAR, GetLastError());
+            return HRESULT_FROM_WIN32!(GetLastError());
+        }
+    }
+
+    (*swapchain).frame_latency = max_latency;
     return S_OK;
 }
 
@@ -3238,31 +3238,32 @@ unsafe extern "system" fn d3d12_swapchain_GetMaximumFrameLatency(iface: *mut IDX
     return S_OK;
 }
 
-unsafe extern "system" fn d3d12_swapchain_GetFrameLatencyWaitableObject(iface: *mut IDXGISwapChain4) -> HANDLE {
+pub unsafe extern "system" fn d3d12_swapchain_GetFrameLatencyWaitableObject(iface: *mut IDXGISwapChain4) -> HANDLE {
     let swapchain: *mut d3d12_swapchain = d3d12_swapchain_from_IDXGISwapChain4(iface);
     let mut dup: HANDLE = core::ptr::null_mut();
-    let mut ret: BOOL = 0;
+    let mut ret: BOOL;
 
-    if (*swapchain).frame_latency_event.is_null() {
+    if ((*swapchain).desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
+        WARN!(b"DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT not set for swap chain %p.\n\0".as_ptr() as *const core::ffi::c_char, iface);
         return core::ptr::null_mut();
     }
 
     ret = DuplicateHandle(
         GetCurrentProcess(),
-        (*swapchain).frame_latency_event,
+        (*swapchain).frame_latency_semaphore,
         GetCurrentProcess(),
-        core::ptr::addr_of_mut!(dup),
+        &mut dup,
         0,
         (FALSE) as BOOL,
         DUPLICATE_SAME_ACCESS,
     );
 
     if ret == 0 {
-        ERR!("Cannot duplicate handle, last error %lu.\n", GetLastError());
+        ERR!(b"Cannot duplicate handle, last error %lu.\n\0".as_ptr() as *const core::ffi::c_char, GetLastError());
         return core::ptr::null_mut();
     }
 
-    return dup;
+    dup
 }
 unsafe extern "system" fn d3d12_swapchain_SetMatrixTransform(
     iface: *mut IDXGISwapChain4,
@@ -3736,15 +3737,15 @@ unsafe extern "C" fn d3d12_swapchain_windowed_state_changed(parent: *mut wined3d
 }
 
 unsafe extern "C" fn d3d12_swapchain_init(
-    mut swapchain: *mut d3d12_swapchain,
-    mut factory: *mut IWineDXGIFactory,
-    mut device: *mut ID3D12Device,
-    mut queue: *mut ID3D12CommandQueue,
-    mut window: HWND,
-    mut swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1,
-    mut fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
+    swapchain: *mut d3d12_swapchain,
+    factory: *mut IWineDXGIFactory,
+    device: *mut ID3D12Device,
+    queue: *mut ID3D12CommandQueue,
+    window: HWND,
+    swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1,
+    fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
 ) -> HRESULT {
-    let mut vk_funcs: *const dxgi_vk_funcs = core::ptr::addr_of_mut!((*swapchain).vk_funcs);
+    let vk_funcs: *const dxgi_vk_funcs = &raw const (*swapchain).vk_funcs;
     let mut wined3d_desc: wined3d_swapchain_desc = core::mem::zeroed();
     let mut surface_desc: VkWin32SurfaceCreateInfoKHR = core::mem::zeroed();
     let mut vk_physical_device: VkPhysicalDevice = core::ptr::null_mut();
@@ -3758,82 +3759,68 @@ unsafe extern "C" fn d3d12_swapchain_init(
     let mut vk_device: VkDevice = core::ptr::null_mut();
     let mut vk_fence: VkFence = 0;
     let mut fullscreen: bool = false;
-    let mut vr: VkResult = 0;
+    let mut vr: VkResult = 0 as _;
     let mut hr: HRESULT = 0;
 
     if window == GetDesktopWindow() {
-        WARN!("D3D12 swapchain cannot be created on desktop window.\n");
+        WARN!(b"D3D12 swapchain cannot be created on desktop window.\n\0".as_ptr() as PCHAR);
         return E_ACCESSDENIED;
     }
 
-    (*swapchain).IDXGISwapChain4_iface.lpVtbl = core::ptr::addr_of!(d3d12_swapchain_vtbl);
-    (*swapchain).state_parent.ops = core::ptr::addr_of!(d3d12_swapchain_state_parent_ops);
-    (*swapchain).refcount = 1;
+    (*swapchain).IDXGISwapChain4_iface.lpVtbl = &raw const d3d12_swapchain_vtbl;
+    (*swapchain).state_parent.ops = &raw const d3d12_swapchain_state_parent_ops;
+    (*swapchain).refcount = 1 as _;
 
     (*swapchain).window = window;
     (*swapchain).desc = *swapchain_desc;
     (*swapchain).backend_desc = *swapchain_desc;
     (*swapchain).fullscreen_desc = *fullscreen_desc;
 
-    (*swapchain).present_mode = VK_PRESENT_MODE_FIFO_KHR;
+    (*swapchain).present_mode = VK_PRESENT_MODE_FIFO_KHR as _;
 
-    match (*swapchain_desc).SwapEffect as ::core::ffi::c_uint {
+    match (*swapchain_desc).SwapEffect as u32 {
         DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL | DXGI_SWAP_EFFECT_FLIP_DISCARD => {
-            FIXME!("Ignoring swap effect %#x.\n", (*swapchain_desc).SwapEffect);
+            FIXME!(b"Ignoring swap effect %#x.\n\0".as_ptr() as PCHAR, (*swapchain_desc).SwapEffect);
         }
         _ => {
-            WARN!("Invalid swap effect %#x.\n", (*swapchain_desc).SwapEffect);
+            WARN!(b"Invalid swap effect %#x.\n\0".as_ptr() as PCHAR, (*swapchain_desc).SwapEffect);
             return DXGI_ERROR_INVALID_CALL;
         }
     }
 
-    hr = dxgi_get_output_from_window(factory, window, core::ptr::addr_of_mut!(output));
+    hr = dxgi_get_output_from_window(factory, window, &raw mut output);
     if hr < 0 {
-        WARN!("Failed to get output from window %p, hr %#lx.\n", window, hr);
+        WARN!(b"Failed to get output from window %p, hr %#lx.\n\0".as_ptr() as PCHAR, window, hr);
         return hr;
     }
 
-    hr = wined3d_swapchain_desc_from_dxgi(
-        core::ptr::addr_of_mut!(wined3d_desc),
-        output,
-        window,
-        swapchain_desc,
-        fullscreen_desc,
-    );
+    hr = wined3d_swapchain_desc_from_dxgi(&raw mut wined3d_desc, output, window, swapchain_desc, fullscreen_desc);
     if hr < 0 {
         IDXGIOutput_Release(output);
         return hr;
     }
 
     fullscreen = wined3d_desc.windowed == 0;
-    wined3d_desc.windowed = (TRUE as i32);
+    wined3d_desc.windowed = TRUE as BOOL;
 
     dxgi_factory = unsafe_impl_from_IDXGIFactory(factory as *mut IDXGIFactory);
     hr = wined3d_swapchain_state_create(
-        core::ptr::addr_of_mut!(wined3d_desc),
+        &raw mut wined3d_desc,
         window,
         (*dxgi_factory).wined3d,
-        core::ptr::addr_of_mut!((*swapchain).state_parent),
-        core::ptr::addr_of_mut!((*swapchain).state),
+        &raw mut (*swapchain).state_parent,
+        &raw mut (*swapchain).state,
     );
     if hr < 0 {
         IDXGIOutput_Release(output);
         return hr;
     }
 
-    wined3d_swapchain_state_get_size(
-        (*swapchain).state,
-        core::ptr::addr_of_mut!((*swapchain).desc.Width),
-        core::ptr::addr_of_mut!((*swapchain).desc.Height),
-    );
+    wined3d_swapchain_state_get_size((*swapchain).state, &raw mut (*swapchain).desc.Width, &raw mut (*swapchain).desc.Height);
 
     if fullscreen {
-        wined3d_desc.windowed = (FALSE as i32);
-        hr = wined3d_swapchain_state_set_fullscreen(
-            (*swapchain).state,
-            core::ptr::addr_of_mut!(wined3d_desc),
-            core::ptr::null(),
-        );
+        wined3d_desc.windowed = FALSE as BOOL;
+        hr = wined3d_swapchain_state_set_fullscreen((*swapchain).state, &raw mut wined3d_desc, core::ptr::null());
         if hr < 0 {
             wined3d_swapchain_state_destroy((*swapchain).state);
             IDXGIOutput_Release(output);
@@ -3845,40 +3832,34 @@ unsafe extern "C" fn d3d12_swapchain_init(
         IDXGIOutput_Release(output);
     }
 
-    if ((*swapchain_desc).BufferUsage & !(DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT) as DXGI_USAGE) != 0 {
+    if (*swapchain_desc).BufferUsage & !(DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT) as DXGI_USAGE != 0 {
         FIXME!(
-            "Ignoring buffer usage %#x.\n",
-            (*swapchain_desc).BufferUsage & !(DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT) as DXGI_USAGE
+            b"Ignoring buffer usage %#x.\n\0".as_ptr() as PCHAR,
+            (*swapchain_desc).BufferUsage & !(DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT) as DXGI_USAGE,
         );
     }
-    if (*swapchain_desc).Scaling as ::core::ffi::c_uint != DXGI_SCALING_STRETCH
-        && (*swapchain_desc).Scaling as ::core::ffi::c_uint != DXGI_SCALING_NONE
+    if (*swapchain_desc).Scaling as u32 != DXGI_SCALING_STRETCH as u32
+        && (*swapchain_desc).Scaling as u32 != DXGI_SCALING_NONE as u32
     {
-        FIXME!("Ignoring scaling %#x.\n", (*swapchain_desc).Scaling as ::core::ffi::c_uint);
+        FIXME!(b"Ignoring scaling %#x.\n\0".as_ptr() as PCHAR, (*swapchain_desc).Scaling as u32);
     }
-    if (*swapchain_desc).AlphaMode as ::core::ffi::c_uint != 0
-        && (*swapchain_desc).AlphaMode as ::core::ffi::c_uint != DXGI_ALPHA_MODE_IGNORE
+    if (*swapchain_desc).AlphaMode as u32 != 0
+        && (*swapchain_desc).AlphaMode as u32 != DXGI_ALPHA_MODE_IGNORE as u32
     {
-        FIXME!("Ignoring alpha mode %#x.\n", (*swapchain_desc).AlphaMode as ::core::ffi::c_uint);
+        FIXME!(b"Ignoring alpha mode %#x.\n\0".as_ptr() as PCHAR, (*swapchain_desc).AlphaMode as u32);
     }
-    if ((*swapchain_desc).Flags & !(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) as UINT) != 0 {
-        FIXME!("Ignoring swapchain flags %#x.\n", (*swapchain_desc).Flags);
+    if (*swapchain_desc).Flags & !(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) as UINT != 0 {
+        FIXME!(b"Ignoring swapchain flags %#x.\n\0".as_ptr() as PCHAR, (*swapchain_desc).Flags);
     }
 
     if (*fullscreen_desc).RefreshRate.Numerator != 0 || (*fullscreen_desc).RefreshRate.Denominator != 0 {
-        FIXME!("Ignoring refresh rate.\n");
+        FIXME!(b"Ignoring refresh rate.\n\0".as_ptr() as PCHAR);
     }
-    if (*fullscreen_desc).ScanlineOrdering as u64 != 0 {
-        FIXME!(
-            "Unhandled scanline ordering %#x.\n",
-            (*fullscreen_desc).ScanlineOrdering as ::core::ffi::c_uint
-        );
+    if (*fullscreen_desc).ScanlineOrdering as u32 != 0 {
+        FIXME!(b"Unhandled scanline ordering %#x.\n\0".as_ptr() as PCHAR, (*fullscreen_desc).ScanlineOrdering as u32);
     }
-    if (*fullscreen_desc).Scaling as u64 != 0 {
-        FIXME!(
-            "Unhandled mode scaling %#x.\n",
-            (*fullscreen_desc).Scaling as ::core::ffi::c_uint
-        );
+    if (*fullscreen_desc).Scaling as u32 != 0 {
+        FIXME!(b"Unhandled mode scaling %#x.\n\0".as_ptr() as PCHAR, (*fullscreen_desc).Scaling as u32);
     }
 
     vk_instance = vkd3d_instance_get_vk_instance(vkd3d_instance_from_device(device));
@@ -3889,53 +3870,44 @@ unsafe extern "C" fn d3d12_swapchain_init(
     (*swapchain).vk_device = vk_device;
     (*swapchain).vk_physical_device = vk_physical_device;
 
-    if init_vk_funcs(
-        core::ptr::addr_of_mut!((*swapchain).vk_funcs),
-        vk_instance,
-        vk_device,
-    ) == 0
-    {
+    if init_vk_funcs(&raw mut (*swapchain).vk_funcs, vk_instance, vk_device) == 0 {
         wined3d_swapchain_state_destroy((*swapchain).state);
         return E_FAIL;
     }
 
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*swapchain).private_store));
+    wined3d_private_store_init(&raw mut (*swapchain).private_store);
 
-    InitializeCriticalSection(core::ptr::addr_of_mut!((*swapchain).worker_cs));
-    InitializeConditionVariable(core::ptr::addr_of_mut!((*swapchain).worker_cv));
+    InitializeCriticalSection(&raw mut (*swapchain).worker_cs);
+    InitializeConditionVariable(&raw mut (*swapchain).worker_cv);
     (*swapchain).worker_running = true;
-    list_init(core::ptr::addr_of_mut!((*swapchain).worker_ops));
+    list_init(&raw mut (*swapchain).worker_ops);
 
-    surface_desc.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+    surface_desc.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR as _;
     surface_desc.pNext = core::ptr::null();
-    surface_desc.flags = 0;
-    surface_desc.hinstance = GetModuleHandleA(b"dxgi.dll\0".as_ptr() as *const i8) as HINSTANCE;
+    surface_desc.flags = 0 as _;
+    surface_desc.hinstance = GetModuleHandleA(b"dxgi.dll\0".as_ptr() as LPCSTR) as HINSTANCE;
     surface_desc.hwnd = window;
-    vr = ((*vk_funcs).p_vkCreateWin32SurfaceKHR.unwrap_unchecked())(
+    vr = (*vk_funcs).p_vkCreateWin32SurfaceKHR.unwrap_unchecked()(
         vk_instance,
-        core::ptr::addr_of_mut!(surface_desc),
+        &raw const surface_desc,
         core::ptr::null(),
-        core::ptr::addr_of_mut!(vk_surface),
+        &raw mut vk_surface,
     );
-    if (vr as ::core::ffi::c_int) < 0 {
-        WARN!("Failed to create Vulkan surface, vr %d.\n", vr as ::core::ffi::c_int);
+    if (vr as i32) < 0 {
+        WARN!(b"Failed to create Vulkan surface, vr %d.\n\0".as_ptr() as PCHAR, vr as i32);
         d3d12_swapchain_destroy(swapchain);
         return hresult_from_vk_result(vr);
     }
     (*swapchain).vk_surface = vk_surface;
 
     queue_family_index = vkd3d_get_vk_queue_family_index(queue);
-    vr = ((*vk_funcs).p_vkGetPhysicalDeviceSurfaceSupportKHR.unwrap_unchecked())(
+    vr = (*vk_funcs).p_vkGetPhysicalDeviceSurfaceSupportKHR.unwrap_unchecked()(
         vk_physical_device,
         queue_family_index,
         vk_surface,
-        core::ptr::addr_of_mut!(supported),
+        &raw mut supported,
     );
-    if (vr as ::core::ffi::c_int) < 0 || supported == 0 {
-        FIXME!(
-            "Queue family does not support presentation, vr %d.\n",
-            vr as ::core::ffi::c_int
-        );
+    if (vr as i32) < 0 || supported == 0 {
         d3d12_swapchain_destroy(swapchain);
         return DXGI_ERROR_UNSUPPORTED;
     }
@@ -3957,63 +3929,52 @@ unsafe extern "C" fn d3d12_swapchain_init(
         return hr;
     }
 
-    fence_desc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fence_desc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO as _;
     fence_desc.pNext = core::ptr::null();
-    fence_desc.flags = 0;
-    vr = ((*vk_funcs).p_vkCreateFence.unwrap_unchecked())(
+    fence_desc.flags = 0 as _;
+    vr = (*vk_funcs).p_vkCreateFence.unwrap_unchecked()(
         vk_device,
-        core::ptr::addr_of_mut!(fence_desc),
+        &raw const fence_desc,
         core::ptr::null(),
-        core::ptr::addr_of_mut!(vk_fence),
+        &raw mut vk_fence,
     );
-    if (vr as ::core::ffi::c_int) < 0 {
-        WARN!("Failed to create Vulkan fence, vr %d.\n", vr as ::core::ffi::c_int);
+    if (vr as i32) < 0 {
+        WARN!(b"Failed to create Vulkan fence, vr %d.\n\0".as_ptr() as PCHAR, vr as i32);
         d3d12_swapchain_destroy(swapchain);
         return hresult_from_vk_result(vr);
     }
     (*swapchain).vk_fence = vk_fence;
 
-    (*swapchain).current_buffer_index = 0;
+    (*swapchain).current_buffer_index = 0 as _;
 
-    if ((*swapchain_desc).Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) != 0 {
-        (*swapchain).frame_latency = 1;
+    if (*swapchain_desc).Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as UINT != 0 {
+        (*swapchain).frame_latency = 1 as _;
+    } else {
+        (*swapchain).frame_latency = 3 as _;
+    }
 
-        hr = ID3D12Device_CreateFence(
-            device,
-            (DXGI_MAX_SWAP_CHAIN_BUFFERS) as UINT64,
-            0,
-            core::ptr::addr_of!(IID_ID3D12Fence),
-            core::ptr::addr_of_mut!((*swapchain).frame_latency_fence) as *mut *mut ::core::ffi::c_void,
-        );
-        if hr < 0 {
-            WARN!("Failed to create frame latency fence, hr %#lx.\n", hr);
-            d3d12_swapchain_destroy(swapchain);
-            return hr;
-        }
-
-        (*swapchain).frame_latency_event = CreateEventW(
-            core::ptr::null_mut(),
-            (FALSE) as BOOL,
-            (TRUE) as BOOL,
-            core::ptr::null(),
-        );
-        if (*swapchain).frame_latency_event.is_null() {
-            hr = HRESULT_FROM_WIN32!(GetLastError()) as HRESULT;
-            WARN!("Failed to create frame latency event, hr %#lx.\n", hr);
-            d3d12_swapchain_destroy(swapchain);
-            return hr;
-        }
+    (*swapchain).frame_latency_semaphore = CreateSemaphoreW(
+        core::ptr::null_mut(),
+        (*swapchain).frame_latency as LONG,
+        LONG_MAX as LONG,
+        core::ptr::null(),
+    );
+    if (*swapchain).frame_latency_semaphore.is_null() {
+        hr = HRESULT_FROM_WIN32!(GetLastError());
+        WARN!(b"Failed to create frame latency semaphore, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        d3d12_swapchain_destroy(swapchain);
+        return hr;
     }
 
     hr = ID3D12Device_CreateFence(
         device,
+        0 as UINT64,
         0,
-        0,
-        core::ptr::addr_of!(IID_ID3D12Fence),
-        core::ptr::addr_of_mut!((*swapchain).present_fence) as *mut *mut ::core::ffi::c_void,
+        &raw const IID_ID3D12Fence,
+        &raw mut (*swapchain).present_fence as *mut *mut core::ffi::c_void,
     );
     if hr < 0 {
-        WARN!("Failed to create present fence, hr %#lx.\n", hr);
+        WARN!(b"Failed to create present fence, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         d3d12_swapchain_destroy(swapchain);
         return hr;
     }
@@ -4023,15 +3984,15 @@ unsafe extern "C" fn d3d12_swapchain_init(
 
     (*swapchain).worker_thread = CreateThread(
         core::ptr::null_mut(),
-        0,
+        0 as DWORD,
         Some(d3d12_swapchain_worker_proc),
         swapchain as PVOID,
-        0,
+        0 as DWORD,
         core::ptr::null_mut(),
     );
     if (*swapchain).worker_thread.is_null() {
-        hr = HRESULT_FROM_WIN32!(GetLastError()) as HRESULT;
-        WARN!("Failed to create worker thread, hr %#lx.\n", hr);
+        hr = HRESULT_FROM_WIN32!(GetLastError());
+        WARN!(b"Failed to create worker thread, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         d3d12_swapchain_destroy(swapchain);
         return hr;
     }
@@ -4039,53 +4000,63 @@ unsafe extern "C" fn d3d12_swapchain_init(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3d12_swapchain_create(factory: *mut IWineDXGIFactory, queue: *mut ID3D12CommandQueue, window: HWND, swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1, fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC, swapchain: *mut *mut IDXGISwapChain1) -> HRESULT {
-    let mut default_fullscreen_desc: DXGI_SWAP_CHAIN_FULLSCREEN_DESC = core::mem::zeroed();
-    let mut queue_desc: D3D12_COMMAND_QUEUE_DESC = core::mem::zeroed();
-    let mut object: *mut d3d12_swapchain = core::ptr::null_mut();
+pub unsafe extern "C" fn d3d12_swapchain_create(
+    factory: *mut IWineDXGIFactory,
+    queue: *mut ID3D12CommandQueue,
+    window: HWND,
+    swapchain_desc: *const DXGI_SWAP_CHAIN_DESC1,
+    fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
+    swapchain: *mut *mut IDXGISwapChain1,
+) -> HRESULT {
+    let mut queue_desc: D3D12_COMMAND_QUEUE_DESC;
+    let mut object: *mut d3d12_swapchain;
     let mut device: *mut ID3D12Device = core::ptr::null_mut();
     let mut hr: HRESULT;
-    let mut fullscreen_desc = fullscreen_desc;
 
     if (*swapchain_desc).Format == DXGI_FORMAT_UNKNOWN {
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    queue_desc = *ID3D12CommandQueue_GetDesc(queue, &raw mut queue_desc);
+    queue_desc = ID3D12CommandQueue_GetDesc(queue);
     if queue_desc.Type != D3D12_COMMAND_LIST_TYPE_DIRECT {
         return DXGI_ERROR_INVALID_CALL;
     }
 
-    if fullscreen_desc.is_null() {
-        memset(
-            core::ptr::addr_of_mut!(default_fullscreen_desc) as *mut core::ffi::c_void,
-            0,
-            core::mem::size_of::<DXGI_SWAP_CHAIN_FULLSCREEN_DESC>(),
-        );
-        default_fullscreen_desc.Windowed = (TRUE as i32);
-        fullscreen_desc = core::ptr::addr_of!(default_fullscreen_desc);
-    }
-
-    object = calloc(1, core::mem::size_of::<d3d12_swapchain>()) as *mut d3d12_swapchain;
+    object = calloc(
+        1,
+        ::core::mem::size_of::<d3d12_swapchain>(),
+    ) as *mut d3d12_swapchain;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    hr = ID3D12CommandQueue_GetDevice(queue, core::ptr::addr_of!(IID_ID3D12Device), core::ptr::addr_of_mut!(device) as *mut *mut core::ffi::c_void);
+    hr = ID3D12CommandQueue_GetDevice(
+        queue,
+        &raw const IID_ID3D12Device,
+        &raw mut device as *mut *mut core::ffi::c_void,
+    );
     if hr < 0 {
         ERR!("Failed to get d3d12 device, hr %#lx.\n", hr);
         free(object as *mut core::ffi::c_void);
         return hr;
     }
 
-    hr = d3d12_swapchain_init(object, factory, device, queue, window, swapchain_desc, fullscreen_desc);
+    hr = d3d12_swapchain_init(
+        object,
+        factory,
+        device,
+        queue,
+        window,
+        swapchain_desc,
+        fullscreen_desc,
+    );
     ID3D12Device_Release(device);
     if hr < 0 {
         free(object as *mut core::ffi::c_void);
         return hr;
     }
 
-    *swapchain = core::ptr::addr_of_mut!((*object).IDXGISwapChain4_iface) as *mut IDXGISwapChain1;
+    *swapchain = &raw mut (*object).IDXGISwapChain4_iface as *mut IDXGISwapChain1;
 
     return S_OK;
 }
@@ -4180,3 +4151,26 @@ pub static d3d12_swapchain_vtbl: IDXGISwapChain4Vtbl = IDXGISwapChain4Vtbl {
     ResizeBuffers1: Some(d3d12_swapchain_ResizeBuffers1),
     SetHDRMetaData: Some(d3d12_swapchain_SetHDRMetaData),
 };
+
+#[no_mangle]
+pub unsafe extern "C" fn dxgi_validate_swapchain_fullscreen_desc(desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC) -> BOOL {
+    if !desc.is_null() && (*desc).Windowed == 0 {
+        if !((*desc).ScanlineOrdering as ::core::ffi::c_uint
+            >= DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED as ::core::ffi::c_int as ::core::ffi::c_uint
+            && (*desc).ScanlineOrdering as ::core::ffi::c_uint
+                <= DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST as ::core::ffi::c_int as ::core::ffi::c_uint)
+        {
+            WINE_WARN!("Invalid scaline order %#x.\n", (*desc).ScanlineOrdering as ::core::ffi::c_uint);
+            return (FALSE) as BOOL;
+        }
+        if !((*desc).Scaling as ::core::ffi::c_uint
+            >= DXGI_MODE_SCALING_UNSPECIFIED as ::core::ffi::c_int as ::core::ffi::c_uint
+            && (*desc).Scaling as ::core::ffi::c_uint
+                <= DXGI_MODE_SCALING_STRETCHED as ::core::ffi::c_int as ::core::ffi::c_uint)
+        {
+            WINE_WARN!("Invalid scaling %#x.\n", (*desc).Scaling as ::core::ffi::c_uint);
+            return (FALSE) as BOOL;
+        }
+    }
+    return (TRUE) as BOOL;
+}

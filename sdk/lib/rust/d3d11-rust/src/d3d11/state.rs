@@ -74,10 +74,10 @@ unsafe extern "system" fn d3d11_blend_state_QueryInterface(
 
 unsafe extern "system" fn d3d11_blend_state_AddRef(iface: *mut ID3D11BlendState1) -> ULONG {
     let state: *mut d3d_blend_state = impl_from_ID3D11BlendState1(iface);
-    let mut refcount: ULONG = InterlockedIncrement(&raw mut (*state).refcount as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut _) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*state).device);
+        ID3D11Device5_AddRef((*state).device);
         wined3d_blend_state_incref((*state).wined3d_state);
     }
 
@@ -89,9 +89,9 @@ unsafe extern "system" fn d3d11_blend_state_Release(iface: *mut ID3D11BlendState
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut i32) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*state).device;
+        let device: *mut ID3D11Device5 = (*state).device;
         wined3d_blend_state_decref((*state).wined3d_state);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -185,7 +185,7 @@ unsafe extern "system" fn d3d10_blend_state_Release(iface: *mut ID3D10BlendState
 unsafe extern "system" fn d3d10_blend_state_GetDevice(iface: *mut ID3D10BlendState1, device: *mut *mut ID3D10Device) {
     let state: *mut d3d_blend_state = impl_from_ID3D10BlendState(iface);
 
-    ID3D11Device2_QueryInterface((*state).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*state).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_blend_state_GetPrivateData(iface: *mut ID3D10BlendState1, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -238,8 +238,7 @@ unsafe extern "system" fn d3d10_blend_state_GetDesc1(iface: *mut ID3D10BlendStat
 }
 unsafe extern "system" fn d3d_blend_state_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
     let state: *mut d3d_blend_state = parent as *mut d3d_blend_state;
-    let device: *mut d3d_device = impl_from_ID3D11Device2((*state).device);
-
+    let device: *mut d3d_device = impl_from_ID3D11Device5((*state).device);
     wine_rb_remove(core::ptr::addr_of_mut!((*device).blend_states), core::ptr::addr_of_mut!((*state).entry));
     wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*state).private_store));
     free(parent);
@@ -262,7 +261,7 @@ pub unsafe extern "C" fn d3d_blend_state_create(
     let mut tmp_desc: D3D11_BLEND_DESC1 = core::mem::zeroed();
     let mut i: core::ffi::c_uint = 0;
     let mut j: core::ffi::c_uint = 0;
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
     if desc.is_null() {
         return E_INVALIDARG;
@@ -271,39 +270,44 @@ pub unsafe extern "C" fn d3d_blend_state_create(
     memset(
         &raw mut tmp_desc as *mut core::ffi::c_void,
         0,
-        core::mem::size_of::<D3D11_BLEND_DESC1>(),
+        core::mem::size_of::<D3D11_BLEND_DESC1>() as size_t,
     );
     tmp_desc.AlphaToCoverageEnable = (*desc).AlphaToCoverageEnable;
     tmp_desc.IndependentBlendEnable = (*desc).IndependentBlendEnable;
-    i = 0;
-    while i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT {
+    i = 0 as core::ffi::c_uint;
+    while i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as core::ffi::c_uint {
         j = if (*desc).IndependentBlendEnable != 0 {
             i
         } else {
-            0
+            0 as core::ffi::c_uint
         };
-        tmp_desc.RenderTarget[i as usize].BlendEnable = (*desc).RenderTarget[j as usize].BlendEnable;
+        tmp_desc.RenderTarget[i as usize].BlendEnable =
+            (*desc).RenderTarget[j as usize].BlendEnable;
         if tmp_desc.RenderTarget[i as usize].BlendEnable != 0 {
             tmp_desc.RenderTarget[i as usize].SrcBlend = (*desc).RenderTarget[j as usize].SrcBlend;
             tmp_desc.RenderTarget[i as usize].DestBlend = (*desc).RenderTarget[j as usize].DestBlend;
             tmp_desc.RenderTarget[i as usize].BlendOp = (*desc).RenderTarget[j as usize].BlendOp;
-            tmp_desc.RenderTarget[i as usize].SrcBlendAlpha = (*desc).RenderTarget[j as usize].SrcBlendAlpha;
-            tmp_desc.RenderTarget[i as usize].DestBlendAlpha = (*desc).RenderTarget[j as usize].DestBlendAlpha;
-            tmp_desc.RenderTarget[i as usize].BlendOpAlpha = (*desc).RenderTarget[j as usize].BlendOpAlpha;
+            tmp_desc.RenderTarget[i as usize].SrcBlendAlpha =
+                (*desc).RenderTarget[j as usize].SrcBlendAlpha;
+            tmp_desc.RenderTarget[i as usize].DestBlendAlpha =
+                (*desc).RenderTarget[j as usize].DestBlendAlpha;
+            tmp_desc.RenderTarget[i as usize].BlendOpAlpha =
+                (*desc).RenderTarget[j as usize].BlendOpAlpha;
         } else {
-            tmp_desc.RenderTarget[i as usize].SrcBlend = D3D11_BLEND_ONE;
-            tmp_desc.RenderTarget[i as usize].DestBlend = D3D11_BLEND_ZERO;
-            tmp_desc.RenderTarget[i as usize].BlendOp = D3D11_BLEND_OP_ADD;
-            tmp_desc.RenderTarget[i as usize].SrcBlendAlpha = D3D11_BLEND_ONE;
-            tmp_desc.RenderTarget[i as usize].DestBlendAlpha = D3D11_BLEND_ZERO;
-            tmp_desc.RenderTarget[i as usize].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+            tmp_desc.RenderTarget[i as usize].SrcBlend = D3D11_BLEND_ONE as D3D11_BLEND;
+            tmp_desc.RenderTarget[i as usize].DestBlend = D3D11_BLEND_ZERO as D3D11_BLEND;
+            tmp_desc.RenderTarget[i as usize].BlendOp = D3D11_BLEND_OP_ADD as D3D11_BLEND_OP;
+            tmp_desc.RenderTarget[i as usize].SrcBlendAlpha = D3D11_BLEND_ONE as D3D11_BLEND;
+            tmp_desc.RenderTarget[i as usize].DestBlendAlpha = D3D11_BLEND_ZERO as D3D11_BLEND;
+            tmp_desc.RenderTarget[i as usize].BlendOpAlpha = D3D11_BLEND_OP_ADD as D3D11_BLEND_OP;
         }
 
-        tmp_desc.RenderTarget[i as usize].LogicOpEnable = (*desc).RenderTarget[j as usize].LogicOpEnable;
+        tmp_desc.RenderTarget[i as usize].LogicOpEnable =
+            (*desc).RenderTarget[j as usize].LogicOpEnable;
         if tmp_desc.RenderTarget[i as usize].LogicOpEnable != 0 {
             tmp_desc.RenderTarget[i as usize].LogicOp = (*desc).RenderTarget[j as usize].LogicOp;
         } else {
-            tmp_desc.RenderTarget[i as usize].LogicOp = D3D11_LOGIC_OP_NOOP;
+            tmp_desc.RenderTarget[i as usize].LogicOp = D3D11_LOGIC_OP_NOOP as D3D11_LOGIC_OP;
         }
 
         tmp_desc.RenderTarget[i as usize].RenderTargetWriteMask =
@@ -317,20 +321,27 @@ pub unsafe extern "C" fn d3d_blend_state_create(
         &raw mut tmp_desc as *const core::ffi::c_void,
     );
     if !entry.is_null() {
-        object = (entry as *mut u8).sub(core::mem::offset_of!(d3d_blend_state, entry)) as *mut d3d_blend_state;
-        TRACE!(
-            b"Returning existing blend state %p.\n\0".as_ptr() as PCHAR,
-            object,
-        );
+        object = WINE_RB_ENTRY_VALUE!(entry, d3d_blend_state, entry);
+
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+            != 0
+        {
+            TRACE!(
+                b"Returning existing blend state %p.\n\0".as_ptr() as PCHAR,
+                object,
+            );
+        }
         ID3D11BlendState1_AddRef(&raw mut (*object).ID3D11BlendState1_iface);
         *state = object;
         wined3d_mutex_unlock();
+
         return S_OK;
     }
 
     object = calloc(
-        1,
-        (core::mem::size_of::<d3d_blend_state>()) as _,
+        (1 as size_t) as _,
+        (core::mem::size_of::<d3d_blend_state>() as size_t) as _,
     ) as *mut d3d_blend_state;
     if object.is_null() {
         wined3d_mutex_unlock();
@@ -339,7 +350,7 @@ pub unsafe extern "C" fn d3d_blend_state_create(
 
     (*object).ID3D11BlendState1_iface.lpVtbl = &raw const d3d11_blend_state_vtbl;
     (*object).ID3D10BlendState1_iface.lpVtbl = &raw const d3d10_blend_state_vtbl;
-    (*object).refcount = 1;
+    (*object).refcount = 1 as LONG;
     wined3d_private_store_init(&raw mut (*object).private_store);
     (*object).desc = tmp_desc;
 
@@ -358,8 +369,8 @@ pub unsafe extern "C" fn d3d_blend_state_create(
 
     wined3d_desc.alpha_to_coverage = (*desc).AlphaToCoverageEnable;
     wined3d_desc.independent = (*desc).IndependentBlendEnable;
-    i = 0;
-    while i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT {
+    i = 0 as core::ffi::c_uint;
+    while i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT as core::ffi::c_uint {
         wined3d_desc.rt[i as usize].enable = (*desc).RenderTarget[i as usize].BlendEnable;
         wined3d_desc.rt[i as usize].src =
             wined3d_blend_from_d3d11((*desc).RenderTarget[i as usize].SrcBlend);
@@ -379,12 +390,19 @@ pub unsafe extern "C" fn d3d_blend_state_create(
     }
 
     if (*desc).RenderTarget[0 as usize].LogicOpEnable != 0
-        && (*desc).RenderTarget[0 as usize].LogicOp != D3D11_LOGIC_OP_NOOP
+        && (*desc).RenderTarget[0 as usize].LogicOp as core::ffi::c_uint
+            != D3D11_LOGIC_OP_NOOP as core::ffi::c_uint
     {
-        FIXME!(
-            b"Ignoring logic op %#x.\n\0".as_ptr() as PCHAR,
-            (*desc).RenderTarget[0 as usize].LogicOp as core::ffi::c_uint,
-        );
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
+            != 0
+        {
+            FIXME!(
+                b"Ignoring logic op %#x.\n\0".as_ptr() as PCHAR,
+                (*desc).RenderTarget[0 as usize].LogicOp
+                    as core::ffi::c_uint,
+            );
+        }
     }
 
     hr = wined3d_blend_state_create(
@@ -394,8 +412,16 @@ pub unsafe extern "C" fn d3d_blend_state_create(
         &raw const d3d_blend_state_wined3d_parent_ops,
         &raw mut (*object).wined3d_state,
     );
-    if hr < 0 {
-        WARN!(b"Failed to create wined3d blend state, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+    if hr < 0 as HRESULT {
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
+            != 0
+        {
+            WARN!(
+                b"Failed to create wined3d blend state, hr %#lx.\n\0".as_ptr() as PCHAR,
+                hr,
+            );
+        }
         wined3d_private_store_cleanup(&raw mut (*object).private_store);
         wine_rb_remove(&raw mut (*device).blend_states, &raw mut (*object).entry);
         free(object as *mut core::ffi::c_void);
@@ -404,13 +430,16 @@ pub unsafe extern "C" fn d3d_blend_state_create(
     }
     wined3d_mutex_unlock();
 
-    (*object).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*object).device);
+    (*object).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*object).device);
 
-    TRACE!(
-        b"Created blend state %p.\n\0".as_ptr() as PCHAR,
-        object,
-    );
+    if (*__wine_dbch___default).flags as core::ffi::c_int
+        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+        != 0
+    {
+        TRACE!(b"Created blend state %p.\n\0".as_ptr() as PCHAR, object);
+    }
+
     *state = object;
 
     return S_OK;
@@ -464,12 +493,10 @@ unsafe extern "system" fn d3d11_depthstencil_state_QueryInterface(iface: *mut ID
 
 unsafe extern "system" fn d3d11_depthstencil_state_AddRef(iface: *mut ID3D11DepthStencilState) -> ULONG {
     let state: *mut d3d_depthstencil_state = impl_from_ID3D11DepthStencilState(iface);
-    let refcount: ULONG = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*state).refcount) as *mut ::core::ffi::c_long,
-    ) as ULONG;
+    let mut refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount)) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*state).device);
+        ID3D11Device5_AddRef((*state).device);
         wined3d_depth_stencil_state_incref((*state).wined3d_state);
     }
 
@@ -478,13 +505,13 @@ unsafe extern "system" fn d3d11_depthstencil_state_AddRef(iface: *mut ID3D11Dept
 
 unsafe extern "system" fn d3d11_depthstencil_state_Release(iface: *mut ID3D11DepthStencilState) -> ULONG {
     let state: *mut d3d_depthstencil_state = impl_from_ID3D11DepthStencilState(iface);
-    let refcount: ULONG = InterlockedDecrement(&raw mut (*state).refcount as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut ::core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*state).device;
+        let device: *mut ID3D11Device5 = (*state).device;
 
         wined3d_depth_stencil_state_decref((*state).wined3d_state);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -541,7 +568,8 @@ unsafe extern "system" fn d3d10_depthstencil_state_Release(iface: *mut ID3D10Dep
 
 unsafe extern "system" fn d3d10_depthstencil_state_GetDevice(iface: *mut ID3D10DepthStencilState, device: *mut *mut ID3D10Device) {
     let state: *mut d3d_depthstencil_state = impl_from_ID3D10DepthStencilState(iface);
-    ID3D11Device2_QueryInterface((*state).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+
+    ID3D11Device5_QueryInterface((*state).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 unsafe extern "system" fn d3d10_depthstencil_state_GetPrivateData(
     iface: *mut ID3D10DepthStencilState,
@@ -574,12 +602,9 @@ unsafe extern "system" fn d3d10_depthstencil_state_GetDesc(iface: *mut ID3D10Dep
 
 unsafe extern "system" fn d3d_depthstencil_state_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
     let state: *mut d3d_depthstencil_state = parent as *mut d3d_depthstencil_state;
-    let device: *mut d3d_device = impl_from_ID3D11Device2((*state).device);
+    let device: *mut d3d_device = impl_from_ID3D11Device5((*state).device);
 
-    wine_rb_remove(
-        core::ptr::addr_of_mut!((*device).depthstencil_states),
-        core::ptr::addr_of_mut!((*state).entry),
-    );
+    wine_rb_remove(core::ptr::addr_of_mut!((*device).depthstencil_states), core::ptr::addr_of_mut!((*state).entry));
     wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*state).private_store));
     free(parent);
 }
@@ -598,18 +623,14 @@ pub unsafe extern "C" fn d3d_depthstencil_state_create(
     let mut wined3d_desc: wined3d_depth_stencil_state_desc = core::mem::zeroed();
     let mut object: *mut d3d_depthstencil_state = core::ptr::null_mut();
     let mut tmp_desc: D3D11_DEPTH_STENCIL_DESC = core::mem::zeroed();
-    let mut entry: *mut rb_entry = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut entry: *mut wine_rb_entry = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
 
     if desc.is_null() {
         return E_INVALIDARG;
     }
 
-    memset(
-        &raw mut tmp_desc as *mut core::ffi::c_void,
-        0,
-        core::mem::size_of::<D3D11_DEPTH_STENCIL_DESC>() as size_t,
-    );
+    memset(&raw mut tmp_desc as *mut core::ffi::c_void, 0, core::mem::size_of::<D3D11_DEPTH_STENCIL_DESC>());
     tmp_desc.DepthEnable = (*desc).DepthEnable;
     if (*desc).DepthEnable != 0 {
         tmp_desc.DepthWriteMask = (*desc).DepthWriteMask;
@@ -638,13 +659,11 @@ pub unsafe extern "C" fn d3d_depthstencil_state_create(
     }
 
     wined3d_mutex_lock();
-    entry = wine_rb_get(
-        &raw mut (*device).depthstencil_states,
-        &raw mut tmp_desc as *const core::ffi::c_void,
-    );
+    entry = wine_rb_get(&raw mut (*device).depthstencil_states, &raw mut tmp_desc as *const core::ffi::c_void);
     if !entry.is_null() {
         object = WINE_RB_ENTRY_VALUE!(entry, d3d_depthstencil_state, entry);
 
+        TRACE!("Returning existing depthstencil state %p.\n", object);
         ID3D11DepthStencilState_AddRef(&raw mut (*object).ID3D11DepthStencilState_iface);
         *state = object;
         wined3d_mutex_unlock();
@@ -652,30 +671,20 @@ pub unsafe extern "C" fn d3d_depthstencil_state_create(
         return S_OK;
     }
 
-    object = calloc(
-        1,
-        (core::mem::size_of::<d3d_depthstencil_state>() as size_t) as _,
-    ) as *mut d3d_depthstencil_state;
+    object = calloc(1, (core::mem::size_of::<d3d_depthstencil_state>()) as _) as *mut d3d_depthstencil_state;
     if object.is_null() {
         wined3d_mutex_unlock();
         return E_OUTOFMEMORY;
     }
 
-    (*object).ID3D11DepthStencilState_iface.lpVtbl =
-        &raw const d3d11_depthstencil_state_vtbl as *const ID3D11DepthStencilStateVtbl;
-    (*object).ID3D10DepthStencilState_iface.lpVtbl =
-        &raw const d3d10_depthstencil_state_vtbl as *const ID3D10DepthStencilStateVtbl;
+    (*object).ID3D11DepthStencilState_iface.lpVtbl = &raw const d3d11_depthstencil_state_vtbl as *const ID3D11DepthStencilStateVtbl;
+    (*object).ID3D10DepthStencilState_iface.lpVtbl = &raw const d3d10_depthstencil_state_vtbl as *const ID3D10DepthStencilStateVtbl;
     (*object).refcount = 1;
     wined3d_private_store_init(&raw mut (*object).private_store);
     (*object).desc = tmp_desc;
 
-    if wine_rb_put(
-        &raw mut (*device).depthstencil_states,
-        &raw mut tmp_desc as *const core::ffi::c_void,
-        &raw mut (*object).entry,
-    ) == -1
-    {
-        ERR!(b"Failed to insert depth/stencil state entry.\n\0".as_ptr() as PCHAR);
+    if wine_rb_put(&raw mut (*device).depthstencil_states, &raw mut tmp_desc as *const core::ffi::c_void, &raw mut (*object).entry) == -1 {
+        ERR!("Failed to insert depth/stencil state entry.\n");
         wined3d_private_store_cleanup(&raw mut (*object).private_store);
         free(object as *mut core::ffi::c_void);
         wined3d_mutex_unlock();
@@ -705,24 +714,19 @@ pub unsafe extern "C" fn d3d_depthstencil_state_create(
         &raw mut (*object).wined3d_state,
     );
     if hr < 0 {
-        WARN!(
-            b"Failed to create wined3d depth/stencil state, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!("Failed to create wined3d depth/stencil state, hr %#lx.\n", hr);
         wined3d_private_store_cleanup(&raw mut (*object).private_store);
-        wine_rb_remove(
-            &raw mut (*device).depthstencil_states,
-            &raw mut (*object).entry,
-        );
+        wine_rb_remove(&raw mut (*device).depthstencil_states, &raw mut (*object).entry);
         free(object as *mut core::ffi::c_void);
         wined3d_mutex_unlock();
         return hr;
     }
     wined3d_mutex_unlock();
 
-    (*object).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*object).device);
+    (*object).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*object).device);
 
+    TRACE!("Created depth/stencil state %p.\n", object);
     *state = object;
 
     return S_OK;
@@ -745,32 +749,26 @@ pub unsafe extern "C" fn unsafe_impl_from_ID3D10DepthStencilState(iface: *mut ID
 
     impl_from_ID3D10DepthStencilState(iface)
 }
-unsafe extern "C" fn impl_from_ID3D11RasterizerState1(iface: *mut ID3D11RasterizerState1) -> *mut d3d_rasterizer_state {
-    (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3d_rasterizer_state, ID3D11RasterizerState1_iface)) as *mut d3d_rasterizer_state
-}
 
-unsafe extern "system" fn d3d11_rasterizer_state_QueryInterface(
-    iface: *mut ID3D11RasterizerState1,
-    riid: REFIID,
-    object: *mut *mut core::ffi::c_void,
-) -> HRESULT {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
+unsafe extern "system" fn d3d11_rasterizer_state_QueryInterface(iface: *mut ID3D11RasterizerState2, riid: *const GUID, object: *mut *mut core::ffi::c_void) -> HRESULT {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
 
-    if IsEqualGUID!(riid, &IID_ID3D11RasterizerState) != false
-        || IsEqualGUID!(riid, &IID_ID3D11RasterizerState1) != false
-        || IsEqualGUID!(riid, &IID_ID3D11DeviceChild) != false
-        || IsEqualGUID!(riid, &IID_IUnknown) != false
+    if IsEqualGUID!(riid, &raw const IID_ID3D11RasterizerState)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11RasterizerState1)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11RasterizerState2)
+        || IsEqualGUID!(riid, &raw const IID_ID3D11DeviceChild)
+        || IsEqualGUID!(riid, &raw const IID_IUnknown)
     {
-        ID3D11RasterizerState1_AddRef(iface);
+        ID3D11RasterizerState2_AddRef(iface);
         *object = iface as *mut core::ffi::c_void;
         return S_OK;
     }
 
-    if IsEqualGUID!(riid, &IID_ID3D10RasterizerState) != false
-        || IsEqualGUID!(riid, &IID_ID3D10DeviceChild) != false
+    if IsEqualGUID!(riid, &raw const IID_ID3D10RasterizerState)
+        || IsEqualGUID!(riid, &raw const IID_ID3D10DeviceChild)
     {
-        ID3D10RasterizerState_AddRef(core::ptr::addr_of_mut!((*state).ID3D10RasterizerState_iface));
-        *object = core::ptr::addr_of_mut!((*state).ID3D10RasterizerState_iface) as *mut core::ffi::c_void;
+        ID3D10RasterizerState_AddRef(&raw mut (*state).ID3D10RasterizerState_iface);
+        *object = &raw mut (*state).ID3D10RasterizerState_iface as *mut core::ffi::c_void;
         return S_OK;
     }
 
@@ -779,93 +777,86 @@ unsafe extern "system" fn d3d11_rasterizer_state_QueryInterface(
     *object = core::ptr::null_mut();
     return E_NOINTERFACE;
 }
-unsafe extern "system" fn d3d11_rasterizer_state_AddRef(iface: *mut ID3D11RasterizerState1) -> ULONG {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut core::ffi::c_long) as ULONG;
+unsafe extern "system" fn d3d11_rasterizer_state_AddRef(iface: *mut ID3D11RasterizerState2) -> ULONG {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut LONG) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*state).device);
+        ID3D11Device5_AddRef((*state).device);
         wined3d_rasterizer_state_incref((*state).wined3d_state);
     }
 
     return refcount;
 }
 
-unsafe extern "system" fn d3d11_rasterizer_state_Release(iface: *mut ID3D11RasterizerState1) -> ULONG {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut _) as ULONG;
+unsafe extern "system" fn d3d11_rasterizer_state_Release(iface: *mut ID3D11RasterizerState2) -> ULONG {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut LONG) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*state).device;
+        let device: *mut ID3D11Device5 = (*state).device;
         wined3d_rasterizer_state_decref((*state).wined3d_state);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    return refcount;
+    refcount
 }
 
-unsafe extern "system" fn d3d11_rasterizer_state_GetDevice(iface: *mut ID3D11RasterizerState1, device: *mut *mut ID3D11Device) {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
-
+unsafe extern "system" fn d3d11_rasterizer_state_GetDevice(iface: *mut ID3D11RasterizerState2, device: *mut *mut ID3D11Device) {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
     *device = (*state).device as *mut ID3D11Device;
     ID3D11Device_AddRef(*device);
 }
 
-unsafe extern "system" fn d3d11_rasterizer_state_GetPrivateData(iface: *mut ID3D11RasterizerState1, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
+unsafe extern "system" fn d3d11_rasterizer_state_GetPrivateData(iface: *mut ID3D11RasterizerState2, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
 
     return d3d_get_private_data(core::ptr::addr_of_mut!((*state).private_store), guid, data_size, data);
 }
-unsafe extern "system" fn d3d11_rasterizer_state_SetPrivateData(iface: *mut ID3D11RasterizerState1, guid: *const GUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
-    d3d_set_private_data(core::ptr::addr_of_mut!((*state).private_store), guid, data_size, data)
+unsafe extern "system" fn d3d11_rasterizer_state_SetPrivateData(iface: *mut ID3D11RasterizerState2, guid: REFGUID, data_size: UINT, data: *const core::ffi::c_void) -> HRESULT {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
+
+    return d3d_set_private_data(core::ptr::addr_of_mut!((*state).private_store), guid, data_size, data);
 }
 
-unsafe extern "system" fn d3d11_rasterizer_state_SetPrivateDataInterface(iface: *mut ID3D11RasterizerState1, guid: REFGUID, data: *const IUnknown) -> HRESULT {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
-    d3d_set_private_data_interface(core::ptr::addr_of_mut!((*state).private_store), guid, data)
+unsafe extern "system" fn d3d11_rasterizer_state_SetPrivateDataInterface(iface: *mut ID3D11RasterizerState2, guid: *const GUID, data: *const IUnknown) -> HRESULT {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
+    return d3d_set_private_data_interface(core::ptr::addr_of_mut!((*state).private_store), guid, data);
 }
-unsafe extern "system" fn d3d11_rasterizer_state_GetDesc(iface: *mut ID3D11RasterizerState1, desc: *mut D3D11_RASTERIZER_DESC) {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
+unsafe extern "system" fn d3d11_rasterizer_state_GetDesc(iface: *mut ID3D11RasterizerState2, desc: *mut D3D11_RASTERIZER_DESC) {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
 
-    memcpy(
-        desc as *mut core::ffi::c_void,
-        core::ptr::addr_of_mut!((*state).desc) as *const core::ffi::c_void,
-        core::mem::size_of::<D3D11_RASTERIZER_DESC>(),
-    );
+    memcpy(desc as *mut core::ffi::c_void, core::ptr::addr_of!((*state).desc) as *const core::ffi::c_void, core::mem::size_of::<D3D11_RASTERIZER_DESC>());
 }
-unsafe extern "system" fn d3d11_rasterizer_state_GetDesc1(iface: *mut ID3D11RasterizerState1, desc: *mut D3D11_RASTERIZER_DESC1) {
-    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState1(iface);
+unsafe extern "system" fn d3d11_rasterizer_state_GetDesc1(iface: *mut ID3D11RasterizerState2, desc: *mut D3D11_RASTERIZER_DESC1) {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
 
-    *desc = (*state).desc;
+    memcpy(desc as *mut core::ffi::c_void, core::ptr::addr_of_mut!((*state).desc) as *const core::ffi::c_void, core::mem::size_of::<D3D11_RASTERIZER_DESC1>());
 }
 unsafe extern "C" fn impl_from_ID3D10RasterizerState(iface: *mut ID3D10RasterizerState) -> *mut d3d_rasterizer_state {
     (iface as *mut u8).sub(core::mem::offset_of!(d3d_rasterizer_state, ID3D10RasterizerState_iface)) as *mut d3d_rasterizer_state
 }
-unsafe extern "system" fn d3d10_rasterizer_state_QueryInterface(
-    iface: *mut ID3D10RasterizerState,
-    riid: REFIID,
-    object: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+unsafe extern "system" fn d3d10_rasterizer_state_QueryInterface(iface: *mut ID3D10RasterizerState, riid: *const GUID, object: *mut *mut core::ffi::c_void) -> HRESULT {
     let state: *mut d3d_rasterizer_state = impl_from_ID3D10RasterizerState(iface);
-    return d3d11_rasterizer_state_QueryInterface(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState1_iface), riid, object);
+    return d3d11_rasterizer_state_QueryInterface(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState2_iface), riid, object);
 }
 
 unsafe extern "system" fn d3d10_rasterizer_state_AddRef(iface: *mut ID3D10RasterizerState) -> ULONG {
     let state: *mut d3d_rasterizer_state = impl_from_ID3D10RasterizerState(iface);
-    d3d11_rasterizer_state_AddRef(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState1_iface))
+
+    return d3d11_rasterizer_state_AddRef(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState2_iface));
 }
 
 unsafe extern "system" fn d3d10_rasterizer_state_Release(iface: *mut ID3D10RasterizerState) -> ULONG {
     let state: *mut d3d_rasterizer_state = impl_from_ID3D10RasterizerState(iface);
 
-    return d3d11_rasterizer_state_Release(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState1_iface));
+    return d3d11_rasterizer_state_Release(core::ptr::addr_of_mut!((*state).ID3D11RasterizerState2_iface));
 }
 
 unsafe extern "system" fn d3d10_rasterizer_state_GetDevice(iface: *mut ID3D10RasterizerState, device: *mut *mut ID3D10Device) {
     let state: *mut d3d_rasterizer_state = impl_from_ID3D10RasterizerState(iface);
 
-    ID3D11Device2_QueryInterface((*state).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*state).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_rasterizer_state_GetPrivateData(iface: *mut ID3D10RasterizerState, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -897,8 +888,7 @@ unsafe extern "system" fn d3d10_rasterizer_state_GetDesc(iface: *mut ID3D10Raste
 }
 unsafe extern "system" fn d3d_rasterizer_state_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
     let state: *mut d3d_rasterizer_state = parent as *mut d3d_rasterizer_state;
-    let device: *mut d3d_device = impl_from_ID3D11Device2((*state).device);
-
+    let device: *mut d3d_device = impl_from_ID3D11Device5((*state).device);
     wine_rb_remove(
         core::ptr::addr_of_mut!((*device).rasterizer_states),
         core::ptr::addr_of_mut!((*state).entry),
@@ -915,16 +905,16 @@ unsafe extern "C" fn wined3d_cull_from_d3d11(mode: D3D11_CULL_MODE) -> wined3d_c
 unsafe extern "C" fn d3d_rasterizer_state_init(
     state: *mut d3d_rasterizer_state,
     device: *mut d3d_device,
-    desc: *const D3D11_RASTERIZER_DESC1,
+    desc: *const D3D11_RASTERIZER_DESC2,
 ) -> HRESULT {
     let mut wined3d_desc: wined3d_rasterizer_state_desc = core::mem::zeroed();
     let mut hr: HRESULT = 0;
 
-    (*state).ID3D11RasterizerState1_iface.lpVtbl =
-        &raw const d3d11_rasterizer_state_vtbl as *const ID3D11RasterizerState1Vtbl;
+    (*state).ID3D11RasterizerState2_iface.lpVtbl =
+        &raw const d3d11_rasterizer_state_vtbl as *const ID3D11RasterizerState2Vtbl;
     (*state).ID3D10RasterizerState_iface.lpVtbl =
         &raw const d3d10_rasterizer_state_vtbl as *const ID3D10RasterizerStateVtbl;
-    (*state).refcount = 1 as LONG;
+    (*state).refcount = 1;
     wined3d_private_store_init(&raw mut (*state).private_store);
     (*state).desc = *desc;
 
@@ -943,27 +933,36 @@ unsafe extern "C" fn d3d_rasterizer_state_init(
     wined3d_desc.cull_mode = wined3d_cull_from_d3d11((*desc).CullMode);
     wined3d_desc.front_ccw = (*desc).FrontCounterClockwise;
     wined3d_desc.depth_bias = (*desc).DepthBias as f32;
-    wined3d_desc.depth_bias_clamp = (*desc).DepthBiasClamp as f32;
-    wined3d_desc.scale_bias = (*desc).SlopeScaledDepthBias as f32;
+    wined3d_desc.depth_bias_clamp = (*desc).DepthBiasClamp;
+    wined3d_desc.scale_bias = (*desc).SlopeScaledDepthBias;
     wined3d_desc.depth_clip = (*desc).DepthClipEnable;
     wined3d_desc.scissor = (*desc).ScissorEnable;
     wined3d_desc.line_antialias = (*desc).AntialiasedLineEnable;
 
     if (*desc).MultisampleEnable != 0 {
-        static mut ONCE: u32 = 0;
-        let fresh = ONCE;
-        ONCE = ONCE.wrapping_add(1);
+        static mut once: core::ffi::c_uint = 0;
+        let fresh = once;
+        once = once.wrapping_add(1);
         if fresh == 0 {
             FIXME!("Ignoring MultisampleEnable %#x.\n", (*desc).MultisampleEnable);
         }
     }
 
     if (*desc).ForcedSampleCount != 0 {
-        static mut ONCE_0: u32 = 0;
-        let fresh = ONCE_0;
-        ONCE_0 = ONCE_0.wrapping_add(1);
+        static mut once_0: core::ffi::c_uint = 0;
+        let fresh = once_0;
+        once_0 = once_0.wrapping_add(1);
         if fresh == 0 {
             FIXME!("Ignoring ForcedSampleCount %#x.\n", (*desc).ForcedSampleCount);
+        }
+    }
+
+    if (*desc).ConservativeRaster != 0 {
+        static mut once_1: core::ffi::c_uint = 0;
+        let fresh = once_1;
+        once_1 = once_1.wrapping_add(1);
+        if fresh == 0 {
+            FIXME!("Ignoring conservative rasterization.\n");
         }
     }
 
@@ -986,15 +985,15 @@ unsafe extern "C" fn d3d_rasterizer_state_init(
         return hr;
     }
 
-    (*state).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*state).device);
+    (*state).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*state).device);
 
     return S_OK;
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_rasterizer_state_create(
     device: *mut d3d_device,
-    desc: *const D3D11_RASTERIZER_DESC1,
+    desc: *const D3D11_RASTERIZER_DESC2,
     state: *mut *mut d3d_rasterizer_state,
 ) -> HRESULT {
     let mut object: *mut d3d_rasterizer_state = core::ptr::null_mut();
@@ -1002,24 +1001,19 @@ pub unsafe extern "C" fn d3d_rasterizer_state_create(
     let mut hr: HRESULT;
 
     wined3d_mutex_lock();
-    entry = wine_rb_get(
-        core::ptr::addr_of_mut!((*device).rasterizer_states),
-        desc as *const core::ffi::c_void,
-    );
+    entry = wine_rb_get(core::ptr::addr_of_mut!((*device).rasterizer_states), desc as *const core::ffi::c_void);
     if !entry.is_null() {
         object = WINE_RB_ENTRY_VALUE!(entry, d3d_rasterizer_state, entry);
 
-        ID3D11RasterizerState1_AddRef(core::ptr::addr_of_mut!((*object).ID3D11RasterizerState1_iface));
+        ID3D11RasterizerState2_AddRef(core::ptr::addr_of_mut!((*object).ID3D11RasterizerState2_iface));
         *state = object;
         wined3d_mutex_unlock();
 
         return S_OK;
     }
 
-    object = calloc(
-        1,
-        (core::mem::size_of::<d3d_rasterizer_state>()) as _,
-    ) as *mut d3d_rasterizer_state;
+    object = calloc(1, (core::mem::size_of::<d3d_rasterizer_state>()) as _)
+        as *mut d3d_rasterizer_state;
     if object.is_null() {
         wined3d_mutex_unlock();
         return E_OUTOFMEMORY;
@@ -1028,10 +1022,7 @@ pub unsafe extern "C" fn d3d_rasterizer_state_create(
     hr = d3d_rasterizer_state_init(object, device, desc);
     wined3d_mutex_unlock();
     if hr < 0 {
-        WARN!(
-            b"Failed to initialise rasterizer state, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!(b"Failed to initialise rasterizer state, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         free(object as *mut core::ffi::c_void);
         return hr;
     }
@@ -1045,9 +1036,9 @@ pub unsafe extern "C" fn unsafe_impl_from_ID3D11RasterizerState(iface: *mut ID3D
     if iface.is_null() {
         return core::ptr::null_mut();
     }
-    assert!((*iface).lpVtbl == &d3d11_rasterizer_state_vtbl as *const _ as *mut ID3D11RasterizerStateVtbl as *const ID3D11RasterizerStateVtbl);
+    assert!(((*iface).lpVtbl as *const ID3D11RasterizerStateVtbl) == ((&raw const d3d11_rasterizer_state_vtbl)).cast());
 
-    impl_from_ID3D11RasterizerState1(iface as *mut ID3D11RasterizerState1)
+    return impl_from_ID3D11RasterizerState2(iface as *mut ID3D11RasterizerState2);
 }
 #[no_mangle]
 pub unsafe extern "C" fn unsafe_impl_from_ID3D10RasterizerState(iface: *mut ID3D10RasterizerState) -> *mut d3d_rasterizer_state {
@@ -1089,24 +1080,26 @@ unsafe extern "system" fn d3d11_sampler_state_QueryInterface(iface: *mut ID3D11S
 
 unsafe extern "system" fn d3d11_sampler_state_AddRef(iface: *mut ID3D11SamplerState) -> ULONG {
     let state: *mut d3d_sampler_state = impl_from_ID3D11SamplerState(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*state).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(&raw mut (*state).refcount) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*state).device);
+        ID3D11Device5_AddRef((*state).device);
         wined3d_sampler_incref((*state).wined3d_sampler);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_sampler_state_Release(iface: *mut ID3D11SamplerState) -> ULONG {
     let state: *mut d3d_sampler_state = impl_from_ID3D11SamplerState(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*state).refcount) as *mut LONG) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*state).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*state).device;
+        let device: *mut ID3D11Device5 = (*state).device;
         wined3d_sampler_decref((*state).wined3d_sampler);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1164,8 +1157,8 @@ unsafe extern "system" fn d3d10_sampler_state_Release(iface: *mut ID3D10SamplerS
 }
 
 unsafe extern "system" fn d3d10_sampler_state_GetDevice(iface: *mut ID3D10SamplerState, device: *mut *mut ID3D10Device) {
-    let mut state: *mut d3d_sampler_state = impl_from_ID3D10SamplerState(iface);
-    ID3D11Device2_QueryInterface((*state).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    let state: *mut d3d_sampler_state = impl_from_ID3D10SamplerState(iface);
+    ID3D11Device5_QueryInterface((*state).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_sampler_state_GetPrivateData(iface: *mut ID3D10SamplerState, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1191,10 +1184,10 @@ unsafe extern "system" fn d3d10_sampler_state_GetDesc(iface: *mut ID3D10SamplerS
 }
 unsafe extern "system" fn d3d_sampler_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
     let state: *mut d3d_sampler_state = parent as *mut d3d_sampler_state;
-    let device: *mut d3d_device = impl_from_ID3D11Device2((*state).device);
+    let device: *mut d3d_device = impl_from_ID3D11Device5((*state).device);
 
-    wine_rb_remove(&raw mut (*device).sampler_states, &raw mut (*state).entry);
-    wined3d_private_store_cleanup(&raw mut (*state).private_store);
+    wine_rb_remove(core::ptr::addr_of_mut!((*device).sampler_states), core::ptr::addr_of_mut!((*state).entry));
+    wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*state).private_store));
     free(parent);
 }
 unsafe extern "C" fn wined3d_texture_address_from_d3d11(t: D3D11_TEXTURE_ADDRESS_MODE) -> wined3d_texture_address {
@@ -1219,40 +1212,59 @@ unsafe extern "C" fn wined3d_texture_filter_min_from_d3d11(f: D3D11_FILTER) -> w
     return WINED3D_TEXF_POINT;
 }
 
-unsafe extern "C" fn wined3d_texture_compare_from_d3d11(f: D3D11_FILTER) -> BOOL {
-    (D3D11_DECODE_IS_COMPARISON_FILTER!(f)) as i32
-}
-unsafe extern "C" fn d3d_sampler_state_init(state: *mut d3d_sampler_state, device: *mut d3d_device, desc: *const D3D11_SAMPLER_DESC) -> HRESULT {
-    let mut wined3d_desc: wined3d_sampler_desc = core::mem::zeroed();
-    let mut hr: HRESULT;
+unsafe extern "C" fn d3d_sampler_state_init(
+    state: *mut d3d_sampler_state,
+    device: *mut d3d_device,
+    desc: *const D3D11_SAMPLER_DESC,
+) -> HRESULT {
+    let mut wined3d_desc: wined3d_sampler_desc = wined3d_sampler_desc {
+        address_u: 0 as wined3d_texture_address,
+        address_v: 0 as wined3d_texture_address,
+        address_w: 0 as wined3d_texture_address,
+        border_color: [0.; 4],
+        mag_filter: WINED3D_TEXF_NONE,
+        min_filter: WINED3D_TEXF_NONE,
+        mip_filter: WINED3D_TEXF_NONE,
+        lod_bias: 0.,
+        min_lod: 0.,
+        max_lod: 0.,
+        mip_base_level: 0,
+        max_anisotropy: 0,
+        reduction_mode: WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE,
+        comparison_func: 0 as wined3d_cmp_func,
+        srgb_decode: 0,
+    };
+    let mut hr: HRESULT = 0;
 
-    (*state).ID3D11SamplerState_iface.lpVtbl = core::ptr::addr_of!(d3d11_sampler_state_vtbl);
-    (*state).ID3D10SamplerState_iface.lpVtbl = core::ptr::addr_of!(d3d10_sampler_state_vtbl);
+    (*state).ID3D11SamplerState_iface.lpVtbl =
+        &raw const d3d11_sampler_state_vtbl as *const ID3D11SamplerStateVtbl;
+    (*state).ID3D10SamplerState_iface.lpVtbl =
+        &raw const d3d10_sampler_state_vtbl as *const ID3D10SamplerStateVtbl;
     (*state).refcount = 1;
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*state).private_store));
+    wined3d_private_store_init(&raw mut (*state).private_store);
     (*state).desc = *desc;
 
-    wined3d_desc.address_u = wined3d_texture_address_from_d3d11((*desc).AddressU);
-    wined3d_desc.address_v = wined3d_texture_address_from_d3d11((*desc).AddressV);
-    wined3d_desc.address_w = wined3d_texture_address_from_d3d11((*desc).AddressW);
+    wined3d_desc.address_u = wined3d_texture_address_from_d3d11((*desc).AddressU as D3D11_TEXTURE_ADDRESS_MODE);
+    wined3d_desc.address_v = wined3d_texture_address_from_d3d11((*desc).AddressV as D3D11_TEXTURE_ADDRESS_MODE);
+    wined3d_desc.address_w = wined3d_texture_address_from_d3d11((*desc).AddressW as D3D11_TEXTURE_ADDRESS_MODE);
     memcpy(
         core::ptr::addr_of_mut!(wined3d_desc.border_color) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*desc).BorderColor) as *const core::ffi::c_void,
-        core::mem::size_of::<[FLOAT; 4]>(),
+        core::mem::size_of::<[core::ffi::c_float; 4]>() as size_t,
     );
-    wined3d_desc.mag_filter = wined3d_texture_filter_mag_from_d3d11((*desc).Filter);
-    wined3d_desc.min_filter = wined3d_texture_filter_min_from_d3d11((*desc).Filter);
-    wined3d_desc.mip_filter = wined3d_texture_filter_mip_from_d3d11((*desc).Filter);
-    wined3d_desc.lod_bias = (*desc).MipLODBias;
-    wined3d_desc.min_lod = (*desc).MinLOD;
-    wined3d_desc.max_lod = max!((*desc).MinLOD, (*desc).MaxLOD);
+    wined3d_desc.mag_filter = wined3d_texture_filter_mag_from_d3d11((*desc).Filter as D3D11_FILTER);
+    wined3d_desc.min_filter = wined3d_texture_filter_min_from_d3d11((*desc).Filter as D3D11_FILTER);
+    wined3d_desc.mip_filter = wined3d_texture_filter_mip_from_d3d11((*desc).Filter as D3D11_FILTER);
+    wined3d_desc.lod_bias = (*desc).MipLODBias as core::ffi::c_float;
+    wined3d_desc.min_lod = (*desc).MinLOD as core::ffi::c_float;
+    wined3d_desc.max_lod = max!((*desc).MinLOD, (*desc).MaxLOD) as core::ffi::c_float;
     wined3d_desc.mip_base_level = 0;
-    wined3d_desc.max_anisotropy = if D3D11_DECODE_IS_ANISOTROPIC_FILTER!((*desc).Filter) != 0 {
-        (*desc).MaxAnisotropy
+    if D3D11_DECODE_IS_ANISOTROPIC_FILTER!((*desc).Filter) != 0 && (*desc).MaxAnisotropy != 0 {
+        wined3d_desc.max_anisotropy = (*desc).MaxAnisotropy as core::ffi::c_uint;
     } else {
-        1
-    };
-    wined3d_desc.compare = wined3d_texture_compare_from_d3d11((*desc).Filter);
+        wined3d_desc.max_anisotropy = 1;
+    }
+    wined3d_desc.reduction_mode = wined3d_filter_reduction_mode_from_d3d11((*desc).Filter as D3D11_FILTER);
     wined3d_desc.comparison_func = wined3d_cmp_func_from_d3d11((*desc).ComparisonFunc);
     wined3d_desc.srgb_decode = (TRUE as i32);
 
@@ -1271,13 +1283,16 @@ unsafe extern "C" fn d3d_sampler_state_init(state: *mut d3d_sampler_state, devic
      * double free. */
     hr = wined3d_sampler_create(
         (*device).wined3d_device,
-        core::ptr::addr_of_mut!(wined3d_desc),
+        &raw mut wined3d_desc,
         state as *mut core::ffi::c_void,
-        core::ptr::addr_of!(d3d_sampler_wined3d_parent_ops),
-        core::ptr::addr_of_mut!((*state).wined3d_sampler),
+        &raw const d3d_sampler_wined3d_parent_ops,
+        &raw mut (*state).wined3d_sampler,
     );
     if hr < 0 {
-        WARN!(b"Failed to create wined3d sampler, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        WARN!(
+            b"Failed to create wined3d sampler, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*state).private_store));
         wine_rb_remove(
             core::ptr::addr_of_mut!((*device).sampler_states),
@@ -1286,8 +1301,8 @@ unsafe extern "C" fn d3d_sampler_state_init(state: *mut d3d_sampler_state, devic
         return hr;
     }
 
-    (*state).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*state).device);
+    (*state).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*state).device);
 
     return S_OK;
 }
@@ -1425,17 +1440,76 @@ pub static d3d10_depthstencil_state_vtbl: ID3D10DepthStencilStateVtbl = ID3D10De
     GetDesc: Some(d3d10_depthstencil_state_GetDesc),
 };
 
-/// state.c:1020 `static const ID3D11RasterizerState1Vtbl d3d11_rasterizer_state_vtbl`  (slot order: rust:types_amd64.rs)
-pub static d3d11_rasterizer_state_vtbl: ID3D11RasterizerState1Vtbl = ID3D11RasterizerState1Vtbl {
-    QueryInterface: Some(d3d11_rasterizer_state_QueryInterface),
-    AddRef: Some(d3d11_rasterizer_state_AddRef),
-    Release: Some(d3d11_rasterizer_state_Release),
-    GetDevice: Some(d3d11_rasterizer_state_GetDevice),
-    GetPrivateData: Some(d3d11_rasterizer_state_GetPrivateData),
-    SetPrivateData: Some(d3d11_rasterizer_state_SetPrivateData),
-    SetPrivateDataInterface: Some(d3d11_rasterizer_state_SetPrivateDataInterface),
-    GetDesc: Some(d3d11_rasterizer_state_GetDesc),
-    GetDesc1: Some(d3d11_rasterizer_state_GetDesc1),
+static mut d3d11_rasterizer_state_vtbl: ID3D11RasterizerState2Vtbl = unsafe {
+    ID3D11RasterizerState2Vtbl {
+        QueryInterface: Some(
+            d3d11_rasterizer_state_QueryInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *const IID,
+                    *mut *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        AddRef: Some(
+            d3d11_rasterizer_state_AddRef
+                as unsafe extern "system" fn(*mut ID3D11RasterizerState2) -> ULONG,
+        ),
+        Release: Some(
+            d3d11_rasterizer_state_Release
+                as unsafe extern "system" fn(*mut ID3D11RasterizerState2) -> ULONG,
+        ),
+        GetDevice: Some(
+            d3d11_rasterizer_state_GetDevice
+                as unsafe extern "system" fn(*mut ID3D11RasterizerState2, *mut *mut ID3D11Device) -> (),
+        ),
+        GetPrivateData: Some(
+            d3d11_rasterizer_state_GetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *const GUID,
+                    *mut UINT,
+                    *mut ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateData: Some(
+            d3d11_rasterizer_state_SetPrivateData
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *const GUID,
+                    UINT,
+                    *const ::core::ffi::c_void,
+                ) -> HRESULT,
+        ),
+        SetPrivateDataInterface: Some(
+            d3d11_rasterizer_state_SetPrivateDataInterface
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *const GUID,
+                    *const IUnknown,
+                ) -> HRESULT,
+        ),
+        GetDesc: Some(
+            d3d11_rasterizer_state_GetDesc
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *mut D3D11_RASTERIZER_DESC,
+                ) -> (),
+        ),
+        GetDesc1: Some(
+            d3d11_rasterizer_state_GetDesc1
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *mut D3D11_RASTERIZER_DESC1,
+                ) -> (),
+        ),
+        GetDesc2: Some(
+            d3d11_rasterizer_state_GetDesc2
+                as unsafe extern "system" fn(
+                    *mut ID3D11RasterizerState2,
+                    *mut D3D11_RASTERIZER_DESC2,
+                ) -> (),
+        ),
+    }
 };
 
 /// state.c:1129 `static const ID3D10RasterizerStateVtbl d3d10_rasterizer_state_vtbl`  (slot order: rust:types_amd64.rs)
@@ -3181,3 +3255,18 @@ pub static d3d10_sampler_state_vtbl: ID3D10SamplerStateVtbl = ID3D10SamplerState
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+unsafe extern "C" fn impl_from_ID3D11RasterizerState2(iface: *mut ID3D11RasterizerState2) -> *mut d3d_rasterizer_state {
+    let offset = core::mem::offset_of!(d3d_rasterizer_state, ID3D11RasterizerState2_iface);
+    (iface as *mut u8).sub(offset) as *mut d3d_rasterizer_state
+}
+
+unsafe extern "system" fn d3d11_rasterizer_state_GetDesc2(iface: *mut ID3D11RasterizerState2, desc: *mut D3D11_RASTERIZER_DESC2) {
+    let state: *mut d3d_rasterizer_state = impl_from_ID3D11RasterizerState2(iface);
+
+    *desc = (*state).desc;
+}
+
+unsafe extern "C" fn wined3d_filter_reduction_mode_from_d3d11(f: D3D11_FILTER) -> wined3d_filter_reduction_mode {
+    D3D11_DECODE_FILTER_REDUCTION!(f) as wined3d_filter_reduction_mode
+}
