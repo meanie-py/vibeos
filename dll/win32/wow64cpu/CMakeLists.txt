@@ -127,13 +127,23 @@ endif()
 # ancestor directory: creating an entry bumps that directory's mtime, which
 # ninja sees. Outside `if(_wow64_guest_ok)` on purpose -- the refused case is
 # the one that needs it.
-foreach(_f ${_wow64_ladder} ${_wow64_extras})
-    set(_dep ${_f})
-    while(NOT EXISTS ${_dep})
-        get_filename_component(_dep ${_dep} DIRECTORY)
-    endwhile()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
-endforeach()
+#
+# But NOT when staging is deferred. VIBEOS_WOW64_NO_STAGE means a gate is
+# rebuilding build-i386 at the same moment, so these files are relinked
+# mid-build by design, and every one of them then post-dates build.ninja: the
+# gate's ninja-reaffirm re-ran cmake, and the rewritten build.ninja relinked 36
+# amd64 targets (gate 20261208-101725, 21 i386 exes relinked 10:22-10:29). A
+# deferred build stages none of them, and the restage build that follows turns
+# the option off, which re-configures anyway, so the dependency buys nothing here.
+if(NOT VIBEOS_WOW64_NO_STAGE)
+    foreach(_f ${_wow64_ladder} ${_wow64_extras})
+        set(_dep ${_f})
+        while(NOT EXISTS ${_dep})
+            get_filename_component(_dep ${_dep} DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    endforeach()
+endif()
 set(_wow64_extras_present "")
 foreach(_f ${_wow64_extras})
     if(EXISTS ${_f})
@@ -256,11 +266,14 @@ endif()
 foreach(_x64_guest hello64 gui64 win64 file64 async64 marshal64 fault64 thread64
                    selfmod64 reg64 spawn64 apc64)
     set(_x64_exe ${REACTOS_SOURCE_DIR}/build-fex-hello/${_x64_guest}.exe)
-    set(_dep ${_x64_exe})
-    while(NOT EXISTS ${_dep})
-        get_filename_component(_dep ${_dep} DIRECTORY)
-    endwhile()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    # Deferred: not staged below, so not a dependency either (see the i386 loop above).
+    if(NOT VIBEOS_WOW64_NO_STAGE)
+        set(_dep ${_x64_exe})
+        while(NOT EXISTS ${_dep})
+            get_filename_component(_dep ${_dep} DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    endif()
     if(EXISTS ${_x64_exe} AND NOT VIBEOS_WOW64_NO_STAGE)
         add_cd_file(FILE ${_x64_exe} DESTINATION reactos/system32 FOR livecd)
     else()
