@@ -393,15 +393,35 @@ pub fn excluded_targets(repo: &Path) -> BTreeSet<String> {
     names
 }
 
+/// Build-dir-relative object prefixes owned by TEST targets. A source compiled only into
+/// these is test code wherever the file lives: kmtests compiles `sdk/lib/crt/printf/
+/// streamout.c` into its own `kmtest_printf`, which made 719 lines of test-only C read as
+/// live Support-library residue.
+const TEST_OBJECT_PREFIXES: &[&str] = &["modules/rostests/"];
+
 /// Repo-relative sources with a compile edge, per arch. HARD FAILS on a missing or stale
 /// graph, and reads only THIS worktree's build dirs (never a sibling's).
 pub fn compiled_sources(
     repo: &Path,
     arches: &[&str],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let (mut all, tests) = compiled_sources_split(repo, arches)?;
+    for (arch, t) in tests {
+        all.entry(arch).or_default().extend(t);
+    }
+    Ok(all)
+}
+
+/// [`compiled_sources`], split by who compiles them: `.0` has an edge into some non-test
+/// target, `.1` holds the sources ALL of whose edges (on that arch) belong to test targets.
+pub fn compiled_sources_split(
+    repo: &Path,
+    arches: &[&str],
+) -> Result<SourceSplit, String> {
     let newest_cmake = newest_cmake_mtime(repo);
     let oracles = excluded_targets(repo);
     let mut out = BTreeMap::new();
+    let mut tests = BTreeMap::new();
     for &arch in arches {
         let bd = repo.join(format!("build-{arch}"));
         let ninja = bd.join("build.ninja");
@@ -433,6 +453,7 @@ pub fn compiled_sources(
         let db: Value =
             serde_json::from_slice(&p.stdout).map_err(|e| format!("{arch} compdb: {e}"))?;
         let mut srcs = BTreeSet::new();
+        let mut test_srcs = BTreeSet::new();
         for e in db.as_array().into_iter().flatten() {
             let src = e["file"].as_str().unwrap_or("");
             if e["command"].as_str().is_none_or(str::is_empty)
@@ -440,7 +461,8 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            if let Some(t) = OBJECT_TARGET.captures(e["output"].as_str().unwrap_or("")) {
+            let output = e["output"].as_str().unwrap_or("");
+            if let Some(t) = OBJECT_TARGET.captures(output) {
                 if oracles.contains(&t[1]) {
                     continue;
                 }
@@ -457,12 +479,25 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            srcs.insert(rel.to_string_lossy().into_owned());
+            let rel = rel.to_string_lossy().into_owned();
+            if TEST_OBJECT_PREFIXES.iter().any(|p| output.starts_with(p)) {
+                test_srcs.insert(rel);
+            } else {
+                srcs.insert(rel);
+            }
         }
+        test_srcs.retain(|s| !srcs.contains(s));
         out.insert(arch.to_string(), srcs);
+        tests.insert(arch.to_string(), test_srcs);
     }
-    Ok(out)
+    Ok((out, tests))
 }
+
+/// Per arch: (sources with a shipping edge, sources compiled only into test targets).
+pub type SourceSplit = (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+);
 
 /// Python's binary line iteration: each `\n` ends a line, and a non-empty tail is one more.
 fn line_count(p: &Path) -> u64 {
@@ -522,7 +557,20 @@ pub fn survey(
     repo: &Path,
     arches: &[&str],
 ) -> Result<(Vec<Row>, BTreeMap<String, BTreeSet<String>>), String> {
-    let per_arch = compiled_sources(repo, arches)?;
+    let (shipped, test_built) = compiled_sources_split(repo, arches)?;
+    let shipped_any: BTreeSet<&String> = shipped.values().flatten().collect();
+    // Test-only on EVERY arch it compiles for: an edge into a shipping target on any arch
+    // makes the source live.
+    let test_only: BTreeSet<String> = test_built
+        .values()
+        .flatten()
+        .filter(|s| !shipped_any.contains(s))
+        .cloned()
+        .collect();
+    let mut per_arch = shipped.clone();
+    for (arch, t) in &test_built {
+        per_arch.entry(arch.clone()).or_default().extend(t.iter().cloned());
+    }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
     let reg = crate::vendor_registry::load(repo)?;
     let crates = rust_crates(repo);
@@ -542,7 +590,11 @@ pub fn survey(
         }))
     };
     for rel in &live {
-        let i = row_for(rel, &mut rows)?;
+        let i = if test_only.contains(*rel) {
+            row_for("modules/rostests/", &mut rows)?
+        } else {
+            row_for(rel, &mut rows)?
+        };
         let n = line_count(&repo.join(rel));
         let r = &mut rows[i];
         r.live_tus += 1;
@@ -1190,6 +1242,38 @@ mod tests {
             .map(String::from)
             .into();
         assert_eq!(excluded_targets(t.path()), want);
+    }
+
+    #[test]
+    fn a_source_compiled_only_into_tests_is_test_code_wherever_it_lives() {
+        let t = TempDir::new().unwrap();
+        let wt = t.path();
+        std::fs::create_dir_all(wt.join("lib")).unwrap();
+        std::fs::create_dir_all(wt.join("build-x")).unwrap();
+        std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
+        for f in ["a.c", "b.c"] {
+            std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
+        }
+        // kmtests' shape: lib/a.c built only by a target under modules/rostests; lib/b.c
+        // built by that test target AND by a shipping one.
+        // Absolute sources, as CMake writes them.
+        let l = wt.join("lib").display().to_string();
+        std::fs::write(
+            wt.join("build-x/build.ninja"),
+            format!(
+                "rule cc\n  command = cc -c $in -o $out\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj: cc {l}/a.c\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/b.c.obj: cc {l}/b.c\n\
+                 build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n"
+            ),
+        )
+        .unwrap();
+        let (shipped, tests) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
+        assert_eq!(shipped["x"], one(&["lib/b.c"]));
+        assert_eq!(tests["x"], one(&["lib/a.c"]));
+        // The union keeps its old meaning for --sources-json.
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"], one(&["lib/a.c", "lib/b.c"]));
     }
 
     #[test]

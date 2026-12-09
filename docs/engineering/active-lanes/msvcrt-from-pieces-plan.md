@@ -88,6 +88,46 @@ that link it, so `drop_guid_library_copies` saw no GUID library, and the transla
 duplicate of uuid's in rshell's link). Removed by hand, with the island's externs restored.
 Mechanize: for an OBJECT library, take the GUID libraries of the targets that link it.
 
+### CRT residue triage (2026-12-09)
+
+Support libraries' live C was 11,187 lines, of which sdk/lib/crt held ~7.9K. Who links each TU
+came from the build graph and `tools/link_pulls.py`. Who still needs each symbol came from
+llvm-nm of the compiled object, checked against cnt-rust's rlib (amd64).
+
+**Not shipped. Fixed in the ledger, no C changed:**
+- **crtmath, ~150 TUs, all arches.** No module links it or `crt` (`link_pulls --linking
+  libcrtmath.a` / `libcrt.a`: none). msvcrt's libm is cnt-rust cabi math (wave 14m), and
+  ucrtbase's is Rust. It is still built for livecd (113 edges), but only through ucrtbase's
+  `add_dependencies`, as the Tier-2/cnt-difftest oracle. Now `EXCLUDE_FROM_ALL`. −4,215 lines.
+- **dbgrpt.** Nothing links it, and livecd has no edge to it. msvcrt-crt-rust has
+  `mod dbgrpt`. Now `EXCLUDE_FROM_ALL`. −500 lines.
+- **kmtest_printf: streamout.c, strnlen.c, wcsnlen.c.** Compiled only into
+  `modules/rostests/kmtests`, so this is test code. port_audit now counts a source as Tests
+  when every edge it has belongs to a target under `modules/rostests/`
+  (`compiled_sources_split`). −719 lines.
+
+Support libraries went 11,187 → 5,753, and core 588,282 → 582,848.
+
+**libcntpr, shipped: the kernel CRT linked into ntoskrnl/ntdll/freeldr/win32k and ~12
+cmake drivers.** Per TU, the C symbols cnt-rust does not yet define:
+
+| TU | still C-only | verdict |
+|---|---|---|
+| math/exp2f.c | none (cnt-rust has exp2f) | shadowed: drop from libcntpr once every cmake consumer is shown to get cnt-rust |
+| string/atol.c | `_atoldbl` | atol shadowed; port `_atoldbl` (msvcrt-crt-rust fpnum.rs has it) |
+| printf/_vsnprintf, _vsnwprintf, vsprintf, vswprintf, _vscprintf, _vscwprintf, vprintf | all | va_list shells: Rust over cnt-rust streamout, msvcrt printf_shells.rs pattern (`va_list` is `*mut u8` by value). $0 by hand |
+| printf/sprintf, swprintf, _snprintf, _snwprintf, _swprintf | all | `...` trampolines: stable Rust cannot `va_start`; they stay C as the sanctioned shim |
+| string/wctype.c | `wine_wctype_table` | 2,154-line generated data table, also linked by libwine (C Wine DLLs); `port data`-style emit, but every libwine consumer must get it |
+| string/winesup.c | `_internal_handle_float`, `_LIBCNT_locinfo` | scanf float store helper; port with cnt-rust scanf |
+| math/_invoke_matherr.c | `_invoke_matherr`, `__setusermatherr` | small; port |
+| mbstring/mbstrlen.c, misc/fltused.c | `_mbstrlen`, `_fltused` | small; port |
+| math/nexttowardf (i386), __math_invalid + sqrt_data (arm64) | per arch | check against cnt-rust math per arch |
+
+**Stays C by rule:**
+- `memcmp`: AGENTS forbids hand-written mem* in Rust.
+- `rust_varargs_shim.c` (getopt): a `...` shim.
+- `vcstartup`'s `gccmain.c`: the startup object for every exe.
+
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 
 - **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate
