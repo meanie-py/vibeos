@@ -1120,6 +1120,9 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
             if n
         }
         - own
+        # by name it is always E0659 against core's `assert!`; scaffold forwards it with a
+        # `macro_rules!` instead (and a prelude without one wants the same, not this).
+        - {"assert"}
     )
     if not m or not names:
         return False

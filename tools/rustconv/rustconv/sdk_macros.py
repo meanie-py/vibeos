@@ -1165,6 +1165,13 @@ def _render_wrapper(
     )
 
 
+def _overload_slot(methods: dict, method: str) -> str | None:
+    """The vtable slot widl's `IFoo_<method>` macro calls: the last of `<method>` and its
+    `I<Iface>_<method>` overload renames, in vtable order (None when there is neither)."""
+    hits = [m for m in methods if m == method or re.fullmatch(rf"I\w+_{re.escape(method)}", m)]
+    return hits[-1] if hits else None
+
+
 def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
     """WIDL's C wrappers (`IFoo_Method(This, ...)`) the crate calls, from the island's Vtbl.
 
@@ -1197,12 +1204,16 @@ def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
         parts = name.split("_")
         for cut in range(1, len(parts)):
             iface, method = "_".join(parts[:cut]), "_".join(parts[cut:])
-            # widl renames a method that OVERLOADS an inherited one: IDWriteFactory2's own
-            # CreateGlyphRunAnalysis is the slot `IDWriteFactory2_CreateGlyphRunAnalysis`, and
-            # the C inline of that name calls it -- not the base IDWriteFactory slot, whose
-            # parameters differ (d2d1 passed 9 args to the 8-arg base). Prefer that slot.
-            if all(name in v.get(iface, {}) for v in per_arch.values()):
-                method = name
+            # widl renames a method that OVERLOADS an inherited one -- IDWriteFactory2's own
+            # CreateGlyphRunAnalysis is the slot `IDWriteFactory2_CreateGlyphRunAnalysis` -- and
+            # every derived interface's C macro calls the MOST-DERIVED redeclaration in its own
+            # vtable: IDWriteFactory3_CreateGlyphRunAnalysis -> the IDWriteFactory2_ slot,
+            # IDWriteTextLayout4_SetLineSpacing -> IDWriteTextLayout3_SetLineSpacing. That is
+            # the LAST matching slot in vtable order. The base slot's parameters differ (d2d1
+            # passed 9 args to the 8-arg base; dwrite 2 args to the 4-arg one).
+            slot = {_overload_slot(v.get(iface, {}), method) for v in per_arch.values()}
+            if len(slot) == 1 and None not in slot:
+                method = slot.pop()
             sigs = {a: v.get(iface, {}).get(method) for a, v in per_arch.items()}
             if any(sig is None for sig in sigs.values()):
                 continue

@@ -2,6 +2,7 @@
 
 import subprocess
 
+from rustconv import bitfield_accessors as ba
 from rustconv.bitfield_accessors import add_accessors, c_bitfield_structs
 
 _C = """
@@ -79,3 +80,34 @@ fn main() {{
 def test_fixed_width_typedefs_carry_their_signedness():
     s = c_bitfield_structs("struct n { uint32_t a : 3; int32_t b : 5; };")
     assert s["n"] == [("a", 3, False), ("b", 5, True)]
+
+
+C_TRAILING = """
+struct lookup
+{
+    unsigned short index;
+    unsigned int flags;
+    unsigned int auto_zwnj : 1;
+    unsigned int auto_zwj : 1;
+};
+struct mixed { unsigned int a : 1; int b; unsigned int c : 1; };
+struct narrow { int x; unsigned char f : 1; };
+"""
+
+
+def _rs(name: str, ty: str = "u32") -> str:
+    return f"#[repr(C)]\npub struct {name} {{\n    pub index: u16,\n    pub _bitfield_1: {ty},\n}}\n"
+
+
+def test_a_trailing_run_gets_lsb_first_accessors():
+    rust, done, refused = ba.add_accessors(_rs("lookup"), C_TRAILING)
+    assert done == ["lookup"] and not refused
+    assert "pub fn auto_zwnj(&self) -> u32 {\n        (self._bitfield_1 >> 0) & 0x1" in rust
+    assert "pub fn set_auto_zwj(&mut self, val: u32)" in rust
+    assert "(self._bitfield_1 >> 1) & 0x1" in rust
+
+
+def test_a_run_that_is_not_trailing_or_not_the_storage_width_is_refused():
+    for name, ty in (("mixed", "u32"), ("narrow", "u32"), ("lookup", "u8")):
+        rust, done, refused = ba.add_accessors(_rs(name, ty), C_TRAILING)
+        assert not done and len(refused) == 1 and "impl" not in rust

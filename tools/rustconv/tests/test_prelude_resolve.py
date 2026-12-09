@@ -170,6 +170,18 @@ def test_shared_macro_list_is_refreshed_in_place(tmp_path):
     assert not pr.refresh_shared_macros(p, src)
 
 
+def test_assert_is_never_reexported_by_name(tmp_path):
+    """`pub use win32macros_rust::{assert}` is E0659 against core's `assert!` in every crate;
+    preludes forward it with a textual `macro_rules!` instead."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text("#[macro_export]\nmacro_rules! assert {}\n#[macro_export]\nmacro_rules! LOWORD {}\n")
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{assert, LOWORD, OLD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
+
+
 def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     """Only `#[macro_export]` macros are importable from a shared crate's root.
     win32macros-rust's `wine_dbgstr_variant` defines a function-local `at!`; listed by name

@@ -43,6 +43,7 @@ from pathlib import Path
 from . import (
     bank_import,
     bitfield_accessors,
+    bitfield_inits,
     c2rust_debug_fold,
     c_pod,
     cohab_stub,
@@ -872,6 +873,26 @@ def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
     return bool(files) and all(
         f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
     )
+
+
+def _pod_context(crate: Path, islands: list[str]) -> list[str]:
+    """What a module's field types resolve through, beyond the islands: the crate's prelude
+    and every shared crate an island glob-imports (`pub use ntdll_sys::nt::*`,
+    `pub use winelist_rust::*`).
+
+    A module's C structs are proven POD field by field, and `UINT8`/`BOOL` (ntdll-sys), `list`
+    (winelist-rust) and `wine_rb_entry` (the prelude) are defined there, not in the island:
+    with the islands alone c_pod proved none of dwrite's 83 structs, and every C struct copy
+    `*dst = *src` was E0507.
+    """
+    crates = {m for t in islands for m in re.findall(r"^pub use (\w+)::[\w:]*\*;", t, re.M)}
+    crates.discard("self")
+    root = REPO / "sdk" / "lib" / "rust"
+    out = [p.read_text(errors="replace") for p in [crate / "src" / "prelude.rs"] if p.is_file()]
+    for c in sorted(crates):
+        src = root / c.replace("_", "-") / "src"
+        out += [f.read_text(errors="replace") for f in sorted(src.rglob("*.rs"))] if src.is_dir() else []
+    return out
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:
@@ -6138,8 +6159,17 @@ def stage_integrate(stem: str) -> None:
             for why in refused:
                 print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
         islands = [isl.read_text(errors="replace") for isl in (crate / "src").glob("types_*.rs")]
+        pod_context = _pod_context(crate, islands)
         rs_text = path.read_text(errors="replace")
-        new_rs, copied = c_pod.derive_copy(rs_text, islands)
+        new_rs, folded, refused = bitfield_inits.fold(rs_text, islands)
+        if folded:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: {folded} bitfield initializer(s) folded into storage")
+        for why in refused:
+            print(f"integrate: {path.stem}: bitfield initializer left as c2rust wrote it -- {why}")
+        rs_text = path.read_text(errors="replace")
+        new_rs, copied = c_pod.derive_copy(rs_text, islands + pod_context)
         if copied:
             path.write_text(new_rs)
             changed += 1
