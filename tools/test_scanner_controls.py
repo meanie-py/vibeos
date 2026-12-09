@@ -4366,6 +4366,13 @@ UNCOVERED: dict[str, str] = {
         "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
         "the corrected walk and another variable's container arithmetic near the loop."
     ),
+    "scan_list_walk_freed_step": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_freed_step.rs. Its "
+        "fire cases are the shape that shipped (cabinet's free_folder freeing the file and then "
+        "stepping through (*cursor).next) and a HeapFree through a cast; its must-not cases pin "
+        "taking next before the free, freeing a member (ks swenum), and a free in a branch."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "

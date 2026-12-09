@@ -1772,11 +1772,15 @@ unsafe extern "system" fn IPropData_fnHrSetObjAccess(iface: LPPROPDATA, ulAccess
 }
 
 unsafe extern "C" fn PROP_IsBadAccess(ulAccess: ULONG) -> BOOL {
+    // C's `case IPROP_READONLY|IPROP_CLEAN:` is ONE value, the OR. Spelled as a Rust
+    // or-pattern of the names it accepted the four bare flags and refused every valid
+    // combination (winetest prop.c:1311-1398, SetPropAccess).
+    const RO_CLEAN: ULONG = IPROP_READONLY | IPROP_CLEAN;
+    const RO_DIRTY: ULONG = IPROP_READONLY | IPROP_DIRTY;
+    const RW_CLEAN: ULONG = IPROP_READWRITE | IPROP_CLEAN;
+    const RW_DIRTY: ULONG = IPROP_READWRITE | IPROP_DIRTY;
     match ulAccess {
-        IPROP_READONLY | IPROP_CLEAN
-        | IPROP_READONLY | IPROP_DIRTY
-        | IPROP_READWRITE | IPROP_CLEAN
-        | IPROP_READWRITE | IPROP_DIRTY => {
+        RO_CLEAN | RO_DIRTY | RW_CLEAN | RW_DIRTY => {
             return (FALSE) as BOOL;
         }
         _ => {}
