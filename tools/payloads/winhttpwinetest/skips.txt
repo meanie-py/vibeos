@@ -1,0 +1,5 @@
+# winhttpwinetest skip list: one SUITE:SUBTEST per line, then '#' and WHY. build.sh passes each
+# to gen_suites.py as --skip; winhttpwinetestc runs the same generated list. A subtest belongs
+# here only when the pre-flip C cannot run it either (no network, no audio hardware, ...):
+# never to hide a Rust failure.
+winhttp:notification  # needs the internet. Its first tests (test_connection_cache, test_redirect, test_async) talk to test.winehq.org; the guest has no DNS, so WinHttpSendRequest fails with 12007 (NAME_NOT_RESOLVED) and the test then waits on notifications that never come until the sweep kills it at 120s. Its localhost-server tests (server_thread, after test_recursion) are never reached. Same on the C (20261206-045627-OUJHWn-smoke-arm64) and the Rust (20261206-062428-UmB4Ge-smoke-i386, 20261206-071035-ceo4eP-smoke-amd64).

@@ -1,0 +1,38 @@
+# dmcompos (dll/directx/wine/dmcompos -> dmcompos-rust). Grades every class DllGetClassObject
+# serves: the five factories (aggregation, bad IID, LockServer, the template that is always
+# refused), each object's QueryInterface table and shared refcount, the chordmap's
+# Get/SetDescriptor and ParseDescriptor, its hand-rolled IPersistStream::Load over in-memory
+# RIFF streams (the full form with every UNFO name chunk, an unknown LIST, a wrong form, a
+# non-RIFF, a header-only form, a truncated one, an empty UNFO list that swallows the next
+# chunk, a stream positioned mid-buffer), ComposeSegmentFromTemplate against a fake segment
+# that prints the track CLSIDs, group/index and Clone window it is asked for, the composer
+# stubs, and both tracks' parameter tables and stubs. The descriptor and stream helpers are
+# dmusic's dmobject.c, which dmcompos keeps C, so they are the same code in both variants.
+# One probe (probes/dmcompos.c), staged twice: as dmcompos_c.exe it loads the pre-flip C
+# (dmcompos_c.dll, from c_oracle.cmake) beside it, under any other name the system
+# dmcompos.dll. Both print values only, so the outputs must match byte for byte.
+module: dmcompos
+variants:
+  c: '%SystemRoot%\bin\modrun\dmcompos_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmcompos_probe.exe'
+ninja: [dmcompos_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmcompos-{arch}.exe', dest: bin/modrun/dmcompos_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmcompos-{arch}.exe', dest: bin/modrun/dmcompos_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmcompos/dmcompos_c.dll', dest: bin/modrun/dmcompos_c.dll}
+cases:
+  - id: logic
+    expect: ['dmcompos create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus what the C cannot survive or only survives by luck: a chordmap Load from an empty and
+  # a 4-byte stream (switches on / seeks by a chunk id and size it never read), a guid and a
+  # name chunk larger than their descriptor fields (overrun into the next field), then NULL
+  # out-pointers to QueryInterface, to CreateInstance (aggregated and not) and to
+  # DllGetClassObject, and Load from a NULL stream. The Rust returns E_POINTER for each NULL,
+  # zero-initialises the chunk id and size, and reads an oversized chunk into its field only up
+  # to the field's size, skipping the rest.
+  - id: invalid
+    args: invalid
+    expect: ['dmcompos create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle dereferences NULL out-pointers (chordmap.c:48 QueryInterface, dmcompos_main.c:99 aggregated CreateInstance, chordmap.c:314 CreateInstance, dmcompos_main.c:135 DllGetClassObject) and a NULL stream (chordmap.c:158 Load), and reads an uninitialized chunk id/size on a short stream (chordmap.c:161/288)"

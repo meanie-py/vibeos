@@ -1,0 +1,29 @@
+# Wine's winmm conformance suite, run by the apitest sweep runner.
+#
+# winmm's C TUs are Rust (winmm-rust, 2026-12-06); smoke reaches only its boot-time
+# sound and timer paths, not mmio, MCI, mixer or the wave/MIDI APIs. Wine's own suite is the oracle.
+# Before/after: payload `winmmwinetestc` runs this same list against the pre-flip C; diff the
+# [APITEST:...] lines of the two runs. The list is olewinetest's gen_suites.py pointed at
+# winmm (build.sh), minus skips.txt; see olewinetest/payload.yaml for why children start on C:.
+name: winmmwinetest
+description: Wine winmm conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests winmm && bash tools/payloads/winmmwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/winmmwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/winmmwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/winmmwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/winmm/winmm_winetest.exe
+    dest: bin/winmm_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

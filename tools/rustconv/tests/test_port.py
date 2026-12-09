@@ -2234,6 +2234,63 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, monkeypatch):
+    # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
+    # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/js").mkdir(parents=True)
+    state = {
+        "stem": "js",
+        "crate": "js-rust",
+        "target": "js",
+        "module_dir": "dll/js",
+        "tus": ["dll/js/a.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(js_shims OBJECT a.c ${CMAKE_CURRENT_BINARY_DIR}/gen.tab.c)\n"
+        "add_cargo_module(js js-cargo js.dll\n    KIND win32dll\n    BODY_CRATE js-rust\n"
+        "    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    build_rs = (
+        '        "x86" => &["x.o", "body", "engine:uuid"],\n'
+        "    Linker::new(target_json)\n"
+        '        .rust_staticlib("js-rust")\n'
+        '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    assert out.count('.rust_staticlib("js-rust")') == 1
+    assert '&["x.o", "body", "engine:uuid"]' in out
+    assert "body_rustflags" not in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_cell_gaining_a_body_reports_panics_through_panic_common():
+    # wininet-cargo kept panic-lean after its flip, so the body's first panic printed no
+    # message and no location.
+    toml = (
+        '[[bin]]\nname = "w"\n\n[dependencies]\npanic-lean = { path = "../panic-lean" }\n'
+        '[build-dependencies]\nreactos-link = { path = "../reactos-link" }\n'
+    )
+    main = (
+        "#[panic_handler]\nfn panic(info: &core::panic::PanicInfo) -> ! {\n"
+        '    panic_lean::panic_lean(b"w-cargo\\0", info)\n}\n'
+    )
+    t, m = port._flip_cell_panic_handler(toml, main, usermode=True)
+    assert 'panic-common = { path = "../panic-common", features = ["user"] }' in t
+    assert "panic-lean" not in t
+    assert "reactos-link" in t
+    assert 'panic_common::panic_common(env!("CARGO_PKG_NAME"), info)' in m
+    assert "panic_lean" not in m
+    assert port._flip_cell_panic_handler(t, m, usermode=True) == (t, m)
+    kt, _ = port._flip_cell_panic_handler(toml, main, usermode=False)
+    assert 'features = ["kernel"]' in kt
+
+
 def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
     # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
     # the flip refused "lists no live source" and left the CMakeLists half-flipped.
@@ -2727,6 +2784,28 @@ def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, mon
         port.stage_flip("d3dwine")
 
 
+def test_a_reflip_resyncs_a_build_rs_that_dropped_kept_c(tmp_path, monkeypatch):
+    # dmband, 2026-12-07: the flip wrote build.rs from a shims list whose kept-C TU was spelled
+    # `${REACTOS_SOURCE_DIR}/..`, dropped it, and the cell linked without band.c. A re-flip of
+    # the finished cell rewrites build.rs's C list and nothing else.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n'
+        '        .c_from_compile_db("d3dwine_shims", &["m/rust_cohab_stub.c"])\n',
+        crate="d3dwine-rust",
+    )
+    cml = tmp_path / "m" / "CMakeLists.txt"
+    cml.write_text(
+        cml.read_text().replace("rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)")
+    )
+    before = cml.read_text()
+    port.stage_flip("d3dwine")
+    rs = (tmp_path / "sdk/lib/rust/d3dwine-cargo/build.rs").read_text()
+    assert '&["m/rust_cohab_stub.c", "k/kept.c"]' in rs
+    assert cml.read_text() == before
+
+
 def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
     # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
     # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
@@ -3026,6 +3105,17 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
     assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
     bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
     assert _live_shim_sources(bare, "x") == ["s.c"]
+    # dmband keeps dmusic's band.c C (`port derive --keep-c`), spelled from the source root.
+    kept = (
+        "add_library(dmband_shims OBJECT\n"
+        "    # bandtrack.c  # replaced by Rust (bandtrack.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c)\n"
+    )
+    assert _live_shim_sources(kept, "dmband") == [
+        "rust_cohab_stub.c",
+        "${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c",
+    ]
 
 
 def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypatch):
