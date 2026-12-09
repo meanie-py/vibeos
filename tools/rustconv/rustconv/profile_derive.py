@@ -418,6 +418,10 @@ class SwitchConst:
     ident: str
     tu: str
     line: int
+    # Inside `#ifdef IDENT` / `#if defined(IDENT)` naming the label itself (msacm32's
+    # `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:`). If nothing defines it, the
+    # compiler never sees the arm -- that is the guard's whole purpose.
+    self_guarded: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -2561,7 +2565,14 @@ def find_switch_constants(
                     ):
                         continue
                     text = src[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    found.append(SwitchConst(text, key, v.start_point[0] + 1))
+                    found.append(
+                        SwitchConst(
+                            text,
+                            key,
+                            v.start_point[0] + 1,
+                            self_guarded=_guarded_by_own_definition(node, src, text),
+                        )
+                    )
         tu_found = [c for c in found if c.tu == key]
         tu_found.extend(_macro_switch_constants(src, key, parser))
         found = [c for c in found if c.tu != key]
@@ -2917,6 +2928,25 @@ def _external_prototype_survey(tus: list[Path], closure: Closure) -> PrototypeSu
         tuple(sorted(prototypes)),
         tuple(sorted(external - prototypes - macro_or_enum)),
     )
+
+
+def _guarded_by_own_definition(node, src: bytes, ident: str) -> bool:
+    """True if *node* sits in the TRUE arm of `#ifdef IDENT` / `#if defined(IDENT)`."""
+    pat = re.compile(
+        rf"^\s*#\s*(?:ifdef\s+{re.escape(ident)}\b|if\s+defined\s*\(?\s*{re.escape(ident)}\s*\)?\s*$)"
+    )
+    child, parent = node, node.parent
+    while parent is not None:
+        if parent.type in ("preproc_ifdef", "preproc_if") and child.type not in (
+            "preproc_else",
+            "preproc_elif",
+            "preproc_elifdef",
+        ):
+            head = src[parent.start_byte : parent.end_byte].decode("utf-8", "replace")
+            if pat.match(head.split("\n", 1)[0]):
+                return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def _in_dead_preproc_branch(node, src: bytes) -> bool:
@@ -4363,8 +4393,27 @@ def derive(
                         "alias the result in the prelude.",
                     )
                 )
+    self_guarded = {c.ident for c in switch_consts if c.self_guarded} - {
+        c.ident for c in switch_consts if not c.self_guarded
+    }
     for o in owners:
-        if o.owner_kind == "UNOWNED":
+        if (
+            o.owner_kind == "UNOWNED"
+            and o.ident in self_guarded
+            and o.ident
+            not in {d.split("=", 1)[0] for d in getattr(module, "definitions", []) or []}
+        ):
+            findings.append(
+                Finding(
+                    "warn",
+                    "SWITCH_CONST_SELF_GUARDED",
+                    f"`{o.ident}` is defined nowhere, and every case label naming it sits "
+                    f"inside `#ifdef {o.ident}`/`#if defined({o.ident})`, so the C compiler "
+                    "never sees that arm. The Rust must not have it either: an arm naming "
+                    "an unresolved constant binds everything (§9.112) -- check the output.",
+                )
+            )
+        elif o.owner_kind == "UNOWNED":
             findings.append(
                 Finding(
                     "error",
