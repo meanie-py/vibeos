@@ -144,7 +144,7 @@ unsafe extern "system" fn MSACM_FilterEnumCallbackWtoA(
         core::ptr::null_mut(),
     );
 
-    return ((*pafei).fnCallback)(
+    return (((*pafei).fnCallback).unwrap_unchecked())(
         hadid,
         (*pafei).pafda,
         (*pafei).dwInstance,
@@ -182,8 +182,7 @@ pub unsafe extern "system" fn acmFilterEnumA(
         had,
         core::ptr::addr_of_mut!(afdw),
         Some(
-            MSACM_FilterEnumCallbackWtoA
-                as unsafe extern "C" fn(HACMDRIVERID, PACMFILTERDETAILSW, DWORD_PTR, DWORD) -> BOOL,
+            MSACM_FilterEnumCallbackWtoA,
         ),
         core::ptr::addr_of_mut!(afei) as DWORD_PTR,
         fdwEnum,
@@ -425,8 +424,8 @@ pub unsafe extern "system" fn acmFilterTagDetailsW(mut had: HACMDRIVER, mut paft
             0,
             b"PCM\0".as_ptr() as LPCSTR,
             -1 as core::ffi::c_int,
-            (*paftd).szFilterTag.as_mut_ptr(),
-            ARRAY_SIZE!((*paftd).szFilterTag) as core::ffi::c_int,
+            core::ptr::addr_of_mut!((*paftd).szFilterTag).cast(),
+            win32macros_rust::ARRAY_SIZE_PACKED!((*paftd).szFilterTag) as core::ffi::c_int,
         );
     }
 
@@ -492,13 +491,7 @@ pub unsafe extern "system" fn acmFilterTagEnumA(
         had,
         core::ptr::addr_of_mut!(aftdw),
         Some(
-            MSACM_FilterTagEnumCallbackWtoA
-                as unsafe extern "C" fn(
-                    HACMDRIVERID,
-                    PACMFILTERTAGDETAILSW,
-                    DWORD_PTR,
-                    DWORD,
-                ) -> BOOL,
+            MSACM_FilterTagEnumCallbackWtoA,
         ),
         core::ptr::addr_of_mut!(aftei) as DWORD_PTR,
         fdwEnum,

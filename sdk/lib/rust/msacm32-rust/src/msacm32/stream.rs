@@ -131,7 +131,7 @@ pub unsafe extern "system" fn acmStreamOpen(
 
     /* NOTE: pwfxSrc and/or pwfxDst can point to a structure smaller than
      * WAVEFORMATEX so don't use them directly when not sure */
-    if (*pwfxSrc).wFormatTag == WAVE_FORMAT_PCM {
+    if (*pwfxSrc).wFormatTag == (WAVE_FORMAT_PCM as u16) {
         memcpy(
             core::ptr::addr_of_mut!(wfxSrc) as *mut core::ffi::c_void,
             pwfxSrc as *const core::ffi::c_void,
@@ -142,7 +142,7 @@ pub unsafe extern "system" fn acmStreamOpen(
         pwfxSrc = core::ptr::addr_of_mut!(wfxSrc);
     }
 
-    if (*pwfxDst).wFormatTag == WAVE_FORMAT_PCM {
+    if (*pwfxDst).wFormatTag == (WAVE_FORMAT_PCM as u16) {
         memcpy(
             core::ptr::addr_of_mut!(wfxDst) as *mut core::ffi::c_void,
             pwfxDst as *const core::ffi::c_void,
@@ -168,24 +168,24 @@ pub unsafe extern "system" fn acmStreamOpen(
 
     wfxDstSize = core::mem::size_of::<WAVEFORMATEX>() as i32;
     wfxSrcSize = wfxDstSize;
-    if (*pwfxSrc).wFormatTag != WAVE_FORMAT_PCM {
+    if (*pwfxSrc).wFormatTag != (WAVE_FORMAT_PCM as u16) {
         wfxSrcSize += (*pwfxSrc).cbSize as i32;
     }
-    if (*pwfxDst).wFormatTag != WAVE_FORMAT_PCM {
+    if (*pwfxDst).wFormatTag != (WAVE_FORMAT_PCM as u16) {
         wfxDstSize += (*pwfxDst).cbSize as i32;
     }
 
     was = HeapAlloc(
         MSACM_hHeap,
         0,
-        core::mem::size_of::<_WINE_ACMSTREAM>()
+        (core::mem::size_of::<_WINE_ACMSTREAM>()
             + wfxSrcSize as usize
             + wfxDstSize as usize
             + (if !pwfltr.is_null() {
                 core::mem::size_of::<WAVEFILTER>()
             } else {
                 0 as usize
-            }),
+            })) as SIZE_T,
     ) as PWINE_ACMSTREAM;
     if was.is_null() {
         WARN!("no memory\n");
@@ -224,7 +224,7 @@ pub unsafe extern "system" fn acmStreamOpen(
     (*was).drvInst.fdwDriver = 0;
     (*was).drvInst.dwDriver = 0;
     /* real value will be stored once ACMDM_STREAM_OPEN succeeds */
-    (*was).drvInst.has = 0;
+    (*was).drvInst.has = core::ptr::null_mut();
 
     'err_cleanup: {
         if !had.is_null() {
@@ -237,7 +237,7 @@ pub unsafe extern "system" fn acmStreamOpen(
             (*was).obj.dwType = WINE_ACMOBJ_STREAM;
             (*was).obj.pACMDriverID = (*wad).obj.pACMDriverID;
             (*was).pDrv = wad;
-            (*was).hAcmDriver = 0; /* not to close it in acmStreamClose */
+            (*was).hAcmDriver = core::ptr::null_mut(); /* not to close it in acmStreamClose */
 
             ret = MSACM_Message(
                 wad as HACMDRIVER,
@@ -253,11 +253,11 @@ pub unsafe extern "system" fn acmStreamOpen(
 
             ret = ACMERR_NOTPOSSIBLE;
             wadi = MSACM_pFirstACMDriverID;
-            while !wadi.is_null() {
+            'drivers: while !wadi.is_null() {
                 'body: {
                     if ((*wadi).fdwSupport & ACMDRIVERDETAILS_SUPPORTF_DISABLED) != 0
-                        || MSACM_FindFormatTagInCache(wadi, (*pwfxSrc).wFormatTag, core::ptr::null_mut()) == 0
-                        || MSACM_FindFormatTagInCache(wadi, (*pwfxDst).wFormatTag, core::ptr::null_mut()) == 0
+                        || MSACM_FindFormatTagInCache(wadi, ((*pwfxSrc).wFormatTag) as DWORD, core::ptr::null_mut()) == 0
+                        || MSACM_FindFormatTagInCache(wadi, ((*pwfxDst).wFormatTag) as DWORD, core::ptr::null_mut()) == 0
                     {
                         break 'body;
                     }
@@ -270,7 +270,7 @@ pub unsafe extern "system" fn acmStreamOpen(
                         break 'body;
                     }
                     wad = MSACM_GetDriver(had);
-                    if wad != 0 {
+                    if wad != core::ptr::null_mut() {
                         (*was).obj.dwType = WINE_ACMOBJ_STREAM;
                         (*was).obj.pACMDriverID = (*wad).obj.pACMDriverID;
                         (*was).pDrv = wad;
@@ -292,7 +292,7 @@ pub unsafe extern "system" fn acmStreamOpen(
                                 );
                                 acmDriverClose(had, 0);
                             }
-                            break;
+                            break 'drivers;
                         }
                     }
                     /* no match, close this acm driver and try next one */
@@ -354,7 +354,7 @@ pub unsafe extern "system" fn acmStreamPrepareHeader(
         WARN!(
             "source smaller than block align (%d < %d)\n",
             (*pash).cbSrcLength,
-            (*(*was).drvInst.pwfxSrc).nBlockAlign
+            (*(*was).drvInst.pwfxSrc).nBlockAlign as core::ffi::c_uint
         );
         return (if (*pash).cbSrcLength != 0 {
             ACMERR_NOTPOSSIBLE

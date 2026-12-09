@@ -31,13 +31,13 @@ pub unsafe extern "system" fn DllMain(
         DLL_PROCESS_DETACH => {
             MSACM_UnregisterAllDrivers();
             if !lpvReserved.is_null() {
-                return TRUE;
+                return (TRUE) as BOOL;
             }
             HeapDestroy(MSACM_hHeap);
         }
         _ => {}
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -66,7 +66,7 @@ pub unsafe extern "system" fn acmGetVersion() -> DWORD {
 #[no_mangle]
 pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mut pMetric: LPVOID) -> MMRESULT {
     let mut pao: PWINE_ACMOBJ = MSACM_GetObj(hao, WINE_ACMOBJ_DONTCARE);
-    let mut bLocal: BOOL = TRUE;
+    let mut bLocal: BOOL = (TRUE) as BOOL;
     let mut padid: PWINE_ACMDRIVERID = core::ptr::null_mut();
     let mut val: DWORD = 0;
     let mut i: u32 = 0;
@@ -75,35 +75,35 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
 
     match uMetric {
         ACM_METRIC_COUNT_DRIVERS => {
-            bLocal = FALSE;
+            bLocal = (FALSE) as BOOL;
             group = 1;
         }
         ACM_METRIC_COUNT_LOCAL_DRIVERS => {
             group = 1;
         }
         ACM_METRIC_COUNT_CODECS => {
-            bLocal = FALSE;
+            bLocal = (FALSE) as BOOL;
             group = 2;
         }
         ACM_METRIC_COUNT_LOCAL_CODECS => {
             group = 2;
         }
         ACM_METRIC_COUNT_CONVERTERS => {
-            bLocal = FALSE;
+            bLocal = (FALSE) as BOOL;
             group = 3;
         }
         ACM_METRIC_COUNT_LOCAL_CONVERTERS => {
             group = 3;
         }
         ACM_METRIC_COUNT_FILTERS => {
-            bLocal = FALSE;
+            bLocal = (FALSE) as BOOL;
             group = 4;
         }
         ACM_METRIC_COUNT_LOCAL_FILTERS => {
             group = 4;
         }
         ACM_METRIC_COUNT_DISABLED => {
-            bLocal = FALSE;
+            bLocal = (FALSE) as BOOL;
             group = 5;
         }
         ACM_METRIC_COUNT_LOCAL_DISABLED => {

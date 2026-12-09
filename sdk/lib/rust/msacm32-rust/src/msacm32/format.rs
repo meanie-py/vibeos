@@ -62,14 +62,10 @@ static mut fmt_prop: [WCHAR; 8] = [
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-
-
-#[repr(C)]
-#[derive(Copy, Clone)]
 pub struct MSACM_FillFormatData {
     pub hWnd: HWND,
     pub mode: i32,
-    pub szFormatTag: [WCHAR; ACMFORMATTAGDETAILS_FORMATTAG_CHARS],
+    pub szFormatTag: [WCHAR; (ACMFORMATTAGDETAILS_FORMATTAG_CHARS as _)],
     pub afc: PACMFORMATCHOOSEW,
     pub ret: DWORD,
 }
@@ -107,7 +103,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
             if (*paftd).cStandardFormats > 0 as DWORD {
                 if SendDlgItemMessageW(
                     (*affd).hWnd,
-                    IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT,
+                    (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT) as i32,
                     CB_FINDSTRINGEXACT as UINT,
                     -(1 as ::core::ffi::c_int) as WPARAM,
                     core::ptr::addr_of_mut!((*paftd).szFormatTag) as *mut WCHAR as LPARAM,
@@ -115,7 +111,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
                 {
                     let mut index: ::core::ffi::c_int = SendDlgItemMessageW(
                         (*affd).hWnd,
-                        IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT,
+                        (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT) as i32,
                         CB_ADDSTRING as UINT,
                         0 as WPARAM,
                         core::ptr::addr_of_mut!((*paftd).szFormatTag) as *mut WCHAR as LPARAM,
@@ -127,7 +123,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
                     {
                         SendDlgItemMessageW(
                             (*affd).hWnd,
-                            IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT,
+                            (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as UINT) as i32,
                             CB_SETCURSEL as UINT,
                             index as WPARAM,
                             0 as LPARAM,
@@ -153,8 +149,8 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
                     let mut i: ::core::ffi::c_uint = 0;
                     let mut len: ::core::ffi::c_uint = 0;
                     let mut mmr: MMRESULT = 0;
-                    let mut buffer: [WCHAR; ACMFORMATDETAILS_FORMAT_CHARS + 16] =
-                        [0; ACMFORMATDETAILS_FORMAT_CHARS + 16];
+                    let mut buffer: [WCHAR; (ACMFORMATDETAILS_FORMAT_CHARS + 16) as _] =
+                        [0; (ACMFORMATDETAILS_FORMAT_CHARS + 16) as _];
 
                     afd.cbStruct = ::core::mem::size_of::<ACMFORMATDETAILSW>() as DWORD;
                     afd.dwFormatTag = (*paftd).dwFormatTag;
@@ -212,7 +208,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
                             );
                             index_0 = SendDlgItemMessageW(
                                 (*affd).hWnd,
-                                IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT,
+                                (IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT) as i32,
                                 CB_ADDSTRING as UINT,
                                 0 as WPARAM,
                                 core::ptr::addr_of_mut!(buffer) as *mut WCHAR as LPARAM,
@@ -227,7 +223,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
                             {
                                 SendDlgItemMessageW(
                                     (*affd).hWnd,
-                                    IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT,
+                                    (IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT) as i32,
                                     CB_SETCURSEL as UINT,
                                     index_0 as WPARAM,
                                     0 as LPARAM,
@@ -267,7 +263,7 @@ unsafe extern "system" fn MSACM_FillFormatTagsCB(
 
                     afd_0.dwFormatIndex = SendDlgItemMessageW(
                         (*affd).hWnd,
-                        IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT,
+                        (IDD_ACMFORMATCHOOSE_CMB_FORMAT as UINT) as i32,
                         CB_GETCURSEL as UINT,
                         0 as WPARAM,
                         0 as LPARAM,
@@ -308,13 +304,7 @@ unsafe extern "C" fn MSACM_FillFormatTags(mut hWnd: HWND, mut afc: PACMFORMATCHO
         ::core::ptr::null_mut(),
         &raw mut aftd,
         Some(
-            MSACM_FillFormatTagsCB
-                as unsafe extern "C" fn(
-                    HACMDRIVERID,
-                    PACMFORMATTAGDETAILSW,
-                    DWORD_PTR,
-                    DWORD,
-                ) -> BOOL,
+            MSACM_FillFormatTagsCB,
         ),
         &raw mut affd as DWORD_PTR,
         0 as DWORD,
@@ -344,7 +334,7 @@ unsafe extern "C" fn MSACM_FillFormat(hWnd: HWND, afc: PACMFORMATCHOOSEW) -> BOO
 
     SendDlgItemMessageW(
         hWnd,
-        IDD_ACMFORMATCHOOSE_CMB_FORMAT,
+        (IDD_ACMFORMATCHOOSE_CMB_FORMAT as i32),
         CB_RESETCONTENT as UINT,
         0 as WPARAM,
         0 as LPARAM,
@@ -362,11 +352,11 @@ unsafe extern "C" fn MSACM_FillFormat(hWnd: HWND, afc: PACMFORMATCHOOSEW) -> BOO
     affd.afc = afc;
     SendDlgItemMessageW(
         hWnd,
-        IDD_ACMFORMATCHOOSE_CMB_FORMATTAG,
+        (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as i32),
         CB_GETLBTEXT as UINT,
         SendDlgItemMessageW(
             hWnd,
-            IDD_ACMFORMATCHOOSE_CMB_FORMATTAG,
+            (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as i32),
             CB_GETCURSEL as UINT,
             0 as WPARAM,
             0 as LPARAM,
@@ -378,20 +368,14 @@ unsafe extern "C" fn MSACM_FillFormat(hWnd: HWND, afc: PACMFORMATCHOOSEW) -> BOO
         core::ptr::null_mut::<HACMDRIVER__>(),
         &raw mut aftd,
         Some(
-            MSACM_FillFormatTagsCB
-                as unsafe extern "C" fn(
-                    HACMDRIVERID,
-                    PACMFORMATTAGDETAILSW,
-                    DWORD_PTR,
-                    DWORD,
-                ) -> BOOL,
+            MSACM_FillFormatTagsCB,
         ),
         &raw mut affd as DWORD_PTR,
         0 as DWORD,
     );
     if SendDlgItemMessageW(
         hWnd,
-        IDD_ACMFORMATCHOOSE_CMB_FORMAT,
+        (IDD_ACMFORMATCHOOSE_CMB_FORMAT as i32),
         CB_GETCURSEL as UINT,
         0 as WPARAM,
         0 as LPARAM,
@@ -399,13 +383,13 @@ unsafe extern "C" fn MSACM_FillFormat(hWnd: HWND, afc: PACMFORMATCHOOSEW) -> BOO
     {
         SendDlgItemMessageW(
             hWnd,
-            IDD_ACMFORMATCHOOSE_CMB_FORMAT,
+            (IDD_ACMFORMATCHOOSE_CMB_FORMAT as i32),
             CB_SETCURSEL as UINT,
             0 as WPARAM,
             0 as LPARAM,
         );
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MSACM_GetWFX(mut hWnd: HWND, mut afc: PACMFORMATCHOOSEW) -> MMRESULT {
@@ -424,11 +408,11 @@ unsafe extern "C" fn MSACM_GetWFX(mut hWnd: HWND, mut afc: PACMFORMATCHOOSEW) ->
     affd.ret = MMSYSERR_NOERROR as DWORD;
     SendDlgItemMessageW(
         hWnd,
-        IDD_ACMFORMATCHOOSE_CMB_FORMATTAG,
+        (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as i32),
         CB_GETLBTEXT as UINT,
         SendDlgItemMessageW(
             hWnd,
-            IDD_ACMFORMATCHOOSE_CMB_FORMATTAG,
+            (IDD_ACMFORMATCHOOSE_CMB_FORMATTAG as i32),
             CB_GETCURSEL as UINT,
             0 as WPARAM,
             0 as LPARAM,
@@ -440,13 +424,7 @@ unsafe extern "C" fn MSACM_GetWFX(mut hWnd: HWND, mut afc: PACMFORMATCHOOSEW) ->
         core::ptr::null_mut::<HACMDRIVER__>(),
         core::ptr::addr_of_mut!(aftd),
         Some(
-            MSACM_FillFormatTagsCB
-                as unsafe extern "C" fn(
-                    HACMDRIVERID,
-                    PACMFORMATTAGDETAILSW,
-                    DWORD_PTR,
-                    DWORD,
-                ) -> BOOL,
+            MSACM_FillFormatTagsCB,
         ),
         core::ptr::addr_of_mut!(affd) as DWORD_PTR,
         0 as DWORD,
@@ -472,28 +450,28 @@ unsafe extern "system" fn FormatChooseDlgProc(hWnd: HWND, msg: UINT, wParam: WPA
                 FIXME!("Unsupported style %08x\n", (*afc).fdwStyle);
             }
             if ((*afc).fdwStyle & ACMFORMATCHOOSE_STYLEF_SHOWHELP) == 0 {
-                ShowWindow(GetDlgItem(hWnd, IDD_ACMFORMATCHOOSE_BTN_HELP), SW_HIDE);
+                ShowWindow(GetDlgItem(hWnd, (IDD_ACMFORMATCHOOSE_BTN_HELP as i32)), (SW_HIDE as i32));
             }
-            return TRUE;
+            return (TRUE) as INT_PTR;
         }
         WM_COMMAND => {
-            match LOWORD!(wParam) {
+            match (LOWORD!(wParam)) as u32 {
                 IDOK => {
-                    EndDialog(hWnd, MSACM_GetWFX(hWnd, afc));
-                    return TRUE;
+                    EndDialog(hWnd, (MSACM_GetWFX(hWnd, afc)) as INT_PTR);
+                    return (TRUE) as INT_PTR;
                 }
                 IDCANCEL => {
-                    EndDialog(hWnd, ACMERR_CANCELED);
-                    return TRUE;
+                    EndDialog(hWnd, (ACMERR_CANCELED) as INT_PTR);
+                    return (TRUE) as INT_PTR;
                 }
                 IDD_ACMFORMATCHOOSE_CMB_FORMATTAG => {
-                    match HIWORD!(wParam) {
+                    match (HIWORD!(wParam)) as u32 {
                         CBN_SELCHANGE => {
                             MSACM_FillFormat(hWnd, afc);
                         }
                         _ => {
                             TRACE!("Dropped dlgNotif (fmtTag): 0x%08x 0x%08lx\n",
-                                HIWORD!(wParam), lParam);
+                                HIWORD!(wParam) as ::core::ffi::c_uint, lParam);
                         }
                     }
                 }
@@ -507,7 +485,8 @@ unsafe extern "system" fn FormatChooseDlgProc(hWnd: HWND, msg: UINT, wParam: WPA
                 }
                 _ => {
                     TRACE!("Dropped dlgCmd: ctl=%d ntf=0x%04x 0x%08lx\n",
-                        LOWORD!(wParam), HIWORD!(wParam), lParam);
+                        LOWORD!(wParam) as ::core::ffi::c_uint,
+                        HIWORD!(wParam) as ::core::ffi::c_uint, lParam);
                 }
             }
         }
@@ -518,19 +497,14 @@ unsafe extern "system" fn FormatChooseDlgProc(hWnd: HWND, msg: UINT, wParam: WPA
                     wParam, lParam);
             }
         }
-        WM_CONTEXTHELP => {
-            if (*afc).fdwStyle & ACMFORMATCHOOSE_STYLEF_CONTEXTHELP != 0 {
-                SendMessageW((*afc).hwndOwner,
-                    RegisterWindowMessageW(ACMHELPMSGCONTEXTHELPW.as_ptr()),
-                    wParam, lParam);
-            }
-        }
+        // No WM_CONTEXTHELP arm: the C's is under `#if defined(WM_CONTEXTHELP)`, which no header
+        // defines. Here an arm on that unresolved name would BIND, and swallow every message.
         _ => {
             TRACE!("Dropped dlgMsg: hwnd=%p msg=%i 0x%08lx 0x%08lx\n",
                 hWnd, msg, wParam, lParam);
         }
     }
-    return FALSE;
+    return (FALSE) as INT_PTR;
 }
 
 #[no_mangle]
@@ -565,7 +539,7 @@ pub unsafe extern "system" fn acmFormatChooseA(pafmtc: PACMFORMATCHOOSEA) -> MMR
             title = HeapAlloc(
                 GetProcessHeap(),
                 0 as DWORD,
-                (sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
+                ((sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as SIZE_T,
             ) as LPWSTR;
             if title.is_null() {
                 ret = MMSYSERR_NOMEM as MMRESULT;
@@ -594,7 +568,7 @@ pub unsafe extern "system" fn acmFormatChooseA(pafmtc: PACMFORMATCHOOSEA) -> MMR
             name = HeapAlloc(
                 GetProcessHeap(),
                 0 as DWORD,
-                (sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
+                ((sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as SIZE_T,
             ) as LPWSTR;
             if name.is_null() {
                 ret = MMSYSERR_NOMEM as MMRESULT;
@@ -627,7 +601,7 @@ pub unsafe extern "system" fn acmFormatChooseA(pafmtc: PACMFORMATCHOOSEA) -> MMR
             templ = HeapAlloc(
                 GetProcessHeap(),
                 0 as DWORD,
-                (sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
+                ((sz as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as SIZE_T,
             ) as LPWSTR;
             if templ.is_null() {
                 ret = MMSYSERR_NOMEM as MMRESULT;
@@ -645,7 +619,7 @@ pub unsafe extern "system" fn acmFormatChooseA(pafmtc: PACMFORMATCHOOSEA) -> MMR
         afcw.pszTemplateName = templ as LPCWSTR;
 
         /* FIXME: hook procs not supported yet */
-        if (*pafmtc).pfnHook.is_some() {
+        if { (*pafmtc).pfnHook }.is_some() {
             WINE_FIXME!("Unsupported hook procs\n");
             ret = MMSYSERR_NOTSUPPORTED as MMRESULT;
             break 'done;
@@ -708,7 +682,7 @@ pub unsafe extern "system" fn acmFormatChooseW(pafmtc: PACMFORMATCHOOSEW) -> MMR
             MSACM_hInstance32,
             (*pafmtc).hInstance as LPCDLGTEMPLATEW,
             (*pafmtc).hwndOwner,
-            Some(FormatChooseDlgProc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+            Some(FormatChooseDlgProc),
             pafmtc as LPARAM,
         ) as MMRESULT;
     }
@@ -717,7 +691,7 @@ pub unsafe extern "system" fn acmFormatChooseW(pafmtc: PACMFORMATCHOOSEW) -> MMR
             (*pafmtc).hInstance,
             (*pafmtc).pszTemplateName,
             (*pafmtc).hwndOwner,
-            Some(FormatChooseDlgProc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+            Some(FormatChooseDlgProc),
             pafmtc as LPARAM,
         ) as MMRESULT;
     }
@@ -725,7 +699,7 @@ pub unsafe extern "system" fn acmFormatChooseW(pafmtc: PACMFORMATCHOOSEW) -> MMR
         MSACM_hInstance32,
         MAKEINTRESOURCEW!(DLG_ACMFORMATCHOOSE_ID) as LPCWSTR,
         (*pafmtc).hwndOwner,
-        Some(FormatChooseDlgProc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+        Some(FormatChooseDlgProc),
         pafmtc as LPARAM,
     ) as MMRESULT;
 }
@@ -887,7 +861,7 @@ pub unsafe extern "system" fn acmFormatDetailsW(
             -1,
             ((&raw mut (*pafd).szFormat) as *mut WCHAR)
                 .offset(lstrlenW((&raw mut (*pafd).szFormat) as *mut WCHAR as LPCWSTR) as isize),
-            (ARRAY_SIZE!((*pafd).szFormat) as usize)
+            (win32macros_rust::ARRAY_SIZE_PACKED!((*pafd).szFormat) as usize)
                 .wrapping_sub(lstrlenW((&raw mut (*pafd).szFormat) as *mut WCHAR as LPCWSTR) as usize)
                 as ::core::ffi::c_int,
         );
@@ -980,8 +954,7 @@ pub unsafe extern "system" fn acmFormatEnumA(
         had,
         core::ptr::addr_of_mut!(afdw),
         Some(
-            MSACM_FormatEnumCallbackWtoA
-                as unsafe extern "C" fn(HACMDRIVERID, PACMFORMATDETAILSW, DWORD_PTR, DWORD) -> BOOL,
+            MSACM_FormatEnumCallbackWtoA,
         ),
         core::ptr::addr_of_mut!(afei) as DWORD_PTR,
         fdwEnum,
@@ -1336,7 +1309,7 @@ pub unsafe extern "system" fn acmFormatSuggest(
     }
 
     /* if we were given PCM, try to convert to PCM */
-    if (*pwfxSrc).wFormatTag == WAVE_FORMAT_PCM
+    if (*pwfxSrc).wFormatTag == (WAVE_FORMAT_PCM as u16)
         && had.is_null()
         && (fdwSuggest & ACM_FORMATSUGGESTF_WFORMATTAG) == 0
     {
@@ -1372,7 +1345,7 @@ pub unsafe extern "system" fn acmFormatSuggest(
     adfg.cbStruct = core::mem::size_of::<ACMDRVFORMATSUGGEST>() as DWORD;
     adfg.fdwSuggest = fdwSuggest;
     adfg.pwfxSrc = pwfxSrc;
-    adfg.cbwfxSrc = (if (*pwfxSrc).wFormatTag == WAVE_FORMAT_PCM {
+    adfg.cbwfxSrc = (if (*pwfxSrc).wFormatTag == (WAVE_FORMAT_PCM as u16) {
         core::mem::size_of::<WAVEFORMATEX>() as usize
     } else {
         core::mem::size_of::<WAVEFORMATEX>().wrapping_add((*pwfxSrc).cbSize as usize)
@@ -1483,7 +1456,7 @@ pub unsafe extern "system" fn acmFormatTagDetailsW(
                 padid = MSACM_pFirstACMDriverID;
                 while !padid.is_null() {
                     /* should check for codec only */
-                    if (*padid).fdwSupport & (ACMDRIVERDETAILS_SUPPORTF_DISABLED as _) == 0
+                    if (*padid).fdwSupport & (ACMDRIVERDETAILS_SUPPORTF_DISABLED as DWORD) == 0
                         && MSACM_FindFormatTagInCache(
                             padid as *const WINE_ACMDRIVERID,
                             (*paftd).dwFormatTag,
@@ -1553,7 +1526,7 @@ pub unsafe extern "system" fn acmFormatTagDetailsW(
                 padid = MSACM_pFirstACMDriverID;
                 while !padid.is_null() {
                     /* should check for codec only */
-                    if (*padid).fdwSupport & (ACMDRIVERDETAILS_SUPPORTF_DISABLED as _) == 0
+                    if (*padid).fdwSupport & (ACMDRIVERDETAILS_SUPPORTF_DISABLED as DWORD) == 0
                         && acmDriverOpen(
                             core::ptr::addr_of_mut!(had),
                             padid as HACMDRIVERID,
@@ -1612,7 +1585,7 @@ pub unsafe extern "system" fn acmFormatTagDetailsW(
             b"PCM\0".as_ptr() as LPCSTR,
             -(1 as core::ffi::c_int),
             core::ptr::addr_of_mut!((*paftd).szFormatTag) as LPWSTR,
-            ARRAY_SIZE!((*paftd).szFormatTag) as core::ffi::c_int,
+            win32macros_rust::ARRAY_SIZE_PACKED!((*paftd).szFormatTag) as core::ffi::c_int,
         );
     }
 
@@ -1694,13 +1667,7 @@ pub unsafe extern "system" fn acmFormatTagEnumA(
         had,
         &raw mut aftdw,
         Some(
-            MSACM_FormatTagEnumCallbackWtoA
-                as unsafe extern "C" fn(
-                    HACMDRIVERID,
-                    PACMFORMATTAGDETAILSW,
-                    DWORD_PTR,
-                    DWORD,
-                ) -> BOOL,
+            MSACM_FormatTagEnumCallbackWtoA,
         ),
         &raw mut aftei as DWORD_PTR,
         fdwEnum,
@@ -1759,7 +1726,7 @@ pub unsafe extern "system" fn acmFormatTagEnumW(
                                 b"PCM\0" as *const u8 as LPCSTR,
                                 -(1 as ::core::ffi::c_int),
                                 core::ptr::addr_of_mut!((*paftd).szFormatTag) as LPWSTR,
-                                ARRAY_SIZE!((*paftd).szFormatTag) as ::core::ffi::c_int,
+                                win32macros_rust::ARRAY_SIZE_PACKED!((*paftd).szFormatTag) as ::core::ffi::c_int,
                             );
                         }
                         if bPcmDone != 0 {
@@ -1810,7 +1777,7 @@ pub unsafe extern "system" fn acmFormatTagEnumW(
                                         b"PCM\0" as *const u8 as LPCSTR,
                                         -(1 as ::core::ffi::c_int),
                                         core::ptr::addr_of_mut!((*paftd).szFormatTag) as LPWSTR,
-                                        ARRAY_SIZE!((*paftd).szFormatTag) as ::core::ffi::c_int,
+                                        win32macros_rust::ARRAY_SIZE_PACKED!((*paftd).szFormatTag) as ::core::ffi::c_int,
                                     );
                                 }
                                 /* FIXME (EPP): I'm not sure this is the correct

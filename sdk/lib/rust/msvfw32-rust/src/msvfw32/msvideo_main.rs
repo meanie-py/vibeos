@@ -25,10 +25,6 @@ static mut IC_HandleRef: DWORD = 1 as DWORD;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
-
-
-#[repr(C)]
-#[derive(Copy, Clone)]
 pub struct reg_driver {
     pub fccType: DWORD,
     pub fccHandler: DWORD,
@@ -52,77 +48,52 @@ pub struct codec_info {
 }
 
 
-unsafe extern "C" fn wine_dbgstr_icerr(mut ret: ::core::ffi::c_int) -> *const ::core::ffi::c_char {
-    let mut str: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
+// The C's `XX(x)` is `case (x): str = #x;` -- each arm returns the constant's NAME. The
+// patterns are the island's ICERR_* constants, never retyped values; bindgen types the
+// positive ones u32 and the negative ones i32, so each is cast to the switch's int.
+unsafe extern "C" fn wine_dbgstr_icerr(ret: ::core::ffi::c_int) -> *const ::core::ffi::c_char {
     if ret <= ICERR_CUSTOM {
-        return wine_dbg_sprintf(
-            b"ICERR_CUSTOM (%d)\0" as *const u8 as *const ::core::ffi::c_char,
-            ret,
-        );
+        return wine_dbg_sprintf(c"ICERR_CUSTOM (%d)".as_ptr(), ret);
     }
+    const OK: ::core::ffi::c_int = ICERR_OK as ::core::ffi::c_int;
+    const DONTDRAW: ::core::ffi::c_int = ICERR_DONTDRAW as ::core::ffi::c_int;
+    const NEWPALETTE: ::core::ffi::c_int = ICERR_NEWPALETTE as ::core::ffi::c_int;
+    const GOTOKEYFRAME: ::core::ffi::c_int = ICERR_GOTOKEYFRAME as ::core::ffi::c_int;
+    const STOPDRAWING: ::core::ffi::c_int = ICERR_STOPDRAWING as ::core::ffi::c_int;
+    const UNSUPPORTED: ::core::ffi::c_int = ICERR_UNSUPPORTED as ::core::ffi::c_int;
+    const BADFORMAT: ::core::ffi::c_int = ICERR_BADFORMAT as ::core::ffi::c_int;
+    const MEMORY: ::core::ffi::c_int = ICERR_MEMORY as ::core::ffi::c_int;
+    const INTERNAL: ::core::ffi::c_int = ICERR_INTERNAL as ::core::ffi::c_int;
+    const BADFLAGS: ::core::ffi::c_int = ICERR_BADFLAGS as ::core::ffi::c_int;
+    const BADPARAM: ::core::ffi::c_int = ICERR_BADPARAM as ::core::ffi::c_int;
+    const BADSIZE: ::core::ffi::c_int = ICERR_BADSIZE as ::core::ffi::c_int;
+    const BADHANDLE: ::core::ffi::c_int = ICERR_BADHANDLE as ::core::ffi::c_int;
+    const CANTUPDATE: ::core::ffi::c_int = ICERR_CANTUPDATE as ::core::ffi::c_int;
+    const ABORT: ::core::ffi::c_int = ICERR_ABORT as ::core::ffi::c_int;
+    const ERROR: ::core::ffi::c_int = ICERR_ERROR as ::core::ffi::c_int;
+    const BADBITDEPTH: ::core::ffi::c_int = ICERR_BADBITDEPTH as ::core::ffi::c_int;
+    const BADIMAGESIZE: ::core::ffi::c_int = ICERR_BADIMAGESIZE as ::core::ffi::c_int;
     match ret {
-        0 => {
-            str = ICERR_OK;
-        }
-        1 => {
-            str = ICERR_DONTDRAW;
-        }
-        2 => {
-            str = ICERR_NEWPALETTE;
-        }
-        3 => {
-            str = ICERR_GOTOKEYFRAME;
-        }
-        4 => {
-            str = ICERR_STOPDRAWING;
-        }
-        -1 => {
-            str = ICERR_UNSUPPORTED;
-        }
-        -2 => {
-            str = ICERR_BADFORMAT;
-        }
-        -3 => {
-            str = ICERR_MEMORY;
-        }
-        -4 => {
-            str = ICERR_INTERNAL;
-        }
-        -5 => {
-            str = ICERR_BADFLAGS;
-        }
-        -6 => {
-            str = ICERR_BADPARAM;
-        }
-        -7 => {
-            str = ICERR_BADSIZE;
-        }
-        -8 => {
-            str = ICERR_BADHANDLE;
-        }
-        -9 => {
-            str = ICERR_CANTUPDATE;
-        }
-        -10 => {
-            str = ICERR_ABORT;
-        }
-        -100 => {
-            str = ICERR_ERROR;
-        }
-        -200 => {
-            str = ICERR_BADBITDEPTH;
-        }
-        -201 => {
-            str = ICERR_BADIMAGESIZE;
-        }
-        _ => {
-            str = wine_dbg_sprintf(
-                b"UNKNOWN (%d)\0" as *const u8 as *const ::core::ffi::c_char,
-                ret,
-            );
-        }
+        OK => c"ICERR_OK".as_ptr(),
+        DONTDRAW => c"ICERR_DONTDRAW".as_ptr(),
+        NEWPALETTE => c"ICERR_NEWPALETTE".as_ptr(),
+        GOTOKEYFRAME => c"ICERR_GOTOKEYFRAME".as_ptr(),
+        STOPDRAWING => c"ICERR_STOPDRAWING".as_ptr(),
+        UNSUPPORTED => c"ICERR_UNSUPPORTED".as_ptr(),
+        BADFORMAT => c"ICERR_BADFORMAT".as_ptr(),
+        MEMORY => c"ICERR_MEMORY".as_ptr(),
+        INTERNAL => c"ICERR_INTERNAL".as_ptr(),
+        BADFLAGS => c"ICERR_BADFLAGS".as_ptr(),
+        BADPARAM => c"ICERR_BADPARAM".as_ptr(),
+        BADSIZE => c"ICERR_BADSIZE".as_ptr(),
+        BADHANDLE => c"ICERR_BADHANDLE".as_ptr(),
+        CANTUPDATE => c"ICERR_CANTUPDATE".as_ptr(),
+        ABORT => c"ICERR_ABORT".as_ptr(),
+        ERROR => c"ICERR_ERROR".as_ptr(),
+        BADBITDEPTH => c"ICERR_BADBITDEPTH".as_ptr(),
+        BADIMAGESIZE => c"ICERR_BADIMAGESIZE".as_ptr(),
+        _ => wine_dbg_sprintf(c"UNKNOWN (%d)".as_ptr(), ret),
     }
-    return str;
 }
 
 #[no_mangle]
@@ -131,7 +102,7 @@ pub unsafe extern "system" fn DllMain(hinst: HINSTANCE, reason: DWORD, reserved:
         DisableThreadLibraryCalls(hinst);
         MSVFW32_hModule = hinst;
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MSVIDEO_SendMessage(
@@ -496,8 +467,8 @@ unsafe extern "C" fn MSVIDEO_SendMessage(
 unsafe extern "C" fn compare_fourcc(mut fcc1: DWORD, mut fcc2: DWORD) -> ::core::ffi::c_int {
     let mut fcc_str1: [::core::ffi::c_char; 4] = [0; 4];
     let mut fcc_str2: [::core::ffi::c_char; 4] = [0; 4];
-    fourcc_to_string(fcc_str1.as_mut_ptr(), fcc1);
-    fourcc_to_string(fcc_str2.as_mut_ptr(), fcc2);
+    fourcc_to_string!(fcc_str1.as_mut_ptr(), fcc1);
+    fourcc_to_string!(fcc_str2.as_mut_ptr(), fcc2);
     return _strnicmp(
         fcc_str1.as_mut_ptr(),
         fcc_str2.as_mut_ptr(),
@@ -543,7 +514,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
     (*info).dwSize = ::core::mem::size_of::<ICINFO>() as DWORD;
     (*info).dwVersionICM = ICVERSION as DWORD;
 
-    if RegOpenKeyExA(HKEY_LOCAL_MACHINE, HKLM_DRIVERS32, 0, KEY_QUERY_VALUE, &raw mut key) == 0
+    if RegOpenKeyExA(HKEY_LOCAL_MACHINE, (HKLM_DRIVERS32).as_ptr(), 0, KEY_QUERY_VALUE, &raw mut key) == 0
     {
         i = 0 as DWORD;
         loop {
@@ -552,7 +523,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
 
             let fresh_i = i;
             i = i.wrapping_add(1);
-            res = RegEnumValueA(key, fresh_i, name_buf.as_mut_ptr() as LPSTR, &raw mut name_len, 0, 0, buf.as_mut_ptr() as LPBYTE, &raw mut driver_len) as LONG;
+            res = RegEnumValueA(key, fresh_i, name_buf.as_mut_ptr() as LPSTR, &raw mut name_len, core::ptr::null_mut(), core::ptr::null_mut(), buf.as_mut_ptr() as LPBYTE, &raw mut driver_len) as LONG;
             if res == ERROR_NO_MORE_ITEMS as LONG {
                 break;
             }
@@ -577,7 +548,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
             (*info).fccHandler = ret_handler;
             MultiByteToWideChar(CP_ACP as UINT, 0 as DWORD, buf.as_mut_ptr() as LPCSTR, -(1 as ::core::ffi::c_int), &raw mut (*info).szDriver as LPWSTR, ARRAY_SIZE!((*info).szDriver) as ::core::ffi::c_int);
 
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         RegCloseKey(key);
     }
@@ -615,7 +586,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
                 (*info).fccHandler = ret_handler;
                 MultiByteToWideChar(CP_ACP as UINT, 0 as DWORD, s.offset(10 as isize) as LPCSTR, -(1 as ::core::ffi::c_int), &raw mut (*info).szDriver as LPWSTR, ARRAY_SIZE!((*info).szDriver) as ::core::ffi::c_int);
 
-                return TRUE;
+                return (TRUE) as BOOL;
             }
             s = s.offset(
                 (strlen(s) as isize) + (1 as isize),
@@ -638,7 +609,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
             } {
                 break 'body;
             }
-            if (*driver).proc_0.unwrap_unchecked()(
+            if (*driver).proc.unwrap_unchecked()(
                 0 as DWORD_PTR,
                 ::core::ptr::null_mut::<HDRVR__>(),
                 ICM_GETINFO as UINT,
@@ -647,7 +618,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
             ) as usize
                 == ::core::mem::size_of::<ICINFO>() as usize
             {
-                return TRUE;
+                return (TRUE) as BOOL;
             }
         }
         driver = ((*driver).entry.next as *mut ::core::ffi::c_char).offset(
@@ -658,7 +629,7 @@ pub unsafe extern "system" fn ICInfo(type_0: DWORD, handler: DWORD, info: *mut I
     (*info).fccType = type_0;
     (*info).fccHandler = handler;
     WARN!("No driver found for codec %s.%s.\n", debugstr_fourcc(type_0 as ::core::ffi::c_uint), debugstr_fourcc(handler as ::core::ffi::c_uint));
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -685,7 +656,7 @@ pub unsafe extern "system" fn ICInstall(
         if compare_fourcc(type_0, (*driver).fccType) == 0
             && compare_fourcc(handler, (*driver).fccHandler) == 0
         {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         driver = ((*driver).entry.next as *mut ::core::ffi::c_char).offset(
             -(core::mem::offset_of!(reg_driver, entry) as isize),
@@ -699,14 +670,14 @@ pub unsafe extern "system" fn ICInstall(
                 core::mem::size_of::<reg_driver>() as size_t,
             ) as *mut reg_driver;
             if driver.is_null() {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             (*driver).fccType = type_0;
             (*driver).fccHandler = handler;
-            (*driver).proc_0 =
+            (*driver).proc =
                 ::core::mem::transmute::<isize, DRIVERPROC>(lparam as isize);
             list_add_tail(&raw mut reg_driver_list, &raw mut (*driver).entry);
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         ICINSTALL_DRIVER => {
             let driver_0: *const ::core::ffi::c_char = lparam as *const ::core::ffi::c_char;
@@ -717,13 +688,13 @@ pub unsafe extern "system" fn ICInstall(
 
             if RegOpenKeyExA(
                 HKEY_LOCAL_MACHINE,
-                HKLM_DRIVERS32,
+                (HKLM_DRIVERS32).as_ptr(),
                 0,
                 KEY_SET_VALUE,
                 &raw mut key,
             ) != 0
             {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
 
             // fourcc_to_string(value, type)
@@ -756,7 +727,7 @@ pub unsafe extern "system" fn ICInstall(
         }
         _ => {
             FIXME!("Unhandled flags %#x.\n", flags);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 }
@@ -777,7 +748,7 @@ pub unsafe extern "system" fn ICRemove(type_0: DWORD, handler: DWORD, flags: UIN
         {
             list_remove(core::ptr::addr_of_mut!((*driver).entry));
             free(driver as *mut core::ffi::c_void);
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         driver = ((*driver).entry.next as *mut u8)
             .sub(core::mem::offset_of!(reg_driver, entry)) as *mut reg_driver;
@@ -791,16 +762,16 @@ pub unsafe extern "system" fn ICRemove(type_0: DWORD, handler: DWORD, flags: UIN
         core::ptr::addr_of_mut!(key),
     ) == 0
     {
-        fourcc_to_string(value.as_mut_ptr(), type_0);
+        fourcc_to_string!(value.as_mut_ptr(), type_0);
         value[4] = '.' as ::core::ffi::c_char;
-        fourcc_to_string(value.as_mut_ptr().add(5), handler);
+        fourcc_to_string!(value.as_mut_ptr().add(5), handler);
         value[9] = 0;
         res = RegDeleteValueA(key, value.as_mut_ptr() as LPCSTR) as LONG;
         RegCloseKey(key);
         return (res == 0) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -847,7 +818,7 @@ pub unsafe extern "system" fn ICOpen(mut fccType: DWORD, mut fccHandler: DWORD, 
                 (*driver).fccType,
                 (*driver).fccHandler,
                 wMode,
-                (*driver).proc_0,
+                (*driver).proc,
             );
         }
         driver = ((*driver).entry.next as *mut ::core::ffi::c_char)
@@ -957,7 +928,7 @@ pub unsafe extern "system" fn ICOpenFunction(
     icopen.fccHandler = fccHandler;
     icopen.dwVersion = ICVERSION as DWORD;
     icopen.dwFlags = wMode as DWORD;
-    icopen.dwError = 0 as DWORD;
+    icopen.dwError = (0 as DWORD) as _;
     icopen.pV1Reserved = core::ptr::null_mut();
     icopen.pV2Reserved = core::ptr::null_mut();
     icopen.dnDevNode = 0 as DWORD;
@@ -990,8 +961,8 @@ pub unsafe extern "system" fn ICOpenFunction(
     {
         WARN!("DRV_LOAD failed for hic %p\n", (*whic).hic);
         MSVIDEO_FirstHic = (*whic).next;
-        free(whic);
-        return 0;
+        free((whic).cast());
+        return core::ptr::null_mut();
     }
     /* return value is not checked */
     MSVIDEO_SendMessage(
@@ -1013,8 +984,8 @@ pub unsafe extern "system" fn ICOpenFunction(
     if (*whic).driverId == 0 as DWORD {
         WARN!("DRV_OPEN failed for hic %p\n", (*whic).hic);
         MSVIDEO_FirstHic = (*whic).next;
-        free(whic);
-        return 0;
+        free((whic).cast());
+        return core::ptr::null_mut();
     }
 
     return (*whic).hic;
@@ -1092,7 +1063,7 @@ pub unsafe extern "system" fn ICLocate(
     let mut hic: HIC = core::ptr::null_mut();
     let mut i: DWORD = 0;
 
-    match mode {
+    match (mode) as u32 {
         ICMODE_FASTCOMPRESS | ICMODE_COMPRESS => {
             msg = ICM_COMPRESS_QUERY;
         }
@@ -1103,8 +1074,8 @@ pub unsafe extern "system" fn ICLocate(
             msg = ICM_DRAW_QUERY;
         }
         _ => {
-            FIXME!("Unhandled mode %#x.\n", mode);
-            return 0;
+            FIXME!("Unhandled mode %#x.\n", mode as core::ffi::c_uint);
+            return core::ptr::null_mut();
         }
     }
 
@@ -1138,7 +1109,7 @@ pub unsafe extern "system" fn ICLocate(
         debugstr_fourcc(handler)
     );
 
-    return 0;
+    return core::ptr::null_mut();
 }
 
 #[no_mangle]
@@ -1146,14 +1117,14 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
     let mut tmphic: HIC = hic;
 
     if tmphic.is_null() {
-        tmphic = ICLocate(ICTYPE_VIDEO, 0, in_, core::ptr::null_mut(), ICMODE_DECOMPRESS);
+        tmphic = ICLocate(ICTYPE_VIDEO, 0, in_, core::ptr::null_mut(), (ICMODE_DECOMPRESS) as WORD);
         if tmphic.is_null() {
             return core::ptr::null_mut();
         }
     }
 
     'err: {
-        if ICDecompressQuery(tmphic, in_, core::ptr::null_mut()) != 0 {
+        if ICDecompressQuery!(tmphic, in_, core::ptr::null_mut::<BITMAPINFOHEADER>()) != 0 {
             break 'err;
         }
 
@@ -1176,9 +1147,9 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
         /* first try the given depth */
         (*out).biBitCount = depth as WORD;
         (*out).biSizeImage = get_size_image(width as LONG, height as LONG, (*out).biBitCount);
-        if ICDecompressQuery(tmphic, in_, out) == 0 {
+        if ICDecompressQuery!(tmphic, in_, out) == 0 {
             if depth == 8 {
-                ICDecompressGetPalette(tmphic, in_, out);
+                ICDecompressGetPalette!(tmphic, in_, out);
             }
             return tmphic;
         }
@@ -1187,12 +1158,12 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
         if depth <= 16 {
             (*out).biBitCount = 16;
             (*out).biSizeImage = get_size_image(width as LONG, height as LONG, (*out).biBitCount);
-            if ICDecompressQuery(tmphic, in_, out) == 0 {
+            if ICDecompressQuery!(tmphic, in_, out) == 0 {
                 return tmphic;
             }
 
             (*out).biCompression = BI_BITFIELDS;
-            if ICDecompressQuery(tmphic, in_, out) == 0 {
+            if ICDecompressQuery!(tmphic, in_, out) == 0 {
                 return tmphic;
             }
             (*out).biCompression = BI_RGB;
@@ -1202,7 +1173,7 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
         if depth <= 24 {
             (*out).biBitCount = 24;
             (*out).biSizeImage = get_size_image(width as LONG, height as LONG, (*out).biBitCount);
-            if ICDecompressQuery(tmphic, in_, out) == 0 {
+            if ICDecompressQuery!(tmphic, in_, out) == 0 {
                 return tmphic;
             }
         }
@@ -1211,7 +1182,7 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
         if depth <= 32 {
             (*out).biBitCount = 32;
             (*out).biSizeImage = get_size_image(width as LONG, height as LONG, (*out).biBitCount);
-            if ICDecompressQuery(tmphic, in_, out) == 0 {
+            if ICDecompressQuery!(tmphic, in_, out) == 0 {
                 return tmphic;
             }
         }
@@ -1221,7 +1192,7 @@ pub unsafe extern "system" fn ICGetDisplayFormat(hic: HIC, in_: *mut BITMAPINFOH
         (*out).biHeight = (*in_).biHeight;
         (*out).biBitCount = 32;
         (*out).biSizeImage = get_size_image((*out).biWidth, (*out).biHeight, (*out).biBitCount);
-        if ICDecompressQuery(tmphic, in_, out) == 0 {
+        if ICDecompressQuery!(tmphic, in_, out) == 0 {
             return tmphic;
         }
 
@@ -1334,7 +1305,7 @@ unsafe extern "C" fn enum_compressors(list: HWND, pcv: *mut COMPVARS, enum_all: 
              */
             let fccHandler: DWORD = icinfo.fccHandler;
             if enum_all == 0 && !(*pcv).lpbiIn.is_null() {
-                if ICCompressQuery(hic, (*pcv).lpbiIn, core::ptr::null_mut()) != ICERR_OK {
+                if ICCompressQuery!(hic, (*pcv).lpbiIn, core::ptr::null_mut::<BITMAPINFO>()) != ICERR_OK as LRESULT {
                     TRACE!(
                         "fccHandler %s doesn't support input DIB format %ld\n",
                         debugstr_fourcc(icinfo.fccHandler),
@@ -1388,20 +1359,20 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
             }
 
             if ((*choose_comp).flags & (ICMF_CHOOSE_DATARATE as UINT)) == 0 {
-                ShowWindow(GetDlgItem(hdlg, IDC_DATARATE_CHECKBOX), SW_HIDE);
-                ShowWindow(GetDlgItem(hdlg, IDC_DATARATE), SW_HIDE);
-                ShowWindow(GetDlgItem(hdlg, IDC_DATARATE_KB), SW_HIDE);
+                ShowWindow(GetDlgItem(hdlg, (IDC_DATARATE_CHECKBOX as i32)), (SW_HIDE as i32));
+                ShowWindow(GetDlgItem(hdlg, (IDC_DATARATE as i32)), (SW_HIDE as i32));
+                ShowWindow(GetDlgItem(hdlg, (IDC_DATARATE_KB as i32)), (SW_HIDE as i32));
             }
 
             if ((*choose_comp).flags & (ICMF_CHOOSE_KEYFRAME as UINT)) == 0 {
-                ShowWindow(GetDlgItem(hdlg, IDC_KEYFRAME_CHECKBOX), SW_HIDE);
-                ShowWindow(GetDlgItem(hdlg, IDC_KEYFRAME), SW_HIDE);
-                ShowWindow(GetDlgItem(hdlg, IDC_KEYFRAME_FRAMES), SW_HIDE);
+                ShowWindow(GetDlgItem(hdlg, (IDC_KEYFRAME_CHECKBOX as i32)), (SW_HIDE as i32));
+                ShowWindow(GetDlgItem(hdlg, (IDC_KEYFRAME as i32)), (SW_HIDE as i32));
+                ShowWindow(GetDlgItem(hdlg, (IDC_KEYFRAME_FRAMES as i32)), (SW_HIDE as i32));
             }
 
             /* FIXME */
-            EnableWindow(GetDlgItem(hdlg, IDC_QUALITY_SCROLL), FALSE);
-            EnableWindow(GetDlgItem(hdlg, IDC_QUALITY_TXT), FALSE);
+            EnableWindow(GetDlgItem(hdlg, (IDC_QUALITY_SCROLL as i32)), (FALSE) as BOOL);
+            EnableWindow(GetDlgItem(hdlg, (IDC_QUALITY_TXT as i32)), (FALSE) as BOOL);
 
             /*if (!(choose_comp->flags & ICMF_CHOOSE_PREVIEW))
                 ShowWindow(GetDlgItem(hdlg, IDC_PREVIEW), SW_HIDE);*/
@@ -1414,7 +1385,7 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
             );
             SendDlgItemMessageW(
                 hdlg,
-                IDC_COMP_LIST,
+                (IDC_COMP_LIST as i32),
                 CB_ADDSTRING as UINT,
                 0 as WPARAM,
                 core::ptr::addr_of_mut!(buf) as *mut WCHAR as LPARAM,
@@ -1423,29 +1394,29 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
             ic = malloc(core::mem::size_of::<codec_info>() as usize) as *mut codec_info;
             (*ic).icinfo.fccType = streamtypeVIDEO;
             (*ic).icinfo.fccHandler = comptypeDIB;
-            (*ic).hic = 0;
+            (*ic).hic = core::ptr::null_mut();
             SendDlgItemMessageW(
                 hdlg,
-                IDC_COMP_LIST,
+                (IDC_COMP_LIST as i32),
                 CB_SETITEMDATA as UINT,
                 0 as WPARAM,
                 ic as LPARAM,
             );
 
             enum_compressors(
-                GetDlgItem(hdlg, IDC_COMP_LIST),
+                GetDlgItem(hdlg, (IDC_COMP_LIST as i32)),
                 core::ptr::addr_of_mut!((*choose_comp).cv),
                 ((*choose_comp).flags & (ICMF_CHOOSE_ALLCOMPRESSORS as UINT)) as BOOL,
             );
 
             SendDlgItemMessageW(
                 hdlg,
-                IDC_COMP_LIST,
+                (IDC_COMP_LIST as i32),
                 CB_SETCURSEL as UINT,
                 0 as WPARAM,
                 0 as LPARAM,
             );
-            SetFocus(GetDlgItem(hdlg, IDC_COMP_LIST));
+            SetFocus(GetDlgItem(hdlg, (IDC_COMP_LIST as i32)));
 
             SetWindowLongPtrW(
                 hdlg,
@@ -1460,11 +1431,11 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                     IDC_COMP_LIST => {
                         let mut cur_sel: INT = 0;
                         let mut ic: *mut codec_info = core::ptr::null_mut();
-                        let mut can_configure: BOOL = FALSE;
-                        let mut can_about: BOOL = FALSE;
+                        let mut can_configure: BOOL = (FALSE) as BOOL;
+                        let mut can_about: BOOL = (FALSE) as BOOL;
                         let mut choose_comp: *mut choose_compressor = core::ptr::null_mut();
 
-                        if HIWORD!(wparam) != CBN_SELCHANGE && HIWORD!(wparam) != CBN_SETFOCUS {
+                        if HIWORD!(wparam) != (CBN_SELCHANGE as u16) && HIWORD!(wparam) != (CBN_SETFOCUS as u16) {
                             break 'sw;
                         }
 
@@ -1484,15 +1455,15 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                             0 as LPARAM,
                         ) as *mut codec_info;
                         if !ic.is_null() && !(*ic).hic.is_null() {
-                            if ICQueryConfigure((*ic).hic) == DRVCNF_OK {
-                                can_configure = TRUE;
+                            if ICQueryConfigure!((*ic).hic) == (DRVCNF_OK as i32) {
+                                can_configure = (TRUE) as BOOL;
                             }
-                            if ICQueryAbout((*ic).hic) == DRVCNF_OK {
-                                can_about = TRUE;
+                            if ICQueryAbout!((*ic).hic) == (DRVCNF_OK as i32) {
+                                can_about = (TRUE) as BOOL;
                             }
                         }
-                        EnableWindow(GetDlgItem(hdlg, IDC_CONFIGURE), can_configure);
-                        EnableWindow(GetDlgItem(hdlg, IDC_ABOUT), can_about);
+                        EnableWindow(GetDlgItem(hdlg, (IDC_CONFIGURE as i32)), can_configure);
+                        EnableWindow(GetDlgItem(hdlg, (IDC_ABOUT as i32)), can_about);
 
                         if ((*choose_comp).flags & (ICMF_CHOOSE_DATARATE as UINT)) != 0 {
                             /* FIXME */
@@ -1505,11 +1476,11 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                     }
 
                     IDC_CONFIGURE | IDC_ABOUT => {
-                        let list: HWND = GetDlgItem(hdlg, IDC_COMP_LIST);
+                        let list: HWND = GetDlgItem(hdlg, (IDC_COMP_LIST as i32));
                         let mut cur_sel: INT = 0;
                         let mut ic: *mut codec_info = core::ptr::null_mut();
 
-                        if HIWORD!(wparam) != BN_CLICKED {
+                        if HIWORD!(wparam) != (BN_CLICKED as u16) {
                             break 'sw;
                         }
 
@@ -1527,10 +1498,10 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                             0 as LPARAM,
                         ) as *mut codec_info;
                         if !ic.is_null() && !(*ic).hic.is_null() {
-                            if LOWORD!(wparam) == IDC_CONFIGURE {
-                                ICConfigure((*ic).hic, hdlg);
+                            if LOWORD!(wparam) == (IDC_CONFIGURE as u16) {
+                                ICConfigure!((*ic).hic, hdlg);
                             } else {
-                                ICAbout((*ic).hic, hdlg);
+                                ICAbout!((*ic).hic, hdlg);
                             }
                         }
 
@@ -1538,11 +1509,11 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                     }
 
                     IDOK => {
-                        let list: HWND = GetDlgItem(hdlg, IDC_COMP_LIST);
+                        let list: HWND = GetDlgItem(hdlg, (IDC_COMP_LIST as i32));
                         let mut cur_sel: INT = 0;
                         let mut ic: *mut codec_info = core::ptr::null_mut();
 
-                        if HIWORD!(wparam) != BN_CLICKED {
+                        if HIWORD!(wparam) != (BN_CLICKED as u16) {
                             break 'sw;
                         }
 
@@ -1568,7 +1539,7 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
                             /* FIXME: fill everything else */
 
                             /* prevent closing the codec handle below */
-                            (*ic).hic = 0;
+                            (*ic).hic = core::ptr::null_mut();
                         }
                         /* fall through */
                     }
@@ -1580,10 +1551,10 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
 
                 /* body of case COMMENT_TOKEN_ECHO____ (reached by fall-through or directly) */
                 {
-                    let list: HWND = GetDlgItem(hdlg, IDC_COMP_LIST);
+                    let list: HWND = GetDlgItem(hdlg, (IDC_COMP_LIST as i32));
                     let mut idx: INT = 0;
 
-                    if HIWORD!(wparam) != BN_CLICKED {
+                    if HIWORD!(wparam) != (BN_CLICKED as u16) {
                         break 'sw;
                     }
 
@@ -1611,7 +1582,7 @@ unsafe extern "system" fn icm_choose_compressor_dlgproc(
 
                     EndDialog(
                         hdlg,
-                        ((LOWORD!(wparam) == IDOK) as INT_PTR),
+                        ((LOWORD!(wparam) == (IDOK as u16)) as INT_PTR),
                     );
                 }
             }
@@ -1657,7 +1628,7 @@ pub unsafe extern "system" fn ICCompressorChoose(
     let mut ret: BOOL = 0;
     WINE_TRACE!("(%p,%08x,%p,%p,%p,%s)\n", hwnd, uiFlags, pvIn, lpData, pc, lpszTitle);
     if pc.is_null() || (*pc).cbSize as usize != core::mem::size_of::<COMPVARS>() as usize {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if (*pc).dwFlags & ICMF_COMPVARS_VALID as DWORD == 0 {
         (*pc).dwFlags = 0 as DWORD;
@@ -1686,8 +1657,7 @@ pub unsafe extern "system" fn ICCompressorChoose(
         MAKEINTRESOURCEW!(ICM_CHOOSE_COMPRESSOR) as LPCWSTR,
         hwnd,
         Some(
-            icm_choose_compressor_dlgproc
-                as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR,
+            icm_choose_compressor_dlgproc,
         ),
         core::ptr::addr_of_mut!(choose_comp) as LPARAM,
     ) as BOOL;
@@ -1802,7 +1772,7 @@ pub unsafe extern "system" fn ICClose(hic: HIC) -> LRESULT {
     let mut p: *mut *mut WINE_HIC;
 
     if whic.is_null() {
-        return ICERR_BADHANDLE;
+        return (ICERR_BADHANDLE) as LRESULT;
     }
 
     if (*whic).driverproc.is_some() {
@@ -1852,16 +1822,16 @@ pub unsafe extern "system" fn ICImageDecompress(
 ) -> HANDLE {
     let mut hMem: HGLOBAL = core::ptr::null_mut();
     let mut pMem: *mut BYTE = core::ptr::null_mut();
-    let mut bReleaseIC: BOOL = FALSE;
+    let mut bReleaseIC: BOOL = (FALSE) as BOOL;
     let mut pHdr: *mut BYTE = core::ptr::null_mut();
     let mut cbHdr: ULONG = 0;
-    let mut bSucceeded: BOOL = FALSE;
-    let mut bInDecompress: BOOL = FALSE;
+    let mut bSucceeded: BOOL = (FALSE) as BOOL;
+    let mut bInDecompress: BOOL = (FALSE) as BOOL;
     let mut biSizeImage: DWORD;
 
     'err: {
         if hic.is_null() {
-            hic = ICDecompressOpen(
+            hic = ICDecompressOpen!(
                 ICTYPE_VIDEO,
                 0,
                 core::ptr::addr_of_mut!((*lpbiIn).bmiHeader),
@@ -1875,7 +1845,7 @@ pub unsafe extern "system" fn ICImageDecompress(
                 WARN!("no handler\n");
                 break 'err;
             }
-            bReleaseIC = TRUE;
+            bReleaseIC = (TRUE) as BOOL;
         }
         if uiFlags != 0 {
             break 'err;
@@ -1905,7 +1875,7 @@ pub unsafe extern "system" fn ICImageDecompress(
                 }
             }
         } else {
-            cbHdr = ICDecompressGetFormatSize(hic, lpbiIn) as ULONG;
+            cbHdr = ICDecompressGetFormatSize!(hic, lpbiIn) as ULONG;
             if (cbHdr as usize) < core::mem::size_of::<BITMAPINFOHEADER>() {
                 break 'err;
             }
@@ -1917,12 +1887,12 @@ pub unsafe extern "system" fn ICImageDecompress(
             if pHdr.is_null() {
                 break 'err;
             }
-            if ICDecompressGetFormat(hic, lpbiIn, pHdr as LPVOID) != ICERR_OK {
+            if ICDecompressGetFormat!(hic, lpbiIn, pHdr as LPVOID) != (ICERR_OK as i32) {
                 break 'err;
             }
             lpbiOut = pHdr as *mut BITMAPINFO as LPBITMAPINFO;
             if (*lpbiOut).bmiHeader.biBitCount <= 8
-                && ICDecompressGetPalette(hic, lpbiIn, lpbiOut) != ICERR_OK
+                && ICDecompressGetPalette!(hic, lpbiIn, lpbiOut) != ICERR_OK as LRESULT
                 && (*lpbiIn).bmiHeader.biBitCount == (*lpbiOut).bmiHeader.biBitCount
             {
                 if (*lpbiIn).bmiHeader.biClrUsed == 0 {
@@ -1961,10 +1931,10 @@ pub unsafe extern "system" fn ICImageDecompress(
             );
         }
 
-        if ICDecompressBegin(hic, lpbiIn, lpbiOut) != ICERR_OK {
+        if ICDecompressBegin!(hic, lpbiIn, lpbiOut) != ICERR_OK as LRESULT {
             break 'err;
         }
-        bInDecompress = TRUE;
+        bInDecompress = (TRUE) as BOOL;
 
         hMem = GlobalAlloc(
             (GMEM_MOVEABLE | GMEM_ZEROINIT) as UINT,
@@ -1996,10 +1966,10 @@ pub unsafe extern "system" fn ICImageDecompress(
             break 'err;
         }
 
-        bSucceeded = TRUE;
+        bSucceeded = (TRUE) as BOOL;
     }
     if bInDecompress != 0 {
-        ICDecompressEnd(hic);
+        ICDecompressEnd!(hic);
     }
     if bReleaseIC != 0 {
         ICClose(hic);
@@ -2103,7 +2073,7 @@ unsafe extern "C" fn copy_bitmapinfo(src: *const BITMAPINFO) -> *mut BITMAPINFO 
     let mut dst: *mut BITMAPINFO;
 
     if (*src).bmiHeader.biClrUsed != 0 {
-        num_colors = min((*src).bmiHeader.biClrUsed, 256 as DWORD) as ::core::ffi::c_int;
+        num_colors = min!((*src).bmiHeader.biClrUsed, 256 as DWORD) as ::core::ffi::c_int;
     } else {
         num_colors = if (*src).bmiHeader.biBitCount as ::core::ffi::c_int > 8 as ::core::ffi::c_int {
             0 as ::core::ffi::c_int
@@ -2142,7 +2112,7 @@ pub unsafe extern "system" fn ICSeqCompressFrameStart(pc: PCOMPVARS, lpbiIn: LPB
     'error: {
         (*pc).lpbiIn = copy_bitmapinfo(lpbiIn as *const BITMAPINFO) as LPBITMAPINFO;
         if (*pc).lpbiIn.is_null() {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         (*pc).lpState = malloc(
@@ -2194,7 +2164,7 @@ pub unsafe extern "system" fn ICSeqCompressFrameStart(pc: PCOMPVARS, lpbiIn: LPB
                  * that poor compressors will have enough memory to work if the input
                  * frame is too small.
                  */
-                (*(*pc).lpbiOut).bmiHeader.biSizeImage = max(
+                (*(*pc).lpbiOut).bmiHeader.biSizeImage = max!(
                     8192 as DWORD,
                     (*(*pc).lpbiIn).bmiHeader.biSizeImage,
                 );
@@ -2271,12 +2241,12 @@ pub unsafe extern "system" fn ICSeqCompressFrameStart(pc: PCOMPVARS, lpbiIn: LPB
             (*icComp).dwFrameSize = 0 as DWORD;
             (*icComp).dwQuality = (*pc).lQ as DWORD;
             (*icComp).lpbiPrev = core::ptr::addr_of_mut!((*(*pc).lpbiIn).bmiHeader) as LPBITMAPINFOHEADER;
-            return TRUE;
+            return (TRUE) as BOOL;
         }
     }
 
     clear_compvars(pc);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 // Hand-ported: Haiku scrambled the call envelope twice (a call placeholder pasted into the
@@ -2302,11 +2272,11 @@ unsafe fn GetFileNamePreview(lpofn: LPVOID, bSave: BOOL, bUnicode: BOOL) -> BOOL
     );
     let hComdlg32 = LoadLibraryA(c"COMDLG32.DLL".as_ptr());
     if hComdlg32.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     let Some(proc) = GetProcAddress(hComdlg32, szFunctionName.as_ptr()) else {
         FreeLibrary(hComdlg32);
-        return FALSE;
+        return (FALSE) as BOOL;
     };
     // stdcall, though the C declares `BOOL (*)(LPVOID)` (cdecl): GetOpenFileNameA and
     // friends are WINAPI, and on i386 the cdecl call only works because of the frame pointer.
@@ -2318,20 +2288,20 @@ unsafe fn GetFileNamePreview(lpofn: LPVOID, bSave: BOOL, bUnicode: BOOL) -> BOOL
 
 #[no_mangle]
 pub unsafe extern "system" fn GetOpenFileNamePreviewA(lpofn: LPOPENFILENAMEA) -> BOOL {
-    return GetFileNamePreview(lpofn as LPVOID, FALSE, FALSE);
+    return GetFileNamePreview(lpofn as LPVOID, (FALSE) as BOOL, (FALSE) as BOOL);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetOpenFileNamePreviewW(lpofn: LPOPENFILENAMEW) -> BOOL {
-    return GetFileNamePreview(lpofn as LPVOID, FALSE, TRUE);
+    return GetFileNamePreview(lpofn as LPVOID, (FALSE) as BOOL, (TRUE) as BOOL);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetSaveFileNamePreviewA(lpofn: LPOPENFILENAMEA) -> BOOL {
-    return GetFileNamePreview(lpofn as LPVOID, TRUE, FALSE);
+    return GetFileNamePreview(lpofn as LPVOID, (TRUE) as BOOL, (FALSE) as BOOL);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetSaveFileNamePreviewW(lpofn: LPOPENFILENAMEW) -> BOOL {
-    return GetFileNamePreview(lpofn as LPVOID, TRUE, TRUE);
+    return GetFileNamePreview(lpofn as LPVOID, (TRUE) as BOOL, (TRUE) as BOOL);
 }

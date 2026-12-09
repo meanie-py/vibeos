@@ -243,6 +243,16 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_msvideo };
 // ==== end wine debug channels ====
 
+// vfw.h's FOURCC constants are `mmioFOURCC(..)` calls, which bindgen does not fold.
+pub const fn mmioFOURCC(a: u8, b: u8, c: u8, d: u8) -> FOURCC {
+    (a as FOURCC) | ((b as FOURCC) << 8) | ((c as FOURCC) << 16) | ((d as FOURCC) << 24)
+}
+pub const streamtypeVIDEO: FOURCC = mmioFOURCC(b'v', b'i', b'd', b's');
+pub const comptypeDIB: FOURCC = mmioFOURCC(b'D', b'I', b'B', b' ');
+
+// msvfw32's own export, named bare by the generated IC* macros above in every module.
+pub use crate::msvfw32::msvideo_main::ICSendMessage;
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! ICAbout { ($p0:expr, $p1:expr $(,)?) => { ICSendMessage((($p0) as _), ((((0x4000 + 0x1000) + 11)) as _), (((($p1) as UINT_PTR)) as DWORD_PTR), ((0) as _)) }; } // gen:dcbaa41f6bf3
 #[macro_export] macro_rules! ICCompressQuery { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ICSendMessage((($p0) as _), ((((0x4000 + 0x0000) + 6)) as _), (($p1) as DWORD_PTR), (($p2) as DWORD_PTR)) }; } // gen:2bbc32239bd6
@@ -268,11 +278,13 @@ pub use crate::{ICAbout, ICCompressQuery, ICConfigure, ICDecompressBegin, ICDeco
 // dll/win32/msvfw32/msvideo_main.c:52: #define fourcc_to_string(str, fcc) do { (str)[0] = LOBYTE(LOWORD(fcc)); (str)[1] = HIBYTE(LOWORD(fcc)); (str)[2] = LOBYTE(HIWORD(fcc)); (str)[3] = HIBYTE(HIWORD(fcc)); } while(0) // gen:95ed2efe331e
 #[allow(unused_macros)]
 macro_rules! fourcc_to_string {
+    // Every caller passes a `char *` (an array's `as_mut_ptr()`, or `value + 5`).
     ($str:expr, $fcc:expr $(,)?) => {{
-        ($str)[0] = LOBYTE!(LOWORD!($fcc));
-        ($str)[1] = HIBYTE!(LOWORD!($fcc));
-        ($str)[2] = LOBYTE!(HIWORD!($fcc));
-        ($str)[3] = HIBYTE!(HIWORD!($fcc));
+        let __s: *mut ::core::ffi::c_char = $str;
+        *__s.add(0) = LOBYTE!(LOWORD!($fcc)) as ::core::ffi::c_char;
+        *__s.add(1) = HIBYTE!(LOWORD!($fcc)) as ::core::ffi::c_char;
+        *__s.add(2) = LOBYTE!(HIWORD!($fcc)) as ::core::ffi::c_char;
+        *__s.add(3) = HIBYTE!(HIWORD!($fcc)) as ::core::ffi::c_char;
     }};
 }
 #[allow(unused_imports)]

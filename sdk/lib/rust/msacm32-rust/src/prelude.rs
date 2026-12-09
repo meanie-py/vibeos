@@ -247,7 +247,7 @@ pub use crate::{min};
 #[allow(unused_macros)]
 macro_rules! MSACM_DRIVER_SendMessage {
     ($PDRVRINST:expr, $msg:expr, $lParam1:expr, $lParam2:expr $(,)?) => {
-        ((*(*$PDRVRINST).pLocalDriver).lpDrvProc.unwrap_unchecked())((*$PDRVRINST).dwDriverID, ($PDRVRINST) as HDRVR, $msg, $lParam1, $lParam2)
+        ((*(*$PDRVRINST).pLocalDriver).lpDrvProc.unwrap_unchecked())((*$PDRVRINST).dwDriverID as DWORD_PTR, ($PDRVRINST) as HDRVR, $msg, $lParam1, $lParam2)
     };
 }
 #[allow(unused_imports)]

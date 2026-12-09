@@ -292,7 +292,7 @@ pub unsafe extern "system" fn acmDriverDetailsA(hadid: HACMDRIVERID, padd: PACMD
             core::ptr::null::<CHAR>(),
             core::ptr::null_mut::<BOOL>(),
         );
-        padda.cbStruct = min((*padd).cbStruct as usize, core::mem::size_of::<ACMDRIVERDETAILSA>()) as DWORD;
+        padda.cbStruct = min!((*padd).cbStruct as usize, core::mem::size_of::<ACMDRIVERDETAILSA>()) as DWORD;
         memcpy(
             padd as *mut core::ffi::c_void,
             core::ptr::addr_of_mut!(padda) as *const core::ffi::c_void,
@@ -334,7 +334,7 @@ pub unsafe extern "system" fn acmDriverDetailsW(hadid: HACMDRIVERID, padd: PACMD
         );
 
         acmDriverClose(acmDrvr, 0);
-        paddw.cbStruct = min((*padd).cbStruct, core::mem::size_of::<ACMDRIVERDETAILSW>() as DWORD) as DWORD;
+        paddw.cbStruct = min!((*padd).cbStruct, core::mem::size_of::<ACMDRIVERDETAILSW>() as DWORD) as DWORD;
         memcpy(
             padd as *mut core::ffi::c_void,
             core::ptr::addr_of_mut!(paddw) as *const core::ffi::c_void,
@@ -550,7 +550,7 @@ pub unsafe extern "system" fn acmDriverOpen(phad: PHACMDRIVER, hadid: HACMDRIVER
 
     (*pad).obj.dwType = WINE_ACMOBJ_DRIVER;
     (*pad).obj.pACMDriverID = padid;
-    (*pad).hDrvr = 0;
+    (*pad).hDrvr = core::ptr::null_mut();
     (*pad).pLocalDrvrInst = core::ptr::null_mut();
 
     'got_error: {

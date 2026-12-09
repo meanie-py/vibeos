@@ -714,7 +714,7 @@ unsafe extern "C" fn C248(s: ::core::ffi::c_int) -> ::core::ffi::c_uchar {
 }
 
 unsafe extern "C" fn C2416(s: i32) -> i16 {
-    HIWORD!(s)
+    (HIWORD!(s)) as i16
 }
 
 unsafe extern "C" fn R16(src: *const u8) -> i16 {
@@ -791,7 +791,7 @@ unsafe extern "C" fn cvtSS88K(src: *const u8, ns: i32, dst: *mut u8) {
 }
 
 unsafe extern "C" fn cvtMM1616K(src: *const u8, ns: i32, dst: *mut u8) {
-    memcpy(dst, src, (ns * 2) as usize);
+    memcpy((dst).cast(), (src).cast(), (ns * 2) as usize);
 }
 
 unsafe extern "C" fn cvtSS1616K(src: *const u8, ns: i32, dst: *mut u8) {
@@ -1626,8 +1626,8 @@ unsafe extern "C" fn cvtMM2424C(srcRate: DWORD, src: *const u8, nsrc: *mut DWORD
 unsafe extern "C" fn PCM_DriverDetails(add: PACMDRIVERDETAILSW) -> LRESULT {
     (*add).fccType = ACMDRIVERDETAILS_FCCTYPE_AUDIOCODEC;
     (*add).fccComp = ACMDRIVERDETAILS_FCCCOMP_UNDEFINED;
-    (*add).wMid = MM_MICROSOFT;
-    (*add).wPid = MM_MSFT_ACM_PCM;
+    (*add).wMid = (MM_MICROSOFT as u16);
+    (*add).wPid = (MM_MSFT_ACM_PCM as u16);
     (*add).vdwACM = 0x01000000;
     (*add).vdwDriver = 0x01000000;
     (*add).fdwSupport = ACMDRIVERDETAILS_SUPPORTF_CONVERTER;
@@ -1640,7 +1640,7 @@ unsafe extern "C" fn PCM_DriverDetails(add: PACMDRIVERDETAILSW) -> LRESULT {
         b"MS-PCM\0" as *const u8 as LPCSTR,
         -1,
         core::ptr::addr_of_mut!((*add).szShortName) as LPWSTR,
-        ARRAY_SIZE!((*add).szShortName),
+        (win32macros_rust::ARRAY_SIZE_PACKED!((*add).szShortName)) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -1648,7 +1648,7 @@ unsafe extern "C" fn PCM_DriverDetails(add: PACMDRIVERDETAILSW) -> LRESULT {
         b"Wine PCM converter\0" as *const u8 as LPCSTR,
         -1,
         core::ptr::addr_of_mut!((*add).szLongName) as LPWSTR,
-        ARRAY_SIZE!((*add).szLongName),
+        (win32macros_rust::ARRAY_SIZE_PACKED!((*add).szLongName)) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -1656,7 +1656,7 @@ unsafe extern "C" fn PCM_DriverDetails(add: PACMDRIVERDETAILSW) -> LRESULT {
         b"Brought to you by the Wine team...\0" as *const u8 as LPCSTR,
         -1,
         core::ptr::addr_of_mut!((*add).szCopyright) as LPWSTR,
-        ARRAY_SIZE!((*add).szCopyright),
+        (win32macros_rust::ARRAY_SIZE_PACKED!((*add).szCopyright)) as i32,
     );
     MultiByteToWideChar(
         CP_ACP,
@@ -1664,11 +1664,11 @@ unsafe extern "C" fn PCM_DriverDetails(add: PACMDRIVERDETAILSW) -> LRESULT {
         b"Refer to LICENSE file\0" as *const u8 as LPCSTR,
         -1,
         core::ptr::addr_of_mut!((*add).szLicensing) as LPWSTR,
-        ARRAY_SIZE!((*add).szLicensing),
+        (win32macros_rust::ARRAY_SIZE_PACKED!((*add).szLicensing)) as i32,
     );
     (*add).szFeatures[0 as usize] = 0;
 
-    return MMSYSERR_NOERROR;
+    return (MMSYSERR_NOERROR) as LRESULT;
 }
 
 unsafe extern "C" fn PCM_FormatTagDetails(aftd: PACMFORMATTAGDETAILSW, dwQuery: DWORD) -> LRESULT {
@@ -1750,7 +1750,7 @@ unsafe extern "C" fn PCM_FormatSuggest(adfs: PACMDRVFORMATSUGGEST) -> LRESULT {
         || PCM_GetFormatIndex((*adfs).pwfxSrc as LPWAVEFORMATEX) == 0xFFFFFFFF
     {
         WARN!("not possible\n");
-        return ACMERR_NOTPOSSIBLE;
+        return (ACMERR_NOTPOSSIBLE) as LRESULT;
     }
 
     /* is no suggestion for destination, then copy source value */
@@ -1764,21 +1764,21 @@ unsafe extern "C" fn PCM_FormatSuggest(adfs: PACMDRVFORMATSUGGEST) -> LRESULT {
         (*(*adfs).pwfxDst).wBitsPerSample = (*(*adfs).pwfxSrc).wBitsPerSample;
     }
     if (*adfs).fdwSuggest & ACM_FORMATSUGGESTF_WFORMATTAG == 0 {
-        if (*(*adfs).pwfxSrc).wFormatTag as i32 != WAVE_FORMAT_PCM {
-            WARN!("source format 0x%x not supported\n", (*(*adfs).pwfxSrc).wFormatTag);
-            return ACMERR_NOTPOSSIBLE;
+        if (*(*adfs).pwfxSrc).wFormatTag as i32 != (WAVE_FORMAT_PCM as i32) {
+            WARN!("source format 0x%x not supported\n", (*(*adfs).pwfxSrc).wFormatTag as core::ffi::c_uint);
+            return (ACMERR_NOTPOSSIBLE) as LRESULT;
         }
         (*(*adfs).pwfxDst).wFormatTag = (*(*adfs).pwfxSrc).wFormatTag;
     } else {
-        if (*(*adfs).pwfxDst).wFormatTag as i32 != WAVE_FORMAT_PCM {
-            WARN!("destination format 0x%x not supported\n", (*(*adfs).pwfxDst).wFormatTag);
-            return ACMERR_NOTPOSSIBLE;
+        if (*(*adfs).pwfxDst).wFormatTag as i32 != (WAVE_FORMAT_PCM as i32) {
+            WARN!("destination format 0x%x not supported\n", (*(*adfs).pwfxDst).wFormatTag as core::ffi::c_uint);
+            return (ACMERR_NOTPOSSIBLE) as LRESULT;
         }
     }
     /* check if result is ok */
     if PCM_GetFormatIndex((*adfs).pwfxDst as LPWAVEFORMATEX) == 0xFFFFFFFF {
         WARN!("not possible\n");
-        return ACMERR_NOTPOSSIBLE;
+        return (ACMERR_NOTPOSSIBLE) as LRESULT;
     }
 
     /* recompute other values */
@@ -1789,7 +1789,7 @@ unsafe extern "C" fn PCM_FormatSuggest(adfs: PACMDRVFORMATSUGGEST) -> LRESULT {
         .nSamplesPerSec
         .wrapping_mul((*(*adfs).pwfxDst).nBlockAlign as DWORD);
 
-    return MMSYSERR_NOERROR;
+    return (MMSYSERR_NOERROR) as LRESULT;
 }
 
 unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
@@ -1810,7 +1810,7 @@ unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
             if (*(*adsi).pwfxSrc).nBlockAlign as ::core::ffi::c_int
                 != 3 * (*(*adsi).pwfxSrc).nChannels as ::core::ffi::c_int
             {
-                return MMSYSERR_NOTSUPPORTED;
+                return (MMSYSERR_NOTSUPPORTED) as LRESULT;
             }
             idx = 24;
         }
@@ -1819,7 +1819,7 @@ unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
                 "Unsupported source bit depth: %u\n",
                 (*(*adsi).pwfxSrc).wBitsPerSample as ::core::ffi::c_int
             );
-            return MMSYSERR_NOTSUPPORTED;
+            return (MMSYSERR_NOTSUPPORTED) as LRESULT;
         }
     }
 
@@ -1832,7 +1832,7 @@ unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
             if (*(*adsi).pwfxDst).nBlockAlign as ::core::ffi::c_int
                 != 3 * (*(*adsi).pwfxDst).nChannels as ::core::ffi::c_int
             {
-                return MMSYSERR_NOTSUPPORTED;
+                return (MMSYSERR_NOTSUPPORTED) as LRESULT;
             }
             idx += 8;
         }
@@ -1841,7 +1841,7 @@ unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
                 "Unsupported destination bit depth: %u\n",
                 (*(*adsi).pwfxDst).wBitsPerSample as ::core::ffi::c_int
             );
-            return MMSYSERR_NOTSUPPORTED;
+            return (MMSYSERR_NOTSUPPORTED) as LRESULT;
         }
     }
 
@@ -1859,31 +1859,31 @@ unsafe extern "C" fn PCM_StreamOpen(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
         ::core::mem::size_of::<AcmPcmData>() as SIZE_T,
     ) as *mut AcmPcmData;
     if apd.is_null() {
-        return MMSYSERR_NOMEM;
+        return (MMSYSERR_NOMEM) as LRESULT;
     }
 
     if (*(*adsi).pwfxSrc).nSamplesPerSec == (*(*adsi).pwfxDst).nSamplesPerSec {
         flags = 0;
         (*apd).cvt.cvtKeepRate = PCM_ConvertKeepRate[idx as usize];
     } else {
-        flags = PCM_RESAMPLE;
+        flags = (PCM_RESAMPLE) as DWORD;
         (*apd).cvt.cvtChangeRate = PCM_ConvertChangeRate[idx as usize];
     }
 
     if (*apd).cvt.cvtChangeRate.is_none() && (*apd).cvt.cvtKeepRate.is_none() {
         HeapFree(GetProcessHeap(), 0, apd as PVOID);
-        return MMSYSERR_NOTSUPPORTED;
+        return (MMSYSERR_NOTSUPPORTED) as LRESULT;
     }
 
     (*adsi).dwDriver = apd as DWORD_PTR;
     (*adsi).fdwDriver = flags;
 
-    return MMSYSERR_NOERROR;
+    return (MMSYSERR_NOERROR) as LRESULT;
 }
 
 unsafe extern "C" fn PCM_StreamClose(adsi: PACMDRVSTREAMINSTANCE) -> LRESULT {
     HeapFree(GetProcessHeap(), 0, (*adsi).dwDriver as PVOID);
-    return MMSYSERR_NOERROR;
+    return (MMSYSERR_NOERROR) as LRESULT;
 }
 
 unsafe extern "C" fn PCM_round(a: DWORD, b: DWORD, c: DWORD) -> DWORD {
@@ -1923,8 +1923,8 @@ unsafe extern "C" fn PCM_StreamSize(mut adsi: PACMDRVSTREAMINSTANCE, mut adss: P
 
 unsafe extern "C" fn PCM_StreamConvert(adsi: PACMDRVSTREAMINSTANCE, adsh: PACMDRVSTREAMHEADER) -> LRESULT {
     let apd: *mut AcmPcmData = (*adsi).dwDriver as *mut AcmPcmData;
-    let mut nsrc: DWORD = NUM_OF((*adsh).cbSrcLength, (*(*adsi).pwfxSrc).nBlockAlign as DWORD);
-    let mut ndst: DWORD = NUM_OF((*adsh).cbDstLength, (*(*adsi).pwfxDst).nBlockAlign as DWORD);
+    let mut nsrc: DWORD = NUM_OF!((*adsh).cbSrcLength, (*(*adsi).pwfxSrc).nBlockAlign as DWORD);
+    let mut ndst: DWORD = NUM_OF!((*adsh).cbDstLength, (*(*adsi).pwfxDst).nBlockAlign as DWORD);
 
     if ((*adsh).fdwConvert & !(ACM_STREAMCONVERTF_BLOCKALIGN | ACM_STREAMCONVERTF_END | ACM_STREAMCONVERTF_START)) != 0 {
     }
@@ -1934,12 +1934,12 @@ unsafe extern "C" fn PCM_StreamConvert(adsi: PACMDRVSTREAMINSTANCE, adsh: PACMDR
      *	no pending data, so do nothing for this flag
      */
     if ((*adsh).fdwConvert & ACM_STREAMCONVERTF_START) != 0
-        && ((*adsi).fdwDriver & PCM_RESAMPLE) != 0
+        && ((*adsi).fdwDriver & (PCM_RESAMPLE as u32)) != 0
     {
     }
 
     /* do the job */
-    if ((*adsi).fdwDriver & PCM_RESAMPLE) != 0 {
+    if ((*adsi).fdwDriver & (PCM_RESAMPLE as u32)) != 0 {
         (*apd).cvt.cvtChangeRate.unwrap_unchecked()(
             (*(*adsi).pwfxSrc).nSamplesPerSec,
             (*adsh).pbSrc as *const u8,

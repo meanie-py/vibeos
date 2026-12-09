@@ -17,7 +17,7 @@ static mut MSACM_pLastACMDriverID: PWINE_ACMDRIVERID =
 
 static mut MSACM_suspendBroadcastCount: DWORD = 0 as DWORD;
 
-static mut MSACM_pendingBroadcast: BOOL = FALSE;
+static mut MSACM_pendingBroadcast: BOOL = (FALSE as i32);
 
 static mut MSACM_pFirstACMNotifyWnd: PWINE_ACMNOTIFYWND =
     ::core::ptr::null::<_WINE_ACMNOTIFYWND>() as *mut _WINE_ACMNOTIFYWND;
@@ -51,7 +51,7 @@ pub unsafe extern "C" fn MSACM_RegisterDriverFromRegistry(pszRegEntry: LPCWSTR) 
     /* The requested registry entry must have the format msacm.XXXXX in order to
        be recognized in any future sessions of msacm
      */
-    if 0 == _wcsnicmp(pszRegEntry, core::ptr::addr_of!(msacmW) as LPCWSTR, ARRAY_SIZE!(msacmW)) {
+    if 0 == _wcsnicmp(pszRegEntry, core::ptr::addr_of!(msacmW) as LPCWSTR, (ARRAY_SIZE!(msacmW)) as _) {
         lRet = RegOpenKeyExW(
             HKEY_LOCAL_MACHINE,
             core::ptr::addr_of!(drvkey) as LPCWSTR,
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn MSACM_RegisterDriverFromRegistry(pszRegEntry: LPCWSTR) 
                 MSACM_RegisterDriver(
                     pszRegEntry,
                     core::ptr::addr_of_mut!(buf) as *mut WCHAR as LPCWSTR,
-                    0,
+                    core::ptr::null_mut(),
                 );
             }
             RegCloseKey(hKey);
@@ -95,15 +95,15 @@ pub unsafe extern "C" fn MSACM_FindFormatTagInCache(padid: *const WINE_ACMDRIVER
             if !idx.is_null() {
                 *idx = i as DWORD;
             }
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "C" fn MSACM_FillCache(padid: PWINE_ACMDRIVERID) -> BOOL {
-    let mut had: HACMDRIVER = 0;
+    let mut had: HACMDRIVER = core::ptr::null_mut();
     let mut ntag: ::core::ffi::c_uint;
     let mut add: ACMDRIVERDETAILSW = ::core::mem::zeroed();
     let mut aftd: ACMFORMATTAGDETAILSW = ::core::mem::zeroed();
@@ -115,7 +115,7 @@ unsafe extern "C" fn MSACM_FillCache(padid: PWINE_ACMDRIVERID) -> BOOL {
             return FALSE as BOOL;
         }
 
-        (*padid).aFormatTag = ::core::ptr::null_mut::<C2RustUnnamed>();
+        (*padid).aFormatTag = ::core::ptr::null_mut();
         add.cbStruct = ::core::mem::size_of::<ACMDRIVERDETAILSW>() as DWORD;
         if MSACM_Message(
             had,
@@ -133,8 +133,8 @@ unsafe extern "C" fn MSACM_FillCache(padid: PWINE_ACMDRIVERID) -> BOOL {
                 MSACM_hHeap,
                 HEAP_ZERO_MEMORY as DWORD,
                 (add.cFormatTags as SIZE_T)
-                    .wrapping_mul(::core::mem::size_of::<C2RustUnnamed>() as SIZE_T),
-            ) as *mut C2RustUnnamed;
+                    .wrapping_mul(::core::mem::size_of::<_WINE_ACMDRIVERID__bindgen_ty_1>() as SIZE_T),
+            ) as *mut _WINE_ACMDRIVERID__bindgen_ty_1;
             if (*padid).aFormatTag.is_null() {
                 break 'errCleanUp;
             }
@@ -173,7 +173,7 @@ unsafe extern "C" fn MSACM_FillCache(padid: PWINE_ACMDRIVERID) -> BOOL {
         acmDriverClose(had, 0 as DWORD);
     }
     HeapFree(MSACM_hHeap, 0 as DWORD, (*padid).aFormatTag as PVOID);
-    (*padid).aFormatTag = ::core::ptr::null_mut::<C2RustUnnamed>();
+    (*padid).aFormatTag = ::core::ptr::null_mut();
     return FALSE as BOOL;
 }
 
@@ -217,7 +217,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
     let mut size: DWORD = 0;
 
     if key.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     (*padid).aFormatTag = core::ptr::null_mut();
@@ -231,7 +231,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
         if RegQueryValueExA(
             hKey,
             b"cFormatTags\0".as_ptr() as *const i8,
-            0,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(type_),
             core::ptr::addr_of_mut!((*padid).cFormatTags) as *mut core::ffi::c_void as LPBYTE,
             core::ptr::addr_of_mut!(size),
@@ -244,7 +244,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
         if RegQueryValueExA(
             hKey,
             b"cFilterTags\0".as_ptr() as *const i8,
-            0,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(type_),
             core::ptr::addr_of_mut!((*padid).cFilterTags) as *mut core::ffi::c_void as LPBYTE,
             core::ptr::addr_of_mut!(size),
@@ -257,7 +257,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
         if RegQueryValueExA(
             hKey,
             b"fdwSupport\0".as_ptr() as *const i8,
-            0,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(type_),
             core::ptr::addr_of_mut!((*padid).fdwSupport) as *mut core::ffi::c_void as LPBYTE,
             core::ptr::addr_of_mut!(size),
@@ -268,19 +268,19 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
 
         if (*padid).cFormatTags > 0 {
             size = ((*padid).cFormatTags as usize)
-                .wrapping_mul(core::mem::size_of::<C2RustUnnamed>()) as DWORD;
+                .wrapping_mul(core::mem::size_of::<_WINE_ACMDRIVERID__bindgen_ty_1>()) as DWORD;
             (*padid).aFormatTag = HeapAlloc(
                 MSACM_hHeap,
                 HEAP_ZERO_MEMORY,
                 size as SIZE_T,
-            ) as *mut C2RustUnnamed;
+            ) as *mut _WINE_ACMDRIVERID__bindgen_ty_1;
             if (*padid).aFormatTag.is_null() {
                 break 'errCleanUp;
             }
             if RegQueryValueExA(
                 hKey,
                 b"aFormatTagCache\0".as_ptr() as *const i8,
-                0,
+                core::ptr::null_mut(),
                 core::ptr::addr_of_mut!(type_),
                 (*padid).aFormatTag as *mut core::ffi::c_void as LPBYTE,
                 core::ptr::addr_of_mut!(size),
@@ -291,7 +291,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
         }
 
         HeapFree(MSACM_hHeap, 0, key as PVOID);
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     // errCleanUp:
@@ -299,7 +299,7 @@ unsafe extern "C" fn MSACM_ReadCache(padid: PWINE_ACMDRIVERID) -> BOOL {
     HeapFree(MSACM_hHeap, 0, (*padid).aFormatTag as PVOID);
     (*padid).aFormatTag = core::ptr::null_mut();
     RegCloseKey(hKey);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "C" fn MSACM_WriteCache(padid: *const WINE_ACMDRIVERID) -> BOOL {
@@ -307,7 +307,7 @@ unsafe extern "C" fn MSACM_WriteCache(padid: *const WINE_ACMDRIVERID) -> BOOL {
     let mut hKey: HKEY = core::ptr::null_mut();
 
     if key.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     'errCleanUp: {
@@ -355,18 +355,18 @@ unsafe extern "C" fn MSACM_WriteCache(padid: *const WINE_ACMDRIVERID) -> BOOL {
             REG_BINARY as DWORD,
             (*padid).aFormatTag as *mut core::ffi::c_void as *const BYTE,
             ((*padid).cFormatTags as usize)
-                .wrapping_mul(core::mem::size_of_val(&(*padid).aFormatTag[0]) as usize)
+                .wrapping_mul(core::mem::size_of_val(&(*((*padid).aFormatTag).add((0) as usize))) as usize)
                 as DWORD,
         ) != 0
         {
             break 'errCleanUp;
         }
         HeapFree(MSACM_hHeap, 0 as DWORD, key as PVOID);
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     HeapFree(MSACM_hHeap, 0 as DWORD, key as PVOID);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MSACM_RegisterDriver(
@@ -501,17 +501,17 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
     if lRet == ERROR_SUCCESS {
         RegQueryInfoKeyW(
             hKey,
-            0,
-            0,
-            0,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(cnt),
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
         );
         i = 0;
         while i < cnt {
@@ -522,9 +522,9 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
                     i,
                     core::ptr::addr_of_mut!(buf) as LPWSTR,
                     core::ptr::addr_of_mut!(bufLen),
-                    0,
-                    0,
-                    0,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
                     core::ptr::addr_of_mut!(lastWrite),
                 ) as DWORD;
                 if lRet != ERROR_SUCCESS {
@@ -533,7 +533,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
                 if _wcsnicmp(
                     core::ptr::addr_of_mut!(buf) as *mut WCHAR,
                     core::ptr::addr_of!(msacmW) as *const WCHAR,
-                    ARRAY_SIZE!(msacmW),
+                    (ARRAY_SIZE!(msacmW)) as _,
                 ) != 0
                 {
                     break 'body;
@@ -547,7 +547,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
                 MSACM_RegisterDriver(
                     core::ptr::addr_of_mut!(buf) as LPWSTR,
                     name.offset(1 as isize) as LPCWSTR,
-                    0,
+                    core::ptr::null_mut(),
                 );
             }
             i = i.wrapping_add(1);
@@ -560,7 +560,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
             i,
             core::ptr::addr_of_mut!(valname) as LPWSTR,
             core::ptr::addr_of_mut!(cnt),
-            0,
+            core::ptr::null_mut(),
             core::ptr::addr_of_mut!(type_0),
             core::ptr::addr_of_mut!(buf) as LPBYTE,
             core::ptr::addr_of_mut!(bufLen),
@@ -570,13 +570,13 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
             if _wcsnicmp(
                 core::ptr::addr_of_mut!(valname) as *mut WCHAR,
                 core::ptr::addr_of!(msacmW) as *const WCHAR,
-                ARRAY_SIZE!(msacmW),
+                (ARRAY_SIZE!(msacmW)) as _,
             ) == 0
             {
                 MSACM_RegisterDriver(
                     core::ptr::addr_of_mut!(valname) as LPCWSTR,
                     core::ptr::addr_of_mut!(buf) as LPCWSTR,
-                    0,
+                    core::ptr::null_mut(),
                 );
             }
             i = i.wrapping_add(1);
@@ -597,7 +597,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
                 if _wcsnicmp(
                     s,
                     core::ptr::addr_of!(msacmW) as *const WCHAR,
-                    ARRAY_SIZE!(msacmW),
+                    (ARRAY_SIZE!(msacmW)) as _,
                 ) != 0
                 {
                     break 'body;
@@ -610,7 +610,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
                 MSACM_RegisterDriver(
                     s as LPCWSTR,
                     name.offset(1 as isize) as LPCWSTR,
-                    0,
+                    core::ptr::null_mut(),
                 );
                 *name = '=' as WCHAR;
             }
@@ -621,7 +621,7 @@ pub unsafe extern "C" fn MSACM_RegisterAllDrivers() {
     MSACM_RegisterDriver(
         core::ptr::addr_of!(msacm32) as LPCWSTR,
         core::ptr::addr_of!(msacm32) as LPCWSTR,
-        0,
+        core::ptr::null_mut(),
     );
 }
 #[no_mangle]
@@ -681,7 +681,7 @@ pub unsafe extern "C" fn MSACM_EnableNotifications() {
     if MSACM_suspendBroadcastCount > 0 {
         MSACM_suspendBroadcastCount = MSACM_suspendBroadcastCount.wrapping_sub(1);
         if MSACM_suspendBroadcastCount == 0 && MSACM_pendingBroadcast != 0 {
-            MSACM_pendingBroadcast = FALSE;
+            MSACM_pendingBroadcast = (FALSE as i32);
             MSACM_BroadcastNotification();
         }
     }
@@ -1184,7 +1184,7 @@ pub unsafe extern "C" fn MSACM_Message(had: HACMDRIVER, uMsg: UINT, lParam1: LPA
 
     if pad.is_null() { return MMSYSERR_INVALHANDLE as MMRESULT; }
     if !(*pad).hDrvr.is_null() { return SendDriverMessage((*pad).hDrvr, uMsg, lParam1, lParam2) as MMRESULT; }
-    if !(*pad).pLocalDrvrInst.is_null() { return MSACM_DRIVER_SendMessage((*pad).pLocalDrvrInst, uMsg, lParam1, lParam2) as MMRESULT; }
+    if !(*pad).pLocalDrvrInst.is_null() { return MSACM_DRIVER_SendMessage!((*pad).pLocalDrvrInst, uMsg, lParam1, lParam2) as MMRESULT; }
 
     return MMSYSERR_INVALHANDLE as MMRESULT;
 }
@@ -1214,7 +1214,7 @@ pub unsafe extern "C" fn MSACM_RegisterLocalDriver(
         core::mem::size_of::<WINE_ACMLOCALDRIVER>() as SIZE_T,
     ) as PWINE_ACMLOCALDRIVER;
     (*paldrv).obj.dwType = WINE_ACMOBJ_LOCALDRIVER as DWORD;
-    (*paldrv).obj.pACMDriverID = 0;
+    (*paldrv).obj.pACMDriverID = core::ptr::null_mut();
     (*paldrv).hModule = hModule;
     (*paldrv).lpDrvProc = lpDriverProc;
     (*paldrv).pACMInstList = ::core::ptr::null_mut::<_WINE_ACMLOCALDRIVERINST>();
@@ -1266,8 +1266,8 @@ unsafe extern "C" fn MSACM_RemoveFromList(mut lpDrv: PWINE_ACMLOCALDRIVERINST) -
         core::ptr::null_mut(),
     ) == 1
     {
-        MSACM_DRIVER_SendMessage(lpDrv, DRV_DISABLE, 0, 0);
-        MSACM_DRIVER_SendMessage(lpDrv, DRV_FREE, 0, 0);
+        MSACM_DRIVER_SendMessage!(lpDrv, DRV_DISABLE, 0, 0);
+        MSACM_DRIVER_SendMessage!(lpDrv, DRV_FREE, 0, 0);
     }
 
     pPrevInst = core::ptr::null_mut();
@@ -1278,7 +1278,7 @@ unsafe extern "C" fn MSACM_RemoveFromList(mut lpDrv: PWINE_ACMLOCALDRIVERINST) -
         }
         if pPrevInst.is_null() {
             ERR!("requested to remove invalid instance %p\n", pPrevInst);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if pPrevInst.is_null() {
@@ -1287,7 +1287,7 @@ unsafe extern "C" fn MSACM_RemoveFromList(mut lpDrv: PWINE_ACMLOCALDRIVERINST) -
     } else {
         (*pPrevInst).pNextACMInst = (*lpDrv).pNextACMInst;
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MSACM_AddToList(lpNewDrv: PWINE_ACMLOCALDRIVERINST, lParam2: LPARAM) -> BOOL {
@@ -1300,18 +1300,18 @@ unsafe extern "C" fn MSACM_AddToList(lpNewDrv: PWINE_ACMLOCALDRIVERINST, lParam2
         core::ptr::null_mut(),
     ) == 0
     {
-        if MSACM_DRIVER_SendMessage(
+        if MSACM_DRIVER_SendMessage!(
             lpNewDrv,
             DRV_LOAD,
             0,
             0,
-        ) != DRV_SUCCESS
+        ) != DRV_SUCCESS as LRESULT
         {
             WINE_FIXME!("DRV_LOAD failed on driver %p\n", lpNewDrv);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         /* returned value is not checked */
-        MSACM_DRIVER_SendMessage(
+        MSACM_DRIVER_SendMessage!(
             lpNewDrv,
             DRV_ENABLE,
             0,
@@ -1333,7 +1333,7 @@ unsafe extern "C" fn MSACM_AddToList(lpNewDrv: PWINE_ACMLOCALDRIVERINST, lParam2
     }
 
     /* Now just open a new instance of a driver on this module */
-    (*lpNewDrv).dwDriverID = MSACM_DRIVER_SendMessage(
+    (*lpNewDrv).dwDriverID = MSACM_DRIVER_SendMessage!(
         lpNewDrv,
         DRV_OPEN,
         0,
@@ -1343,9 +1343,9 @@ unsafe extern "C" fn MSACM_AddToList(lpNewDrv: PWINE_ACMLOCALDRIVERINST, lParam2
     if (*lpNewDrv).dwDriverID == 0 {
         WINE_FIXME!("DRV_OPEN failed on driver %p\n", lpNewDrv);
         MSACM_RemoveFromList(lpNewDrv);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MSACM_OpenLocalDriver(paldrv: PWINE_ACMLOCALDRIVER, lParam2: LPARAM) -> PWINE_ACMLOCALDRIVERINST {
@@ -1359,7 +1359,7 @@ pub unsafe extern "C" fn MSACM_OpenLocalDriver(paldrv: PWINE_ACMLOCALDRIVER, lPa
     (*pDrvInst).pLocalDriver = paldrv;
     (*pDrvInst).dwDriverID = 0;
     (*pDrvInst).pNextACMInst = core::ptr::null_mut();
-    (*pDrvInst).bSession = FALSE;
+    (*pDrvInst).bSession = (FALSE as i32);
 
     'exit: {
         if MSACM_GetNumberOfModuleRefs((*paldrv).hModule, (*paldrv).lpDrvProc, core::ptr::null_mut()) == 0 && lParam2 != 0 {
@@ -1377,7 +1377,7 @@ pub unsafe extern "C" fn MSACM_OpenLocalDriver(paldrv: PWINE_ACMLOCALDRIVER, lPa
                 }
                 return core::ptr::null_mut();
             }
-            (*pDrvInst).bSession = TRUE;
+            (*pDrvInst).bSession = (TRUE as i32);
             return ret;
         }
 
@@ -1398,7 +1398,7 @@ pub unsafe extern "C" fn MSACM_CloseLocalDriver(paldrv: PWINE_ACMLOCALDRIVERINST
         let mut lpDrv0: PWINE_ACMLOCALDRIVERINST = core::ptr::null_mut();
         let pDriverBase: PWINE_ACMLOCALDRIVER = (*paldrv).pLocalDriver;
 
-        MSACM_DRIVER_SendMessage(paldrv, DRV_CLOSE, 0, 0);
+        MSACM_DRIVER_SendMessage!(paldrv, DRV_CLOSE, 0, 0);
         (*paldrv).dwDriverID = 0;
 
         if (*paldrv).bSession != 0 {
@@ -1413,15 +1413,15 @@ pub unsafe extern "C" fn MSACM_CloseLocalDriver(paldrv: PWINE_ACMLOCALDRIVERINST
         ) == 1
             && (*lpDrv0).bSession != 0
         {
-            MSACM_DRIVER_SendMessage(lpDrv0, DRV_CLOSE, 0, 0);
+            MSACM_DRIVER_SendMessage!(lpDrv0, DRV_CLOSE, 0, 0);
             (*lpDrv0).dwDriverID = 0;
             MSACM_RemoveFromList(lpDrv0);
-            HeapFree(MSACM_hHeap, 0, lpDrv0);
+            HeapFree(MSACM_hHeap, 0, (lpDrv0).cast());
         }
 
-        HeapFree(MSACM_hHeap, 0, paldrv);
-        return TRUE;
+        HeapFree(MSACM_hHeap, 0, (paldrv).cast());
+        return (TRUE) as LRESULT;
     }
     ERR!("unable to close driver instance\n");
-    return FALSE;
+    return (FALSE) as LRESULT;
 }

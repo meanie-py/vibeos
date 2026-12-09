@@ -91,7 +91,7 @@ pub unsafe extern "C" fn MCIWndRegisterClass() -> BOOL {
     let mut wc: WNDCLASSW = core::mem::zeroed();
 
     wc.style = (CS_VREDRAW | CS_HREDRAW | CS_DBLCLKS | CS_OWNDC | CS_GLOBALCLASS) as UINT;
-    wc.lpfnWndProc = Some(MCIWndProc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT) as WNDPROC;
+    wc.lpfnWndProc = Some(MCIWndProc);
     wc.cbClsExtra = 0 as core::ffi::c_int;
     wc.cbWndExtra = core::mem::size_of::<*mut MCIWndInfo>() as core::ffi::c_int;
     wc.hInstance = MSVFW32_hModule as HINSTANCE;
@@ -102,13 +102,13 @@ pub unsafe extern "C" fn MCIWndRegisterClass() -> BOOL {
     wc.lpszClassName = core::ptr::addr_of!(mciWndClassW) as *const WCHAR as LPCWSTR;
 
     if RegisterClassW(core::ptr::addr_of_mut!(wc)) != 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     if GetLastError() == ERROR_CLASS_ALREADY_EXISTS as DWORD {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn MCIWndCreateW(
     TRACE!("%p %p %lx %s\n", hwndParent, hInstance, dwStyle, debugstr_w(szFile));
     MCIWndRegisterClass();
     if hInstance.is_null() {
-        hInstance = GetModuleHandleW(0) as HINSTANCE;
+        hInstance = GetModuleHandleW(core::ptr::null()) as HINSTANCE;
     }
     if !hwndParent.is_null() {
         dwStyle |= (WS_VISIBLE | WS_BORDER) as DWORD;
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn MCIWndCreateW(
         300 as ::core::ffi::c_int,
         0 as ::core::ffi::c_int,
         hwndParent,
-        0,
+        core::ptr::null_mut(),
         hInstance,
         szFile as LPVOID,
     );
@@ -250,7 +250,7 @@ unsafe extern "C" fn MCIWND_UpdateState(mwi: *mut MCIWndInfo) {
     MCIWND_notify_pos(mwi);
 
     if ((*mwi).dwStyle & MCIWNDF_NOPLAYBAR) == 0 {
-        SendDlgItemMessageW((*mwi).hWnd, CTL_TRACKBAR, TBM_SETPOS, TRUE, (*mwi).position);
+        SendDlgItemMessageW((*mwi).hWnd, CTL_TRACKBAR, TBM_SETPOS, (TRUE) as WPARAM, ((*mwi).position) as LPARAM);
     }
 
     if ((*mwi).dwStyle & MCIWNDF_SHOWALL) == 0 {
@@ -373,7 +373,7 @@ unsafe extern "C" fn MCIWND_Create(hWnd: HWND, cs: LPCREATESTRUCTW) -> LRESULT {
 
         hChld = CreateWindowExW(
             0 as DWORD,
-            TRACKBAR_CLASSW as LPCWSTR,
+            (TRACKBAR_CLASSW).as_ptr() as LPCWSTR,
             core::ptr::null_mut(),
             (WS_CHILD | WS_VISIBLE) as DWORD,
             64 as ::core::ffi::c_int,
@@ -435,10 +435,10 @@ unsafe extern "C" fn MCIWND_ToggleState(mwi: *mut MCIWndInfo) {
         0,
         0,
     ) {
-        MCI_MODE_NOT_READY | MCI_MODE_RECORD | MCI_MODE_SEEK | MCI_MODE_OPEN => {
+        __c if __c == MCI_MODE_NOT_READY as _ || __c == MCI_MODE_RECORD as _ || __c == MCI_MODE_SEEK as _ || __c == MCI_MODE_OPEN as _ => {
             TRACE!("Cannot do much...\n");
         }
-        MCI_MODE_PAUSE => {
+        __c if __c == MCI_MODE_PAUSE as _ => {
             SendMessageW(
                 (*mwi).hWnd,
                 MCI_RESUME,
@@ -446,7 +446,7 @@ unsafe extern "C" fn MCIWND_ToggleState(mwi: *mut MCIWndInfo) {
                 0,
             );
         }
-        MCI_MODE_PLAY => {
+        __c if __c == MCI_MODE_PLAY as _ => {
             SendMessageW(
                 (*mwi).hWnd,
                 MCI_PAUSE,
@@ -454,7 +454,7 @@ unsafe extern "C" fn MCIWND_ToggleState(mwi: *mut MCIWndInfo) {
                 0,
             );
         }
-        MCI_MODE_STOP => {
+        __c if __c == MCI_MODE_STOP as _ => {
             SendMessageW(
                 (*mwi).hWnd,
                 MCI_STOP,
@@ -470,7 +470,7 @@ unsafe extern "C" fn MCIWND_Command(mwi: *mut MCIWndInfo, wParam: WPARAM, lParam
     match LOWORD!(wParam) as i32 {
         CTL_PLAYSTOP => { MCIWND_ToggleState(mwi); }
         CTL_MENU | CTL_TRACKBAR | _ => {
-            FIXME!("support for command %04x not implement yet\n", LOWORD!(wParam));
+            FIXME!("support for command %04x not implement yet\n", LOWORD!(wParam) as ::core::ffi::c_uint);
         }
     }
     return 0 as LRESULT;
@@ -562,7 +562,7 @@ unsafe extern "C" fn mci_get_devcaps(mwi: *mut MCIWndInfo, cap: UINT) -> LRESULT
     (*mwi).lasterror = mciSendCommandW(
         (*mwi).mci,
         MCI_GETDEVCAPS,
-        MCI_GETDEVCAPS_ITEM,
+        (MCI_GETDEVCAPS_ITEM) as DWORD_PTR,
         core::ptr::addr_of_mut!(mci_devcaps) as DWORD_PTR,
     );
     if (*mwi).lasterror != 0 {
@@ -604,7 +604,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 SendMessageW(hWnd, MCI_CLOSE, 0, 0);
             }
 
-            free(mwi);
+            free((mwi).cast());
 
             DestroyWindow(GetDlgItem(hWnd, CTL_MENU));
             DestroyWindow(GetDlgItem(hWnd, CTL_PLAYSTOP));
@@ -624,7 +624,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             mciSendCommandW(
                 (*mwi).mci,
                 MCI_UPDATE,
-                MCI_DGV_UPDATE_HDC | MCI_DGV_UPDATE_PAINT,
+                (MCI_DGV_UPDATE_HDC | MCI_DGV_UPDATE_PAINT) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_update) as DWORD_PTR,
             );
 
@@ -639,7 +639,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
         }
 
         WM_KEYDOWN => {
-            return MCIWND_KeyDown(mwi, wParam) as LRESULT;
+            return MCIWND_KeyDown(mwi, (wParam) as UINT) as LRESULT;
         }
 
         WM_NCACTIVATE => {
@@ -662,7 +662,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
         WM_SIZE => {
             SetWindowPos(
                 GetDlgItem(hWnd, CTL_PLAYSTOP),
-                0,
+                core::ptr::null_mut(),
                 0,
                 (HIWORD!(lParam) as c_int) - 32,
                 0,
@@ -671,7 +671,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             );
             SetWindowPos(
                 GetDlgItem(hWnd, CTL_MENU),
-                0,
+                core::ptr::null_mut(),
                 32,
                 (HIWORD!(lParam) as c_int) - 32,
                 0,
@@ -680,7 +680,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             );
             SetWindowPos(
                 GetDlgItem(hWnd, CTL_TRACKBAR),
-                0,
+                core::ptr::null_mut(),
                 64,
                 (HIWORD!(lParam) as c_int) - 32,
                 (LOWORD!(lParam) as c_int) - 64,
@@ -741,7 +741,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_WHERE,
-                MCI_DGV_WHERE_SOURCE,
+                (MCI_DGV_WHERE_SOURCE) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_rect) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -758,7 +758,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_WHERE,
-                MCI_DGV_WHERE_DESTINATION,
+                (MCI_DGV_WHERE_DESTINATION) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_rect) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -776,7 +776,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_PUT,
-                MCI_DGV_PUT_SOURCE,
+                (MCI_DGV_PUT_SOURCE) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_put) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -793,7 +793,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_PUT,
-                MCI_DGV_PUT_DESTINATION | MCI_DGV_RECT,
+                (MCI_DGV_PUT_DESTINATION | MCI_DGV_RECT) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_put) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -810,7 +810,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_STATUS,
-                MCI_STATUS_ITEM,
+                (MCI_STATUS_ITEM) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_status) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -827,7 +827,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_STATUS,
-                MCI_STATUS_ITEM | MCI_STATUS_START,
+                (MCI_STATUS_ITEM | MCI_STATUS_START) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_status) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -863,7 +863,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmd) as LPCSTR,
                         lParam as LPSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                 } else {
                     let mut cmdW: [WCHAR; 64] = [0; 64];
@@ -881,7 +881,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmdW) as LPCWSTR,
                         lParam as LPWSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                 }
 
@@ -894,7 +894,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_STATUS,
-                MCI_STATUS_ITEM,
+                (MCI_STATUS_ITEM) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_status) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -925,7 +925,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmd) as LPCSTR,
                         lParam as LPSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                 } else {
                     let mut cmdW: [WCHAR; 64] = [0; 64];
@@ -943,7 +943,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmdW) as LPCWSTR,
                         lParam as LPWSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                 }
 
@@ -956,7 +956,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_STATUS,
-                MCI_STATUS_ITEM,
+                (MCI_STATUS_ITEM) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_status) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -974,7 +974,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_PLAY,
-                MCI_FROM | MCI_NOTIFY,
+                (MCI_FROM | MCI_NOTIFY) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_play) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -995,7 +995,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_PLAY,
-                MCI_TO | MCI_NOTIFY,
+                (MCI_TO | MCI_NOTIFY) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_play) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -1018,20 +1018,19 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 MCI_DEVTYPE_DIGITAL_VIDEO => {
                     flags |= MCI_DGV_PLAY_REVERSE as DWORD;
                 }
-                MCI_DEVTYPE_VCR => {
-                    flags |= MCI_VCR_PLAY_REVERSE as DWORD;
-                }
+                // No VCR arm: the C's is under `#ifdef MCI_VCR_PLAY_REVERSE`, which no header
+                // defines, so a VCR takes the default (ANIMATION) arm there too.
                 MCI_DEVTYPE_VIDEODISC => {
                     flags |= MCI_VD_PLAY_REVERSE as DWORD;
                 }
-                _ | MCI_DEVTYPE_ANIMATION => {
+                _ => {  // C: `default: case MCI_DEVTYPE_ANIMATION:`
                     flags |= MCI_ANIM_PLAY_REVERSE as DWORD;
                 }
             }
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_PLAY,
-                flags,
+                (flags) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_play) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -1148,7 +1147,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandA(
                 (*mwi).mci,
                 MCI_SYSINFO,
-                MCI_SYSINFO_INSTALLNAME,
+                (MCI_SYSINFO_INSTALLNAME) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_sysinfo) as DWORD_PTR,
             );
             while (len as WPARAM) < wParam && *str.offset(len as isize) != 0 {
@@ -1167,7 +1166,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_SYSINFO,
-                MCI_SYSINFO_INSTALLNAME,
+                (MCI_SYSINFO_INSTALLNAME) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_sysinfo) as DWORD_PTR,
             );
             while (len as WPARAM) < wParam && *str.offset(len as isize) != 0 {
@@ -1227,7 +1226,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmd) as LPCSTR,
                         lParam as LPSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                     if (*mwi).lasterror != 0 {
                         return 0 as LRESULT;
@@ -1249,7 +1248,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                         core::ptr::addr_of_mut!(cmdW) as LPCWSTR,
                         lParam as LPWSTR,
                         wParam as UINT,
-                        0,
+                        core::ptr::null_mut(),
                     );
                     if (*mwi).lasterror != 0 {
                         return 0 as LRESULT;
@@ -1261,7 +1260,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_STATUS,
-                MCI_STATUS_ITEM,
+                (MCI_STATUS_ITEM) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_status) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -1329,7 +1328,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             TRACE!("MCIWNDM_CAN_CONFIG\n");
             if !(*mwi).hdrv.is_null() {
                 return SendDriverMessage(
-                    (*mwi).hdrv,
+                    ((*mwi).hdrv).cast(),
                     DRV_QUERYCONFIGURE,
                     0,
                     0,
@@ -1356,11 +1355,11 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 AdjustWindowRect(
                     core::ptr::addr_of_mut!(rc),
                     GetWindowLongW(hWnd, GWL_STYLE) as _,
-                    FALSE,
+                    (FALSE) as BOOL,
                 );
                 SetWindowPos(
                     hWnd,
-                    0,
+                    core::ptr::null_mut(),
                     0,
                     0,
                     (rc.right - rc.left) as _,
@@ -1383,7 +1382,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 MCI_SET,
-                MCI_SET_DOOR_OPEN | MCI_NOTIFY,
+                (MCI_SET_DOOR_OPEN | MCI_NOTIFY) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_set) as DWORD_PTR,
             );
             MCIWND_notify_mode(mwi);
@@ -1417,9 +1416,9 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             let mut mci_seek: MCI_SEEK_PARMS = core::mem::zeroed(); /* Layout is usable as MCI_XYZ_STEP_PARMS */
             let mut flags: DWORD = (if MCI_STEP == wMsg {
                 0
-            } else if MCIWND_START == lParam {
+            } else if MCIWND_START as LPARAM == lParam {
                 MCI_SEEK_TO_START
-            } else if MCIWND_END == lParam {
+            } else if MCIWND_END as LPARAM == lParam {
                 MCI_SEEK_TO_END
             } else {
                 MCI_TO
@@ -1429,7 +1428,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             (*mwi).lasterror = mciSendCommandW(
                 (*mwi).mci,
                 wMsg,
-                flags,
+                (flags) as DWORD_PTR,
                 core::ptr::addr_of_mut!(mci_seek) as DWORD_PTR,
             );
             if (*mwi).lasterror != 0 {
@@ -1437,7 +1436,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 return (*mwi).lasterror as LRESULT;
             } else {
                 /* update window to reflect the state */
-                InvalidateRect(hWnd, core::ptr::null_mut(), TRUE);
+                InvalidateRect(hWnd, core::ptr::null_mut(), (TRUE) as BOOL);
             }
             return 0 as LRESULT;
         }
@@ -1447,7 +1446,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             let mut mci_generic: MCI_GENERIC_PARMS = core::mem::zeroed();
 
             if !(*mwi).hdrv.is_null() {
-                CloseDriver((*mwi).hdrv, 0, 0);
+                CloseDriver(((*mwi).hdrv).cast(), 0, 0);
                 (*mwi).hdrv = 0 as _;
             }
 
@@ -1477,11 +1476,11 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             AdjustWindowRect(
                 core::ptr::addr_of_mut!(rc),
                 GetWindowLongW(hWnd, GWL_STYLE) as _,
-                FALSE,
+                (FALSE) as BOOL,
             );
             SetWindowPos(
                 hWnd,
-                0,
+                core::ptr::null_mut(),
                 0,
                 0,
                 (rc.right - rc.left) as _,
@@ -1500,7 +1499,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
 
         MCI_CONFIGURE => {
             if !(*mwi).hdrv.is_null() {
-                SendDriverMessage((*mwi).hdrv, DRV_CONFIGURE, hWnd as LPARAM, 0);
+                SendDriverMessage(((*mwi).hdrv).cast(), DRV_CONFIGURE, hWnd as LPARAM, 0);
             }
             return 0 as LRESULT;
         }
@@ -1558,7 +1557,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             let mut mci_open: MCI_OPEN_PARMSW = core::mem::zeroed();
             let mut mci_devcaps: MCI_GETDEVCAPS_PARMS = core::mem::zeroed();
             let mut aliasW: [WCHAR; 64] = [0; 64];
-            let mut drv_name: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+            let mut drv_name: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
             static formatW: [u16; 3] = [0x0025u16, 0x0064, 0x0000];
             static mci32W: [u16; 6] = [0x006Du16, 0x0063, 0x0069, 0x0033, 0x0032, 0x0000];
             static system_iniW: [u16; 11] = [
@@ -1584,13 +1583,13 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 wsprintfW(
                     core::ptr::addr_of_mut!(aliasW) as LPWSTR,
                     core::ptr::addr_of!(formatW) as LPCWSTR,
-                    HandleToLong(hWnd) + 1,
+                    (hWnd as LONG_PTR as LONG) + 1,
                 );
                 mci_open.lpstrAlias = core::ptr::addr_of_mut!(aliasW) as LPCWSTR;
                 (*mwi).lasterror = mciSendCommandW(
                     (*mwi).mci,
                     MCI_OPEN,
-                    MCI_OPEN_ELEMENT | MCI_OPEN_ALIAS | MCI_WAIT,
+                    (MCI_OPEN_ELEMENT | MCI_OPEN_ALIAS | MCI_WAIT) as DWORD_PTR,
                     core::ptr::addr_of_mut!(mci_open) as DWORD_PTR,
                 );
                 SetCursor(hCursor);
@@ -1598,7 +1597,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 if (*mwi).lasterror != 0 && ((*mwi).dwStyle & MCIWNDF_NOERRORDLG) == 0 {
                     /* FIXME: get the caption from resources */
                     static caption: [u16; 10] = [0x004Du16, 0x0043, 0x0049, 0x0020, 0x0045, 0x0072, 0x0072, 0x006F, 0x0072, 0x0000];
-                    let mut error_str: [WCHAR; MAXERRORLENGTH] = [0; MAXERRORLENGTH];
+                    let mut error_str: [WCHAR; (MAXERRORLENGTH) as _] = [0; (MAXERRORLENGTH) as _];
 
                     mciGetErrorStringW(
                         (*mwi).lasterror,
@@ -1616,7 +1615,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 }
 
                 (*mwi).mci = mci_open.wDeviceID;
-                (*mwi).alias = (HandleToLong(hWnd) + 1) as c_int;
+                (*mwi).alias = ((hWnd as LONG_PTR as LONG) + 1) as c_int;
                 (*mwi).lpName = wcsdup(lParam as *mut WCHAR) as _;
 
                 MCIWND_UpdateState(mwi);
@@ -1625,7 +1624,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 (*mwi).lasterror = mciSendCommandW(
                     (*mwi).mci,
                     MCI_GETDEVCAPS,
-                    MCI_GETDEVCAPS_ITEM,
+                    (MCI_GETDEVCAPS_ITEM) as DWORD_PTR,
                     core::ptr::addr_of_mut!(mci_devcaps) as DWORD_PTR,
                 );
                 if (*mwi).lasterror != 0 {
@@ -1661,7 +1660,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                     (*mwi).lasterror = mciSendCommandW(
                         (*mwi).mci,
                         MCI_WINDOW,
-                        MCI_DGV_WINDOW_HWND,
+                        (MCI_DGV_WINDOW_HWND) as DWORD_PTR,
                         core::ptr::addr_of_mut!(mci_window) as DWORD_PTR,
                     );
                     if (*mwi).lasterror != 0 {
@@ -1690,11 +1689,11 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 AdjustWindowRect(
                     core::ptr::addr_of_mut!(rc),
                     GetWindowLongW(hWnd, GWL_STYLE) as _,
-                    FALSE,
+                    (FALSE) as BOOL,
                 );
                 SetWindowPos(
                     hWnd,
-                    0,
+                    core::ptr::null_mut(),
                     0,
                     0,
                     rc.right - rc.left,
@@ -1731,9 +1730,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
             let mut cmdW: *mut WCHAR = core::ptr::null_mut();
             let mut p: *mut WCHAR = core::ptr::null_mut();
 
-            if (*__RUSTCONV_DBG__).flags != 0 && false {
-                /* placeholder removed */
-            }
+            TRACE!("MCIWNDM_SENDSTRINGW %s\n", debugstr_w(lParam as LPCWSTR));
 
             p = wcschr(lParam as LPCWSTR, ' ' as _) as *mut WCHAR;
             if !p.is_null() {
@@ -1757,7 +1754,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                 cmdW as LPCWSTR,
                 core::ptr::addr_of_mut!((*mwi).return_string) as LPWSTR,
                 ARRAY_SIZE!((*mwi).return_string) as _,
-                0,
+                core::ptr::null_mut(),
             );
             if (*mwi).lasterror != 0 {
                 MCIWND_notify_error(mwi);
@@ -1785,7 +1782,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
 
             if (*mwi).mci != 0 {
                 cmdW = malloc(
-                    ((wcslen(lParam as LPCWSTR) + 64 as c_int) as usize)
+                    ((wcslen(lParam as LPCWSTR) + (64 as c_int) as usize) as usize)
                         * core::mem::size_of::<WCHAR>(),
                 ) as *mut WCHAR;
                 wsprintfW(cmdW as LPWSTR, core::ptr::addr_of!(formatW) as LPCWSTR, (*mwi).alias);
@@ -1795,7 +1792,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
                     cmdW as LPCWSTR,
                     core::ptr::null_mut(),
                     0,
-                    0,
+                    core::ptr::null_mut(),
                 );
 
                 /* fix the range tracking according to the new time format */
@@ -1827,7 +1824,7 @@ unsafe extern "system" fn MCIWndProc(hWnd: HWND, wMsg: UINT, wParam: WPARAM, mut
         return 0 as LRESULT;
     }
 
-    if (GetWindowLongW(hWnd, GWL_EXSTYLE) & WS_EX_MDICHILD) != 0 {
+    if (GetWindowLongW(hWnd, GWL_EXSTYLE) & (WS_EX_MDICHILD as i32)) != 0 {
         return DefMDIChildProcW(hWnd, wMsg, wParam, lParam) as LRESULT;
     }
 

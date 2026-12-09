@@ -74,7 +74,7 @@ pub unsafe extern "system" fn DrawDibClose(hdd: HDRAWDIB) -> BOOL {
     let mut p: *mut *mut WINE_HDD;
 
     if whdd.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*whdd).begun != 0 {
@@ -92,25 +92,25 @@ pub unsafe extern "system" fn DrawDibClose(hdd: HDRAWDIB) -> BOOL {
 
     free(whdd as *mut core::ffi::c_void);
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "system" fn DrawDibEnd(hdd: HDRAWDIB) -> BOOL {
-    let mut ret: BOOL = TRUE;
+    let mut ret: BOOL = (TRUE) as BOOL;
     let mut whdd: *mut WINE_HDD = MSVIDEO_GetHddPtr(hdd);
 
     if whdd.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    (*whdd).hpal = 0; /* Do not free this */
-    (*whdd).hdc = 0;
+    (*whdd).hpal = core::ptr::null_mut(); /* Do not free this */
+    (*whdd).hdc = core::ptr::null_mut();
     free((*whdd).lpbi as *mut core::ffi::c_void);
     (*whdd).lpbi = core::ptr::null_mut();
     free((*whdd).lpbiOut as *mut core::ffi::c_void);
     (*whdd).lpbiOut = core::ptr::null_mut();
 
-    (*whdd).begun = FALSE;
+    (*whdd).begun = (FALSE as i32);
 
     /*if (whdd->lpvbits)
       free(whdd->lpvbuf);*/
@@ -118,18 +118,18 @@ pub unsafe extern "system" fn DrawDibEnd(hdd: HDRAWDIB) -> BOOL {
     if !(*whdd).hMemDC.is_null() {
         SelectObject((*whdd).hMemDC, (*whdd).hOldDib as HGDIOBJ);
         DeleteDC((*whdd).hMemDC);
-        (*whdd).hMemDC = 0;
+        (*whdd).hMemDC = core::ptr::null_mut();
     }
 
     if !(*whdd).hDib.is_null() {
         DeleteObject((*whdd).hDib as HGDIOBJ);
     }
-    (*whdd).hDib = 0;
+    (*whdd).hDib = core::ptr::null_mut();
 
     if !(*whdd).hic.is_null() {
-        ICDecompressEnd((*whdd).hic);
+        ICDecompressEnd!((*whdd).hic);
         ICClose((*whdd).hic);
-        (*whdd).hic = 0;
+        (*whdd).hic = core::ptr::null_mut();
     }
 
     (*whdd).lpvbits = core::ptr::null_mut();
@@ -148,7 +148,7 @@ pub unsafe extern "system" fn DrawDibBegin(
     dySrc: INT,
     wFlags: UINT,
 ) -> BOOL {
-    let mut ret: BOOL = TRUE;
+    let mut ret: BOOL = (TRUE) as BOOL;
     let mut whdd: *mut WINE_HDD;
 
     if wFlags & !(DDF_BUFFER) != 0 {
@@ -157,7 +157,7 @@ pub unsafe extern "system" fn DrawDibBegin(
 
     whdd = MSVIDEO_GetHddPtr(hdd);
     if whdd.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*whdd).begun != 0 {
@@ -177,33 +177,33 @@ pub unsafe extern "system" fn DrawDibBegin(
                 "Could not open IC. biCompression == 0x%08lx\n",
                 (*lpbi).biCompression
             );
-            ret = FALSE;
+            ret = (FALSE) as BOOL;
         }
 
         if ret != 0 {
-            size = ICDecompressGetFormat((*whdd).hic, lpbi, core::ptr::null_mut()) as DWORD;
+            size = ICDecompressGetFormat!((*whdd).hic, lpbi, core::ptr::null_mut::<BITMAPINFO>()) as DWORD;
             if size == ICERR_UNSUPPORTED as DWORD {
                 WARN!("Codec doesn't support GetFormat, giving up.\n");
-                ret = FALSE;
+                ret = (FALSE) as BOOL;
             }
         }
 
         if ret != 0 {
             (*whdd).lpbiOut = malloc(size as usize) as LPBITMAPINFOHEADER;
 
-            if ICDecompressGetFormat((*whdd).hic, lpbi, (*whdd).lpbiOut)
-                != ICERR_OK as LRESULT
+            if ICDecompressGetFormat!((*whdd).hic, lpbi, (*whdd).lpbiOut)
+                != ICERR_OK as LONG
             {
-                ret = FALSE;
+                ret = (FALSE) as BOOL;
             }
         }
 
         if ret != 0 {
             /* FIXME: Use Ex functions if available? */
-            if ICDecompressBegin((*whdd).hic, lpbi, (*whdd).lpbiOut)
+            if ICDecompressBegin!((*whdd).hic, lpbi, (*whdd).lpbiOut)
                 != ICERR_OK as LRESULT
             {
-                ret = FALSE;
+                ret = (FALSE) as BOOL;
             }
         }
     } else {
@@ -211,7 +211,7 @@ pub unsafe extern "system" fn DrawDibBegin(
 
         if (*lpbi).biHeight <= 0 {
             /* we don't draw inverted DIBs */
-            ret = FALSE;
+            ret = (FALSE) as BOOL;
         } else {
             dwSize = ((*lpbi).biSize as usize).wrapping_add(
                 (num_colours(lpbi as *const BITMAPINFOHEADER) as usize)
@@ -235,16 +235,16 @@ pub unsafe extern "system" fn DrawDibBegin(
             (*whdd).lpbiOut as *mut BITMAPINFO,
             DIB_RGB_COLORS,
             core::ptr::addr_of_mut!((*whdd).lpvbits),
-            0,
+            core::ptr::null_mut(),
             0,
         );
         if !(*whdd).hDib.is_null() {
             /* nothing */
         } else {
-            ret = FALSE;
+            ret = (FALSE) as BOOL;
             /* nothing */
         }
-        (*whdd).hOldDib = SelectObject((*whdd).hMemDC, (*whdd).hDib) as HBITMAP;
+        (*whdd).hOldDib = SelectObject((*whdd).hMemDC, ((*whdd).hDib).cast()) as HBITMAP;
     }
 
     if ret != 0 {
@@ -259,8 +259,8 @@ pub unsafe extern "system" fn DrawDibBegin(
         );
         (*whdd).dxSrc = dxSrc;
         (*whdd).dySrc = dySrc;
-        (*whdd).begun = TRUE;
-        (*whdd).hpal = 0;
+        (*whdd).begun = (TRUE as i32);
+        (*whdd).hpal = core::ptr::null_mut();
     } else {
         if !(*whdd).hic.is_null() {
             ICClose((*whdd).hic);
@@ -436,13 +436,13 @@ pub unsafe extern "system" fn DrawDibDraw(
 #[no_mangle]
 pub unsafe extern "system" fn DrawDibStart(hdd: HDRAWDIB, rate: DWORD) -> BOOL {
     // FIXME("(%p, %ld), stub\n", hdd, rate);
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DrawDibStop(hdd: HDRAWDIB) -> BOOL {
     // FIXME("(%p), stub\n", hdd);
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -453,7 +453,7 @@ pub unsafe extern "system" fn DrawDibChangePalette(
     lppe: LPPALETTEENTRY,
 ) -> BOOL {
     // FIXME("(%p, 0x%08x, 0x%08x, %p), stub\n", hdd, iStart, iLen, lppe);
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -462,7 +462,7 @@ pub unsafe extern "system" fn DrawDibSetPalette(hdd: HDRAWDIB, hpal: HPALETTE) -
 
     whdd = MSVIDEO_GetHddPtr(hdd);
     if whdd.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     (*whdd).hpal = hpal;
@@ -472,7 +472,7 @@ pub unsafe extern "system" fn DrawDibSetPalette(hdd: HDRAWDIB, hpal: HPALETTE) -
         RealizePalette((*whdd).hdc);
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -492,7 +492,7 @@ pub unsafe extern "system" fn DrawDibGetPalette(hdd: HDRAWDIB) -> HPALETTE {
 
     whdd = MSVIDEO_GetHddPtr(hdd);
     if whdd.is_null() {
-        return FALSE;
+        return core::ptr::null_mut();
     }
 
     return (*whdd).hpal;
@@ -529,7 +529,7 @@ pub unsafe extern "system" fn DrawDibRealize(hdd: HDRAWDIB, hdc: HDC, fBackgroun
 #[no_mangle]
 pub unsafe extern "system" fn DrawDibTime(hdd: HDRAWDIB, lpddtime: LPDRAWDIBTIME) -> BOOL {
     // FIXME("(%p, %p) stub\n", hdd, lpddtime);
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
