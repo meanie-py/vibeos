@@ -31,7 +31,12 @@ include_directories(${REACTOS_SOURCE_DIR}/sdk/include/reactos/drivers)
 # guid.c (GUID data) + the 4 empty stub TUs stay C:
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # Generated inputs those compiles read, ordered before them.
-add_library(pcix_shims OBJECT rust_varargs_shim.c usage.c intrface/ideintrf.c pci/devhere.c pci/romimage.c guid.c)
+# usage.c: translated to pcix-rust/src/usage.rs (Haiku 5.5); inert source.
+# intrface/ideintrf.c, pci/devhere.c, pci/romimage.c: no code at all (includes only), dropped.
+# rust_varargs_shim.c stays C (va_arg/variadic, which stable Rust cannot define); guid.c stays C
+# (DEFINE_GUID instances of iotypes.h/wdmguid.h under INITGUID -- two of the twelve pcix uses,
+# GUID_PCI_CARDBUS_INTERFACE_PRIVATE and GUID_PCI_PME_INTERFACE, are in no generated GUID crate).
+add_library(pcix_shims OBJECT rust_varargs_shim.c guid.c)
 target_link_libraries(pcix_shims PRIVATE arbiter libntoskrnl libhal)
 add_dependencies(pcix_shims pciclass)
 add_cargo_module(pcix pcix-cargo pcix.sys
