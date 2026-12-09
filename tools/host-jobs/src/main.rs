@@ -967,6 +967,7 @@ fn run() -> io::Result<i32> {
             "expected compile/link/lint kind and command",
         ));
     }
+    let kind = settle_kind(kind, &args);
     cached |= Path::new(&args[0])
         .file_name()
         .is_some_and(|n| n == "sccache" || n == "ccache");
@@ -1067,6 +1068,28 @@ fn run() -> io::Result<i32> {
         telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached)
     }
 }
+/// A `link` ticket whose program is an ARCHIVER runs as `compile`. Callers file by tool
+/// family (reactos-link's cell builds send `*-ar rcs`, cmake's launcher sends every static
+/// library through `--kind link`), and the link class is capped fleet-wide at 4 because lld
+/// is the RAM-heavy step. An archiver is not: across 5,059 `ar rcs` jobs in
+/// job-metrics.jsonl (2026-12-08) peak RSS was 56 MiB (p99 29 MiB) and p99 run time 37 ms,
+/// yet they queued behind real links for up to 924 s apiece, several in sequence per cargo
+/// cell (~90 min wall on one arm64 cell build). Decided here rather than at each caller, so
+/// the fix needs no rebuild of anything that calls the broker.
+fn settle_kind(kind: String, args: &[std::ffi::OsString]) -> String {
+    if kind != "link" {
+        return kind;
+    }
+    let program = args.iter().map(Path::new).find(|p| {
+        !p.file_name().is_some_and(|n| n == "ccache" || n == "sccache")
+    });
+    let archiver = program.and_then(|p| p.file_name()).is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n == "ar" || n.ends_with("-ar") || n.ends_with("ranlib")
+    });
+    if archiver { "compile".into() } else { kind }
+}
+
 fn rust_kind(args: &[std::ffi::OsString]) -> &'static str {
     let mut crate_type = None;
     let mut emits_link = false;
@@ -1115,6 +1138,21 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archivers_never_take_a_link_slot() {
+        let k = |kind: &str, argv: &[&str]| {
+            settle_kind(kind.into(), &argv.iter().map(std::ffi::OsString::from).collect::<Vec<_>>())
+        };
+        for ar in ["/x/bin/aarch64-w64-mingw32-ar", "/usr/bin/ar", "/usr/bin/ranlib", "llvm-ranlib"] {
+            assert_eq!(k("link", &[ar, "rcs", "lib.a"]), "compile", "{ar}");
+        }
+        assert_eq!(k("link", &["ccache", "/x/bin/x86_64-w64-mingw32-ar", "crT", "l.a"]), "compile");
+        assert_eq!(k("link", &["/x/bin/x86_64-w64-mingw32-clang", "-o", "x.dll"]), "link");
+        assert_eq!(k("link", &["/x/bin/ld.lld", "-o", "x.dll"]), "link");
+        assert_eq!(k("link", &["/x/bin/llvm-ar-wrapper-but-actually-lld"]), "link");
+        assert_eq!(k("lint", &["/usr/bin/ar"]), "lint", "only link tickets are re-filed");
+    }
     #[test]
     fn aging() {
         assert_eq!(effective_rank(2, 0, 119999), 2);
