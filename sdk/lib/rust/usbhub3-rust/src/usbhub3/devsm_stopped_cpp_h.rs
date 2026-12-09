@@ -243,7 +243,7 @@ impl DeviceMachine {
 
         let m_Resume_adj: isize = (*this_).__m_Resume_adj;
         let m_Resume_this: *mut DeviceMachine = (this_ as *mut u8).offset(m_Resume_adj) as *mut DeviceMachine;
-        let m_Resume_fn = (*this_).m_Resume.unwrap();
+        let m_Resume_fn = (*this_).m_Resume.unwrap_unchecked();
         return m_Resume_fn(&mut *m_Resume_this);
     }
     pub unsafe fn EnterReadingDeviceText(&mut self) -> SM_RESULT {
@@ -747,7 +747,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded | DsmEvent_Failed => {
-                let f = (*this_).m_Resume.unwrap();
+                let f = (*this_).m_Resume.unwrap_unchecked();
                 let adj = (*this_).__m_Resume_adj;
                 let obj = ((this_ as *mut u8).offset(adj)) as *mut DeviceMachine;
                 return f(&mut *obj);

@@ -99,7 +99,7 @@ unsafe extern "system" fn HubWmiCreateInstance(
 pub unsafe extern "system" fn HubMakeUsb2StyleDescriptor(Hub: *mut HubFdo, Descriptor: PUSB_HUB_DESCRIPTOR) {
     let mut MaskBytes: ULONG;
 
-    core::ptr::write_bytes(Descriptor, 0, core::mem::size_of::<USB_HUB_DESCRIPTOR>());
+    core::ptr::write_bytes(Descriptor, 0, 1); // count is in ELEMENTS of *p: the translation passed sizeof, overrunning by sizeof(T)^2 - sizeof(T)
 
     if (*Hub).IsRootHub() != 0 {
         (*Descriptor).bPowerOnToPowerGood = 2;
@@ -107,7 +107,7 @@ pub unsafe extern "system" fn HubMakeUsb2StyleDescriptor(Hub: *mut HubFdo, Descr
         core::ptr::copy_nonoverlapping(
             core::ptr::addr_of!((*Hub).m_HubDescriptor.Usb20) as *const USB_HUB_DESCRIPTOR,
             Descriptor,
-            core::mem::size_of::<USB_HUB_DESCRIPTOR>(),
+            1, // one USB_HUB_DESCRIPTOR (the count is in elements)
         );
         return;
     } else if (*Hub).m_Parent.HubSpeed == UsbSuperSpeed {

@@ -30,7 +30,7 @@ pub unsafe extern "system" fn HubDescInitDeviceContext(
 }
 #[no_mangle]
 pub unsafe extern "system" fn HubDescInitHubContext(Context: *mut HubDescContext, BcdUsb: USHORT, Speed: USB_DEVICE_SPEED) {
-    core::ptr::write_bytes(Context, 0, core::mem::size_of::<HubDescContext>());
+    core::ptr::write_bytes(Context, 0, 1); // count is in ELEMENTS of *p: the translation passed sizeof, overrunning by sizeof(T)^2 - sizeof(T)
     (*Context).BcdUsb = BcdUsb;
     (*Context).Speed = Speed;
     (*Context).ForHub = TRUE;
@@ -311,40 +311,40 @@ unsafe extern "system" fn GateApplies(Ctx: *const HubDescContext, Kind: Gate) ->
     let Newer: bool = (*Ctx).Strictest != 0 || Bcd > 0x0200;
 
     match Kind {
-        Always => {
+        Gate_Always => {
             return TRUE;
         }
 
-        Legacy => {
+        Gate_Legacy => {
             return (Newer || (*Ctx).LegacyStrict != 0) as BOOLEAN;
         }
 
-        NewRule => {
+        Gate_NewRule => {
             return Newer as BOOLEAN;
         }
 
-        Versioned => {
+        Gate_Versioned => {
             return ((*Ctx).Strictest != 0
                 || (Bcd >= 0x0201 && Bcd <= 0x0210)
                 || (Bcd >= 0x0300 && Bcd <= 0x0310)) as BOOLEAN;
         }
 
         /* QUIRK: 0x0210 itself is excluded for the USB 2.0 extension */
-        Cap20 => {
+        Gate_Cap20 => {
             return ((*Ctx).Strictest != 0
                 || (Bcd >= 0x0201 && Bcd < 0x0210)) as BOOLEAN;
         }
 
-        CapSs => {
+        Gate_CapSs => {
             return ((*Ctx).Strictest != 0
                 || (Bcd >= 0x0300 && Bcd <= 0x0310)) as BOOLEAN;
         }
 
-        CapSsp => {
+        Gate_CapSsp => {
             return ((*Ctx).Strictest != 0 || Bcd == 0x0310) as BOOLEAN;
         }
 
-        Reserved => {
+        Gate_Reserved => {
             return (*Ctx).ReservedFields;
         }
 

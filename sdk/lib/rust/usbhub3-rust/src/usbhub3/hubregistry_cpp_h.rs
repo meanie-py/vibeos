@@ -1175,7 +1175,7 @@ unsafe extern "system" fn HubReadUxdPortRecord(Hub: *mut HubFdo, PortNumber: USH
     let mut UxdKey: WDFKEY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
-    core::ptr::write_bytes(Record, 0, core::mem::size_of::<HubUxdSettings>());
+    core::ptr::write_bytes(Record, 0, 1); // count is in ELEMENTS of *p: the translation passed sizeof, overrunning by sizeof(T)^2 - sizeof(T)
 
     Status = HubOpenHubKey(Hub, KEY_READ | KEY_WRITE, core::ptr::addr_of_mut!(HubKey));
     if !NT_SUCCESS!(Status) {

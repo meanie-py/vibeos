@@ -1627,7 +1627,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                     continue;
                 }
 
-                let handler = (*walk).Handler.unwrap();
+                let handler = (*walk).Handler.unwrap_unchecked();
                 result = handler(&mut *(*this_).Self_(), Ev);
                 if (result.Kind) as u32 != SmResultUnhandled {
                     result.Frame = frame as UCHAR;

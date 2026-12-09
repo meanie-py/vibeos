@@ -620,7 +620,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        let f = (*this_).m_AfterProgram.unwrap();
+        let f = (*this_).m_AfterProgram.unwrap_unchecked();
         let adj = (*this_).__m_AfterProgram_adj;
         return f(&mut *((this_ as *mut u8).offset(adj) as *mut DeviceMachine), Event);
     }

@@ -124,7 +124,7 @@ impl DeviceMachine {
     }
     pub unsafe fn EnterPassiveStep(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        let Then = (*this_).m_Then.unwrap();
+        let Then = (*this_).m_Then.unwrap_unchecked();
         let adj = (*this_).__m_Then_adj;
         let obj = ((this_ as *mut u8).offset(adj)) as *mut DeviceMachine;
         return Then(&mut *obj);
@@ -287,7 +287,7 @@ impl DeviceMachine {
     }
     pub unsafe fn EnterStarting(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        let f = (*this_).m_Then.unwrap();
+        let f = (*this_).m_Then.unwrap_unchecked();
         let adj_this = ((this_ as *mut u8).offset((*this_).__m_Then_adj)) as *mut DeviceMachine;
         return f(&mut *adj_this);
     }
@@ -394,7 +394,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).DeleteDefaultEndpoint();
         (*this_).DeleteDeviceInController();
-        let f = (*this_).m_AfterDelete.unwrap();
+        let f = (*this_).m_AfterDelete.unwrap_unchecked();
         let adj = (*this_).__m_AfterDelete_adj;
         let obj: &mut DeviceMachine = &mut *((this_ as *mut u8).offset(adj) as *mut DeviceMachine);
         return f(obj);

@@ -142,7 +142,9 @@ unsafe extern "system" fn HubChildU1FromPipes(Child: *mut HubChild, Timeout: PUC
     }
 
     /* Only the low byte is kept before capping: 0x105 gives 5 */
-    *Timeout = min(Longest as UCHAR, (U1_TIMEOUT_LONGEST as u8));
+    // The C's own QUIRK (devlpm.cpp:215, `min((UCHAR)Longest, ..)`): narrow FIRST, then cap.
+    let LowByte: UCHAR = Longest as UCHAR;
+    *Timeout = min(LowByte, U1_TIMEOUT_LONGEST as UCHAR);
     return TRUE;
 }
 

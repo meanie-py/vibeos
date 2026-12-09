@@ -262,7 +262,7 @@ pub unsafe extern "system" fn HubConnectorNodeForPort(Port: *mut HubPort) -> PVO
 }
 
 unsafe extern "system" fn HubConnectorSetRootId(Hub: *mut HubFdo, Port: *mut HubPort, Usb30Port: ULONG) {
-    core::ptr::write_bytes(core::ptr::addr_of_mut!((*Port).m_ConnectorId), 0, core::mem::size_of::<HubConnectorId>());
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*Port).m_ConnectorId), 0, 1); // count is in ELEMENTS of *p: the translation passed sizeof, overrunning by sizeof(T)^2 - sizeof(T)
     (*Port).m_ConnectorId.Type = HUB_CONNECTOR_ROOT;
     core::ptr::copy_nonoverlapping(
         core::ptr::addr_of!((*Hub).m_HubNumber) as *const u8,

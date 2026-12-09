@@ -200,21 +200,22 @@ unsafe extern "system" fn HubIdEmit(Sink: *const HubIdSink, Id: PCUNICODE_STRING
 
     if !(*Sink).Init.is_null() {
         match (*Sink).Kind {
-            Device => {
+            HubIdKind_Device => {
                 Status = WdfPdoInitAssignDeviceID((*Sink).Init, Id);
             }
 
-            Hardware => {
+            HubIdKind_Hardware => {
                 Status = WdfPdoInitAddHardwareID((*Sink).Init, Id);
             }
 
-            Compatible => {
+            HubIdKind_Compatible => {
                 Status = WdfPdoInitAddCompatibleID((*Sink).Init, Id);
             }
 
-            Container => {
+            HubIdKind_Container => {
                 Status = WdfPdoInitAssignContainerID((*Sink).Init, Id);
             }
+            _ => {}
         }
 
         if !NT_SUCCESS!(Status) {

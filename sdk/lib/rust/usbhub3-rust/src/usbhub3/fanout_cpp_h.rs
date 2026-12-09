@@ -553,10 +553,12 @@ impl HubFdo {
         while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Ports) {
             Port = CONTAINING_RECORD!(Entry, HubPort, m_HubLink);
             if ((*Port).Number() as ULONG) >= (*this_).m_Interrupt.Bitmap.SizeOfBitMap
-                || !RtlCheckBit(
+                // C's logical `!`: bitwise `!` on the BOOLEAN was nonzero for 0 AND 1, so
+                // every port was skipped and no status change was ever delivered.
+                || RtlCheckBit(
                     core::ptr::addr_of_mut!((*this_).m_Interrupt.Bitmap),
                     (*Port).Number() as ULONG,
-                ) != 0
+                ) == 0
             {
                 Entry = (*Entry).Flink;
                 continue;
@@ -674,7 +676,7 @@ impl HubFdo {
             while Entry != core::ptr::addr_of_mut!((*this_).m_Mux.Devices) {
                 'body: {
                     Child = CONTAINING_RECORD!(Entry, HubChild, m_HubLink);
-                    if !((*Child).m_MuxFlags & (ChildMuxFlag_Stopped as ULONG)) != 0 {
+                    if ((*Child).m_MuxFlags & (ChildMuxFlag_Stopped as ULONG)) == 0 { // C logical `!`
                         break 'body;
                     }
 

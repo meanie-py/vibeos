@@ -365,11 +365,16 @@ impl HubMachine {
         Attributes.ParentObject = ((*(*this_).m_Hub).m_Device).cast();
 
         'failed: {
+            // ucxlink.cpp:329: per port, a pointer slot + the info + its speed table.
+            let BlockSize: usize = Count as usize
+                * (core::mem::size_of::<PVOID>()
+                    + core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>()
+                    + HUB_ROOT_PORT_MAX_SPEEDS as usize
+                        * core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>());
             if !NT_SUCCESS!(WdfMemoryCreate(core::ptr::addr_of_mut!(Attributes),
                                             NonPagedPool,
                                             HUB_TAG_PORT,
-                                            Count as usize * (core::mem::size_of::<PVOID>() + core::mem::size_of::<ROOTHUB_30PORT_INFO_EX>() +
-                                                     (HUB_ROOT_PORT_MAX_SPEEDS as usize * core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>())),
+                                            BlockSize,
                                             core::ptr::addr_of_mut!(Block),
                                             core::ptr::addr_of_mut!(Buffer)))
             {

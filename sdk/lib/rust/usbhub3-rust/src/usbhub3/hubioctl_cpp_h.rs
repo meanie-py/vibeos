@@ -162,7 +162,7 @@ unsafe extern "system" fn HubIoBuild20Descriptor(Hub: *mut HubFdo, Descriptor: P
 
     core::ptr::write_bytes(Descriptor as *mut u8, 0, core::mem::size_of::<USB_HUB_DESCRIPTOR>());
 
-    if !(*Hub).IsRootHub() != 0 {
+    if (*Hub).IsRootHub() == 0 { // C logical `!` (bitwise `!` on a BOOLEAN is always nonzero)
         if (*Hub).m_Parent.HubSpeed == UsbHighSpeed || (*Hub).m_Parent.HubSpeed == UsbFullSpeed {
             core::ptr::copy_nonoverlapping(
                 core::ptr::addr_of_mut!((*Hub).m_HubDescriptor.Usb20) as *const u8,

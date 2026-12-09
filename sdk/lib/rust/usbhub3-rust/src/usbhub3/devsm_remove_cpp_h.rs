@@ -158,7 +158,7 @@ impl DeviceMachine {
             return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        let f = (*this_).m_AfterDisable.unwrap();
+        let f = (*this_).m_AfterDisable.unwrap_unchecked();
         let adj_this = ((this_ as *mut u8).offset((*this_).__m_AfterDisable_adj)) as *mut DeviceMachine;
         return f(&mut *adj_this);
     }
@@ -430,7 +430,7 @@ impl DeviceMachine {
         (*this_).DeleteDeviceInController();
         (*this_).ForgetChild();
         (*this_).SignalPnpWaiter();
-        let f = (*this_).m_AfterDelete.unwrap();
+        let f = (*this_).m_AfterDelete.unwrap_unchecked();
         return f(&mut *this_);
     }
     pub unsafe fn CleanupDone(&mut self) -> SM_RESULT {

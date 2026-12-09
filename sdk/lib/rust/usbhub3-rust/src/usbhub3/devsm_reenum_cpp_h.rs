@@ -149,7 +149,7 @@ impl DeviceMachine {
             | DsmEvent_DetachedDeviceEnabled
             | DsmEvent_PortDetached
             | DsmEvent_PdoCleanup => {
-                let f = (*this_).m_AfterReenum.unwrap();
+                let f = (*this_).m_AfterReenum.unwrap_unchecked();
                 let adj = (this_ as *mut u8).offset((*this_).__m_AfterReenum_adj) as *mut DeviceMachine;
                 return f(&mut *adj, Event);
             }

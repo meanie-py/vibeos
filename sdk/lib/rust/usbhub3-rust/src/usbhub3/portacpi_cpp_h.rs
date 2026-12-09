@@ -83,13 +83,14 @@ unsafe extern "system" fn HubAcpiEvaluate(
     Status = HubAcpiSend(Hub, IOCTL_ACPI_EVAL_METHOD_EX, Input, Output, core::ptr::addr_of_mut!(Information));
     if NT_SUCCESS!(Status) == false && !(CheckResultOnNoDevice != 0 && Status == STATUS_NO_SUCH_DEVICE) {
         if Status != STATUS_OBJECT_NAME_NOT_FOUND {
-            DPRINT1!("Hub %p ACPI %s failed 0x%lx\n", Hub, (*Method).MethodName, Status);
+            // MethodName is UCHAR[4] with no NUL: by pointer, and %.4s (the C's %s overreads it).
+            DPRINT1!("Hub %p ACPI %.4s failed 0x%lx\n", Hub, (*Method).MethodName.as_ptr(), Status);
         }
         return Status;
     }
 
     if (*Result).Signature != ACPI_EVAL_OUTPUT_BUFFER_SIGNATURE || (*Result).Count == 0 {
-        DPRINT1!("Hub %p ACPI %s returned no usable result\n", Hub, (*Method).MethodName);
+        DPRINT1!("Hub %p ACPI %.4s returned no usable result\n", Hub, (*Method).MethodName.as_ptr());
         return STATUS_ACPI_INVALID_DATA;
     }
 
