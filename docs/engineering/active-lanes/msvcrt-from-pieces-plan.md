@@ -111,18 +111,21 @@ llvm-nm of the compiled object, checked against cnt-rust's rlib (amd64).
 Support libraries went 11,187 → 5,753, and core 588,282 → 582,848.
 
 **libcntpr, shipped: the kernel CRT linked into ntoskrnl/ntdll/freeldr/win32k and ~12
-cmake drivers.** Per TU, the C symbols cnt-rust does not yet define:
+cmake drivers.** Per TU, the C symbols cnt-rust does not yet define. Compiled is not the
+same as linked: an archive member with no caller is never pulled, so several rows are dead:
 
 | TU | still C-only | verdict |
 |---|---|---|
 | math/exp2f.c | none (cnt-rust has exp2f) | shadowed: drop from libcntpr once every cmake consumer is shown to get cnt-rust |
 | string/atol.c | `_atoldbl` | atol shadowed; port `_atoldbl` (msvcrt-crt-rust fpnum.rs has it) |
-| printf/_vsnprintf, _vsnwprintf, vsprintf, vswprintf, _vscprintf, _vscwprintf, vprintf | all | va_list shells: Rust over cnt-rust streamout, msvcrt printf_shells.rs pattern (`va_list` is `*mut u8` by value). $0 by hand |
+| printf/_vsnprintf, _vsnwprintf, vsprintf, vswprintf, _vscprintf, _vscwprintf | — | **DONE 2026-12-09**: cnt-rust cabi/printf_shells.rs (`cfg(windows)`), REMOVE_ITEM'd from libcntpr and dropped from the ntoskrnl/ntkrnlmp/ntdll/win32k c_shims lists (the cells link C first, so leaving them there would have left the Rust dead). $0 |
+| printf/vprintf | `vprintf` | `vfprintf(stdout, ..)`; no kernel stdout, so it stays C until a caller shows up |
 | printf/sprintf, swprintf, _snprintf, _snwprintf, _swprintf | all | `...` trampolines: stable Rust cannot `va_start`; they stay C as the sanctioned shim |
-| string/wctype.c | `wine_wctype_table` | 2,154-line generated data table, also linked by libwine (C Wine DLLs); `port data`-style emit, but every libwine consumer must get it |
-| string/winesup.c | `_internal_handle_float`, `_LIBCNT_locinfo` | scanf float store helper; port with cnt-rust scanf |
-| math/_invoke_matherr.c | `_invoke_matherr`, `__setusermatherr` | small; port |
-| mbstring/mbstrlen.c, misc/fltused.c | `_mbstrlen`, `_fltused` | small; port |
+| string/wctype.c | `wine_wctype_table` | dead in the kernel (libcntpr.cmake: unused by the linked iswctype), so the archive member is never pulled there; LIVE through libwine for C Wine DLLs. A `port data` emit is the route; the cost is the libwine link surface |
+| string/winesup.c | `_internal_handle_float`, `_LIBCNT_locinfo` | dead: the Rust scanf engine does its own f64 synthesis (libcntpr.cmake Wave SCANF) |
+| math/_invoke_matherr.c | `_invoke_matherr`, `__setusermatherr` | kernel-dead (no callers; libcntpr.cmake). Compiled, never pulled |
+| mbstring/mbstrlen.c | `_mbstrlen` | kernel-dead (no callers; libcntpr.cmake) |
+| misc/fltused.c | `_fltused` | a 2-line marker the MSVC ABI expects; trivial, left C |
 | math/nexttowardf (i386), __math_invalid + sqrt_data (arm64) | per arch | check against cnt-rust math per arch |
 
 **Stays C by rule:**

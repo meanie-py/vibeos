@@ -124,6 +124,15 @@ list(REMOVE_ITEM LIBCNTPR_SOURCE
     # va_end` shells that call the Rust engine.
     printf/streamout.c
     printf/wstreamout.c
+    # The va_list shells: cnt-rust cabi/printf_shells.rs (same _sxprintf body, a
+    # by-value `char*` va_list). The `...` shells (sprintf/_snprintf/swprintf/
+    # _snwprintf/_swprintf) stay C: stable Rust cannot va_start.
+    printf/_vsnprintf.c
+    printf/_vsnwprintf.c
+    printf/vsprintf.c
+    printf/vswprintf.c
+    printf/_vscprintf.c
+    printf/_vscwprintf.c
     # Wave MATH-CLASS: IEEE-754 predicates + integer abs flip to cnt-rust
     # (cabi/math.rs) — pure bit ops, no FP arithmetic, uniform on all 3
     # arches (i386 no-SSE safe). All-arch common LIBCNTPR_MATH_SOURCE.

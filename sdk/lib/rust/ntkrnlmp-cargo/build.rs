@@ -162,14 +162,13 @@ fn main() {
     // replay. Each shell verified disasm-identical vs the header build (WS1 harness).
     // All arches (the kernel's cmlib hive code pulls these on every arch). Moving
     // them empties cntpr_residue → the kernel drops c_from_compile_db entirely.
+    // The va_list shells (vsprintf/_vsnprintf/_vsnwprintf/_vscwprintf) are Rust now:
+    // cnt-rust cabi/printf_shells.rs, from libcntpr_rust.a. Only the `...` ones stay C.
     c_shims.extend_from_slice(&[
         "sdk/lib/crt/printf/sprintf.c",
         "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
         "sdk/lib/crt/printf/_snprintf.c",
         "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
     ]);
 
     // cmake C / cohab static libs (the rust archives — libkernel_rust.a,

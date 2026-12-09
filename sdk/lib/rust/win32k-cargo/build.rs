@@ -162,14 +162,10 @@ fn main() {
     let cntpr_residue: &[&str] = &[
         "sdk/lib/crt/printf/sprintf.c",
         "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
         "sdk/lib/crt/printf/_snprintf.c",
         "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
-        // _vscwprintf (wide char-count) — win32k's body pulls it transitively;
-        // its only dep is wstreamout, which the Rust CRT provides.
-        "sdk/lib/crt/printf/_vscwprintf.c",
+        // The va_list shells (vsprintf/_vsnprintf/_vsnwprintf/_vscwprintf) are Rust now:
+        // cnt-rust cabi/printf_shells.rs, from libcntpr_rust.a. Only the `...` ones stay C.
     ];
 
     let mut linker = Linker::new(target_json)

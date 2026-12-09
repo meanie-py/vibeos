@@ -1,0 +1,123 @@
+//! libcntpr's `va_list` printf shells: `_vsnprintf`, `vsprintf`, `_vsnwprintf`, `vswprintf`,
+//! `_vscprintf`, `_vscwprintf`, over this crate's `streamout`/`wstreamout` engine.
+//!
+//! Transcribed from `sdk/lib/crt/printf/_sxprintf.c` (the body every `_vs*printf.c` includes,
+//! at `USE_VARARGS=1`, `IS_SECAPI=0`) and `_vsc[w]printf.c`. The `...` shells (`sprintf`,
+//! `_snprintf`, `swprintf`, `_snwprintf`, `_swprintf`) stay C: stable Rust cannot `va_start`.
+//! They do not call these; each runs its own copy of the `_sxprintf` body.
+//!
+//! **`va_list` is `*mut u8` by value**, as on all three of our Windows targets: a fixed-arity
+//! function that RECEIVES an already-started cursor is ordinary code, so no `c_variadic` is
+//! needed. That ABI fact is Windows-only, so the module is `cfg(windows)`. On cnt-difftest's
+//! Linux host, a `#[no_mangle] vsprintf` would also shadow glibc's with an incompatible
+//! `va_list`.
+//!
+//! Grading: cnt-difftest cannot drive these on the host (the SysV `va_list` is an array). The
+//! C side is identical code, compiled into the kernel cells and libcntpr until this flip, so
+//! the guest is the oracle: every kernel `_vsnprintf` caller (cmlib, the debug printers) runs
+//! through here at boot.
+
+use core::ptr;
+
+use super::streamout::{streamout, wstreamout, File};
+
+const _IOWRT: i32 = 0x0002;
+const _IOSTRG: i32 = 0x0040;
+const INT_MAX: usize = 0x7fff_ffff;
+
+/// `_sxprintf` at `USE_VARARGS=1`, `IS_SECAPI=0`, for a unit of `UNIT` bytes.
+///
+/// `stream._cnt = (int)(sizeOfBuffer * sizeof(_TCHAR))` is a size_t product truncated to int.
+/// For the no-count wide shells that is `(int)(INT_MAX * 2)` = -2. The engine compares `_cnt`
+/// against `sizeof` UNSIGNED (C's promotion), so -2 means "unbounded", as in the C. The
+/// trailing-NUL guard below makes the same unsigned comparison.
+#[inline(always)]
+unsafe fn sxprintf<const UNIT: usize>(
+    buffer: *mut u8,
+    count: usize,
+    run: impl FnOnce(*mut File) -> i32,
+) -> i32 {
+    let mut stream = File {
+        _ptr: buffer,
+        _cnt: count.wrapping_mul(UNIT) as i32,
+        _base: buffer,
+        _flag: _IOSTRG | _IOWRT,
+        // Uninitialised in the C; the engine never reads it.
+        _file: 0,
+        _charbuf: 0,
+        _bufsiz: 0,
+        _tmpfname: ptr::null_mut(),
+    };
+    let result = run(&mut stream);
+    // `if ((stream._cnt >= sizeof(_TCHAR)) && (stream._ptr)) *(_TCHAR*)stream._ptr = _T('\0');`
+    if (stream._cnt as isize as usize) >= UNIT && !stream._ptr.is_null() {
+        ptr::write_bytes(stream._ptr, 0, UNIT);
+    }
+    result
+}
+
+/// `int __cdecl _vsnprintf(char*, size_t count, const char*, va_list)`.
+#[no_mangle]
+pub unsafe extern "C" fn _vsnprintf(
+    buffer: *mut u8,
+    count: usize,
+    format: *const u8,
+    argptr: *mut u8,
+) -> i32 {
+    sxprintf::<1>(buffer, count, |s| streamout(s, format, argptr))
+}
+
+/// `int __cdecl vsprintf(char*, const char*, va_list)`: `_sxprintf` with `count = INT_MAX`.
+#[no_mangle]
+pub unsafe extern "C" fn vsprintf(buffer: *mut u8, format: *const u8, argptr: *mut u8) -> i32 {
+    sxprintf::<1>(buffer, INT_MAX, |s| streamout(s, format, argptr))
+}
+
+/// `int __cdecl _vsnwprintf(wchar_t*, size_t count, const wchar_t*, va_list)`.
+#[no_mangle]
+pub unsafe extern "C" fn _vsnwprintf(
+    buffer: *mut u16,
+    count: usize,
+    format: *const u16,
+    argptr: *mut u8,
+) -> i32 {
+    sxprintf::<2>(buffer as *mut u8, count, |s| wstreamout(s, format, argptr))
+}
+
+/// `int __cdecl vswprintf(wchar_t*, const wchar_t*, va_list)`: the `_CRT_NON_CONFORMING_SWPRINTFS`
+/// form vswprintf.c builds (no count), so `count = INT_MAX` and `_cnt` wraps to -2 as described
+/// above.
+#[no_mangle]
+pub unsafe extern "C" fn vswprintf(buffer: *mut u16, format: *const u16, argptr: *mut u8) -> i32 {
+    sxprintf::<2>(buffer as *mut u8, INT_MAX, |s| wstreamout(s, format, argptr))
+}
+
+/// The counting nul-stream `_vsc[w]printf` build: `_IOSTRG` with a NULL `_base`, which the engine
+/// treats as "count, store nothing".
+#[inline(always)]
+fn nulfile() -> File {
+    File {
+        _ptr: ptr::null_mut(),
+        _cnt: 0,
+        _base: ptr::null_mut(),
+        _flag: _IOSTRG | _IOWRT,
+        _file: 0,
+        _charbuf: 0,
+        _bufsiz: 0,
+        _tmpfname: ptr::null_mut(),
+    }
+}
+
+/// `int __cdecl _vscprintf(const char*, va_list)`.
+#[no_mangle]
+pub unsafe extern "C" fn _vscprintf(format: *const u8, argptr: *mut u8) -> i32 {
+    let mut f = nulfile();
+    streamout(&mut f, format, argptr)
+}
+
+/// `int __cdecl _vscwprintf(const wchar_t*, va_list)`.
+#[no_mangle]
+pub unsafe extern "C" fn _vscwprintf(format: *const u16, argptr: *mut u8) -> i32 {
+    let mut f = nulfile();
+    wstreamout(&mut f, format, argptr)
+}
