@@ -150,8 +150,8 @@ unsafe extern "system" fn IAssemblyNameImpl_QueryInterface(iface: *mut IAssembly
 
     *ppobj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IAssemblyName))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IAssemblyName))) != 0)
     {
         IAssemblyName_AddRef(iface);
         *ppobj = core::ptr::addr_of_mut!((*This).IAssemblyName_iface) as LPVOID;
@@ -476,8 +476,8 @@ unsafe extern "system" fn IAssemblyNameImpl_GetDisplayName(
     }
 
     if (dwDisplayFlags & ASM_DISPLAYF_PUBLIC_KEY_TOKEN) != 0 && (*name).haspubkey != 0 {
-        let mut pkt: [WCHAR; CHARS_PER_PUBKEY + 1] =
-            [0; CHARS_PER_PUBKEY + 1];
+        let mut pkt: [WCHAR; (CHARS_PER_PUBKEY + 1) as usize] =
+            [0; (CHARS_PER_PUBKEY + 1) as usize];
         static spec: [u16; 33] = [
     0x0025u16, 0x0030, 0x0032, 0x0078, 0x0025, 0x0030, 0x0032, 0x0078, 0x0025, 0x0030,
     0x0032, 0x0078, 0x0025, 0x0030, 0x0032, 0x0078, 0x0025, 0x0030, 0x0032, 0x0078,
@@ -701,12 +701,12 @@ pub unsafe extern "C" fn IAssemblyName_GetPath(iface: *mut IAssemblyName, buf: L
     return S_OK;
 }
 
-unsafe extern "C" fn parse_version(name: *mut IAssemblyNameImpl, version: LPWSTR) -> HRESULT {
+unsafe extern "C" fn parse_version(name: *mut IAssemblyNameImpl, version_local: LPWSTR) -> HRESULT {
     let mut beg: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
     let mut end: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
     let mut i: ::core::ffi::c_int = 0;
     i = 0 as ::core::ffi::c_int;
-    beg = version;
+    beg = version_local;
     while i < 4 as ::core::ffi::c_int {
         if *beg == 0 {
             return S_OK;
@@ -732,10 +732,10 @@ unsafe extern "C" fn parse_version(name: *mut IAssemblyNameImpl, version: LPWSTR
 
 unsafe extern "C" fn parse_culture(
     name: *mut IAssemblyNameImpl,
-    culture: LPCWSTR,
+    culture_local: LPCWSTR,
 ) -> HRESULT {
-    if lstrlenW(culture) == 2 {
-        (*name).culture = wcsdup(culture) as LPWSTR;
+    if lstrlenW(culture_local) == 2 {
+        (*name).culture = wcsdup(culture_local) as LPWSTR;
     } else {
         (*name).culture = wcsdup(RUSTCONV_WSTR_96A296D224F2.as_ptr()) as LPWSTR;
     }
@@ -762,35 +762,35 @@ unsafe extern "C" fn hextobyte(c: WCHAR) -> BYTE {
     return 0 as BYTE;
 }
 
-unsafe extern "C" fn parse_pubkey(name: *mut IAssemblyNameImpl, pubkey: LPCWSTR) -> HRESULT {
+unsafe extern "C" fn parse_pubkey(name: *mut IAssemblyNameImpl, pubkey_local: LPCWSTR) -> HRESULT {
     let mut i: ::core::ffi::c_int;
     let mut val: BYTE;
     static mut nullstr: [WCHAR; 5] = [0x006Eu16, 0x0075, 0x006C, 0x006C, 0x0000];
 
-    if lstrcmpiW(pubkey, core::ptr::addr_of!(nullstr) as LPCWSTR) == 0 {
+    if lstrcmpiW(pubkey_local, core::ptr::addr_of!(nullstr) as LPCWSTR) == 0 {
         return FUSION_E_PRIVATE_ASM_DISALLOWED;
     }
 
-    if lstrlenW(pubkey) < CHARS_PER_PUBKEY {
+    if lstrlenW(pubkey_local) < CHARS_PER_PUBKEY {
         return FUSION_E_INVALID_NAME;
     }
 
     i = 0;
     while i < CHARS_PER_PUBKEY {
-        if is_hex(*pubkey.offset(i as isize)) == 0 {
+        if is_hex(*pubkey_local.offset(i as isize)) == 0 {
             return FUSION_E_INVALID_NAME;
         }
         i += 1;
     }
 
-    (*name).haspubkey = TRUE;
+    (*name).haspubkey = (TRUE as i32);
 
     i = 0;
     while i < CHARS_PER_PUBKEY {
-        val = ((hextobyte(*pubkey.offset(i as isize)) as ::core::ffi::c_int)
+        val = (((hextobyte(*pubkey_local.offset(i as isize)) as ::core::ffi::c_int)
             << 4)
-            + hextobyte(*pubkey.offset((i + 1) as isize))
-                as ::core::ffi::c_int;
+            + hextobyte(*pubkey_local.offset((i + 1) as isize))
+                as ::core::ffi::c_int) as BYTE;
         (*name).pubkey[(i / 2) as usize] = val as BYTE;
         i += 2;
     }
@@ -798,26 +798,26 @@ unsafe extern "C" fn parse_pubkey(name: *mut IAssemblyNameImpl, pubkey: LPCWSTR)
     return S_OK;
 }
 
-unsafe extern "C" fn parse_procarch(name: *mut IAssemblyNameImpl, procarch: LPCWSTR) -> HRESULT {
+unsafe extern "C" fn parse_procarch(name: *mut IAssemblyNameImpl, procarch_local: LPCWSTR) -> HRESULT {
     static msilW: [u16; 5] = [0x006Du16, 0x0073, 0x0069, 0x006C, 0x0000];
     static x86W: [u16; 4] = [0x0078u16, 0x0038, 0x0036, 0x0000];
     static ia64W: [u16; 5] = [0x0069u16, 0x0061, 0x0036, 0x0034, 0x0000];
     static amd64W: [u16; 6] = [0x0061u16, 0x006D, 0x0064, 0x0036, 0x0034, 0x0000];
 
-    if lstrcmpiW(procarch, core::ptr::addr_of!(msilW) as LPCWSTR) != 0 {
+    if lstrcmpiW(procarch_local, core::ptr::addr_of!(msilW) as LPCWSTR) != 0 {
         // handled below
     } else {
         (*name).pekind = peMSIL;
         return S_OK;
     }
-    if lstrcmpiW(procarch, core::ptr::addr_of!(x86W) as LPCWSTR) == 0 {
+    if lstrcmpiW(procarch_local, core::ptr::addr_of!(x86W) as LPCWSTR) == 0 {
         (*name).pekind = peI386;
-    } else if lstrcmpiW(procarch, core::ptr::addr_of!(ia64W) as LPCWSTR) == 0 {
+    } else if lstrcmpiW(procarch_local, core::ptr::addr_of!(ia64W) as LPCWSTR) == 0 {
         (*name).pekind = peIA64;
-    } else if lstrcmpiW(procarch, core::ptr::addr_of!(amd64W) as LPCWSTR) == 0 {
+    } else if lstrcmpiW(procarch_local, core::ptr::addr_of!(amd64W) as LPCWSTR) == 0 {
         (*name).pekind = peAMD64;
     } else {
-        ERR!("unrecognized architecture: %s\n", wine_dbgstr_w(procarch));
+        ERR!("unrecognized architecture: %s\n", wine_dbgstr_w(procarch_local));
         return FUSION_E_INVALID_NAME;
     }
 
@@ -827,7 +827,7 @@ unsafe extern "C" fn parse_procarch(name: *mut IAssemblyNameImpl, procarch: LPCW
 unsafe extern "C" fn parse_value(mut str: *const WCHAR, mut len: ::core::ffi::c_uint) -> *mut WCHAR {
     let mut ret: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
     let mut p: *const WCHAR = str;
-    let mut quoted: BOOL = FALSE;
+    let mut quoted: BOOL = (FALSE) as BOOL;
     let mut i: ::core::ffi::c_uint = 0;
 
     ret = malloc(
@@ -838,7 +838,7 @@ unsafe extern "C" fn parse_value(mut str: *const WCHAR, mut len: ::core::ffi::c_
         return ::core::ptr::null_mut::<WCHAR>();
     }
     if *p == '"' as WCHAR {
-        quoted = TRUE;
+        quoted = (TRUE) as BOOL;
         p = p.add(1);
     }
     while *p != 0 && *p != '"' as WCHAR {
@@ -861,7 +861,7 @@ unsafe extern "C" fn parse_display_name(name: *mut IAssemblyNameImpl, szAssembly
     let mut ptr2: LPWSTR = core::ptr::null_mut();
     let mut value: LPWSTR = core::ptr::null_mut();
     let mut hr: HRESULT = S_OK;
-    let mut done: BOOL = FALSE;
+    let mut done: BOOL = (FALSE) as BOOL;
 
     if szAssemblyName.is_null() {
         return S_OK;
@@ -925,7 +925,7 @@ unsafe extern "C" fn parse_display_name(name: *mut IAssemblyNameImpl, szAssembly
                     break 'done;
                 }
 
-                done = TRUE;
+                done = (TRUE) as BOOL;
             }
 
             *ptr2 = 0 as WCHAR;

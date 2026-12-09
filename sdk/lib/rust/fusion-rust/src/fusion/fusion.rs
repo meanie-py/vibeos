@@ -101,9 +101,9 @@ pub unsafe extern "system" fn GetCachePath(
     0x0025u16, 0x0073, 0x005C, 0x0025, 0x0073, 0x005C, 0x0025, 0x0073, 0x0025, 0x0073,
     0x005F, 0x0036, 0x0034, 0x0000,
 ];
-    let mut path: [u16; MAX_PATH] = [0; MAX_PATH];
-    let mut windir: [u16; MAX_PATH] = [0; MAX_PATH];
-    let mut version: [u16; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [u16; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut windir: [u16; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut version: [u16; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut len: DWORD = 0;
     let mut hr: HRESULT = S_OK;
 
@@ -123,7 +123,7 @@ pub unsafe extern "system" fn GetCachePath(
 
             len = swprintf(
                 &raw mut path as *mut u16,
-                ARRAY_SIZE!(path),
+                (ARRAY_SIZE!(path)) as _,
                 &raw const zapfmt as *const u16,
                 &raw mut windir as *mut u16,
                 (&raw const assembly as *const u16).offset(1 as isize),

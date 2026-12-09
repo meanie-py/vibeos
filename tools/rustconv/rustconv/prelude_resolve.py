@@ -1827,9 +1827,13 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
             return None  # an import lib we cannot read: no authority, decide nothing
         specs += [repo / f for f in found]
     grammar = _grammar_definitions(module_dir, cmake.read_text())
+    # A cargo cell links its static libraries as `engine:<lib>` in build.rs, not through
+    # target_link_libraries: fusion's CMake names only `oldnames` (on fusion_common), and
+    # `wine` -- ros_dbg_log, every WINE_TRACE!'s callee -- was refused as linked by nothing.
+    cell_libs = _cargo_cell_static_libs(cmake.read_text(), repo)
     per_arch = [
         set().union(*(parse_spec(spec, arch).keys() for spec in specs))
-        | _static_lib_symbols(cmake.read_text(), repo, arch)
+        | _static_lib_symbols(cmake.read_text(), repo, arch, extra=cell_libs)
         | grammar
         for arch in ("i386", "amd64", "arm64")
     ]
@@ -1864,7 +1868,25 @@ def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
 _LINKLIBS = re.compile(r"target_link_libraries\(\s*\S+\s+([^)]*)\)")
 
 
-def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
+_CELL_ENGINE = re.compile(r'"engine:(?!c:)([\w-]+)"')
+
+
+def _cargo_cell_static_libs(cmake_text: str, repo: Path) -> list[str]:
+    """The static libraries a cargo cell's build.rs links (`engine:wine`), never the module's
+    own C (`engine:c:<target>`)."""
+    m = _CARGO_CELL.search(cmake_text)
+    if m is None:
+        return []
+    build = repo / "sdk" / "lib" / "rust" / m.group(1) / "build.rs"
+    try:
+        return sorted(set(_CELL_ENGINE.findall(build.read_text(errors="replace"))))
+    except OSError:
+        return []
+
+
+def _static_lib_symbols(
+    cmake_text: str, repo: Path, arch: str, extra: list[str] | None = None
+) -> set[str]:
     """What the module's STATIC libraries define (`target_link_libraries(mspaint uuid ..)`):
     uuid's GUID_NULL is a data symbol no .spec exports, yet it links. Read off THIS tree's
     built archive with llvm-nm, never guessed; an archive not built yet contributes nothing
@@ -1873,25 +1895,25 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
     if not nm.is_file():
         return set()
     out: set[str] = set()
-    for m in _LINKLIBS.finditer(cmake_text):
-        for lib in m.group(1).split():
-            if not re.fullmatch(r"[\w-]+", lib):
-                continue
-            hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
-            if not hits:
-                continue
-            res = subprocess.run(
-                [str(nm), "--defined-only", "--extern-only", str(hits[0])],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            for line in res.stdout.splitlines():
-                parts = line.split()
-                if len(parts) == 3:
-                    sym = parts[2]
-                    # i386 decorates C symbols with one leading underscore.
-                    out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
+    linked = [lib for m in _LINKLIBS.finditer(cmake_text) for lib in m.group(1).split()]
+    for lib in [*linked, *(extra or [])]:
+        if not re.fullmatch(r"[\w-]+", lib):
+            continue
+        hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
+        if not hits:
+            continue
+        res = subprocess.run(
+            [str(nm), "--defined-only", "--extern-only", str(hits[0])],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in res.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3:
+                sym = parts[2]
+                # i386 decorates C symbols with one leading underscore.
+                out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
     return out
 
 

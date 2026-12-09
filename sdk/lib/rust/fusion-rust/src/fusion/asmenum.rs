@@ -36,8 +36,8 @@ unsafe extern "system" fn IAssemblyEnumImpl_QueryInterface(
 
     *ppobj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IAssemblyEnum))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IAssemblyEnum))) != 0)
     {
         IAssemblyEnum_AddRef(iface);
         *ppobj = core::ptr::addr_of_mut!((*This).IAssemblyEnum_iface) as LPVOID;
@@ -147,7 +147,7 @@ unsafe extern "C" fn build_file_mask(
 ];
     static star_fmt: [WCHAR; 5] = [0x0025u16, 0x0073, 0x005C, 0x002A, 0x0000];
     static star_prefix_fmt: [WCHAR; 7] = [0x0025u16, 0x0073, 0x005C, 0x0025, 0x0073, 0x002A, 0x0000];
-    let mut disp: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut disp: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut version: [WCHAR; 24] = [0; 24];
     let mut verptr: LPCWSTR = ::core::ptr::null::<WCHAR>();
     let mut pubkeyptr: LPCWSTR = ::core::ptr::null::<WCHAR>();
@@ -161,9 +161,9 @@ unsafe extern "C" fn build_file_mask(
     let mut minor: WORD = 0;
     let mut build: WORD = 0;
     let mut revision: WORD = 0;
-    let mut token_str: [WCHAR; TOKEN_LENGTH + 1] =
-        [0; TOKEN_LENGTH + 1];
-    let mut token: [BYTE; BYTES_PER_TOKEN] = [0; BYTES_PER_TOKEN];
+    let mut token_str: [WCHAR; (TOKEN_LENGTH + 1) as _] =
+        [0; (TOKEN_LENGTH + 1) as _];
+    let mut token: [BYTE; (BYTES_PER_TOKEN as _)] = [0; (BYTES_PER_TOKEN as _)];
     if name.is_null() {
         if !prefix.is_null() && depth == (1 as ::core::ffi::c_int) {
             swprintf(
@@ -252,7 +252,7 @@ unsafe extern "C" fn build_file_mask(
             verptr = &raw mut version as *mut WCHAR as LPCWSTR;
         }
 
-        size = ::core::mem::size_of::<[BYTE; BYTES_PER_TOKEN]>() as DWORD;
+        size = ::core::mem::size_of::<[BYTE; (BYTES_PER_TOKEN as _)]>() as DWORD;
         IAssemblyName_GetProperty(
             name,
             (ASM_NAME_PUBLIC_KEY_TOKEN) as DWORD,
@@ -297,12 +297,12 @@ unsafe extern "C" fn compare_assembly_names(asmname1: *mut ASMNAME, asmname2: *m
     let mut ret: ::core::ffi::c_int = 0;
     let mut version1: WORD = 0;
     let mut version2: WORD = 0;
-    let mut name1: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut name2: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut token_str1: [WCHAR; TOKEN_LENGTH + 1] = [0; TOKEN_LENGTH + 1];
-    let mut token_str2: [WCHAR; TOKEN_LENGTH + 1] = [0; TOKEN_LENGTH + 1];
-    let mut token1: [BYTE; BYTES_PER_TOKEN] = [0; BYTES_PER_TOKEN];
-    let mut token2: [BYTE; BYTES_PER_TOKEN] = [0; BYTES_PER_TOKEN];
+    let mut name1: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut name2: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut token_str1: [WCHAR; (TOKEN_LENGTH + 1) as _] = [0; (TOKEN_LENGTH + 1) as _];
+    let mut token_str2: [WCHAR; (TOKEN_LENGTH + 1) as _] = [0; (TOKEN_LENGTH + 1) as _];
+    let mut token1: [BYTE; (BYTES_PER_TOKEN as _)] = [0; (BYTES_PER_TOKEN as _)];
+    let mut token2: [BYTE; (BYTES_PER_TOKEN as _)] = [0; (BYTES_PER_TOKEN as _)];
     let mut size: DWORD = 0;
     let mut i: DWORD = 0;
 
@@ -435,11 +435,11 @@ unsafe extern "C" fn enum_gac_assemblies(
 ];
     static mut ss_fmt: [u16; 6] = [0x0025u16, 0x0073, 0x005C, 0x0025, 0x0073, 0x0000];
     let mut ffd: WIN32_FIND_DATAW = ::core::mem::zeroed();
-    let mut buf: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut disp: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut asmpath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut disp: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut asmpath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ptr: *mut WCHAR = ::core::ptr::null_mut();
-    static mut parent: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    static mut parent: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut asmname: *mut ASMNAME = ::core::ptr::null_mut();
     let mut hfind: HANDLE = ::core::ptr::null_mut();
     let mut hr: HRESULT = S_OK;
@@ -474,11 +474,11 @@ unsafe extern "C" fn enum_gac_assemblies(
 
                 if depth == 0 {
                     if !name.is_null() {
-                        ptr = wcsrchr(
+                        ptr = (wcsrchr(
                             &raw mut buf as *mut WCHAR,
                             '\\' as i32 as WCHAR,
-                        )
-                        .offset(1 as isize);
+                        ) as *mut WCHAR)
+                            .offset(1 as isize);
                     } else {
                         ptr = &raw mut ffd.cFileName as *mut WCHAR;
                     }
@@ -491,7 +491,7 @@ unsafe extern "C" fn enum_gac_assemblies(
 
                     swprintf(
                         &raw mut asmpath as *mut WCHAR,
-                        ARRAY_SIZE!(asmpath),
+                        (ARRAY_SIZE!(asmpath)) as _,
                         &raw const path_fmt as *const WCHAR,
                         path,
                         &raw mut ffd.cFileName as *mut WCHAR,
@@ -521,7 +521,7 @@ unsafe extern "C" fn enum_gac_assemblies(
                     }
                     swprintf(
                         &raw mut disp as *mut WCHAR,
-                        ARRAY_SIZE!(disp),
+                        (ARRAY_SIZE!(disp)) as _,
                         &raw const name_fmt as *const WCHAR,
                         &raw mut parent as *mut WCHAR,
                         version,
@@ -565,7 +565,7 @@ unsafe extern "C" fn enum_gac_assemblies(
 
                 swprintf(
                     &raw mut buf as *mut WCHAR,
-                    ARRAY_SIZE!(buf),
+                    (ARRAY_SIZE!(buf)) as _,
                     &raw const ss_fmt as *const WCHAR,
                     path,
                     &raw mut ffd.cFileName as *mut WCHAR,
@@ -607,8 +607,8 @@ unsafe extern "C" fn enumerate_gac(
     static gac_64: [u16; 8] = [0x005Cu16, 0x0047, 0x0041, 0x0043, 0x005F, 0x0036, 0x0034, 0x0000];
     static gac_msil: [u16; 10] = [0x005Cu16, 0x0047, 0x0041, 0x0043, 0x005F, 0x004D, 0x0053, 0x0049, 0x004C, 0x0000];
     static v40: [u16; 6] = [0x0076u16, 0x0034, 0x002E, 0x0030, 0x005F, 0x0000];
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut buf: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut info: SYSTEM_INFO = core::mem::zeroed();
     let mut hr: HRESULT = 0;
     let mut size: DWORD = 0;
@@ -628,7 +628,7 @@ unsafe extern "C" fn enumerate_gac(
         &raw mut buf as *mut WCHAR as LPCWSTR,
     );
     GetNativeSystemInfo(&raw mut info);
-    if info.wProcessorArchitecture as i32 == PROCESSOR_ARCHITECTURE_AMD64
+    if info.__bindgen_anon_1.__bindgen_anon_1.wProcessorArchitecture as i32 == (PROCESSOR_ARCHITECTURE_AMD64 as i32)
     {
         lstrcpyW(
             (&raw mut path as *mut WCHAR)
@@ -695,7 +695,7 @@ unsafe extern "C" fn enumerate_gac(
         &raw mut path as *mut WCHAR as LPWSTR,
         &raw mut buf as *mut WCHAR as LPCWSTR,
     );
-    if info.wProcessorArchitecture as i32 == PROCESSOR_ARCHITECTURE_AMD64
+    if info.__bindgen_anon_1.__bindgen_anon_1.wProcessorArchitecture as i32 == (PROCESSOR_ARCHITECTURE_AMD64 as i32)
     {
         lstrcpyW(
             (&raw mut path as *mut WCHAR)

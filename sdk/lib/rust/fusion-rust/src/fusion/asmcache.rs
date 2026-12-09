@@ -154,10 +154,10 @@ unsafe extern "C" fn get_assembly_directory(
         }
         _ => {
             WARN!("unhandled architecture %u\n", architecture);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn impl_from_IAssemblyCache(iface: *mut IAssemblyCache) -> *mut IAssemblyCacheImpl {
@@ -173,8 +173,8 @@ unsafe extern "system" fn IAssemblyCacheImpl_QueryInterface(
 
     *ppobj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IAssemblyCache))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IAssemblyCache))) != 0)
     {
         IAssemblyCache_AddRef(iface);
         *ppobj = core::ptr::addr_of_mut!((*This).IAssemblyCache_iface) as LPVOID;
@@ -501,7 +501,7 @@ unsafe extern "C" fn copy_file(
     if CopyFileW(
         src_file as LPCWSTR,
         dst_file as LPCWSTR,
-        FALSE,
+        (FALSE) as BOOL,
     ) == 0
     {
         hr = HRESULT_FROM_WIN32!(GetLastError());
@@ -536,7 +536,7 @@ unsafe extern "system" fn IAssemblyCacheImpl_InstallAssembly(
     let mut token: *mut WCHAR = core::ptr::null_mut();
     let mut version: *mut WCHAR = core::ptr::null_mut();
     let mut asmpath: *mut WCHAR = core::ptr::null_mut();
-    let mut asmdir: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut asmdir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut p: *mut WCHAR;
     let mut external_files: *mut *mut WCHAR = core::ptr::null_mut();
     let mut dst_dir: *mut WCHAR = core::ptr::null_mut();
@@ -726,7 +726,7 @@ pub unsafe extern "system" fn CreateAssemblyCache(
     (*cache).ref_ = 1;
     (*cache).lock = CreateMutexW(
         core::ptr::null_mut(),
-        FALSE,
+        (FALSE) as BOOL,
         core::ptr::addr_of!(cache_mutex_nameW) as LPCWSTR,
     );
     if (*cache).lock.is_null() {
@@ -748,8 +748,8 @@ unsafe extern "system" fn IAssemblyCacheItemImpl_QueryInterface(iface: *mut IAss
 
     *ppobj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IAssemblyCacheItem)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IAssemblyCacheItem)) != 0
     {
         IAssemblyCacheItem_AddRef(iface);
         *ppobj = core::ptr::addr_of_mut!((*This).IAssemblyCacheItem_iface) as LPVOID;

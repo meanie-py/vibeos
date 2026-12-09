@@ -45,15 +45,15 @@ pub struct tagASSEMBLY {
     pub blobs: *mut BYTE,
 }
 
-pub const MAX_TABLES_WORD: DWORD = 0xFFFF;
+pub const MAX_TABLES_WORD: INT = 0xFFFF;
 
-pub const MAX_TABLES_1BIT_ENCODE: DWORD = 32767;
+pub const MAX_TABLES_1BIT_ENCODE: INT = 32767;
 
-pub const MAX_TABLES_2BIT_ENCODE: DWORD = 16383;
+pub const MAX_TABLES_2BIT_ENCODE: INT = 16383;
 
-pub const MAX_TABLES_3BIT_ENCODE: DWORD = 8191;
+pub const MAX_TABLES_3BIT_ENCODE: INT = 8191;
 
-pub const MAX_TABLES_5BIT_ENCODE: DWORD = 2047;
+pub const MAX_TABLES_5BIT_ENCODE: INT = 2047;
 
 const mdtModule: DWORD = 0x00000000;
 const mdtTypeRef: DWORD = 0x01000000;
@@ -81,7 +81,7 @@ unsafe extern "C" fn rva_to_offset(nthdrs: *mut IMAGE_NT_HEADERS, rva: DWORD) ->
     let mut img: *mut IMAGE_SECTION_HEADER;
     let mut i: WORD;
 
-    img = IMAGE_FIRST_SECTION(nthdrs);
+    img = IMAGE_FIRST_SECTION!(nthdrs);
 
     if rva < (*img).PointerToRawData {
         return rva;
@@ -144,7 +144,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
     let mut size: DWORD;
     let mut tables: INT;
 
-    let token: DWORD = TokenFromTable(index);
+    let token: DWORD = TokenFromTable!(index);
     match token {
         mdtModule => {
             size = (core::mem::size_of::<MODULETABLE>() as usize)
@@ -168,20 +168,20 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* ResolutionScope:ResolutionScope */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtModule) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtModuleRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtModule) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtModuleRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtAssemblyRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtAssemblyRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -197,16 +197,16 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Extends:TypeDefOrRef */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeSpec) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeSpec) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -214,7 +214,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -223,7 +223,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
                 },
             ) as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -255,7 +255,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
                 ) as DWORD;
 
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtParamDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtParamDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -274,16 +274,16 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             size = core::mem::size_of::<INTERFACEIMPLTABLE>() as DWORD;
 
             /* Interface:TypeDefOrRef */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeSpec) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeSpec) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -302,24 +302,24 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
                 ) as DWORD;
 
             /* Class:MemberRefParent */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtModuleRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtModuleRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeSpec) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeSpec) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_3BIT_ENCODE {
+                if tables > (MAX_TABLES_3BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -333,16 +333,16 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Parent:HasConstant */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtParamDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtParamDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtProperty) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtProperty) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -356,72 +356,72 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Parent:HasCustomAttribute */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtParamDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtParamDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtInterfaceImpl) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtInterfaceImpl) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtMemberRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMemberRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtPermission) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtPermission) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtProperty) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtProperty) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtEvent) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtEvent) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtSignature) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtSignature) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtModuleRef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtModuleRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeSpec) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeSpec) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtAssembly) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtAssembly) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtFile) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtFile) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtExportedType) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtExportedType) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtManifestResource) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtManifestResource) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_5BIT_ENCODE {
+                if tables > (MAX_TABLES_5BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -429,12 +429,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Type:CustomAttributeType */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtMemberRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMemberRef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_3BIT_ENCODE {
+                if tables > (MAX_TABLES_3BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -448,12 +448,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Parent:HasFieldMarshal */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtParamDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtParamDef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_1BIT_ENCODE {
+                if tables > (MAX_TABLES_1BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -467,16 +467,16 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Parent:HasDeclSecurity */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtAssembly) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtAssembly) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -486,7 +486,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x0F000000 => { /* FIXME */
             size = core::mem::size_of::<CLASSLAYOUTTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -498,7 +498,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x10000000 => { /* FIXME */
             size = core::mem::size_of::<FIELDLAYOUTTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -516,7 +516,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x12000000 => { /* FIXME */
             size = core::mem::size_of::<EVENTMAPTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -525,7 +525,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
                 },
             ) as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtEvent) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtEvent) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -541,16 +541,16 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* EventType:TypeDefOrRef */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtTypeRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeRef) as usize].rows,
             );
-            tables = max(
+            tables = max!(
                 tables,
-                (*assembly).tables[TableFromToken(mdtTypeSpec) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtTypeSpec) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -560,7 +560,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x15000000 => { /* FIXME */
             size = core::mem::size_of::<PROPERTYMAPTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -569,7 +569,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
                 },
             ) as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtProperty) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtProperty) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -593,12 +593,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             size = core::mem::size_of::<METHODSEMANTICSTABLE>() as DWORD;
 
             /* Association:HasSemantics */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtEvent) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtProperty) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtEvent) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtProperty) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_1BIT_ENCODE {
+                if tables > (MAX_TABLES_1BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -606,7 +606,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -619,12 +619,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             size = core::mem::size_of::<METHODIMPLTABLE>() as DWORD;
 
             /* MethodBody:MethodDefOrRef, MethodDeclaration:MethodDefOrRef */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtMemberRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMemberRef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_1BIT_ENCODE {
+                if tables > (MAX_TABLES_1BIT_ENCODE as INT) {
                     (2 as usize).wrapping_mul(core::mem::size_of::<WORD>())
                 } else {
                     0 as usize
@@ -632,7 +632,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -660,12 +660,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* MemberForwarded:MemberForwarded */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_1BIT_ENCODE {
+                if tables > (MAX_TABLES_1BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -673,7 +673,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtModuleRef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtModuleRef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -685,7 +685,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x1D000000 => { /* FIXME */
             size = core::mem::size_of::<FIELDRVATABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtFieldDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtFieldDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -731,7 +731,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x24000000 => { /* FIXME */
             size = core::mem::size_of::<ASSEMBLYREFPROCESSORTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtAssemblyRef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtAssemblyRef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -743,7 +743,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x25000000 => { /* FIXME */
             size = core::mem::size_of::<ASSEMBLYREFOSTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtAssemblyRef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtAssemblyRef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     core::mem::size_of::<WORD>()
@@ -772,12 +772,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Implementation:Implementation */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtFile) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtMethodDef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtFile) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtMethodDef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -791,12 +791,12 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
             ) as DWORD;
 
             /* Implementation:Implementation */
-            tables = max(
-                (*assembly).tables[TableFromToken(mdtFile) as usize].rows,
-                (*assembly).tables[TableFromToken(mdtAssemblyRef) as usize].rows,
+            tables = max!(
+                (*assembly).tables[TableFromToken!(mdtFile) as usize].rows,
+                (*assembly).tables[TableFromToken!(mdtAssemblyRef) as usize].rows,
             );
             size = (size as usize).wrapping_add(
-                if tables > MAX_TABLES_2BIT_ENCODE {
+                if tables > (MAX_TABLES_2BIT_ENCODE as INT) {
                     core::mem::size_of::<WORD>()
                 } else {
                     0 as usize
@@ -806,7 +806,7 @@ unsafe extern "C" fn get_table_size(assembly: *const ASSEMBLY, index: DWORD) -> 
         t if t == 0x29000000 => { /* FIXME */
             size = core::mem::size_of::<NESTEDCLASSTABLE>() as DWORD;
             size = (size as usize).wrapping_add(
-                if (*assembly).tables[TableFromToken(mdtTypeDef) as usize].rows
+                if (*assembly).tables[TableFromToken!(mdtTypeDef) as usize].rows
                     > MAX_TABLES_WORD
                 {
                     (2 as usize).wrapping_mul(core::mem::size_of::<WORD>())
@@ -834,7 +834,7 @@ unsafe extern "C" fn parse_clr_tables(assembly: *mut ASSEMBLY, offset: ULONG) ->
     }
 
     (*assembly).stringsz = (if (*(*assembly).tableshdr).HeapOffsetSizes as ::core::ffi::c_int
-        & MD_STRINGS_BIT
+        & (MD_STRINGS_BIT as i32)
         != 0
     {
         ::core::mem::size_of::<DWORD>() as usize
@@ -842,7 +842,7 @@ unsafe extern "C" fn parse_clr_tables(assembly: *mut ASSEMBLY, offset: ULONG) ->
         ::core::mem::size_of::<WORD>() as usize
     }) as DWORD;
     (*assembly).guidsz = (if (*(*assembly).tableshdr).HeapOffsetSizes as ::core::ffi::c_int
-        & MD_GUIDS_BIT
+        & (MD_GUIDS_BIT as i32)
         != 0
     {
         ::core::mem::size_of::<DWORD>() as usize
@@ -850,7 +850,7 @@ unsafe extern "C" fn parse_clr_tables(assembly: *mut ASSEMBLY, offset: ULONG) ->
         ::core::mem::size_of::<WORD>() as usize
     }) as DWORD;
     (*assembly).blobsz = (if (*(*assembly).tableshdr).HeapOffsetSizes as ::core::ffi::c_int
-        & MD_BLOBS_BIT
+        & (MD_BLOBS_BIT as i32)
         != 0
     {
         ::core::mem::size_of::<DWORD>() as usize
@@ -1035,7 +1035,7 @@ unsafe extern "C" fn parse_pe_header(assembly: *mut ASSEMBLY) -> HRESULT {
         return E_FAIL;
     }
 
-    if (*(*assembly).nthdr).OptionalHeader.Magic as ::core::ffi::c_int == IMAGE_NT_OPTIONAL_HDR64_MAGIC {
+    if (*(*assembly).nthdr).OptionalHeader.Magic as ::core::ffi::c_int == (IMAGE_NT_OPTIONAL_HDR64_MAGIC as i32) {
         let opthdr: *mut IMAGE_OPTIONAL_HEADER64 = core::ptr::addr_of_mut!((*(*assembly).nthdr).OptionalHeader) as *mut IMAGE_OPTIONAL_HEADER64;
         datadirs = core::ptr::addr_of_mut!((*opthdr).DataDirectory) as *mut IMAGE_DATA_DIRECTORY;
     } else {
@@ -1190,7 +1190,7 @@ pub unsafe extern "C" fn assembly_get_name(assembly: *mut ASSEMBLY, name: *mut L
     let mut stridx: DWORD;
 
     // mdtAssembly: token table id 0x20 << 24 (value not in import list)
-    offset = (*assembly).tables[TableFromToken(0x20000000u32) as usize].offset as LONG;
+    offset = (*assembly).tables[TableFromToken!(0x20000000u32) as usize].offset as LONG;
     if offset == -(1 as LONG) {
         return E_FAIL;
     }
@@ -1241,7 +1241,7 @@ pub unsafe extern "C" fn assembly_get_version(assembly: *mut ASSEMBLY, version: 
 
     *version = core::ptr::null_mut();
 
-    offset = (*assembly).tables[TableFromToken(mdtAssembly) as usize].offset as LONG;
+    offset = (*assembly).tables[TableFromToken!(mdtAssembly) as usize].offset as LONG;
     if offset == -1 {
         return E_FAIL;
     }
@@ -1300,13 +1300,13 @@ pub unsafe extern "C" fn assembly_get_pubkey_token(
     let mut hashdata: [BYTE; 20] = [0; 20];
     let mut pubkey: *mut BYTE = core::ptr::null_mut::<BYTE>();
     let mut ptr: *mut BYTE = core::ptr::null_mut::<BYTE>();
-    let mut tokbytes: [BYTE; BYTES_PER_TOKEN] = [0; BYTES_PER_TOKEN];
+    let mut tokbytes: [BYTE; (BYTES_PER_TOKEN as _)] = [0; (BYTES_PER_TOKEN as _)];
     let mut tok: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
     let mut idx: DWORD = 0;
 
     *token = core::ptr::null_mut::<WCHAR>();
 
-    offset = (*assembly).tables[((TableFromToken(mdtAssembly) as ULONG) >> 24) as usize].offset as LONG;
+    offset = (*assembly).tables[((TableFromToken!(mdtAssembly) as ULONG) >> 24) as usize].offset as LONG;
     if offset == -(1 as LONG) {
         return E_FAIL;
     }
@@ -1375,7 +1375,7 @@ pub unsafe extern "C" fn assembly_get_external_files(assembly: *mut ASSEMBLY, fi
 
     *count = 0;
 
-    offset = (*assembly).tables[TableFromToken(mdtFile) as usize].offset as LONG;
+    offset = (*assembly).tables[TableFromToken!(mdtFile) as usize].offset as LONG;
     if offset == -1 {
         return S_OK;
     }
@@ -1385,7 +1385,7 @@ pub unsafe extern "C" fn assembly_get_external_files(assembly: *mut ASSEMBLY, fi
         return S_OK;
     }
 
-    num_rows = (*assembly).tables[TableFromToken(mdtFile) as usize].rows;
+    num_rows = (*assembly).tables[TableFromToken!(mdtFile) as usize].rows;
     if num_rows <= 0 {
         return S_OK;
     }
