@@ -1805,6 +1805,7 @@ dll/win32/newdev/CMakeLists.txt	1	# newdev.c # replaced by Rust (sdk/lib/rust/ne
 dll/win32/newdev/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/newdev-rust/src/newdev/stubs.rs)
 dll/win32/newdev/CMakeLists.txt	1	# wizard.c # replaced by Rust (sdk/lib/rust/newdev-rust/src/newdev/wizard.rs)
 dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/ntdsapi-rust/src/ntdsapi/ntdsapi.rs)
+dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
 dll/win32/ole32/CMakeLists.txt	1	# antimoniker.c — replaced by Rust (ole32-rust ring/antimoniker.rs — IMoniker/IPersistStream/IROTData)
@@ -1867,6 +1868,7 @@ dll/win32/oledlg/CMakeLists.txt	1	# insobjdlg.c # replaced by Rust (sdk/lib/rust
 dll/win32/oledlg/CMakeLists.txt	1	# oledlg_main.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/oledlg_main.rs)
 dll/win32/oledlg/CMakeLists.txt	1	# pastespl.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/pastespl.rs)
 dll/win32/pdh/CMakeLists.txt	1	# pdh_main.c # replaced by Rust (sdk/lib/rust/pdh-rust/src/pdh/pdh_main.rs)
+dll/win32/profmap/CMakeLists.txt	1	# profmap.c # replaced by Rust (sdk/lib/rust/profmap-rust/src/profmap/profmap.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propstore.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propstore.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propsys_main.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propsys_main.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propvar.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propvar.rs)
@@ -2261,6 +2263,7 @@ dll/win32/uxtheme/CMakeLists.txt	1	# stylemap.c # replaced by Rust (sdk/lib/rust
 dll/win32/uxtheme/CMakeLists.txt	1	# system.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/system.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# themehooks.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/themehooks.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# uxini.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/uxini.rs)
+dll/win32/verifier/CMakeLists.txt	1	# verifier.c # replaced by Rust (sdk/lib/rust/verifier-rust/src/verifier/verifier.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/

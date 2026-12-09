@@ -1479,6 +1479,9 @@ members = [
     "usbhub3-rust",
     "lpk-rust",
     "xmllite-rust",
+    "ntlanman-rust",
+    "verifier-rust",
+    "profmap-rust",
 ]
 resolver = "2"
 
