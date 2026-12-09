@@ -1463,6 +1463,7 @@ members = [
     "ucx01000-rust",
     "installfreeldr-rust",
     "d2d1-rust",
+    "usbhub3-rust",
 ]
 resolver = "2"
 

@@ -12447,6 +12447,67 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  usbhub3)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from drivers/usb/usbhub3/CMakeLists.txt
+    # (51 compiled TU(s), 161 headers in the include closure, 206 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )
+    DRIVER_DIR="${SRC}/drivers/usb/usbhub3"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "usbhub3.h"\n#include "hubregistry.h"\n#include "hubid.h"\n#include <acpiioct.h>\n#include "devreq.h"\n#include "desccheck.h"\n#include "devhcd.h"\n#define NDEBUG\n#include <debug.h>\n#define MSOS_FLAG_CONTAINER_ID          0x02\n#define MSOS_EXT_PROPERTIES_INDEX       5\n#define MSOS_EXT_PROPERTIES_VERSION     0x0100\n#define MSOS_EXT_PROPERTIES_MAX         4096\n#define MSOS20_TYPE_REGISTRY_PROPERTY   4'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]acpiioct\.h' --allowlist-file '.*[/\\]devpkey\.h'
+                  --allowlist-file '.*[/\\]devpropdef\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]hubucx\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]smengine\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdclient\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdhub\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*[/\\]ucxclass\.h'
+                  --allowlist-file '.*[/\\]ucxcontroller\.h'
+                  --allowlist-file '.*[/\\]ucxendpoint\.h'
+                  --allowlist-file '.*[/\\]ucxroothub\.h'
+                  --allowlist-file '.*[/\\]usb100\.h'
+                  --allowlist-file '.*[/\\]usb200\.h'
+                  --allowlist-file '.*[/\\]usb300\.h'
+                  --allowlist-file '.*[/\\]usb\.h'
+                  --allowlist-file '.*[/\\]usbbusif\.h'
+                  --allowlist-file '.*[/\\]usbdlib\.h'
+                  --allowlist-file '.*[/\\]usbioctl\.h'
+                  --allowlist-file '.*[/\\]usbiodef\.h'
+                  --allowlist-file '.*[/\\]wdf\.h'
+                  --allowlist-file '.*[/\\]wdfchildlist\.h'
+                  --allowlist-file '.*[/\\]wdfdevice\.h'
+                  --allowlist-file '.*[/\\]wdfio\.h'
+                  --allowlist-file '.*[/\\]wdfobject\.h'
+                  --allowlist-file '.*[/\\]wdftypes\.h'
+                  --allowlist-file '.*[/\\]wdfwmi\.h'
+                  --allowlist-file '.*[/\\]wdmguid\.h'
+                  --allowlist-file '.*usbhub3[/\\].*\.h'
+                  --allowlist-file '.*[/\\]devsm\.h'
+                  --allowlist-file '.*[/\\]ntdef\.h'
+                  --allowlist-file '.*[/\\]portsm\.h'
+                  --allowlist-file '.*[/\\]ucxusbdevice\.h'
+                  --allowlist-file '.*[/\\]wdfdriver\.h'
+                  --allowlist-file '.*[/\\]wdfiotarget\.h'
+                  --allowlist-file '.*[/\\]wdfmemory\.h'
+                  --allowlist-file '.*[/\\]wdfpdo\.h'
+                  --allowlist-file '.*[/\\]wdfqueryinterface\.h'
+                  --allowlist-file '.*[/\\]wdfrequest\.h'
+                  --allowlist-file '.*[/\\]wdfsync\.h'
+                  --allowlist-file '.*[/\\]wdftimer\.h'
+                  --allowlist-file '.*[/\\]wdfworkitem\.h'
+                  --allowlist-file '.*[/\\]wdm\.h'
+                  --allowlist-file '.*[/\\]winnt\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/usb/usbhub3" -I"${SRC}/build-i386/drivers/usb/usbhub3" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/vendor/wdf/include/kmdf/1.17" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/include/ucx/1.6" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x603 -DNTDDI_VERSION=0x06030000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWDF_DEVICE_NO_WDMSEC_H -DNTKRNLVISTA -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 
@@ -12657,13 +12718,19 @@ run_arch() {
   # Opacity propagates: an opaque replacement keeps its align(N), so a packed struct holding
   # it is the next conflict (MINIDUMP_CALLBACK_INPUT, after MINIDUMP_THREAD_CALLBACK). Repeat
   # until a pass finds nothing new; the bound is a guard, never reached in practice.
+  # A C++ island never takes a METHOD from bindgen: cppapp renders every module class with
+  # its methods (no island in the tree carries a `_Z` link_name). Asking for them only
+  # reaches bindgen's method codegen, which panics "How in the world?" on usbhub3's amd64
+  # parse (a member whose signature does not resolve to a function type there).
+  local CXX_BG=()
+  [[ " ${LANG_ARGS[*]} " == *" c++ "* ]] && CXX_BG=( --ignore-methods )
   local OPQ=() _pass _bad _new _done=" "
   for _pass in 1 2 3 4 5; do
     bindgen "$WRAPPER" \
       --use-core --no-layout-tests --no-doc-comments \
       "${MACRO_ARGS[@]}" \
       "${ALLOW_FILES[@]}" \
-      "${BL[@]}" "${FN_BL[@]}" "${ITEM_BL[@]}" "${OPQ[@]}" \
+      "${BL[@]}" "${FN_BL[@]}" "${ITEM_BL[@]}" "${OPQ[@]}" "${CXX_BG[@]}" \
       --raw-line '// @generated by tools/rustconv/gen_driver_types.sh — driver-private structs.' \
       --raw-line '#![allow(non_camel_case_types, non_snake_case, dead_code, unnecessary_transmutes)]' \
       --raw-line '// base field types resolved via the sibling -sys glob below (kernel: private' \

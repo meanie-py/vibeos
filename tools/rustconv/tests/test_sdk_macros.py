@@ -351,6 +351,29 @@ def test_offsetof_through_an_anonymous_union_is_refused(tmp_path):
         sdk_macros._TYPE_ALIASES.clear()
 
 
+def test_offsetof_names_a_member_through_its_anonymous_union(tmp_path):
+    """acpiioct.h's ACPI_METHOD_NEXT_ARGUMENT: `offsetof(ACPI_METHOD_ARGUMENT, Data)`, where
+    Data sits in the anonymous union bindgen names `__bindgen_anon_1`."""
+    from rustconv import sdk_macros
+
+    (tmp_path / "types.rs").write_text(
+        "pub struct _AMA {\n    pub Type: USHORT,\n    pub DataLength: USHORT,\n"
+        "    pub __bindgen_anon_1: _AMA__bindgen_ty_1,\n}\n"
+        "pub union _AMA__bindgen_ty_1 {\n    pub Argument: ULONG,\n"
+        "    pub Data: [UCHAR; 1usize],\n}\n"
+        "pub type ACPI_METHOD_ARGUMENT = _AMA;\n"
+    )
+    sdk_macros.load_signatures(tmp_path)
+    try:
+        assert "offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data)" in low(
+            "__builtin_offsetof(ACPI_METHOD_ARGUMENT, Data)"
+        )
+    finally:
+        sdk_macros._STRUCT_FIELDS.clear()
+        sdk_macros._TYPE_ALIASES.clear()
+        sdk_macros._ANON_FIELDS.clear()
+
+
 def test_offsetof_through_an_array_index_is_still_refused():
     with pytest.raises(LowerError, match="offsetof"):
         low("__builtin_offsetof(SIDISH, SubAuthority[3])")
