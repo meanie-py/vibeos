@@ -656,7 +656,7 @@
                 },
                 "inventory": {
                   "prog": "vibeos-cli artifact-store inventory",
-                  "help": "usage: vibeos-cli artifact-store inventory [-h] [--root ROOT]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] --output OUTPUT\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       durable JSON report\n",
+                  "help": "usage: vibeos-cli artifact-store inventory [-h]\n                                           [--root ROOT | --arch {i386,amd64,arm64}]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] [--output OUTPUT]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --arch {i386,amd64,arm64}\n                        survey build-ARCH as a build tree instead\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       write the full detailed JSON report here (outside\n                        every surveyed root); without it a bounded summary\n                        goes to stdout\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.artifact_store:inventory_command"
@@ -675,6 +675,23 @@
                       "required": false,
                       "choices": null,
                       "type": "Path"
+                    },
+                    {
+                      "kind": "_StoreAction",
+                      "dest": "arch",
+                      "options": [
+                        "--arch"
+                      ],
+                      "nargs": null,
+                      "default": null,
+                      "const": null,
+                      "required": false,
+                      "choices": [
+                        "i386",
+                        "amd64",
+                        "arm64"
+                      ],
+                      "type": "str"
                     },
                     {
                       "kind": "_AppendAction",
@@ -711,12 +728,20 @@
                       "nargs": null,
                       "default": null,
                       "const": null,
-                      "required": true,
+                      "required": false,
                       "choices": null,
                       "type": "Path"
                     }
                   ],
-                  "exclusive": []
+                  "exclusive": [
+                    {
+                      "required": false,
+                      "dests": [
+                        "root",
+                        "arch"
+                      ]
+                    }
+                  ]
                 },
                 "plan": {
                   "prog": "vibeos-cli artifact-store plan",

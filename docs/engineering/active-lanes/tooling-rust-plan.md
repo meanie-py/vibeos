@@ -728,6 +728,16 @@ reserved `vibeos-cli: exit=N` last line.
     `inventory` read a top-level `errors` key the report never has, so an incomplete
     survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
     `build-body` and `repair` beyond their refusals.
+    The standalone CLI is native too (2026-12-09): `inventory --arch A` surveys build-A as a
+    build tree, and without `--output` it prints the old script's bounded summary (exit 2
+    when incomplete). rust_storage_report.py is a facade: `measure()` is the native
+    `inventory_measure` op, and its old command line prints the same bytes. Parity against
+    its last full version: --arch i386 --no-hash, workspace --no-hash, a hashed root,
+    --build-root, a missing root and the --detailed report, byte-identical apart from the
+    five wall-clock lines; both doors agree. Its five monkeypatch tests (open/read races,
+    path and root replacement after hashing, unreadable) and the classify cases are Rust
+    tests on a cfg(test) hook; the rest of test_rust_storage_report.py now runs the native
+    code through the facade.
   - Every `vibeos-cli` command now has a native body. Routing, in groups as their parity
     completes, each with its own fallback through ONE wrapper line:
     `VIBEOS_<CMD>_DOOR=python` (upper-cased, `-` as `_`; `gate`/`check` keep their names,
