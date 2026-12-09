@@ -466,9 +466,12 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
                     decl = _inline_core_aliases(decl, workspace / top, aliases)
                     found[m.group(1)].append(Item("fn", _norm(decl), abi, rel))
                     continue
-                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`).
+                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`). Not one the declaring
+                # crate DEFINES itself: ftp's `extern { static mut data: c_int; }` reaches ftp.rs's
+                # own global, and copying it gave d3dwine a `data` extern that shadowed every
+                # local of that name (E0530 x136) and would link to nothing.
                 m = re.search(r"\bstatic\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;]+;", decl)
-                if m and m.group(1) in present:
+                if m and m.group(1) in present and m.group(1) not in _own_statics(workspace / top):
                     text = re.sub(r"^.*?\bstatic\b", "static", _norm(decl))
                     found[m.group(1)].append(Item("static", text, abi, rel))
         for name, decl, abi in [] if exes[top] else exported_definitions(src, present):
@@ -478,6 +481,25 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
 
 
 _OWN_DEFS: dict[Path, set[str]] = {}
+_OWN_STATICS: dict[Path, set[str]] = {}
+_STATIC_DEF = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;=]*=", re.M
+)
+
+
+def _own_statics(crate_dir: Path) -> set[str]:
+    """Names the crate DEFINES as statics (`static [mut] X: T = ...`, not an extern decl)."""
+    if crate_dir not in _OWN_STATICS:
+        names: set[str] = set()
+        src = crate_dir / "src"
+        files = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+        for rs in files:
+            try:
+                names.update(_STATIC_DEF.findall(rs.read_text(errors="replace")))
+            except OSError:
+                continue
+        _OWN_STATICS[crate_dir] = names
+    return _OWN_STATICS[crate_dir]
 
 
 def _own_definitions(crate_dir: Path) -> set[str]:
@@ -1310,13 +1332,21 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
             and not _crate_calls(crate_dir, names - blocked)
         ):
             continue
-        keep = sorted(names - blocked)
+        # A core-prelude macro (`assert`) is never NAMED: a glob of this prelude beside core's
+        # own is E0659 at every call (d3d8/d3d9 after the 11.23 resolve). It gets a textual
+        # forwarder instead, as `refresh_shared_macros` and scaffold already do.
+        from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+        forward = core_macro_forwarders(ident, (names & macros) - blocked)
+        keep = sorted(names - blocked - CORE_PRELUDE_MACROS)
         path = f"{ident}::{module}" if module else ident
         line_re = re.compile(rf"^pub use {re.escape(path)}::\{{[^}}]*\}};$", re.M)
         m = line_re.search(text)
         if not keep:
             continue
         line = f"pub use {path}::{{{', '.join(keep)}}};"
+        if forward:
+            line += "\n" + forward.rstrip("\n")
         if m:
             if m.group(0) == line:
                 continue
