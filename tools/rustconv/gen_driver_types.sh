@@ -10764,26 +10764,28 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DD3D_COMPILER_VERSION=0 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   d3d11)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-06 from dll/directx/wine/d3d11/CMakeLists.txt
-    # (11 compiled TU(s), 181 headers in the include closure, 284 switch constant(s)).
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-09 from dll/directx/wine/d3d11/CMakeLists.txt
+    # (11 compiled TU(s), 182 headers in the include closure, 287 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
     REAL_UNIONS=1
-    # BLOCKLIST_FUNCS, MEASURED: 150 external prototype(s) declared by the include closure, 20 called but declared nowhere in it.
+    # BLOCKLIST_FUNCS, MEASURED: 162 external prototype(s) declared by the include closure, 22 called but declared nowhere in it.
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/directx/wine/d3d11"
-    WRAPPER_INC=$'#define NONAMELESSUNION\n#define WINE_NO_NAMELESS_EXTENSION\n#define D3D11_INIT_GUID\n#include "d3d11_private.h"\n#include "winternl.h"\n#include <vkd3d_shader.h>'
+    WRAPPER_INC=$'#define D3D11_INIT_GUID\n#include "d3d11_private.h"\n#include "winternl.h"\n#include <vkd3d_shader.h>\n#include "initguid.h"\n#include "dxva.h"'
     ALLOW_FILES=( --allowlist-file '.*[/\\]d3d10\.h' --allowlist-file '.*[/\\]d3d10_1\.h'
                   --allowlist-file '.*[/\\]d3d11\.h'
                   --allowlist-file '.*[/\\]d3d11_1\.h'
                   --allowlist-file '.*[/\\]d3d11_2\.h'
+                  --allowlist-file '.*[/\\]d3d11_3\.h'
                   --allowlist-file '.*[/\\]d3d11_4\.h'
                   --allowlist-file '.*[/\\]d3dcommon\.h'
                   --allowlist-file '.*[/\\]dxgi1_6\.h'
                   --allowlist-file '.*[/\\]dxgi\.h'
                   --allowlist-file '.*[/\\]dxgiformat\.h'
+                  --allowlist-file '.*[/\\]dxva\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
                   --allowlist-file '.*[/\\]objbase\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
@@ -11032,29 +11034,38 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_SHLWAPI_ -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   d3dwine)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-11-08 from dll/directx/wine/wined3d/CMakeLists.txt
-    # (29 compiled TU(s), 177 headers in the include closure, 1041 switch constant(s)).
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-09 from dll/directx/wine/wined3d/CMakeLists.txt
+    # (32 compiled TU(s), 189 headers in the include closure, 1046 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
     REAL_UNIONS=1
-    # BLOCKLIST_FUNCS, MEASURED: 337 external prototype(s) declared by the include closure, 513 called but declared nowhere in it.
+    # BLOCKLIST_FUNCS, MEASURED: 357 external prototype(s) declared by the include closure, 515 called but declared nowhere in it.
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/directx/wine/wined3d"
-    WRAPPER_INC=$'#define VKD3D_NO_VULKAN_H\n#define VKD3D_NO_WIN32_TYPES\n#include "initguid.h"\n#include <limits.h>\n#include <stdio.h>\n#include <string.h>\n#include "wined3d_private.h"\n#define LIBVKD3D_SHADER_SOURCE\n#include <vkd3d_shader.h>\n#include "wined3d_vk.h"\n#include "wined3d_gl.h"\n#include "d3d12.h"\n#define VK_NO_PROTOTYPES\n#include "wine/vulkan.h"\n#include <vkd3d.h>\n#include "winternl.h"\n#include "wine/list.h"'
-    ALLOW_FILES=( --allowlist-file '.*[/\\]d3d12\.h' --allowlist-file '.*[/\\]ddk[/\\]d3dkmthk\.h'
+    WRAPPER_INC=$'#include <limits.h>\n#include <stdio.h>\n#include "initguid.h"\n#include <string.h>\n#define VKD3D_NO_VULKAN_H\n#define VKD3D_NO_WIN32_TYPES\n#include "wined3d_private.h"\n#define LIBVKD3D_SHADER_SOURCE\n#include <vkd3d_shader.h>\n#include "wined3d_vk.h"\n#include "unixlib.h"\n#include "wined3d_gl.h"\n#include <d3d10.h>\n#include <d3d10_1shader.h>\n#include "d3d11shader.h"\n#include "d3d12.h"\n#include "d3d12shader.h"\n#define VK_NO_PROTOTYPES\n#include "wine/vulkan.h"\n#define VKD3D_UTILS_NO_WIN32_TYPES\n#include <vkd3d_utils.h>\n#include "winternl.h"\n#include "wine/list.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]d3d10\.h' --allowlist-file '.*[/\\]d3d10_1shader\.h'
+                  --allowlist-file '.*[/\\]d3d11shader\.h'
+                  --allowlist-file '.*[/\\]d3d12\.h'
+                  --allowlist-file '.*[/\\]d3d12shader\.h'
+                  --allowlist-file '.*[/\\]d3dukmdt\.h'
+                  --allowlist-file '.*[/\\]ddk[/\\]d3dkmthk\.h'
+                  --allowlist-file '.*[/\\]dxva\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
                   --allowlist-file '.*[/\\]objbase\.h'
-                  --allowlist-file '.*[/\\]vkd3d\.h'
+                  --allowlist-file '.*[/\\]processthreadsapi\.h'
+                  --allowlist-file '.*[/\\]synchapi\.h'
                   --allowlist-file '.*[/\\]vkd3d_shader\.h'
+                  --allowlist-file '.*[/\\]vkd3d_utils\.h'
+                  --allowlist-file '.*[/\\]wine[/\\]vulkan\.h'
                   --allowlist-file '.*[/\\]wine[/\\]wgl\.h'
                   --allowlist-file '.*[/\\]wine[/\\]wined3d\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
                   --allowlist-file '.*wined3d[/\\].*\.h'
-                  --allowlist-file '.*[/\\]wine[/\\]vulkan\.h'
+                  --allowlist-file '.*[/\\]unixlib\.h'
                   --allowlist-file '.*[/\\]wined3d_private\.h' )
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
@@ -11064,7 +11075,7 @@ case "$DRIVER" in
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
-    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_USE_MATH_DEFINES -D__ROS_LONG64__ -DWINE_NO_NAMELESS_EXTENSION -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
+    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWINE_NO_NAMELESS_EXTENSION -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_USE_MATH_DEFINES -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   crypt32)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from dll/win32/crypt32/CMakeLists.txt

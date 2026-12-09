@@ -242,6 +242,59 @@ def test_a_whole_module_bank_loses_a_table_cppapp_now_renders(tmp_path, monkeypa
     assert "g_Table" not in (mods / "f.rs").read_text()
 
 
+def test_a_whole_module_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
+    """d3dwine's 29 whole-module banks (`f.rs:*`) were exempt from the C pin: integrate after
+    the wine-11.23 sync would have put every module's 11.19 text back, silently."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    c = tmp_path / "m" / "f.c"
+    c.write_text("int A(int x)\n{\n    return x;\n}\nint B(void) { return A(1); }\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A(x: i32) -> i32 {\n    x\n}\n")
+    port.stage_hand("m", ["f.rs:*"])
+    bank = json.loads((tmp_path / "state" / "m" / "hand" / "f.*.json").read_text())
+    assert bank["c_sha"]
+    assert port.apply_hand("m") == 1
+    c.write_text(c.read_text().replace("return A(1);", "return A(2);"))  # ANY item changed
+    with pytest.raises(port.PortError, match=r"changed: f\.rs:\*"):
+        port.apply_hand("m")
+
+
+def test_a_legacy_whole_module_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypatch):
+    """A `*` bank from before c_sha: a purchase for ANY function of its unit since capture
+    means replaying it would overwrite that purchase."""
+    import os
+
+    from rustconv import response_cache
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path / "responses")
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
+    hand = tmp_path / "state" / "m" / "hand"
+    hand.mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "f.c").write_text("int A(void)\n{\n    return 1;\n}\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A() -> i32 { 2 }\n")
+    entry = hand / "f.*.json"
+    entry.write_text(json.dumps({"file": "f.rs", "name": "*", "text": "fn A() -> i32 { 1 }\n"}))
+    os.utime(entry, (1_000_000, 1_000_000))
+    assert port.apply_hand("m") == 1  # nothing bought since: applied as before
+    run = tmp_path / "responses" / "20261209-f.c-run-1"
+    run.mkdir(parents=True)
+    (run / "123_A.rs").write_text("fn A() -> i32 { 2 }\n")
+    with pytest.raises(port.PortError, match=r"f\.rs:\* \(bought since"):
+        port.apply_hand("m")
+
+
 def test_a_hand_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
     """mmc_new's CAddDialog::OnCommand bank kept `new CSnapin(CacheEntry)` through the sync
     that added the node id: a bank replays by NAME, so its C is pinned at capture."""

@@ -218,3 +218,14 @@ def test_winesync_line_covers_a_numbered_family_and_names_the_snapshot():
     assert wine_pin._SNAPSHOT.search(m.group("ver")).group(1) == "b00c7619f1b"
     assert wine_pin._winesync_line("dll/directx/wine/d3dx9_44", text) is None
     assert wine_pin._winesync_line("dll/win32/comdlg32", text).group("ver") == "Wine-10.0"
+
+
+def test_an_attribute_macro_before_the_name_is_not_the_name():
+    src = (
+        "static void PRINTF_ATTR(4, 5) declare_in_varying(int a,\n"
+        "        const char *f, ...)\n{\n    a;\n}\n"
+        "static void PRINTF_ATTR(4, 5) declare_out_varying(int a, const char *f, ...)\n"
+        "{\n    b;\n}\n"
+        "static HRESULT WINAPI plain(int x)\n{\n    c;\n}\n"
+    )
+    assert sorted(wine_pin.functions(src)) == ["declare_in_varying", "declare_out_varying", "plain"]

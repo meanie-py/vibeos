@@ -9565,7 +9565,7 @@ def stage_hand(stem: str, specs: list[str], drop: bool = False) -> None:
             lo, hi = hand_span(text, name, where=f"hand: {spec}")
             body = text[lo:hi]
         bank = {"file": fname, "name": replaces, "text": body, "added": added}
-        origin = None if added or name == "*" else _c_origin(state, fname, replaces)
+        origin = None if added else _c_origin(state, fname, replaces)
         if origin is not None:
             bank["c_sha"] = origin
         entry.write_text(json.dumps(bank, indent=1))
@@ -9610,7 +9610,12 @@ def _legacy_verdict(state: dict, entry: Path, h: dict) -> tuple[str, str]:
         # simplification drops the merges that brought the change in.
         rev = _git("rev-list", "-1", "--first-parent", f"--before={when}", "HEAD").strip()
         old_text = _git("show", f"{rev}:{rel}") if rev else ""
-        span = _c_definition_span(old_text, h["name"]) if old_text else None
+        if not old_text:
+            span = None
+        elif h["name"] == "*":
+            span = (0, len(old_text))
+        else:
+            span = _c_definition_span(old_text, h["name"])
         if span is None and h["name"].endswith("_v") and old_text:
             span = _c_definition_span(old_text, h["name"][:-2])
         if span is None:
@@ -9661,7 +9666,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"pinned": [], "stale": [], "undetermined": []}
     for entry in sorted(_hand_dir(stem).glob("*.json")):
         h = json.loads(entry.read_text())
-        if h.get("c_sha") or h.get("added") or h["name"] == "*":
+        if h.get("c_sha") or h.get("added"):
             continue
         tag = f"{h['file']}:{h['name']}"
         verdict, why = _legacy_verdict(state, entry, h)
@@ -9689,10 +9694,13 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
     names = {name, name[:-2]} if name.endswith("_v") else {name}
     for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
         for n in names:
-            for body in run.glob(f"*_{n}.rs"):
+            # A whole-module bank (`*`) covers every function of the unit: ANY newer purchase.
+            for body in run.glob("*.rs" if n == "*" else f"*_{n}.rs"):
                 # `<cache key>_<name>.rs`: the key is digits, so `Foo_Name.rs` is not Name's.
                 if (
-                    re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name)
+                    re.fullmatch(
+                        r"\d+_\w+\.rs" if n == "*" else rf"\d+_{re.escape(n)}\.rs", body.name
+                    )
                     and body.stat().st_mtime > since
                 ):
                     return str(body.relative_to(REPO)) if body.is_relative_to(REPO) else str(body)
@@ -9743,7 +9751,9 @@ def _c_origin(state: dict, fname: str, name: str) -> str | None:
     if not path.is_file():
         return None
     text = path.read_text(errors="replace")
-    span = _c_definition_span(text, name)
+    # A WHOLE-MODULE bank (`f.rs:*`) is pinned to the whole unit: replayed, it replaces every
+    # item in the file, so any change to the C behind any of them makes it stale.
+    span = (0, len(text)) if name == "*" else _c_definition_span(text, name)
     if span is None and name.endswith("_v"):
         # A C-variadic F's hand twin F_v (storport's StorPortNotification_v) is pinned to F.
         span = _c_definition_span(text, name[:-2])
@@ -9931,7 +9941,9 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         # proven ones are pinned on the spot); for the rest a purchase NEWER than the bank is
         # the only evidence. A purchase alone is not proof: cicero's banks were re-bought by
         # cppapp re-renders with no C change, which is why the history check comes first.
-        elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
+        # A whole-module bank (`*`) is judged too: it was exempt, and d3dwine's 29 banks from
+        # 2026-10 would have put the wine-11.19 text of every module back over the 11.23 sync.
+        elif not h.get("c_sha") and not h.get("added"):
             verdict, why = _legacy_verdict(state, entry, h)
             if verdict == "pinned":
                 _pin_bank(entry, h, why)

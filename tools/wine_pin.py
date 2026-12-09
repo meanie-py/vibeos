@@ -96,7 +96,12 @@ def functions(text: str) -> dict[str, str]:
             # wine-11 property-read rewrite from the drift count.
             is_function = sig.rstrip().endswith(")")
             if names and (is_function or not re.search(r"\b(struct|union|enum)\b[^(]*$", sig)):
-                # `static HRESULT WINAPI foo(...)`: the first identifier before `(` is the name.
+                # `static HRESULT WINAPI foo(...)`: the first identifier before `(` is the name,
+                # unless it is an ALL-CAPS attribute macro with more of the signature after it:
+                # `static void PRINTF_ATTR(4, 5) declare_in_varying(...)` named three
+                # glsl_shader.c functions PRINTF_ATTR, one overwriting the next.
+                while len(names) > 1 and re.fullmatch(r"[A-Z_][A-Z0-9_]*", names[0]):
+                    names = names[1:]
                 name = names[0]
                 out[name] = "\n".join(lines[start : j + 1])
             i = j + 1
