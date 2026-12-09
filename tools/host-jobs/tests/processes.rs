@@ -1112,3 +1112,88 @@ fn fixture_panic_closes_descendant_output_and_removes_its_directory() {
     reader.join().unwrap();
     assert!(!path.exists());
 }
+
+#[test]
+fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
+    // 400 MiB free. `held` takes 64; `queued` has no profile yet, so it asks for the 512 MiB
+    // compile floor and cannot start beside `held`. A profile written for it WHILE it waits
+    // (what --forget-profile then a relearn does) must reach it without resubmission.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: Option<&str>| {
+        let mut c = f.command();
+        c.env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "400")
+            .env("VIBEOS_HOST_JOB_REESTIMATE_MS", "50");
+        match mib {
+            Some(m) => c.env("VIBEOS_HOST_JOB_MEMORY_MIB", m),
+            None => c.env_remove("VIBEOS_HOST_JOB_MEMORY_MIB"),
+        };
+        c.args([
+            "--kind",
+            "compile",
+            "--",
+            "sh",
+            "-c",
+            &format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ),
+        ])
+        .spawn()
+        .unwrap()
+    };
+    let mut held = spawn("held", Some("64"));
+    f.wait("held");
+    let mut queued = spawn("queued", None);
+    // Its ticket names the profile key it was estimated from.
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    let (ticket, key) = loop {
+        let found = fs::read_dir(f.0.join("jobs"))
+            .unwrap()
+            .flatten()
+            .find_map(|e| {
+                let body = fs::read_to_string(e.path()).ok()?;
+                if !body.contains("release-queued") {
+                    return None;
+                }
+                let key = body
+                    .split_once("\"profile\":\"")?
+                    .1
+                    .split('"')
+                    .next()?
+                    .to_owned();
+                Some((e.path(), key))
+            });
+        if let Some(found) = found {
+            break found;
+        }
+        end.check(|| "no ticket for `queued`".into());
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(fs::read_to_string(&ticket)
+        .unwrap()
+        .contains("\"memory_kib\":524288,"));
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("queued").exists(),
+        "512 MiB does not fit beside 64 in 400"
+    );
+    let profiles = f.0.join("memory-profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    fs::write(profiles.join(&key), "8192\n").unwrap();
+    // Re-estimated: max(8 MiB x 1.25 + 64 MiB, the 256 MiB profiled minimum) = 256 MiB,
+    // which fits beside `held` -- so it starts while `held` still runs.
+    f.wait("queued");
+    assert!(!f.0.join("release-held").exists());
+    f.release("queued", &mut queued);
+    f.release("held", &mut held);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = log.lines().find(|l| l.contains("release-queued")).unwrap();
+    assert!(row.contains("\"memory_kib\":262144,"), "{row}");
+    assert_eq!(
+        row.matches("\"profile\":").count(),
+        1,
+        "one profile field: {row}"
+    );
+}

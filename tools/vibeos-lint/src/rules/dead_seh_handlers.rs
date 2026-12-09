@@ -5,7 +5,8 @@
 //! drops the handler, and nothing fails until the exception actually arrives. In the
 //! kernel that is a bugcheck (a bad user buffer, or a raise-by-design callee such as
 //! `MmProbeAndLockPages` with nobody to catch it); in user mode the process dies. The tree
-//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`, `page_fault_try`),
+//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`,
+//! `page_fault_try`/`page_fault_catch` for Wine's `__EXCEPT_PAGE_FAULT`),
 //! fastfat's `fat_try_except`, `MmTryProbeAndLockPages`, and validate-first probes
 //! (`ntkrnl_sys::probe`) for the user-pointer class. A function using none of them, whose
 //! twin has an `__except`, is listed.
@@ -139,6 +140,9 @@ static C_TRY: LazyLock<Regex> =
 static CATCH: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
         r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|page_fault_(?:try|catch)|",
+        // `ntdll_sys::seh::page_fault_try`/`page_fault_catch`: Wine's `__EXCEPT_PAGE_FAULT`, a try_except
+        // whose filter takes access violations only. It is also in STRONG: a raise inside the C's
+        // `__EXCEPT_PAGE_FAULT` keeps searching too, so the port is exactly as strong as its twin.
         r"MmTryProbeAndLockPages|probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
         r"capture_(?:from_)?user[a-z_]*|KmProtectedCopyMemory|write_user(?:_nofail)?|",
         r"read_user[a-z_]*|catch_unwind)\b",
@@ -484,6 +488,14 @@ mod tests {
     }
 
     #[test]
+    fn page_fault_try_is_a_catch() {
+        // comctl32's is_valid and wintrust's asn.c entry points: Wine's __EXCEPT_PAGE_FAULT.
+        let rust = "pub unsafe extern \"system\" fn WVTAsn1SpcLinkDecode(p: *const u8) -> i32 {\n    \
+            asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcLinkDecode_body(p)))\n}\n";
+        assert!(CATCH.is_match(rust));
+    }
+
+    #[test]
     fn wines_except_page_fault_spelling_is_a_real_catch() {
         // `__EXCEPT_PAGE_FAULT` is ported as `seh::page_fault_try` (kernel32's res.rs,
         // rtl-actctx's check_actctx); it was missing here and those stayed listed.
@@ -498,6 +510,20 @@ mod tests {
         let catch = "unsafe fn check(h: HANDLE) -> BOOL {\n    \
             if ntdll_sys::seh::page_fault_catch(|| f(h)) { return 0; }\n    1\n}\n";
         assert!(run(c, catch).is_empty(), "{:?}", run(c, catch));
+    }
+
+    #[test]
+    fn a_page_fault_try_is_a_real_catch() {
+        // Wine's `__TRY { .. } __EXCEPT_PAGE_FAULT { .. }` -> ntdll_sys::seh::page_fault_try
+        // (dbghelp's pe_load_debug_directory, winmm's MMDRV_Get, wininet's
+        // convert_accept_types): flagged as dead before the helper was in CATCH.
+        let c = "BOOL pe_load(const BYTE* m)\n{\n    BOOL ret;\n    __TRY { ret = f(m); }\n    \
+            __EXCEPT_PAGE_FAULT { ret = FALSE; }\n    __ENDTRY\n    return ret;\n}\n";
+        let rs = "pub unsafe extern \"C\" fn pe_load(m: *const BYTE) -> BOOL {\n    \
+            ntdll_sys::seh::page_fault_try(|| f(m)).unwrap_or(FALSE)\n}\n";
+        assert!(run(c, rs).is_empty(), "{:?}", run(c, rs));
+        let dead = "pub unsafe extern \"C\" fn pe_load(m: *const BYTE) -> BOOL {\n    f(m)\n}\n";
+        assert_eq!(run(c, dead).len(), 1, "an unguarded port is still dead");
     }
 
     #[test]

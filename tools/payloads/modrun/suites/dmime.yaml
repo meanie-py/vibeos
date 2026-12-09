@@ -1,0 +1,54 @@
+# dmime (dll/directx/wine/dmime -> dmime-rust). Grades every class the module serves and what
+# each does without audio hardware: the factories and QueryInterface tables of all 14 classes;
+# the nine tracks (tempo, timesig, marker, lyrics, paramcontrol, seq, sysex, segment trigger,
+# wave) through IsParamSupported / GetParam / SetParam over a shared GUID table, the play
+# stubs and Clone, and Load from in-memory RIFF (well-formed, wrong form, malformed,
+# truncated); the tempo list SetParam builds and GetParam walks; seq Play against a fake
+# performance that prints every note / MIDI / curve message it is sent; the segment (lengths,
+# repeats, loop and start points, the track list, Get/SetParam through it, graph, Clone,
+# InitPlay) and its Load from a 'DMSG' form, a RIFF WAVE and Standard MIDI files; the tool
+# graph (InsertTool order, GetTool, RemoveTool, StampPMsg walking fake tools); the audio-path
+# config Load; the segment state; and the performance without Init (PMsg alloc/clone/free,
+# its graph and output tool, notifications, PChannel blocks on a fake port, global params,
+# and the calls that answer DMUS_E_NO_MASTER_CLOCK / DMUS_E_AUDIOPATH_INACTIVE).
+# The segment and MIDI loaders create tracks with CoCreateInstance, so the probe registers the
+# variant's own factories process-locally first (otherwise the C variant would load the system
+# Rust tracks). The band/chord tracks a MIDI file needs come from the system dmband/dmstyle,
+# and the chunk helpers and wave object are dmusic's dmobject.c / wave.c -- the same in both.
+# One probe (probes/dmime.c), staged twice: as dmime_c.exe it loads the pre-flip C
+# (dmime_c.dll, from c_oracle.cmake) beside it, under any other name the system dmime.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dmime
+variants:
+  c: '%SystemRoot%\bin\modrun\dmime_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmime_probe.exe'
+ninja: [dmime_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmime-{arch}.exe', dest: bin/modrun/dmime_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmime-{arch}.exe', dest: bin/modrun/dmime_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmime/dmime_c.dll', dest: bin/modrun/dmime_c.dll}
+cases:
+  - id: logic
+    expect: ['dmime create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the calls the C cannot survive: NULL out-pointers to DllGetClassObject,
+  # CreateInstance and every object's QueryInterface; a NULL parameter GUID to the tracks'
+  # IsParamSupported / GetParam / SetParam, the segment's GetTrack and the performance's
+  # Add/RemoveNotificationType; tempo InitPlay with no state pointer; seq Load from a NULL
+  # stream, seq Play with no performance, and seq Play after a truncated Load (the array
+  # helper leaves the count with a NULL array); lyrics chunks larger than the stack buffers
+  # they are read into; a MIDI file with division 0 (every time conversion divides by it);
+  # wave Play from the start with no segment state and DownloadToAudioPath with no object or
+  # a foreign one (the C releases the performance it never got); segment InsertTrack(NULL) and
+  # Clone of tracks whose Clone hands back nothing (an uninitialized track pointer); the
+  # segment state's NULL out-pointers and its graph with no parent graph; and the
+  # performance's global params with a NULL buffer or a size larger than the field,
+  # RemovePort(NULL) and PlaySegment(NULL). The Rust returns E_POINTER (DMUS_E_NOT_INIT for the
+  # parentless graph, DMUS_E_UNSUPPORTED_STREAM for division 0), reads at most a buffer's size,
+  # copies at most a global param's field size, zeroes the count with the array, and leaves a
+  # track whose Clone hands back nothing out of the cloned segment.
+  - id: invalid
+    args: invalid
+    expect: ['dmime create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "C variant only (the Rust survives): the C oracle dereferences NULL out-pointers and params (DllGetClassObject, CreateInstance, QueryInterface, the tracks' parameter GUIDs, tempo InitPlay, seq Load/Play, wave Play/SetParam, segment InsertTrack/GetTrack, segment state getters and graph, performance global params/RemovePort/PlaySegment/notification types), overflows stack buffers (lyrics), divides by a zero MIDI division, plays a NULL seq array, and adds an uninitialized track (segment Clone)"
