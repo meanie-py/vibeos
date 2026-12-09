@@ -703,6 +703,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
   mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
   re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
+- **Mandatory integrity: processes and threads carry no label of their own (OWED, graviton
+  lane, 2026-12-05).** Since e2970400dee the access check enforces an object's label
+  (`se-rust/src/integrity.rs`), but Windows labels a process or thread object with its token's
+  level plus NO_WRITE_UP|NO_READ_UP, and ours carry none, so they read as an unlabelled object:
+  Medium, NO_WRITE_UP. What already holds: a Low process cannot open a Medium process for
+  VM_WRITE / CREATE_THREAD / SET_CONTEXT. The gaps: (1) no NO_READ_UP, so a Low process can open
+  a Medium process for VM_READ and read its memory; (2) levels above Medium are invisible, so a
+  High or System process reads as Medium and a Medium caller is granted write to it. Fix: stamp
+  the token's label (with NO_READ_UP) into the SACL of a new process/thread object at create.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
