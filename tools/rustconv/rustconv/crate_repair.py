@@ -110,6 +110,7 @@ RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
 RULE_FN_DEF_ABI = "fn_definition_abi"
 RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
 RULE_SCOPED_ENUM_MEMBER = "scoped_enum_member"
+RULE_SCOPED_ENUM_PATTERN = "scoped_enum_pattern"
 RULE_AGGREGATE_ADDR_CAST = "aggregate_addr_cast"
 RULE_FN_FIELD_CALL = "fn_field_call"
 RULE_POSITIONAL_FIELDS = "positional_fields"
@@ -188,6 +189,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_FN_DEF_ABI,
     RULE_UNQUALIFIED_ASSOC,
     RULE_SCOPED_ENUM_MEMBER,
+    RULE_SCOPED_ENUM_PATTERN,
     RULE_AGGREGATE_ADDR_CAST,
     RULE_FN_FIELD_CALL,
     RULE_POSITIONAL_FIELDS,
@@ -6016,6 +6018,120 @@ def _positional_fields_rule(
     )
 
 
+def _scoped_fit(
+    member: str, cands: tuple[tuple[str, str | None], ...], data: bytes, start: int
+) -> str | None:
+    """The one `Enum_Member` a bare `member` at `start` can mean, or None if not exactly one."""
+    # A class's NESTED enum is nameable unqualified only inside that class (usbhub3's
+    # `HubMachine::Teardown::Fatal` beside desccheck's `Verdict::Fatal`).
+    here = next((ty for ty, b0, b1 in _inherent_impls(data) if b0 < start < b1), None)
+    fits = [full for full, own in cands if own is None or own == here]
+    if len(fits) > 1:
+        # Two enums share the member (`Verdict::Failed`, `DsmEvent::Failed`): keep the one
+        # whose TYPE the enclosing function names (`Result: *mut Verdict`), if exactly one.
+        head = max((m.start() for m in re.finditer(rb"\bfn\s+\w+", data[:start])), default=0)
+        text = data[head:start]
+        fits = [
+            f
+            for f in fits
+            if re.search(rb"\b" + re.escape(f[: -len(member) - 1].encode()) + rb"\b", text)
+        ]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _match_close(data: bytes, arm: int) -> int | None:
+    """Offset of the `}` closing the `match` block whose arm starts at `arm`: the arm's line
+    start, if the block's closing brace sits on its own line (rustfmt's and cppapp's shape)."""
+    depth = 0
+    i = arm
+    while i < len(data):
+        c = data[i : i + 1]
+        if c == b"{":
+            depth += 1
+        elif c == b"}":
+            if depth == 0:
+                line = data.rfind(b"\n", 0, i) + 1
+                return line if not data[line:i].strip() else None
+            depth -= 1
+        i += 1
+    return None
+
+
+def _scoped_enum_pattern_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """A bare scoped-enum member as a `match` PATTERN -> ``Enum_Member``. The expression twin
+    of this is E0425 (`_scoped_enum_member_rule`); in a pattern the same dropped qualifier is
+    no error at all: `Always =>` BINDS, matches every value, and the arms below it are dead.
+    usbhub3's desccheck `GateApplies` returned TRUE for every gate and `HubIdEmit` assigned
+    every id -- hardware, compatible, container -- as the DEVICE id. rustc's only trace is the
+    `unreachable pattern` WARNING, whose "matches any value" span is the binding; both it and
+    the dead arm are rewritten when each is a member the crate defines only under an enum."""
+    if ctx.crate_dir is None or diagnostic.get("level") != "warning":
+        return [], [], False
+    if str(diagnostic.get("message") or "") != "unreachable pattern":
+        return [], [], False
+    members = _scoped_enum_members(ctx.crate_dir)
+    edits: list[Edit] = []
+    for span in diagnostic.get("spans") or []:
+        if not (span.get("is_primary") or span.get("label") == "matches any value"):
+            continue
+        file_name = str(span.get("file_name") or "")
+        data = load(file_name)
+        start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+        if data is None or not _is_own(ctx, file_name):
+            continue
+        word = data[start:end].decode(errors="replace")
+        cands = members.get(word)
+        if not re.fullmatch(r"[A-Za-z_]\w*", word) or not cands:
+            continue
+        full = _scoped_fit(word, cands, data, start)
+        if full is None:
+            continue
+        if span.get("label") == "matches any value":
+            # The binding was the match's catch-all. A C `switch` with no `default:` does
+            # nothing for any other value (usbhub3's HubIdEmit); once the arms are constants,
+            # rustc needs that said: `_ => {}`, unless the match already has its own `_`.
+            close = _match_close(data, start)
+            if close is not None:
+                body = data[data.rfind(b"{", 0, start) : close]
+                if not re.search(rb"(?m)^\s*_\s*(?:if\b[^\n]*)?=>", body):
+                    indent = re.search(rb"([ \t]*)\S*\Z", data[:start].rsplit(b"\n", 1)[-1])
+                    pad = (indent.group(1) if indent else b"").decode()
+                    edits.append(
+                        Edit(
+                            file_name=file_name,
+                            byte_start=close,
+                            byte_end=close,
+                            replacement=f"{pad}_ => {{}}\n",
+                            rule=RULE_SCOPED_ENUM_PATTERN,
+                            authority="C switch with no default: no other value does anything",
+                            original="",
+                            line=data[:close].count(b"\n") + 1,
+                            column=0,
+                            targets=(ctx.target,),
+                        )
+                    )
+        edits.append(
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=full,
+                rule=RULE_SCOPED_ENUM_PATTERN,
+                authority=(
+                    f"rustc unreachable_patterns: bare `{word}` binds instead of matching; the "
+                    f"crate's one such member is `{full}` (a C++ enum class member)"
+                ),
+                original=word,
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        )
+    return edits, [], bool(edits)
+
+
 def _scoped_enum_member_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -6039,23 +6155,9 @@ def _scoped_enum_member_rule(
     start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
     if not _is_own(ctx, file_name) or data is None or data[start:end] != m.group(1).encode():
         return [], [], False
-    # A class's NESTED enum is nameable unqualified only inside that class (usbhub3's
-    # `HubMachine::Teardown::Fatal` beside desccheck's `Verdict::Fatal`).
-    here = next((ty for ty, b0, b1 in _inherent_impls(data) if b0 < start < b1), None)
-    fits = [full for full, own in cands if own is None or own == here]
-    if len(fits) > 1:
-        # Two enums share the member (`Verdict::Failed`, `DsmEvent::Failed`): keep the one
-        # whose TYPE the enclosing function names (`Result: *mut Verdict`), if exactly one.
-        head = max((m.start() for m in re.finditer(rb"\bfn\s+\w+", data[:start])), default=0)
-        text = data[head:start]
-        fits = [
-            f
-            for f in fits
-            if re.search(rb"\b" + re.escape(f[: -len(m.group(1)) - 1].encode()) + rb"\b", text)
-        ]
-    if len(fits) != 1:
+    full = _scoped_fit(m.group(1), cands, data, start)
+    if full is None:
         return [], [], False
-    full = fits[0]
     return (
         [
             Edit(
@@ -8540,6 +8642,7 @@ _RULE_TABLE: dict[
     RULE_FN_DEF_ABI: _fn_def_abi_rule,
     RULE_UNQUALIFIED_ASSOC: _unqualified_assoc_rule,
     RULE_SCOPED_ENUM_MEMBER: _scoped_enum_member_rule,
+    RULE_SCOPED_ENUM_PATTERN: _scoped_enum_pattern_rule,
     RULE_AGGREGATE_ADDR_CAST: _aggregate_addr_cast_rule,
     RULE_FN_FIELD_CALL: _fn_field_call_rule,
     RULE_POSITIONAL_FIELDS: _positional_fields_rule,
@@ -8657,6 +8760,10 @@ def propose_edits(
     red: list[Red] = []
     for diagnostic in diagnostics:
         if not is_error_diagnostic(diagnostic):
+            # A WARNING that is a silent miscompile, not style: a bare pattern that binds.
+            if RULE_SCOPED_ENUM_PATTERN in rules and diagnostic.get("level") == "warning":
+                for edit in _scoped_enum_pattern_rule(diagnostic, load, ctx)[0]:
+                    edits.setdefault(edit.key, edit)
             continue
         claimed = False
         for name in DIAGNOSTIC_RULES:

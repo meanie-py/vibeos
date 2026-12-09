@@ -156,7 +156,9 @@ def sweep(crate: Path, stem: str, decls: list[tuple[str, str]]) -> list[str]:
     changed = []
     # rglob: `port data` writes a TU's globals under a subdirectory (usbhub3/guid/), and the
     # type infos a C++ header emits selectany land there too.
-    for rs in sorted((crate / "src" / stem).rglob("*.rs")):
+    from tools.source_walk import source_files  # pruned: never descends into target/ etc.
+
+    for rs in sorted(source_files(crate / "src" / stem)):
         if rs.name == f"{MODULE}.rs":
             continue
         text = rs.read_text()

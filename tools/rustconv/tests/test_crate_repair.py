@@ -5141,6 +5141,90 @@ def test_a_bare_scoped_enum_member_is_named_through_its_enum(tmp_path):
     ]
 
 
+def test_a_bare_scoped_enum_member_pattern_binds_and_is_named_through_its_enum(tmp_path):
+    """usbhub3: `match Kind { Always => .., Legacy => .. }` for C++ `case Gate::Always:`. The
+    bare name BINDS (no error), so GateApplies returned TRUE for every gate. rustc's only trace
+    is the `unreachable pattern` warning; its "matches any value" span is the binding."""
+    from rustconv.crate_repair import RULE_SCOPED_ENUM_PATTERN, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "cpp_classes.rs").write_text(
+        "pub type Gate = UCHAR;\npub const Gate_Always: Gate = 0;\n"
+        "pub const Gate_Legacy: Gate = 1;\n"
+        "pub const Plain: u32 = 4;\n"
+    )
+    src = b"fn g(Kind: Gate) -> u8 { match Kind { Always => 1, Legacy => 2, x => 3 } }\n"
+
+    def span(word: bytes, **kw):
+        at = src.index(word)
+        return {"file_name": "src/a.rs", "byte_start": at, "byte_end": at + len(word), **kw}
+
+    diags = [
+        {
+            "level": "warning",
+            "code": {"code": "unreachable_patterns"},
+            "message": "unreachable pattern",
+            "spans": [
+                span(b"Legacy", is_primary=True, label="no value can reach this"),
+                span(b"Always", is_primary=False, label="matches any value"),
+            ],
+        },
+        {  # an ordinary binding after a catch-all is not this rule's: `x` is no enum member
+            "level": "warning",
+            "code": {"code": "unreachable_patterns"},
+            "message": "unreachable pattern",
+            "spans": [
+                span(b"x =>", is_primary=True, label="no value can reach this"),
+                span(b"Always", is_primary=False, label="matches any value"),
+            ],
+        },
+    ]
+    diags[1]["spans"][0]["byte_end"] = diags[1]["spans"][0]["byte_start"] + 1
+    plan = propose_edits(
+        diags,
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_PATTERN,),
+        crate_dir=tmp_path,
+    )
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Always", "Gate_Always"),
+        ("Legacy", "Gate_Legacy"),
+    ]
+    assert not plan.red  # warnings are never residual RED
+
+    # No `_` arm (C's switch had no default): the catch-all the binding provided is restated.
+    src2 = b"fn e(Kind: Gate) {\n    match Kind {\n        Always => {\n            f();\n        }\n    }\n}\n"
+    at = src2.index(b"Always")
+    diag = {
+        "level": "warning",
+        "message": "unreachable pattern",
+        "spans": [
+            {
+                "file_name": "src/a.rs",
+                "byte_start": at,
+                "byte_end": at + 6,
+                "is_primary": False,
+                "label": "matches any value",
+            },
+        ],
+    }
+    plan = propose_edits(
+        [diag],
+        lambda _n: src2,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_PATTERN,),
+        crate_dir=tmp_path,
+    )
+    out = src2
+    for e in sorted(plan.edits, key=lambda e: -e.byte_start):
+        out = out[: e.byte_start] + e.replacement.encode() + out[e.byte_end :]
+    assert out == (
+        b"fn e(Kind: Gate) {\n    match Kind {\n        Gate_Always => {\n            f();\n"
+        b"        }\n        _ => {}\n    }\n}\n"
+    )
+
+
 def test_an_aggregate_cast_to_a_pointer_is_its_address():
     """usbhub3: `&HubMachine__X` came back as `(X as usize) as *const T`, `X as usize as
     *const T` and `X as _`; E0605 proves the operand is an aggregate value."""

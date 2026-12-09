@@ -1399,8 +1399,12 @@ def _island_lengths(crate_src: Path, arch: str) -> dict[str, int]:
 # instantiated four DEVPKEY_* from devpkey.h this way; ported without them, all four were
 # undefined at link on every arch.
 _GUID_TYPES = {
-    "const GUID", "const IID", "const CLSID", "const struct _GUID",
-    "const DEVPROPKEY", "const struct _DEVPROPKEY",
+    "const GUID",
+    "const IID",
+    "const CLSID",
+    "const struct _GUID",
+    "const DEVPROPKEY",
+    "const struct _DEVPROPKEY",
 }
 
 
@@ -1439,7 +1443,9 @@ def _prelude_statics(crate_src: Path) -> set[str]:
     prelude = crate_src / "prelude.rs"
     if not prelude.is_file():
         return set()
-    return set(re.findall(r"(?m)^pub static (?:mut )?(\w+)\s*:", prelude.read_text(errors="replace")))
+    return set(
+        re.findall(r"(?m)^pub static (?:mut )?(\w+)\s*:", prelude.read_text(errors="replace"))
+    )
 
 
 def tables(
