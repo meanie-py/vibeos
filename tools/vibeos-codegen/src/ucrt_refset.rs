@@ -130,6 +130,84 @@ fn reference_rev(root: &Path) -> R<String> {
         .ok_or_else(|| format!("no `const REFERENCE_REV: &str = \"<40-hex>\";` line in {REFERENCE_PIN}"))
 }
 
+/// Upstream ReactOS fixes laid over the pinned reference, each a whole file taken from the
+/// commit that fixed it. Not a fallback to another rev: each is named here, and applies only
+/// over the exact bytes that commit fixed, or the run fails.
+///
+/// 6c5d21c83d0 (Timo Kreuzer, "[UCRT] Adjust flags in __acrt_MultiByteToWideChar /
+/// __acrt_WideCharToMultiByte") postdates the pin. Without it the reference's wrappers pass
+/// MB_PRECOMPOSED through for CP_UTF8, which Windows rejects (ERROR_INVALID_FLAGS), so
+/// initctype's LCMapStringA/GetStringTypeA failed and LC_CTYPE never took a UTF-8 locale:
+/// 11 locale rows graded the shipping DLL against a ReactOS shim bug Microsoft's UCRT lacks.
+/// The files moved from ucrt_reactos/ to ucrt/ before that commit, hence two paths.
+struct ReferenceFix {
+    /// Path in the pinned tree.
+    dest: &'static str,
+    /// The fixing commit, full hash.
+    rev: &'static str,
+    /// The file's path at `rev`.
+    src: &'static str,
+}
+const REFERENCE_FIXES: &[ReferenceFix] = &[
+    ReferenceFix {
+        dest: "sdk/lib/ucrt_reactos/locale/MultiByteToWideChar.c",
+        rev: "6c5d21c83d0f362a65f5504f9b12abf18e237e17",
+        src: "sdk/lib/ucrt/locale/MultiByteToWideChar.c",
+    },
+    ReferenceFix {
+        dest: "sdk/lib/ucrt_reactos/locale/WideCharToMultiByte.c",
+        rev: "6c5d21c83d0f362a65f5504f9b12abf18e237e17",
+        src: "sdk/lib/ucrt/locale/WideCharToMultiByte.c",
+    },
+];
+
+fn git_blob(root: &Path, spec: &str) -> R<Vec<u8>> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "blob", spec])
+        .output()
+        .map_err(|e| format!("git cat-file {spec}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("git cat-file blob {spec}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(out.stdout)
+}
+
+/// Lay `fixes` over the reference tree for `pin`. Idempotent: a file already fixed is left
+/// alone; one holding the pin's bytes is replaced; anything else fails, as does a fix whose
+/// parent's file is not byte-identical to the pin's (it would not fix what the pin has).
+fn apply_reference_fixes(root: &Path, tree: &Path, pin: &str, fixes: &[ReferenceFix]) -> R<()> {
+    for f in fixes {
+        let pinned = git_blob(root, &format!("{pin}:{}", f.dest))?;
+        let parent = git_blob(root, &format!("{}^:{}", f.rev, f.src))?;
+        if parent != pinned {
+            return Err(format!(
+                "reference fix {} -> {}: the pin's file is not what {} fixed ({}^:{} differs); \
+                 re-derive the fix for this pin",
+                f.src, f.dest, f.rev, f.rev, f.src
+            ));
+        }
+        let fixed = git_blob(root, &format!("{}:{}", f.rev, f.src))?;
+        let path = tree.join(f.dest);
+        let now = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if now == fixed {
+            continue;
+        }
+        if now != pinned {
+            return Err(format!(
+                "{}: neither the pinned bytes nor {}'s fix -- the reference tree was edited",
+                path.display(),
+                f.rev
+            ));
+        }
+        let tmp = path.with_extension("fix-new");
+        std::fs::write(&tmp, &fixed).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// The reference revision as a source tree of its own: `.cache/ucrt-ref/<rev>/`, `git
 /// archive` of the whole rev plus an empty `git init` (the rev's canon-run.sh needs a
 /// toplevel). NOT a `git worktree`: fleet tools enumerate those as lanes. Extracted once,
@@ -163,6 +241,7 @@ fn reference_tree(root: &Path, rev: &str) -> R<PathBuf> {
             }
         }
     }
+    apply_reference_fixes(root, &tree, rev, REFERENCE_FIXES)?;
     // The pinned toolchain, by ABSOLUTE link (a relative one dangles under the canonical mount).
     let ours = root.join(".build-tools/llvm-mingw");
     let target = std::fs::canonicalize(&ours)
@@ -958,6 +1037,39 @@ pub fn cli(root: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    /// The reference fixes against this clone's real history: they apply over the pin's
+    /// bytes, are idempotent, and refuse an edited tree or a fix that does not match the pin.
+    #[test]
+    fn reference_fixes_apply_over_the_pin_and_refuse_anything_else() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+        let pin = "af738a3b14e77b84c536c73f2ea48fa9ba5ce754";
+        let tmp = std::env::temp_dir().join(format!("refset-fixes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        for f in REFERENCE_FIXES {
+            let p = tmp.join(f.dest);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, git_blob(&root, &format!("{pin}:{}", f.dest)).unwrap()).unwrap();
+        }
+        apply_reference_fixes(&root, &tmp, pin, REFERENCE_FIXES).unwrap();
+        for f in REFERENCE_FIXES {
+            let now = std::fs::read(tmp.join(f.dest)).unwrap();
+            assert_eq!(now, git_blob(&root, &format!("{}:{}", f.rev, f.src)).unwrap());
+        }
+        // Idempotent.
+        apply_reference_fixes(&root, &tmp, pin, REFERENCE_FIXES).unwrap();
+        // An edited tree is refused, not overwritten.
+        let edited = tmp.join(REFERENCE_FIXES[0].dest);
+        std::fs::write(&edited, b"edited").unwrap();
+        let e = apply_reference_fixes(&root, &tmp, pin, REFERENCE_FIXES).unwrap_err();
+        assert!(e.contains("was edited"), "{e}");
+        assert_eq!(std::fs::read(&edited).unwrap(), b"edited");
+        // A fix whose parent is not the pin's file is refused.
+        let wrong = [ReferenceFix { dest: REFERENCE_FIXES[1].dest, ..REFERENCE_FIXES[0] }];
+        let e = apply_reference_fixes(&root, &tmp, pin, &wrong).unwrap_err();
+        assert!(e.contains("is not what"), "{e}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     use super::*;
 
     /// A one-section COFF object: `name` defined EXTERNAL in section 1, `other` undefined,
