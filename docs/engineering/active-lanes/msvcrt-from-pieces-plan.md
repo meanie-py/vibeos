@@ -79,7 +79,9 @@ and one-caller helpers are expected entries. The Python prototype stays parked a
 | shellbars repair: atl_rust CComAggObject, cppapp aggregation + SDK-interface casts, 13 hand fixes | $0.00 | hand-written |
 | lpk translate (Haiku 5.5, all seals: bidi.c 8 fns, lpk.c 10, stub.c 19) | $0.06 | the run's per-TU lines ($0.03 + $0.02 + $0.01); direction.c is the bidi table, `port data` for $0 |
 | lpk `odd` macro (`port macros`) | $0.0003 | |
-| **total** | **$0.19** | |
+| ntlanman + verifier + profmap translate (Haiku 5.5, all seals: 7 bought fns; the rest $0-lowered) | $0.01 | the run's per-TU lines ($0.00 + $0.01 + $0.00); macros found nothing to port |
+| trivial_c DbgPrint class: 12 restored calls (verifier 2, activeds 6, bmfd 3, zipfldr 1) | $0.00 | hand edits; `port replay` cannot re-lower activeds/bmfd (incomplete banks; it regressed bmfd's hand integration, so that output was discarded) |
+| **total** | **$0.20** | |
 
 Owed from shellbars (tool fix, not yet made): `port integrate`'s `guid_libraries` reads only the
 module's own CMakeLists. shellbars is an OBJECT library whose uuid.lib comes from the DLLs
