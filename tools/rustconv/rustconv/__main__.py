@@ -5960,8 +5960,7 @@ def main():
         # Repeats accumulate: as a plain `store`, `--fn a --fn b` silently kept only `b`, and
         # a subset buy went out with one function of ten (the --skip-fn trap, again).
         action=_CommaAppend,
-        help="Translate only this function, or a comma-separated bounded worker set. "
-        "Repeatable.",
+        help="Translate only this function, or a comma-separated bounded worker set. Repeatable.",
     )
     p.add_argument(
         "--skip-fn",
