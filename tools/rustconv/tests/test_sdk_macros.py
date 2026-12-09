@@ -476,3 +476,31 @@ def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
     assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
         "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
     )
+
+
+def test_a_cxx_functional_cast_is_a_cast():
+    """portcls.h's `#define GTI_MILLISECONDS(t) (ULONGLONG(t) * 10000)`: read as a call it
+    came out as `ULONGLONG((t) as _)`, a call of a type alias."""
+    from rustconv import sdk_macros
+
+    out = sdk_macros.lower_expansion("(ULONGLONG(__rcv_p0__) * 10000)", set())
+    assert out == "((($p0) as ULONGLONG) * 10000)"
+    # A function call keeps its shape.
+    assert "as ULONGLONG" not in sdk_macros.lower_expansion("Foo(__rcv_p0__)", set())
+
+
+def test_a_size_built_from_sizeof_is_a_per_target_usize():
+    """portcls.h's `PORT_CLASS_DEVICE_EXTENSION_SIZE ( 64 * sizeof(ULONG_PTR) )`: 256 or 512
+    by arch, which no single resolved value can hold."""
+    from rustconv import sdk_macros as s
+
+    n = s._Parser(s.tokenize("( 64 * sizeof(ULONG_PTR) )"), set()).parse()
+    while n.kind == "comma" and len(n.kids) == 1:
+        n = n.kids[0]
+    assert s._size_arith(n) and s._has_sizeof(n)
+    assert s._usize_arith(n) == "(64usize * core::mem::size_of::<ULONG_PTR>())"
+    # A READ of anything is not a size: refused, left to resolve.
+    m = s._Parser(s.tokenize("( 64 * Foo )"), set()).parse()
+    while m.kind == "comma" and len(m.kids) == 1:
+        m = m.kids[0]
+    assert not s._size_arith(m)

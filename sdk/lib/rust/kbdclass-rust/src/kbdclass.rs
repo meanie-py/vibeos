@@ -13,7 +13,7 @@ use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::inline::ke::KeInitializeSpinLock;
 use ntkrnl_sys::inline::tier1::{
     IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine,
-    IoSkipCurrentIrpStackLocation,
+    IoSkipCurrentIrpStackLocation, ExAllocatePoolZero,
 };
 // ddk-ONLY names (pointer aliases, bindgen `_`-structs, Io/Zw/Rtl funcs, enum variants).
 use ntkrnl_sys::ddk::{
@@ -107,16 +107,6 @@ unsafe extern "system" fn ClassRead(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
-    let DeviceExtension = (*DeviceObject).DeviceExtension as PCLASS_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
-    let Status: NTSTATUS;
-
-    if ((*DeviceObject).DeviceExtension as PCOMMON_DEVICE_EXTENSION).as_ref().is_none() {
-    }
-    if (*((*DeviceObject).DeviceExtension as PCOMMON_DEVICE_EXTENSION)).IsClassDO == 0 {
-        return ForwardIrpAndForget(DeviceObject, Irp);
-    }
-
     if ((*IoGetCurrentIrpStackLocation(Irp)).Parameters.Read.Length as usize)
         < core::mem::size_of::<KEYBOARD_INPUT_DATA>()
     {
@@ -127,13 +117,21 @@ unsafe extern "system" fn ClassRead(
         return STATUS_BUFFER_TOO_SMALL;
     }
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*DeviceExtension).SpinLock),
-        &mut OldIrql,
-    );
-    Status = HandleReadIrp(DeviceObject, Irp, 0u8);
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).SpinLock), OldIrql);
-    Status
+    // A port DO reads from its class DO's queue (upstream 4ab177b3c30).
+    HandleReadIrp(DeviceObject, ReadDataOf(DeviceObject), Irp)
+}
+
+/// The READ_DATA behind a class or port DO: the class DO's own, or the one of the class DO a
+/// port DO is attached to. ClassRead and ClassCancelRoutine both open-code this in the C.
+unsafe fn ReadDataOf(DeviceObject: PDEVICE_OBJECT) -> PREAD_DATA {
+    let DeviceExtension = (*DeviceObject).DeviceExtension as PCOMMON_DEVICE_EXTENSION;
+    if (*DeviceExtension).IsClassDO != 0 {
+        (*(DeviceExtension as PCLASS_DEVICE_EXTENSION)).ReadData
+    } else {
+        let Port = DeviceExtension as PPORT_DEVICE_EXTENSION;
+        let Class = (*(*Port).ClassDO).DeviceExtension as PCLASS_DEVICE_EXTENSION;
+        (*Class).ReadData
+    }
 }
 
 unsafe extern "system" fn ClassDeviceControl(
@@ -452,16 +450,25 @@ unsafe fn CreateClassDeviceObject(
     (*DeviceExtension).DriverExtension = DriverExtension;
     InitializeListHead(core::ptr::addr_of_mut!((*DeviceExtension).ListHead));
     KeInitializeSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).ListSpinLock));
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).SpinLock));
-    (*DeviceExtension).InputCount = 0;
-    (*DeviceExtension).PortData = ExAllocatePoolWithTag(
+    (*DeviceExtension).ReadData = ExAllocatePoolZero(
+        NonPagedPool,
+        core::mem::size_of::<READ_DATA>() as ntkrnl_sys::ddk::SIZE_T,
+        CLASS_TAG,
+    ) as PREAD_DATA;
+    if (*DeviceExtension).ReadData.is_null() {
+        ExFreePoolWithTag(DeviceNameU.Buffer as *mut _, CLASS_TAG);
+        return STATUS_NO_MEMORY;
+    }
+    KeInitializeSpinLock(core::ptr::addr_of_mut!((*(*DeviceExtension).ReadData).SpinLock));
+    (*(*DeviceExtension).ReadData).PortData = ExAllocatePoolWithTag(
         NonPagedPool,
         (*(*DeviceExtension).DriverExtension).DataQueueSize as usize
             * core::mem::size_of::<KEYBOARD_INPUT_DATA>(),
         CLASS_TAG,
     ) as *mut KEYBOARD_INPUT_DATA;
-    if (*DeviceExtension).PortData.is_null() {
+    if (*(*DeviceExtension).ReadData).PortData.is_null() {
         ExFreePoolWithTag(DeviceNameU.Buffer as *mut _, CLASS_TAG);
+        ExFreePoolWithTag((*DeviceExtension).ReadData as *mut _, CLASS_TAG);
         return STATUS_NO_MEMORY;
     }
     (*DeviceExtension).DeviceName = DeviceNameU.Buffer;
@@ -487,35 +494,28 @@ unsafe fn CreateClassDeviceObject(
 
 unsafe fn FillEntries(
     ClassDeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    DataStart: PKEYBOARD_INPUT_DATA,
+    Source: PKEYBOARD_INPUT_DATA,
+    Destination: PKEYBOARD_INPUT_DATA,
     NumberOfEntries: SIZE_T,
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
-    if (*ClassDeviceObject).Flags & DO_BUFFERED_IO != 0 {
+    // The caller picks the destination (upstream 78a6164a8d4); a NULL one is an unmapped MDL.
+    if Destination.is_null() {
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    if (*ClassDeviceObject).Flags & (DO_BUFFERED_IO | DO_DIRECT_IO) != 0 {
         RtlCopyMemory(
-            (*Irp).AssociatedIrp.SystemBuffer,
-            DataStart as *const _ as *mut _,
+            Destination as *mut _,
+            Source as *const _ as *mut _,
             NumberOfEntries * core::mem::size_of::<KEYBOARD_INPUT_DATA>(),
         );
-    } else if (*ClassDeviceObject).Flags & DO_DIRECT_IO != 0 {
-        let DestAddress = MmGetSystemAddressForMdlSafe((*Irp).MdlAddress, NormalPagePriority as ULONG);
-        if !DestAddress.is_null() {
-            RtlCopyMemory(
-                DestAddress,
-                DataStart as *const _ as *mut _,
-                NumberOfEntries * core::mem::size_of::<KEYBOARD_INPUT_DATA>(),
-            );
-        } else {
-            Status = STATUS_UNSUCCESSFUL;
-        }
     } else {
         // C: __try — Irp->UserBuffer is the reader's memory (METHOD_NEITHER);
         // the handler returns the exception code.
-        let Dest = (*Irp).UserBuffer;
         if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-            RtlCopyMemory(Dest, DataStart as *const _ as *mut _, NumberOfEntries * core::mem::size_of::<KEYBOARD_INPUT_DATA>())
+            RtlCopyMemory(Destination as *mut _, Source as *const _ as *mut _, NumberOfEntries * core::mem::size_of::<KEYBOARD_INPUT_DATA>())
         }) {
             Status = code;
         }
@@ -536,11 +536,9 @@ unsafe extern "system" fn ClassCallback(
         (DataEnd as usize - DataStart as usize) / core::mem::size_of::<KEYBOARD_INPUT_DATA>();
     let ReadSize: SIZE_T;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*ClassDeviceExtension).SpinLock),
-        &mut OldIrql,
-    );
     if InputCount > 0 {
+        let ReadData = (*ClassDeviceExtension).ReadData;
+
         static mut g_FirstKbdDeliveredLogged: LONG = 0;
         if {
             let dest = core::ptr::addr_of_mut!(g_FirstKbdDeliveredLogged);
@@ -560,33 +558,32 @@ unsafe extern "system" fn ClassCallback(
             );
         }
 
-        if (*ClassDeviceExtension).InputCount + InputCount
+        // Only the queue is under the lock now (upstream da17ccde55a); the pending read is
+        // completed after it is dropped.
+        KeAcquireSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), &mut OldIrql);
+        if (*ReadData).InputCount + InputCount
             > (*(*ClassDeviceExtension).DriverExtension).DataQueueSize as SIZE_T
         {
             ReadSize = (*(*ClassDeviceExtension).DriverExtension).DataQueueSize as SIZE_T
-                - (*ClassDeviceExtension).InputCount;
+                - (*ReadData).InputCount;
         } else {
             ReadSize = InputCount;
         }
 
         RtlCopyMemory(
-            (*ClassDeviceExtension).PortData.add((*ClassDeviceExtension).InputCount as usize) as *mut core::ffi::c_void,
+            (*ReadData).PortData.add((*ReadData).InputCount as usize) as *mut core::ffi::c_void,
             DataStart as *const core::ffi::c_void,
             core::mem::size_of::<KEYBOARD_INPUT_DATA>() * ReadSize as usize,
         );
 
-        (*ClassDeviceExtension).InputCount += ReadSize;
+        (*ReadData).InputCount += ReadSize;
 
         *ConsumedCount += ReadSize as ULONG;
 
-        if !(*ClassDeviceExtension).PendingIrp.is_null() {
-            HandleReadIrp(ClassDeviceObject, (*ClassDeviceExtension).PendingIrp, 0u8);
-        }
+        KeReleaseSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), OldIrql);
+
+        HandleReadIrp(ClassDeviceObject, ReadData, core::ptr::null_mut());
     }
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*ClassDeviceExtension).SpinLock),
-        OldIrql,
-    );
 
     1u8
 }
@@ -717,7 +714,8 @@ unsafe fn DestroyPortDriver(PortDO: PDEVICE_OBJECT) {
     ObDereferenceObject(PortDO as *mut _);
 
     if (*DriverExtension).ConnectMultiplePorts == 0 && !(*DeviceExtension).ClassDO.is_null() {
-        ExFreePoolWithTag((*ClassDeviceExtension).PortData as *mut _, CLASS_TAG);
+        ExFreePoolWithTag((*(*ClassDeviceExtension).ReadData).PortData as *mut _, CLASS_TAG);
+        ExFreePoolWithTag((*ClassDeviceExtension).ReadData as *mut _, CLASS_TAG);
         ExFreePoolWithTag((*ClassDeviceExtension).DeviceName as *mut _, CLASS_TAG);
         IoDeleteDevice((*DeviceExtension).ClassDO);
     }
@@ -819,26 +817,20 @@ unsafe extern "system" fn ClassCancelRoutine(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) {
-    let ClassDeviceExtension =
-        (*DeviceObject).DeviceExtension as PCLASS_DEVICE_EXTENSION;
+    // A read pended on a port DO is cancelled here too (upstream bdb961f9d8c).
+    let ReadData = ReadDataOf(DeviceObject);
     let mut OldIrql: KIRQL = 0;
     let mut wasQueued: u8 = 0u8;
 
     IoReleaseCancelSpinLock((*Irp).CancelIrql);
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*ClassDeviceExtension).SpinLock),
-        &mut OldIrql,
-    );
+    KeAcquireSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), &mut OldIrql);
 
-    if (*ClassDeviceExtension).PendingIrp == Irp {
-        (*ClassDeviceExtension).PendingIrp = core::ptr::null_mut();
+    if (*ReadData).PendingIrp == Irp {
+        (*ReadData).PendingIrp = core::ptr::null_mut();
         wasQueued = 1u8;
     }
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*ClassDeviceExtension).SpinLock),
-        OldIrql,
-    );
+    KeReleaseSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), OldIrql);
 
     if wasQueued != 0 {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
@@ -847,41 +839,53 @@ unsafe extern "system" fn ClassCancelRoutine(
     }
 }
 
+/// Completes `Irp` (or, when NULL, the pending read) from the queue, or pends it. Takes the
+/// queue's lock itself since upstream da17ccde55a; callers no longer hold it.
 unsafe fn HandleReadIrp(
     DeviceObject: PDEVICE_OBJECT,
+    ReadData: PREAD_DATA,
     Irp: PIRP,
-    _IsInStartIo: BOOLEAN,
 ) -> NTSTATUS {
-    let DeviceExtension = (*DeviceObject).DeviceExtension as PCLASS_DEVICE_EXTENSION;
+    let mut Irp = Irp;
     let Status: NTSTATUS;
     let mut OldIrql: KIRQL = 0;
 
-    if (*DeviceExtension).InputCount > 0 {
-        let NumberOfEntries: SIZE_T;
+    if Irp.is_null() {
+        Irp = (*ReadData).PendingIrp;
+    }
+    if Irp.is_null() {
+        return STATUS_SUCCESS;
+    }
 
-        let Available = (*DeviceExtension).InputCount;
+    if (*ReadData).InputCount > 0 {
+        let NumberOfEntries: SIZE_T;
+        let Destination: PKEYBOARD_INPUT_DATA = if (*DeviceObject).Flags & DO_BUFFERED_IO != 0 {
+            (*Irp).AssociatedIrp.SystemBuffer as PKEYBOARD_INPUT_DATA
+        } else if (*DeviceObject).Flags & DO_DIRECT_IO != 0 {
+            MmGetSystemAddressForMdlSafe((*Irp).MdlAddress, NormalPagePriority as ULONG) as PKEYBOARD_INPUT_DATA
+        } else {
+            (*Irp).UserBuffer as PKEYBOARD_INPUT_DATA
+        };
+
+        KeAcquireSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), &mut OldIrql);
+        let Available = (*ReadData).InputCount;
         let Requested = (*IoGetCurrentIrpStackLocation(Irp)).Parameters.Read.Length as SIZE_T
             / core::mem::size_of::<KEYBOARD_INPUT_DATA>();
         NumberOfEntries = if Available < Requested { Available } else { Requested };
 
-        Status = FillEntries(
-            DeviceObject,
-            Irp,
-            (*DeviceExtension).PortData,
-            NumberOfEntries,
-        );
+        Status = FillEntries(DeviceObject, (*ReadData).PortData, Destination, NumberOfEntries);
 
         if NT_SUCCESS(Status) {
-            if (*DeviceExtension).InputCount > NumberOfEntries {
+            if (*ReadData).InputCount > NumberOfEntries {
                 core::ptr::copy(
-                    (*DeviceExtension).PortData.add(NumberOfEntries),
-                    (*DeviceExtension).PortData,
+                    (*ReadData).PortData.add(NumberOfEntries),
+                    (*ReadData).PortData,
                     // element count — the *size_of factor overran the buffer 12x
-                    ((*DeviceExtension).InputCount - NumberOfEntries) as usize,
+                    ((*ReadData).InputCount - NumberOfEntries) as usize,
                 );
             }
 
-            (*DeviceExtension).InputCount -= NumberOfEntries;
+            (*ReadData).InputCount -= NumberOfEntries;
 
             (*Irp).IoStatus.Information =
                 (NumberOfEntries * core::mem::size_of::<KEYBOARD_INPUT_DATA>()) as _;
@@ -891,20 +895,23 @@ unsafe fn HandleReadIrp(
 
         IoSetCancelRoutine(Irp, None);
         IoCompleteRequest(Irp, IO_KEYBOARD_INCREMENT as CCHAR);
-        (*DeviceExtension).PendingIrp = core::ptr::null_mut();
-    } else {
-        IoAcquireCancelSpinLock(&mut OldIrql);
-        if (*Irp).Cancel != 0 {
-            (*DeviceExtension).PendingIrp = core::ptr::null_mut();
-            Status = STATUS_CANCELLED;
-        } else {
-            IoMarkIrpPending(Irp);
-            (*DeviceExtension).PendingIrp = Irp;
-            IoSetCancelRoutine(Irp, Some(core::mem::transmute(ClassCancelRoutine as *const ())));
-            Status = STATUS_PENDING;
-        }
-        IoReleaseCancelSpinLock(OldIrql);
+        (*ReadData).PendingIrp = core::ptr::null_mut();
+        KeReleaseSpinLock(core::ptr::addr_of_mut!((*ReadData).SpinLock), OldIrql);
+
+        return Status;
     }
+
+    IoAcquireCancelSpinLock(&mut OldIrql);
+    if (*Irp).Cancel != 0 {
+        (*ReadData).PendingIrp = core::ptr::null_mut();
+        Status = STATUS_CANCELLED;
+    } else {
+        IoMarkIrpPending(Irp);
+        (*ReadData).PendingIrp = Irp;
+        IoSetCancelRoutine(Irp, Some(core::mem::transmute(ClassCancelRoutine as *const ())));
+        Status = STATUS_PENDING;
+    }
+    IoReleaseCancelSpinLock(OldIrql);
     Status
 }
 
@@ -998,11 +1005,8 @@ unsafe extern "system" fn ClassStartIo(
     Irp: PIRP,
 ) {
     let DeviceExtension = (*DeviceObject).DeviceExtension as PCLASS_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).SpinLock), &mut OldIrql);
-    HandleReadIrp(DeviceObject, Irp, 1u8);
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).SpinLock), OldIrql);
+    HandleReadIrp(DeviceObject, (*DeviceExtension).ReadData, Irp);
 }
 
 unsafe extern "system" fn SearchForLegacyDrivers(

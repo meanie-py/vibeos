@@ -34,11 +34,11 @@ pub const PCI_DEVICE_TYPE: u32 = 0x0;
 pub const PCI_CLASS_MASS_STORAGE_CTLR: u32 = 0x01;
 pub const PCI_SUBCLASS_MSC_IDE_CTLR: u32 = 0x01;
 
-// Standard PCI configuration-space header. pciide only reads SubClass (0x0A),
-// BaseClass (0x0B), HeaderType (0x0E); PciIdeXGetBusData fills the first
-// PCI_COMMON_HDR_LENGTH (0x40) bytes, so the struct is padded to that size. The
-// ntkrnl-sys bindgen `_PCI_COMMON_CONFIG` exposes only an opaque blob, hence
-// this faithful header here.
+// Standard PCI configuration space: the 0x40-byte common header, then DeviceSpecific to
+// 256 bytes, as wdm.h's PCI_COMMON_CONFIG. pciide only reads SubClass (0x0A), BaseClass
+// (0x0B) and HeaderType (0x0E), but a header-only copy is 64 bytes where C's is 256, and
+// any size_of of it would read short. The ntkrnl-sys bindgen `_PCI_COMMON_CONFIG`
+// exposes only an opaque blob, hence this transcription.
 #[repr(C)]
 pub struct PCI_COMMON_CONFIG {
     pub VendorID: u16,        // 0x00
@@ -53,7 +53,8 @@ pub struct PCI_COMMON_CONFIG {
     pub LatencyTimer: u8,     // 0x0D
     pub HeaderType: u8,       // 0x0E
     pub BIST: u8,             // 0x0F
-    pub Rest: [u8; 0x40 - 0x10], // type-specific + DeviceSpecific start (to 0x40)
+    pub Rest: [u8; 0x40 - 0x10], // the type-specific header (to PCI_COMMON_HDR_LENGTH)
+    pub DeviceSpecific: [u8; 192],
 }
 
 // Transfer-mode bitmasks (ide.h) — SupportedTransferMode /
