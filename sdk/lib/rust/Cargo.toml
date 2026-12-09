@@ -1468,6 +1468,7 @@ members = [
     "ucx01000-rust",
     "installfreeldr-rust",
     "rshell-rust",
+    "shellbars-rust",
 ]
 resolver = "2"
 

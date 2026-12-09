@@ -5637,7 +5637,9 @@ def scaffold_crate(
         # ...and any module that declares a CComModule: cpp_app renders that global as
         # `atl_rust::dll::CComModule` with or without an object map (devmgr's
         # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
-        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
+        # ...and a `_CreatorClass` called directly (shellbars' RSHELL_CBandSite_CreateInstance),
+        # which lowers to atl_rust::dll::creator (cpp_app.lower_creator_class).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule|_CreatorClass)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.

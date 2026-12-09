@@ -292,6 +292,12 @@ impl atl_rust::com::ComObject for CQuickLaunchBand {
         hr
     }
 }
+impl atl_rust::dll::CoClass for CQuickLaunchBand {
+    unsafe fn query_interface(p: *mut Self, riid: *const c_void, ppv: *mut *mut c_void) -> i32 {
+        (*p).QueryInterface(riid as _, ppv as _) as i32
+    }
+    unsafe fn destroy(p: *mut Self) { CQuickLaunchBand__com_destroy(p) }
+}
 pub unsafe fn CQuickLaunchBand__zeroed() -> CQuickLaunchBand { core::mem::zeroed() }
 pub unsafe fn CQuickLaunchBand__make_0() -> CQuickLaunchBand { let mut __obj = CQuickLaunchBand__zeroed(); __obj.__ctor_0(); __obj }
 pub unsafe fn CQuickLaunchBand__new_in_0(__p: *mut CQuickLaunchBand) -> *mut CQuickLaunchBand { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }

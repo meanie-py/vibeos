@@ -15,10 +15,11 @@ add_library(rshell_shims OBJECT
     # CQuickLaunchBand.cpp  # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/CQuickLaunchBand_cpp_h.rs)
     # misc.cpp  # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/misc_cpp_h.rs)
     rust_cohab_stub.cpp
-    # shellbars' CComObject<T> needs a C++ CComModule behind _pAtlModule
-    atl_module.cpp
     )
-target_link_libraries(rshell_shims PRIVATE shellbars uuid wine cpprt atl_classes libbrowseui libuxtheme libshlwapi libadvapi32 libshell32 libcomctl32 libgdi32 libole32 libuser32 libmsvcrt libkernel32 libntdll)
+# shellbars is Rust here too: rshell-cargo links shellbars-rust (`engine:shellbars_rust`),
+# so neither the C++ shellbars objects nor the C++ CComModule their CComObject<T> needed
+# (the retired atl_module shim) are in this DLL. browseui still compiles the C++ shellbars.
+target_link_libraries(rshell_shims PRIVATE uuid wine cpprt atl_classes libbrowseui libuxtheme libshlwapi libadvapi32 libshell32 libcomctl32 libgdi32 libole32 libuser32 libmsvcrt libkernel32 libntdll)
 target_compile_definitions(rshell_shims PRIVATE UNICODE _UNICODE)
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     target_compile_options(rshell_shims PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wno-overloaded-virtual>")
@@ -27,7 +28,7 @@ add_cargo_module(rshell rshell-cargo rshell.dll
     KIND win32dll
     BODY_CRATE rshell-rust
     DESTINATION reactos
-    EXTRA_DEPENDS rshell_shims psdk uuid_sources xdk shellbars)
+    EXTRA_DEPENDS rshell_shims psdk uuid_sources xdk)
 # Copies beside explorer/filebrowser for running them from the build tree. A real OUTPUT,
 # not POST_BUILD: rshell is a cargo custom target, and POST_BUILD on one is a utility edge
 # with no output, so it re-copied on every build and restaged livecd after it (noop-check).

@@ -5,10 +5,13 @@
  * its own directory, under any other name the system rshell.dll. Values only, never pointers.
  *
  * Covered, none of which smoke reaches (explorer only probes rshell for exports it lacks):
- * - CBandSite_CreateInstance / CBandSiteMenu_CreateInstance: shellbars, still C++ inside
- *   rshell.dll, whose CComObject<T> constructor calls _pAtlModule->Lock(). misc.cpp's C++
- *   CComModule set that pointer; with misc.cpp in Rust, base/shell/rshell/atl_module.cpp does.
- *   A NULL _pAtlModule faults here, on the first object.
+ * - CBandSite_CreateInstance / CBandSiteMenu_CreateInstance: shellbars (shellbars-rust in
+ *   rshell.dll; the oracle links the C++). Plain, and AGGREGATED the way explorer's taskbar
+ *   site creates its band site (tbsite.cpp passes itself as the outer unknown): CBandSite is
+ *   DECLARE_AGGREGATABLE, so its creator builds a CComAggObject whose contained interfaces
+ *   count on the outer and answer IID_IUnknown with it. The aggregate's last Release is not
+ *   printed: ReactOS's CComAggObject hands out its inner unknown without an AddRef, so the C
+ *   returns 0xFFFFFFFF there (and leaks the object) where the Rust, as ATL does, returns 0.
  * - misc.cpp's class factory (CRShellClassFactory): an unknown CLSID, LockServer, the
  *   QuickLaunch CLSID (its CreateInstance is not called: CQuickLaunchBand::FinalConstruct opens
  *   SHBrowseForFolder, a modal dialog), and DllGetClassObject's NULL-ppv check.
@@ -66,6 +69,63 @@ static void show_value(const WCHAR *path, const WCHAR *value, const char *label)
     printf("%s: type=%lu '%ls'\n", label, type, shown);
 }
 
+/* shobjidl.h's IBandSite and IOleWindow, spelled here so the probe needs no uuid.lib. */
+static const IID IID_BandSite = {0x4cf504b0, 0xde96, 0x11d0, {0x8b, 0x3f, 0x00, 0xa0, 0xc9, 0x11, 0xe8, 0xe5}};
+static const IID IID_OleWindow = {0x00000114, 0x0000, 0x0000, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+
+/* A controlling unknown that counts, and forwards what it lacks to the aggregate. */
+typedef struct
+{
+    IUnknownVtbl *lpVtbl;
+    LONG refs;
+    IUnknown *inner;
+} OUTER;
+
+static HRESULT WINAPI outer_qi(IUnknown *This, REFIID riid, void **ppv)
+{
+    OUTER *o = (OUTER *)This;
+    if (IsEqualIID(riid, &IID_IUnknown))
+    {
+        *ppv = This;
+        IUnknown_AddRef(This);
+        return S_OK;
+    }
+    if (o->inner)
+        return IUnknown_QueryInterface(o->inner, riid, ppv);
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI outer_add_ref(IUnknown *This) { return ++((OUTER *)This)->refs; }
+static ULONG WINAPI outer_release(IUnknown *This) { return --((OUTER *)This)->refs; }
+static IUnknownVtbl outer_vtbl = {outer_qi, outer_add_ref, outer_release};
+
+static void aggregated_band_site(BANDSITE create)
+{
+    OUTER outer = {&outer_vtbl, 1, NULL};
+    IUnknown *bs = NULL, *ctl = NULL, *ow = NULL;
+    HRESULT hr = create((IUnknown *)&outer, &IID_IUnknown, (void **)&outer.inner);
+    printf("aggregated bandsite %08lx %s outer refs %ld\n", hr, outer.inner ? "inner" : "null", outer.refs);
+    if (!outer.inner)
+        return;
+    hr = IUnknown_QueryInterface(outer.inner, &IID_BandSite, (void **)&bs);
+    printf("inner qi ibandsite %08lx outer refs %ld\n", hr, outer.refs);
+    if (bs)
+    {
+        hr = IUnknown_QueryInterface(bs, &IID_IUnknown, (void **)&ctl);
+        printf("contained qi iunknown %08lx %s outer refs %ld\n", hr,
+               ctl == (IUnknown *)&outer ? "outer" : "other", outer.refs);
+        if (ctl)
+            IUnknown_Release(ctl);
+        hr = IUnknown_QueryInterface(bs, &IID_OleWindow, (void **)&ow);
+        printf("contained qi iolewindow %08lx %s outer refs %ld\n", hr, ow ? "object" : "null", outer.refs);
+        if (ow)
+            IUnknown_Release(ow);
+        printf("contained release -> %lu\n", IUnknown_Release(bs));
+    }
+    IUnknown_Release(outer.inner);
+    printf("aggregate released, outer refs %ld\n", outer.refs);
+}
+
 static void release(const char *what, IUnknown *p)
 {
     if (p)
@@ -113,6 +173,7 @@ int main(void)
     hr = pBandSiteMenu(&IID_IUnknown, (void **)&unk);
     printf("bandsitemenu %08lx %s\n", hr, unk ? "object" : "null");
     release("bandsitemenu", unk);
+    aggregated_band_site(pBandSite);
 
     /* misc.cpp's factory: made for any CLSID, refuses what it does not know at CreateInstance. */
     printf("class object null ppv %08lx\n", pGetClassObject(&CLSID_Nobody, &IID_IClassFactory, NULL));

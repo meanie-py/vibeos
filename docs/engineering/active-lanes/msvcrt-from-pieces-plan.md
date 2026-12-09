@@ -75,7 +75,16 @@ and one-caller helpers are expected entries. The Python prototype stays parked a
 | samsrv aliases, umpnpmgr LogConf grading, scan_lost_functions | $0.00 | hand-written |
 | i386 LSA 1783 (rpcrt4 FC_PP step), lsasrv suite, rpcrt4 NDR difftest pair | $0.00 | hand-written |
 | advapi32_vista flip (reg.c vista slice shared from advapi32-rust), advapi32_vista suite | $0.00 | reused bought twins; nothing translated |
-| **total** | **$0.00** | |
+| shellbars translate (Haiku 5.5, all seals, 7 units) | $0.13 | sum of the seven logs' `Total spent this run` (the last `[running]` counters sum to $0.125); an earlier note said $0.17, which no log supports |
+| shellbars repair: atl_rust CComAggObject, cppapp aggregation + SDK-interface casts, 13 hand fixes | $0.00 | hand-written |
+| **total** | **$0.13** | |
+
+Owed from shellbars (tool fix, not yet made): `port integrate`'s `guid_libraries` reads only the
+module's own CMakeLists. shellbars is an OBJECT library whose uuid.lib comes from the DLLs
+that link it, so `drop_guid_library_copies` saw no GUID library, and the translation's
+`IID_IServiceProvider` / `IID_IImageList` copies were exported `#[no_mangle]` (a strong
+duplicate of uuid's in rshell's link). Removed by hand, with the island's externs restored.
+Mechanize: for an OBJECT library, take the GUID libraries of the targets that link it.
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 

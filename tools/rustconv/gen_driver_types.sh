@@ -12463,6 +12463,55 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/lib/atl" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_UNICODE -D_ATL_NO_EXCEPTIONS -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  shellbars)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from dll/win32/browseui/shellbars/CMakeLists.txt
+    # (5 compiled TU(s), 194 headers in the include closure, 13 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 80 external prototype(s) declared by the include closure, 24 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=0
+    BLOCKLIST_FUNCS_FROM_CRATE=1
+    DRIVER_DIR="${SRC}/dll/win32/browseui/shellbars"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "shellbars.h"\n#include <commoncontrols.h>\n#include <shellapi.h>\n#include <wingdi.h>\n#include <uxtheme.h>\n#include <browseui_undoc.h>\n#include <shlwapi_undoc.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]\.\.[/\\]resource\.h' --allowlist-file '.*[/\\]browseui_undoc\.h'
+                  --allowlist-file '.*[/\\]comcat\.h'
+                  --allowlist-file '.*[/\\]commctrl\.h'
+                  --allowlist-file '.*[/\\]commoncontrols\.h'
+                  --allowlist-file '.*[/\\]docobj\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]ocidl\.h'
+                  --allowlist-file '.*[/\\]oleidl\.h'
+                  --allowlist-file '.*[/\\]servprov\.h'
+                  --allowlist-file '.*[/\\]shdeprecated\.h'
+                  --allowlist-file '.*[/\\]shellapi\.h'
+                  --allowlist-file '.*[/\\]shellutils\.h'
+                  --allowlist-file '.*[/\\]shlguid\.h'
+                  --allowlist-file '.*[/\\]shlguid_undoc\.h'
+                  --allowlist-file '.*[/\\]shlobj\.h'
+                  --allowlist-file '.*[/\\]shlobj_undoc\.h'
+                  --allowlist-file '.*[/\\]shlwapi\.h'
+                  --allowlist-file '.*[/\\]shlwapi_undoc\.h'
+                  --allowlist-file '.*[/\\]shobjidl\.h'
+                  --allowlist-file '.*[/\\]strsafe\.h'
+                  --allowlist-file '.*[/\\]undocshell\.h'
+                  --allowlist-file '.*[/\\]uxtheme\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*shellbars[/\\].*\.h'
+                  --allowlist-type '(IBandSite|IBandSiteHelper|IContextMenu|IContextMenu3|IDeskBand|IDeskBar|IDeskBarClient|IDockingWindow|IDropTarget|IEnumGUID|IInputObject|IInputObjectSite|IObjectWithSite|IOleCommandTarget|IPersistPropertyBag|IPersistStream|IPersistStreamInit|IServiceProvider|IShellFolderBand|IShellService|IWinEventHandler)(Vtbl)?' )
+    # OPAQUE in the -sys crate but defined by an allowlisted header and named by
+    # this module's C, so the island emits the real layout (fields reachable).
+    UNBLOCK="IStream PIStream IStreamVtbl"
+    EXTRA_INC=( -I"${SRC}/dll/win32/browseui/shellbars" -I"${SRC}/build-i386/dll/win32/browseui/shellbars" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/lib/atl" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_ATL_NO_EXCEPTIONS -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 
@@ -12793,7 +12842,11 @@ PYEOF
         for h in $HDRS; do grep -qxF "$(realpath -m "$h")" <<<"$DEPS" && KEEP+=( "$h" ); done
         HDRS="${KEEP[*]}"
       fi
+      # commoncontrols.idl leaves IMAGEINFO/IMAGELISTDRAWPARAMS under `#if 0`: it relies on
+      # commctrl.h having declared them, which a C++ TU gets through shlobj.h. windows.h does
+      # not include commctrl.h, so without it this pass fails on shellbars' IImageList.
       { echo '#include <windows.h>'; echo '#include <ole2.h>'
+        tr ' ' '\n' <<<"$HDRS" | grep -q '/commoncontrols\.h$' && echo '#include <commctrl.h>'
         for h in $HDRS; do echo "#include \"$h\""; done; } > "$CWRAP"
       local CBL=()
       while IFS= read -r t; do CBL+=( --blocklist-type "$t" ); done \

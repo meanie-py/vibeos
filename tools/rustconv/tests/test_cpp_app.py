@@ -2142,3 +2142,30 @@ def test_a_dropped_generated_static_takes_its_attributes():
         "#[no_mangle]\n"
         "pub unsafe extern \"system\" fn Keep() {}\n"
     )
+
+
+def test_a_creator_class_call_lowers_to_the_atl_creator():
+    plain = ClassModel("CFoo", "CFoo", "class", "f.h", polymorphic=True)
+    model = ModuleModel(classes={"CFoo": plain})
+    rust = "    return CFoo::_CreatorClass::CreateInstance(pUnkOuter, riid, ppv);\n"
+    assert cpp_app.lower_creator_class(rust, model) == (
+        "    return atl_rust::dll::creator::<CFoo>(pUnkOuter as _, riid as _, ppv as _);\n"
+    )
+    nested = "CFoo::_CreatorClass::CreateInstance(f(a), riid, ppv)"
+    assert cpp_app.lower_creator_class(nested, model) == nested
+
+
+def test_an_aggregatable_creator_class_lowers_to_the_aggregating_creator():
+    # shellbars' CBandSite: explorer's taskbar site aggregates it, and the non-aggregating
+    # creator would answer CLASS_E_NOAGGREGATION.
+    agg = ClassModel("CBandSite", "CBandSite", "class", "b.h", polymorphic=True)
+    agg.atl_declares["DECLARE_AGGREGATABLE"] = "CBandSite"
+    only = ClassModel("COnly", "COnly", "class", "o.h", polymorphic=True)
+    only.atl_declares["DECLARE_ONLY_AGGREGATABLE"] = "COnly"
+    model = ModuleModel(classes={"CBandSite": agg, "COnly": only})
+    rust = "CBandSite::_CreatorClass::CreateInstance(pUnkOuter, riid, ppv)"
+    assert cpp_app.lower_creator_class(rust, model) == (
+        "atl_rust::dll::agg_creator::<CBandSite>(pUnkOuter as _, riid as _, ppv as _)"
+    )
+    with pytest.raises(cpp_app.CppAppError, match="DECLARE_ONLY_AGGREGATABLE"):
+        cpp_app.lower_creator_class(rust.replace("CBandSite", "COnly"), model)

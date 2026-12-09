@@ -6074,6 +6074,12 @@ on amd64, and on i386 the stdcall arity mismatch smashed InstallSubdevice's fram
 0x1E, EIP 0). Smoke never loads AC97; only `--payload modrun` with `MODRUN_SUITES=dsound` does.
 Fix: rustconv's `secondary_base_casts` (run by `port integrate`) reads the right `__baseK` path
 from the cast's own type or its QueryInterface `IID_` branch. Gate: `scan_cpp_secondary_base_cast`.
+The repair once knew only interfaces the MODULE declares, so an SDK interface base was invisible to
+it: shellbars' CBaseBar had all three `static_cast<IDeskBar *>(this)` spelled as its
+IInputObjectSite subobject (`__base2` for `__base6`), its site handed an IInputObjectSite vtable
+typed IDeskBar. It now reads every `I<Upper>` base as a subobject. A cast to an interface reached
+only through an ANCESTOR (`static_cast<IOleWindow *>(this)` via IDeskBarClient) is still not a
+field and is left as written: check those by hand against the struct.
 
 ### Wiring a `--cpp-com` class: five deterministic-layer gaps, all fixed FREE and RETROACTIVELY
 

@@ -622,3 +622,62 @@ def test_an_overload_across_interfaces_goes_to_its_own_arity_and_derived_overrid
     # The base's hand-written QueryInterface takes REFIID by reference: the re-installed
     # table's IUnknown thunk reborrows the slot's pointer, as the general path does.
     assert ".QueryInterface(&*riid, ppvObject)" in thunk["CD____base0___base0_IA_QueryInterface"]
+
+
+def _band_site_model(extra_field=False):
+    """shellbars' shape: CBandSiteBase owns the COM map, CBandSite is an empty
+    `CComCoClass<..>, CBandSiteBase` that DECLARE_AGGREGATABLE makes aggregatable."""
+    base = ClassModel("CB", "CB", "class", "b.h", polymorphic=True)
+    base.bases = [
+        Base("CComObjectRootEx<CComMultiThreadModelNoCS>", "public"),
+        Base("IFoo", "public"),
+    ]
+    base.methods = [
+        Method("Bar", "method", [], "HRESULT", virtual=True, body=("b.h", 0, 1), lowered="{}"),
+    ]
+    for name, params, ret in (
+        ("QueryInterface", [Param("riid", "REFIID"), Param("ppvObject", "void **")], "HRESULT"),
+        ("AddRef", [], "ULONG"),
+        ("Release", [], "ULONG"),
+    ):
+        base.methods.append(Method(name, "method", params, ret))
+    base.com_map = [MsgMapEntry("COM_INTERFACE_ENTRY_IID", ["IID_IFoo", "IFoo"])]
+    _assign_names(base)
+    d = ClassModel("CD", "CD", "class", "b.h", polymorphic=True)
+    d.bases = [Base("CComCoClass<CD, &CLSID_D>", "public"), Base("CB", "public")]
+    d.atl_declares = {"DECLARE_AGGREGATABLE": "CD", "DECLARE_PROTECT_FINAL_CONSTRUCT": ""}
+    if extra_field:
+        d.fields = [Field("m_x", "int")]
+    _assign_names(d)
+    m = ModuleModel()
+    m.classes = {"CB": base, "CD": d}
+    return m
+
+
+def test_an_aggregatable_coclass_over_a_map_owning_base_gets_the_aggregating_glue():
+    rs = cpp_app.render_classes(_band_site_model(), frozenset(), _ISLAND)
+    # The map owner's IUnknown delegates once CComAggObject has set the outer...
+    assert "let __outer = self.__base0.m_pOuterUnknown;" in rs
+    assert "return atl_rust::com::com_query_interface(__outer, " in rs
+    assert "pub unsafe fn __InternalQueryInterface(&mut self, riid: REFIID" in rs
+    # ...and the empty coclass forwards to it, with CoClass and Aggregatable of its own.
+    assert "{ self.__base1.QueryInterface(riid, ppvObject) }" in rs
+    assert "const _: () = ::core::assert!(core::mem::offset_of!(CD, __base1) == 0);" in rs
+    assert "impl atl_rust::com::ComObject for CD {" in rs
+    assert "impl atl_rust::dll::CoClass for CD {" in rs
+    assert "impl atl_rust::dll::Aggregatable for CD {" in rs
+    assert "(*p).__base1.__base0.m_pOuterUnknown = outer;" in rs
+    assert "(*p).__base1.__InternalQueryInterface(riid as _, ppv as _) as i32" in rs
+
+
+def test_an_unaggregated_map_owner_keeps_its_plain_iunknown():
+    m = _band_site_model()
+    m.classes["CD"].atl_declares = {}
+    rs = cpp_app.render_classes(m, frozenset(), _ISLAND)
+    assert "m_pOuterUnknown" not in rs and "Aggregatable" not in rs
+    assert "impl atl_rust::dll::CoClass for CD {" in rs
+
+
+def test_an_aggregatable_coclass_with_state_of_its_own_is_refused():
+    with pytest.raises(cpp_app.CppAppError, match="DECLARE_AGGREGATABLE with no COM map"):
+        cpp_app.render_classes(_band_site_model(extra_field=True), frozenset(), _ISLAND)
