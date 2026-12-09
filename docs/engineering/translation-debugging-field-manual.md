@@ -4061,6 +4061,15 @@ found two more (kernel32 raising exception code 0 for DBG_CONTROL_C, a cdrom siz
 of 4 for 2). Its catalog is a curated header list: a protocol enum outside it (srmp.h was)
 resolves to nothing and the comment is silently skipped. Match on the bindgen constants.
 
+**The guard against this can itself over-reach: a TU's OWN enum is not an island twin.**
+`port integrate` drops a module `pub const NAME` when its island has the enum member
+(`_drop_island_enum_twins`). It used to accept any island constant spelled `<anything>_NAME`, so
+lpk's `bidi.c` enum (`ON` = 0, `B` = 13, which only that .c defines) was "corrected" to wingdi's
+`ICM_ON` and `ILLUMINANT_B` (both 2, both plain `#define`s), and the log said "the island's
+wins". The crate came out right only because `resolve` then copied dwrite's identical bidi enum.
+A twin now needs bindgen's enum shape, `<enum>_NAME: <enum>`. The tell is a short or generic
+name (`B`, `ON`, `S`) "corrected" to a value from an unrelated header.
+
 ### The same-named constant with a DIFFERENT value per driver
 Cross-driver value bleed: cdfs and fastfat both define a WAIT flag, with different values. A
 "known" constant is only known *within its module*.

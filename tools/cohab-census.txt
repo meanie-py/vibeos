@@ -1541,6 +1541,10 @@ dll/win32/kernelbase/CMakeLists.txt	1	# Import libs for the local C in dllmain.c
 dll/win32/kernelbase/CMakeLists.txt	1	# dllmain.c + docs/engineering/fex-bringup-plan.md rung 2.
 dll/win32/kernelbase/wine/CMakeLists.txt	1	# path.c
 dll/win32/kernelbase/wine/CMakeLists.txt	1	#console.c #looks like ReactOS console.c is nothing like wine.
+dll/win32/lpk/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/bidi.rs)
+dll/win32/lpk/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/direction.rs)
+dll/win32/lpk/CMakeLists.txt	1	# lpk.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/lpk.rs)
+dll/win32/lpk/CMakeLists.txt	1	# stub.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/stub.rs)
 dll/win32/lsasrv/CMakeLists.txt	1	# Decoration-only OBJECT lib: compiles lsa_s.c (flag-exact, UNICODE like the
 dll/win32/lsasrv/CMakeLists.txt	1	# `lsarpc_v0_0_s_ifspec` (referenced by lsarpc.c:60). The server routines the
 dll/win32/lsasrv/CMakeLists.txt	1	# authpackage.c — replaced by Rust (lsasrv-rust/src/lsasrv/authpackage.rs)

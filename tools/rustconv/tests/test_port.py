@@ -2615,6 +2615,21 @@ def test_a_module_twin_of_an_island_enum_constant_is_dropped(tmp_path, monkeypat
     assert "WINED3D_TSS_INVALID = 18 recalled by the model" in capsys.readouterr().out
 
 
+def test_an_island_constant_that_is_no_enum_member_is_no_twin(tmp_path, monkeypatch, capsys):
+    """lpk: bidi.c's own enum (`B` = 13, `ON` = 0) against wingdi's plain `#define`s."""
+    monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [tmp_path / "src/l/bidi.rs"])
+    (tmp_path / "src/l").mkdir(parents=True)
+    (tmp_path / "src/types_i386.rs").write_text(
+        "pub const ILLUMINANT_B: u32 = 2;\npub const ICM_ON: u32 = 2;\n"
+    )
+    own = "pub const ON: i32 = 0;\npub const B: i32 = 13;\n"
+    (tmp_path / "src/l/bidi.rs").write_text(own)
+    assert port._drop_island_enum_twins({}) == []
+    assert (tmp_path / "src/l/bidi.rs").read_text() == own
+    assert "recalled" not in capsys.readouterr().out
+
+
 def test_a_dangling_sibling_import_is_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
     m = tmp_path / "src" / "d3d9"

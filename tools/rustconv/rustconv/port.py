@@ -4383,17 +4383,22 @@ def _drop_island_enum_twins(state: dict) -> list[str]:
     defines (bindgen spells it `<enum>_NAME`): the model re-declared wined3d.h's whole
     texture-stage enum in d3d9's device.rs from memory, and got WINED3D_TSS_INVALID wrong
     (18; wined3d.h says ~0U). The island is the authority; `port resolve` aliases its value
-    in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet."""
+    in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet.
+
+    Only a bindgen ENUM constant counts: its type is the enum (`<enum>_NAME: <enum>`). Any
+    `X_NAME` used to: lpk's bidi.c enum lost its own `B` (13) and `ON` (0) to wingdi's
+    `ILLUMINANT_B: u32 = 2` and `ICM_ON: u32 = 2`, which are no enum and no twin."""
     crate = _crate_dir(state)
     island = "\n".join(
         p.read_text(errors="replace") for p in sorted((crate / "src").glob("types_*.rs"))
     )
     enum_values: dict[str, str] = {}
     # bindgen wraps a long one after the colon (WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS).
-    for m in re.finditer(
-        r"(?m)^pub const (\w+?)_([A-Z][A-Z0-9_]*):\s*[\w:]+\s*=\s*([^;]+);", island
-    ):
-        enum_values.setdefault(m.group(2), m.group(3).strip())
+    for m in re.finditer(r"(?m)^pub const (\w+):\s*([\w:]+)\s*=\s*([^;]+);", island):
+        enum = m.group(2).rsplit("::", 1)[-1]
+        member = m.group(1).removeprefix(enum + "_")
+        if member != m.group(1) and re.fullmatch(r"[A-Z][A-Z0-9_]*", member):
+            enum_values.setdefault(member, m.group(3).strip())
     dropped: list[str] = []
     for path in sorted(_stem_sources(state)):
         text = path.read_text()

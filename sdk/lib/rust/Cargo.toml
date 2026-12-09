@@ -1472,6 +1472,7 @@ members = [
     "d2d1-rust",
     "dwrite-rust",
     "usbhub3-rust",
+    "lpk-rust",
 ]
 resolver = "2"
 
