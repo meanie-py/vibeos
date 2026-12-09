@@ -5,6 +5,10 @@ Lane `iecells` grades the cohab flips of winhttp.dll, uxtheme.dll and winmm.dll
 of each module run against the shipping Rust and against a C oracle of the same module, and the
 `[APITEST:...]` lines diffed per subtest.
 
+**Status: LANDED (2026-12-09)** — the three crates shipped inside ieflip, master a5aac116bce
+(batch 309). Their bytes there are identical to the graded tree a5dfddabc83, so the run ids below
+are the grade of what shipped (same module bytes, earlier surrounding master).
+
 ## Status (2026-12-08 ~15:40, tip after 897ffe1623c): GRADING COMPLETE
 
 Every module × arch has a Rust and a C grade. The grading record (runs.txt, all build/smoke
