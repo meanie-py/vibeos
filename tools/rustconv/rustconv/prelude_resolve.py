@@ -2349,7 +2349,10 @@ def render_facts(facts: dict[str, tuple[str, int | str, str]]) -> str:
         if ty.startswith("*"):
             ty = ty[1:]
             literal = f"0x{value & 0xFFFFFFFFFFFFFFFF:X}usize as {ty}"
-        elif value < 0 and ty in ("i32", "NTSTATUS", "LONG", "HRESULT"):
+        elif ty in ("i32", "NTSTATUS", "LONG", "HRESULT") and (value < 0 or value >= 2**31):
+            # Negative, or a bit-31 value clang read UNSIGNED: wine-11.23's d3dwine got
+            # `NTSTATUS = 0xC000000D` (a TU whose STATUS_INVALID_PARAMETER has no
+            # `(NTSTATUS)` cast), which is out of range for i32 and denies the crate.
             literal = f"0x{value & 0xFFFFFFFF:08X}_u32 as {ty}"
         elif value < 0 and ty in _UNSIGNED_BITS:
             # clang's evaluator answers in a signed 64-bit: calc's `_UI64_MAX`

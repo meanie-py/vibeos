@@ -903,3 +903,19 @@ def test_static_lib_symbols_read_the_cohab_rust_half_and_undecorate_i386(tmp_pat
     (lib / "libstrmbase_rust.a").write_bytes(b"")
     got = pr._static_lib_symbols("target_link_libraries(x PRIVATE strmbase)", tmp_path, "i386")
     assert {"CopyMediaType", "strmbase_filter_init", "FastOne", "rust_cohab_stub"} <= got
+
+
+def test_a_bit31_status_clang_read_unsigned_still_renders_as_ntstatus():
+    # wine-11.23 d3dwine: `NTSTATUS = 0xC000000D` is out of range for i32 (deny lint).
+    from rustconv.prelude_resolve import render_facts
+
+    block = render_facts(
+        {
+            "STATUS_INVALID_PARAMETER": ("NTSTATUS", 0xC000000D, "directx.c"),
+            "E_FAIL": ("HRESULT", -2147467259, "x.c"),
+            "SMALL": ("i32", 16, "x.c"),
+        }
+    )
+    assert "STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000D_u32 as NTSTATUS;" in block
+    assert "E_FAIL: HRESULT = 0x80004005_u32 as HRESULT;" in block
+    assert "SMALL: i32 = 0x10;" in block

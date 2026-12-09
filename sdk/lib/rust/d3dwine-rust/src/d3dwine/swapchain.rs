@@ -1,15 +1,10 @@
 use crate::d3dwine::device::device_context_add;
-use crate::d3dwine::device::device_invalidate_state;
-use crate::d3dwine::resource::vk_access_mask_from_bind_flags;
 use crate::d3dwine::context_gl::wined3d_context_gl_destroy;
 use crate::d3dwine::context_gl::wined3d_context_gl_init;
 use crate::d3dwine::context_gl::wined3d_context_gl_submit_command_fence;
-use crate::d3dwine::context_vk::wined3d_context_vk_end_current_render_pass;
-use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_image_barrier;
 use crate::d3dwine::context_vk::wined3d_context_vk_submit_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_wait_command_buffer;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::cs::wined3d_cs_emit_present;
 use crate::d3dwine::device::wined3d_device_release_focus_window;
 use crate::d3dwine::device::wined3d_device_set_implicit_swapchain;
@@ -86,6 +81,7 @@ static mut swapchain_no3d_ops: wined3d_swapchain_ops = unsafe {
 // debug-channel declarations, handled by the crate's logging macros.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_window_state {
     pub window: HWND,
     pub window_pos_after: HWND,
@@ -174,16 +170,19 @@ pub unsafe extern "C" fn wined3d_swapchain_gl_cleanup(swapchain_gl: *mut wined3d
 }
 
 unsafe extern "C" fn wined3d_swapchain_vk_destroy_vulkan_swapchain(swapchain_vk: *mut wined3d_swapchain_vk) {
-    let mut device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
-    let mut vk_info: *const wined3d_vk_info = core::ptr::null::<wined3d_vk_info>();
-    let mut i: u32;
-    let mut vr: VkResult = 0; // VK_SUCCESS
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
+    let mut vk_info: *const wined3d_vk_info;
+    let mut i: core::ffi::c_uint;
+    let mut vr: VkResult;
 
-    vk_info = core::ptr::addr_of!((*wined3d_adapter_vk((*device_vk).d.adapter)).vk_info);
+    vk_info = &raw const (*wined3d_adapter_vk((*device_vk).d.adapter)).vk_info;
 
-    vr = ((*vk_info).vk_ops.vkQueueWaitIdle.unwrap_unchecked())((*device_vk).vk_queue);
+    vr = ((*vk_info).vk_ops.vkQueueWaitIdle.unwrap_unchecked())((*device_vk).graphics_queue.vk_queue);
     if (vr as i32) < 0 {
-        ERR!("Failed to wait on queue, vr %s.\n", wined3d_debug_vkresult(vr));
+        ERR!(
+            b"Failed to wait on queue, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
     }
     free((*swapchain_vk).vk_images as *mut core::ffi::c_void);
     i = 0;
@@ -191,12 +190,12 @@ unsafe extern "C" fn wined3d_swapchain_vk_destroy_vulkan_swapchain(swapchain_vk:
         ((*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked())(
             (*device_vk).vk_device,
             (*(*swapchain_vk).vk_semaphores.offset(i as isize)).available,
-            core::ptr::null::<VkAllocationCallbacks>(),
+            core::ptr::null_mut(),
         );
         ((*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked())(
             (*device_vk).vk_device,
             (*(*swapchain_vk).vk_semaphores.offset(i as isize)).presentable,
-            core::ptr::null::<VkAllocationCallbacks>(),
+            core::ptr::null_mut(),
         );
         i = i.wrapping_add(1);
     }
@@ -204,13 +203,19 @@ unsafe extern "C" fn wined3d_swapchain_vk_destroy_vulkan_swapchain(swapchain_vk:
     ((*vk_info).vk_ops.vkDestroySwapchainKHR.unwrap_unchecked())(
         (*device_vk).vk_device,
         (*swapchain_vk).vk_swapchain,
-        core::ptr::null::<VkAllocationCallbacks>(),
+        core::ptr::null_mut(),
     );
     ((*vk_info).vk_ops.vkDestroySurfaceKHR.unwrap_unchecked())(
         (*vk_info).instance,
         (*swapchain_vk).vk_surface,
-        core::ptr::null::<VkAllocationCallbacks>(),
+        core::ptr::null_mut(),
     );
+
+    (*swapchain_vk).vk_images = core::ptr::null_mut();
+    (*swapchain_vk).vk_semaphores = core::ptr::null_mut();
+    (*swapchain_vk).image_count = 0;
+    (*swapchain_vk).vk_swapchain = (VK_NULL_HANDLE as _);
+    (*swapchain_vk).vk_surface = (VK_NULL_HANDLE as _);
 }
 
 unsafe extern "C" fn wined3d_swapchain_vk_destroy_object(object: *mut core::ffi::c_void) {
@@ -237,30 +242,30 @@ pub unsafe extern "C" fn wined3d_swapchain_incref(swapchain: *mut wined3d_swapch
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapchain) -> ULONG {
-    let mut refcount: u32 = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*swapchain).ref_) as *mut core::ffi::c_long,
-    ) as u32;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*swapchain).ref_) as *mut LONG) as ULONG;
     if refcount == 0 {
         let mut device: *mut wined3d_device = core::ptr::null_mut();
         wined3d_mutex_lock();
         device = (*swapchain).device;
         if (*device).swapchain_count != 0
-            && *(*device).swapchains.offset(0 as isize) == swapchain
+            && *(*device).swapchains.add(0) == swapchain
         {
             wined3d_device_uninit_3d(device);
         }
         wined3d_cs_finish((*device).cs as *mut wined3d_cs, WINED3D_CS_QUEUE_DEFAULT);
-
+        if !(*swapchain).dc.is_null() {
+            wined3d_release_dc((*swapchain).win_handle, (*swapchain).dc);
+        }
+        CloseHandle((*swapchain).frame_latency_semaphore);
         (*(*swapchain).parent_ops)
             .wined3d_object_destroyed
             .unwrap_unchecked()((*swapchain).parent);
         (*(*(*(*swapchain).device).adapter).adapter_ops)
             .adapter_destroy_swapchain
             .unwrap_unchecked()(swapchain);
-
         wined3d_mutex_unlock();
     }
-    return refcount as ULONG;
+    refcount
 }
 
 #[no_mangle]
@@ -278,14 +283,23 @@ pub unsafe extern "C" fn wined3d_swapchain_set_window(swapchain: *mut wined3d_sw
     if window == (*swapchain).win_handle {
         return;
     }
-    TRACE!(
-        "Setting swapchain %p window from %p to %p.\n",
-        swapchain,
-        (*swapchain).win_handle,
-        window
-    );
+
     wined3d_cs_finish((*(*swapchain).device).cs as *mut wined3d_cs, WINED3D_CS_QUEUE_DEFAULT);
+
+    if !(*swapchain).dc.is_null() {
+        wined3d_release_dc((*swapchain).win_handle, (*swapchain).dc);
+    }
+
     (*swapchain).win_handle = window;
+
+    (*swapchain).dc = GetDCEx(
+        (*swapchain).win_handle,
+        core::ptr::null_mut(),
+        (DCX_USESTYLE | DCX_CACHE) as DWORD,
+    );
+    if (*swapchain).dc.is_null() {
+        WARN!(b"Failed to retrieve device context, trying swapchain backup.\n\0".as_ptr() as PCHAR);
+    }
 }
 
 #[no_mangle]
@@ -294,14 +308,20 @@ pub unsafe extern "C" fn wined3d_swapchain_present(
     mut src_rect: *const RECT,
     mut dst_rect: *const RECT,
     dst_window_override: HWND,
-    swap_interval: u32,
-    flags: u32,
+    swap_interval: ::core::ffi::c_uint,
+    flags: uint32_t,
 ) -> HRESULT {
+    let desc: *const wined3d_swapchain_desc = &raw const (*swapchain).state.desc;
+    let mut hr: HRESULT;
     let mut s: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     let mut d: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
 
     if flags != 0 {
         FIXME!("Ignoring flags %#x.\n", flags);
+    }
+
+    if ((*swapchain).state.desc.flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
+        WaitForSingleObject((*swapchain).frame_latency_semaphore, INFINITE);
     }
 
     wined3d_mutex_lock();
@@ -314,21 +334,31 @@ pub unsafe extern "C" fn wined3d_swapchain_present(
 
     if src_rect.is_null() {
         SetRect(
-            core::ptr::addr_of_mut!(s),
+            &raw mut s,
             0,
             0,
-            (*swapchain).state.desc.backbuffer_width as i32,
-            (*swapchain).state.desc.backbuffer_height as i32,
+            (*desc).backbuffer_width as ::core::ffi::c_int,
+            (*desc).backbuffer_height as ::core::ffi::c_int,
         );
-        src_rect = core::ptr::addr_of_mut!(s);
+        src_rect = &raw mut s;
     }
 
     if dst_rect.is_null() {
-        GetClientRect((*swapchain).win_handle, core::ptr::addr_of_mut!(d));
-        dst_rect = core::ptr::addr_of_mut!(d);
+        if (*desc).windowed == 0 {
+            SetRect(
+                &raw mut d,
+                0,
+                0,
+                (*desc).backbuffer_width as ::core::ffi::c_int,
+                (*desc).backbuffer_height as ::core::ffi::c_int,
+            );
+        } else {
+            GetClientRect((*swapchain).win_handle, &raw mut d);
+        }
+        dst_rect = &raw mut d;
     }
 
-    wined3d_cs_emit_present(
+    hr = wined3d_cs_emit_present(
         (*(*swapchain).device).cs as *mut wined3d_cs,
         swapchain,
         src_rect,
@@ -340,7 +370,7 @@ pub unsafe extern "C" fn wined3d_swapchain_present(
 
     wined3d_mutex_unlock();
 
-    return WINED3D_OK;
+    hr
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_swapchain_get_front_buffer_data(
@@ -529,37 +559,51 @@ unsafe extern "C" fn swapchain_blit_gdi(
     src_rect: *const RECT,
     dst_rect: *const RECT,
 ) {
-    let back_buffer: *mut wined3d_texture = *(*swapchain).back_buffers.add(0 as usize);
+    let back_buffer: *mut wined3d_texture = *(*swapchain).back_buffers.offset(0 as isize);
     let mut destroy_desc: D3DKMT_DESTROYDCFROMMEMORY = core::mem::zeroed();
     let mut create_desc: D3DKMT_CREATEDCFROMMEMORY = core::mem::zeroed();
-    let mut format: *const wined3d_format;
-    let mut row_pitch: u32 = core::mem::zeroed();
-    let mut slice_pitch: u32 = core::mem::zeroed();
-    let mut src_dc: HDC;
-    let mut dst_dc: HDC;
+    let format: *const wined3d_format;
+    let mut row_pitch: core::ffi::c_uint = 0;
+    let mut slice_pitch: core::ffi::c_uint = 0;
     let mut status: NTSTATUS;
     let mut bitmap: HBITMAP;
+    let mut src_dc: HDC;
+    static mut once: core::ffi::c_uint = 0;
 
-    static mut once: u32 = 0;
+    TRACE!(
+        b"swapchain %p, context %p, src_rect %s, dst_rect %s.\n\0".as_ptr() as PCHAR,
+        swapchain,
+        context,
+        wine_dbgstr_rect(src_rect),
+        wine_dbgstr_rect(dst_rect),
+    );
 
-    let fresh_once = once;
+    let fresh = once;
     once = once.wrapping_add(1);
-    if fresh_once == 0 {
-        FIXME!("Using GDI present.\n");
+    if fresh == 0 {
+        FIXME!(b"Using GDI present.\n\0".as_ptr() as PCHAR);
     }
 
     format = (*back_buffer).resource.format;
     if (*format).ddi_format as u64 == 0 {
-        WARN!("Cannot create a DC for format %s.\n", debug_d3dformat((*format).id));
+        WARN!(
+            b"Cannot create a DC for format %s.\n\0".as_ptr() as PCHAR,
+            debug_d3dformat((*format).id),
+        );
         return;
     }
 
-    wined3d_texture_load_location(back_buffer, 0, context, WINED3D_LOCATION_SYSMEM);
+    wined3d_texture_load_location(
+        back_buffer,
+        0,
+        context,
+        WINED3D_LOCATION_SYSMEM,
+    );
     wined3d_texture_get_pitch(
         back_buffer,
         0,
-        core::ptr::addr_of_mut!(row_pitch),
-        core::ptr::addr_of_mut!(slice_pitch),
+        &mut row_pitch,
+        &mut slice_pitch,
     );
 
     create_desc.pMemory = (*back_buffer).resource.heap_memory;
@@ -570,27 +614,28 @@ unsafe extern "C" fn swapchain_blit_gdi(
     create_desc.hDeviceDc = CreateCompatibleDC(core::ptr::null_mut());
     create_desc.pColorTable = core::ptr::null_mut();
 
-    status = D3DKMTCreateDCFromMemory(core::ptr::addr_of_mut!(create_desc)) as NTSTATUS;
+    status = D3DKMTCreateDCFromMemory(&mut create_desc) as NTSTATUS;
     DeleteDC(create_desc.hDeviceDc);
     if status != 0 {
-        WARN!("Failed to create DC, status %#lx.\n", status);
+        WARN!(
+            b"Failed to create DC, status %#lx.\n\0".as_ptr() as PCHAR,
+            status,
+        );
         return;
     }
 
     src_dc = create_desc.hDc;
     bitmap = create_desc.hBitmap as HBITMAP;
 
-    dst_dc = GetDCEx(
-        (*swapchain).win_handle,
-        core::ptr::null_mut(),
-        (DCX_USESTYLE | DCX_CACHE) as DWORD,
+    TRACE!(
+        b"Created source DC %p, bitmap %p for backbuffer %p.\n\0".as_ptr() as PCHAR,
+        src_dc,
+        bitmap,
+        back_buffer,
     );
-    if dst_dc.is_null() {
-        ERR!("Failed to get destination DC.\n");
-    }
 
     if StretchBlt(
-        dst_dc,
+        (*swapchain).dc,
         (*dst_rect).left as core::ffi::c_int,
         (*dst_rect).top as core::ffi::c_int,
         (*dst_rect).right as core::ffi::c_int - (*dst_rect).left as core::ffi::c_int,
@@ -603,15 +648,17 @@ unsafe extern "C" fn swapchain_blit_gdi(
         SRCCOPY as DWORD,
     ) == 0
     {
-        ERR!("Failed to blit.\n");
+        ERR!(b"Failed to blit.\n\0".as_ptr() as PCHAR);
     }
 
-    ReleaseDC((*swapchain).win_handle, dst_dc);
     destroy_desc.hDc = src_dc;
     destroy_desc.hBitmap = bitmap as HANDLE;
-    status = D3DKMTDestroyDCFromMemory(core::ptr::addr_of_mut!(destroy_desc)) as NTSTATUS;
+    status = D3DKMTDestroyDCFromMemory(&mut destroy_desc) as NTSTATUS;
     if status != 0 {
-        ERR!("Failed to destroy src dc, status %#lx.\n", status);
+        ERR!(
+            b"Failed to destroy src dc, status %#lx.\n\0".as_ptr() as PCHAR,
+            status,
+        );
     }
 }
 
@@ -693,37 +740,36 @@ unsafe extern "C" fn swapchain_gl_set_swap_interval(
 }
 
 unsafe extern "C" fn wined3d_swapchain_gl_rotate(swapchain: *mut wined3d_swapchain, context: *mut wined3d_context) {
-    let mut sub_resource: *mut wined3d_texture_sub_resource = core::ptr::null_mut();
-    let mut texture: *mut wined3d_texture_gl = core::ptr::null_mut();
-    let mut texture_prev: *mut wined3d_texture_gl = core::ptr::null_mut();
-    let mut tex0: gl_texture = core::mem::zeroed();
-    let mut rb0: GLuint = 0;
-    let mut locations0: DWORD = 0;
-    let mut i: core::ffi::c_uint = 0;
-    static mut supported_locations: DWORD = WINED3D_LOCATION_TEXTURE_RGB | WINED3D_LOCATION_RB_MULTISAMPLE;
+    let mut sub_resource: *mut wined3d_texture_sub_resource;
+    let mut texture: *mut wined3d_texture_gl;
+    let mut texture_prev: *mut wined3d_texture_gl;
+    let mut tex0: gl_texture;
+    let mut rb0: GLuint;
+    let mut locations0: DWORD;
+    let mut i: ::core::ffi::c_uint;
+    let supported_locations: DWORD = WINED3D_LOCATION_TEXTURE_RGB | WINED3D_LOCATION_RB_MULTISAMPLE;
 
     if (*swapchain).state.desc.backbuffer_count < 2 {
         return;
     }
 
-    texture_prev = wined3d_texture_gl(*(*swapchain).back_buffers.offset(0 as isize));
+    texture_prev = wined3d_texture_gl(*(*swapchain).back_buffers.add(0 as usize));
 
-    /* Back buffer 0 is already in the draw binding. */
     tex0 = (*texture_prev).texture_rgb;
     rb0 = (*texture_prev).rb_multisample;
-    locations0 = (*(*texture_prev).t.sub_resources.offset(0 as isize)).locations;
+    locations0 = (*(*texture_prev).t.sub_resources.add(0 as usize)).locations;
 
     i = 1;
     while i < (*swapchain).state.desc.backbuffer_count {
-        texture = wined3d_texture_gl(*(*swapchain).back_buffers.offset(i as isize));
-        sub_resource = (*texture).t.sub_resources.offset(0 as isize) as *mut wined3d_texture_sub_resource;
+        texture = wined3d_texture_gl(*(*swapchain).back_buffers.add(i as usize));
+        sub_resource = (*texture).t.sub_resources.add(0 as usize);
 
         if (*sub_resource).locations & supported_locations == 0 {
             wined3d_texture_load_location(
                 core::ptr::addr_of_mut!((*texture).t),
                 0,
                 context,
-                (*texture).t.resource.draw_binding as uint32_t,
+                ((*texture).t.resource.draw_binding) as uint32_t,
             );
         }
 
@@ -733,12 +779,12 @@ unsafe extern "C" fn wined3d_swapchain_gl_rotate(swapchain: *mut wined3d_swapcha
         wined3d_texture_validate_location(
             core::ptr::addr_of_mut!((*texture_prev).t),
             0,
-            (*sub_resource).locations as uint32_t & supported_locations as uint32_t,
+            (*sub_resource).locations & supported_locations,
         );
         wined3d_texture_invalidate_location(
             core::ptr::addr_of_mut!((*texture_prev).t),
             0,
-            !((*sub_resource).locations as uint32_t & supported_locations as uint32_t),
+            !((*sub_resource).locations & supported_locations),
         );
 
         texture_prev = texture;
@@ -751,69 +797,69 @@ unsafe extern "C" fn wined3d_swapchain_gl_rotate(swapchain: *mut wined3d_swapcha
     wined3d_texture_validate_location(
         core::ptr::addr_of_mut!((*texture_prev).t),
         0,
-        locations0 as uint32_t & supported_locations as uint32_t,
+        locations0 & supported_locations,
     );
     wined3d_texture_invalidate_location(
         core::ptr::addr_of_mut!((*texture_prev).t),
         0,
-        !(locations0 as uint32_t & supported_locations as uint32_t),
+        !(locations0 & supported_locations),
     );
 
     device_invalidate_state((*swapchain).device, (STATE_FRAMEBUFFER as u32));
+
+    (*swapchain).current_buffer_index = (*swapchain).current_buffer_index.wrapping_add(1);
+    (*swapchain).current_buffer_index =
+        (*swapchain).current_buffer_index.wrapping_rem((*swapchain).state.desc.backbuffer_count);
 }
 
 unsafe extern "C" fn swapchain_present_is_partial_copy(swapchain: *mut wined3d_swapchain, dst_rect: *const RECT) -> bool {
-    let swap_effect: wined3d_swap_effect = (*swapchain).state.desc.swap_effect;
-    let mut client_rect: RECT = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
-    let mut t: ::core::ffi::c_uint;
+    let swap_effect = (*swapchain).state.desc.swap_effect;
+    let desc = core::ptr::addr_of!((*swapchain).state.desc);
+    let mut width: u32;
+    let mut height: u32;
 
-    if swap_effect as ::core::ffi::c_uint != WINED3D_SWAP_EFFECT_COPY
-        && swap_effect as ::core::ffi::c_uint != WINED3D_SWAP_EFFECT_COPY_VSYNC
-    {
+    if swap_effect != WINED3D_SWAP_EFFECT_COPY && swap_effect != WINED3D_SWAP_EFFECT_COPY_VSYNC {
         return false;
     }
 
-    GetClientRect((*swapchain).win_handle, core::ptr::addr_of_mut!(client_rect));
+    if (*desc).windowed == 0 {
+        width = (*desc).backbuffer_width;
+        height = (*desc).backbuffer_height;
+    } else {
+        let mut client_rect: RECT = core::mem::zeroed();
+        GetClientRect((*swapchain).win_handle, &mut client_rect);
+        width = (client_rect.right - client_rect.left) as u32;
+        height = (client_rect.bottom - client_rect.top) as u32;
+    }
 
-    t = (client_rect.right - client_rect.left) as ::core::ffi::c_uint;
     if ((*dst_rect).left != 0 && (*dst_rect).right != 0)
-        || abs(((*dst_rect).right - (*dst_rect).left) as ::core::ffi::c_int)
-            as ::core::ffi::c_uint
-            != t
+        || abs((*dst_rect).right - (*dst_rect).left) as u32 != width
     {
         return true;
     }
-    t = (client_rect.bottom - client_rect.top) as ::core::ffi::c_uint;
     if ((*dst_rect).top != 0 && (*dst_rect).bottom != 0)
-        || abs(((*dst_rect).bottom - (*dst_rect).top) as ::core::ffi::c_int)
-            as ::core::ffi::c_uint
-            != t
+        || abs((*dst_rect).bottom - (*dst_rect).top) as u32 != height
     {
         return true;
     }
 
-    return false;
+    false
 }
 
 unsafe extern "C" fn swapchain_gl_present(
     swapchain: *mut wined3d_swapchain,
     src_rect: *const RECT,
     dst_rect: *const RECT,
-    swap_interval: ::core::ffi::c_uint,
-    flags: uint32_t,
+    swap_interval: core::ffi::c_uint,
+    flags: u32,
 ) {
-    let mut back_buffer: *mut wined3d_texture = *(*swapchain).back_buffers.offset(0 as isize);
+    let back_buffer: *mut wined3d_texture = *(*swapchain).back_buffers.add(0 as usize);
     let mut pixel_format: *const wined3d_pixel_format;
     let mut gl_info: *const wined3d_gl_info;
-    let mut context_gl: *mut wined3d_context_gl;
-    let mut context: *mut wined3d_context;
+    let context_gl: *mut wined3d_context_gl;
+    let context: *mut wined3d_context;
 
-    context = context_acquire((*swapchain).device, (*swapchain).front_buffer, 0);
+    context = context_acquire((*swapchain).device, (*swapchain).front_buffer, 0 as core::ffi::c_uint);
     context_gl = wined3d_context_gl(context);
     if (*context_gl).valid() == 0 {
         context_release(context);
@@ -823,10 +869,10 @@ unsafe extern "C" fn swapchain_gl_present(
 
     pixel_format = (*wined3d_adapter_gl((*(*swapchain).device).adapter))
         .pixel_formats
-        .offset((*context_gl).pixel_format as isize);
+        .add(((*context_gl).pixel_format - 1) as usize);
     if (*context_gl).dc == (*wined3d_device_gl((*swapchain).device)).backup_dc
         || ((*pixel_format).swap_method != (WGL_SWAP_COPY_ARB as i32)
-            && (swapchain_present_is_partial_copy(swapchain, dst_rect) as i32) != 0)
+            && swapchain_present_is_partial_copy(swapchain, dst_rect) != false)
     {
         swapchain_blit_gdi(swapchain, context, src_rect, dst_rect);
     } else {
@@ -834,17 +880,30 @@ unsafe extern "C" fn swapchain_gl_present(
 
         swapchain_gl_set_swap_interval(swapchain, context_gl, swap_interval);
 
-        wined3d_texture_load_location(back_buffer, 0, context, ((*back_buffer).resource.draw_binding) as uint32_t);
+        wined3d_texture_load_location(
+            back_buffer,
+            0 as core::ffi::c_uint,
+            context,
+            (*back_buffer).resource.draw_binding as uint32_t,
+        );
 
         swapchain_blit(swapchain, context, src_rect, dst_rect);
 
-        if (*(*swapchain).device).context_count > 1 {
-            WINE_WARN_!(__wine_dbch_d3d_perf, "Multiple contexts, calling glFinish() to enforce ordering.\n");
-            (*gl_info).gl_ops.gl.p_glFinish.unwrap_unchecked()();
+        if (*(*swapchain).device).context_count > 1 as UINT {
+            WINE_WARN_!(__wine_dbch_d3d_perf,"Multiple contexts, calling glFinish() to enforce ordering.\n");
+            (*gl_info)
+                .gl_ops
+                .gl
+                .p_glFinish
+                .unwrap_unchecked()();
         }
 
         /* call wglSwapBuffers through the gl table to avoid confusing the Steam overlay */
-        (*gl_info).gl_ops.wgl.p_wglSwapBuffers.unwrap_unchecked()((*context_gl).dc);
+        (*gl_info)
+            .gl_ops
+            .wgl
+            .p_wglSwapBuffers
+            .unwrap_unchecked()((*context_gl).dc);
     }
 
     if (*(*context).d3d_info).fences() != 0 {
@@ -853,8 +912,16 @@ unsafe extern "C" fn swapchain_gl_present(
 
     wined3d_swapchain_gl_rotate(swapchain, context);
 
-    wined3d_texture_validate_location((*swapchain).front_buffer, 0, WINED3D_LOCATION_DRAWABLE);
-    wined3d_texture_invalidate_location((*swapchain).front_buffer, 0, !WINED3D_LOCATION_DRAWABLE);
+    wined3d_texture_validate_location(
+        (*swapchain).front_buffer,
+        0 as core::ffi::c_uint,
+        WINED3D_LOCATION_DRAWABLE as uint32_t,
+    );
+    wined3d_texture_invalidate_location(
+        (*swapchain).front_buffer,
+        0 as core::ffi::c_uint,
+        !WINED3D_LOCATION_DRAWABLE as uint32_t,
+    );
 
     context_release(context);
 }
@@ -1059,24 +1126,25 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain_images(
     vk_swapchain: VkSwapchainKHR,
 ) -> bool {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
-    let vk_info: *const wined3d_vk_info =
-        core::ptr::addr_of!((*wined3d_adapter_vk((*device_vk).d.adapter)).vk_info);
+    let vk_info: *const wined3d_vk_info;
     let mut semaphore_info: VkSemaphoreCreateInfo = core::mem::zeroed();
     let mut image_count: u32 = 0;
-    let mut i: u32 = 0;
-    let mut vr: VkResult = 0;
+    let mut i: u32;
+    let mut vr: VkResult;
 
-    if {
-        vr = ((*vk_info).vk_ops.vkGetSwapchainImagesKHR.unwrap_unchecked())(
-            (*device_vk).vk_device,
-            vk_swapchain,
-            core::ptr::addr_of_mut!(image_count),
-            core::ptr::null_mut::<VkImage>(),
+    vk_info = core::ptr::addr_of!((*wined3d_adapter_vk((*device_vk).d.adapter)).vk_info);
+
+    vr = ((*vk_info).vk_ops.vkGetSwapchainImagesKHR.unwrap_unchecked())(
+        (*device_vk).vk_device,
+        vk_swapchain,
+        &mut image_count,
+        core::ptr::null_mut(),
+    );
+    if (vr as core::ffi::c_int) < 0 {
+        ERR!(
+            b"Failed to get image count, vr %s\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
         );
-        vr
-    } < 0
-    {
-        ERR!("Failed to get image count, vr %s\n", wined3d_debug_vkresult(vr));
         return false;
     }
 
@@ -1085,18 +1153,21 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain_images(
         (core::mem::size_of::<VkImage>()) as _,
     ) as *mut VkImage;
     if (*swapchain_vk).vk_images.is_null() {
-        ERR!("Failed to allocate images array.\n");
+        ERR!(b"Failed to allocate images array.\n\0".as_ptr() as PCHAR);
         return false;
     }
 
     vr = ((*vk_info).vk_ops.vkGetSwapchainImagesKHR.unwrap_unchecked())(
         (*device_vk).vk_device,
         vk_swapchain,
-        core::ptr::addr_of_mut!(image_count),
+        &mut image_count,
         (*swapchain_vk).vk_images,
     );
-    if vr < 0 {
-        ERR!("Failed to get swapchain images, vr %s.\n", wined3d_debug_vkresult(vr));
+    if (vr as core::ffi::c_int) < 0 {
+        ERR!(
+            b"Failed to get swapchain images, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
         free((*swapchain_vk).vk_images as *mut core::ffi::c_void);
         return false;
     }
@@ -1106,152 +1177,129 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain_images(
         (core::mem::size_of::<wined3d_swapchain_vk__bindgen_ty_1>()) as _,
     ) as *mut wined3d_swapchain_vk__bindgen_ty_1;
     if (*swapchain_vk).vk_semaphores.is_null() {
-        ERR!("Failed to allocate semaphores array.\n");
+        ERR!(b"Failed to allocate semaphores array.\n\0".as_ptr() as PCHAR);
         free((*swapchain_vk).vk_images as *mut core::ffi::c_void);
         return false;
     }
 
     semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    semaphore_info.pNext = core::ptr::null::<core::ffi::c_void>();
+    semaphore_info.pNext = core::ptr::null();
     semaphore_info.flags = 0;
-    i = 0;
 
     'fail: {
+        i = 0;
         while i < image_count {
             vr = ((*vk_info).vk_ops.vkCreateSemaphore.unwrap_unchecked())(
                 (*device_vk).vk_device,
-                core::ptr::addr_of_mut!(semaphore_info),
-                core::ptr::null::<VkAllocationCallbacks>(),
-                core::ptr::addr_of_mut!(
-                    (*(*swapchain_vk).vk_semaphores.add(i as usize)).available
-                ),
+                &mut semaphore_info,
+                core::ptr::null(),
+                &mut (*(*swapchain_vk).vk_semaphores.offset(i as isize)).available,
             );
-            if vr < 0 {
-                ERR!("Failed to create semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            if (vr as core::ffi::c_int) < 0 {
+                ERR!(
+                    b"Failed to create semaphore, vr %s.\n\0".as_ptr() as PCHAR,
+                    wined3d_debug_vkresult(vr),
+                );
                 break 'fail;
             }
 
             vr = ((*vk_info).vk_ops.vkCreateSemaphore.unwrap_unchecked())(
                 (*device_vk).vk_device,
-                core::ptr::addr_of_mut!(semaphore_info),
-                core::ptr::null::<VkAllocationCallbacks>(),
-                core::ptr::addr_of_mut!(
-                    (*(*swapchain_vk).vk_semaphores.add(i as usize)).presentable
-                ),
+                &mut semaphore_info,
+                core::ptr::null(),
+                &mut (*(*swapchain_vk).vk_semaphores.offset(i as isize)).presentable,
             );
-            if vr < 0 {
-                ERR!("Failed to create semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            if (vr as core::ffi::c_int) < 0 {
+                ERR!(
+                    b"Failed to create semaphore, vr %s.\n\0".as_ptr() as PCHAR,
+                    wined3d_debug_vkresult(vr),
+                );
                 break 'fail;
             }
-
             i = i.wrapping_add(1);
         }
         (*swapchain_vk).image_count = image_count;
-
         return true;
     }
 
-    // fail:
     i = 0;
     while i < image_count {
-        if (*(*swapchain_vk).vk_semaphores.add(i as usize)).available != 0 {
+        if (*(*swapchain_vk).vk_semaphores.offset(i as isize)).available != 0 {
             ((*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked())(
                 (*device_vk).vk_device,
-                (*(*swapchain_vk).vk_semaphores.add(i as usize)).available,
-                core::ptr::null::<VkAllocationCallbacks>(),
+                (*(*swapchain_vk).vk_semaphores.offset(i as isize)).available,
+                core::ptr::null(),
             );
         }
-        if (*(*swapchain_vk).vk_semaphores.add(i as usize)).presentable != 0 {
+        if (*(*swapchain_vk).vk_semaphores.offset(i as isize)).presentable != 0 {
             ((*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked())(
                 (*device_vk).vk_device,
-                (*(*swapchain_vk).vk_semaphores.add(i as usize)).presentable,
-                core::ptr::null::<VkAllocationCallbacks>(),
+                (*(*swapchain_vk).vk_semaphores.offset(i as isize)).presentable,
+                core::ptr::null(),
             );
         }
         i = i.wrapping_add(1);
     }
     free((*swapchain_vk).vk_semaphores as *mut core::ffi::c_void);
     free((*swapchain_vk).vk_images as *mut core::ffi::c_void);
-    return false;
+    (*swapchain_vk).vk_semaphores = core::ptr::null_mut();
+    (*swapchain_vk).vk_images = core::ptr::null_mut();
+    false
 }
 
-unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain(
-    swapchain_vk: *mut wined3d_swapchain_vk,
-) -> HRESULT {
+unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain(swapchain_vk: *mut wined3d_swapchain_vk) -> HRESULT {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
     let desc: *const wined3d_swapchain_desc = core::ptr::addr_of!((*swapchain_vk).s.state.desc);
     let mut vk_swapchain_desc: VkSwapchainCreateInfoKHR = core::mem::zeroed();
     let mut surface_desc: VkWin32SurfaceCreateInfoKHR = core::mem::zeroed();
-    let mut width: u32 = 0;
-    let mut height: u32 = 0;
-    let mut image_count: u32 = 0;
+    let mut width: u32 = core::mem::zeroed();
+    let mut height: u32 = core::mem::zeroed();
+    let mut image_count: u32 = core::mem::zeroed();
     let mut vk_info: *const wined3d_vk_info = core::ptr::null();
     let mut surface_caps: VkSurfaceCapabilitiesKHR = core::mem::zeroed();
     let mut adapter_vk: *mut wined3d_adapter_vk = core::ptr::null_mut();
-    let mut vk_present_mode: VkPresentModeKHR = 0;
-    let mut vk_swapchain: VkSwapchainKHR = 0;
-    let mut usage: VkImageUsageFlags = 0;
-    let mut vk_surface: VkSurfaceKHR = 0;
-    let mut supported: VkBool32 = 0;
-    let mut vk_format: VkFormat = 0;
+    let mut vk_present_mode: VkPresentModeKHR = core::mem::zeroed();
+    let mut vk_swapchain: VkSwapchainKHR = core::mem::zeroed();
+    let mut usage: VkImageUsageFlags = core::mem::zeroed();
+    let mut vk_surface: VkSurfaceKHR = core::mem::zeroed();
+    let mut supported: VkBool32 = core::mem::zeroed();
+    let mut vk_format: VkFormat = core::mem::zeroed();
     let mut client_rect: RECT = core::mem::zeroed();
-    let mut vr: VkResult = 0;
+    let mut vr: VkResult = core::mem::zeroed();
 
     adapter_vk = wined3d_adapter_vk((*device_vk).d.adapter);
     vk_info = core::ptr::addr_of!((*adapter_vk).vk_info);
 
-    surface_desc.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR as _;
-    surface_desc.pNext = core::ptr::null();
-    surface_desc.flags = 0 as _;
-    surface_desc.hinstance =
-        GetWindowLongPtrW((*swapchain_vk).s.win_handle, GWLP_HINSTANCE) as HINSTANCE;
-    surface_desc.hwnd = (*swapchain_vk).s.win_handle;
-    vr = ((*vk_info).vk_ops.vkCreateWin32SurfaceKHR.unwrap_unchecked())(
-        (*vk_info).instance,
-        core::ptr::addr_of_mut!(surface_desc),
-        core::ptr::null(),
-        core::ptr::addr_of_mut!(vk_surface),
-    );
-    if vr < 0 {
-        ERR!(
-            "Failed to create Vulkan surface, vr %s.\n",
-            wined3d_debug_vkresult(vr)
-        );
-        return E_FAIL;
-    }
-    (*swapchain_vk).vk_surface = vk_surface;
-
     'fail: {
-        vr = ((*vk_info).vk_ops.vkGetPhysicalDeviceSurfaceSupportKHR.unwrap_unchecked())(
-            (*adapter_vk).physical_device,
-            (*device_vk).vk_queue_family_index,
-            vk_surface,
-            core::ptr::addr_of_mut!(supported),
-        );
+        surface_desc.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+        surface_desc.pNext = core::ptr::null();
+        surface_desc.flags = 0;
+        surface_desc.hinstance = GetWindowLongPtrW((*swapchain_vk).s.win_handle, GWLP_HINSTANCE) as HINSTANCE;
+        surface_desc.hwnd = (*swapchain_vk).s.win_handle;
+        vr = ((*vk_info).vk_ops.vkCreateWin32SurfaceKHR.unwrap_unchecked())((*vk_info).instance, &mut surface_desc, core::ptr::null(), &mut vk_surface);
+        if vr < 0 {
+            ERR!(b"Failed to create Vulkan surface, vr %s.\n\0".as_ptr() as PCHAR, wined3d_debug_vkresult(vr));
+            return E_FAIL;
+        }
+        (*swapchain_vk).vk_surface = vk_surface;
+
+        vr = ((*vk_info).vk_ops.vkGetPhysicalDeviceSurfaceSupportKHR.unwrap_unchecked())((*adapter_vk).physical_device,
+            (*device_vk).graphics_queue.vk_queue_family_index, vk_surface, &mut supported);
         if vr < 0 || supported == 0 {
-            ERR!(
-                "Queue family does not support presentation on this surface, vr %s.\n",
-                wined3d_debug_vkresult(vr)
-            );
+            ERR!(b"Queue family does not support presentation on this surface, vr %s.\n\0".as_ptr() as PCHAR, wined3d_debug_vkresult(vr));
             break 'fail;
         }
 
         vk_format = wined3d_swapchain_vk_select_vk_format(swapchain_vk, vk_surface);
-        if vk_format == VK_FORMAT_UNDEFINED as VkFormat {
-            ERR!("Failed to select swapchain format.\n");
+        if vk_format == VK_FORMAT_UNDEFINED {
+            ERR!(b"Failed to select swapchain format.\n\0".as_ptr() as PCHAR);
             break 'fail;
         }
 
-        vr = ((*vk_info).vk_ops.vkGetPhysicalDeviceSurfaceCapabilitiesKHR.unwrap_unchecked())(
-            (*adapter_vk).physical_device,
-            (*swapchain_vk).vk_surface,
-            core::ptr::addr_of_mut!(surface_caps),
-        );
+        vr = ((*vk_info).vk_ops.vkGetPhysicalDeviceSurfaceCapabilitiesKHR.unwrap_unchecked())((*adapter_vk).physical_device,
+            (*swapchain_vk).vk_surface, &mut surface_caps);
         if vr < 0 {
-            ERR!(
-                "Failed to get surface capabilities, vr %s.\n",
-                wined3d_debug_vkresult(vr)
-            );
+            ERR!(b"Failed to get surface capabilities, vr %s.\n\0".as_ptr() as PCHAR, wined3d_debug_vkresult(vr));
             break 'fail;
         }
 
@@ -1263,18 +1311,11 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain(
         }
 
         if image_count != (*desc).backbuffer_count {
-            WARN!(
-                "Image count %u is not supported (%u-%u).\n",
-                (*desc).backbuffer_count,
-                surface_caps.minImageCount,
-                surface_caps.maxImageCount
-            );
+            WARN!(b"Image count %u is not supported (%u-%u).\n\0".as_ptr() as PCHAR,
+                (*desc).backbuffer_count, surface_caps.minImageCount, surface_caps.maxImageCount);
         }
 
-        GetClientRect(
-            (*swapchain_vk).s.win_handle,
-            core::ptr::addr_of_mut!(client_rect),
-        );
+        GetClientRect((*swapchain_vk).s.win_handle, &mut client_rect);
 
         width = (client_rect.right - client_rect.left) as u32;
         if width < surface_caps.minImageExtent.width {
@@ -1293,87 +1334,63 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain(
         if width != (client_rect.right - client_rect.left) as u32
             || height != (client_rect.bottom - client_rect.top) as u32
         {
-            WARN!(
-                "Swapchain dimensions %lux%lu are not supported (%u-%u x %u-%u).\n",
-                client_rect.right - client_rect.left,
-                client_rect.bottom - client_rect.top,
-                surface_caps.minImageExtent.width,
-                surface_caps.maxImageExtent.width,
-                surface_caps.minImageExtent.height,
-                surface_caps.maxImageExtent.height
-            );
+            WARN!(b"Swapchain dimensions %lux%lu are not supported (%u-%u x %u-%u).\n\0".as_ptr() as PCHAR,
+                client_rect.right - client_rect.left, client_rect.bottom - client_rect.top,
+                surface_caps.minImageExtent.width, surface_caps.maxImageExtent.width,
+                surface_caps.minImageExtent.height, surface_caps.maxImageExtent.height);
         }
 
-        usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT as VkImageUsageFlags;
-        usage |= surface_caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT as VkImageUsageFlags;
-        usage |= surface_caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT as VkImageUsageFlags;
-        if (usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT as VkImageUsageFlags) == 0
-            || (usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT as VkImageUsageFlags) == 0
-        {
-            WARN!("Transfer not supported for swapchain images.\n");
+        usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        usage |= surface_caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        usage |= surface_caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) == 0 || (usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) == 0 {
+            WARN!(b"Transfer not supported for swapchain images.\n\0".as_ptr() as PCHAR);
         }
 
-        if (surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR as VkCompositeAlphaFlagsKHR)
-            == 0
-        {
-            FIXME!("Unsupported alpha mode, %#x.\n", surface_caps.supportedCompositeAlpha);
+        if (surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) == 0 {
             break 'fail;
         }
 
-        vk_present_mode = VK_PRESENT_MODE_FIFO_KHR as VkPresentModeKHR;
+        vk_present_mode = VK_PRESENT_MODE_FIFO_KHR;
         if (*swapchain_vk).s.swap_interval == 0 {
-            if wined3d_swapchain_vk_present_mode_supported(swapchain_vk, VK_PRESENT_MODE_IMMEDIATE_KHR as VkPresentModeKHR) != false {
-                vk_present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR as VkPresentModeKHR;
+            if wined3d_swapchain_vk_present_mode_supported(swapchain_vk, VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                vk_present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
             } else {
-                FIXME!(
-                    "Unsupported swap interval %u.\n",
-                    (*swapchain_vk).s.swap_interval
-                );
+                FIXME!(b"Unsupported swap interval %u.\n\0".as_ptr() as PCHAR, (*swapchain_vk).s.swap_interval);
             }
         }
 
-        vk_swapchain_desc.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR as _;
+        vk_swapchain_desc.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
         vk_swapchain_desc.pNext = core::ptr::null();
-        vk_swapchain_desc.flags = 0 as _;
+        vk_swapchain_desc.flags = 0;
         vk_swapchain_desc.surface = vk_surface;
         vk_swapchain_desc.minImageCount = image_count;
         vk_swapchain_desc.imageFormat = vk_format;
-        vk_swapchain_desc.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR as _;
+        vk_swapchain_desc.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         vk_swapchain_desc.imageExtent.width = width;
         vk_swapchain_desc.imageExtent.height = height;
-        vk_swapchain_desc.imageArrayLayers = 1 as _;
+        vk_swapchain_desc.imageArrayLayers = 1;
         vk_swapchain_desc.imageUsage = usage;
-        vk_swapchain_desc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE as _;
-        vk_swapchain_desc.queueFamilyIndexCount = 0 as _;
+        vk_swapchain_desc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        vk_swapchain_desc.queueFamilyIndexCount = 0;
         vk_swapchain_desc.pQueueFamilyIndices = core::ptr::null();
         vk_swapchain_desc.preTransform = surface_caps.currentTransform;
-        vk_swapchain_desc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR as _;
+        vk_swapchain_desc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         vk_swapchain_desc.presentMode = vk_present_mode;
-        vk_swapchain_desc.clipped = VK_TRUE as _;
-        vk_swapchain_desc.oldSwapchain = VK_NULL_HANDLE as _;
-        vr = ((*vk_info).vk_ops.vkCreateSwapchainKHR.unwrap_unchecked())(
-            (*device_vk).vk_device,
-            core::ptr::addr_of_mut!(vk_swapchain_desc),
-            core::ptr::null(),
-            core::ptr::addr_of_mut!(vk_swapchain),
-        );
+        vk_swapchain_desc.clipped = VK_TRUE;
+        vk_swapchain_desc.oldSwapchain = (VK_NULL_HANDLE as _);
+        vr = ((*vk_info).vk_ops.vkCreateSwapchainKHR.unwrap_unchecked())((*device_vk).vk_device, &mut vk_swapchain_desc, core::ptr::null(), &mut vk_swapchain);
         if vr < 0 {
-            ERR!(
-                "Failed to create Vulkan swapchain, vr %s.\n",
-                wined3d_debug_vkresult(vr)
-            );
+            ERR!(b"Failed to create Vulkan swapchain, vr %s.\n\0".as_ptr() as PCHAR, wined3d_debug_vkresult(vr));
             break 'fail;
         }
-        (*swapchain_vk).vk_swapchain = vk_swapchain;
 
-        if wined3d_swapchain_vk_create_vulkan_swapchain_images(swapchain_vk, vk_swapchain) == false {
-            ((*vk_info).vk_ops.vkDestroySwapchainKHR.unwrap_unchecked())(
-                (*device_vk).vk_device,
-                vk_swapchain,
-                core::ptr::null(),
-            );
+        if !wined3d_swapchain_vk_create_vulkan_swapchain_images(swapchain_vk, vk_swapchain) {
+            ((*vk_info).vk_ops.vkDestroySwapchainKHR.unwrap_unchecked())((*device_vk).vk_device, vk_swapchain, core::ptr::null());
             break 'fail;
         }
+
+        (*swapchain_vk).vk_swapchain = vk_swapchain;
 
         (*swapchain_vk).width = width;
         (*swapchain_vk).height = height;
@@ -1381,11 +1398,8 @@ unsafe extern "C" fn wined3d_swapchain_vk_create_vulkan_swapchain(
         return WINED3D_OK;
     }
 
-    ((*vk_info).vk_ops.vkDestroySurfaceKHR.unwrap_unchecked())(
-        (*vk_info).instance,
-        vk_surface,
-        core::ptr::null(),
-    );
+    ((*vk_info).vk_ops.vkDestroySurfaceKHR.unwrap_unchecked())((*vk_info).instance, vk_surface, core::ptr::null());
+    (*swapchain_vk).vk_surface = 0;
     return E_FAIL;
 }
 
@@ -1418,240 +1432,171 @@ unsafe extern "C" fn wined3d_swapchain_vk_blit(
     context_vk: *mut wined3d_context_vk,
     src_rect: *const RECT,
     mut dst_rect: *const RECT,
-    swap_interval: u32,
+    swap_interval: core::ffi::c_uint,
 ) -> VkResult {
-    let mut back_buffer_vk: *mut wined3d_texture_vk = wined3d_texture_vk(
-        *(*swapchain_vk).s.back_buffers.offset(0 as isize),
-    );
-    let mut device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
-    let mut desc: *const wined3d_swapchain_desc = core::ptr::addr_of!((*swapchain_vk).s.state.desc);
-    let mut vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+    let back_buffer_vk: *mut wined3d_texture_vk = wined3d_texture_vk((*((*swapchain_vk).s.back_buffers).add(0 as usize)));
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*swapchain_vk).s.device);
+    let desc: *const wined3d_swapchain_desc = core::ptr::addr_of!((*swapchain_vk).s.state.desc);
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
     let mut vk_command_buffer: VkCommandBuffer = core::ptr::null_mut();
     let mut vk_range: VkImageSubresourceRange = core::mem::zeroed();
     let mut present_desc: VkPresentInfoKHR = core::mem::zeroed();
-    let mut present_idx: u32;
+    let mut present_idx: core::ffi::c_uint;
     let mut vk_layout: VkImageLayout;
-    let mut image_idx: u32 = 0;
+    let mut image_idx: uint32_t = 0;
     let mut dst_rect_tmp: RECT = core::mem::zeroed();
     let mut blit: VkImageBlit = core::mem::zeroed();
     let mut filter: VkFilter;
-    let mut vr: VkResult = 0;
+    let mut vr: VkResult;
 
-    static wait_stage: VkPipelineStageFlags = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT as VkPipelineStageFlags;
+    static wait_stage: VkPipelineStageFlags = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 
     wined3d_swapchain_vk_set_swap_interval(swapchain_vk, swap_interval);
+    if ((*swapchain_vk).vk_swapchain == 0) {
+        return VK_ERROR_SURFACE_LOST_KHR;
+    }
 
-    let fresh_current = (*swapchain_vk).current;
-    (*swapchain_vk).current = fresh_current.wrapping_add(1);
-    present_idx = fresh_current % (*swapchain_vk).image_count;
-    wined3d_context_vk_wait_command_buffer(
-        context_vk,
-        (*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).command_buffer_id,
-    );
-    vr = ((*vk_info).vk_ops.vkAcquireNextImageKHR.unwrap_unchecked())(
-        (*device_vk).vk_device,
-        (*swapchain_vk).vk_swapchain,
-        UINT64_MAX as u64,
-        (*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).available,
-        VK_NULL_HANDLE as VkFence,
-        core::ptr::addr_of_mut!(image_idx),
-    );
-    if vr < 0 as VkResult {
+    present_idx = (*swapchain_vk).current % (*swapchain_vk).image_count;
+    (*swapchain_vk).current = (*swapchain_vk).current.wrapping_add(1);
+    wined3d_context_vk_wait_command_buffer(context_vk, (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).command_buffer_id);
+    vr = ((*vk_info).vk_ops.vkAcquireNextImageKHR.unwrap_unchecked())((*device_vk).vk_device, (*swapchain_vk).vk_swapchain, UINT64_MAX,
+            (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).available, (VK_NULL_HANDLE as _), &mut image_idx);
+    if (vr as i32) < 0 {
         WARN!("Failed to acquire image, vr %s.\n", wined3d_debug_vkresult(vr));
         return vr;
     }
 
-    if (*dst_rect).right as u32 > (*swapchain_vk).width
-        || (*dst_rect).bottom as u32 > (*swapchain_vk).height
-    {
+    if (*dst_rect).right > (*swapchain_vk).width as _ || (*dst_rect).bottom > (*swapchain_vk).height as _ {
         dst_rect_tmp = *dst_rect;
-        if (*dst_rect).right as u32 > (*swapchain_vk).width {
-            dst_rect_tmp.right = (*swapchain_vk).width as i32;
+        if (*dst_rect).right > (*swapchain_vk).width as _ {
+            dst_rect_tmp.right = (*swapchain_vk).width as _;
         }
-        if (*dst_rect).bottom as u32 > (*swapchain_vk).height {
-            dst_rect_tmp.bottom = (*swapchain_vk).height as i32;
+        if (*dst_rect).bottom > (*swapchain_vk).height as _ {
+            dst_rect_tmp.bottom = (*swapchain_vk).height as _;
         }
-        dst_rect = core::ptr::addr_of!(dst_rect_tmp);
+        dst_rect = &dst_rect_tmp as *const RECT;
     }
-    if (*src_rect).right - (*src_rect).left != (*dst_rect).right - (*dst_rect).left
+    filter = if (*src_rect).right - (*src_rect).left != (*dst_rect).right - (*dst_rect).left
         || (*src_rect).bottom - (*src_rect).top != (*dst_rect).bottom - (*dst_rect).top
     {
-        filter = VK_FILTER_LINEAR as VkFilter;
+        VK_FILTER_LINEAR
     } else {
-        filter = VK_FILTER_NEAREST as VkFilter;
-    }
+        VK_FILTER_NEAREST
+    };
     vk_command_buffer = wined3d_context_vk_get_command_buffer(context_vk);
 
     wined3d_context_vk_end_current_render_pass(context_vk);
 
-    vk_range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT as VkImageAspectFlags;
-    vk_range.baseMipLevel = 0 as u32;
-    vk_range.levelCount = 1 as u32;
-    vk_range.baseArrayLayer = 0 as u32;
-    vk_range.layerCount = 1 as u32;
+    vk_range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    vk_range.baseMipLevel = 0;
+    vk_range.levelCount = 1;
+    vk_range.baseArrayLayer = 0;
+    vk_range.layerCount = 1;
 
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT as VkPipelineStageFlags,
-        VK_PIPELINE_STAGE_TRANSFER_BIT as VkPipelineStageFlags,
-        vk_access_mask_from_bind_flags((*back_buffer_vk).t.resource.bind_flags as u32),
-        VK_ACCESS_TRANSFER_READ_BIT as VkAccessFlags,
-        (*back_buffer_vk).layout as VkImageLayout,
-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL as VkImageLayout,
-        (*back_buffer_vk).image.vk_image,
-        core::ptr::addr_of_mut!(vk_range),
-    );
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            vk_access_mask_from_bind_flags((*back_buffer_vk).t.resource.bind_flags),
+            VK_ACCESS_TRANSFER_READ_BIT,
+            (*back_buffer_vk).layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            (*back_buffer_vk).image.vk_image, &mut vk_range);
 
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT as VkPipelineStageFlags,
-        VK_PIPELINE_STAGE_TRANSFER_BIT as VkPipelineStageFlags,
-        0 as VkAccessFlags,
-        VK_ACCESS_TRANSFER_WRITE_BIT as VkAccessFlags,
-        VK_IMAGE_LAYOUT_UNDEFINED as VkImageLayout,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL as VkImageLayout,
-        *(*swapchain_vk).vk_images.offset(image_idx as isize),
-        core::ptr::addr_of_mut!(vk_range),
-    );
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            *(*swapchain_vk).vk_images.add(image_idx as usize), &mut vk_range);
 
     blit.srcSubresource.aspectMask = vk_range.aspectMask;
     blit.srcSubresource.mipLevel = vk_range.baseMipLevel;
     blit.srcSubresource.baseArrayLayer = vk_range.baseArrayLayer;
     blit.srcSubresource.layerCount = vk_range.layerCount;
-    blit.srcOffsets[0 as usize].x = (*src_rect).left as i32;
-    blit.srcOffsets[0 as usize].y = (*src_rect).top as i32;
-    blit.srcOffsets[0 as usize].z = 0 as i32;
-    blit.srcOffsets[1 as usize].x = (*src_rect).right as i32;
-    blit.srcOffsets[1 as usize].y = (*src_rect).bottom as i32;
-    blit.srcOffsets[1 as usize].z = 1 as i32;
+    blit.srcOffsets[0 as usize].x = (*src_rect).left;
+    blit.srcOffsets[0 as usize].y = (*src_rect).top;
+    blit.srcOffsets[0 as usize].z = 0;
+    blit.srcOffsets[1 as usize].x = (*src_rect).right;
+    blit.srcOffsets[1 as usize].y = (*src_rect).bottom;
+    blit.srcOffsets[1 as usize].z = 1;
     blit.dstSubresource = blit.srcSubresource;
-    blit.dstOffsets[0 as usize].x = (*dst_rect).left as i32;
-    blit.dstOffsets[0 as usize].y = (*dst_rect).top as i32;
-    blit.dstOffsets[0 as usize].z = 0 as i32;
-    blit.dstOffsets[1 as usize].x = (*dst_rect).right as i32;
-    blit.dstOffsets[1 as usize].y = (*dst_rect).bottom as i32;
-    blit.dstOffsets[1 as usize].z = 1 as i32;
-    ((*vk_info).vk_ops.vkCmdBlitImage.unwrap_unchecked())(
-        vk_command_buffer,
-        (*back_buffer_vk).image.vk_image,
-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL as VkImageLayout,
-        *(*swapchain_vk).vk_images.offset(image_idx as isize),
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL as VkImageLayout,
-        1 as u32,
-        core::ptr::addr_of_mut!(blit),
-        filter,
-    );
+    blit.dstOffsets[0 as usize].x = (*dst_rect).left;
+    blit.dstOffsets[0 as usize].y = (*dst_rect).top;
+    blit.dstOffsets[0 as usize].z = 0;
+    blit.dstOffsets[1 as usize].x = (*dst_rect).right;
+    blit.dstOffsets[1 as usize].y = (*dst_rect).bottom;
+    blit.dstOffsets[1 as usize].z = 1;
+    ((*vk_info).vk_ops.vkCmdBlitImage.unwrap_unchecked())(vk_command_buffer,
+            (*back_buffer_vk).image.vk_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            *(*swapchain_vk).vk_images.add(image_idx as usize), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            1, &mut blit, filter);
 
     wined3d_context_vk_reference_texture(context_vk, back_buffer_vk);
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_TRANSFER_BIT as VkPipelineStageFlags,
-        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT as VkPipelineStageFlags,
-        VK_ACCESS_TRANSFER_WRITE_BIT as VkAccessFlags,
-        0 as VkAccessFlags,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL as VkImageLayout,
-        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR as VkImageLayout,
-        *(*swapchain_vk).vk_images.offset(image_idx as isize),
-        core::ptr::addr_of_mut!(vk_range),
-    );
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            *(*swapchain_vk).vk_images.add(image_idx as usize), &mut vk_range);
 
-    if (*desc).swap_effect as u32 == WINED3D_SWAP_EFFECT_DISCARD as u32
-        || (*desc).swap_effect as u32 == WINED3D_SWAP_EFFECT_FLIP_DISCARD as u32
-    {
-        vk_layout = VK_IMAGE_LAYOUT_UNDEFINED as VkImageLayout;
+    if (*desc).swap_effect == WINED3D_SWAP_EFFECT_DISCARD || (*desc).swap_effect == WINED3D_SWAP_EFFECT_FLIP_DISCARD {
+        vk_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     } else {
-        vk_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL as VkImageLayout;
+        vk_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     }
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_TRANSFER_BIT as VkPipelineStageFlags,
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT as VkPipelineStageFlags,
-        VK_ACCESS_TRANSFER_READ_BIT as VkAccessFlags,
-        vk_access_mask_from_bind_flags((*back_buffer_vk).t.resource.bind_flags as u32),
-        vk_layout,
-        (*back_buffer_vk).layout as VkImageLayout,
-        (*back_buffer_vk).image.vk_image,
-        core::ptr::addr_of_mut!(vk_range),
-    );
-    (*back_buffer_vk).bind_mask = 0 as u32;
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_ACCESS_TRANSFER_READ_BIT,
+            vk_access_mask_from_bind_flags((*back_buffer_vk).t.resource.bind_flags),
+            vk_layout, (*back_buffer_vk).layout,
+            (*back_buffer_vk).image.vk_image, &mut vk_range);
+    (*back_buffer_vk).bind_mask = 0;
 
-    (*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).command_buffer_id =
-        (*context_vk).current_command_buffer.id;
-    wined3d_context_vk_submit_command_buffer(
-        context_vk,
-        1 as u32,
-        core::ptr::addr_of_mut!((*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).available),
-        core::ptr::addr_of!(wait_stage),
-        1 as u32,
-        core::ptr::addr_of_mut!((*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).presentable),
-    );
+    (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).command_buffer_id = (*context_vk).current_command_buffer.id;
+    wined3d_context_vk_submit_command_buffer(context_vk,
+            1, &mut (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).available, &wait_stage as *const VkPipelineStageFlags,
+            1, &mut (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).presentable);
 
-    present_desc.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR as VkStructureType;
+    present_desc.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present_desc.pNext = core::ptr::null();
-    present_desc.waitSemaphoreCount = 1 as u32;
-    present_desc.pWaitSemaphores =
-        core::ptr::addr_of!((*(*swapchain_vk).vk_semaphores.offset(present_idx as isize)).presentable);
-    present_desc.swapchainCount = 1 as u32;
-    present_desc.pSwapchains = core::ptr::addr_of!((*swapchain_vk).vk_swapchain);
-    present_desc.pImageIndices = core::ptr::addr_of!(image_idx);
+    present_desc.waitSemaphoreCount = 1;
+    present_desc.pWaitSemaphores = &mut (*(*swapchain_vk).vk_semaphores.add(present_idx as usize)).presentable;
+    present_desc.swapchainCount = 1;
+    present_desc.pSwapchains = &mut (*swapchain_vk).vk_swapchain;
+    present_desc.pImageIndices = &mut image_idx;
     present_desc.pResults = core::ptr::null_mut();
-    vr = ((*vk_info).vk_ops.vkQueuePresentKHR.unwrap_unchecked())(
-        (*device_vk).vk_queue,
-        core::ptr::addr_of_mut!(present_desc),
-    );
-    if vr != 0 {
+    vr = ((*vk_info).vk_ops.vkQueuePresentKHR.unwrap_unchecked())((*device_vk).graphics_queue.vk_queue, &mut present_desc);
+    if vr as u64 != 0 {
         WARN!("Present returned vr %s.\n", wined3d_debug_vkresult(vr));
     }
     return vr;
 }
 
-unsafe extern "C" fn wined3d_swapchain_vk_rotate(
-    mut swapchain: *mut wined3d_swapchain,
-    mut context_vk: *mut wined3d_context_vk,
-) {
-    let mut sub_resource: *mut wined3d_texture_sub_resource =
-        ::core::ptr::null_mut::<wined3d_texture_sub_resource>();
-    let mut texture: *mut wined3d_texture_vk = ::core::ptr::null_mut::<wined3d_texture_vk>();
-    let mut texture_prev: *mut wined3d_texture_vk = ::core::ptr::null_mut::<wined3d_texture_vk>();
-    let mut image0: wined3d_image_vk = core::mem::zeroed();
-    let mut vk_info0: VkDescriptorImageInfo = core::mem::zeroed();
-    let mut vk_layout0: VkImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    let mut bind_mask0: uint32_t = 0;
-    let mut locations0: DWORD = 0;
-    let mut i: ::core::ffi::c_uint = 0;
+unsafe extern "C" fn wined3d_swapchain_vk_rotate(swapchain: *mut wined3d_swapchain, context_vk: *mut wined3d_context_vk) {
+    let mut sub_resource: *mut wined3d_texture_sub_resource;
+    let mut texture: *mut wined3d_texture_vk;
+    let mut texture_prev: *mut wined3d_texture_vk;
+    let mut image0: wined3d_image_vk;
+    let mut vk_info0: VkDescriptorImageInfo;
+    let mut vk_layout0: VkImageLayout;
+    let mut bind_mask0: uint32_t;
+    let mut locations0: DWORD;
+    let mut i: ::core::ffi::c_uint;
 
-    let supported_locations: DWORD = WINED3D_LOCATION_TEXTURE_RGB | WINED3D_LOCATION_RB_MULTISAMPLE;
+    let supported_locations: DWORD = (WINED3D_LOCATION_TEXTURE_RGB | WINED3D_LOCATION_RB_MULTISAMPLE) as DWORD;
 
-    if (*swapchain).state.desc.backbuffer_count < 2 {
+    if (*swapchain).state.desc.backbuffer_count < 2 as ::core::ffi::c_uint {
         return;
     }
 
-    texture_prev = wined3d_texture_vk(
-        *(*swapchain).back_buffers.offset(0 as isize),
-    );
+    texture_prev = wined3d_texture_vk(*(*swapchain).back_buffers.offset(0 as isize));
 
-    /* Back buffer 0 is already in the draw binding. */
     image0 = (*texture_prev).image;
     vk_layout0 = (*texture_prev).layout as VkImageLayout;
     bind_mask0 = (*texture_prev).bind_mask;
     vk_info0 = (*texture_prev).default_image_info;
-    locations0 = (*(*texture_prev)
-        .t
-        .sub_resources
-        .add(0 as usize))
-    .locations;
+    locations0 = (*(*texture_prev).t.sub_resources.offset(0 as isize)).locations;
 
     i = 1 as ::core::ffi::c_uint;
     while i < (*swapchain).state.desc.backbuffer_count {
         texture = wined3d_texture_vk(*(*swapchain).back_buffers.offset(i as isize));
-        sub_resource = (*texture)
-            .t
-            .sub_resources
-            .add(0 as usize);
+        sub_resource = (*texture).t.sub_resources.offset(0 as isize);
 
         if (*sub_resource).locations & supported_locations == 0 {
             wined3d_texture_load_location(
@@ -1670,12 +1615,12 @@ unsafe extern "C" fn wined3d_swapchain_vk_rotate(
         wined3d_texture_validate_location(
             core::ptr::addr_of_mut!((*texture_prev).t),
             0 as ::core::ffi::c_uint,
-            (*sub_resource).locations as uint32_t & supported_locations as uint32_t,
+            (*sub_resource).locations & supported_locations,
         );
         wined3d_texture_invalidate_location(
             core::ptr::addr_of_mut!((*texture_prev).t),
             0 as ::core::ffi::c_uint,
-            !((*sub_resource).locations as uint32_t & supported_locations as uint32_t),
+            !((*sub_resource).locations & supported_locations),
         );
 
         texture_prev = texture;
@@ -1683,22 +1628,28 @@ unsafe extern "C" fn wined3d_swapchain_vk_rotate(
     }
 
     (*texture_prev).image = image0;
-    (*texture_prev).layout = vk_layout0 as VkImageLayout;
+    (*texture_prev).layout = vk_layout0;
     (*texture_prev).bind_mask = bind_mask0;
     (*texture_prev).default_image_info = vk_info0;
 
     wined3d_texture_validate_location(
         core::ptr::addr_of_mut!((*texture_prev).t),
         0 as ::core::ffi::c_uint,
-        locations0 as uint32_t & supported_locations as uint32_t,
+        locations0 & supported_locations,
     );
     wined3d_texture_invalidate_location(
         core::ptr::addr_of_mut!((*texture_prev).t),
         0 as ::core::ffi::c_uint,
-        !(locations0 as uint32_t & supported_locations as uint32_t),
+        !(locations0 & supported_locations),
     );
 
-    device_invalidate_state((*swapchain).device, STATE_FRAMEBUFFER as ::core::ffi::c_uint);
+    device_invalidate_state(
+        (*swapchain).device,
+        STATE_FRAMEBUFFER as ::core::ffi::c_uint,
+    );
+
+    (*swapchain).current_buffer_index = (*swapchain).current_buffer_index.wrapping_add(1);
+    (*swapchain).current_buffer_index = (*swapchain).current_buffer_index % (*swapchain).state.desc.backbuffer_count;
 }
 
 unsafe extern "C" fn swapchain_vk_present(
@@ -1789,43 +1740,23 @@ unsafe extern "C" fn swapchain_vk_present(
 }
 
 unsafe extern "C" fn swapchain_gdi_frontbuffer_updated(swapchain: *mut wined3d_swapchain) {
-    let mut front: *mut wined3d_texture_wined3d_dc_info = core::ptr::null_mut();
-    let mut offset: POINT = POINT {
-        x: 0 as LONG,
-        y: 0 as LONG,
-    };
-    let mut src_dc: HDC = core::ptr::null_mut();
-    let mut dst_dc: HDC = core::ptr::null_mut();
-    let mut draw_rect: RECT = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+    let mut front: *mut wined3d_dc_info = core::ptr::null_mut();
+    let mut offset: POINT = POINT { x: 0, y: 0 };
+    let mut draw_rect: RECT = core::mem::zeroed();
     let mut window: HWND = core::ptr::null_mut();
+    let mut src_dc: HDC = core::ptr::null_mut();
 
-    TRACE!("swapchain %p.\n", swapchain);
-
-    front = (*(*swapchain).front_buffer)
-        .dc_info
-        .offset(0 as isize);
+    front = core::ptr::addr_of_mut!((*((*(*swapchain).front_buffer).dc_info).add(0 as usize)));
     if !(*swapchain).palette.is_null() {
         wined3d_palette_apply_to_dc((*swapchain).palette, (*front).dc);
     }
 
     if (*(*swapchain).front_buffer).resource.map_count != 0 {
-        ERR!("Trying to blit a mapped surface.\n");
+        ERR!(b"Trying to blit a mapped surface.\n\0".as_ptr() as *const ::core::ffi::c_char);
     }
-
-    TRACE!("Copying surface %p to screen.\n", front);
 
     src_dc = (*front).dc;
     window = (*swapchain).win_handle;
-    dst_dc = GetDCEx(
-        window,
-        0 as _,
-        (DCX_CLIPSIBLINGS | DCX_CACHE) as DWORD,
-    );
 
     /* Front buffer coordinates are screen coordinates. Map them to the
      * destination window if not fullscreened. */
@@ -1833,70 +1764,67 @@ unsafe extern "C" fn swapchain_gdi_frontbuffer_updated(swapchain: *mut wined3d_s
         ClientToScreen(window, core::ptr::addr_of_mut!(offset));
     }
 
-    TRACE!("offset %s.\n", wine_dbgstr_point(core::ptr::addr_of_mut!(offset)));
-
     SetRect(
         core::ptr::addr_of_mut!(draw_rect),
-        0 as _,
-        0 as _,
-        (*(*swapchain).front_buffer).resource.width as _,
-        (*(*swapchain).front_buffer).resource.height as _,
+        0,
+        0,
+        ((*(*swapchain).front_buffer).resource.width) as i32,
+        ((*(*swapchain).front_buffer).resource.height) as i32,
     );
     IntersectRect(
         core::ptr::addr_of_mut!(draw_rect),
-        core::ptr::addr_of_mut!(draw_rect) as LPCRECT,
-        core::ptr::addr_of_mut!((*swapchain).front_buffer_update) as LPCRECT,
+        core::ptr::addr_of_mut!(draw_rect),
+        core::ptr::addr_of_mut!((*swapchain).front_buffer_update),
     );
 
     BitBlt(
-        dst_dc,
-        draw_rect.left as INT - offset.x as INT,
-        draw_rect.top as INT - offset.y as INT,
-        draw_rect.right as INT - draw_rect.left as INT,
-        draw_rect.bottom as INT - draw_rect.top as INT,
+        (*swapchain).dc,
+        draw_rect.left - offset.x,
+        draw_rect.top - offset.y,
+        draw_rect.right - draw_rect.left,
+        draw_rect.bottom - draw_rect.top,
         src_dc,
-        draw_rect.left as INT,
-        draw_rect.top as INT,
-        SRCCOPY as DWORD,
+        draw_rect.left,
+        draw_rect.top,
+        SRCCOPY,
     );
-    ReleaseDC(window, dst_dc);
 
     SetRectEmpty(core::ptr::addr_of_mut!((*swapchain).front_buffer_update));
 }
 
 unsafe extern "C" fn swapchain_gdi_present(
-    mut swapchain: *mut wined3d_swapchain,
-    mut src_rect: *const RECT,
-    mut dst_rect: *const RECT,
-    mut swap_interval: ::core::ffi::c_uint,
-    mut flags: uint32_t,
+    swapchain: *mut wined3d_swapchain,
+    src_rect: *const RECT,
+    dst_rect: *const RECT,
+    swap_interval: core::ffi::c_uint,
+    flags: uint32_t,
 ) {
-    let mut front: *mut wined3d_dc_info = ::core::ptr::null_mut::<wined3d_dc_info>();
-    let mut back: *mut wined3d_dc_info = ::core::ptr::null_mut::<wined3d_dc_info>();
-    let mut bitmap: HBITMAP = ::core::ptr::null_mut::<HBITMAP__>();
-    let mut data: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
-    let mut dc: HDC = ::core::ptr::null_mut::<HDC__>();
-    front = (core::ptr::addr_of_mut!((*(*swapchain).front_buffer).dc_info) as *mut wined3d_dc_info)
-        .add(0);
-    back = (core::ptr::addr_of_mut!((*(*(*swapchain).back_buffers.add(0))).dc_info)
-        as *mut wined3d_dc_info)
-        .add(0);
-    dc = (*front).dc;
-    bitmap = (*front).bitmap;
-    data = (*(*swapchain).front_buffer).resource.heap_memory;
+    let front: *mut wined3d_dc_info = core::ptr::addr_of_mut!((*((*(*swapchain).front_buffer).dc_info).add(0 as usize)));
+    let back: *mut wined3d_dc_info = core::ptr::addr_of_mut!((*((**(*swapchain).back_buffers.add(0 as usize)).dc_info).add(0 as usize)));
+
+    let dc: HDC = (*front).dc;
+    let bitmap: HBITMAP = (*front).bitmap;
+    let heap_pointer: *mut core::ffi::c_void = (*(*swapchain).front_buffer).resource.heap_pointer;
+    let heap_memory: *mut core::ffi::c_void = (*(*swapchain).front_buffer).resource.heap_memory;
+
     (*front).dc = (*back).dc;
     (*front).bitmap = (*back).bitmap;
+    (*(*swapchain).front_buffer).resource.heap_pointer =
+        (**(*swapchain).back_buffers.add(0 as usize)).resource.heap_pointer;
     (*(*swapchain).front_buffer).resource.heap_memory =
-        (*(*(*swapchain).back_buffers.add(0))).resource.heap_memory;
+        (**(*swapchain).back_buffers.add(0 as usize)).resource.heap_memory;
+
     (*back).dc = dc;
     (*back).bitmap = bitmap;
-    (*(*(*swapchain).back_buffers.add(0))).resource.heap_memory = data;
+    (**(*swapchain).back_buffers.add(0 as usize)).resource.heap_pointer = heap_pointer;
+    (**(*swapchain).back_buffers.add(0 as usize)).resource.heap_memory = heap_memory;
+
     SetRect(
         core::ptr::addr_of_mut!((*swapchain).front_buffer_update),
-        0,
-        0,
-        (*(*swapchain).front_buffer).resource.width as ::core::ffi::c_int,
-        (*(*swapchain).front_buffer).resource.height as ::core::ffi::c_int,
+        0 as core::ffi::c_int,
+        0 as core::ffi::c_int,
+        (*(*swapchain).front_buffer).resource.width as core::ffi::c_int,
+        (*(*swapchain).front_buffer).resource.height as core::ffi::c_int,
     );
     swapchain_gdi_frontbuffer_updated(swapchain);
 }
@@ -1938,14 +1866,6 @@ unsafe extern "C" fn wined3d_swapchain_apply_sample_count_override(
     WINE_TRACE!("Using sample count %u.\n", t as ::core::ffi::c_uint);
     *type_ = t as wined3d_multisample_type;
     *quality = 0 as ::core::ffi::c_uint;
-}
-#[no_mangle]
-pub unsafe extern "C" fn swapchain_set_max_frame_latency(swapchain: *mut wined3d_swapchain, device: *const wined3d_device) {
-    (*swapchain).max_frame_latency = if (*device).max_frame_latency >= 2 {
-        (*device).max_frame_latency - 1
-    } else {
-        1
-    };
 }
 
 unsafe extern "C" fn adapter_format_from_backbuffer_format(
@@ -2054,11 +1974,11 @@ unsafe extern "C" fn swapchain_create_texture(
     depth: bool,
     texture: *mut *mut wined3d_texture,
 ) -> HRESULT {
-    let swapchain_desc: *const wined3d_swapchain_desc = core::ptr::addr_of!((*swapchain).state.desc);
+    let swapchain_desc = core::ptr::addr_of!((*swapchain).state.desc);
     let device: *mut wined3d_device = (*swapchain).device;
     let mut texture_desc: wined3d_resource_desc = core::mem::zeroed();
     let mut texture_flags: uint32_t = 0;
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     texture_desc.resource_type = WINED3D_RTYPE_TEXTURE_2D;
     texture_desc.format = if depth {
@@ -2069,7 +1989,7 @@ unsafe extern "C" fn swapchain_create_texture(
     texture_desc.multisample_type = (*swapchain_desc).multisample_type;
     texture_desc.multisample_quality = (*swapchain_desc).multisample_quality;
     texture_desc.usage = 0;
-    if !depth && ((*(*device).wined3d).flags & WINED3D_NO3D) != 0 {
+    if !depth && (((*(*device).wined3d).flags & WINED3D_NO3D) != 0) {
         texture_desc.usage |= WINED3DUSAGE_OWNDC;
     }
     if ((*(*device).wined3d).flags & WINED3D_NO3D) != 0 {
@@ -2077,7 +1997,10 @@ unsafe extern "C" fn swapchain_create_texture(
     } else {
         texture_desc.access = WINED3D_RESOURCE_ACCESS_GPU;
     }
-    if !depth && ((*swapchain_desc).flags & WINED3D_SWAPCHAIN_LOCKABLE_BACKBUFFER) != 0 {
+    if !depth
+        && (((*swapchain_desc).flags & WINED3D_SWAPCHAIN_LOCKABLE_BACKBUFFER) != 0)
+        && (*swapchain_desc).multisample_type == 0
+    {
         texture_desc.access |= WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
     }
     texture_desc.width = (*swapchain_desc).backbuffer_width;
@@ -2099,17 +2022,17 @@ unsafe extern "C" fn swapchain_create_texture(
 
     hr = wined3d_texture_create(
         device,
-        &mut texture_desc,
+        core::ptr::addr_of_mut!(texture_desc),
         1,
         1,
         texture_flags,
-        core::ptr::null(),
+        core::ptr::null_mut(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(wined3d_null_parent_ops),
         texture,
     );
     if hr < 0 {
-        WARN!("Failed to create texture, hr %#lx.\n", hr);
+        WARN!(b"Failed to create texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
 
@@ -2117,7 +2040,7 @@ unsafe extern "C" fn swapchain_create_texture(
         wined3d_texture_set_swapchain(*texture, swapchain);
     }
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "C" fn wined3d_swapchain_init(
@@ -2125,69 +2048,109 @@ unsafe extern "C" fn wined3d_swapchain_init(
     device: *mut wined3d_device,
     desc: *const wined3d_swapchain_desc,
     state_parent: *mut wined3d_swapchain_state_parent,
-    parent: *mut core::ffi::c_void,
+    parent: *mut ::core::ffi::c_void,
     parent_ops: *const wined3d_parent_ops,
     swapchain_ops: *const wined3d_swapchain_ops,
 ) -> HRESULT {
     let mut output_desc: wined3d_output_desc = core::mem::zeroed();
-    let mut displaymode_set: BOOL = (FALSE as i32);
+    let mut displaymode_set: BOOL = (FALSE) as BOOL;
     let mut hr: HRESULT = E_FAIL;
-    let mut i: u32 = 0;
+    let mut i: ::core::ffi::c_uint = 0;
     let mut window: HWND = core::ptr::null_mut();
 
-    wined3d_mutex_lock();
-
-    if (*desc).backbuffer_count > 1 {
-        FIXME!("The application requested more than one back buffer, this is not properly supported.\nPlease configure the application to use double buffering (1 back buffer) if possible.\n");
-    }
-
-    if (*desc).swap_effect != WINED3D_SWAP_EFFECT_DISCARD
-        && (*desc).swap_effect != WINED3D_SWAP_EFFECT_SEQUENTIAL
-        && (*desc).swap_effect != WINED3D_SWAP_EFFECT_COPY
-    {
-        FIXME!("Unimplemented swap effect %#x.\n", (*desc).swap_effect);
-    }
-
-    window = if !(*desc).device_window.is_null() {
-        (*desc).device_window
-    } else {
-        (*device).create_parms.focus_window
-    };
-
-    TRACE!("Using target window %p.\n", window);
-
-    hr = wined3d_swapchain_state_init(
-        &raw mut (*swapchain).state,
-        desc,
-        window,
-        (*device).wined3d,
-        state_parent,
-    );
-    if hr < 0 {
-        ERR!("Failed to initialise swapchain state, hr %#lx.\n", hr);
-        wined3d_mutex_unlock();
-        return hr;
-    }
-
-    (*swapchain).swapchain_ops = swapchain_ops;
-    (*swapchain).device = device;
-    (*swapchain).parent = parent;
-    (*swapchain).parent_ops = parent_ops;
-    (*swapchain).ref_ = 1;
-    (*swapchain).win_handle = window;
-    (*swapchain).swap_interval = WINED3D_SWAP_INTERVAL_DEFAULT;
-    swapchain_set_max_frame_latency(swapchain, device);
-
     'err: {
+        if (*desc).swap_effect != WINED3D_SWAP_EFFECT_DISCARD
+            && (*desc).swap_effect != WINED3D_SWAP_EFFECT_SEQUENTIAL
+            && (*desc).swap_effect != WINED3D_SWAP_EFFECT_COPY
+        {
+            FIXME!(
+                b"Unimplemented swap effect %#x.\n\0".as_ptr() as PCHAR,
+                (*desc).swap_effect,
+            );
+        }
+
+        hr = wined3d_swapchain_desc_validate_flags(desc);
+        if hr < 0 {
+            return hr;
+        }
+
+        wined3d_mutex_lock();
+
+        window = if !(*desc).device_window.is_null() {
+            (*desc).device_window
+        } else {
+            (*device).create_parms.focus_window
+        };
+        TRACE!(b"Using target window %p.\n\0".as_ptr() as PCHAR, window);
+
+        hr = wined3d_swapchain_state_init(
+            core::ptr::addr_of_mut!((*swapchain).state),
+            desc,
+            window,
+            (*device).wined3d,
+            state_parent,
+        );
+        if hr < 0 {
+            ERR!(
+                b"Failed to initialise swapchain state, hr %#lx.\n\0".as_ptr() as PCHAR,
+                hr,
+            );
+            wined3d_mutex_unlock();
+            return hr;
+        }
+
+        (*swapchain).swapchain_ops = swapchain_ops;
+        (*swapchain).device = device;
+        (*swapchain).parent = parent;
+        (*swapchain).parent_ops = parent_ops;
+        (*swapchain).ref_ = 1 as LONG;
+        (*swapchain).win_handle = window;
+        (*swapchain).swap_interval = WINED3D_SWAP_INTERVAL_DEFAULT;
+        if ((*desc).flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) != 0 {
+            (*swapchain).max_frame_latency = 1;
+        } else {
+            (*swapchain).max_frame_latency = (*device).max_frame_latency;
+        }
+
+        (*swapchain).frame_latency_semaphore = CreateSemaphoreW(
+            core::ptr::null_mut(),
+            (*swapchain).max_frame_latency as LONG,
+            (LONG_MAX) as LONG,
+            core::ptr::null(),
+        );
+        if (*swapchain).frame_latency_semaphore.is_null() {
+            ERR!(
+                b"Failed to create frame latency semaphore, error %lu.\n\0".as_ptr() as PCHAR,
+                GetLastError(),
+            );
+            hr = HRESULT_FROM_WIN32!(GetLastError());
+            break 'err;
+        }
+
+        (*swapchain).dc = GetDCEx(
+            (*swapchain).win_handle,
+            core::ptr::null_mut(),
+            DCX_USESTYLE | DCX_CACHE,
+        );
+        if (*swapchain).dc.is_null() {
+            WARN!(
+                b"Failed to retrieve device context, trying swapchain backup.\n\0".as_ptr()
+                    as PCHAR,
+            );
+        }
+
         if (*swapchain).state.desc.windowed == 0 {
-            hr = wined3d_output_get_desc((*desc).output, &raw mut output_desc);
+            hr = wined3d_output_get_desc((*desc).output, core::ptr::addr_of_mut!(output_desc));
             if hr < 0 {
-                ERR!("Failed to get output description, hr %#lx.\n", hr);
+                ERR!(
+                    b"Failed to get output description, hr %#lx.\n\0".as_ptr() as PCHAR,
+                    hr,
+                );
                 break 'err;
             }
 
             wined3d_swapchain_state_setup_fullscreen(
-                &raw mut (*swapchain).state,
+                core::ptr::addr_of_mut!((*swapchain).state),
                 window,
                 output_desc.desktop_rect.left,
                 output_desc.desktop_rect.top,
@@ -2195,17 +2158,22 @@ unsafe extern "C" fn wined3d_swapchain_init(
                 ((*desc).backbuffer_height) as i32,
             );
         }
+
         wined3d_swapchain_apply_sample_count_override(
             swapchain,
             (*swapchain).state.desc.backbuffer_format,
-            &raw mut (*swapchain).state.desc.multisample_type,
-            &raw mut (*swapchain).state.desc.multisample_quality,
+            core::ptr::addr_of_mut!((*swapchain).state.desc.multisample_type),
+            core::ptr::addr_of_mut!((*swapchain).state.desc.multisample_quality),
         );
 
-        TRACE!("Creating front buffer.\n");
-        hr = swapchain_create_texture(swapchain, true, false, &raw mut (*swapchain).front_buffer);
+        hr = swapchain_create_texture(
+            swapchain,
+            true,
+            false,
+            core::ptr::addr_of_mut!((*swapchain).front_buffer),
+        );
         if hr < 0 {
-            WARN!("Failed to create front buffer, hr %#lx.\n", hr);
+            WARN!(b"Failed to create front buffer, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             break 'err;
         }
 
@@ -2229,37 +2197,43 @@ unsafe extern "C" fn wined3d_swapchain_init(
             /* Change the display settings */
             hr = wined3d_output_set_display_mode(
                 (*desc).output,
-                &raw mut (*swapchain).state.d3d_mode,
+                core::ptr::addr_of_mut!((*swapchain).state.d3d_mode),
             );
             if hr < 0 {
-                WARN!("Failed to set display mode, hr %#lx.\n", hr);
+                WARN!(b"Failed to set display mode, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
                 break 'err;
             }
-            displaymode_set = (TRUE as i32);
+            displaymode_set = (TRUE) as BOOL;
         }
 
         if (*swapchain).state.desc.backbuffer_count > 0 {
             (*swapchain).back_buffers = calloc(
-                ((*swapchain).state.desc.backbuffer_count as usize) as _,
-                (core::mem::size_of::<*mut wined3d_texture>()) as _,
+                ((*swapchain).state.desc.backbuffer_count as size_t) as _,
+                (::core::mem::size_of::<*mut wined3d_texture>() as size_t) as _,
             ) as *mut *mut wined3d_texture;
             if (*swapchain).back_buffers.is_null() {
-                ERR!("Failed to allocate backbuffer array memory.\n");
+                ERR!(
+                    b"Failed to allocate backbuffer array memory.\n\0".as_ptr() as PCHAR,
+                );
                 hr = E_OUTOFMEMORY;
                 break 'err;
             }
 
             i = 0;
             while i < (*swapchain).state.desc.backbuffer_count {
-                TRACE!("Creating back buffer %u.\n", i);
+                TRACE!(b"Creating back buffer %u.\n\0".as_ptr() as PCHAR, i);
                 hr = swapchain_create_texture(
                     swapchain,
                     false,
                     false,
-                    (*swapchain).back_buffers.offset(i as isize),
+                    (*swapchain).back_buffers.add(i as usize),
                 );
                 if hr < 0 {
-                    WARN!("Failed to create back buffer %u, hr %#lx.\n", i, hr);
+                    WARN!(
+                        b"Failed to create back buffer %u, hr %#lx.\n\0".as_ptr() as PCHAR,
+                        i,
+                        hr,
+                    );
                     (*swapchain).state.desc.backbuffer_count = i;
                     break 'err;
                 }
@@ -2269,65 +2243,79 @@ unsafe extern "C" fn wined3d_swapchain_init(
 
         /* Swapchains share the depth/stencil buffer, so only create a single depthstencil surface. */
         if (*desc).enable_auto_depth_stencil != 0 {
-            TRACE!("Creating depth/stencil buffer.\n");
+            TRACE!(b"Creating depth/stencil buffer.\n\0".as_ptr() as PCHAR);
             if (*device).auto_depth_stencil_view.is_null() {
-                let mut desc: wined3d_view_desc = core::mem::zeroed();
+                let mut desc_0: wined3d_view_desc = core::mem::zeroed();
                 let mut ds: *mut wined3d_texture = core::ptr::null_mut();
 
-                hr = swapchain_create_texture(swapchain, false, true, &raw mut ds);
+                hr = swapchain_create_texture(
+                    swapchain,
+                    false,
+                    true,
+                    core::ptr::addr_of_mut!(ds),
+                );
                 if hr < 0 {
-                    WARN!("Failed to create the auto depth/stencil surface, hr %#lx.\n", hr);
+                    WARN!(
+                        b"Failed to create the auto depth/stencil surface, hr %#lx.\n\0"
+                            .as_ptr() as PCHAR,
+                        hr,
+                    );
                     break 'err;
                 }
 
-                desc.format_id = (*(*ds).resource.format).id;
-                desc.flags = 0;
-                desc.u.texture.level_idx = 0;
-                desc.u.texture.level_count = 1;
-                desc.u.texture.layer_idx = 0;
-                desc.u.texture.layer_count = 1;
+                desc_0.format_id = (*(*ds).resource.format).id;
+                desc_0.flags = 0;
+                desc_0.u.texture.level_idx = 0;
+                desc_0.u.texture.level_count = 1;
+                desc_0.u.texture.layer_idx = 0;
+                desc_0.u.texture.layer_count = 1;
                 hr = wined3d_rendertarget_view_create(
-                    &raw mut desc,
-                    &raw mut (*ds).resource,
+                    core::ptr::addr_of_mut!(desc_0),
+                    core::ptr::addr_of_mut!((*ds).resource),
                     core::ptr::null_mut(),
-                    &raw const wined3d_null_parent_ops,
-                    &raw mut (*device).auto_depth_stencil_view,
+                    core::ptr::addr_of!(wined3d_null_parent_ops),
+                    core::ptr::addr_of_mut!((*device).auto_depth_stencil_view),
                 );
                 wined3d_texture_decref(ds);
                 if hr < 0 {
-                    ERR!("Failed to create rendertarget view, hr %#lx.\n", hr);
+                    ERR!(
+                        b"Failed to create rendertarget view, hr %#lx.\n\0".as_ptr() as PCHAR,
+                        hr,
+                    );
                     break 'err;
                 }
             }
         }
 
-        wined3d_swapchain_get_gamma_ramp(swapchain, &raw mut (*swapchain).orig_gamma);
+        wined3d_swapchain_get_gamma_ramp(
+            swapchain,
+            core::ptr::addr_of_mut!((*swapchain).orig_gamma),
+        );
 
         wined3d_mutex_unlock();
 
         return WINED3D_OK;
     }
 
-    /* err: */
     if displaymode_set != 0 {
         if wined3d_restore_display_modes((*device).wined3d) < 0 {
-            ERR!("Failed to restore display mode.\n");
+            ERR!(b"Failed to restore display mode.\n\0".as_ptr() as PCHAR);
         }
     }
 
     if !(*swapchain).back_buffers.is_null() {
         i = 0;
         while i < (*swapchain).state.desc.backbuffer_count {
-            if !(*(*swapchain).back_buffers.offset(i as isize)).is_null() {
+            if !(*(*swapchain).back_buffers.add(i as usize)).is_null() {
                 wined3d_texture_set_swapchain(
-                    *(*swapchain).back_buffers.offset(i as isize),
+                    *(*swapchain).back_buffers.add(i as usize),
                     core::ptr::null_mut(),
                 );
-                wined3d_texture_decref(*(*swapchain).back_buffers.offset(i as isize));
+                wined3d_texture_decref(*(*swapchain).back_buffers.add(i as usize));
             }
             i = i.wrapping_add(1);
         }
-        free((*swapchain).back_buffers as *mut core::ffi::c_void);
+        free((*swapchain).back_buffers as *mut ::core::ffi::c_void);
     }
 
     if !(*swapchain).front_buffer.is_null() {
@@ -2335,7 +2323,13 @@ unsafe extern "C" fn wined3d_swapchain_init(
         wined3d_texture_decref((*swapchain).front_buffer);
     }
 
-    wined3d_swapchain_state_cleanup(&raw mut (*swapchain).state);
+    if !(*swapchain).dc.is_null() {
+        wined3d_release_dc((*swapchain).win_handle, (*swapchain).dc);
+    }
+
+    CloseHandle((*swapchain).frame_latency_semaphore);
+
+    wined3d_swapchain_state_cleanup(core::ptr::addr_of_mut!((*swapchain).state));
     wined3d_mutex_unlock();
 
     return hr;
@@ -2369,30 +2363,28 @@ pub unsafe extern "C" fn wined3d_swapchain_gl_init(swapchain_gl: *mut wined3d_sw
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_swapchain_vk_init(swapchain_vk: *mut wined3d_swapchain_vk, device: *mut wined3d_device, desc: *const wined3d_swapchain_desc, state_parent: *mut wined3d_swapchain_state_parent, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops) -> HRESULT {
     let mut hr: HRESULT = 0;
-
+    WINE_TRACE!("swapchain_vk %p, device %p, desc %p, parent %p, parent_ops %p.\n", swapchain_vk, device, desc, parent, parent_ops);
     hr = wined3d_swapchain_init(
-        core::ptr::addr_of_mut!((*swapchain_vk).s),
+        &raw mut (*swapchain_vk).s,
         device,
         desc,
         state_parent,
         parent,
         parent_ops,
-        core::ptr::addr_of!(swapchain_vk_ops),
+        &raw const swapchain_vk_ops,
     );
     if hr < 0 {
         return hr;
     }
-
     if (*swapchain_vk).s.win_handle == GetDesktopWindow() {
-        WARN!("Creating a desktop window swapchain.\n");
+        WINE_WARN!("Creating a desktop window swapchain.\n");
         return hr;
     }
-
     hr = wined3d_swapchain_vk_create_vulkan_swapchain(swapchain_vk);
     if hr < 0 {
-        WARN!("Failed to create a Vulkan swapchain, hr %#lx.\n", hr);
+        WINE_WARN!("Failed to create a Vulkan swapchain, hr %#lx.\n", hr);
+        return hr;
     }
-
     return WINED3D_OK;
 }
 
@@ -2631,12 +2623,13 @@ pub unsafe extern "C" fn wined3d_swapchain_activate(swapchain: *mut wined3d_swap
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
     swapchain: *mut wined3d_swapchain,
-    mut buffer_count: ::core::ffi::c_uint,
-    mut width: ::core::ffi::c_uint,
-    mut height: ::core::ffi::c_uint,
+    mut buffer_count: UINT,
+    mut width: UINT,
+    mut height: UINT,
     mut format_id: wined3d_format_id,
     mut multisample_type: wined3d_multisample_type,
-    mut multisample_quality: ::core::ffi::c_uint,
+    mut multisample_quality: UINT,
+    mut flags: UINT,
 ) -> HRESULT {
     let desc: *mut wined3d_swapchain_desc = core::ptr::addr_of_mut!((*swapchain).state.desc);
     let mut recreate: bool = false;
@@ -2649,22 +2642,16 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
     );
 
     if buffer_count != 0 && buffer_count != (*desc).backbuffer_count {
-        FIXME!("Cannot change the back buffer count yet.\n");
+        FIXME!(b"Cannot change the back buffer count yet.\n\0".as_ptr() as PCHAR);
     }
 
-    wined3d_cs_finish((*(*swapchain).device).cs, WINED3D_CS_QUEUE_DEFAULT);
+    wined3d_cs_finish(
+        (*(*swapchain).device).cs as *mut wined3d_cs,
+        WINED3D_CS_QUEUE_DEFAULT,
+    );
 
     if width == 0 || height == 0 {
-        let mut client_rect: RECT = RECT {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-        };
-
-        /* The application is requesting that either the swapchain width or
-         * height be set to the corresponding dimension in the window's
-         * client rect. */
+        let mut client_rect: RECT = core::mem::zeroed();
 
         if GetClientRect(
             (*swapchain).state.device_window,
@@ -2672,18 +2659,18 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
         ) == 0
         {
             ERR!(
-                "Failed to get client rect, last error %#lx.\n",
-                GetLastError()
+                b"Failed to get client rect, last error %#lx.\n\0".as_ptr() as PCHAR,
+                GetLastError(),
             );
             return WINED3DERR_INVALIDCALL;
         }
 
         if width == 0 {
-            width = client_rect.right as ::core::ffi::c_uint;
+            width = client_rect.right as UINT;
         }
 
         if height == 0 {
-            height = client_rect.bottom as ::core::ffi::c_uint;
+            height = client_rect.bottom as UINT;
         }
     }
 
@@ -2693,24 +2680,31 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
         recreate = true;
     }
 
-    if format_id as ::core::ffi::c_uint == WINED3DFMT_UNKNOWN as ::core::ffi::c_uint {
+    if format_id == WINED3DFMT_UNKNOWN {
         if (*desc).windowed == 0 {
             return WINED3DERR_INVALIDCALL;
         }
         format_id = (*swapchain).state.original_mode.format_id;
     }
 
-    if format_id as ::core::ffi::c_uint != (*desc).backbuffer_format as ::core::ffi::c_uint {
+    if format_id != (*desc).backbuffer_format {
         (*desc).backbuffer_format = format_id;
         recreate = true;
     }
 
-    if multisample_type as ::core::ffi::c_uint != (*desc).multisample_type as ::core::ffi::c_uint
+    if multisample_type != (*desc).multisample_type
         || multisample_quality != (*desc).multisample_quality
     {
         (*desc).multisample_type = multisample_type;
         (*desc).multisample_quality = multisample_quality;
         recreate = true;
+    }
+
+    if flags != 0 {
+        if (((*desc).flags ^ flags as u32) & WINED3D_SWAPCHAIN_GDI_COMPATIBLE) != 0 {
+            recreate = true;
+        }
+        (*desc).flags = flags as u32;
     }
 
     if recreate {
@@ -2725,8 +2719,8 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
         wined3d_texture_set_swapchain((*swapchain).front_buffer, core::ptr::null_mut());
         if wined3d_texture_decref((*swapchain).front_buffer) != 0 {
             ERR!(
-                "Something's still holding the front buffer (%p).\n",
-                (*swapchain).front_buffer
+                b"Something's still holding the front buffer (%p).\n\0".as_ptr() as PCHAR,
+                (*swapchain).front_buffer,
             );
         }
         (*swapchain).front_buffer = new_texture;
@@ -2735,12 +2729,12 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
             wined3d_texture_validate_location(
                 (*swapchain).front_buffer,
                 0,
-                WINED3D_LOCATION_DRAWABLE as uint32_t,
+                WINED3D_LOCATION_DRAWABLE,
             );
             wined3d_texture_invalidate_location(
                 (*swapchain).front_buffer,
                 0,
-                !WINED3D_LOCATION_DRAWABLE as uint32_t,
+                !WINED3D_LOCATION_DRAWABLE,
             );
         }
 
@@ -2751,24 +2745,24 @@ pub unsafe extern "C" fn wined3d_swapchain_resize_buffers(
                 return hr;
             }
             wined3d_texture_set_swapchain(
-                *(*swapchain).back_buffers.offset(i as isize),
+                *(*swapchain).back_buffers.add(i as usize),
                 core::ptr::null_mut(),
             );
-            if wined3d_texture_decref(*(*swapchain).back_buffers.offset(i as isize)) != 0 {
+            if wined3d_texture_decref(*(*swapchain).back_buffers.add(i as usize)) != 0 {
                 ERR!(
-                    "Something's still holding back buffer %u (%p).\n",
+                    b"Something's still holding back buffer %u (%p).\n\0".as_ptr() as PCHAR,
                     i,
-                    *(*swapchain).back_buffers.offset(i as isize)
+                    *(*swapchain).back_buffers.add(i as usize),
                 );
             }
-            *(*swapchain).back_buffers.offset(i as isize) = new_texture;
+            *(*swapchain).back_buffers.add(i as usize) = new_texture;
             i = i.wrapping_add(1);
         }
     }
 
     swapchain_update_draw_bindings(swapchain);
 
-    return WINED3D_OK;
+    WINED3D_OK
 }
 
 unsafe extern "C" fn wined3d_swapchain_state_set_display_mode(
@@ -2820,14 +2814,12 @@ pub unsafe extern "C" fn wined3d_swapchain_state_resize_target(
     let mut output_desc: wined3d_output_desc = core::mem::zeroed();
     let mut original_window_rect: RECT = core::mem::zeroed();
     let mut window_rect: RECT = core::mem::zeroed();
-    let mut x: i32 = 0;
-    let mut y: i32 = 0;
-    let mut width: i32 = 0;
-    let mut height: i32 = 0;
+    let mut x: ::core::ffi::c_int = 0;
+    let mut y: ::core::ffi::c_int = 0;
+    let mut width: ::core::ffi::c_int = 0;
+    let mut height: ::core::ffi::c_int = 0;
     let mut window: HWND = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
-
-    TRACE!("state %p, mode %p.\n", state, mode);
 
     wined3d_mutex_lock();
 
@@ -2835,50 +2827,70 @@ pub unsafe extern "C" fn wined3d_swapchain_state_resize_target(
 
     if (*state).desc.windowed != 0 {
         SetRect(
-            core::ptr::addr_of_mut!(window_rect),
+            &mut window_rect,
             0,
             0,
-            ((*mode).width) as i32,
-            ((*mode).height) as i32,
+            (*mode).width as ::core::ffi::c_int,
+            (*mode).height as ::core::ffi::c_int,
         );
         AdjustWindowRectEx(
-            core::ptr::addr_of_mut!(window_rect),
+            &mut window_rect,
             GetWindowLongW(window, GWL_STYLE) as DWORD,
             (FALSE) as BOOL,
             GetWindowLongW(window, GWL_EXSTYLE) as DWORD,
         );
-        GetWindowRect(window, core::ptr::addr_of_mut!(original_window_rect));
+        GetWindowRect(window, &mut original_window_rect);
 
-        x = original_window_rect.left;
-        y = original_window_rect.top;
-        width = window_rect.right - window_rect.left;
-        height = window_rect.bottom - window_rect.top;
+        x = original_window_rect.left as ::core::ffi::c_int;
+        y = original_window_rect.top as ::core::ffi::c_int;
+        width = (window_rect.right - window_rect.left) as ::core::ffi::c_int;
+        height = (window_rect.bottom - window_rect.top) as ::core::ffi::c_int;
     } else {
-        if ((*state).desc.flags & WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH) != 0 {
-            actual_mode = *mode;
-            hr = wined3d_swapchain_state_set_display_mode(
-                state,
-                (*state).desc.output as *mut wined3d_output,
-                core::ptr::addr_of_mut!(actual_mode),
-            );
-            if hr < 0 {
-                ERR!("Failed to set display mode, hr %#lx.\n", hr);
-                wined3d_mutex_unlock();
-                return hr;
-            }
-        }
-
-        hr = wined3d_output_get_desc((*state).desc.output, core::ptr::addr_of_mut!(output_desc));
+        hr = wined3d_output_get_desc((*state).desc.output, &mut output_desc);
         if hr < 0 {
-            ERR!("Failed to get output description, hr %#lx.\n", hr);
+            ERR!(
+                b"Failed to get output description, hr %#lx.\n\0".as_ptr() as PCHAR,
+                hr,
+            );
             wined3d_mutex_unlock();
             return hr;
         }
+        width = (output_desc.desktop_rect.right - output_desc.desktop_rect.left) as ::core::ffi::c_int;
+        height = (output_desc.desktop_rect.bottom - output_desc.desktop_rect.top) as ::core::ffi::c_int;
 
-        x = output_desc.desktop_rect.left;
-        y = output_desc.desktop_rect.top;
-        width = output_desc.desktop_rect.right - output_desc.desktop_rect.left;
-        height = output_desc.desktop_rect.bottom - output_desc.desktop_rect.top;
+        GetWindowRect(window, &mut window_rect);
+        if width != window_rect.right - window_rect.left
+            || height != window_rect.bottom - window_rect.top
+        {
+            (*state).original_window_rect = window_rect;
+        }
+
+        if ((*state).desc.flags & (WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as uint32_t)) != 0 {
+            actual_mode = *mode;
+            hr = wined3d_swapchain_state_set_display_mode(state, (*state).desc.output as *mut wined3d_output, &mut actual_mode);
+            if hr < 0 {
+                ERR!(
+                    b"Failed to set display mode, hr %#lx.\n\0".as_ptr() as PCHAR,
+                    hr,
+                );
+                wined3d_mutex_unlock();
+                return hr;
+            }
+            hr = wined3d_output_get_desc((*state).desc.output, &mut output_desc);
+            if hr < 0 {
+                ERR!(
+                    b"Failed to get output description, hr %#lx.\n\0".as_ptr() as PCHAR,
+                    hr,
+                );
+                wined3d_mutex_unlock();
+                return hr;
+            }
+
+            width = (output_desc.desktop_rect.right - output_desc.desktop_rect.left) as ::core::ffi::c_int;
+            height = (output_desc.desktop_rect.bottom - output_desc.desktop_rect.top) as ::core::ffi::c_int;
+        }
+        x = output_desc.desktop_rect.left as ::core::ffi::c_int;
+        y = output_desc.desktop_rect.top as ::core::ffi::c_int;
     }
 
     wined3d_mutex_unlock();
@@ -2990,20 +3002,17 @@ unsafe extern "C" fn set_window_state(s: *mut wined3d_window_state) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_swapchain_state_setup_fullscreen(
-    state: *mut wined3d_swapchain_state,
-    window: HWND,
-    x: ::core::ffi::c_int,
-    y: ::core::ffi::c_int,
-    width: ::core::ffi::c_int,
-    height: ::core::ffi::c_int,
-) -> HRESULT {
-    let mut s: *mut wined3d_window_state = ::core::ptr::null_mut::<wined3d_window_state>();
+pub unsafe extern "C" fn wined3d_swapchain_state_setup_fullscreen(state: *mut wined3d_swapchain_state, window: HWND, x: ::core::ffi::c_int, y: ::core::ffi::c_int, width: ::core::ffi::c_int, height: ::core::ffi::c_int) -> HRESULT {
+    let mut s: *mut wined3d_window_state = core::ptr::null_mut::<wined3d_window_state>();
+
+    TRACE!("Setting up window %p for fullscreen mode.\n", window);
 
     if IsWindow(window) == 0 {
         WARN!("%p is not a valid window.\n", window);
         return WINED3DERR_NOTAVAILABLE;
     }
+
+    set_window_present_rect(window, x as UINT, y as UINT, width as UINT, height as UINT);
 
     s = malloc(core::mem::size_of::<wined3d_window_state>() as size_t)
         as *mut wined3d_window_state;
@@ -3018,16 +3027,12 @@ pub unsafe extern "C" fn wined3d_swapchain_state_setup_fullscreen(
     (*s).height = height;
 
     if (*state).style != 0 || (*state).exstyle != 0 {
-        ERR!(
-            "Changing the window style for window %p, but another style (%08lx, %08lx) is already stored.\n",
-            window,
-            (*state).style,
-            (*state).exstyle
-        );
+        ERR!("Changing the window style for window %p, but another style (%08lx, %08lx) is already stored.\n",
+            window, (*state).style, (*state).exstyle);
     }
 
     (*s).flags = (SWP_FRAMECHANGED | SWP_NOACTIVATE) as uint32_t;
-    if ((*state).desc.flags & (WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES as uint32_t)) != 0 {
+    if (*state).desc.flags & WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES as uint32_t != 0 {
         (*s).flags |= SWP_NOZORDER as uint32_t;
     } else {
         (*s).flags |= SWP_SHOWWINDOW as uint32_t;
@@ -3039,22 +3044,22 @@ pub unsafe extern "C" fn wined3d_swapchain_state_setup_fullscreen(
     (*s).style = fullscreen_style((*state).style);
     (*s).exstyle = fullscreen_exstyle((*state).exstyle);
     (*s).set_style = true;
-    (*s).register_topmost_timer =
-        ((*state).desc.flags & (WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER as uint32_t)) != 0;
+    (*s).register_topmost_timer = (*state).desc.flags & WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER as uint32_t != 0;
     (*s).set_topmost_timer = true;
+
+    TRACE!("Old style was %08lx, %08lx, setting to %08lx, %08lx.\n",
+        (*state).style, (*state).exstyle, (*s).style, (*s).exstyle);
 
     set_window_state(s);
     return WINED3D_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_swapchain_state_restore_from_fullscreen(
-    state: *mut wined3d_swapchain_state,
-    window: HWND,
-    window_rect: *const RECT,
-) {
-    let mut s: *mut wined3d_window_state = core::ptr::null_mut::<wined3d_window_state>();
-    let mut style: LONG = 0;
-    let mut exstyle: LONG = 0;
+pub unsafe extern "C" fn wined3d_swapchain_state_restore_from_fullscreen(state: *mut wined3d_swapchain_state, window: HWND, window_rect: *const RECT) {
+    let mut s: *mut wined3d_window_state = core::ptr::null_mut();
+    let mut style: LONG;
+    let mut exstyle: LONG;
+
+    set_window_present_rect(window, 0, 0, 0, 0);
 
     if (*state).style == 0 && (*state).exstyle == 0 {
         return;
@@ -3066,23 +3071,23 @@ pub unsafe extern "C" fn wined3d_swapchain_state_restore_from_fullscreen(
     }
 
     (*s).window = window;
-    (*s).window_pos_after = core::ptr::null_mut::<HWND__>();
-    (*s).flags = (SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE) as u32;
+    (*s).window_pos_after = core::ptr::null_mut();
+    (*s).flags = (SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE) as uint32_t;
 
-    if ((*state).desc.flags & (WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE as u32)) != 0
-        && ((*state).desc.flags & (WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES as u32)) == 0
+    if ((*state).desc.flags & (WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE as uint32_t)) != 0
+        && ((*state).desc.flags & (WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES as uint32_t)) == 0
     {
         (*s).window_pos_after = if ((*state).exstyle & (WS_EX_TOPMOST as LONG)) != 0 {
             HWND_TOPMOST
         } else {
             HWND_NOTOPMOST
         };
-        (*s).flags |= (if ((*state).style & (WS_VISIBLE as LONG)) != 0 {
-            SWP_SHOWWINDOW
+        (*s).flags |= if ((*state).style & (WS_VISIBLE as LONG)) != 0 {
+            SWP_SHOWWINDOW as uint32_t
         } else {
-            SWP_HIDEWINDOW
-        }) as u32;
-        (*s).flags &= !(SWP_NOZORDER as u32);
+            SWP_HIDEWINDOW as uint32_t
+        };
+        (*s).flags &= !(SWP_NOZORDER as uint32_t);
     }
 
     style = GetWindowLongW(window, GWL_STYLE);
@@ -3097,13 +3102,6 @@ pub unsafe extern "C" fn wined3d_swapchain_state_restore_from_fullscreen(
     (*state).style ^= ((*state).style ^ style) & (WS_VISIBLE as LONG);
     (*state).exstyle ^= ((*state).exstyle ^ exstyle) & (WS_EX_TOPMOST as LONG);
 
-    TRACE!(
-        "Restoring window style of window %p to %08lx, %08lx.\n",
-        window,
-        (*state).style,
-        (*state).exstyle
-    );
-
     (*s).style = (*state).style;
     (*s).exstyle = (*state).exstyle;
     /* Only restore the style if the application didn't modify it during the
@@ -3112,50 +3110,39 @@ pub unsafe extern "C" fn wined3d_swapchain_state_restore_from_fullscreen(
      * depend on the original style (Eve Online). */
     (*s).set_style = style == fullscreen_style((*state).style)
         && exstyle == fullscreen_exstyle((*state).exstyle);
-    (*s).register_topmost_timer =
-        ((*state).desc.flags & (WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER as u32)) != 0;
+    (*s).register_topmost_timer = ((*state).desc.flags & (WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER as uint32_t)) != 0;
     (*s).set_topmost_timer = false;
 
     if !window_rect.is_null() {
-        (*s).x = (*window_rect).left as ::core::ffi::c_int;
-        (*s).y = (*window_rect).top as ::core::ffi::c_int;
-        (*s).width = ((*window_rect).right - (*window_rect).left) as ::core::ffi::c_int;
-        (*s).height = ((*window_rect).bottom - (*window_rect).top) as ::core::ffi::c_int;
+        (*s).x = (*window_rect).left;
+        (*s).y = (*window_rect).top;
+        (*s).width = (*window_rect).right - (*window_rect).left;
+        (*s).height = (*window_rect).bottom - (*window_rect).top;
     } else {
-        (*s).height = 0 as ::core::ffi::c_int;
-        (*s).width = (*s).height;
-        (*s).y = (*s).width;
-        (*s).x = (*s).y;
-        (*s).flags |= (SWP_NOMOVE | SWP_NOSIZE) as u32;
+        (*s).x = 0;
+        (*s).y = 0;
+        (*s).width = 0;
+        (*s).height = 0;
+        (*s).flags |= (SWP_NOMOVE | SWP_NOSIZE) as uint32_t;
     }
 
     set_window_state(s);
 
     /* Delete the old values. */
-    (*state).style = 0 as LONG;
-    (*state).exstyle = 0 as LONG;
+    (*state).style = 0;
+    (*state).exstyle = 0;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
-    state: *mut wined3d_swapchain_state,
-    swapchain_desc: *const wined3d_swapchain_desc,
-    mode: *const wined3d_display_mode,
-) -> HRESULT {
+pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(state: *mut wined3d_swapchain_state, swapchain_desc: *const wined3d_swapchain_desc, mode: *const wined3d_display_mode) -> HRESULT {
     let mut actual_mode: wined3d_display_mode = core::mem::zeroed();
     let mut output_desc: wined3d_output_desc = core::mem::zeroed();
-    let mut windowed: BOOL = (*state).desc.windowed;
+    let windowed: BOOL = (*state).desc.windowed;
     let mut hr: HRESULT = 0;
-
-    TRACE!("state %p, swapchain_desc %p, mode %p.\n", state, swapchain_desc, mode);
 
     if (*state).desc.flags & WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH != 0 {
         if !mode.is_null() {
             actual_mode = *mode;
-            hr = wined3d_swapchain_state_set_display_mode(
-                state,
-                (*swapchain_desc).output as *mut wined3d_output,
-                core::ptr::addr_of_mut!(actual_mode),
-            );
+            hr = wined3d_swapchain_state_set_display_mode(state, (*swapchain_desc).output as *mut wined3d_output, &raw mut actual_mode);
             if hr < 0 {
                 return hr;
             }
@@ -3169,11 +3156,7 @@ pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
                     (*swapchain_desc).backbuffer_format,
                 );
                 actual_mode.scanline_ordering = WINED3D_SCANLINE_ORDERING_UNKNOWN;
-                hr = wined3d_swapchain_state_set_display_mode(
-                    state,
-                    (*swapchain_desc).output as *mut wined3d_output,
-                    core::ptr::addr_of_mut!(actual_mode),
-                );
+                hr = wined3d_swapchain_state_set_display_mode(state, (*swapchain_desc).output as *mut wined3d_output, &raw mut actual_mode);
                 if hr < 0 {
                     return hr;
                 }
@@ -3190,11 +3173,7 @@ pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
             WARN!("WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH is not set, ignoring mode.\n");
         }
 
-        hr = wined3d_output_get_display_mode(
-            (*swapchain_desc).output,
-            core::ptr::addr_of_mut!(actual_mode),
-            core::ptr::null_mut(),
-        );
+        hr = wined3d_output_get_display_mode((*swapchain_desc).output, &raw mut actual_mode, core::ptr::null_mut());
         if hr < 0 {
             ERR!("Failed to get display mode, hr %#lx.\n", hr);
             return WINED3DERR_INVALIDCALL;
@@ -3202,43 +3181,46 @@ pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
     }
 
     if (*swapchain_desc).windowed == 0 {
-        let width: core::ffi::c_uint = actual_mode.width as core::ffi::c_uint;
-        let height: core::ffi::c_uint = actual_mode.height as core::ffi::c_uint;
+        let width: UINT = actual_mode.width;
+        let height: UINT = actual_mode.height;
 
-        hr = wined3d_output_get_desc(
-            (*swapchain_desc).output,
-            core::ptr::addr_of_mut!(output_desc),
-        );
+        hr = wined3d_output_get_desc((*swapchain_desc).output, &raw mut output_desc);
         if hr < 0 {
             ERR!("Failed to get output description, hr %#lx.\n", hr);
             return hr;
         }
 
         if (*state).desc.windowed != 0 {
-            /* Switch from windowed to fullscreen */
             hr = wined3d_swapchain_state_setup_fullscreen(
                 state,
                 (*state).device_window,
-                output_desc.desktop_rect.left as core::ffi::c_int,
-                output_desc.desktop_rect.top as core::ffi::c_int,
-                width as core::ffi::c_int,
-                height as core::ffi::c_int,
+                output_desc.desktop_rect.left as ::core::ffi::c_int,
+                output_desc.desktop_rect.top as ::core::ffi::c_int,
+                width as ::core::ffi::c_int,
+                height as ::core::ffi::c_int,
             );
             if hr < 0 {
                 return hr;
             }
         } else {
-            /* Fullscreen -> fullscreen mode change */
             let window: HWND = (*state).device_window;
-            let mut filter: BOOL = 0;
+            let filter: BOOL;
+
+            set_window_present_rect(
+                (*state).device_window,
+                output_desc.desktop_rect.left as UINT,
+                output_desc.desktop_rect.top as UINT,
+                width,
+                height,
+            );
 
             filter = wined3d_filter_messages(window, (TRUE) as BOOL);
             MoveWindow(
                 window,
-                output_desc.desktop_rect.left as core::ffi::c_int,
-                output_desc.desktop_rect.top as core::ffi::c_int,
-                width as core::ffi::c_int,
-                height as core::ffi::c_int,
+                output_desc.desktop_rect.left as ::core::ffi::c_int,
+                output_desc.desktop_rect.top as ::core::ffi::c_int,
+                width as ::core::ffi::c_int,
+                height as ::core::ffi::c_int,
                 (TRUE) as BOOL,
             );
             ShowWindow(window, (SW_SHOW as i32));
@@ -3246,10 +3228,9 @@ pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
         }
         (*state).d3d_mode = actual_mode;
     } else if (*state).desc.windowed == 0 {
-        /* Fullscreen -> windowed switch */
         let mut window_rect: *mut RECT = core::ptr::null_mut();
         if (*state).desc.flags & WINED3D_SWAPCHAIN_RESTORE_WINDOW_RECT != 0 {
-            window_rect = core::ptr::addr_of_mut!((*state).original_window_rect);
+            window_rect = &raw mut (*state).original_window_rect;
         }
         wined3d_swapchain_state_restore_from_fullscreen(state, (*state).device_window, window_rect);
     }
@@ -3258,10 +3239,9 @@ pub unsafe extern "C" fn wined3d_swapchain_state_set_fullscreen(
     (*state).desc.windowed = (*swapchain_desc).windowed;
 
     if windowed != (*state).desc.windowed {
-        ((*(*(*state).parent).ops).windowed_state_changed.unwrap_unchecked())(
-            (*state).parent,
-            (*state).desc.windowed,
-        );
+        (*(*(*state).parent).ops)
+            .windowed_state_changed
+            .unwrap_unchecked()((*state).parent, (*state).desc.windowed);
     }
 
     return WINED3D_OK;
@@ -3310,4 +3290,91 @@ pub unsafe extern "C" fn wined3d_swapchain_state_create(
     *state = s;
 
     return hr;
+}
+
+unsafe extern "C" fn set_window_present_rect(hwnd: HWND, x: UINT, y: UINT, width: UINT, height: UINT) -> BOOL {
+    let mut rect: RECT = RECT {
+        left: x as LONG,
+        top: y as LONG,
+        right: x.wrapping_add(width) as LONG,
+        bottom: y.wrapping_add(height) as LONG,
+    };
+    let mut escape: D3DKMT_ESCAPE = core::mem::zeroed::<D3DKMT_ESCAPE>();
+
+    escape.Type = D3DKMT_ESCAPE_SET_PRESENT_RECT_WINE;
+    escape.hContext = HandleToULong!(hwnd as *const core::ffi::c_void) as D3DKMT_HANDLE;
+    escape.pPrivateDriverData = &raw mut rect as *mut core::ffi::c_void;
+    escape.PrivateDriverDataSize = core::mem::size_of::<RECT>() as UINT;
+
+    return (D3DKMTEscape(&raw mut escape) == 0) as BOOL;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_swapchain_set_max_frame_latency(swapchain: *mut wined3d_swapchain, latency: ::core::ffi::c_uint) -> HRESULT {
+    if ((*swapchain).state.desc.flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
+        return WINED3DERR_INVALIDCALL;
+    }
+
+    if latency == 0 {
+        return WINED3DERR_INVALIDCALL;
+    }
+
+    if latency > (*swapchain).max_frame_latency {
+        if ReleaseSemaphore((*swapchain).frame_latency_semaphore, latency.wrapping_sub((*swapchain).max_frame_latency) as LONG, core::ptr::null_mut()) == 0 {
+            ERR!(b"Failed to release semaphore, error %lu.\n\0".as_ptr() as PCHAR, GetLastError());
+            return HRESULT_FROM_WIN32!(GetLastError());
+        }
+    }
+    (*swapchain).max_frame_latency = latency;
+    WINED3D_OK
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_swapchain_get_max_frame_latency(
+    swapchain: *mut wined3d_swapchain,
+    latency: *mut ::core::ffi::c_uint,
+) -> HRESULT {
+    if ((*swapchain).state.desc.flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
+        return WINED3DERR_INVALIDCALL;
+    }
+
+    *latency = (*swapchain).max_frame_latency;
+    WINED3D_OK
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_swapchain_get_frame_latency_waitable_object(swapchain: *mut wined3d_swapchain) -> HANDLE {
+    let mut handle: HANDLE = core::ptr::null_mut();
+    if ((*swapchain).state.desc.flags & WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT) == 0 {
+        return core::ptr::null_mut();
+    }
+    if DuplicateHandle(
+        GetCurrentProcess(),
+        (*swapchain).frame_latency_semaphore,
+        GetCurrentProcess(),
+        &raw mut handle,
+        0,
+        (FALSE) as BOOL,
+        DUPLICATE_SAME_ACCESS,
+    ) == 0
+    {
+        ERR!(
+            b"Failed to duplicate handle, error %lu.\n\0" as *const u8 as *const core::ffi::c_char,
+            GetLastError(),
+        );
+        return core::ptr::null_mut();
+    }
+    handle
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_swapchain_desc_validate_flags(desc: *const wined3d_swapchain_desc) -> HRESULT {
+    if (*desc).flags & WINED3D_SWAPCHAIN_LOCKABLE_BACKBUFFER as uint32_t != 0
+        && (*desc).multisample_type as ::core::ffi::c_uint != 0
+        && (*desc).flags & WINED3D_SWAPCHAIN_ALLOW_MS_LOCKABLE_BACKBUFFER as uint32_t == 0
+    {
+        return WINED3DERR_INVALIDCALL;
+    }
+
+    return WINED3D_OK;
 }

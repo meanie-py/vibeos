@@ -2071,6 +2071,74 @@ def _scan_live(
     return retry if better and have <= again else result
 
 
+_BARE_MACRO_LINE = re.compile(r"(?m)^[ \t]*[A-Z_][A-Z0-9_]*[ \t]*$")
+
+
+def _blank_bare_member_macros(raw: str) -> str:
+    """Blank a struct/union member list's bare X-macro line (`ALL_WGL_FUNCS` alone, expanded
+    by a local USE_GL_FUNC into member declarations). Tree-sitter cannot parse it, and its
+    error recovery ate wine-11.23 wined3d_gl.h's NEXT functions: wined3d_gl_mag_filter and
+    wined3d_gl_min_mip_filter vanished from `port macros`, 9 E0425s in d3dwine. Only an
+    aggregate's own brace level is touched -- the same line as a STATEMENT in a function
+    body (adapter_gl.c) is body text the translation needs. Length-preserving, so every
+    line/byte coordinate below is unchanged."""
+    if not _BARE_MACRO_LINE.search(raw):
+        return raw
+    # Brace stack over code (comments, strings and preprocessor lines skipped): for each
+    # `{`, whether the text since the previous `;`/`{`/`}` names struct/union with no `(`
+    # and no `=` -- `static inline struct foo *f(void) {` is a function body and
+    # `static const struct foo table[] = {` an initializer whose X-macro rows are DATA.
+    aggregate_spans: list[tuple[int, int]] = []
+    stack: list[tuple[int, bool]] = []
+    head_start = 0
+    i, n = 0, len(raw)
+    while i < n:
+        c = raw[i]
+        if raw.startswith("/*", i):
+            j = raw.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        at_line_start = raw[raw.rfind("\n", 0, i) + 1 : i].strip() == ""
+        if raw.startswith("//", i) or (c == "#" and at_line_start):
+            # to end of line, following backslash continuations
+            while i < n and raw[i] != "\n":
+                if raw[i] == "\\" and i + 1 < n and raw[i + 1] == "\n":
+                    i += 1
+                i += 1
+            continue
+        if c in "\"'":
+            j = i + 1
+            while j < n and raw[j] != c and raw[j] != "\n":
+                j += 2 if raw[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c == "{":
+            head = raw[head_start:i]
+            named = re.search(r"\b(struct|union)\b", head) is not None
+            stack.append((i, named and not set("(=") & set(head)))
+            head_start = i + 1
+        elif c == "}":
+            if stack:
+                start, agg = stack.pop()
+                if agg:
+                    aggregate_spans.append((start, i))
+            head_start = i + 1
+        elif c == ";":
+            head_start = i + 1
+        i += 1
+    if not aggregate_spans:
+        return raw
+
+    def in_aggregate(pos: int) -> bool:
+        # C nests no function body inside a struct, so any enclosing aggregate is innermost.
+        return any(s0 < pos < e0 for s0, e0 in aggregate_spans)
+
+    def blank(m: re.Match) -> str:
+        return " " * len(m.group()) if in_aggregate(m.start()) else m.group()
+
+    return _BARE_MACRO_LINE.sub(blank, raw)
+
+
 def _scan_file(
     path: Path,
     *,
@@ -2094,6 +2162,7 @@ def _scan_file(
         lambda m: " " * len(m.group()),
         raw,
     )
+    raw = _blank_bare_member_macros(raw)
     is_cpp = force_cpp or path.suffix.lower() in _CPP_SUFFIXES
     is_header_c = not is_cpp and path.suffix.lower() == ".h"
     if is_cpp:

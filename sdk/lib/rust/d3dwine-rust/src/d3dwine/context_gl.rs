@@ -1751,55 +1751,15 @@ pub unsafe extern "C" fn wined3d_context_gl_texture_update(context_gl: *mut wine
     }
 }
 
-unsafe extern "C" fn wined3d_context_gl_restore_pixel_format(
-    context_gl: *mut wined3d_context_gl,
-) -> BOOL {
+
+unsafe extern "C" fn wined3d_context_gl_set_pixel_format(context_gl: *mut wined3d_context_gl) -> BOOL {
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut ret: BOOL = (FALSE as i32);
-
-    if (*context_gl).restore_pf != 0 && IsWindow((*context_gl).restore_pf_win) != 0 {
-        if (*gl_info).supported[WGL_WINE_PIXEL_FORMAT_PASSTHROUGH as usize] != 0 {
-            let dc: HDC = GetDCEx(
-                (*context_gl).restore_pf_win,
-                core::ptr::null_mut(),
-                (DCX_USESTYLE | DCX_CACHE) as DWORD,
-            );
-            if !dc.is_null() {
-                ret = ((*gl_info).gl_ops.ext.p_wglSetPixelFormatWINE.unwrap_unchecked())(dc, (*context_gl).restore_pf);
-                if ret == 0 {
-                    ERR!(
-                        "Failed to restore pixel format %d on window %p.\n",
-                        (*context_gl).restore_pf,
-                        (*context_gl).restore_pf_win
-                    );
-                }
-                ReleaseDC((*context_gl).restore_pf_win, dc);
-            }
-        } else {
-            ERR!(
-                "Unable to restore pixel format %d on window %p.\n",
-                (*context_gl).restore_pf,
-                (*context_gl).restore_pf_win
-            );
-        }
-    }
-
-    (*context_gl).restore_pf = 0;
-    (*context_gl).restore_pf_win = core::ptr::null_mut();
-    return ret;
-}
-
-unsafe extern "C" fn wined3d_context_gl_set_pixel_format(
-    context_gl: *mut wined3d_context_gl,
-) -> BOOL {
-    let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let private: BOOL = ((*context_gl).dc_is_private()) as i32;
+    let private: BOOL = (*context_gl).dc_is_private() as BOOL;
     let format: ::core::ffi::c_int = (*context_gl).pixel_format;
     let dc: HDC = (*context_gl).dc;
-    let mut current: ::core::ffi::c_int;
-    let mut win: HWND;
+    let mut current: ::core::ffi::c_int = 0;
 
-    if private != 0 && (*context_gl).dc_has_format() != 0 {
+    if private != 0 && (*context_gl).dc_has_format() as ::core::ffi::c_int != 0 {
         return (TRUE) as BOOL;
     }
 
@@ -1807,93 +1767,82 @@ unsafe extern "C" fn wined3d_context_gl_set_pixel_format(
         return (FALSE) as BOOL;
     }
 
-    current = (*gl_info).gl_ops.wgl.p_wglGetPixelFormat.unwrap_unchecked()(dc);
-    if current == format || (current == 0 && (*context_gl).internal_format_set() != 0) {
-        // goto success
-    } else {
-        /* By default WGL doesn't allow pixel format adjustments but we need it
-         * here. For this reason there's a Wine specific wglSetPixelFormat()
-         * which allows us to set the pixel format multiple times. Use it when we
-         * can, because even though no pixel format may currently be set, the
-         * application may try to set one later. */
+    current = (*gl_info)
+        .gl_ops
+        .wgl
+        .p_wglGetPixelFormat
+        .unwrap_unchecked()(dc);
+
+    'success: {
+        if current == format || (current == 0 && (*context_gl).internal_format_set() as ::core::ffi::c_int != 0) {
+            break 'success;
+        }
+
         if (*gl_info).supported[WGL_WINE_PIXEL_FORMAT_PASSTHROUGH as usize] != 0 {
             if ((*gl_info).gl_ops.ext.p_wglSetPixelFormatWINE.unwrap_unchecked())(dc, format) == 0 {
                 ERR!(
                     "wglSetPixelFormatWINE failed to set pixel format %d on device context %p.\n",
                     format,
-                    dc
+                    dc,
                 );
                 return (FALSE) as BOOL;
             }
-            (*context_gl).set_internal_format_set((1) as _);
+            (*context_gl).set_internal_format_set(1 as uint32_t as uint32_t);
         } else if current != 0 {
-            /* OpenGL doesn't allow pixel format adjustments. Print an error and
-             * continue using the old format. There's a big chance that the old
-             * format works although with a performance hit and perhaps rendering
-             * errors. */
             ERR!(
                 "Unable to set pixel format %d on device context %p. Already using format %d.\n",
                 format,
                 dc,
-                current
+                current,
             );
             return (TRUE) as BOOL;
-        } else if SetPixelFormat(dc, format, core::ptr::null_mut()) == 0 {
-            /* This may also happen if the dc belongs to a destroyed window. */
+        } else if SetPixelFormat(dc, format, core::ptr::null::<PIXELFORMATDESCRIPTOR>()) == 0 {
             WARN!(
                 "Failed to set pixel format %d on device context %p, last error %#lx.\n",
                 format,
                 dc,
-                GetLastError()
+                GetLastError(),
             );
             return (FALSE) as BOOL;
         }
-
-        win = if private != 0 {
-            core::ptr::null_mut()
-        } else {
-            WindowFromDC(dc)
-        };
-        if win != (*context_gl).restore_pf_win {
-            wined3d_context_gl_restore_pixel_format(context_gl);
-        }
-        (*context_gl).restore_pf = if private != 0 {
-            0
-        } else {
-            current
-        };
-        (*context_gl).restore_pf_win = win;
     }
 
-    // success:
     if private != 0 {
-        (*context_gl).set_dc_has_format((TRUE) as _);
+        (*context_gl).set_dc_has_format(TRUE as uint32_t as uint32_t);
     }
     return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn wined3d_context_gl_set_gl_context(context_gl: *mut wined3d_context_gl) -> BOOL {
-    let mut device_gl: *mut wined3d_device_gl = wined3d_device_gl((*context_gl).c.device);
-    let mut backup: BOOL = (FALSE as i32);
+    let device_gl: *mut wined3d_device_gl = wined3d_device_gl((*context_gl).c.device);
+    let mut backup: BOOL = (FALSE) as BOOL;
 
     if wined3d_context_gl_set_pixel_format(context_gl) == 0 {
-        WARN!("Failed to set pixel format %d on device context %p.\n",
-                (*context_gl).pixel_format, (*context_gl).dc);
-        backup = (TRUE as i32);
+        WARN!(
+            b"Failed to set pixel format %d on device context %p.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*context_gl).pixel_format,
+            (*context_gl).dc,
+        );
+        backup = (TRUE) as BOOL;
     }
 
     if backup != 0 || wglMakeCurrent((*context_gl).dc, (*context_gl).gl_ctx) == 0 {
-        WARN!("Failed to make GL context %p current on device context %p, last error %#lx.\n",
-                (*context_gl).gl_ctx, (*context_gl).dc, GetLastError());
+        WARN!(
+            b"Failed to make GL context %p current on device context %p, last error %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*context_gl).gl_ctx,
+            (*context_gl).dc,
+            GetLastError(),
+        );
         (*context_gl).set_valid((0) as _);
-        WARN!("Trying fallback to the backup window.\n");
+        WARN!(
+            b"Trying fallback to the backup window.\n\0".as_ptr() as *const ::core::ffi::c_char,
+        );
 
         if (*context_gl).c.destroyed() != 0 {
             wined3d_context_gl_set_current(core::ptr::null_mut());
             return (FALSE) as BOOL;
         }
 
-        wined3d_release_dc((*context_gl).window, (*context_gl).dc);
         (*context_gl).dc = wined3d_device_gl_get_backup_dc(device_gl);
         if (*context_gl).dc.is_null() {
             wined3d_context_gl_set_current(core::ptr::null_mut());
@@ -1902,17 +1851,24 @@ unsafe extern "C" fn wined3d_context_gl_set_gl_context(context_gl: *mut wined3d_
 
         (*context_gl).set_dc_is_private((TRUE) as _);
         (*context_gl).set_dc_has_format((FALSE) as _);
+        (*context_gl).set_internal_format_set((FALSE) as _);
 
         if wined3d_context_gl_set_pixel_format(context_gl) == 0 {
-            ERR!("Failed to set pixel format %d on device context %p.\n",
-                    (*context_gl).pixel_format, (*context_gl).dc);
+            ERR!(
+                b"Failed to set pixel format %d on device context %p.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                (*context_gl).pixel_format,
+                (*context_gl).dc,
+            );
             wined3d_context_gl_set_current(core::ptr::null_mut());
             return (FALSE) as BOOL;
         }
 
         if wglMakeCurrent((*context_gl).dc, (*context_gl).gl_ctx) == 0 {
-            ERR!("Fallback to backup window (dc %p) failed too, last error %#lx.\n",
-                    (*context_gl).dc, GetLastError());
+            ERR!(
+                b"Fallback to backup window (dc %p) failed too, last error %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                (*context_gl).dc,
+                GetLastError(),
+            );
             wined3d_context_gl_set_current(core::ptr::null_mut());
             return (FALSE) as BOOL;
         }
@@ -1931,70 +1887,50 @@ unsafe extern "C" fn context_restore_gl_context(gl_info: *const wined3d_gl_info,
     }
 }
 
-unsafe extern "C" fn wined3d_context_gl_update_window(mut context_gl: *mut wined3d_context_gl) {
+unsafe extern "C" fn wined3d_context_gl_update_window(context_gl: *mut wined3d_context_gl) {
     if (*context_gl).c.swapchain.is_null() {
         return;
     }
-    if (*context_gl).window == (*(*context_gl).c.swapchain).win_handle {
+    if (*context_gl).window == (*(*context_gl).c.swapchain).win_handle
+        && (*context_gl).dc == (*(*context_gl).c.swapchain).dc
+    {
         return;
     }
-    TRACE!(
-        "Updating context %p window from %p to %p.\n",
-        context_gl,
-        (*context_gl).window,
-        (*(*context_gl).c.swapchain).win_handle
-    );
-    if !(*context_gl).dc.is_null() {
-        wined3d_release_dc((*context_gl).window, (*context_gl).dc);
-    }
+    WINE_TRACE!("Updating context %p window from %p to %p.\n", context_gl, (*context_gl).window, (*(*context_gl).c.swapchain).win_handle);
     (*context_gl).window = (*(*context_gl).c.swapchain).win_handle;
-    (*context_gl).set_dc_is_private(FALSE);
-    (*context_gl).set_dc_has_format(FALSE);
-    (*context_gl).set_needs_set(1);
-    (*context_gl).set_valid(1);
-    (*context_gl).set_internal_format_set(0);
-    (*context_gl).dc = GetDCEx(
-        (*context_gl).window,
-        core::ptr::null_mut(),
-        DCX_USESTYLE | DCX_CACHE,
-    );
-    if (*context_gl).dc.is_null() {
-        ERR!(
-            "Failed to get a device context for window %p.\n",
-            (*context_gl).window
-        );
-        (*context_gl).set_valid(0);
-    }
+    (*context_gl).dc = (*(*context_gl).c.swapchain).dc;
+    (*context_gl).set_dc_is_private(FALSE as u32);
+    (*context_gl).set_dc_has_format(FALSE as u32);
+    (*context_gl).set_needs_set(1 as u32);
+    (*context_gl).set_valid(1 as u32);
+    (*context_gl).set_internal_format_set(0 as u32);
 }
 
 unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context_gl) {
-    let mut pipeline_statistics_query: *mut wined3d_pipeline_statistics_query = core::ptr::null_mut();
+    let mut pipeline_statistics_query: *mut wined3d_pipeline_statistics_query =
+        core::ptr::null_mut::<wined3d_pipeline_statistics_query>();
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut so_statistics_query: *mut wined3d_so_statistics_query = core::ptr::null_mut();
-    let mut timestamp_query: *mut wined3d_timestamp_query = core::ptr::null_mut();
-    let mut occlusion_query: *mut wined3d_occlusion_query = core::ptr::null_mut();
-    let mut current: *mut wined3d_context_gl = core::ptr::null_mut();
-    let mut entry: *mut fbo_entry = core::ptr::null_mut();
-    let mut entry2: *mut fbo_entry = core::ptr::null_mut();
-    let mut fence: *mut wined3d_fence = core::ptr::null_mut();
+    let mut so_statistics_query: *mut wined3d_so_statistics_query =
+        core::ptr::null_mut::<wined3d_so_statistics_query>();
+    let mut timestamp_query: *mut wined3d_timestamp_query = core::ptr::null_mut::<wined3d_timestamp_query>();
+    let mut occlusion_query: *mut wined3d_occlusion_query = core::ptr::null_mut::<wined3d_occlusion_query>();
+    let mut current: *mut wined3d_context_gl = core::ptr::null_mut::<wined3d_context_gl>();
+    let mut entry: *mut fbo_entry = core::ptr::null_mut::<fbo_entry>();
+    let mut entry2: *mut fbo_entry = core::ptr::null_mut::<fbo_entry>();
+    let mut fence: *mut wined3d_fence = core::ptr::null_mut::<wined3d_fence>();
     let mut restore_ctx: HGLRC = core::ptr::null_mut();
     let mut restore_dc: HDC = core::ptr::null_mut();
     let mut i: ::core::ffi::c_uint = 0;
-
-    TRACE!("context_gl %p.\n", context_gl);
 
     restore_ctx = wglGetCurrentContext();
     restore_dc = wglGetCurrentDC();
 
     if (*context_gl).valid() != 0 && (*context_gl).gl_ctx != restore_ctx {
-        /* Attempting to restore a GL context corresponding to a wined3d
-         * context is not particularly useful. Worse, when we're called from
-         * wined3d_context_gl_destroy(), we subsequently clear the "current
-         * D3D context" TLS value, which would cause
-         * wined3d_context_gl_enter() to consider the GL context a non-D3D
-         * context. */
-        current = wined3d_context_gl_get_current();
-        if !current.is_null() && (*current).gl_ctx == restore_ctx {
+        if {
+            current = wined3d_context_gl_get_current();
+            !current.is_null()
+        } && (*current).gl_ctx == restore_ctx
+        {
             restore_ctx = core::ptr::null_mut();
         }
         wined3d_context_gl_set_gl_context(context_gl);
@@ -2003,21 +1939,13 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
     }
 
     if (*context_gl).valid() != 0 {
-        /* If we're here because we're switching away from a previously
-         * destroyed context, acquiring a context in order to submit a fence
-         * is problematic. In particular, we'd end up back here again in the
-         * process of switching to the newly acquired context.
-         *
-         * If fences aren't supported there should be nothing to wait for
-         * anyway, so just do nothing in that case. */
         if (*context_gl).c.destroyed() != 0 {
             (*gl_info).gl_ops.gl.p_glFinish.unwrap_unchecked()();
         } else if (*(*context_gl).c.d3d_info).fences() != 0 {
             wined3d_context_gl_submit_command_fence(context_gl);
             wined3d_context_gl_wait_command_fence(
                 context_gl,
-                wined3d_device_gl((*context_gl).c.device)
-                    .read()
+                (*wined3d_device_gl((*context_gl).c.device))
                     .current_fence_id
                     .wrapping_sub(1),
             );
@@ -2025,43 +1953,49 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
 
         if (*context_gl).dummy_arbfp_prog != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteProgramsARB.unwrap_unchecked())(
-                1,
+                1 as GLsizei,
                 &raw mut (*context_gl).dummy_arbfp_prog,
             );
         }
 
         if (*context_gl).blit_vbo != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteBuffers.unwrap_unchecked())(
-                1,
+                1 as GLsizei,
                 &raw mut (*context_gl).blit_vbo,
             );
         }
 
-        i = 0;
+        i = 0 as ::core::ffi::c_uint;
         while i < (*context_gl).free_pipeline_statistics_query_count {
             let q: *mut wined3d_gl_pipeline_statistics_query =
                 (*context_gl).free_pipeline_statistics_queries.offset(i as isize);
-            ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())((ARRAY_SIZE!((*q).id)) as i32, ((*q).id).as_ptr());
+            ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
+                ARRAY_SIZE!((*q).id) as GLsizei,
+                &raw mut (*q).id as *mut GLuint,
+            );
             i = i.wrapping_add(1);
         }
 
-        i = 0;
+        i = 0 as ::core::ffi::c_uint;
         while i < (*context_gl).free_so_statistics_query_count {
             let q: *mut wined3d_gl_so_statistics_query =
                 (*context_gl).free_so_statistics_queries.offset(i as isize);
-            ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())((ARRAY_SIZE!((*q).id)) as i32, ((*q).id).as_ptr());
+            ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
+                ARRAY_SIZE!((*q).id) as GLsizei,
+                &raw mut (*q).id as *mut GLuint,
+            );
             i = i.wrapping_add(1);
         }
 
         if (*context_gl).free_timestamp_query_count != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                ((*context_gl).free_timestamp_query_count) as i32,
+                (*context_gl).free_timestamp_query_count as GLsizei,
                 (*context_gl).free_timestamp_queries,
             );
         }
 
         if (*gl_info).supported[ARB_SYNC as usize] != 0 {
-            i = 0;
+            i = 0 as ::core::ffi::c_uint;
             while i < (*context_gl).free_fence_count {
                 ((*gl_info).gl_ops.ext.p_glDeleteSync.unwrap_unchecked())(
                     (*(*context_gl).free_fences.offset(i as isize)).sync,
@@ -2069,19 +2003,19 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
                 i = i.wrapping_add(1);
             }
         } else if (*gl_info).supported[APPLE_FENCE as usize] != 0 {
-            i = 0;
+            i = 0 as ::core::ffi::c_uint;
             while i < (*context_gl).free_fence_count {
                 ((*gl_info).gl_ops.ext.p_glDeleteFencesAPPLE.unwrap_unchecked())(
-                    1,
+                    1 as GLsizei,
                     &raw mut (*(*context_gl).free_fences.offset(i as isize)).id,
                 );
                 i = i.wrapping_add(1);
             }
         } else if (*gl_info).supported[NV_FENCE as usize] != 0 {
-            i = 0;
+            i = 0 as ::core::ffi::c_uint;
             while i < (*context_gl).free_fence_count {
                 ((*gl_info).gl_ops.ext.p_glDeleteFencesNV.unwrap_unchecked())(
-                    1,
+                    1 as GLsizei,
                     &raw mut (*(*context_gl).free_fences.offset(i as isize)).id,
                 );
                 i = i.wrapping_add(1);
@@ -2090,13 +2024,14 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
 
         if (*context_gl).free_occlusion_query_count != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                ((*context_gl).free_occlusion_query_count) as i32,
+                (*context_gl).free_occlusion_query_count as GLsizei,
                 (*context_gl).free_occlusion_queries,
             );
         }
 
-        checkGLcall!(gl_info, "context cleanup");
+        checkGLcall!(gl_info, b"context cleanup\0".as_ptr() as *const ::core::ffi::c_char);
     }
+
     free((*context_gl).submitted.fences as *mut ::core::ffi::c_void);
     free((*context_gl).free_pipeline_statistics_queries as *mut ::core::ffi::c_void);
     free((*context_gl).free_so_statistics_queries as *mut ::core::ffi::c_void);
@@ -2104,57 +2039,65 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
     free((*context_gl).free_fences as *mut ::core::ffi::c_void);
     free((*context_gl).free_occlusion_queries as *mut ::core::ffi::c_void);
 
-    pipeline_statistics_query = ((*context_gl).pipeline_statistics_queries.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(wined3d_pipeline_statistics_query, entry) as isize))
-        as *mut wined3d_pipeline_statistics_query;
-    while &raw mut (*pipeline_statistics_query).entry != &raw mut (*context_gl).pipeline_statistics_queries {
+    pipeline_statistics_query = ((*context_gl).pipeline_statistics_queries.next as *mut u8).offset(
+        -(core::mem::offset_of!(wined3d_pipeline_statistics_query, entry) as isize),
+    ) as *mut wined3d_pipeline_statistics_query;
+    while core::ptr::addr_of_mut!((*pipeline_statistics_query).entry)
+        != core::ptr::addr_of_mut!((*context_gl).pipeline_statistics_queries)
+    {
         if (*context_gl).valid() != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                (ARRAY_SIZE!((*pipeline_statistics_query).u.id)) as i32,
-                ((*pipeline_statistics_query).u.id).as_ptr(),
+                ARRAY_SIZE!((*pipeline_statistics_query).u.id) as GLsizei,
+                &raw mut (*pipeline_statistics_query).u.id as *mut GLuint,
             );
         }
         (*pipeline_statistics_query).context_gl = core::ptr::null_mut();
-        pipeline_statistics_query = ((*pipeline_statistics_query).entry.next as *mut ::core::ffi::c_char)
-            .offset(-(core::mem::offset_of!(wined3d_pipeline_statistics_query, entry) as isize))
-            as *mut wined3d_pipeline_statistics_query;
+        pipeline_statistics_query = ((*pipeline_statistics_query).entry.next as *mut u8).offset(
+            -(core::mem::offset_of!(wined3d_pipeline_statistics_query, entry) as isize),
+        ) as *mut wined3d_pipeline_statistics_query;
     }
 
-    so_statistics_query = ((*context_gl).so_statistics_queries.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(wined3d_so_statistics_query, entry) as isize))
-        as *mut wined3d_so_statistics_query;
-    while &raw mut (*so_statistics_query).entry != &raw mut (*context_gl).so_statistics_queries {
+    so_statistics_query = ((*context_gl).so_statistics_queries.next as *mut u8).offset(
+        -(core::mem::offset_of!(wined3d_so_statistics_query, entry) as isize),
+    ) as *mut wined3d_so_statistics_query;
+    while core::ptr::addr_of_mut!((*so_statistics_query).entry)
+        != core::ptr::addr_of_mut!((*context_gl).so_statistics_queries)
+    {
         if (*context_gl).valid() != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                (ARRAY_SIZE!((*so_statistics_query).u.id)) as i32,
-                ((*so_statistics_query).u.id).as_ptr(),
+                ARRAY_SIZE!((*so_statistics_query).u.id) as GLsizei,
+                &raw mut (*so_statistics_query).u.id as *mut GLuint,
             );
         }
         (*so_statistics_query).context_gl = core::ptr::null_mut();
-        so_statistics_query = ((*so_statistics_query).entry.next as *mut ::core::ffi::c_char)
-            .offset(-(core::mem::offset_of!(wined3d_so_statistics_query, entry) as isize))
-            as *mut wined3d_so_statistics_query;
+        so_statistics_query = ((*so_statistics_query).entry.next as *mut u8).offset(
+            -(core::mem::offset_of!(wined3d_so_statistics_query, entry) as isize),
+        ) as *mut wined3d_so_statistics_query;
     }
 
-    timestamp_query = ((*context_gl).timestamp_queries.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(wined3d_timestamp_query, entry) as isize))
-        as *mut wined3d_timestamp_query;
-    while &raw mut (*timestamp_query).entry != &raw mut (*context_gl).timestamp_queries {
+    timestamp_query = ((*context_gl).timestamp_queries.next as *mut u8).offset(
+        -(core::mem::offset_of!(wined3d_timestamp_query, entry) as isize),
+    ) as *mut wined3d_timestamp_query;
+    while core::ptr::addr_of_mut!((*timestamp_query).entry)
+        != core::ptr::addr_of_mut!((*context_gl).timestamp_queries)
+    {
         if (*context_gl).valid() != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                1,
+                1 as GLsizei,
                 &raw mut (*timestamp_query).id,
             );
         }
         (*timestamp_query).context_gl = core::ptr::null_mut();
-        timestamp_query = ((*timestamp_query).entry.next as *mut ::core::ffi::c_char)
-            .offset(-(core::mem::offset_of!(wined3d_timestamp_query, entry) as isize))
-            as *mut wined3d_timestamp_query;
+        timestamp_query = ((*timestamp_query).entry.next as *mut u8).offset(
+            -(core::mem::offset_of!(wined3d_timestamp_query, entry) as isize),
+        ) as *mut wined3d_timestamp_query;
     }
 
-    fence = ((*context_gl).fences.next as *mut ::core::ffi::c_char)
+    fence = ((*context_gl).fences.next as *mut u8)
         .offset(-(core::mem::offset_of!(wined3d_fence, entry) as isize)) as *mut wined3d_fence;
-    while &raw mut (*fence).entry != &raw mut (*context_gl).fences {
+    while core::ptr::addr_of_mut!((*fence).entry)
+        != core::ptr::addr_of_mut!((*context_gl).fences)
+    {
         if (*context_gl).valid() != 0 {
             if (*gl_info).supported[ARB_SYNC as usize] != 0 {
                 if !(*fence).object.sync.is_null() {
@@ -2162,81 +2105,88 @@ unsafe extern "C" fn wined3d_context_gl_cleanup(context_gl: *mut wined3d_context
                 }
             } else if (*gl_info).supported[APPLE_FENCE as usize] != 0 {
                 ((*gl_info).gl_ops.ext.p_glDeleteFencesAPPLE.unwrap_unchecked())(
-                    1,
+                    1 as GLsizei,
                     &raw mut (*fence).object.id,
                 );
             } else if (*gl_info).supported[NV_FENCE as usize] != 0 {
                 ((*gl_info).gl_ops.ext.p_glDeleteFencesNV.unwrap_unchecked())(
-                    1,
+                    1 as GLsizei,
                     &raw mut (*fence).object.id,
                 );
             }
         }
         (*fence).context_gl = core::ptr::null_mut();
-        fence = ((*fence).entry.next as *mut ::core::ffi::c_char)
+        fence = ((*fence).entry.next as *mut u8)
             .offset(-(core::mem::offset_of!(wined3d_fence, entry) as isize)) as *mut wined3d_fence;
     }
 
-    occlusion_query = ((*context_gl).occlusion_queries.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(wined3d_occlusion_query, entry) as isize))
-        as *mut wined3d_occlusion_query;
-    while &raw mut (*occlusion_query).entry != &raw mut (*context_gl).occlusion_queries {
+    occlusion_query = ((*context_gl).occlusion_queries.next as *mut u8).offset(
+        -(core::mem::offset_of!(wined3d_occlusion_query, entry) as isize),
+    ) as *mut wined3d_occlusion_query;
+    while core::ptr::addr_of_mut!((*occlusion_query).entry)
+        != core::ptr::addr_of_mut!((*context_gl).occlusion_queries)
+    {
         if (*context_gl).valid() != 0 {
             ((*gl_info).gl_ops.ext.p_glDeleteQueries.unwrap_unchecked())(
-                1,
+                1 as GLsizei,
                 &raw mut (*occlusion_query).id,
             );
         }
         (*occlusion_query).context_gl = core::ptr::null_mut();
-        occlusion_query = ((*occlusion_query).entry.next as *mut ::core::ffi::c_char)
-            .offset(-(core::mem::offset_of!(wined3d_occlusion_query, entry) as isize))
-            as *mut wined3d_occlusion_query;
+        occlusion_query = ((*occlusion_query).entry.next as *mut u8).offset(
+            -(core::mem::offset_of!(wined3d_occlusion_query, entry) as isize),
+        ) as *mut wined3d_occlusion_query;
     }
 
-    entry = ((*context_gl).fbo_destroy_list.next as *mut ::core::ffi::c_char)
+    entry = ((*context_gl).fbo_destroy_list.next as *mut u8)
         .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
-    entry2 = ((*entry).entry.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
-    while &raw mut (*entry).entry != &raw mut (*context_gl).fbo_destroy_list {
+    entry2 = ((*entry).entry.next as *mut u8).offset(-(core::mem::offset_of!(fbo_entry, entry) as isize))
+        as *mut fbo_entry;
+    while core::ptr::addr_of_mut!((*entry).entry)
+        != core::ptr::addr_of_mut!((*context_gl).fbo_destroy_list)
+    {
         if (*context_gl).valid() == 0 {
-            (*entry).id = 0;
+            (*entry).id = 0 as GLuint;
         }
         wined3d_context_gl_destroy_fbo_entry(context_gl, entry);
         entry = entry2;
-        entry2 = ((*entry).entry.next as *mut ::core::ffi::c_char)
+        entry2 = ((*entry).entry.next as *mut u8)
             .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
     }
 
-    entry = ((*context_gl).fbo_list.next as *mut ::core::ffi::c_char)
+    entry = ((*context_gl).fbo_list.next as *mut u8)
         .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
-    entry2 = ((*entry).entry.next as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
-    while &raw mut (*entry).entry != &raw mut (*context_gl).fbo_list {
+    entry2 = ((*entry).entry.next as *mut u8).offset(-(core::mem::offset_of!(fbo_entry, entry) as isize))
+        as *mut fbo_entry;
+    while core::ptr::addr_of_mut!((*entry).entry)
+        != core::ptr::addr_of_mut!((*context_gl).fbo_list)
+    {
         if (*context_gl).valid() == 0 {
-            (*entry).id = 0;
+            (*entry).id = 0 as GLuint;
         }
         wined3d_context_gl_destroy_fbo_entry(context_gl, entry);
         entry = entry2;
-        entry2 = ((*entry).entry.next as *mut ::core::ffi::c_char)
+        entry2 = ((*entry).entry.next as *mut u8)
             .offset(-(core::mem::offset_of!(fbo_entry, entry) as isize)) as *mut fbo_entry;
     }
 
     free((*context_gl).texture_type as *mut ::core::ffi::c_void);
 
-    wined3d_context_gl_restore_pixel_format(context_gl);
     if !restore_ctx.is_null() {
         context_restore_gl_context(gl_info, restore_dc, restore_ctx);
     } else if !wglGetCurrentContext().is_null()
         && wglMakeCurrent(core::ptr::null_mut(), core::ptr::null_mut()) == 0
     {
-        ERR!("Failed to disable GL context.\n");
+        ERR!(b"Failed to disable GL context.\n\0".as_ptr() as *const ::core::ffi::c_char);
     }
-
-    wined3d_release_dc((*context_gl).window, (*context_gl).dc);
 
     if wglDeleteContext((*context_gl).gl_ctx) == 0 {
         let err: ::core::ffi::c_uint = GetLastError() as ::core::ffi::c_uint;
-        ERR!("Failed to delete GL context %p, last error %#x.\n", (*context_gl).gl_ctx, err);
+        ERR!(
+            b"Failed to delete GL context %p, last error %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*context_gl).gl_ctx,
+            err,
+        );
     }
 
     wined3d_context_cleanup(&raw mut (*context_gl).c);
@@ -2302,26 +2252,17 @@ pub unsafe extern "C" fn wined3d_context_gl_set_current(context_gl: *mut wined3d
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_gl_release(context_gl: *mut wined3d_context_gl) {
-    TRACE!("Releasing context %p, level %u.\n", context_gl, (*context_gl).level);
-    if WARN_ON!(__wine_dbch_d3d) != 0 {
+    if ((WARN_ON!(__wine_dbch_d3d)) != 0) {
         if (*context_gl).level == 0 {
-            WARN!("Context %p is not active.\n", context_gl);
+            WARN!(b"Context %p is not active.\n\0".as_ptr() as PCHAR, context_gl);
         } else if context_gl != wined3d_context_gl_get_current() {
-            WARN!("Context %p is not the current context.\n", context_gl);
+            WARN!(b"Context %p is not the current context.\n\0".as_ptr() as PCHAR, context_gl);
         }
     }
 
     (*context_gl).level = (*context_gl).level.wrapping_sub(1);
     if (*context_gl).level == 0 {
-        if wined3d_context_gl_restore_pixel_format(context_gl) != 0 {
-            (*context_gl).set_needs_set(1 as uint32_t);
-        }
         if !(*context_gl).restore_ctx.is_null() {
-            TRACE!(
-                "Restoring GL context %p on device context %p.\n",
-                (*context_gl).restore_ctx,
-                (*context_gl).restore_dc
-            );
             context_restore_gl_context(
                 (*context_gl).gl_info,
                 (*context_gl).restore_dc,
@@ -2332,40 +2273,37 @@ pub unsafe extern "C" fn wined3d_context_gl_release(context_gl: *mut wined3d_con
         }
 
         if (*context_gl).c.destroy_delayed() != 0 {
-            TRACE!("Destroying context %p.\n", context_gl);
             wined3d_context_gl_destroy(context_gl);
         }
     }
 }
 
-unsafe extern "C" fn wined3d_context_gl_enter(context_gl: *mut wined3d_context_gl) {
-    WINE_TRACE!("Entering context %p, level %u.\n", context_gl, (*context_gl).level.wrapping_add(1));
-    let fresh30 = (*context_gl).level;
-    (*context_gl).level = (*context_gl).level.wrapping_add(1);
-    if fresh30 == 0 {
+unsafe extern "C" fn wined3d_context_gl_enter(context_gl: *mut wined3d_context_gl, check_context: bool) {
+    let level = (*context_gl).level;
+    (*context_gl).level = level.wrapping_add(1);
+    if level == 0 && check_context {
         let current_context: *const wined3d_context_gl = wined3d_context_gl_get_current();
         let current_gl: HGLRC = wglGetCurrentContext();
-
         if !current_gl.is_null()
             && (current_context.is_null() || (*current_context).gl_ctx != current_gl)
         {
-            WINE_TRACE!("Another GL context (%p on device context %p) is already current.\n", current_gl, wglGetCurrentDC());
             (*context_gl).restore_ctx = current_gl;
             (*context_gl).restore_dc = wglGetCurrentDC();
-            (*context_gl).set_needs_set((1) as _);
+            (*context_gl).set_needs_set(1);
         } else if (*context_gl).needs_set() == 0
-            && !((*context_gl).dc_is_private() as i32 != 0 && (*context_gl).dc_has_format() as i32 != 0)
+            && !((*context_gl).dc_is_private() as ::core::ffi::c_int != 0
+                && (*context_gl).dc_has_format() as ::core::ffi::c_int != 0)
         {
-            let current: i32 = (*(*context_gl).gl_info)
-                .gl_ops
-                .wgl
-                .p_wglGetPixelFormat
-                .unwrap_unchecked()((*context_gl).dc);
-
-            if (current != 0 && current != (*context_gl).pixel_format)
-                || (current == 0 && (*context_gl).internal_format_set() == 0)
+            let current: ::core::ffi::c_int =
+                (*(*context_gl).gl_info)
+                    .gl_ops
+                    .wgl
+                    .p_wglGetPixelFormat
+                    .unwrap_unchecked()((*context_gl).dc);
+            if current != 0 && current != (*context_gl).pixel_format
+                || current == 0 && (*context_gl).internal_format_set() == 0
             {
-                (*context_gl).set_needs_set((1) as _);
+                (*context_gl).set_needs_set(1);
             }
         }
     }
@@ -2381,69 +2319,62 @@ unsafe extern "C" fn context_choose_pixel_format(
 ) -> ::core::ffi::c_int {
     let cfg_count: ::core::ffi::c_uint =
         (*wined3d_adapter_gl((*device).adapter)).pixel_format_count;
-    let mut current_value: ::core::ffi::c_uint;
+    let mut current_value: ::core::ffi::c_uint = 0;
     let mut pfd: PIXELFORMATDESCRIPTOR = core::mem::zeroed();
     let mut iPixelFormat: ::core::ffi::c_int = 0;
-    let mut i: ::core::ffi::c_uint;
+    let mut i: ::core::ffi::c_uint = 0;
 
     TRACE!(
-        "device %p, dc %p, color_format %s, ds_format %s, aux_buffers %#x, swap_effect_copy %#x.\n",
+        b"device %p, dc %p, color_format %s, ds_format %s, aux_buffers %#x, swap_effect_copy %#x.\n\0"
+            .as_ptr() as PCHAR,
         device,
         hdc,
         debug_d3dformat((*color_format).id),
         debug_d3dformat((*ds_format).id),
         aux_buffers as ::core::ffi::c_int,
-        swap_effect_copy as ::core::ffi::c_int
+        swap_effect_copy as ::core::ffi::c_int,
     );
 
-    current_value = 0;
-    i = 0;
     while i < cfg_count {
-        let cfg: *const wined3d_pixel_format =
-            (*wined3d_adapter_gl((*device).adapter)).pixel_formats.offset(i as isize);
-        let mut value: ::core::ffi::c_uint;
+        'body: {
+            let cfg: *const wined3d_pixel_format =
+                (*wined3d_adapter_gl((*device).adapter)).pixel_formats.add(i as usize);
+            let mut value: ::core::ffi::c_uint;
 
-        'next: {
-            /* For now only accept RGBA formats. Perhaps some day we will
-             * allow floating point formats for pbuffers. */
             if (*cfg).iPixelType != (WGL_TYPE_RGBA_ARB as i32) {
-                break 'next;
+                break 'body;
             }
-            /* In window mode we need a window drawable format and double buffering. */
             if !((*cfg).windowDrawable != 0 && (*cfg).doubleBuffer != 0) {
-                break 'next;
+                break 'body;
             }
             if ((*cfg).redSize as DWORD) < (*color_format).red_size {
-                break 'next;
+                break 'body;
             }
             if ((*cfg).greenSize as DWORD) < (*color_format).green_size {
-                break 'next;
+                break 'body;
             }
             if ((*cfg).blueSize as DWORD) < (*color_format).blue_size {
-                break 'next;
+                break 'body;
             }
             if ((*cfg).alphaSize as DWORD) < (*color_format).alpha_size {
-                break 'next;
+                break 'body;
             }
-            if ((*cfg).depthSize) < ((*ds_format).depth_size as ::core::ffi::c_int) {
-                break 'next;
+            if (*cfg).depthSize < (*ds_format).depth_size as ::core::ffi::c_int {
+                break 'body;
             }
             if (*ds_format).stencil_size as ::core::ffi::c_int != 0
                 && (*cfg).stencilSize != (*ds_format).stencil_size as ::core::ffi::c_int
             {
-                break 'next;
+                break 'body;
             }
-            /* Check multisampling support. */
             if (*cfg).numSamples != 0 {
-                break 'next;
+                break 'body;
             }
 
             value = 1;
             if swap_effect_copy && (*cfg).swap_method == (WGL_SWAP_COPY_ARB as i32) {
                 value = value.wrapping_add(1);
             }
-            /* We try to locate a format which matches our requirements exactly. In case of
-             * depth it is no problem to emulate 16-bit using e.g. 24-bit, so accept that. */
             if (*cfg).depthSize == (*ds_format).depth_size as ::core::ffi::c_int {
                 value = value.wrapping_add(2);
             }
@@ -2453,7 +2384,6 @@ unsafe extern "C" fn context_choose_pixel_format(
             if (*cfg).alphaSize as DWORD == (*color_format).alpha_size {
                 value = value.wrapping_add(8);
             }
-            /* We like to have aux buffers in backbuffer mode */
             if aux_buffers && (*cfg).auxBuffers != 0 {
                 value = value.wrapping_add(16);
             }
@@ -2465,7 +2395,7 @@ unsafe extern "C" fn context_choose_pixel_format(
             }
 
             if value > current_value {
-                iPixelFormat = (*cfg).iPixelFormat;
+                iPixelFormat = i.wrapping_add(1) as ::core::ffi::c_int;
                 current_value = value;
             }
         }
@@ -2473,17 +2403,19 @@ unsafe extern "C" fn context_choose_pixel_format(
     }
 
     if iPixelFormat == 0 {
-        ERR!("Trying to locate a compatible pixel format because an exact match failed.\n");
+        ERR!(
+            b"Trying to locate a compatible pixel format because an exact match failed.\n\0"
+                .as_ptr() as PCHAR,
+        );
 
         memset(
-            core::ptr::addr_of_mut!(pfd) as *mut ::core::ffi::c_void,
-            0 as ::core::ffi::c_int,
+            &raw mut pfd as *mut ::core::ffi::c_void,
+            0,
             core::mem::size_of::<PIXELFORMATDESCRIPTOR>() as size_t,
         );
         pfd.nSize = core::mem::size_of::<PIXELFORMATDESCRIPTOR>() as WORD;
         pfd.nVersion = 1 as WORD;
-        pfd.dwFlags = (PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER | PFD_DRAW_TO_WINDOW)
-            as DWORD; /*PFD_GENERIC_ACCELERATED*/
+        pfd.dwFlags = (PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER | PFD_DRAW_TO_WINDOW) as DWORD;
         pfd.iPixelType = PFD_TYPE_RGBA as BYTE;
         pfd.cAlphaBits = (*color_format).alpha_size as BYTE;
         pfd.cColorBits = (*color_format)
@@ -2495,19 +2427,18 @@ unsafe extern "C" fn context_choose_pixel_format(
         pfd.cStencilBits = (*ds_format).stencil_size;
         pfd.iLayerType = PFD_MAIN_PLANE as BYTE;
 
-        iPixelFormat = ChoosePixelFormat(hdc, core::ptr::addr_of_mut!(pfd));
+        iPixelFormat = ChoosePixelFormat(hdc, &raw mut pfd);
         if iPixelFormat == 0 {
-            /* Something is very wrong as ChoosePixelFormat() barely fails. */
-            ERR!("Can't find a suitable pixel format.\n");
+            ERR!(b"Can't find a suitable pixel format.\n\0".as_ptr() as PCHAR);
             return 0;
         }
     }
 
     TRACE!(
-        "Found iPixelFormat=%d for ColorFormat=%s, DepthStencilFormat=%s.\n",
+        b"Found iPixelFormat=%d for ColorFormat=%s, DepthStencilFormat=%s.\n\0".as_ptr() as PCHAR,
         iPixelFormat,
         debug_d3dformat((*color_format).id),
-        debug_d3dformat((*ds_format).id)
+        debug_d3dformat((*ds_format).id),
     );
     return iPixelFormat;
 }
@@ -2760,37 +2691,32 @@ unsafe extern "C" fn wined3d_context_gl_create_wgl_ctx(
     swapchain_gl: *mut wined3d_swapchain_gl,
     new_drawable: *mut BOOL,
 ) -> BOOL {
-    let mut swap_effect: wined3d_swap_effect = (*swapchain_gl).s.state.desc.swap_effect;
-    let mut colour_format: *const wined3d_format = core::ptr::null();
-    let mut ds_format: *const wined3d_format = core::ptr::null();
-    let mut context: *mut wined3d_context = core::ptr::addr_of_mut!((*context_gl).c);
-    let mut gl_info: *const wined3d_gl_info = core::ptr::null();
-    let mut target: *mut wined3d_resource = core::ptr::null_mut();
-    let mut adapter: *mut wined3d_adapter = core::ptr::null_mut();
-    let mut target_bind_flags: u32 = 0;
-    let mut device: *mut wined3d_device = core::ptr::null_mut();
-    let mut swap_effect_copy: bool = false;
-    let mut ctx: HGLRC = core::ptr::null_mut();
-    let mut share_ctx: HGLRC = core::ptr::null_mut();
+    let swap_effect: wined3d_swap_effect = (*swapchain_gl).s.state.desc.swap_effect;
+    let mut colour_format: *const wined3d_format;
+    let mut ds_format: *const wined3d_format;
+    let context: *mut wined3d_context = &raw mut (*context_gl).c;
+    let gl_info: *const wined3d_gl_info;
+    let target: *mut wined3d_resource;
+    let adapter: *mut wined3d_adapter;
+    let target_bind_flags: ::core::ffi::c_uint;
+    let device: *mut wined3d_device;
+    let swap_effect_copy: bool;
+    let mut ctx: HGLRC;
+    let mut share_ctx: HGLRC;
 
     device = (*context).device;
     adapter = (*device).adapter;
-    gl_info = core::ptr::addr_of!((*wined3d_adapter_gl(adapter)).gl_info);
+    gl_info = &raw const (*wined3d_adapter_gl(adapter)).gl_info;
 
-    target = core::ptr::addr_of_mut!((*(*context).current_rt.texture).resource);
+    target = &raw mut (*(*context).current_rt.texture).resource;
     target_bind_flags = (*target).bind_flags;
 
-    swap_effect_copy = swap_effect as u32 == WINED3D_SWAP_EFFECT_COPY
-        || swap_effect as u32 == WINED3D_SWAP_EFFECT_COPY_VSYNC;
+    swap_effect_copy = swap_effect == WINED3D_SWAP_EFFECT_COPY || swap_effect == WINED3D_SWAP_EFFECT_COPY_VSYNC;
 
     *new_drawable = (GetPixelFormat((*context_gl).dc) == 0) as BOOL;
 
     colour_format = wined3d_get_format(adapter, WINED3DFMT_B8G8R8A8_UNORM, target_bind_flags);
-    ds_format = wined3d_get_format(
-        adapter,
-        WINED3DFMT_UNKNOWN,
-        WINED3D_BIND_DEPTH_STENCIL,
-    );
+    ds_format = wined3d_get_format(adapter, WINED3DFMT_UNKNOWN, WINED3D_BIND_DEPTH_STENCIL);
     (*context_gl).pixel_format = context_choose_pixel_format(
         device,
         (*context_gl).dc,
@@ -2805,45 +2731,33 @@ unsafe extern "C" fn wined3d_context_gl_create_wgl_ctx(
         return (FALSE) as BOOL;
     }
 
-    wined3d_context_gl_enter(context_gl);
+    wined3d_context_gl_enter(context_gl, true);
 
     if wined3d_context_gl_set_pixel_format(context_gl) == 0 {
         context_release(context);
 
         if (*context_gl).dc_is_private() != 0 {
-            ERR!(
-                "Failed to set pixel format %d on device context %p.\n",
-                (*context_gl).pixel_format,
-                (*context_gl).dc
-            );
-
+            ERR!("Failed to set pixel format %d on device context %p.\n", (*context_gl).pixel_format, (*context_gl).dc);
             return (FALSE) as BOOL;
         }
 
-        WARN!(
-            "Failed to set pixel format %d on device context %p, trying backup DC.\n",
-            (*context_gl).pixel_format,
-            (*context_gl).dc
-        );
+        WARN!("Failed to set pixel format %d on device context %p, trying backup DC.\n",
+            (*context_gl).pixel_format, (*context_gl).dc);
 
-        wined3d_release_dc((*context_gl).window, (*context_gl).dc);
         (*context_gl).dc = wined3d_device_gl_get_backup_dc(wined3d_device_gl(device));
         if (*context_gl).dc.is_null() {
             ERR!("Failed to retrieve the backup device context.\n");
             return (FALSE) as BOOL;
         }
-        (*context_gl).set_dc_is_private(TRUE as u32);
+        (*context_gl).set_dc_is_private(TRUE as uint32_t as uint32_t);
 
         return wined3d_context_gl_create_wgl_ctx(context_gl, swapchain_gl, new_drawable);
     }
 
     share_ctx = if (*device).context_count != 0 {
-        (*wined3d_context_gl(
-            *(*device).contexts.offset(0 as isize),
-        ))
-        .gl_ctx
+        (*wined3d_context_gl(*(*device).contexts.offset(0 as isize))).gl_ctx
     } else {
-        core::ptr::null_mut()
+        ::core::ptr::null_mut()
     };
 
     if (*gl_info).p_wglCreateContextAttribsARB.is_some() {
@@ -2862,39 +2776,30 @@ unsafe extern "C" fn wined3d_context_gl_create_wgl_ctx(
         }
 
         if !share_ctx.is_null() && wglShareLists(share_ctx, ctx) == 0 {
-            ERR!(
-                "wglShareLists(%p, %p) failed, last error %#lx.\n",
-                share_ctx,
-                ctx,
-                GetLastError()
-            );
+            ERR!("wglShareLists(%p, %p) failed, last error %#lx.\n", share_ctx, ctx, GetLastError());
             context_release(context);
             if wglDeleteContext(ctx) == 0 {
-                ERR!(
-                    "wglDeleteContext(%p) failed, last error %#lx.\n",
-                    ctx,
-                    GetLastError()
-                );
+                ERR!("wglDeleteContext(%p) failed, last error %#lx.\n", ctx, GetLastError());
             }
             return (FALSE) as BOOL;
         }
     }
 
-    (*context_gl).set_dc_has_format(TRUE as u32);
-    (*context_gl).set_needs_set(1 as u32);
-    (*context_gl).set_valid(1 as u32);
+    (*context_gl).set_dc_has_format(TRUE as uint32_t as uint32_t);
+    (*context_gl).set_needs_set(1 as uint32_t as uint32_t);
+    (*context_gl).set_valid(1 as uint32_t as uint32_t);
     (*context_gl).gl_ctx = ctx;
 
-    return (TRUE) as BOOL;
+    (TRUE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_context_gl, swapchain_gl: *mut wined3d_swapchain_gl) -> HRESULT {
     let context: *mut wined3d_context = &raw mut (*context_gl).c;
-    let mut d3d_info: *const wined3d_d3d_info = core::ptr::null();
-    let mut gl_info: *const wined3d_gl_info = core::ptr::null();
-    let mut device: *mut wined3d_device = core::ptr::null_mut();
+    let mut d3d_info: *const wined3d_d3d_info;
+    let mut gl_info: *const wined3d_gl_info;
+    let mut device: *mut wined3d_device;
     let mut new_drawable: BOOL = 0;
-    let mut i: u32 = 0;
+    let mut i: ::core::ffi::c_uint;
 
     wined3d_context_init(&raw mut (*context_gl).c, &raw mut (*swapchain_gl).s);
 
@@ -2908,94 +2813,72 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
     if (*context_gl).window == GetDesktopWindow() {
         (*context_gl).dc = core::ptr::null_mut();
     } else {
-        (*context_gl).dc = GetDCEx(
-            (*context_gl).window,
-            core::ptr::null_mut(),
-            DCX_USESTYLE | DCX_CACHE,
-        );
+        (*context_gl).dc = (*swapchain_gl).s.dc;
         if (*context_gl).dc.is_null() {
-            WARN!("Failed to retrieve device context, trying swapchain backup.\n");
+            WARN!(b"Failed to retrieve device context, trying swapchain backup.\n\0".as_ptr() as PCHAR);
         }
-    }
-
-    if (*context_gl).dc.is_null() {
-        (*context_gl).dc = wined3d_device_gl_get_backup_dc(wined3d_device_gl(device));
-        if (*context_gl).dc.is_null() {
-            ERR!("Failed to retrieve a device context.\n");
-            return E_FAIL;
-        }
-        (*context_gl).set_dc_is_private((TRUE) as _);
-    }
-
-    list_init(&raw mut (*context_gl).fbo_list);
-    list_init(&raw mut (*context_gl).fbo_destroy_list);
-
-    list_init(&raw mut (*context_gl).occlusion_queries);
-    list_init(&raw mut (*context_gl).fences);
-    list_init(&raw mut (*context_gl).timestamp_queries);
-    list_init(&raw mut (*context_gl).so_statistics_queries);
-    list_init(&raw mut (*context_gl).pipeline_statistics_queries);
-
-    i = 0;
-    while (i as usize) < ARRAY_SIZE!((*context_gl).tex_unit_map) as usize {
-        (*context_gl).tex_unit_map[i as usize] = (WINED3D_UNMAPPED_STAGE) as u32;
-        i += 1;
-    }
-    i = 0;
-    while (i as usize) < ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize {
-        (*context_gl).rev_tex_unit_map[i as usize] = (WINED3D_UNMAPPED_STAGE) as u32;
-        i += 1;
     }
 
     'fail: {
+        if (*context_gl).dc.is_null() {
+            (*context_gl).dc = wined3d_device_gl_get_backup_dc(wined3d_device_gl(device));
+            if (*context_gl).dc.is_null() {
+                ERR!(b"Failed to retrieve a device context.\n\0".as_ptr() as PCHAR);
+                return E_FAIL;
+            }
+            (*context_gl).set_dc_is_private((TRUE) as _);
+        }
+
+        list_init(&raw mut (*context_gl).fbo_list);
+        list_init(&raw mut (*context_gl).fbo_destroy_list);
+
+        list_init(&raw mut (*context_gl).occlusion_queries);
+        list_init(&raw mut (*context_gl).fences);
+        list_init(&raw mut (*context_gl).timestamp_queries);
+        list_init(&raw mut (*context_gl).so_statistics_queries);
+        list_init(&raw mut (*context_gl).pipeline_statistics_queries);
+
+        i = 0;
+        while (i as usize) < ARRAY_SIZE!((*context_gl).tex_unit_map) as usize {
+            (*context_gl).tex_unit_map[i as usize] = (WINED3D_UNMAPPED_STAGE) as u32;
+            i = i.wrapping_add(1);
+        }
+        i = 0;
+        while (i as usize) < ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize {
+            (*context_gl).rev_tex_unit_map[i as usize] = (WINED3D_UNMAPPED_STAGE) as u32;
+            i = i.wrapping_add(1);
+        }
         if (*gl_info).limits.graphics_samplers >= WINED3D_MAX_COMBINED_SAMPLERS {
             /* Initialize the texture unit mapping to a 1:1 mapping. */
-            let mut base: u32 = 0;
-            let mut count: u32 = 0;
+            let mut base: ::core::ffi::c_uint = 0;
+            let mut count: ::core::ffi::c_uint = 0;
 
-            wined3d_gl_limits_get_texture_unit_range(
-                &raw const (*gl_info).limits,
-                WINED3D_SHADER_TYPE_PIXEL,
-                &raw mut base,
-                &raw mut count,
-            );
-            if (base as usize) + (WINED3D_MAX_FRAGMENT_SAMPLERS as usize)
-                > ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize
-            {
-                ERR!("Unexpected texture unit base index %u.\n", base);
+            wined3d_gl_limits_get_texture_unit_range(&raw const (*gl_info).limits, WINED3D_SHADER_TYPE_PIXEL, &raw mut base, &raw mut count);
+            if base.wrapping_add(WINED3D_MAX_FRAGMENT_SAMPLERS) as usize > ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize {
+                ERR!(b"Unexpected texture unit base index %u.\n\0".as_ptr() as PCHAR, base);
                 break 'fail;
             }
             i = 0;
             while i < min!(count, WINED3D_MAX_FRAGMENT_SAMPLERS) {
-                (*context_gl).tex_unit_map[i as usize] = base + i;
-                (*context_gl).rev_tex_unit_map[(base + i) as usize] = i;
-                i += 1;
+                (*context_gl).tex_unit_map[i as usize] = base.wrapping_add(i);
+                (*context_gl).rev_tex_unit_map[base.wrapping_add(i) as usize] = i;
+                i = i.wrapping_add(1);
             }
 
-            wined3d_gl_limits_get_texture_unit_range(
-                &raw const (*gl_info).limits,
-                WINED3D_SHADER_TYPE_VERTEX,
-                &raw mut base,
-                &raw mut count,
-            );
-            if (base as usize) + (WINED3D_MAX_VERTEX_SAMPLERS as usize)
-                > ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize
-            {
-                ERR!("Unexpected texture unit base index %u.\n", base);
+            wined3d_gl_limits_get_texture_unit_range(&raw const (*gl_info).limits, WINED3D_SHADER_TYPE_VERTEX, &raw mut base, &raw mut count);
+            if base.wrapping_add(WINED3D_MAX_VERTEX_SAMPLERS) as usize > ARRAY_SIZE!((*context_gl).rev_tex_unit_map) as usize {
+                ERR!(b"Unexpected texture unit base index %u.\n\0".as_ptr() as PCHAR, base);
                 break 'fail;
             }
             i = 0;
             while i < min!(count, WINED3D_MAX_VERTEX_SAMPLERS) {
-                (*context_gl).tex_unit_map[(WINED3D_MAX_FRAGMENT_SAMPLERS + i) as usize] = base + i;
-                (*context_gl).rev_tex_unit_map[(base + i) as usize] = WINED3D_MAX_FRAGMENT_SAMPLERS + i;
-                i += 1;
+                (*context_gl).tex_unit_map[(WINED3D_MAX_FRAGMENT_SAMPLERS as ::core::ffi::c_uint).wrapping_add(i) as usize] = base.wrapping_add(i);
+                (*context_gl).rev_tex_unit_map[base.wrapping_add(i) as usize] = (WINED3D_MAX_FRAGMENT_SAMPLERS as ::core::ffi::c_uint).wrapping_add(i);
+                i = i.wrapping_add(1);
             }
         }
 
-        (*context_gl).texture_type = calloc(
-            ((*gl_info).limits.combined_samplers as usize) as _,
-            (core::mem::size_of::<GLenum>()) as _,
-        ) as *mut GLenum;
+        (*context_gl).texture_type = calloc(((*gl_info).limits.combined_samplers) as _, (core::mem::size_of::<GLenum>()) as _) as *mut GLenum;
         if (*context_gl).texture_type.is_null() {
             break 'fail;
         }
@@ -3006,129 +2889,63 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
 
         /* Set up the context defaults. */
 
-        (*context_gl).draw_buffers_mask =
-            context_generate_rt_mask(GL_BACK) as u32;
+        (*context_gl).draw_buffers_mask = context_generate_rt_mask(GL_BACK) as _;
 
         if wined3d_context_gl_set_current(context_gl) == 0 {
-            ERR!("Cannot activate context to set up defaults.\n");
+            ERR!(b"Cannot activate context to set up defaults.\n\0".as_ptr() as PCHAR);
             context_release(context);
             if wglDeleteContext((*context_gl).gl_ctx) == 0 {
-                ERR!(
-                    "wglDeleteContext(%p) failed, last error %#lx.\n",
-                    (*context_gl).gl_ctx,
-                    GetLastError()
-                );
+                ERR!(b"wglDeleteContext(%p) failed, last error %#lx.\n\0".as_ptr() as PCHAR, (*context_gl).gl_ctx, GetLastError());
             }
             break 'fail;
         }
 
         if context_debug_output_enabled(gl_info) != 0 {
-            ((*gl_info).gl_ops.ext.p_glDebugMessageCallback.unwrap_unchecked())((wined3d_debug_callback as *mut core::ffi::c_void), context as *const core::ffi::c_void);
-            if ((TRACE_ON!(__wine_dbch_d3d_sync)) != 0) {
-                (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(
-                    GL_DEBUG_OUTPUT_SYNCHRONOUS,
-                );
+            ((*gl_info).gl_ops.ext.p_glDebugMessageCallback.unwrap_unchecked())((wined3d_debug_callback as *mut core::ffi::c_void), context as *const ::core::ffi::c_void);
+            if TRACE_ON!(__wine_dbch_d3d_sync) != 0 {
+                (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_DEBUG_OUTPUT_SYNCHRONOUS);
             }
-            ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                GL_DONT_CARE,
-                GL_DONT_CARE,
-                GL_DONT_CARE,
-                0,
-                core::ptr::null(),
-                (GL_FALSE as u8),
-            );
-            if ((ERR_ON!(__wine_dbch_d3d)) != 0) {
-                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                    GL_DONT_CARE,
-                    GL_DEBUG_TYPE_ERROR,
-                    GL_DONT_CARE,
-                    0,
-                    core::ptr::null(),
-                    (GL_TRUE as u8),
-                );
+            ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_FALSE as u8));
+            if ERR_ON!(__wine_dbch_d3d) != 0 {
+                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DEBUG_TYPE_ERROR, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_TRUE as u8));
             }
-            if ((FIXME_ON!(__wine_dbch_d3d)) != 0) {
-                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                    GL_DONT_CARE,
-                    GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR,
-                    GL_DONT_CARE,
-                    0,
-                    core::ptr::null(),
-                    (GL_TRUE as u8),
-                );
-                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                    GL_DONT_CARE,
-                    GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR,
-                    GL_DONT_CARE,
-                    0,
-                    core::ptr::null(),
-                    (GL_TRUE as u8),
-                );
-                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                    GL_DONT_CARE,
-                    GL_DEBUG_TYPE_PORTABILITY,
-                    GL_DONT_CARE,
-                    0,
-                    core::ptr::null(),
-                    (GL_TRUE as u8),
-                );
+            if FIXME_ON!(__wine_dbch_d3d) != 0 {
+                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_TRUE as u8));
+                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_TRUE as u8));
+                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DEBUG_TYPE_PORTABILITY, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_TRUE as u8));
             }
-            if ((WARN_ON!(__wine_dbch_d3d_perf)) != 0) {
-                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(
-                    GL_DONT_CARE,
-                    GL_DEBUG_TYPE_PERFORMANCE,
-                    GL_DONT_CARE,
-                    0,
-                    core::ptr::null(),
-                    (GL_TRUE as u8),
-                );
+            if WARN_ON!(__wine_dbch_d3d_perf) != 0 {
+                ((*gl_info).gl_ops.ext.p_glDebugMessageControl.unwrap_unchecked())(GL_DONT_CARE, GL_DEBUG_TYPE_PERFORMANCE, GL_DONT_CARE, 0, core::ptr::null::<GLuint>(), (GL_TRUE as u8));
             }
         }
 
         if (*gl_info).supported[WINED3D_GL_LEGACY_CONTEXT as usize] != 0 {
-            (*gl_info).gl_ops.gl.p_glGetIntegerv.unwrap_unchecked()(
-                GL_AUX_BUFFERS,
-                &raw mut (*context_gl).aux_buffers,
-            );
+            (*gl_info).gl_ops.gl.p_glGetIntegerv.unwrap_unchecked()(GL_AUX_BUFFERS, &raw mut (*context_gl).aux_buffers);
         }
 
+        /* Setting up the screen */
+
         if (*gl_info).supported[WINED3D_GL_LEGACY_CONTEXT as usize] != 0 {
-            (*gl_info).gl_ops.gl.p_glLightModeli.unwrap_unchecked()(
-                GL_LIGHT_MODEL_LOCAL_VIEWER,
-                (GL_TRUE as i32),
-            );
-            checkGLcall!(gl_info, "glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_TRUE);");
+            (*gl_info).gl_ops.gl.p_glLightModeli.unwrap_unchecked()(GL_LIGHT_MODEL_LOCAL_VIEWER, (GL_TRUE as i32));
+            checkGLcall!(gl_info, b"glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_TRUE);\0".as_ptr() as PCHAR);
 
-            (*gl_info).gl_ops.gl.p_glTexEnvf.unwrap_unchecked()(
-                GL_TEXTURE_ENV,
-                GL_TEXTURE_ENV_MODE,
-                GL_COMBINE_EXT as f32,
-            );
-            checkGLcall!(gl_info, "glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE_EXT);");
+            (*gl_info).gl_ops.gl.p_glTexEnvf.unwrap_unchecked()(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE_EXT as GLfloat);
+            checkGLcall!(gl_info, b"glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE_EXT);\0".as_ptr() as PCHAR);
 
-            (*gl_info).gl_ops.gl.p_glLightModeli.unwrap_unchecked()(
-                GL_LIGHT_MODEL_COLOR_CONTROL,
-                (GL_SEPARATE_SPECULAR_COLOR as i32),
-            );
-            checkGLcall!(gl_info, "glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);");
+            (*gl_info).gl_ops.gl.p_glLightModeli.unwrap_unchecked()(GL_LIGHT_MODEL_COLOR_CONTROL, (GL_SEPARATE_SPECULAR_COLOR as i32));
+            checkGLcall!(gl_info, b"glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);\0".as_ptr() as PCHAR);
         } else {
             let mut vao: GLuint = 0;
 
             ((*gl_info).gl_ops.ext.p_glGenVertexArrays.unwrap_unchecked())(1, &raw mut vao);
             ((*gl_info).gl_ops.ext.p_glBindVertexArray.unwrap_unchecked())(vao);
-            checkGLcall!(gl_info, "creating VAO");
+            checkGLcall!(gl_info, b"creating VAO\0".as_ptr() as PCHAR);
         }
 
-        (*gl_info).gl_ops.gl.p_glPixelStorei.unwrap_unchecked()(
-            GL_PACK_ALIGNMENT,
-            ((*device).surface_alignment) as _,
-        );
-        checkGLcall!(gl_info, "glPixelStorei(GL_PACK_ALIGNMENT, device->surface_alignment);");
-        (*gl_info).gl_ops.gl.p_glPixelStorei.unwrap_unchecked()(
-            GL_UNPACK_ALIGNMENT,
-            1,
-        );
-        checkGLcall!(gl_info, "glPixelStorei(GL_UNPACK_ALIGNMENT, 1);");
+        (*gl_info).gl_ops.gl.p_glPixelStorei.unwrap_unchecked()(GL_PACK_ALIGNMENT, (*device).surface_alignment as GLint);
+        checkGLcall!(gl_info, b"glPixelStorei(GL_PACK_ALIGNMENT, device->surface_alignment);\0".as_ptr() as PCHAR);
+        (*gl_info).gl_ops.gl.p_glPixelStorei.unwrap_unchecked()(GL_UNPACK_ALIGNMENT, 1);
+        checkGLcall!(gl_info, b"glPixelStorei(GL_UNPACK_ALIGNMENT, 1);\0".as_ptr() as PCHAR);
 
         if (*gl_info).supported[NV_TEXTURE_SHADER2 as usize] != 0 {
             /* Set up the previous texture input for all shader units. This applies to bump mapping, and in d3d
@@ -3140,10 +2957,10 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
                 (*gl_info).gl_ops.gl.p_glTexEnvi.unwrap_unchecked()(
                     GL_TEXTURE_SHADER_NV,
                     GL_PREVIOUS_TEXTURE_INPUT_NV,
-                    (GL_TEXTURE0_ARB + i - 1) as GLint,
+                    (GL_TEXTURE0_ARB as ::core::ffi::c_uint).wrapping_add(i).wrapping_sub(1 as ::core::ffi::c_uint) as GLint,
                 );
-                checkGLcall!(gl_info, "glTexEnvi(GL_TEXTURE_SHADER_NV, GL_PREVIOUS_TEXTURE_INPUT_NV, ...");
-                i += 1;
+                checkGLcall!(gl_info, b"glTexEnvi(GL_TEXTURE_SHADER_NV, GL_PREVIOUS_TEXTURE_INPUT_NV, ...\0".as_ptr() as PCHAR);
+                i = i.wrapping_add(1);
             }
         }
         if (*gl_info).supported[ARB_FRAGMENT_PROGRAM as usize] != 0 {
@@ -3156,25 +2973,14 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
              * So make sure a program is assigned to each context. The first real ARBFP use will set a different
              * program and the dummy program is destroyed when the context is destroyed.
              */
-            static dummy_program: [::core::ffi::c_char; 58] = unsafe {
-                ::core::mem::transmute::<[u8; 58], [::core::ffi::c_char; 58]>(
-                    *b"!!ARBfp1.0\nMOV result.color, fragment.color.primary;\nEND\n\0",
-                )
-            };
-            ((*gl_info).gl_ops.ext.p_glGenProgramsARB.unwrap_unchecked())(
-                1,
-                &raw mut (*context_gl).dummy_arbfp_prog,
-            );
-            ((*gl_info).gl_ops.ext.p_glBindProgramARB.unwrap_unchecked())(
-                GL_FRAGMENT_PROGRAM_ARB,
-                (*context_gl).dummy_arbfp_prog,
-            );
+            static dummy_program: [u8; 58] = *b"!!ARBfp1.0\nMOV result.color, fragment.color.primary;\nEND\n\0";
+            ((*gl_info).gl_ops.ext.p_glGenProgramsARB.unwrap_unchecked())(1, &raw mut (*context_gl).dummy_arbfp_prog);
+            ((*gl_info).gl_ops.ext.p_glBindProgramARB.unwrap_unchecked())(GL_FRAGMENT_PROGRAM_ARB, (*context_gl).dummy_arbfp_prog);
             ((*gl_info).gl_ops.ext.p_glProgramStringARB.unwrap_unchecked())(
                 GL_FRAGMENT_PROGRAM_ARB,
                 GL_PROGRAM_FORMAT_ASCII_ARB,
-                strlen(&raw const dummy_program as *const ::core::ffi::c_char)
-                    as GLsizei,
-                &raw const dummy_program as *const ::core::ffi::c_void,
+                strlen(dummy_program.as_ptr() as *const ::core::ffi::c_char) as GLsizei,
+                dummy_program.as_ptr() as *const ::core::ffi::c_void,
             );
         }
 
@@ -3190,31 +2996,20 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
              * GL_COORD_REPLACE_ARB, nor do we need to dynamically toggle
              * GL_POINT_SPRITE_ARB. */
 
-            (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(
-                GL_POINT_SPRITE_ARB,
-            );
+            (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_POINT_SPRITE_ARB);
 
             i = 0;
             while i < (*gl_info).limits.ffp_textures {
                 wined3d_context_gl_active_texture(context_gl, gl_info, i);
-                (*gl_info).gl_ops.gl.p_glTexEnvi.unwrap_unchecked()(
-                    GL_POINT_SPRITE_ARB,
-                    GL_COORD_REPLACE_ARB,
-                    (GL_TRUE as i32),
-                );
-                checkGLcall!(gl_info, "glTexEnvi(GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, GL_TRUE)");
-                i += 1;
+                (*gl_info).gl_ops.gl.p_glTexEnvi.unwrap_unchecked()(GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, (GL_TRUE as i32));
+                checkGLcall!(gl_info, b"glTexEnvi(GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, GL_TRUE)\0".as_ptr() as PCHAR);
+                i = i.wrapping_add(1);
             }
         }
 
-        if (*gl_info).supported[ARB_CLIP_CONTROL as usize] == 0
-            && (*gl_info).supported[WINED3D_GL_VERSION_2_0 as usize] != 0
-        {
-            ((*gl_info).gl_ops.ext.p_glPointParameteri.unwrap_unchecked())(
-                GL_POINT_SPRITE_COORD_ORIGIN,
-                (GL_LOWER_LEFT as i32),
-            );
-            checkGLcall!(gl_info, "glPointParameteri(GL_POINT_SPRITE_COORD_ORIGIN, GL_LOWER_LEFT)");
+        if (*gl_info).supported[ARB_CLIP_CONTROL as usize] == 0 && (*gl_info).supported[WINED3D_GL_VERSION_2_0 as usize] != 0 {
+            ((*gl_info).gl_ops.ext.p_glPointParameteri.unwrap_unchecked())(GL_POINT_SPRITE_COORD_ORIGIN, (GL_LOWER_LEFT as i32));
+            checkGLcall!(gl_info, b"glPointParameteri(GL_POINT_SPRITE_COORD_ORIGIN, GL_LOWER_LEFT)\0".as_ptr() as PCHAR);
         }
 
         if (*gl_info).supported[ARB_PROVOKING_VERTEX as usize] != 0 {
@@ -3222,29 +3017,18 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
         } else if (*gl_info).supported[EXT_PROVOKING_VERTEX as usize] != 0 {
             ((*gl_info).gl_ops.ext.p_glProvokingVertexEXT.unwrap_unchecked())(GL_FIRST_VERTEX_CONVENTION_EXT);
         }
-        if ((*d3d_info).wined3d_creation_flags & WINED3D_NO_PRIMITIVE_RESTART) == 0 {
+        if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY) == 0 {
             if (*gl_info).supported[ARB_ES3_COMPATIBILITY as usize] != 0 {
-                (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(
-                    GL_PRIMITIVE_RESTART_FIXED_INDEX,
-                );
-                checkGLcall!(gl_info, "enable GL_PRIMITIVE_RESTART_FIXED_INDEX");
-            } else {
-                /* empty */
+                (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+                checkGLcall!(gl_info, b"enable GL_PRIMITIVE_RESTART_FIXED_INDEX\0".as_ptr() as PCHAR);
             }
         }
-        if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY_CUBEMAP_FILTERING) == 0
-            && (*gl_info).supported[ARB_SEAMLESS_CUBE_MAP as usize] != 0
-        {
-            (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(
-                GL_TEXTURE_CUBE_MAP_SEAMLESS,
-            );
-            checkGLcall!(gl_info, "enable seamless cube map filtering");
+        if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY) == 0 && (*gl_info).supported[ARB_SEAMLESS_CUBE_MAP as usize] != 0 {
+            (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+            checkGLcall!(gl_info, b"enable seamless cube map filtering\0".as_ptr() as PCHAR);
         }
         if (*gl_info).supported[ARB_CLIP_CONTROL as usize] != 0 {
-            ((*gl_info).gl_ops.ext.p_glPointParameteri.unwrap_unchecked())(
-                GL_POINT_SPRITE_COORD_ORIGIN,
-                (GL_LOWER_LEFT as i32),
-            );
+            ((*gl_info).gl_ops.ext.p_glPointParameteri.unwrap_unchecked())(GL_POINT_SPRITE_COORD_ORIGIN, (GL_LOWER_LEFT as i32));
         }
 
         /* If this happens to be the first context for the device, dummy textures
@@ -3255,32 +3039,20 @@ pub unsafe extern "C" fn wined3d_context_gl_init(context_gl: *mut wined3d_contex
         }
 
         /* Initialise all rectangles to avoid resetting unused ones later. */
-        (*gl_info).gl_ops.gl.p_glScissor.unwrap_unchecked()(
-            0,
-            0,
-            0,
-            0,
-        );
-        checkGLcall!(gl_info, "glScissor");
+        (*gl_info).gl_ops.gl.p_glScissor.unwrap_unchecked()(0, 0, 0, 0);
+        checkGLcall!(gl_info, b"glScissor\0".as_ptr() as PCHAR);
 
         if new_drawable != 0 {
-            (*gl_info).gl_ops.gl.p_glClearColor.unwrap_unchecked()(
-                0.0f32, 0.0f32, 0.0f32, 0.0f32,
-            );
-            (*gl_info).gl_ops.gl.p_glClearDepth.unwrap_unchecked()(1.0f64);
-            (*gl_info).gl_ops.gl.p_glClearStencil.unwrap_unchecked()(
-                0,
-            );
-            (*gl_info).gl_ops.gl.p_glClear.unwrap_unchecked()(
-                GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT,
-            );
-            checkGLcall!(gl_info, "glClear");
+            (*gl_info).gl_ops.gl.p_glClearColor.unwrap_unchecked()(0.0, 0.0, 0.0, 0.0);
+            (*gl_info).gl_ops.gl.p_glClearDepth.unwrap_unchecked()(1.0);
+            (*gl_info).gl_ops.gl.p_glClearStencil.unwrap_unchecked()(0);
+            (*gl_info).gl_ops.gl.p_glClear.unwrap_unchecked()(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+            checkGLcall!(gl_info, b"glClear\0".as_ptr() as PCHAR);
         }
         return WINED3D_OK;
     }
 
-    free((*context_gl).texture_type as *mut ::core::ffi::c_void);
-    wined3d_release_dc((*context_gl).window, (*context_gl).dc);
+    free(((*context_gl).texture_type).cast());
     return E_FAIL;
 }
 #[no_mangle]
@@ -3357,23 +3129,25 @@ pub unsafe extern "C" fn wined3d_context_gl_get_tex_unit_mapping(context_gl: *co
 
 unsafe extern "C" fn wined3d_context_gl_get_rt_size(context_gl: *const wined3d_context_gl, size: *mut SIZE) {
     let rt: *const wined3d_texture = (*context_gl).c.current_rt.texture;
-    let mut level: u32;
-
+    let mut level: ::core::ffi::c_uint;
     if !(*rt).swapchain.is_null() {
-        let mut window_size: RECT = RECT {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-        };
-
-        GetClientRect((*context_gl).window, core::ptr::addr_of_mut!(window_size));
-        (*size).cx = window_size.right - window_size.left;
-        (*size).cy = window_size.bottom - window_size.top;
-
+        let desc: *const wined3d_swapchain_desc = core::ptr::addr_of!((*(*rt).swapchain).state.desc);
+        if (*desc).windowed == 0 {
+            (*size).cx = (*desc).backbuffer_width as LONG;
+            (*size).cy = (*desc).backbuffer_height as LONG;
+        } else {
+            let mut client_rect: RECT = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            GetClientRect((*context_gl).window, core::ptr::addr_of_mut!(client_rect));
+            (*size).cx = client_rect.right - client_rect.left;
+            (*size).cy = client_rect.bottom - client_rect.top;
+        }
         return;
     }
-
     level = (*context_gl).c.current_rt.sub_resource_idx % (*rt).level_count;
     (*size).cx = wined3d_texture_get_level_width(rt, level) as LONG;
     (*size).cy = wined3d_texture_get_level_height(rt, level) as LONG;
@@ -3750,117 +3524,91 @@ unsafe extern "C" fn wined3d_context_gl_destroy_allocator_block(context_gl: *mut
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_gl_allocate_vram_chunk_buffer(context_gl: *mut wined3d_context_gl, pool: ::core::ffi::c_uint, size: size_t) -> GLuint {
-    let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
+    let gl_info = (*context_gl).gl_info;
     let mut flags: GLbitfield;
+    let mut binding: GLenum;
     let mut id: GLuint = 0;
 
-    TRACE!(
-        "context_gl %p, pool %u, size %Iu.\n",
-        context_gl,
-        pool,
-        size
-    );
-
-    ((*gl_info).gl_ops.ext.p_glGenBuffers.unwrap_unchecked())(
-        1,
-        core::ptr::addr_of_mut!(id),
-    );
+    ((*gl_info).gl_ops.ext.p_glGenBuffers.unwrap_unchecked())(1, &mut id);
     if id == 0 {
-        checkGLcall!(gl_info, "buffer object creation");
+        checkGLcall!(gl_info, b"buffer object creation\0".as_ptr() as PCHAR);
         return 0;
     }
-    wined3d_context_gl_bind_bo(context_gl, GL_PIXEL_UNPACK_BUFFER, id);
+    binding = wined3d_device_gl_get_memory_type_binding(pool);
+    wined3d_context_gl_bind_bo(context_gl, binding, id);
 
     flags = wined3d_device_gl_get_memory_type_flags(pool) | GL_DYNAMIC_STORAGE_BIT;
-    if flags & (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT) != 0 {
+    if (flags & (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT)) != 0 {
         flags |= GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
     }
-    ((*gl_info).gl_ops.ext.p_glBufferStorage.unwrap_unchecked())(
-        GL_PIXEL_UNPACK_BUFFER,
-        size as GLsizeiptr,
-        core::ptr::null(),
-        flags,
-    );
+    ((*gl_info).gl_ops.ext.p_glBufferStorage.unwrap_unchecked())(binding, size as GLsizeiptr, core::ptr::null_mut(), flags);
 
-    checkGLcall!(gl_info, "buffer object creation");
+    checkGLcall!(gl_info, b"buffer object creation\0".as_ptr() as PCHAR);
 
-    TRACE!(
-        "Created buffer object %u.\n",
-        id
-    );
-
-    return id;
+    id
 }
 
 unsafe extern "C" fn wined3d_allocator_chunk_gl_map(
     chunk_gl: *mut wined3d_allocator_chunk_gl,
     context_gl: *mut wined3d_context_gl,
 ) -> *mut core::ffi::c_void {
-    let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut map_ptr: *mut core::ffi::c_void;
-
-    TRACE!(
-        "chunk %p, gl_buffer %u, map_ptr %p.\n",
-        chunk_gl,
-        (*chunk_gl).gl_buffer,
-        (*chunk_gl).c.map_ptr
-    );
+    let gl_info = (*context_gl).gl_info;
+    let map_ptr: *mut core::ffi::c_void;
 
     wined3d_allocator_chunk_gl_lock(chunk_gl);
 
     if (*chunk_gl).c.map_ptr.is_null() {
-        let mut flags: u32 = (wined3d_device_gl_get_memory_type_flags((*chunk_gl).memory_type) as u32)
-            & !GL_CLIENT_STORAGE_BIT;
+        let mut flags: core::ffi::c_uint =
+            wined3d_device_gl_get_memory_type_flags((*chunk_gl).memory_type) & !GL_CLIENT_STORAGE_BIT;
+        let binding: GLenum = wined3d_device_gl_get_memory_type_binding((*chunk_gl).memory_type);
 
         flags |= GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-        if (flags & GL_MAP_READ_BIT) == 0 {
+        if flags & GL_MAP_READ_BIT == 0 {
             flags |= GL_MAP_UNSYNCHRONIZED_BIT;
         }
-        if (flags & GL_MAP_WRITE_BIT) != 0 {
+        if flags & GL_MAP_WRITE_BIT != 0 {
             flags |= GL_MAP_FLUSH_EXPLICIT_BIT;
         }
-        wined3d_context_gl_bind_bo(context_gl, GL_PIXEL_UNPACK_BUFFER, (*chunk_gl).gl_buffer);
+        wined3d_context_gl_bind_bo(context_gl, binding, (*chunk_gl).gl_buffer);
         (*chunk_gl).c.map_ptr = ((*gl_info).gl_ops.ext.p_glMapBufferRange.unwrap_unchecked())(
-            GL_PIXEL_UNPACK_BUFFER,
+            binding,
             0,
             WINED3D_ALLOCATOR_CHUNK_SIZE as GLsizeiptr,
             flags,
         );
         if (*chunk_gl).c.map_ptr.is_null() {
             wined3d_allocator_chunk_gl_unlock(chunk_gl);
-            ERR!("Failed to map chunk memory.\n");
+            ERR!(b"Failed to map chunk memory.\n\0".as_ptr() as PCHAR);
             return core::ptr::null_mut();
         }
 
-        adapter_adjust_mapped_memory(
-            (*(*context_gl).c.device).adapter,
-            (WINED3D_ALLOCATOR_CHUNK_SIZE) as ssize_t,
-        );
+        adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, (WINED3D_ALLOCATOR_CHUNK_SIZE) as SSIZE_T);
     }
 
-    (*chunk_gl).c.map_count = (*chunk_gl).c.map_count.wrapping_add(1);
+    (*chunk_gl).c.map_count += 1;
     map_ptr = (*chunk_gl).c.map_ptr;
 
     wined3d_allocator_chunk_gl_unlock(chunk_gl);
 
-    return map_ptr;
+    map_ptr
 }
 
 unsafe extern "C" fn wined3d_allocator_chunk_gl_unmap(
-    mut chunk_gl: *mut wined3d_allocator_chunk_gl,
-    mut context_gl: *mut wined3d_context_gl,
+    chunk_gl: *mut wined3d_allocator_chunk_gl,
+    context_gl: *mut wined3d_context_gl,
 ) {
+    let binding: GLenum = wined3d_device_gl_get_memory_type_binding((*chunk_gl).memory_type);
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
 
     wined3d_allocator_chunk_gl_lock(chunk_gl);
 
     (*chunk_gl).c.map_count = (*chunk_gl).c.map_count.wrapping_sub(1);
     if (*chunk_gl).c.map_count == 0 {
-        wined3d_context_gl_bind_bo(context_gl, GL_PIXEL_UNPACK_BUFFER, (*chunk_gl).gl_buffer);
-        ((*gl_info).gl_ops.ext.p_glUnmapBuffer.unwrap_unchecked())(GL_PIXEL_UNPACK_BUFFER);
+        wined3d_context_gl_bind_bo(context_gl, binding, (*chunk_gl).gl_buffer);
+        ((*gl_info).gl_ops.ext.p_glUnmapBuffer.unwrap_unchecked())(binding);
         (*chunk_gl).c.map_ptr = core::ptr::null_mut();
 
-        adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, (-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as ssize_t);
+        adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, (-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as SSIZE_T);
     }
 
     wined3d_allocator_chunk_gl_unlock(chunk_gl);
@@ -3976,7 +3724,7 @@ unsafe extern "C" fn wined3d_bo_gl_map(
     }
 
     if !(*bo).b.map_ptr.is_null() {
-        adapter_adjust_mapped_memory((*device_gl).d.adapter, (*bo).size as ssize_t);
+        adapter_adjust_mapped_memory((*device_gl).d.adapter, ((*bo).size as ssize_t) as SSIZE_T);
     }
 
     wined3d_context_gl_bind_bo(context_gl, (*bo).binding, 0);
@@ -3989,7 +3737,7 @@ unsafe extern "C" fn wined3d_bo_gl_unmap(bo: *mut wined3d_bo_gl, context_gl: *mu
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
 
     if (*(*context_gl).c.d3d_info).persistent_map() != 0
-        && (*(*(*context_gl).c.device).adapter).mapped_size <= MAX_PERSISTENT_MAPPED_BYTES as isize
+        && (*(*(*context_gl).c.device).adapter).mapped_size <= (MAX_PERSISTENT_MAPPED_BYTES as isize) as _
     {
         return;
     }
@@ -4019,7 +3767,7 @@ unsafe extern "C" fn wined3d_bo_gl_unmap(bo: *mut wined3d_bo_gl, context_gl: *mu
     wined3d_context_gl_bind_bo(context_gl, (*bo).binding, 0);
     checkGLcall!(gl_info, "Unmap buffer object");
 
-    adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, -((*bo).size as isize));
+    adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, (-((*bo).size as isize)) as SSIZE_T);
 }
 
 #[no_mangle]
@@ -4331,7 +4079,7 @@ pub unsafe extern "C" fn wined3d_context_gl_destroy_bo(context_gl: *mut wined3d_
     if !(*bo).b.map_ptr.is_null() {
         wined3d_context_gl_bind_bo(context_gl, (*bo).binding, (*bo).id);
         ((*gl_info).gl_ops.ext.p_glUnmapBuffer.unwrap_unchecked())((*bo).binding);
-        adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, (-(*bo).size) as ssize_t);
+        adapter_adjust_mapped_memory((*(*context_gl).c.device).adapter, ((-(*bo).size) as ssize_t) as SSIZE_T);
     }
 
     ((*gl_info).gl_ops.ext.p_glDeleteBuffers.unwrap_unchecked())(
@@ -4369,7 +4117,7 @@ unsafe extern "C" fn wined3d_context_gl_generate_rt_mask_no_fbo(
 pub unsafe extern "C" fn wined3d_context_gl_apply_blit_state(context_gl: *mut wined3d_context_gl, device: *const wined3d_device) {
     let context: *mut wined3d_context = core::ptr::addr_of_mut!((*context_gl).c);
     let mut gl_info: *const wined3d_gl_info = core::ptr::null();
-    let mut rt_size: SIZE = SIZE { cx: 0, cy: 0 };
+    let mut rt_size: SIZE = core::mem::zeroed();
 
     gl_info = (*context_gl).gl_info;
 
@@ -4377,19 +4125,11 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_blit_state(context_gl: *mut wi
 
     if (*context).last_was_blit() != 0 {
         if (*context_gl).blit_size.cx != rt_size.cx || (*context_gl).blit_size.cy != rt_size.cy {
-            (*gl_info).gl_ops.gl.p_glViewport.unwrap_unchecked()(
-                0,
-                0,
-                rt_size.cx,
-                rt_size.cy,
-            );
+            (*gl_info).gl_ops.gl.p_glViewport.unwrap_unchecked()(0, 0, rt_size.cx, rt_size.cy);
             (*context).viewport_count = WINED3D_MAX_VIEWPORTS;
             (*context_gl).blit_size = rt_size;
-            /* No need to dirtify here, the states are still dirtified because
-             * they weren't applied since the last context_apply_blit_state()
-             * call. */
         }
-        checkGLcall!(gl_info, b"blit state application\0".as_ptr() as *const i8);
+        checkGLcall!(gl_info, b"blit state application\0".as_ptr() as *const core::ffi::c_char);
         return;
     }
     (*context).set_last_was_blit((TRUE) as _);
@@ -4403,18 +4143,11 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_blit_state(context_gl: *mut wi
     context_invalidate_state(context, (STATE_GRAPHICS_SHADER_RESOURCE_BINDING as u32));
 
     if (*gl_info).supported[WINED3D_GL_LEGACY_CONTEXT as usize] != 0 {
-        (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(
-            GL_ALPHA_TEST,
-        );
-        context_invalidate_state(context, STATE_RENDER!(WINED3D_RS_ALPHATESTENABLE));
+        (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_ALPHA_TEST);
+        context_invalidate_state(context, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL));
     }
     (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_BLEND);
-    (*gl_info).gl_ops.gl.p_glColorMask.unwrap_unchecked()(
-        (GL_TRUE as u8),
-        (GL_TRUE as u8),
-        (GL_TRUE as u8),
-        (GL_TRUE as u8),
-    );
+    (*gl_info).gl_ops.gl.p_glColorMask.unwrap_unchecked()((GL_TRUE as u8), (GL_TRUE as u8), (GL_TRUE as u8), (GL_TRUE as u8));
     context_invalidate_state(context, (STATE_BLEND as u32));
     (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_CULL_FACE);
     (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_SCISSOR_TEST);
@@ -4423,39 +4156,28 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_blit_state(context_gl: *mut wi
     (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_STENCIL_TEST);
     context_invalidate_state(context, (STATE_DEPTH_STENCIL as u32));
     if (*gl_info).supported[ARB_FRAMEBUFFER_SRGB as usize] != 0 {
-        (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(
-            GL_FRAMEBUFFER_SRGB,
-        );
-        context_invalidate_state(context, STATE_RENDER!(WINED3D_RS_SRGBWRITEENABLE));
+        (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_FRAMEBUFFER_SRGB);
+        context_invalidate_state(context, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL));
     }
 
     (*context).set_last_was_rhw((TRUE) as _);
-    context_invalidate_state(context, (STATE_VDECL as u32)); /* because of last_was_rhw = TRUE */
+    context_invalidate_state(context, (STATE_VDECL as u32));
 
     wined3d_context_gl_enable_clip_distances(context_gl, 0);
-    context_invalidate_state(context, STATE_RENDER!(WINED3D_RS_CLIPPING));
+    context_invalidate_state(context, STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX));
 
-    /* FIXME: Make draw_textured_quad() able to work with a upper left origin. */
     if (*gl_info).supported[ARB_CLIP_CONTROL as usize] != 0 {
         ((*gl_info).gl_ops.ext.p_glClipControl.unwrap_unchecked())(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
     }
-    (*gl_info).gl_ops.gl.p_glViewport.unwrap_unchecked()(
-        0,
-        0,
-        rt_size.cx,
-        rt_size.cy,
-    );
+    (*gl_info).gl_ops.gl.p_glViewport.unwrap_unchecked()(0, 0, rt_size.cx, rt_size.cy);
     (*context).viewport_count = WINED3D_MAX_VIEWPORTS;
     context_invalidate_state(context, (STATE_VIEWPORT as u32));
 
-    (*(*device).shader_backend).shader_disable.unwrap_unchecked()(
-        (*device).shader_priv,
-        context,
-    );
+    (*(*device).shader_backend).shader_disable.unwrap_unchecked()((*device).shader_priv, context);
 
     (*context_gl).blit_size = rt_size;
 
-    checkGLcall!(gl_info, b"blit state application\0".as_ptr() as *const i8);
+    checkGLcall!(gl_info, b"blit state application\0".as_ptr() as *const core::ffi::c_char);
 }
 
 unsafe extern "C" fn have_framebuffer_attachment(
@@ -4481,31 +4203,30 @@ unsafe extern "C" fn have_framebuffer_attachment(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_gl_apply_clear_state(context_gl: *mut wined3d_context_gl, state: *const wined3d_state, rt_count: ::core::ffi::c_uint, fb: *const wined3d_fb_state) -> BOOL {
-    let mut rts: *const *mut wined3d_rendertarget_view =
-        core::ptr::addr_of!((*fb).render_targets) as *const *mut wined3d_rendertarget_view;
+    let rts: *const *mut wined3d_rendertarget_view = &raw const (*fb).render_targets as *const *mut wined3d_rendertarget_view;
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut dsv: *mut wined3d_rendertarget_view = (*fb).depth_stencil;
-    let mut rt_mask: uint32_t = 0;
-    let mut cur_mask: *mut uint32_t = core::ptr::null_mut();
-    let mut i: ::core::ffi::c_uint = 0;
+    let dsv: *mut wined3d_rendertarget_view = (*fb).depth_stencil;
+    let mut rt_mask: uint32_t = 0 as uint32_t;
+    let mut cur_mask: *mut uint32_t;
+    let mut i: ::core::ffi::c_uint;
 
-    if isStateDirty(core::ptr::addr_of_mut!((*context_gl).c), (STATE_FRAMEBUFFER as u32)) != false
-        || fb != core::ptr::addr_of!((*state).fb)
+    if isStateDirty(&raw mut (*context_gl).c, (STATE_FRAMEBUFFER as u32)) != false
+        || fb != &raw const (*state).fb
         || rt_count != (*gl_info).limits.buffers
     {
         let mut ds_info: wined3d_rendertarget_info = core::mem::zeroed();
-        let _ = 0;
+        ds_info.gl_view.target = 0 as GLenum;
 
         if have_framebuffer_attachment(rt_count, rts, dsv) == 0 {
-            WARN!("Invalid render target config, need at least one attachment.\n");
-            return (FALSE) as BOOL;
+            WARN!(b"Invalid render target config, need at least one attachment.\n\0".as_ptr() as PCHAR);
+            return FALSE as BOOL;
         }
 
         if rt_count == 0
             || wined3d_resource_is_offscreen((**rts.offset(0 as isize)).resource) != 0
         {
             memset(
-                core::ptr::addr_of_mut!((*context_gl).blit_targets) as *mut ::core::ffi::c_void,
+                &raw mut (*context_gl).blit_targets as *mut wined3d_rendertarget_info as *mut ::core::ffi::c_void,
                 0 as ::core::ffi::c_int,
                 core::mem::size_of::<[wined3d_rendertarget_info; 8]>() as size_t,
             );
@@ -4514,23 +4235,25 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_clear_state(context_gl: *mut w
                 if !(*rts.offset(i as isize)).is_null() {
                     let rtv_gl: *mut wined3d_rendertarget_view_gl =
                         wined3d_rendertarget_view_gl(*rts.offset(i as isize));
-                    (*context_gl).blit_targets[i as usize].gl_view = (*rtv_gl).gl_view;
+                    (*context_gl).blit_targets[i as usize].gl_view =
+                        wined3d_rendertarget_view_gl_get(rtv_gl);
                     (*context_gl).blit_targets[i as usize].resource = (*rtv_gl).v.resource;
-                    (*context_gl).blit_targets[i as usize].sub_resource_idx =
-                        (*rtv_gl).v.sub_resource_idx;
+                    (*context_gl).blit_targets[i as usize].sub_resource_idx = (*rtv_gl).v.sub_resource_idx;
                     (*context_gl).blit_targets[i as usize].layer_count = (*rtv_gl).v.layer_count;
                 }
                 if !(*rts.offset(i as isize)).is_null()
-                    && (*(**rts.offset(i as isize)).format).id != WINED3DFMT_NULL
+                    && (*(**rts.offset(i as isize)).format).id as ::core::ffi::c_uint
+                        != WINED3DFMT_NULL as ::core::ffi::c_uint
                 {
-                    rt_mask |= (1 as uint32_t) << i;
+                    rt_mask = (rt_mask as ::core::ffi::c_uint
+                        | ((1 as ::core::ffi::c_uint) << i)) as uint32_t;
                 }
                 i = i.wrapping_add(1);
             }
 
             if !dsv.is_null() {
                 let dsv_gl: *mut wined3d_rendertarget_view_gl = wined3d_rendertarget_view_gl(dsv);
-                ds_info.gl_view = (*dsv_gl).gl_view;
+                ds_info.gl_view = wined3d_rendertarget_view_gl_get(dsv_gl);
                 ds_info.resource = (*dsv_gl).v.resource;
                 ds_info.sub_resource_idx = (*dsv_gl).v.sub_resource_idx;
                 ds_info.layer_count = (*dsv_gl).v.layer_count;
@@ -4538,49 +4261,47 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_clear_state(context_gl: *mut w
 
             wined3d_context_gl_apply_fbo_state(
                 context_gl,
-                GL_FRAMEBUFFER as GLenum,
-                core::ptr::addr_of_mut!((*context_gl).blit_targets) as *const wined3d_rendertarget_info,
-                core::ptr::addr_of_mut!(ds_info),
-                (if rt_count != 0 {
-                    (*(**rts.offset(0 as isize)).resource).draw_binding
+                GL_FRAMEBUFFER,
+                &raw mut (*context_gl).blit_targets as *mut wined3d_rendertarget_info,
+                &raw mut ds_info,
+                if rt_count != 0 {
+                    (*(**rts.offset(0 as isize)).resource).draw_binding as DWORD
                 } else {
-                    0
-                }) as DWORD,
-                (if !dsv.is_null() {
-                    (*(*dsv).resource).draw_binding
+                    0 as DWORD
+                },
+                if !dsv.is_null() {
+                    (*(*dsv).resource).draw_binding as DWORD
                 } else {
-                    0
-                }) as DWORD,
+                    0 as DWORD
+                },
             );
         } else {
             wined3d_context_gl_apply_fbo_state(
                 context_gl,
-                GL_FRAMEBUFFER as GLenum,
-                core::ptr::null(),
-                core::ptr::addr_of_mut!(ds_info),
+                GL_FRAMEBUFFER,
+                ::core::ptr::null::<wined3d_rendertarget_info>(),
+                &raw mut ds_info,
                 WINED3D_LOCATION_DRAWABLE as DWORD,
                 WINED3D_LOCATION_DRAWABLE as DWORD,
             );
-            rt_mask = context_generate_rt_mask_from_resource((**rts.offset(0 as isize)).resource)
-                as uint32_t;
+            rt_mask = context_generate_rt_mask_from_resource((**rts.offset(0 as isize)).resource) as uint32_t;
         }
 
         /* If the framebuffer is not the device's fb the device's fb has to be reapplied
          * next draw. Otherwise we could mark the framebuffer state clean here, once the
          * state management allows this */
-        context_invalidate_state(
-            core::ptr::addr_of_mut!((*context_gl).c),
-            (STATE_FRAMEBUFFER as u32),
-        );
+        context_invalidate_state(&raw mut (*context_gl).c, STATE_FRAMEBUFFER as ::core::ffi::c_uint);
     } else if rt_count == 0
         || wined3d_resource_is_offscreen((**rts.offset(0 as isize)).resource) != 0
     {
         i = 0 as ::core::ffi::c_uint;
         while i < rt_count {
             if !(*rts.offset(i as isize)).is_null()
-                && (*(**rts.offset(i as isize)).format).id != WINED3DFMT_NULL
+                && (*(**rts.offset(i as isize)).format).id as ::core::ffi::c_uint
+                    != WINED3DFMT_NULL as ::core::ffi::c_uint
             {
-                rt_mask |= (1 as uint32_t) << i;
+                rt_mask = (rt_mask as ::core::ffi::c_uint
+                    | ((1 as ::core::ffi::c_uint) << i)) as uint32_t;
             }
             i = i.wrapping_add(1);
         }
@@ -4590,27 +4311,24 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_clear_state(context_gl: *mut w
             if rt_count != 0 {
                 (**rts.offset(0 as isize)).resource
             } else {
-                core::ptr::null_mut()
+                ::core::ptr::null_mut::<wined3d_resource>()
             },
-        );
+        ) as uint32_t;
     }
 
     cur_mask = if !(*context_gl).current_fbo.is_null() {
-        core::ptr::addr_of_mut!((*(*context_gl).current_fbo).rt_mask)
+        &raw mut (*(*context_gl).current_fbo).rt_mask
     } else {
-        core::ptr::addr_of_mut!((*context_gl).draw_buffers_mask)
+        &raw mut (*context_gl).draw_buffers_mask
     };
 
     if rt_mask != *cur_mask {
         wined3d_context_gl_apply_draw_buffers(context_gl, rt_mask);
         *cur_mask = rt_mask;
-        context_invalidate_state(
-            core::ptr::addr_of_mut!((*context_gl).c),
-            (STATE_FRAMEBUFFER as u32),
-        );
+        context_invalidate_state(&raw mut (*context_gl).c, STATE_FRAMEBUFFER as ::core::ffi::c_uint);
     }
 
-    wined3d_context_gl_check_fbo_status(context_gl, GL_FRAMEBUFFER as GLenum);
+    wined3d_context_gl_check_fbo_status(context_gl, GL_FRAMEBUFFER);
 
     (*context_gl).c.set_last_was_blit((FALSE) as _);
     (*context_gl).c.set_last_was_ffp_blit((FALSE) as _);
@@ -4618,51 +4336,23 @@ pub unsafe extern "C" fn wined3d_context_gl_apply_clear_state(context_gl: *mut w
     /* Blending and clearing should be orthogonal, but tests on the nvidia
      * driver show that disabling blending when clearing improves the clearing
      * performance incredibly. */
-    (*gl_info)
-        .gl_ops
-        .gl
-        .p_glDisable
-        .unwrap_unchecked()(GL_BLEND as GLenum);
-    (*gl_info)
-        .gl_ops
-        .gl
-        .p_glEnable
-        .unwrap_unchecked()(GL_SCISSOR_TEST as GLenum);
+    (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_BLEND);
+    (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_SCISSOR_TEST);
     if rt_count != 0 && (*gl_info).supported[ARB_FRAMEBUFFER_SRGB as usize] != 0 {
         if needs_srgb_write((*context_gl).c.d3d_info, state, fb) != 0 {
-            (*gl_info)
-                .gl_ops
-                .gl
-                .p_glEnable
-                .unwrap_unchecked()(GL_FRAMEBUFFER_SRGB as GLenum);
+            (*gl_info).gl_ops.gl.p_glEnable.unwrap_unchecked()(GL_FRAMEBUFFER_SRGB);
         } else {
-            (*gl_info)
-                .gl_ops
-                .gl
-                .p_glDisable
-                .unwrap_unchecked()(GL_FRAMEBUFFER_SRGB as GLenum);
+            (*gl_info).gl_ops.gl.p_glDisable.unwrap_unchecked()(GL_FRAMEBUFFER_SRGB);
         }
-        context_invalidate_state(
-            core::ptr::addr_of_mut!((*context_gl).c),
-            STATE_RENDER!(WINED3D_RS_SRGBWRITEENABLE),
-        );
+        context_invalidate_state(&raw mut (*context_gl).c, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL) as ::core::ffi::c_uint);
     }
-    checkGLcall!(gl_info, b"setting up state for clear\0".as_ptr() as *const ::core::ffi::c_char);
+    checkGLcall!(gl_info, b"setting up state for clear\0".as_ptr() as PCHAR);
 
-    context_invalidate_state(
-        core::ptr::addr_of_mut!((*context_gl).c),
-        (STATE_BLEND as u32),
-    );
-    context_invalidate_state(
-        core::ptr::addr_of_mut!((*context_gl).c),
-        (STATE_RASTERIZER as u32),
-    );
-    context_invalidate_state(
-        core::ptr::addr_of_mut!((*context_gl).c),
-        (STATE_SCISSORRECT as u32),
-    );
+    context_invalidate_state(&raw mut (*context_gl).c, STATE_BLEND as ::core::ffi::c_uint);
+    context_invalidate_state(&raw mut (*context_gl).c, STATE_RASTERIZER as ::core::ffi::c_uint);
+    context_invalidate_state(&raw mut (*context_gl).c, STATE_SCISSORRECT as ::core::ffi::c_uint);
 
-    return (TRUE) as BOOL;
+    return TRUE as BOOL;
 }
 
 unsafe extern "C" fn find_draw_buffers_mask(
@@ -4759,67 +4449,72 @@ pub unsafe extern "C" fn context_gl_apply_texture_draw_state(context_gl: *mut wi
     context_invalidate_state(context, (STATE_FRAMEBUFFER as u32));
 }
 #[no_mangle]
-pub unsafe extern "C" fn context_state_fb(mut context: *mut wined3d_context, mut state: *const wined3d_state, mut state_id: DWORD) {
-    let mut context_gl: *mut wined3d_context_gl = wined3d_context_gl(context);
-    let mut rt_mask: uint32_t = find_draw_buffers_mask(context_gl, state);
-    let mut view_gl: *const wined3d_rendertarget_view_gl =
-        ::core::ptr::null::<wined3d_rendertarget_view_gl>();
+pub unsafe extern "C" fn context_state_fb(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
+    let context_gl: *mut wined3d_context_gl = wined3d_context_gl(context);
+    let rt_mask: uint32_t = find_draw_buffers_mask(context_gl, state);
+    let mut view_gl: *const wined3d_rendertarget_view_gl = core::ptr::null();
     let mut ds_info: wined3d_rendertarget_info = wined3d_rendertarget_info {
         gl_view: wined3d_gl_view {
-            target: 0 as GLenum,
+            target: 0,
             name: 0,
         },
-        resource: ::core::ptr::null_mut::<wined3d_resource>(),
+        resource: core::ptr::null_mut(),
         sub_resource_idx: 0,
         layer_count: 0,
     };
-    let mut fb: *const wined3d_fb_state = &raw const (*state).fb;
-    let mut color_location: DWORD = 0 as DWORD;
-    let mut cur_mask: *mut uint32_t = ::core::ptr::null_mut::<uint32_t>();
+    let fb: *const wined3d_fb_state = core::ptr::addr_of!((*state).fb);
+    let mut color_location: DWORD = 0;
+    let cur_mask: *mut uint32_t;
 
     memset(
-        &raw mut (*context_gl).blit_targets as *mut wined3d_rendertarget_info
-            as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<[wined3d_rendertarget_info; 8]>() as size_t,
+        core::ptr::addr_of_mut!((*context_gl).blit_targets) as *mut core::ffi::c_void,
+        0 as core::ffi::c_int,
+        core::mem::size_of::<[wined3d_rendertarget_info; 8]>() as size_t,
     );
-    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut i: core::ffi::c_uint = 0;
     while i < (*(*context_gl).gl_info).limits.buffers {
-        if !(*fb).render_targets[i as usize].is_null() {
-            view_gl = wined3d_rendertarget_view_gl((*fb).render_targets[i as usize]);
-            (*context_gl).blit_targets[i as usize].gl_view = (*view_gl).gl_view;
-            (*context_gl).blit_targets[i as usize].resource = (*view_gl).v.resource;
-            (*context_gl).blit_targets[i as usize].sub_resource_idx = (*view_gl).v.sub_resource_idx;
-            (*context_gl).blit_targets[i as usize].layer_count = (*view_gl).v.layer_count;
-            if color_location == 0 {
-                color_location = (*(*view_gl).v.resource).draw_binding as DWORD;
-            }
+        if (*fb).render_targets[i as usize].is_null() {
+            i = i.wrapping_add(1);
+            continue;
+        }
+
+        view_gl = wined3d_rendertarget_view_gl((*fb).render_targets[i as usize]);
+        (*context_gl).blit_targets[i as usize].gl_view = wined3d_rendertarget_view_gl_get(view_gl);
+        (*context_gl).blit_targets[i as usize].resource = (*view_gl).v.resource;
+        (*context_gl).blit_targets[i as usize].sub_resource_idx = (*view_gl).v.sub_resource_idx;
+        (*context_gl).blit_targets[i as usize].layer_count = (*view_gl).v.layer_count;
+
+        if color_location == 0 {
+            color_location = (*(*view_gl).v.resource).draw_binding as DWORD;
         }
         i = i.wrapping_add(1);
     }
+
     if !(*fb).depth_stencil.is_null() {
         view_gl = wined3d_rendertarget_view_gl((*fb).depth_stencil);
-        ds_info.gl_view = (*view_gl).gl_view;
+        ds_info.gl_view = wined3d_rendertarget_view_gl_get(view_gl);
         ds_info.resource = (*view_gl).v.resource;
         ds_info.sub_resource_idx = (*view_gl).v.sub_resource_idx;
         ds_info.layer_count = (*view_gl).v.layer_count;
     }
+
     wined3d_context_gl_apply_fbo_state(
         context_gl,
-        GL_FRAMEBUFFER as GLenum,
-        &raw mut (*context_gl).blit_targets as *mut wined3d_rendertarget_info,
-        &raw mut ds_info,
+        GL_FRAMEBUFFER,
+        core::ptr::addr_of!((*context_gl).blit_targets) as *const wined3d_rendertarget_info,
+        core::ptr::addr_of!(ds_info),
         color_location,
-        (if !(*fb).depth_stencil.is_null() {
-            (*(*(*fb).depth_stencil).resource).draw_binding as ::core::ffi::c_int
+        if !(*fb).depth_stencil.is_null() {
+            (*(*(*fb).depth_stencil).resource).draw_binding as DWORD
         } else {
-            0 as ::core::ffi::c_int
-        }) as DWORD,
+            0 as DWORD
+        },
     );
+
     cur_mask = if !(*context_gl).current_fbo.is_null() {
-        &raw mut (*(*context_gl).current_fbo).rt_mask
+        core::ptr::addr_of_mut!((*(*context_gl).current_fbo).rt_mask)
     } else {
-        &raw mut (*context_gl).draw_buffers_mask
+        core::ptr::addr_of_mut!((*context_gl).draw_buffers_mask)
     };
     if rt_mask != *cur_mask {
         wined3d_context_gl_apply_draw_buffers(context_gl, rt_mask);
@@ -5911,31 +5606,41 @@ unsafe extern "C" fn wined3d_context_gl_setup_target(
     (*context_gl).c.current_rt.sub_resource_idx = sub_resource_idx;
 }
 
-unsafe extern "C" fn wined3d_context_gl_activate(mut context_gl: *mut wined3d_context_gl, mut texture: *mut wined3d_texture, mut sub_resource_idx: ::core::ffi::c_uint) {
-    wined3d_context_gl_enter(context_gl);
-    if !texture.is_null() && !(*texture).swapchain.is_null() && (*texture).swapchain != (*context_gl).c.swapchain {
+unsafe extern "C" fn wined3d_context_gl_activate(
+    context_gl: *mut wined3d_context_gl,
+    texture: *mut wined3d_texture,
+    sub_resource_idx: core::ffi::c_uint,
+    check_context: bool,
+) {
+    wined3d_context_gl_enter(context_gl, check_context);
+    if !texture.is_null() && !(*texture).swapchain.is_null() && (*texture).swapchain != (*context_gl).c.swapchain
+    {
         (*context_gl).c.swapchain = (*texture).swapchain;
     }
     wined3d_context_gl_update_window(context_gl);
     wined3d_context_gl_setup_target(context_gl, texture, sub_resource_idx);
-    if (*context_gl).valid() == 0 {
+    if (((*context_gl).valid()) == 0) {
         return;
     }
+
     if context_gl != wined3d_context_gl_get_current() {
         if wined3d_context_gl_set_current(context_gl) == 0 {
-            ERR!("Failed to activate the new context.\n");
+            ERR!(b"Failed to activate the new context.\n\0".as_ptr() as *const core::ffi::c_char);
         }
     } else if (*context_gl).needs_set() != 0 {
         wined3d_context_gl_set_gl_context(context_gl);
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_context_gl_acquire(mut device: *const wined3d_device, mut texture: *mut wined3d_texture, mut sub_resource_idx: ::core::ffi::c_uint) -> *mut wined3d_context {
+pub unsafe extern "C" fn wined3d_context_gl_acquire(device: *const wined3d_device, mut texture: *mut wined3d_texture, mut sub_resource_idx: ::core::ffi::c_uint) -> *mut wined3d_context {
     let mut current_context: *mut wined3d_context_gl = wined3d_context_gl_get_current();
-    let mut context_gl: *mut wined3d_context_gl = ::core::ptr::null_mut::<wined3d_context_gl>();
-    if !current_context.is_null() && (*current_context).c.destroyed() != 0 {
-        current_context = ::core::ptr::null_mut::<wined3d_context_gl>();
+    let mut context_gl: *mut wined3d_context_gl = core::ptr::null_mut();
+    let mut check_context: bool = false;
+
+    if !current_context.is_null() && (*current_context).c.destroyed() as core::ffi::c_int != 0 {
+        current_context = core::ptr::null_mut();
     }
+
     if texture.is_null() {
         if !current_context.is_null()
             && (*current_context).c.device == device as *mut wined3d_device
@@ -5943,25 +5648,25 @@ pub unsafe extern "C" fn wined3d_context_gl_acquire(mut device: *const wined3d_d
             texture = (*current_context).c.current_rt.texture;
             sub_resource_idx = (*current_context).c.current_rt.sub_resource_idx;
         } else {
-            let mut swapchain: *mut wined3d_swapchain =
-                *(*device).swapchains.offset(0 as isize);
+            let swapchain: *mut wined3d_swapchain = (*((*device).swapchains).add((0) as usize));
+
             if !(*swapchain).back_buffers.is_null() {
-                texture = *(*swapchain)
-                    .back_buffers
-                    .offset(0 as isize);
+                texture = *(*swapchain).back_buffers.add(0);
             } else {
                 texture = (*swapchain).front_buffer;
             }
-            sub_resource_idx = 0 as ::core::ffi::c_uint;
+            sub_resource_idx = 0;
         }
     }
+
     if !current_context.is_null() && (*current_context).c.current_rt.texture == texture {
         context_gl = current_context;
     } else if wined3d_resource_is_offscreen(core::ptr::addr_of_mut!((*texture).resource)) == 0 {
         context_gl = wined3d_swapchain_gl_get_context(wined3d_swapchain_gl((*texture).swapchain));
         if context_gl.is_null() {
-            return ::core::ptr::null_mut::<wined3d_context>();
+            return core::ptr::null_mut();
         }
+        check_context = true;
     } else {
         if !current_context.is_null()
             && (*current_context).c.device == device as *mut wined3d_device
@@ -5969,23 +5674,25 @@ pub unsafe extern "C" fn wined3d_context_gl_acquire(mut device: *const wined3d_d
             context_gl = current_context;
         } else {
             context_gl = wined3d_swapchain_gl_get_context(wined3d_swapchain_gl(
-                *(*device).swapchains.offset(0 as isize),
+                (*((*device).swapchains).add((0) as usize)),
             ));
             if context_gl.is_null() {
-                return ::core::ptr::null_mut::<wined3d_context>();
+                return core::ptr::null_mut();
             }
         }
     }
-    wined3d_context_gl_activate(context_gl, texture, sub_resource_idx);
-    return core::ptr::addr_of_mut!((*context_gl).c);
+
+    wined3d_context_gl_activate(context_gl, texture, sub_resource_idx, check_context);
+
+    core::ptr::addr_of_mut!((*context_gl).c)
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_context_gl_reacquire(mut context_gl: *mut wined3d_context_gl) -> *mut wined3d_context_gl {
-    let mut acquired_context: *mut wined3d_context = core::ptr::null_mut::<wined3d_context>();
-    let mut device: *mut wined3d_device = core::ptr::null_mut::<wined3d_device>();
+pub unsafe extern "C" fn wined3d_context_gl_reacquire(context_gl: *mut wined3d_context_gl) -> *mut wined3d_context_gl {
+    let mut acquired_context: *mut wined3d_context;
+    let mut device: *mut wined3d_device;
 
     if context_gl.is_null() || (*context_gl).tid != GetCurrentThreadId() {
-        return core::ptr::null_mut::<wined3d_context_gl>();
+        return core::ptr::null_mut();
     }
 
     device = (*context_gl).c.device;
@@ -5996,20 +5703,17 @@ pub unsafe extern "C" fn wined3d_context_gl_reacquire(mut context_gl: *mut wined
             context_gl,
             (*context_gl).c.current_rt.texture,
             (*context_gl).c.current_rt.sub_resource_idx,
+            false,
         );
         return context_gl;
     }
 
-    acquired_context = context_acquire(
-        device,
-        core::ptr::null_mut::<wined3d_texture>(),
-        0,
-    );
+    acquired_context = context_acquire(device, core::ptr::null_mut(), 0);
     if acquired_context != core::ptr::addr_of_mut!((*context_gl).c) {
         ERR!(
-            "Acquired context %p instead of %p.\n",
+            b"Acquired context %p instead of %p.\n\0".as_ptr() as *const core::ffi::c_char,
             acquired_context,
-            core::ptr::addr_of_mut!((*context_gl).c)
+            core::ptr::addr_of_mut!((*context_gl).c),
         );
     }
     return wined3d_context_gl(acquired_context);

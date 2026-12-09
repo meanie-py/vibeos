@@ -99,13 +99,6 @@ pub unsafe fn InterlockedExchangeAddSizeT(dest: *mut isize, value: isize) -> isi
 pub fn copysignf(x: f32, y: f32) -> f32 {
     f32::from_bits((x.to_bits() & 0x7fff_ffff) | (y.to_bits() & 0x8000_0000))
 }
-/// wine/debug.h's `wine_dbgstr_point`.
-pub unsafe fn wine_dbgstr_point(pt: *const POINT) -> *const c_char {
-    if pt.is_null() {
-        return c"(null)".as_ptr();
-    }
-    wine_dbg_sprintf(c"(%d,%d)".as_ptr(), (*pt).x as c_int, (*pt).y as c_int)
-}
 extern "C" {
     // msvcrt has no `_recalloc` export here: <malloc.h> makes it dllimport, satisfied by
     // msvcrtex's recalloc.c `__imp__recalloc` pointer to its own `recalloc`. A plain call
@@ -164,7 +157,11 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+// <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
+macro_rules! assert {
+    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
+}
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
@@ -172,28 +169,28 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 pub const ARG0: i32 = 4; // clang, utils.c
 pub const ARG1: i32 = 1; // clang, utils.c
 pub const ARG2: i32 = 2; // clang, utils.c
-pub const STATE_BASEVERTEXINDEX: i32 = 0x17D; // clang, adapter_vk.c
-pub const STATE_BLEND: i32 = 0x180; // clang, adapter_vk.c
-pub const STATE_BLEND_FACTOR: i32 = 0x181; // clang, adapter_vk.c
-pub const STATE_COMPUTE_CONSTANT_BUFFER: i32 = 0x186; // clang, context_vk.c
-pub const STATE_COMPUTE_HIGHEST: i32 = 0x188; // clang, adapter_gl.c
-pub const STATE_COMPUTE_OFFSET: i32 = 0x185; // clang, context.c
-pub const STATE_COMPUTE_SHADER: i32 = 0x185; // clang, context_vk.c
-pub const STATE_COMPUTE_SHADER_RESOURCE_BINDING: i32 = 0x187; // clang, adapter_vk.c
-pub const STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING: i32 = 0x188; // clang, adapter_vk.c
-pub const STATE_DEPTH_BOUNDS: i32 = 0x17C; // clang, adapter_vk.c
-pub const STATE_DEPTH_STENCIL: i32 = 0x183; // clang, adapter_vk.c
-pub const STATE_FRAMEBUFFER: i32 = 0x17E; // clang, adapter_vk.c
+pub const STATE_BASEVERTEXINDEX: i32 = 0x175; // clang, adapter_vk.c
+pub const STATE_BLEND: i32 = 0x178; // clang, adapter_vk.c
+pub const STATE_BLEND_FACTOR: i32 = 0x179; // clang, adapter_vk.c
+pub const STATE_COMPUTE_CONSTANT_BUFFER: i32 = 0x17E; // clang, context_vk.c
+pub const STATE_COMPUTE_HIGHEST: i32 = 0x180; // clang, adapter_gl.c
+pub const STATE_COMPUTE_OFFSET: i32 = 0x17D; // clang, context.c
+pub const STATE_COMPUTE_SHADER: i32 = 0x17D; // clang, context_vk.c
+pub const STATE_COMPUTE_SHADER_RESOURCE_BINDING: i32 = 0x17F; // clang, adapter_vk.c
+pub const STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING: i32 = 0x180; // clang, adapter_vk.c
+pub const STATE_DEPTH_BOUNDS: i32 = 0x174; // clang, adapter_vk.c
+pub const STATE_DEPTH_STENCIL: i32 = 0x17B; // clang, adapter_vk.c
+pub const STATE_FRAMEBUFFER: i32 = 0x176; // clang, adapter_vk.c
 pub const STATE_GRAPHICS_SHADER_RESOURCE_BINDING: i32 = 0x16C; // clang, adapter_vk.c
 pub const STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING: i32 = 0x16D; // clang, adapter_vk.c
-pub const STATE_HIGHEST: i32 = 0x188; // clang, context.c
+pub const STATE_HIGHEST: i32 = 0x180; // clang, context.c
 pub const STATE_INDEXBUFFER: i32 = 0x16F; // clang, adapter_vk.c
-pub const STATE_RASTERIZER: i32 = 0x17B; // clang, adapter_vk.c
-pub const STATE_SAMPLE_MASK: i32 = 0x182; // clang, adapter_vk.c
+pub const STATE_RASTERIZER: i32 = 0x173; // clang, adapter_vk.c
+pub const STATE_SAMPLE_MASK: i32 = 0x17A; // clang, adapter_vk.c
 pub const STATE_SCISSORRECT: i32 = 0x172; // clang, adapter_vk.c
-pub const STATE_STENCIL_REF: i32 = 0x184; // clang, adapter_vk.c
+pub const STATE_STENCIL_REF: i32 = 0x17C; // clang, adapter_vk.c
 pub const STATE_STREAMSRC: i32 = 0x16E; // clang, adapter_vk.c
-pub const STATE_STREAM_OUTPUT: i32 = 0x17F; // clang, adapter_vk.c
+pub const STATE_STREAM_OUTPUT: i32 = 0x177; // clang, adapter_vk.c
 pub const STATE_VDECL: i32 = 0x170; // clang, adapter_vk.c
 pub const STATE_VIEWPORT: i32 = 0x171; // clang, adapter_vk.c
 pub const STATUS_GRAPHICS_VIDPN_SOURCE_IN_USE: NTSTATUS = 0xC01E0342_u32 as NTSTATUS; // clang, directx.c
@@ -208,8 +205,13 @@ pub const VK_API_VERSION_1_2: uint32_t = 0x402000; // clang, adapter_vk.c
 pub const VK_API_VERSION_1_3: uint32_t = 0x403000; // clang, adapter_vk.c
 pub const WINED3D_ALPHA_TO_COVERAGE_DISABLE: DWORD = 0x304D3241; // clang, stateblock.c
 pub const WINED3D_ALPHA_TO_COVERAGE_ENABLE: DWORD = 0x314D3241; // clang, stateblock.c
+pub const WINED3D_CS_OP_DECODE: i32 = 0x32; // clang, cs.c
+pub const WINED3D_CS_OP_DISCARD_RESOURCE: i32 = 3; // clang, cs.c
+pub const WINED3D_CS_OP_SET_EXTRA_PS_ARGS: i32 = 0x20; // clang, cs.c
+pub const WINED3D_CS_OP_SET_EXTRA_VS_ARGS: i32 = 0x1F; // clang, cs.c
 pub const WINED3D_HIGHEST_TEXTURE_STATE: i32 = 0x11; // clang, context_gl.c
 pub const WINED3D_HIGHEST_TRANSFORM_STATE: u32 = 0x1FF; // clang, stateblock.c
+pub const WINED3D_VERTEX_SAMPLER_OFFSET: i32 = 0x10; // clang, stateblock.c
 pub const WINEHIGHEST_RENDER_STATE: i32 = 0xD1; // clang, ffp_gl.c
 // ==== end port facts ====
 
@@ -218,7 +220,7 @@ extern "C" {
     pub fn declare_in_varying(gl_info: *const wined3d_gl_info, buffer: *mut wined3d_string_buffer, flat: BOOL, format: *const ::core::ffi::c_char, ...);
     pub fn declare_out_varying(gl_info: *const wined3d_gl_info, buffer: *mut wined3d_string_buffer, flat: BOOL, format: *const i8, ...);
     pub fn shader_addline(buffer: *mut wined3d_string_buffer, format: *const i8, ...) -> i32;
-    pub fn shader_glsl_gen_sample_code(ins: *const wined3d_shader_instruction, sampler_bind_idx: ::core::ffi::c_uint, sample_function: *const glsl_sample_function, swizzle: DWORD, dx: *const ::core::ffi::c_char, dy: *const ::core::ffi::c_char, bias: *const ::core::ffi::c_char, offset: *const wined3d_shader_texel_offset, coord_reg_fmt: *const ::core::ffi::c_char, ...);
+    pub fn shader_glsl_gen_sample_code(ins: *const wined3d_shader_instruction, sampler_bind_idx: core::ffi::c_uint, sample_function: *const glsl_sample_function, swizzle: DWORD, dx: *const core::ffi::c_char, dy: *const core::ffi::c_char, bias: *const core::ffi::c_char, offset: *const wined3d_shader_texel_offset, coord_reg_fmt: *const core::ffi::c_char, ...);
     pub fn string_buffer_sprintf(buffer: *mut wined3d_string_buffer, format: *const i8, ...);
 }
 // ==== end port variadic ====
@@ -313,6 +315,7 @@ pub const ARB_TEXTURE_CUBE_MAP_ARRAY: wined3d_gl_extension = wined3d_gl_extensio
 pub const ARB_TEXTURE_ENV_COMBINE: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_ENV_COMBINE; // island enum // gen:76f9dea8b63e
 pub const ARB_TEXTURE_ENV_DOT3: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_ENV_DOT3; // island enum // gen:82db77fdf3ff
 pub const ARB_TEXTURE_FILTER_ANISOTROPIC: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_FILTER_ANISOTROPIC; // island enum // gen:d177cec0dbdb
+pub const ARB_TEXTURE_FILTER_MINMAX: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_FILTER_MINMAX; // island enum // gen:62a5ae89d5e9
 pub const ARB_TEXTURE_FLOAT: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_FLOAT; // island enum // gen:27b98c0de024
 pub const ARB_TEXTURE_GATHER: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_GATHER; // island enum // gen:d7349c84d92e
 pub const ARB_TEXTURE_MIRRORED_REPEAT: wined3d_gl_extension = wined3d_gl_extension_ARB_TEXTURE_MIRRORED_REPEAT; // island enum // gen:996d651152e9
@@ -342,6 +345,7 @@ pub const ATI_SEPARATE_STENCIL: wined3d_gl_extension = wined3d_gl_extension_ATI_
 pub const ATI_TEXTURE_COMPRESSION_3DC: wined3d_gl_extension = wined3d_gl_extension_ATI_TEXTURE_COMPRESSION_3DC; // island enum // gen:984414c9897f
 pub const ATI_TEXTURE_ENV_COMBINE3: wined3d_gl_extension = wined3d_gl_extension_ATI_TEXTURE_ENV_COMBINE3; // island enum // gen:4eb401962f2d
 pub const ATI_TEXTURE_MIRROR_ONCE: wined3d_gl_extension = wined3d_gl_extension_ATI_TEXTURE_MIRROR_ONCE; // island enum // gen:a5b8e930a8e3
+pub const CARD_AMD_RADEON_680M: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_680M; // island enum // gen:34b71c67777f
 pub const CARD_AMD_RADEON_7200: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_7200; // island enum // gen:ba09aace54dd
 pub const CARD_AMD_RADEON_8500: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_8500; // island enum // gen:5a0738d5b6e0
 pub const CARD_AMD_RADEON_9500: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_9500; // island enum // gen:76a2ce1cf620
@@ -393,9 +397,11 @@ pub const CARD_AMD_RADEON_R9_M395X: wined3d_pci_device = wined3d_pci_device_CARD
 pub const CARD_AMD_RADEON_RAVEN: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RAVEN; // island enum // gen:3fc04c2d6cb6
 pub const CARD_AMD_RADEON_RX_460: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_460; // island enum // gen:54655dca1a44
 pub const CARD_AMD_RADEON_RX_480: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_480; // island enum // gen:b610a72219b6
+pub const CARD_AMD_RADEON_RX_6700_XT: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_6700_XT; // island enum // gen:582c3b2e40be
 pub const CARD_AMD_RADEON_RX_NAVI_10: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_NAVI_10; // island enum // gen:210df270096e
 pub const CARD_AMD_RADEON_RX_NAVI_14: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_NAVI_14; // island enum // gen:f7ff67254541
 pub const CARD_AMD_RADEON_RX_NAVI_21: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_NAVI_21; // island enum // gen:0928fbed52f1
+pub const CARD_AMD_RADEON_RX_NAVI_44: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_NAVI_44; // island enum // gen:5e621edccab8
 pub const CARD_AMD_RADEON_RX_VEGA_10: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_VEGA_10; // island enum // gen:1dc5bafd1b0e
 pub const CARD_AMD_RADEON_RX_VEGA_12: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_VEGA_12; // island enum // gen:359ae4e2da40
 pub const CARD_AMD_RADEON_RX_VEGA_20: wined3d_pci_device = wined3d_pci_device_CARD_AMD_RADEON_RX_VEGA_20; // island enum // gen:4cd8b055ebfb
@@ -482,10 +488,12 @@ pub const CARD_INTEL_SNBD: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_SN
 pub const CARD_INTEL_SNBM: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_SNBM; // island enum // gen:55512cdf6d35
 pub const CARD_INTEL_SNBS: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_SNBS; // island enum // gen:046884d9e62f
 pub const CARD_INTEL_UHD617: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD617; // island enum // gen:720ce0490022
-pub const CARD_INTEL_UHD620: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD620; // island enum // gen:335a82be8ed5
+pub const CARD_INTEL_UHD620_1: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD620_1; // island enum // gen:ca20266904da
+pub const CARD_INTEL_UHD620_2: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD620_2; // island enum // gen:bee94b62c5ef
 pub const CARD_INTEL_UHD630_1: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD630_1; // island enum // gen:d12d99b36790
 pub const CARD_INTEL_UHD630_2: wined3d_pci_device = wined3d_pci_device_CARD_INTEL_UHD630_2; // island enum // gen:f9d90ff314f2
 pub const CARD_NVIDIA_AMPERE_A10: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_AMPERE_A10; // island enum // gen:195ad5de38ce
+pub const CARD_NVIDIA_AMPERE_A10G: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_AMPERE_A10G; // island enum // gen:432edad26000
 pub const CARD_NVIDIA_GEFORCE2: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE2; // island enum // gen:f9cd0a1956d9
 pub const CARD_NVIDIA_GEFORCE2_MX: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE2_MX; // island enum // gen:28d2fee12cac
 pub const CARD_NVIDIA_GEFORCE3: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE3; // island enum // gen:394cdcfaa0ba
@@ -643,6 +651,7 @@ pub const CARD_NVIDIA_GEFORCE_RTX3080_12GB: wined3d_pci_device = wined3d_pci_dev
 pub const CARD_NVIDIA_GEFORCE_RTX3090: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX3090; // island enum // gen:515ba2621cc5
 pub const CARD_NVIDIA_GEFORCE_RTX3090TI: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX3090TI; // island enum // gen:6d67c1554865
 pub const CARD_NVIDIA_GEFORCE_RTX4060: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4060; // island enum // gen:2ee66b929b2e
+pub const CARD_NVIDIA_GEFORCE_RTX4060M: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4060M; // island enum // gen:63a88eefe321
 pub const CARD_NVIDIA_GEFORCE_RTX4060TI16G: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4060TI16G; // island enum // gen:6aa40abada82
 pub const CARD_NVIDIA_GEFORCE_RTX4060TI8G: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4060TI8G; // island enum // gen:716c302fda8e
 pub const CARD_NVIDIA_GEFORCE_RTX4070: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4070; // island enum // gen:9ca2452bbedc
@@ -652,6 +661,7 @@ pub const CARD_NVIDIA_GEFORCE_RTX4070TISUPER: wined3d_pci_device = wined3d_pci_d
 pub const CARD_NVIDIA_GEFORCE_RTX4080: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4080; // island enum // gen:3255d3b83c89
 pub const CARD_NVIDIA_GEFORCE_RTX4080SUPER: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4080SUPER; // island enum // gen:3628ae13af11
 pub const CARD_NVIDIA_GEFORCE_RTX4090: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_GEFORCE_RTX4090; // island enum // gen:bdab5a4792fa
+pub const CARD_NVIDIA_L4: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_L4; // island enum // gen:e2c3e06d7970
 pub const CARD_NVIDIA_RIVA_128: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_RIVA_128; // island enum // gen:ef49ed30f592
 pub const CARD_NVIDIA_RIVA_TNT2: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_RIVA_TNT2; // island enum // gen:3481b0830a0a
 pub const CARD_NVIDIA_RIVA_TNT: wined3d_pci_device = wined3d_pci_device_CARD_NVIDIA_RIVA_TNT; // island enum // gen:7b1644256fc3
@@ -669,7 +679,7 @@ pub const CHANNEL_SOURCE_X: fixup_channel_source = fixup_channel_source_CHANNEL_
 pub const CHANNEL_SOURCE_Y: fixup_channel_source = fixup_channel_source_CHANNEL_SOURCE_Y; // island enum // gen:64ebf07db884
 pub const CHANNEL_SOURCE_Z: fixup_channel_source = fixup_channel_source_CHANNEL_SOURCE_Z; // island enum // gen:4a8415a88698
 pub const CHANNEL_SOURCE_ZERO: fixup_channel_source = fixup_channel_source_CHANNEL_SOURCE_ZERO; // island enum // gen:c7f2011ce833
-pub const CHAR_BIT: u32 = 8; // mspaint-rust/src/prelude.rs // gen:949c91f18890
+pub const CHAR_BIT: u32 = 8; // msi-rust/src/types_amd64.rs // gen:edb2b85cafbe
 pub const COMPLEX_FIXUP_NONE: complex_fixup = complex_fixup_COMPLEX_FIXUP_NONE; // island enum // gen:82312365207a
 pub const COMPLEX_FIXUP_NV12: complex_fixup = complex_fixup_COMPLEX_FIXUP_NV12; // island enum // gen:01ac1a73faef
 pub const COMPLEX_FIXUP_P8: complex_fixup = complex_fixup_COMPLEX_FIXUP_P8; // island enum // gen:6106f27dedf9
@@ -686,6 +696,7 @@ pub const D3DDDIFMT_R8G8B8: _D3DDDIFORMAT = _D3DDDIFORMAT_D3DDDIFMT_R8G8B8; // i
 pub const D3DDDIFMT_X1R5G5B5: _D3DDDIFORMAT = _D3DDDIFORMAT_D3DDDIFMT_X1R5G5B5; // island enum // gen:941735a3833b
 pub const D3DDDIFMT_X4R4G4B4: _D3DDDIFORMAT = _D3DDDIFORMAT_D3DDDIFMT_X4R4G4B4; // island enum // gen:58adbeddf8f6
 pub const D3DDDIFMT_X8R8G8B8: _D3DDDIFORMAT = _D3DDDIFORMAT_D3DDDIFMT_X8R8G8B8; // island enum // gen:f81202601d7a
+pub const D3DKMT_ESCAPE_SET_PRESENT_RECT_WINE: _D3DKMT_ESCAPETYPE = _D3DKMT_ESCAPETYPE_D3DKMT_ESCAPE_SET_PRESENT_RECT_WINE; // island enum // gen:7ba38279816e
 pub const D3DKMT_VIDPNSOURCEOWNER_EXCLUSIVE: _D3DKMT_VIDPNSOURCEOWNER_TYPE = _D3DKMT_VIDPNSOURCEOWNER_TYPE_D3DKMT_VIDPNSOURCEOWNER_EXCLUSIVE; // island enum // gen:ddf1d6b4d5d2
 pub const D3DKMT_VIDPNSOURCEOWNER_SHARED: _D3DKMT_VIDPNSOURCEOWNER_TYPE = _D3DKMT_VIDPNSOURCEOWNER_TYPE_D3DKMT_VIDPNSOURCEOWNER_SHARED; // island enum // gen:d31c5d7062fe
 pub const DCX_USESTYLE: u32 = 65536; // comctl32-rust/src/types_amd64.rs // gen:3a026749848d
@@ -746,15 +757,13 @@ pub const EXT_TEXTURE_SHARED_EXPONENT: wined3d_gl_extension = wined3d_gl_extensi
 pub const EXT_TEXTURE_SNORM: wined3d_gl_extension = wined3d_gl_extension_EXT_TEXTURE_SNORM; // island enum // gen:ed4bede6d9ca
 pub const EXT_TEXTURE_SRGB: wined3d_gl_extension = wined3d_gl_extension_EXT_TEXTURE_SRGB; // island enum // gen:2a7159a23562
 pub const EXT_TEXTURE_SRGB_DECODE: wined3d_gl_extension = wined3d_gl_extension_EXT_TEXTURE_SRGB_DECODE; // island enum // gen:0e95d9fde646
-pub const FOGSOURCE_FFP: fogsource = fogsource_FOGSOURCE_FFP; // island enum // gen:324bd73234e5
-pub const FOGSOURCE_VS: fogsource = fogsource_FOGSOURCE_VS; // island enum // gen:2dce0f7eaea8
 pub const HW_VENDOR_AMD: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_AMD; // island enum // gen:1322ad31e730
 pub const HW_VENDOR_INTEL: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_INTEL; // island enum // gen:3f96109dc590
 pub const HW_VENDOR_NVIDIA: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_NVIDIA; // island enum // gen:be554ec3faef
 pub const HW_VENDOR_REDHAT: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_REDHAT; // island enum // gen:4d4476eba6f0
 pub const HW_VENDOR_SOFTWARE: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_SOFTWARE; // island enum // gen:db8f7da334ec
 pub const HW_VENDOR_VMWARE: wined3d_pci_vendor = wined3d_pci_vendor_HW_VENDOR_VMWARE; // island enum // gen:16b6186a06ca
-pub const LONG_MAX: u32 = 2147483647; // msv1_0-rust/src/types_amd64.rs // gen:446779415045
+pub const LONG_MAX: u32 = 2147483647; // msi-rust/src/types_amd64.rs // gen:a76c5752b9d5
 pub const NV_FENCE: wined3d_gl_extension = wined3d_gl_extension_NV_FENCE; // island enum // gen:febb60609d47
 pub const NV_FOG_DISTANCE: wined3d_gl_extension = wined3d_gl_extension_NV_FOG_DISTANCE; // island enum // gen:bda089d965db
 pub const NV_FRAGMENT_PROGRAM2: wined3d_gl_extension = wined3d_gl_extension_NV_FRAGMENT_PROGRAM2; // island enum // gen:c99481695ea7
@@ -778,7 +787,21 @@ pub const NV_VERTEX_PROGRAM: wined3d_gl_extension = wined3d_gl_extension_NV_VERT
 pub const QUERY_BUILDING: wined3d_query_state = wined3d_query_state_QUERY_BUILDING; // island enum // gen:dd592429bb8b
 pub const QUERY_CREATED: wined3d_query_state = wined3d_query_state_QUERY_CREATED; // island enum // gen:e336818fdae7
 pub const QUERY_SIGNALLED: wined3d_query_state = wined3d_query_state_QUERY_SIGNALLED; // island enum // gen:9bcca5abc1d6
-pub const TLS_OUT_OF_INDEXES: DWORD = 0xFFFF_FFFF; // menuband-rust/src/prelude.rs // gen:08ba168bc7a9
+pub const STD_VIDEO_H264_LEVEL_IDC_1_0: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_1_0; // island enum // gen:ee52c01e2836
+pub const STD_VIDEO_H264_LEVEL_IDC_1_1: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_1_1; // island enum // gen:5393fc90edc3
+pub const STD_VIDEO_H264_LEVEL_IDC_1_2: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_1_2; // island enum // gen:bdc6dc445de6
+pub const STD_VIDEO_H264_LEVEL_IDC_2_1: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_2_1; // island enum // gen:9b62367cbbe4
+pub const STD_VIDEO_H264_LEVEL_IDC_2_2: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_2_2; // island enum // gen:8fbecf5175c0
+pub const STD_VIDEO_H264_LEVEL_IDC_3_1: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_3_1; // island enum // gen:aa41fa4dd077
+pub const STD_VIDEO_H264_LEVEL_IDC_3_2: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_3_2; // island enum // gen:806208428d13
+pub const STD_VIDEO_H264_LEVEL_IDC_4_0: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_4_0; // island enum // gen:b2402e3d51d1
+pub const STD_VIDEO_H264_LEVEL_IDC_4_2: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_4_2; // island enum // gen:52f13ab3c353
+pub const STD_VIDEO_H264_LEVEL_IDC_5_0: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_5_0; // island enum // gen:d192f91a3efa
+pub const STD_VIDEO_H264_LEVEL_IDC_5_1: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_5_1; // island enum // gen:bc15484f07a8
+pub const STD_VIDEO_H264_LEVEL_IDC_6_0: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_6_0; // island enum // gen:e76f5f8c52a4
+pub const STD_VIDEO_H264_LEVEL_IDC_6_2: StdVideoH264LevelIdc = StdVideoH264LevelIdc_STD_VIDEO_H264_LEVEL_IDC_6_2; // island enum // gen:94ed3e6179d3
+pub const STD_VIDEO_H264_PROFILE_IDC_HIGH: StdVideoH264ProfileIdc = StdVideoH264ProfileIdc_STD_VIDEO_H264_PROFILE_IDC_HIGH; // island enum // gen:d8aa8abb49ad
+pub const TLS_OUT_OF_INDEXES: DWORD = 0xFFFF_FFFF; // comdlg32-rust/src/prelude.rs // gen:a6cc0b016cdf
 pub const UINT8_MAX: u32 = 255; // mf-rust/src/types_amd64.rs // gen:366f8ddf8244
 pub const UINT_MAX: u32 = 4294967295; // comctl32-rust/src/prelude.rs // gen:1b06153cd4a1
 pub const VKD3D_SHADER_API_VERSION_1_12: vkd3d_shader_api_version = vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_12; // island enum // gen:383b92ba3449
@@ -787,6 +810,9 @@ pub const VKD3D_SHADER_API_VERSION_1_7: vkd3d_shader_api_version = vkd3d_shader_
 pub const VKD3D_SHADER_BINDING_FLAG_BUFFER: vkd3d_shader_binding_flag = vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_BUFFER; // island enum // gen:11a3aecd770f
 pub const VKD3D_SHADER_BINDING_FLAG_IMAGE: vkd3d_shader_binding_flag = vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_IMAGE; // island enum // gen:a7fd8fc999dc
 pub const VKD3D_SHADER_COMPILE_OPTION_API_VERSION: vkd3d_shader_compile_option_name = vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_API_VERSION; // island enum // gen:3791ef73f627
+pub const VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV: vkd3d_shader_compile_option_name = vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV; // island enum // gen:9f8f8911c5e0
+pub const VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_R32: vkd3d_shader_compile_option_typed_uav = vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_R32; // island enum // gen:e5d85e581061
+pub const VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_UNKNOWN: vkd3d_shader_compile_option_typed_uav = vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_UNKNOWN; // island enum // gen:f6447048bc44
 pub const VKD3D_SHADER_COMPILE_OPTION_WRITE_TESS_GEOM_POINT_SIZE: vkd3d_shader_compile_option_name = vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WRITE_TESS_GEOM_POINT_SIZE; // island enum // gen:0249b4b4f95a
 pub const VKD3D_SHADER_D3DBC_BOOL_CONSTANT_REGISTER: vkd3d_shader_d3dbc_constant_register = vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_BOOL_CONSTANT_REGISTER; // island enum // gen:5057c84d1d4a
 pub const VKD3D_SHADER_D3DBC_FLOAT_CONSTANT_REGISTER: vkd3d_shader_d3dbc_constant_register = vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_FLOAT_CONSTANT_REGISTER; // island enum // gen:cf207c6f9b15
@@ -799,10 +825,17 @@ pub const VKD3D_SHADER_DESCRIPTOR_TYPE_UAV: vkd3d_shader_descriptor_type = vkd3d
 pub const VKD3D_SHADER_LOG_NONE: vkd3d_shader_log_level = vkd3d_shader_log_level_VKD3D_SHADER_LOG_NONE; // island enum // gen:80a28770486b
 pub const VKD3D_SHADER_LOG_WARNING: vkd3d_shader_log_level = vkd3d_shader_log_level_VKD3D_SHADER_LOG_WARNING; // island enum // gen:093bcb4b5eec
 pub const VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32: vkd3d_shader_parameter_data_type = vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32; // island enum // gen:983d845ac234
+pub const VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32_VEC4: vkd3d_shader_parameter_data_type = vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32_VEC4; // island enum // gen:424b08990a61
 pub const VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32: vkd3d_shader_parameter_data_type = vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32; // island enum // gen:f6a645f12b16
 pub const VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC; // island enum // gen:70b4de9663b7
 pub const VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF; // island enum // gen:5f641a84bba8
+pub const VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_0: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_0; // island enum // gen:09eb0d320128
+pub const VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_MASK: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_MASK; // island enum // gen:d1cae7415997
 pub const VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION; // island enum // gen:0348540d5c25
+pub const VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE; // island enum // gen:9fd32304eda3
+pub const VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX; // island enum // gen:7ce79c870c43
+pub const VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MIN: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MIN; // island enum // gen:b54ff6f51142
+pub const VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE; // island enum // gen:bf567f9d58fa
 pub const VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT: vkd3d_shader_parameter_name = vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT; // island enum // gen:8e5b837b69bf
 pub const VKD3D_SHADER_PARAMETER_TYPE_BUFFER: vkd3d_shader_parameter_type = vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_BUFFER; // island enum // gen:2c0a77d2289e
 pub const VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT: vkd3d_shader_parameter_type = vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT; // island enum // gen:9d0ebb5f19bc
@@ -813,6 +846,9 @@ pub const VKD3D_SHADER_RESOURCE_DATA_MIXED: vkd3d_shader_resource_data_type = vk
 pub const VKD3D_SHADER_RESOURCE_DATA_SNORM: vkd3d_shader_resource_data_type = vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_SNORM; // island enum // gen:57c7d54107a8
 pub const VKD3D_SHADER_RESOURCE_DATA_UINT: vkd3d_shader_resource_data_type = vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UINT; // island enum // gen:9d2bf2cd0b8d
 pub const VKD3D_SHADER_RESOURCE_DATA_UNORM: vkd3d_shader_resource_data_type = vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UNORM; // island enum // gen:dee62281cd5a
+pub const VKD3D_SHADER_RESOURCE_TEXTURE_2D: vkd3d_shader_resource_type = vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2D; // island enum // gen:98e08ea652b8
+pub const VKD3D_SHADER_RESOURCE_TEXTURE_3D: vkd3d_shader_resource_type = vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_3D; // island enum // gen:6854216f1de7
+pub const VKD3D_SHADER_RESOURCE_TEXTURE_CUBE: vkd3d_shader_resource_type = vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBE; // island enum // gen:18bad28f8db8
 pub const VKD3D_SHADER_SOURCE_D3D_BYTECODE: vkd3d_shader_source_type = vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_D3D_BYTECODE; // island enum // gen:6ef851cb85ad
 pub const VKD3D_SHADER_SOURCE_DXBC_TPF: vkd3d_shader_source_type = vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_TPF; // island enum // gen:b4ebef77e9d6
 pub const VKD3D_SHADER_SOURCE_HLSL: vkd3d_shader_source_type = vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_HLSL; // island enum // gen:ae9e3089226a
@@ -820,6 +856,7 @@ pub const VKD3D_SHADER_SOURCE_NONE: vkd3d_shader_source_type = vkd3d_shader_sour
 pub const VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0: vkd3d_shader_spirv_environment = vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0; // island enum // gen:ea0898ee6ae0
 pub const VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT: vkd3d_shader_spirv_extension = vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT; // island enum // gen:b61d4bbce0e7
 pub const VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO: vkd3d_shader_structure_type = vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO; // island enum // gen:1c9428a25d85
+pub const VKD3D_SHADER_STRUCTURE_TYPE_D3DBC_SOURCE_INFO: vkd3d_shader_structure_type = vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_D3DBC_SOURCE_INFO; // island enum // gen:c75254369ec7
 pub const VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO: vkd3d_shader_structure_type = vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO; // island enum // gen:43b8af7b977b
 pub const VKD3D_SHADER_STRUCTURE_TYPE_INTERFACE_INFO: vkd3d_shader_structure_type = vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_INTERFACE_INFO; // island enum // gen:688b2f24a411
 pub const VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO: vkd3d_shader_structure_type = vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO; // island enum // gen:db258723b515
@@ -902,6 +939,7 @@ pub const VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT: VkBufferUsa
 pub const VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT: VkBufferUsageFlagBits = VkBufferUsageFlagBits_VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT; // island enum // gen:ad130cf957c1
 pub const VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT: VkBufferUsageFlagBits = VkBufferUsageFlagBits_VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT; // island enum // gen:b7fb53e55a10
 pub const VK_BUFFER_USAGE_VERTEX_BUFFER_BIT: VkBufferUsageFlagBits = VkBufferUsageFlagBits_VK_BUFFER_USAGE_VERTEX_BUFFER_BIT; // island enum // gen:78a74c654845
+pub const VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR: VkBufferUsageFlagBits = VkBufferUsageFlagBits_VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR; // island enum // gen:4bd5ee222c36
 pub const VK_COLOR_COMPONENT_A_BIT: VkColorComponentFlagBits = VkColorComponentFlagBits_VK_COLOR_COMPONENT_A_BIT; // island enum // gen:1c5e50225a99
 pub const VK_COLOR_COMPONENT_B_BIT: VkColorComponentFlagBits = VkColorComponentFlagBits_VK_COLOR_COMPONENT_B_BIT; // island enum // gen:f1e395fe4daf
 pub const VK_COLOR_COMPONENT_G_BIT: VkColorComponentFlagBits = VkColorComponentFlagBits_VK_COLOR_COMPONENT_G_BIT; // island enum // gen:d889900518d1
@@ -950,6 +988,7 @@ pub const VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE_EXT: VkDynamicState = VkDynamicStat
 pub const VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE_EXT; // island enum // gen:06786a989704
 pub const VK_DYNAMIC_STATE_FRONT_FACE_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_FRONT_FACE_EXT; // island enum // gen:738628e50220
 pub const VK_DYNAMIC_STATE_PATCH_CONTROL_POINTS_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_PATCH_CONTROL_POINTS_EXT; // island enum // gen:40eb8cdf3c30
+pub const VK_DYNAMIC_STATE_POLYGON_MODE_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_POLYGON_MODE_EXT; // island enum // gen:db1b6db6eeb5
 pub const VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE_EXT; // island enum // gen:7e5f3e434836
 pub const VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY_EXT; // island enum // gen:e667198e06e5
 pub const VK_DYNAMIC_STATE_RASTERIZATION_SAMPLES_EXT: VkDynamicState = VkDynamicState_VK_DYNAMIC_STATE_RASTERIZATION_SAMPLES_EXT; // island enum // gen:172781e1bab6
@@ -1021,14 +1060,17 @@ pub const VK_FORMAT_FEATURE_TRANSFER_DST_BIT: VkFormatFeatureFlagBits = VkFormat
 pub const VK_FORMAT_FEATURE_TRANSFER_SRC_BIT: VkFormatFeatureFlagBits = VkFormatFeatureFlagBits_VK_FORMAT_FEATURE_TRANSFER_SRC_BIT; // island enum // gen:4f674b92e735
 pub const VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT: VkFormatFeatureFlagBits = VkFormatFeatureFlagBits_VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT; // island enum // gen:e6aa435c36b2
 pub const VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT: VkFormatFeatureFlagBits = VkFormatFeatureFlagBits_VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT; // island enum // gen:194afd36b935
+pub const VK_FORMAT_G8_B8R8_2PLANE_420_UNORM: VkFormat = VkFormat_VK_FORMAT_G8_B8R8_2PLANE_420_UNORM; // island enum // gen:973ec58a05fa
 pub const VK_FORMAT_R16G16B16A16_SFLOAT: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_SFLOAT; // island enum // gen:41708fb7e0e7
 pub const VK_FORMAT_R16G16B16A16_SINT: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_SINT; // island enum // gen:f1dc83ac85c9
 pub const VK_FORMAT_R16G16B16A16_SNORM: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_SNORM; // island enum // gen:3bc7723efbda
+pub const VK_FORMAT_R16G16B16A16_SSCALED: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_SSCALED; // island enum // gen:9bd8de7766f8
 pub const VK_FORMAT_R16G16B16A16_UINT: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_UINT; // island enum // gen:1068a0c752be
 pub const VK_FORMAT_R16G16B16A16_UNORM: VkFormat = VkFormat_VK_FORMAT_R16G16B16A16_UNORM; // island enum // gen:a3598403addc
 pub const VK_FORMAT_R16G16_SFLOAT: VkFormat = VkFormat_VK_FORMAT_R16G16_SFLOAT; // island enum // gen:5ab71d8d3668
 pub const VK_FORMAT_R16G16_SINT: VkFormat = VkFormat_VK_FORMAT_R16G16_SINT; // island enum // gen:f051b8831932
 pub const VK_FORMAT_R16G16_SNORM: VkFormat = VkFormat_VK_FORMAT_R16G16_SNORM; // island enum // gen:31ce863b3577
+pub const VK_FORMAT_R16G16_SSCALED: VkFormat = VkFormat_VK_FORMAT_R16G16_SSCALED; // island enum // gen:6a0d1baa9ee6
 pub const VK_FORMAT_R16G16_UINT: VkFormat = VkFormat_VK_FORMAT_R16G16_UINT; // island enum // gen:a6d778ded9cd
 pub const VK_FORMAT_R16G16_UNORM: VkFormat = VkFormat_VK_FORMAT_R16G16_UNORM; // island enum // gen:f1d52751e6e2
 pub const VK_FORMAT_R16_SFLOAT: VkFormat = VkFormat_VK_FORMAT_R16_SFLOAT; // island enum // gen:d6e66cdcdb88
@@ -1055,6 +1097,7 @@ pub const VK_FORMAT_R8G8B8A8_SNORM: VkFormat = VkFormat_VK_FORMAT_R8G8B8A8_SNORM
 pub const VK_FORMAT_R8G8B8A8_SRGB: VkFormat = VkFormat_VK_FORMAT_R8G8B8A8_SRGB; // island enum // gen:5007811997f9
 pub const VK_FORMAT_R8G8B8A8_UINT: VkFormat = VkFormat_VK_FORMAT_R8G8B8A8_UINT; // island enum // gen:9adf99c2c439
 pub const VK_FORMAT_R8G8B8A8_UNORM: VkFormat = VkFormat_VK_FORMAT_R8G8B8A8_UNORM; // island enum // gen:a5422d07014c
+pub const VK_FORMAT_R8G8B8A8_USCALED: VkFormat = VkFormat_VK_FORMAT_R8G8B8A8_USCALED; // island enum // gen:73b0456fb87e
 pub const VK_FORMAT_R8G8_SINT: VkFormat = VkFormat_VK_FORMAT_R8G8_SINT; // island enum // gen:05cd1f6762b7
 pub const VK_FORMAT_R8G8_SNORM: VkFormat = VkFormat_VK_FORMAT_R8G8_SNORM; // island enum // gen:7d38c1260492
 pub const VK_FORMAT_R8G8_UINT: VkFormat = VkFormat_VK_FORMAT_R8G8_UINT; // island enum // gen:bbfe92cc7c4c
@@ -1064,10 +1107,13 @@ pub const VK_FORMAT_R8_SNORM: VkFormat = VkFormat_VK_FORMAT_R8_SNORM; // island 
 pub const VK_FORMAT_R8_UINT: VkFormat = VkFormat_VK_FORMAT_R8_UINT; // island enum // gen:a61c3bccb2f9
 pub const VK_FORMAT_R8_UNORM: VkFormat = VkFormat_VK_FORMAT_R8_UNORM; // island enum // gen:9d94e12d1b41
 pub const VK_FORMAT_UNDEFINED: VkFormat = VkFormat_VK_FORMAT_UNDEFINED; // island enum // gen:edcad2394d18
+pub const VK_FORMAT_X8_D24_UNORM_PACK32: VkFormat = VkFormat_VK_FORMAT_X8_D24_UNORM_PACK32; // island enum // gen:eb15843d07ee
 pub const VK_FRONT_FACE_CLOCKWISE: VkFrontFace = VkFrontFace_VK_FRONT_FACE_CLOCKWISE; // island enum // gen:ffa9ca4c92f6
 pub const VK_FRONT_FACE_COUNTER_CLOCKWISE: VkFrontFace = VkFrontFace_VK_FRONT_FACE_COUNTER_CLOCKWISE; // island enum // gen:f919ba706fd2
 pub const VK_IMAGE_ASPECT_COLOR_BIT: VkImageAspectFlagBits = VkImageAspectFlagBits_VK_IMAGE_ASPECT_COLOR_BIT; // island enum // gen:61c2fdc4866a
 pub const VK_IMAGE_ASPECT_DEPTH_BIT: VkImageAspectFlagBits = VkImageAspectFlagBits_VK_IMAGE_ASPECT_DEPTH_BIT; // island enum // gen:7545f7332338
+pub const VK_IMAGE_ASPECT_PLANE_0_BIT: VkImageAspectFlagBits = VkImageAspectFlagBits_VK_IMAGE_ASPECT_PLANE_0_BIT; // island enum // gen:e8fe9b6f8633
+pub const VK_IMAGE_ASPECT_PLANE_1_BIT: VkImageAspectFlagBits = VkImageAspectFlagBits_VK_IMAGE_ASPECT_PLANE_1_BIT; // island enum // gen:5efd50d65272
 pub const VK_IMAGE_ASPECT_STENCIL_BIT: VkImageAspectFlagBits = VkImageAspectFlagBits_VK_IMAGE_ASPECT_STENCIL_BIT; // island enum // gen:8cdf0fcc36be
 pub const VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT: VkImageCreateFlagBits = VkImageCreateFlagBits_VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT; // island enum // gen:8f3871fc1c31
 pub const VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: VkImageCreateFlagBits = VkImageCreateFlagBits_VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT; // island enum // gen:15de65961fc2
@@ -1080,6 +1126,8 @@ pub const VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL: VkImageLayout = VkImageLayou
 pub const VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL: VkImageLayout = VkImageLayout_VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; // island enum // gen:70031a6036a4
 pub const VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL: VkImageLayout = VkImageLayout_VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; // island enum // gen:c8fbfaea64f0
 pub const VK_IMAGE_LAYOUT_UNDEFINED: VkImageLayout = VkImageLayout_VK_IMAGE_LAYOUT_UNDEFINED; // island enum // gen:f689cbb2ee35
+pub const VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR: VkImageLayout = VkImageLayout_VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR; // island enum // gen:f82bf606d5e8
+pub const VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR: VkImageLayout = VkImageLayout_VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR; // island enum // gen:f6dc8e211df5
 pub const VK_IMAGE_TILING_OPTIMAL: VkImageTiling = VkImageTiling_VK_IMAGE_TILING_OPTIMAL; // island enum // gen:78b6646baf66
 pub const VK_IMAGE_TYPE_1D: VkImageType = VkImageType_VK_IMAGE_TYPE_1D; // island enum // gen:390f81b297cb
 pub const VK_IMAGE_TYPE_2D: VkImageType = VkImageType_VK_IMAGE_TYPE_2D; // island enum // gen:07a1451ec887
@@ -1090,6 +1138,8 @@ pub const VK_IMAGE_USAGE_SAMPLED_BIT: VkImageUsageFlagBits = VkImageUsageFlagBit
 pub const VK_IMAGE_USAGE_STORAGE_BIT: VkImageUsageFlagBits = VkImageUsageFlagBits_VK_IMAGE_USAGE_STORAGE_BIT; // island enum // gen:455cfe3c6fd6
 pub const VK_IMAGE_USAGE_TRANSFER_DST_BIT: VkImageUsageFlagBits = VkImageUsageFlagBits_VK_IMAGE_USAGE_TRANSFER_DST_BIT; // island enum // gen:e1cff8d87990
 pub const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: VkImageUsageFlagBits = VkImageUsageFlagBits_VK_IMAGE_USAGE_TRANSFER_SRC_BIT; // island enum // gen:617fe38cbe4a
+pub const VK_IMAGE_USAGE_VIDEO_DECODE_DPB_BIT_KHR: VkImageUsageFlagBits = VkImageUsageFlagBits_VK_IMAGE_USAGE_VIDEO_DECODE_DPB_BIT_KHR; // island enum // gen:fe26f7de35ed
+pub const VK_IMAGE_USAGE_VIDEO_DECODE_DST_BIT_KHR: VkImageUsageFlagBits = VkImageUsageFlagBits_VK_IMAGE_USAGE_VIDEO_DECODE_DST_BIT_KHR; // island enum // gen:2aa2539cefd7
 pub const VK_IMAGE_VIEW_TYPE_1D: VkImageViewType = VkImageViewType_VK_IMAGE_VIEW_TYPE_1D; // island enum // gen:366c53fde05e
 pub const VK_IMAGE_VIEW_TYPE_1D_ARRAY: VkImageViewType = VkImageViewType_VK_IMAGE_VIEW_TYPE_1D_ARRAY; // island enum // gen:02438bddd6f0
 pub const VK_IMAGE_VIEW_TYPE_2D: VkImageViewType = VkImageViewType_VK_IMAGE_VIEW_TYPE_2D; // island enum // gen:529cc673dd7b
@@ -1127,6 +1177,9 @@ pub const VK_PIPELINE_STAGE_TRANSFER_BIT: VkPipelineStageFlagBits = VkPipelineSt
 pub const VK_PIPELINE_STAGE_TRANSFORM_FEEDBACK_BIT_EXT: VkPipelineStageFlagBits = VkPipelineStageFlagBits_VK_PIPELINE_STAGE_TRANSFORM_FEEDBACK_BIT_EXT; // island enum // gen:e5659a605d56
 pub const VK_PIPELINE_STAGE_VERTEX_INPUT_BIT: VkPipelineStageFlagBits = VkPipelineStageFlagBits_VK_PIPELINE_STAGE_VERTEX_INPUT_BIT; // island enum // gen:7266ca7efffd
 pub const VK_PIPELINE_STAGE_VERTEX_SHADER_BIT: VkPipelineStageFlagBits = VkPipelineStageFlagBits_VK_PIPELINE_STAGE_VERTEX_SHADER_BIT; // island enum // gen:8a827b7e0dec
+pub const VK_POLYGON_MODE_FILL: VkPolygonMode = VkPolygonMode_VK_POLYGON_MODE_FILL; // island enum // gen:abd5576bbd2b
+pub const VK_POLYGON_MODE_LINE: VkPolygonMode = VkPolygonMode_VK_POLYGON_MODE_LINE; // island enum // gen:39f22bdc971b
+pub const VK_POLYGON_MODE_POINT: VkPolygonMode = VkPolygonMode_VK_POLYGON_MODE_POINT; // island enum // gen:9946e54e307c
 pub const VK_PRESENT_MODE_FIFO_KHR: VkPresentModeKHR = VkPresentModeKHR_VK_PRESENT_MODE_FIFO_KHR; // island enum // gen:85386392452f
 pub const VK_PRESENT_MODE_IMMEDIATE_KHR: VkPresentModeKHR = VkPresentModeKHR_VK_PRESENT_MODE_IMMEDIATE_KHR; // island enum // gen:25c064d31aa0
 pub const VK_PRIMITIVE_TOPOLOGY_LINE_LIST: VkPrimitiveTopology = VkPrimitiveTopology_VK_PRIMITIVE_TOPOLOGY_LINE_LIST; // island enum // gen:344ce0af1ab8
@@ -1158,6 +1211,7 @@ pub const VK_QUERY_TYPE_PIPELINE_STATISTICS: VkQueryType = VkQueryType_VK_QUERY_
 pub const VK_QUERY_TYPE_TIMESTAMP: VkQueryType = VkQueryType_VK_QUERY_TYPE_TIMESTAMP; // island enum // gen:a2cf2b7ac28f
 pub const VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT: VkQueryType = VkQueryType_VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT; // island enum // gen:40f98419f46e
 pub const VK_QUEUE_GRAPHICS_BIT: VkQueueFlagBits = VkQueueFlagBits_VK_QUEUE_GRAPHICS_BIT; // island enum // gen:7cdde0e825e9
+pub const VK_QUEUE_VIDEO_DECODE_BIT_KHR: VkQueueFlagBits = VkQueueFlagBits_VK_QUEUE_VIDEO_DECODE_BIT_KHR; // island enum // gen:a955e8959a11
 pub const VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER: VkSamplerAddressMode = VkSamplerAddressMode_VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER; // island enum // gen:2a9049a73ad8
 pub const VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: VkSamplerAddressMode = VkSamplerAddressMode_VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; // island enum // gen:ce7ab5d3dd6a
 pub const VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT: VkSamplerAddressMode = VkSamplerAddressMode_VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; // island enum // gen:e70c7d840875
@@ -1165,6 +1219,9 @@ pub const VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE: VkSamplerAddressMode = V
 pub const VK_SAMPLER_ADDRESS_MODE_REPEAT: VkSamplerAddressMode = VkSamplerAddressMode_VK_SAMPLER_ADDRESS_MODE_REPEAT; // island enum // gen:3f15bcaaf864
 pub const VK_SAMPLER_MIPMAP_MODE_LINEAR: VkSamplerMipmapMode = VkSamplerMipmapMode_VK_SAMPLER_MIPMAP_MODE_LINEAR; // island enum // gen:316c3a1f1bf9
 pub const VK_SAMPLER_MIPMAP_MODE_NEAREST: VkSamplerMipmapMode = VkSamplerMipmapMode_VK_SAMPLER_MIPMAP_MODE_NEAREST; // island enum // gen:68f3f05fd332
+pub const VK_SAMPLER_REDUCTION_MODE_MAX: VkSamplerReductionMode = VkSamplerReductionMode_VK_SAMPLER_REDUCTION_MODE_MAX; // island enum // gen:dee08a63746f
+pub const VK_SAMPLER_REDUCTION_MODE_MIN: VkSamplerReductionMode = VkSamplerReductionMode_VK_SAMPLER_REDUCTION_MODE_MIN; // island enum // gen:4e5bdb7e2e90
+pub const VK_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE: VkSamplerReductionMode = VkSamplerReductionMode_VK_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE; // island enum // gen:ac1e90915896
 pub const VK_SAMPLE_COUNT_1_BIT: VkSampleCountFlagBits = VkSampleCountFlagBits_VK_SAMPLE_COUNT_1_BIT; // island enum // gen:286103c44790
 pub const VK_SHADER_STAGE_COMPUTE_BIT: VkShaderStageFlagBits = VkShaderStageFlagBits_VK_SHADER_STAGE_COMPUTE_BIT; // island enum // gen:541d4ebc0ae6
 pub const VK_SHADER_STAGE_FRAGMENT_BIT: VkShaderStageFlagBits = VkShaderStageFlagBits_VK_SHADER_STAGE_FRAGMENT_BIT; // island enum // gen:e32b8957a820
@@ -1185,6 +1242,7 @@ pub const VK_STENCIL_OP_KEEP: VkStencilOp = VkStencilOp_VK_STENCIL_OP_KEEP; // i
 pub const VK_STENCIL_OP_REPLACE: VkStencilOp = VkStencilOp_VK_STENCIL_OP_REPLACE; // island enum // gen:b82972fd4c69
 pub const VK_STENCIL_OP_ZERO: VkStencilOp = VkStencilOp_VK_STENCIL_OP_ZERO; // island enum // gen:496f15588e84
 pub const VK_STRUCTURE_TYPE_APPLICATION_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_APPLICATION_INFO; // island enum // gen:865a56d81aa8
+pub const VK_STRUCTURE_TYPE_BIND_VIDEO_SESSION_MEMORY_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_BIND_VIDEO_SESSION_MEMORY_INFO_KHR; // island enum // gen:7593829c4513
 pub const VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO; // island enum // gen:52decf536bbc
 pub const VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER; // island enum // gen:1bb475d6809a
 pub const VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO; // island enum // gen:43804f66bd22
@@ -1201,7 +1259,6 @@ pub const VK_STRUCTURE_TYPE_EVENT_CREATE_INFO: VkStructureType = VkStructureType
 pub const VK_STRUCTURE_TYPE_FENCE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; // island enum // gen:f3c90f5460c3
 pub const VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO; // island enum // gen:c8c569fa449c
 pub const VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO; // island enum // gen:2b39c285c3cd
-pub const VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; // island enum // gen:570704721786
 pub const VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER; // island enum // gen:cc2fad146920
 pub const VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO; // island enum // gen:a113e428ba0c
 pub const VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO_KHR; // island enum // gen:cdac3e96c5c5
@@ -1216,6 +1273,7 @@ pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2: VkStructureType = VkStru
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES; // island enum // gen:0b5beaa72ea9
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES; // island enum // gen:df69f2e6b7a0
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2; // island enum // gen:c1d5325b36b3
+pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_FILTER_MINMAX_PROPERTIES: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_FILTER_MINMAX_PROPERTIES; // island enum // gen:17b148f1b8fb
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES; // island enum // gen:3fdeb6af2cd2
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT; // island enum // gen:3e7599188b1e
 pub const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT; // island enum // gen:9fb2664584c4
@@ -1236,10 +1294,30 @@ pub const VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO: VkStructureType = VkStructur
 pub const VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO; // island enum // gen:642f34f6c06f
 pub const VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO; // island enum // gen:43db1e71b43e
 pub const VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO; // island enum // gen:312ec841451e
+pub const VK_STRUCTURE_TYPE_SAMPLER_REDUCTION_MODE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SAMPLER_REDUCTION_MODE_CREATE_INFO; // island enum // gen:b3a6364dded5
 pub const VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO; // island enum // gen:7b8466e332a8
 pub const VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO; // island enum // gen:7a3fe947e6ef
 pub const VK_STRUCTURE_TYPE_SUBMIT_INFO: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SUBMIT_INFO; // island enum // gen:c26305860067
 pub const VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR; // island enum // gen:f25f4046a879
+pub const VK_STRUCTURE_TYPE_VIDEO_BEGIN_CODING_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_BEGIN_CODING_INFO_KHR; // island enum // gen:ba252b79d77d
+pub const VK_STRUCTURE_TYPE_VIDEO_CAPABILITIES_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_CAPABILITIES_KHR; // island enum // gen:389b63948006
+pub const VK_STRUCTURE_TYPE_VIDEO_CODING_CONTROL_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_CODING_CONTROL_INFO_KHR; // island enum // gen:94d7d71a3db6
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_CAPABILITIES_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_CAPABILITIES_KHR; // island enum // gen:613c9143255c
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_CAPABILITIES_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_CAPABILITIES_KHR; // island enum // gen:3e52cc2b8446
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_DPB_SLOT_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_DPB_SLOT_INFO_KHR; // island enum // gen:cf45768d261b
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PICTURE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PICTURE_INFO_KHR; // island enum // gen:8a5d1230cc71
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PROFILE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_PROFILE_INFO_KHR; // island enum // gen:e683f537673d
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_ADD_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_ADD_INFO_KHR; // island enum // gen:7412c635dca4
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_H264_SESSION_PARAMETERS_CREATE_INFO_KHR; // island enum // gen:360d42b994c1
+pub const VK_STRUCTURE_TYPE_VIDEO_DECODE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_DECODE_INFO_KHR; // island enum // gen:563aadc7104a
+pub const VK_STRUCTURE_TYPE_VIDEO_END_CODING_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_END_CODING_INFO_KHR; // island enum // gen:27b30bf43f5d
+pub const VK_STRUCTURE_TYPE_VIDEO_PICTURE_RESOURCE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_PICTURE_RESOURCE_INFO_KHR; // island enum // gen:f8bd9ad37390
+pub const VK_STRUCTURE_TYPE_VIDEO_PROFILE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_PROFILE_INFO_KHR; // island enum // gen:84011a4f5ed7
+pub const VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR; // island enum // gen:6ce91b7f3de8
+pub const VK_STRUCTURE_TYPE_VIDEO_REFERENCE_SLOT_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_REFERENCE_SLOT_INFO_KHR; // island enum // gen:c7bd3c2793d0
+pub const VK_STRUCTURE_TYPE_VIDEO_SESSION_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_SESSION_CREATE_INFO_KHR; // island enum // gen:a778b60ed9ff
+pub const VK_STRUCTURE_TYPE_VIDEO_SESSION_MEMORY_REQUIREMENTS_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_SESSION_MEMORY_REQUIREMENTS_KHR; // island enum // gen:d82d6f57c29d
+pub const VK_STRUCTURE_TYPE_VIDEO_SESSION_PARAMETERS_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_VIDEO_SESSION_PARAMETERS_CREATE_INFO_KHR; // island enum // gen:fe85f83387ca
 pub const VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR; // island enum // gen:b2a1040ee3cf
 pub const VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET: VkStructureType = VkStructureType_VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; // island enum // gen:d63a04f9d83e
 pub const VK_SUBOPTIMAL_KHR: VkResult = VkResult_VK_SUBOPTIMAL_KHR; // island enum // gen:3d3d9bd17d60
@@ -1248,6 +1326,13 @@ pub const VK_SUCCESS: VkResult = VkResult_VK_SUCCESS; // island enum // gen:e450
 pub const VK_TIMEOUT: VkResult = VkResult_VK_TIMEOUT; // island enum // gen:1b28a1843199
 pub const VK_VERTEX_INPUT_RATE_INSTANCE: VkVertexInputRate = VkVertexInputRate_VK_VERTEX_INPUT_RATE_INSTANCE; // island enum // gen:bb7c6b8e324f
 pub const VK_VERTEX_INPUT_RATE_VERTEX: VkVertexInputRate = VkVertexInputRate_VK_VERTEX_INPUT_RATE_VERTEX; // island enum // gen:3441cf985ae0
+pub const VK_VIDEO_CAPABILITY_SEPARATE_REFERENCE_IMAGES_BIT_KHR: VkVideoCapabilityFlagBitsKHR = VkVideoCapabilityFlagBitsKHR_VK_VIDEO_CAPABILITY_SEPARATE_REFERENCE_IMAGES_BIT_KHR; // island enum // gen:ae92a1e37541
+pub const VK_VIDEO_CHROMA_SUBSAMPLING_420_BIT_KHR: VkVideoChromaSubsamplingFlagBitsKHR = VkVideoChromaSubsamplingFlagBitsKHR_VK_VIDEO_CHROMA_SUBSAMPLING_420_BIT_KHR; // island enum // gen:7874f2077a3b
+pub const VK_VIDEO_CODEC_OPERATION_DECODE_H264_BIT_KHR: VkVideoCodecOperationFlagBitsKHR = VkVideoCodecOperationFlagBitsKHR_VK_VIDEO_CODEC_OPERATION_DECODE_H264_BIT_KHR; // island enum // gen:7e0cb33bf57a
+pub const VK_VIDEO_CODING_CONTROL_RESET_BIT_KHR: VkVideoCodingControlFlagBitsKHR = VkVideoCodingControlFlagBitsKHR_VK_VIDEO_CODING_CONTROL_RESET_BIT_KHR; // island enum // gen:d728209f76e1
+pub const VK_VIDEO_COMPONENT_BIT_DEPTH_8_BIT_KHR: VkVideoComponentBitDepthFlagBitsKHR = VkVideoComponentBitDepthFlagBitsKHR_VK_VIDEO_COMPONENT_BIT_DEPTH_8_BIT_KHR; // island enum // gen:139fb36c060d
+pub const VK_VIDEO_DECODE_CAPABILITY_DPB_AND_OUTPUT_DISTINCT_BIT_KHR: VkVideoDecodeCapabilityFlagBitsKHR = VkVideoDecodeCapabilityFlagBitsKHR_VK_VIDEO_DECODE_CAPABILITY_DPB_AND_OUTPUT_DISTINCT_BIT_KHR; // island enum // gen:0e343a8e3575
+pub const VK_VIDEO_DECODE_H264_PICTURE_LAYOUT_PROGRESSIVE_KHR: VkVideoDecodeH264PictureLayoutFlagBitsKHR = VkVideoDecodeH264PictureLayoutFlagBitsKHR_VK_VIDEO_DECODE_H264_PICTURE_LAYOUT_PROGRESSIVE_KHR; // island enum // gen:569e7f248b39
 pub const VS_FOG_COORD: fog_src_type = fog_src_type_VS_FOG_COORD; // island enum // gen:2fd8b7ba330a
 pub const VS_FOG_W: fog_src_type = fog_src_type_VS_FOG_W; // island enum // gen:d1af9966b0a7
 pub const VS_FOG_Z: fog_src_type = fog_src_type_VS_FOG_Z; // island enum // gen:645ee20b9a1c
@@ -1318,6 +1403,7 @@ pub const WINED3DFMT_L8_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_
 pub const WINED3DFMT_MULTI2_ARGB8: wined3d_format_id = wined3d_format_id_WINED3DFMT_MULTI2_ARGB8; // island enum // gen:d42d21bf71ce
 pub const WINED3DFMT_NULL: wined3d_format_id = wined3d_format_id_WINED3DFMT_NULL; // island enum // gen:7a1f27be49b0
 pub const WINED3DFMT_NV12: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12; // island enum // gen:740135c26db6
+pub const WINED3DFMT_NV12_PLANAR: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12_PLANAR; // island enum // gen:cef99188db40
 pub const WINED3DFMT_NVDB: wined3d_format_id = wined3d_format_id_WINED3DFMT_NVDB; // island enum // gen:c0957f1cecf2
 pub const WINED3DFMT_NVHS: wined3d_format_id = wined3d_format_id_WINED3DFMT_NVHS; // island enum // gen:07bc4e14b527
 pub const WINED3DFMT_NVHU: wined3d_format_id = wined3d_format_id_WINED3DFMT_NVHU; // island enum // gen:32b7173dc692
@@ -1803,6 +1889,14 @@ pub const WINED3D_DECL_USAGE_SAMPLE: wined3d_decl_usage = wined3d_decl_usage_WIN
 pub const WINED3D_DECL_USAGE_TANGENT: wined3d_decl_usage = wined3d_decl_usage_WINED3D_DECL_USAGE_TANGENT; // island enum // gen:c145c76f8a51
 pub const WINED3D_DECL_USAGE_TESS_FACTOR: wined3d_decl_usage = wined3d_decl_usage_WINED3D_DECL_USAGE_TESS_FACTOR; // island enum // gen:191a3c89cb42
 pub const WINED3D_DECL_USAGE_TEXCOORD: wined3d_decl_usage = wined3d_decl_usage_WINED3D_DECL_USAGE_TEXCOORD; // island enum // gen:ada9b7718732
+pub const WINED3D_DECODER_BACKEND_AUTO: wined3d_decoder_backend = wined3d_decoder_backend_WINED3D_DECODER_BACKEND_AUTO; // island enum // gen:6efd11278ea2
+pub const WINED3D_DECODER_BACKEND_NONE: wined3d_decoder_backend = wined3d_decoder_backend_WINED3D_DECODER_BACKEND_NONE; // island enum // gen:43098dbe258d
+pub const WINED3D_DECODER_BACKEND_VA: wined3d_decoder_backend = wined3d_decoder_backend_WINED3D_DECODER_BACKEND_VA; // island enum // gen:767d0c0c263e
+pub const WINED3D_DECODER_BACKEND_VULKAN: wined3d_decoder_backend = wined3d_decoder_backend_WINED3D_DECODER_BACKEND_VULKAN; // island enum // gen:77176a8ec930
+pub const WINED3D_DECODER_BUFFER_BITSTREAM: wined3d_decoder_buffer_type = wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_BITSTREAM; // island enum // gen:459628ac7acd
+pub const WINED3D_DECODER_BUFFER_INVERSE_QUANTIZATION_MATRIX: wined3d_decoder_buffer_type = wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_INVERSE_QUANTIZATION_MATRIX; // island enum // gen:371719fb7765
+pub const WINED3D_DECODER_BUFFER_PICTURE_PARAMETERS: wined3d_decoder_buffer_type = wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_PICTURE_PARAMETERS; // island enum // gen:46761ddf9973
+pub const WINED3D_DECODER_BUFFER_SLICE_CONTROL: wined3d_decoder_buffer_type = wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_SLICE_CONTROL; // island enum // gen:0d195874fb41
 pub const WINED3D_DEGREE_CUBIC: wined3d_degree_type = wined3d_degree_type_WINED3D_DEGREE_CUBIC; // island enum // gen:7b0c4689ab32
 pub const WINED3D_DEGREE_LINEAR: wined3d_degree_type = wined3d_degree_type_WINED3D_DEGREE_LINEAR; // island enum // gen:043948d5efd8
 pub const WINED3D_DEVICE_TYPE_HAL: wined3d_device_type = wined3d_device_type_WINED3D_DEVICE_TYPE_HAL; // island enum // gen:d73e66f36b9d
@@ -1869,6 +1963,10 @@ pub const WINED3D_FFP_VS_FOG_RANGE: wined3d_ffp_vs_fog_mode = wined3d_ffp_vs_fog
 pub const WINED3D_FILL_POINT: wined3d_fill_mode = wined3d_fill_mode_WINED3D_FILL_POINT; // island enum // gen:7512f9464993
 pub const WINED3D_FILL_SOLID: wined3d_fill_mode = wined3d_fill_mode_WINED3D_FILL_SOLID; // island enum // gen:0f11b1034c59
 pub const WINED3D_FILL_WIREFRAME: wined3d_fill_mode = wined3d_fill_mode_WINED3D_FILL_WIREFRAME; // island enum // gen:023ca7f552d2
+pub const WINED3D_FILTER_REDUCTION_COMPARISON: wined3d_filter_reduction_mode = wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_COMPARISON; // island enum // gen:5b755ccace44
+pub const WINED3D_FILTER_REDUCTION_MAXIMUM: wined3d_filter_reduction_mode = wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MAXIMUM; // island enum // gen:5786911b86a3
+pub const WINED3D_FILTER_REDUCTION_MINIMUM: wined3d_filter_reduction_mode = wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MINIMUM; // island enum // gen:56282491b3cf
+pub const WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE: wined3d_filter_reduction_mode = wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE; // island enum // gen:af6e2a5031f5
 pub const WINED3D_FOG_EXP2: wined3d_fog_mode = wined3d_fog_mode_WINED3D_FOG_EXP2; // island enum // gen:2aa830651d26
 pub const WINED3D_FOG_EXP: wined3d_fog_mode = wined3d_fog_mode_WINED3D_FOG_EXP; // island enum // gen:0e3fa5dc6335
 pub const WINED3D_FOG_LINEAR: wined3d_fog_mode = wined3d_fog_mode_WINED3D_FOG_LINEAR; // island enum // gen:190fe00e4353
@@ -1909,9 +2007,6 @@ pub const WINED3D_PATCH_EDGE_DISCRETE: wined3d_patch_edge_style = wined3d_patch_
 pub const WINED3D_PIPELINE_COMPUTE: wined3d_pipeline = wined3d_pipeline_WINED3D_PIPELINE_COMPUTE; // island enum // gen:571544baaccf
 pub const WINED3D_PIPELINE_COUNT: wined3d_pipeline = wined3d_pipeline_WINED3D_PIPELINE_COUNT; // island enum // gen:b4311982b30c
 pub const WINED3D_PIPELINE_GRAPHICS: wined3d_pipeline = wined3d_pipeline_WINED3D_PIPELINE_GRAPHICS; // island enum // gen:72e2eefe6f7c
-pub const WINED3D_PROJECTION_COUNT3: wined3d_projection_type = wined3d_projection_type_WINED3D_PROJECTION_COUNT3; // island enum // gen:cd7671a74065
-pub const WINED3D_PROJECTION_COUNT4: wined3d_projection_type = wined3d_projection_type_WINED3D_PROJECTION_COUNT4; // island enum // gen:88865c2bb52b
-pub const WINED3D_PROJECTION_NONE: wined3d_projection_type = wined3d_projection_type_WINED3D_PROJECTION_NONE; // island enum // gen:79bece63975f
 pub const WINED3D_PT_LINELIST: wined3d_primitive_type = wined3d_primitive_type_WINED3D_PT_LINELIST; // island enum // gen:7ae764f5dcb1
 pub const WINED3D_PT_LINELIST_ADJ: wined3d_primitive_type = wined3d_primitive_type_WINED3D_PT_LINELIST_ADJ; // island enum // gen:cc690c225e89
 pub const WINED3D_PT_LINESTRIP: wined3d_primitive_type = wined3d_primitive_type_WINED3D_PT_LINESTRIP; // island enum // gen:66e7ee144dd2
@@ -1949,9 +2044,11 @@ pub const WINED3D_RENDERER_NO3D: wined3d_renderer = wined3d_renderer_WINED3D_REN
 pub const WINED3D_RENDERER_OPENGL: wined3d_renderer = wined3d_renderer_WINED3D_RENDERER_OPENGL; // island enum // gen:a2c4cdeb119b
 pub const WINED3D_RENDERER_VULKAN: wined3d_renderer = wined3d_renderer_WINED3D_RENDERER_VULKAN; // island enum // gen:d41d268d7b53
 pub const WINED3D_RETIRED_ALLOCATOR_BLOCK_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_ALLOCATOR_BLOCK_VK; // island enum // gen:873fb68c95bf
+pub const WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK; // island enum // gen:209347356909
 pub const WINED3D_RETIRED_BO_SLAB_SLICE_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_BO_SLAB_SLICE_VK; // island enum // gen:935c213087a2
 pub const WINED3D_RETIRED_BUFFER_VIEW_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_BUFFER_VIEW_VK; // island enum // gen:875a23deec00
 pub const WINED3D_RETIRED_BUFFER_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_BUFFER_VK; // island enum // gen:d3e404007c87
+pub const WINED3D_RETIRED_DECODER_VA_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_DECODER_VA_VK; // island enum // gen:ab820e7d71c4
 pub const WINED3D_RETIRED_DESCRIPTOR_POOL_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_DESCRIPTOR_POOL_VK; // island enum // gen:669d64f9b2d5
 pub const WINED3D_RETIRED_EVENT_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_EVENT_VK; // island enum // gen:4f049459f1e3
 pub const WINED3D_RETIRED_FRAMEBUFFER_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_FRAMEBUFFER_VK; // island enum // gen:20c7544afcda
@@ -1962,6 +2059,8 @@ pub const WINED3D_RETIRED_MEMORY_VK: wined3d_retired_object_type_vk = wined3d_re
 pub const WINED3D_RETIRED_PIPELINE_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_PIPELINE_VK; // island enum // gen:dc33466ff67d
 pub const WINED3D_RETIRED_QUERY_POOL_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_QUERY_POOL_VK; // island enum // gen:df43bedcbd9f
 pub const WINED3D_RETIRED_SAMPLER_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_SAMPLER_VK; // island enum // gen:68d000c5b2b6
+pub const WINED3D_RETIRED_VIDEO_PARAMETERS_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_VIDEO_PARAMETERS_VK; // island enum // gen:6a92b3c03e17
+pub const WINED3D_RETIRED_VIDEO_SESSION_VK: wined3d_retired_object_type_vk = wined3d_retired_object_type_vk_WINED3D_RETIRED_VIDEO_SESSION_VK; // island enum // gen:fb0187dd6264
 pub const WINED3D_RS_ADAPTIVETESS_W: wined3d_render_state = wined3d_render_state_WINED3D_RS_ADAPTIVETESS_W; // island enum // gen:4f28b426ee2f
 pub const WINED3D_RS_ADAPTIVETESS_X: wined3d_render_state = wined3d_render_state_WINED3D_RS_ADAPTIVETESS_X; // island enum // gen:47f323f31899
 pub const WINED3D_RS_ADAPTIVETESS_Y: wined3d_render_state = wined3d_render_state_WINED3D_RS_ADAPTIVETESS_Y; // island enum // gen:6e290927776a
@@ -2154,7 +2253,6 @@ pub const WINED3D_SHADER_TYPE_PIXEL: wined3d_shader_type = wined3d_shader_type_W
 pub const WINED3D_SHADER_TYPE_VERTEX: wined3d_shader_type = wined3d_shader_type_WINED3D_SHADER_TYPE_VERTEX; // island enum // gen:00e043d762ba
 pub const WINED3D_SHADE_FLAT: wined3d_shade_mode = wined3d_shade_mode_WINED3D_SHADE_FLAT; // island enum // gen:8d9138c6ccbe
 pub const WINED3D_SHADE_GOURAUD: wined3d_shade_mode = wined3d_shade_mode_WINED3D_SHADE_GOURAUD; // island enum // gen:e25d8dd70322
-pub const WINED3D_SHADE_PHONG: wined3d_shade_mode = wined3d_shade_mode_WINED3D_SHADE_PHONG; // island enum // gen:0aaa726b96b1
 pub const WINED3D_STENCIL_OP_DECR: wined3d_stencil_op = wined3d_stencil_op_WINED3D_STENCIL_OP_DECR; // island enum // gen:6b7043e1629b
 pub const WINED3D_STENCIL_OP_DECR_SAT: wined3d_stencil_op = wined3d_stencil_op_WINED3D_STENCIL_OP_DECR_SAT; // island enum // gen:e9397726aa6c
 pub const WINED3D_STENCIL_OP_INCR: wined3d_stencil_op = wined3d_stencil_op_WINED3D_STENCIL_OP_INCR; // island enum // gen:9163f9ec2807
@@ -2263,10 +2361,6 @@ pub const WINED3D_TS_TEXTURE6: wined3d_transform_state = wined3d_transform_state
 pub const WINED3D_TS_TEXTURE7: wined3d_transform_state = wined3d_transform_state_WINED3D_TS_TEXTURE7; // island enum // gen:3cadebb6ac4a
 pub const WINED3D_TS_VIEW: wined3d_transform_state = wined3d_transform_state_WINED3D_TS_VIEW; // island enum // gen:3093d1a59334
 pub const WINED3D_TS_WORLD: wined3d_transform_state = wined3d_transform_state_WINED3D_TS_WORLD; // island enum // gen:2ae8c4109807
-pub const WINED3D_TTFF_COUNT1: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_COUNT1; // island enum // gen:6fc93b26158f
-pub const WINED3D_TTFF_COUNT2: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_COUNT2; // island enum // gen:38051d90f775
-pub const WINED3D_TTFF_COUNT3: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_COUNT3; // island enum // gen:7b865810e9c9
-pub const WINED3D_TTFF_COUNT4: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_COUNT4; // island enum // gen:ded41c351b1d
 pub const WINED3D_TTFF_DISABLE: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_DISABLE; // island enum // gen:902b779dc05e
 pub const WINED3D_TTFF_PROJECTED: wined3d_texture_transform_flags = wined3d_texture_transform_flags_WINED3D_TTFF_PROJECTED; // island enum // gen:8ba28038d5e9
 pub const WINED3D_TYPE_FLOAT: wined3d_component_type = wined3d_component_type_WINED3D_TYPE_FLOAT; // island enum // gen:88bfde01dabd
@@ -2277,18 +2371,21 @@ pub const WINED3D_VBF_1WEIGHTS: wined3d_vertex_blend_flags = wined3d_vertex_blen
 pub const WINED3D_VBF_2WEIGHTS: wined3d_vertex_blend_flags = wined3d_vertex_blend_flags_WINED3D_VBF_2WEIGHTS; // island enum // gen:612fd9e3827e
 pub const WINED3D_VBF_3WEIGHTS: wined3d_vertex_blend_flags = wined3d_vertex_blend_flags_WINED3D_VBF_3WEIGHTS; // island enum // gen:4acd77506e1d
 pub const WINED3D_VBF_DISABLE: wined3d_vertex_blend_flags = wined3d_vertex_blend_flags_WINED3D_VBF_DISABLE; // island enum // gen:6789edc00255
-pub const WINED3D_VERTEX_SAMPLER_OFFSET: i32 = 0x10; // d3d9-rust/src/prelude.rs // gen:caa9c357b4b7
 pub const WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE2: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE2; // island enum // gen:f147c4d28288
 pub const WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE3: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE3; // island enum // gen:871e117d4410
 pub const WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE; // island enum // gen:3d212f1f95cd
 pub const WINED3D_VK_EXT_HOST_QUERY_RESET: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_HOST_QUERY_RESET; // island enum // gen:1d1fca1c3b19
 pub const WINED3D_VK_EXT_NONE: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_NONE; // island enum // gen:718b8584d7fa
+pub const WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX; // island enum // gen:6fe5bd459da1
 pub const WINED3D_VK_EXT_SHADER_STENCIL_EXPORT: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_SHADER_STENCIL_EXPORT; // island enum // gen:f16109b8186d
 pub const WINED3D_VK_EXT_TRANSFORM_FEEDBACK: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_TRANSFORM_FEEDBACK; // island enum // gen:6bb2c8a1da02
 pub const WINED3D_VK_EXT_VERTEX_ATTRIBUTE_DIVISOR: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_EXT_VERTEX_ATTRIBUTE_DIVISOR; // island enum // gen:b0b255c7140d
 pub const WINED3D_VK_KHR_MAINTENANCE2: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_MAINTENANCE2; // island enum // gen:40089ae8686d
 pub const WINED3D_VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE; // island enum // gen:4dd6aa3005ed
+pub const WINED3D_VK_KHR_SAMPLER_YCBCR_CONVERSION: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_SAMPLER_YCBCR_CONVERSION; // island enum // gen:b03f31b71873
 pub const WINED3D_VK_KHR_SHADER_DRAW_PARAMETERS: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_SHADER_DRAW_PARAMETERS; // island enum // gen:9703bcadc0ff
+pub const WINED3D_VK_KHR_VIDEO_DECODE_H264: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_VIDEO_DECODE_H264; // island enum // gen:ab3f6e9b84f0
+pub const WINED3D_VK_KHR_VIDEO_QUEUE: wined3d_vk_extension = wined3d_vk_extension_WINED3D_VK_KHR_VIDEO_QUEUE; // island enum // gen:2dc50684fda1
 pub const WINED3D_VP_MODE_FF: wined3d_vertex_processing_mode = wined3d_vertex_processing_mode_WINED3D_VP_MODE_FF; // island enum // gen:4ddcc8c48cec
 pub const WINED3D_VP_MODE_NONE: wined3d_vertex_processing_mode = wined3d_vertex_processing_mode_WINED3D_VP_MODE_NONE; // island enum // gen:91272ff077b4
 pub const WINED3D_VP_MODE_SHADER: wined3d_vertex_processing_mode = wined3d_vertex_processing_mode_WINED3D_VP_MODE_SHADER; // island enum // gen:1e480757c4ff
@@ -2296,29 +2393,42 @@ pub const WINED3D_ZB_FALSE: wined3d_depth_buffer_type = wined3d_depth_buffer_typ
 pub const WINED3D_ZB_TRUE: wined3d_depth_buffer_type = wined3d_depth_buffer_type_WINED3D_ZB_TRUE; // island enum // gen:93340c841fa2
 pub const WINED3D_ZB_USEW: wined3d_depth_buffer_type = wined3d_depth_buffer_type_WINED3D_ZB_USEW; // island enum // gen:66ca33f9f66f
 pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
+pub const unix_va_decoder_create_vk: unix_funcs = unix_funcs_unix_va_decoder_create_vk; // island enum // gen:d106e8721fef
+pub const unix_va_decoder_decode: unix_funcs = unix_funcs_unix_va_decoder_decode; // island enum // gen:8a3f37135b86
+pub const unix_va_decoder_destroy_vk: unix_funcs = unix_funcs_unix_va_decoder_destroy_vk; // island enum // gen:d869cceea09e
+pub const unix_va_get_profiles_vk: unix_funcs = unix_funcs_unix_va_get_profiles_vk; // island enum // gen:22b36c3e6e7e
 pub type wined3d_ffp_bumpenv_constants = wined3d_ffp_ps_constants_wined3d_ffp_bumpenv_constants; // island nested // gen:e70b34c240f4
+pub type wined3d_ffp_fog_constants = wined3d_ffp_ps_constants_wined3d_ffp_fog_constants; // island nested // gen:2116cad5a583
+pub type wined3d_ffp_point_clamp_constants = wined3d_ffp_vs_constants_wined3d_ffp_point_clamp_constants; // island nested // gen:4412706466d0
 pub type wined3d_ffp_vs_modelview_matrices = wined3d_ffp_vs_constants_wined3d_ffp_vs_modelview_matrices; // island nested // gen:079bb1d84478
+pub type wined3d_queue_vk = wined3d_device_vk_wined3d_queue_vk; // island nested // gen:a90d341f6d0e
+pub type wined3d_dc_info = wined3d_texture_wined3d_dc_info; // island nested
+pub type wined3d_rendertarget_blend_state_desc = wined3d_blend_state_desc_wined3d_rendertarget_blend_state_desc; // island nested
+pub type wined3d_dirty_regions = wined3d_texture_wined3d_dirty_regions; // island nested
+pub type wined3d_fbo_entry_key = fbo_entry_wined3d_fbo_entry_key; // island nested
+pub type wined3d_ffp_light_constants = wined3d_ffp_vs_constants_wined3d_ffp_light_constants; // island nested
+pub type wined3d_ffp_point_constants = wined3d_ffp_vs_constants_wined3d_ffp_point_constants; // island nested
+pub type wined3d_overlay_info = wined3d_texture_wined3d_overlay_info; // island nested
+pub type wined3d_retired_block_gl = wined3d_device_gl_wined3d_retired_block_gl; // island nested
 pub type wined3d_texture_sub_resource = wined3d_texture_wined3d_texture_sub_resource; // island nested // gen:6c939e0f00d0
 extern "C" {
     pub fn __wine_dbg_output(str_: *const ::core::ffi::c_char) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:57c09b98cb41
+    pub fn _assert(message: *const i8, file: *const i8, line: u32); // comctl32-rust/src/prelude.rs // gen:babfe4f9f3dc
     pub fn _finite(x: f64) -> i32; // calc-rust/src/prelude.rs // gen:fbba3be37245
     pub fn _isnan(x: f64) -> i32; // calc-rust/src/prelude.rs // gen:0c9c3fe9a2cb
-    pub fn abs(x: i32) -> i32; // charmap-rust/src/prelude.rs // gen:0d23679e353a
-    pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
+    pub fn abs(_X: ::core::ffi::c_int) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a913ac49f5b9
+    pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:ac9fcfaa03b4
     pub fn fabsf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:8d2f26542941
     pub fn floor(x: f64) -> f64; // cnt-rust/src/cabi/math.rs // gen:76be2167a6a3
-    pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
+    pub fn free(_Memory: *mut ::core::ffi::c_void); // tftpd-rust/src/types_i386.rs // gen:129efe726342
     pub fn isdigit(c: i32) -> i32; // arp-rust/src/prelude.rs // gen:98c05ad9bc93
     pub fn isspace(c: i32) -> i32; // cnt-ctype/src/lib.rs // gen:bd320cdfba63
-    pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14
-    pub fn memchr(s: *const c_void, c: i32, n: usize) -> *mut c_void; // cmd-rust/src/prelude.rs // gen:40376f9ab53d
+    pub fn malloc(_Size: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:0a85876e0f04
+    pub fn memchr( _Buf: *const ::core::ffi::c_void, _Val: ::core::ffi::c_int, _MaxCount: usize, ) -> *const ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:c31862bc5f19
     pub fn modf(x: f64, iptr: *mut f64) -> f64; // calc-rust/src/prelude.rs // gen:40cc62d4020d
-    pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
-    pub fn sscanf(s: *const i8, fmt: *const i8, ...) -> i32; // arp-rust/src/prelude.rs // gen:449a48721d25
+    pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:005a307f30f1
+    pub fn sscanf( _Src: *const ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:43963f5484ce
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
-}
-extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
-    pub fn InitializeCriticalSectionEx( lpCriticalSection: LPCRITICAL_SECTION, dwSpinCount: u32, Flags: u32, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs // gen:90fdae6c8e87
 }
 extern "system" {
     pub fn AdjustWindowRectEx(arg1: LPRECT, arg2: DWORD, arg3: BOOL, arg4: DWORD) -> BOOL; // aclui-rust/src/types_i386.rs // gen:a8f999718935
@@ -2336,6 +2446,7 @@ extern "system" {
     pub fn CreateDCW( pszDriver: LPCWSTR, pszDevice: LPCWSTR, psz: LPCWSTR, pdmInit: *const DEVMODEW, ) -> HDC; // aclui-rust/src/types_i386.rs // gen:cc321e6e3d17
     pub fn CreateEventW( arg1: LPSECURITY_ATTRIBUTES, bManualReset: BOOL, bInitialState: BOOL, lpName: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:f162982b6326
     pub fn CreateIconIndirect(arg1: PICONINFO) -> HICON; // aclui-rust/src/types_i386.rs // gen:b807d77fded0
+    pub fn CreateSemaphoreW( arg1: LPSECURITY_ATTRIBUTES, arg2: LONG, arg3: LONG, arg4: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:a8f0a29b02d6
     pub fn CreateThread( arg1: LPSECURITY_ATTRIBUTES, arg2: DWORD, arg3: LPTHREAD_START_ROUTINE, arg4: PVOID, arg5: DWORD, arg6: PDWORD, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:29214eec4ab3
     pub fn CreateWindowExA( dwExStyle: DWORD, lpClassName: LPCSTR, lpWindowName: LPCSTR, dwStyle: DWORD, X: ::core::ffi::c_int, Y: ::core::ffi::c_int, nWidth: ::core::ffi::c_int, nHeight: ::core::ffi::c_int, hWndParent: HWND, hMenu: HMENU, hInstance: HINSTANCE, lpParam: LPVOID, ) -> HWND; // aclui-rust/src/types_i386.rs // gen:2a5bd341d50b
     pub fn D3DKMTCloseAdapter(unnamedParam1: *const D3DKMT_CLOSEADAPTER) -> NTSTATUS; // gdi32_vista-rust/src/gdi32_vista/d3dkmt.rs // gen:645df47e6ee5
@@ -2357,6 +2468,7 @@ extern "system" {
     pub fn DestroyCursor(arg1: HCURSOR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:8f5520ba8f5a
     pub fn DestroyWindow(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:b6137cacf702
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
+    pub fn DuplicateHandle( arg1: HANDLE, arg2: HANDLE, arg3: HANDLE, arg4: PHANDLE, arg5: DWORD, arg6: BOOL, arg7: DWORD, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:adcab531758b
     pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:b4d73724c7aa
     pub fn EnumDisplayDevicesW( arg1: LPCWSTR, arg2: DWORD, arg3: PDISPLAY_DEVICEW, arg4: DWORD, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:9990299104a6
     pub fn EnumDisplayMonitors( arg1: HDC, arg2: LPCRECT, arg3: MONITORENUMPROC, arg4: LPARAM, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:e07603f3b1d4
@@ -2367,6 +2479,7 @@ extern "system" {
     pub fn FreeLibraryAndExitThread(arg1: HMODULE, arg2: DWORD) -> !; // aclui-rust/src/types_i386.rs // gen:ee650b60881b
     pub fn FreeResource(arg1: HGLOBAL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:304c3df78c3d
     pub fn GetClientRect(arg1: HWND, arg2: LPRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:ef10fc0cc6f5
+    pub fn GetCurrentProcess() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:0dfc645e02a4
     pub fn GetCurrentThread() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:dde70d52bf8b
     pub fn GetCurrentThreadId() -> DWORD; // aclui-rust/src/types_i386.rs // gen:b82f9257e472
     pub fn GetCursorPos(arg1: LPPOINT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4ebf9f96bef7
@@ -2398,7 +2511,9 @@ extern "system" {
     pub fn HeapCreate(arg1: DWORD, arg2: SIZE_T, arg3: SIZE_T) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:28b3eb8611b5
     pub fn HeapDestroy(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:62f88ac42fb0
     pub fn HeapFree(arg1: HANDLE, arg2: DWORD, arg3: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:cd40b76d9b6b
+    pub fn InitializeCriticalSectionEx( lpCriticalSection: LPCRITICAL_SECTION, dwSpinCount: u32, Flags: u32, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs // gen:90fdae6c8e87
     pub fn IntersectRect(arg1: LPRECT, arg2: LPCRECT, arg3: LPCRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:63e50b34f63a
+    pub fn IsIconic(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:5d7ff7f90413
     pub fn IsRectEmpty(arg1: LPCRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:56044909b2d0
     pub fn IsWindow(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:40af86961eab
     pub fn IsWindowUnicode(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:53b47819bd0e
@@ -2417,11 +2532,12 @@ extern "system" {
     pub fn OffsetRect(arg1: LPRECT, arg2: ::core::ffi::c_int, arg3: ::core::ffi::c_int) -> BOOL; // aclui-rust/src/types_i386.rs // gen:268f21e4edae
     pub fn QueryPerformanceCounter(arg1: PLARGE_INTEGER) -> BOOL; // aclui-rust/src/types_i386.rs // gen:e1a525d90389
     pub fn QueryPerformanceFrequency(arg1: PLARGE_INTEGER) -> BOOL; // aclui-rust/src/types_i386.rs // gen:9475484b8364
-    pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:d83c13224bef
-    pub fn RegOpenKeyA(arg1: HKEY, arg2: LPCSTR, arg3: PHKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:86e841a4c587
-    pub fn RegQueryValueExA( hKey: HKEY, lpValueName: LPCSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:6bcb7f4421b5
+    pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // desk-rust/src/types_i386.rs // gen:fb49034dac59
+    pub fn RegOpenKeyA(arg1: HKEY, arg2: LPCSTR, arg3: PHKEY) -> LSTATUS; // desk-rust/src/types_i386.rs // gen:2d27922e10eb
+    pub fn RegQueryValueExA( hKey: HKEY, lpValueName: LPCSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // desk-rust/src/types_i386.rs // gen:551f3367a0ca
     pub fn RegisterClassA(arg1: *const WNDCLASSA) -> ATOM; // aclui-rust/src/types_i386.rs // gen:c110e5303288
     pub fn ReleaseDC(arg1: HWND, arg2: HDC) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:0952239cd2d2
+    pub fn ReleaseSemaphore(arg1: HANDLE, arg2: LONG, arg3: LPLONG) -> BOOL; // aclui-rust/src/types_i386.rs // gen:1ea006080465
     pub fn ScreenToClient(arg1: HWND, arg2: LPPOINT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:e0b384d622d2
     pub fn SelectObject(arg1: HDC, arg2: HGDIOBJ) -> HGDIOBJ; // aclui-rust/src/types_i386.rs // gen:6f8d653c63e8
     pub fn SetCursor(arg1: HCURSOR) -> HCURSOR; // aclui-rust/src/types_i386.rs // gen:2ccc224e8201
@@ -2435,7 +2551,7 @@ extern "system" {
     pub fn SetThreadDescription(hThread: *mut ::core::ffi::c_void, lpThreadDescription: PCWSTR) -> HRESULT; // winlogon-sys/src/bindgen_i386.rs // gen:071c8128c0c9
     pub fn SetTimer(arg1: HWND, arg2: UINT_PTR, arg3: UINT, arg4: TIMERPROC) -> UINT_PTR; // aclui-rust/src/types_i386.rs // gen:4ec7a1ac58ac
     #[cfg_attr(target_arch = "x86", link_name = "SetWindowLongA")]
-    pub fn SetWindowLongPtrA(hWnd: HWND, nIndex: i32, dwNewLong: isize) -> LONG_PTR; // winhlp32-rust/src/prelude.rs // gen:466eb41b0730
+    pub fn SetWindowLongPtrA(hWnd: HWND, nIndex: i32, dwNewLong: isize) -> LONG_PTR; // shlwapi-rust/src/prelude.rs // gen:ee913e4e78fe
     #[cfg_attr(target_arch = "x86", link_name = "SetWindowLongW")]
     pub fn SetWindowLongPtrW(hWnd: HWND, nIndex: INT, dwNewLong: LONG_PTR) -> LONG_PTR; // charmap-rust/src/prelude.rs // gen:07cfdf4cb040
     pub fn SetWindowLongW(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG) -> LONG; // aclui-rust/src/types_i386.rs // gen:d2848a99266a
@@ -2468,6 +2584,9 @@ extern "system" {
 
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::d3dwine::utils::C2RustUnnamed_45;
+pub use crate::d3dwine::adapter_gl::C2RustUnnamed_53;
+pub use crate::d3dwine::directx::C2RustUnnamed_54;
+pub use crate::d3dwine::adapter_vk::C2RustUnnamed_55;
 pub use crate::d3dwine::sampler::C2RustUnnamed_58;
 pub use crate::d3dwine::utils::C2RustUnnamed_59;
 pub use crate::d3dwine::buffer::__WINE_DBCL_TRACE;
@@ -2498,15 +2617,25 @@ pub use crate::d3dwine::utils::debug_shader_type;
 pub use crate::d3dwine::utils::debug_uvec4;
 pub use crate::d3dwine::device::device_context_remove;
 pub use crate::d3dwine::device::device_invalidate_state;
+pub use crate::d3dwine::texture_gl::fbo_blitter_blit;
+pub use crate::d3dwine::texture_gl::fbo_blitter_clear;
+pub use crate::d3dwine::texture_gl::fbo_blitter_destroy;
+pub use crate::d3dwine::texture_gl::ffp_blitter_blit;
+pub use crate::d3dwine::texture_gl::ffp_blitter_clear;
+pub use crate::d3dwine::texture_gl::ffp_blitter_destroy;
 pub use crate::d3dwine::shader::find_ds_compile_args;
 pub use crate::d3dwine::shader::find_gs_compile_args;
 pub use crate::d3dwine::shader::find_ps_compile_args;
 pub use crate::d3dwine::shader::find_vs_compile_args;
 pub use crate::d3dwine::glsl_shader::glsl_sample_function;
+pub use crate::d3dwine::glsl_shader::glsl_shader_prog_link;
 pub use crate::d3dwine::ffp_gl::misc_state_template_gl;
 pub use crate::d3dwine::utils::multiply_matrix;
 pub use crate::d3dwine::utils::pixelformat_for_depth;
 pub use crate::d3dwine::shader::pixelshader_get_resource_type;
+pub use crate::d3dwine::texture_gl::raw_blitter_blit;
+pub use crate::d3dwine::texture_gl::raw_blitter_clear;
+pub use crate::d3dwine::texture_gl::raw_blitter_destroy;
 pub use crate::d3dwine::resource::resource_cleanup;
 pub use crate::d3dwine::resource::resource_init;
 pub use crate::d3dwine::resource::resource_offset_map_pointer;
@@ -2526,17 +2655,21 @@ pub use crate::d3dwine::shader::string_buffer_list_cleanup;
 pub use crate::d3dwine::shader::string_buffer_list_init;
 pub use crate::d3dwine::shader::string_buffer_release;
 pub use crate::d3dwine::shader::string_buffer_resize;
-pub use crate::d3dwine::swapchain::swapchain_set_max_frame_latency;
 pub use crate::d3dwine::surface::texture2d_blt;
-pub use crate::d3dwine::texture::texture2d_get_blt_info;
+pub use crate::d3dwine::texture_gl::texture2d_get_blt_info;
 pub use crate::d3dwine::surface::texture2d_read_from_framebuffer;
 pub use crate::d3dwine::resource::vk_access_mask_from_bind_flags;
 pub use crate::d3dwine::adapter_vk::vk_access_mask_from_buffer_usage;
+pub use crate::d3dwine::texture_vk::vk_blitter_blit;
+pub use crate::d3dwine::texture_vk::vk_blitter_clear;
+pub use crate::d3dwine::texture_vk::vk_blitter_destroy;
+pub use crate::d3dwine::sampler::vk_filter_from_wined3d;
 pub use crate::d3dwine::view::vk_image_view_type_from_wined3d;
 pub use crate::d3dwine::resource::vk_pipeline_stage_mask_from_bind_flags;
 pub use crate::d3dwine::adapter_vk::vk_pipeline_stage_mask_from_buffer_usage;
 pub use crate::d3dwine::shader::vkd3d_shader_visibility_from_wined3d;
 pub use crate::d3dwine::shader::vshader_get_input;
+pub use crate::d3dwine::adapter_vk::wined3d_adapter_vk_const;
 pub use crate::d3dwine::adapter_vk::wined3d_adapter_vk_get_memory_type_index;
 pub use crate::d3dwine::utils::wined3d_allocator_allocate;
 pub use crate::d3dwine::utils::wined3d_allocator_block_free;
@@ -2549,6 +2682,7 @@ pub use crate::d3dwine::device::wined3d_blend_state_decref;
 pub use crate::d3dwine::device::wined3d_blend_state_incref;
 pub use crate::d3dwine::adapter_vk::wined3d_bo_slab_vk_unmap;
 pub use crate::d3dwine::buffer::wined3d_buffer_decref;
+pub use crate::d3dwine::buffer::wined3d_buffer_validate_location;
 pub use crate::d3dwine::buffer::wined3d_buffer_vk_barrier;
 pub use crate::d3dwine::context_gl::wined3d_check_gl_call;
 pub use crate::d3dwine::utils::wined3d_clip_blit;
@@ -2558,31 +2692,41 @@ pub use crate::d3dwine::context_vk::wined3d_context_vk_create_bo;
 pub use crate::d3dwine::context_vk::wined3d_context_vk_destroy_bo;
 pub use crate::d3dwine::context_vk::wined3d_context_vk_end_current_render_pass;
 pub use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
+pub use crate::d3dwine::context_vk::wined3d_context_vk_remove_graphics_pipelines;
 pub use crate::d3dwine::surface::wined3d_cpu_blitter_create;
 pub use crate::d3dwine::cs::wined3d_cs_destroy_object;
+pub use crate::d3dwine::cs::wined3d_cs_op;
 pub use crate::d3dwine::utils::wined3d_debug_bind_flags;
 pub use crate::d3dwine::utils::wined3d_debug_location;
 pub use crate::d3dwine::utils::wined3d_debug_resource_access;
 pub use crate::d3dwine::utils::wined3d_debug_view_desc;
 pub use crate::d3dwine::utils::wined3d_debug_vkresult;
+pub use crate::d3dwine::decoder::wined3d_decoder;
+pub use crate::d3dwine::decoder::wined3d_decoder_get_buffer;
+pub use crate::d3dwine::view::wined3d_decoder_output_view_cleanup;
+pub use crate::d3dwine::view::wined3d_decoder_output_view_vk_init;
+pub use crate::d3dwine::decoder::wined3d_decoder_va_vk_destroy_va_decoder;
 pub use crate::d3dwine::directx::wined3d_decref;
 pub use crate::d3dwine::device::wined3d_depth_stencil_state_decref;
 pub use crate::d3dwine::device::wined3d_depth_stencil_state_incref;
 pub use crate::d3dwine::stateblock::wined3d_device_apply_stateblock;
 pub use crate::d3dwine::texture::wined3d_device_context_blt;
+pub use crate::d3dwine::cs::wined3d_device_context_emit_set_extra_ps_args;
+pub use crate::d3dwine::cs::wined3d_device_context_emit_set_extra_vs_args;
 pub use crate::d3dwine::cs::wined3d_device_context_emit_update_sub_resource;
 pub use crate::d3dwine::device::wined3d_device_context_reset_state;
 pub use crate::d3dwine::device::wined3d_device_context_set_state;
 pub use crate::d3dwine::device::wined3d_device_gl_create_bo;
 pub use crate::d3dwine::device::wined3d_device_gl_get_backup_dc;
+pub use crate::d3dwine::device::wined3d_device_gl_get_memory_type_binding;
 pub use crate::d3dwine::device::wined3d_device_gl_get_memory_type_flags;
-pub use crate::d3dwine::texture::wined3d_fbo_blitter_create;
+pub use crate::d3dwine::texture_gl::wined3d_fbo_blitter_create;
 pub use crate::d3dwine::query::wined3d_fence_create;
 pub use crate::d3dwine::query::wined3d_fence_destroy;
 pub use crate::d3dwine::query::wined3d_fence_issue;
 pub use crate::d3dwine::query::wined3d_fence_test;
 pub use crate::d3dwine::query::wined3d_fence_wait;
-pub use crate::d3dwine::texture::wined3d_ffp_blitter_create;
+pub use crate::d3dwine::texture_gl::wined3d_ffp_blitter_create;
 pub use crate::d3dwine::utils::wined3d_ffp_frag_program_key_compare;
 pub use crate::d3dwine::utils::wined3d_ffp_vertex_program_key_compare;
 pub use crate::d3dwine::wined3d_main::wined3d_filter_messages;
@@ -2591,13 +2735,13 @@ pub use crate::d3dwine::utils::wined3d_format_calculate_size;
 pub use crate::d3dwine::utils::wined3d_format_colour_to_vk;
 pub use crate::d3dwine::utils::wined3d_format_convert_from_float;
 pub use crate::d3dwine::utils::wined3d_format_copy_data;
-pub use crate::d3dwine::utils::wined3d_format_get_color_key_conversion;
 pub use crate::d3dwine::utils::wined3d_format_is_depth_view;
 pub use crate::d3dwine::utils::wined3d_format_pack;
 pub use crate::d3dwine::utils::wined3d_formats_are_srgb_variants;
 pub use crate::d3dwine::directx::wined3d_get_device_caps;
 pub use crate::d3dwine::utils::wined3d_get_format;
 pub use crate::d3dwine::utils::wined3d_get_typed_format_id;
+pub use crate::d3dwine::ffp_gl::wined3d_gl_filter_reduction_mode;
 pub use crate::d3dwine::utils::wined3d_gl_limits_get_texture_unit_range;
 pub use crate::d3dwine::utils::wined3d_gl_limits_get_uniform_block_range;
 pub use crate::d3dwine::glsl_shader::wined3d_glsl_blitter_create;
@@ -2624,7 +2768,7 @@ pub use crate::d3dwine::query::wined3d_query_vk_resume;
 pub use crate::d3dwine::query::wined3d_query_vk_suspend;
 pub use crate::d3dwine::device::wined3d_rasterizer_state_decref;
 pub use crate::d3dwine::device::wined3d_rasterizer_state_incref;
-pub use crate::d3dwine::texture::wined3d_raw_blitter_create;
+pub use crate::d3dwine::texture_gl::wined3d_raw_blitter_create;
 pub use crate::d3dwine::wined3d_main::wined3d_register_window;
 pub use crate::d3dwine::utils::wined3d_release_dc;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_create;
@@ -2633,12 +2777,15 @@ pub use crate::d3dwine::view::wined3d_rendertarget_view_get_drawable_size;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_get_locations;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_incref;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_invalidate_location;
+pub use crate::d3dwine::texture_gl::wined3d_rendertarget_view_is_full_clear;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_load_location;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_prepare_location;
+pub use crate::d3dwine::texture::wined3d_rendertarget_view_use_cpu_clear;
 pub use crate::d3dwine::view::wined3d_rendertarget_view_validate_location;
 pub use crate::d3dwine::resource::wined3d_resource_check_box_dimensions;
 pub use crate::d3dwine::resource::wined3d_resource_free_sysmem;
 pub use crate::d3dwine::resource::wined3d_resource_get_sample_count;
+pub use crate::d3dwine::resource::wined3d_resource_get_sub_resource_desc;
 pub use crate::d3dwine::resource::wined3d_resource_gl_legacy_map_flags;
 pub use crate::d3dwine::resource::wined3d_resource_gl_map_flags;
 pub use crate::d3dwine::resource::wined3d_resource_gl_storage_flags;
@@ -2650,6 +2797,7 @@ pub use crate::d3dwine::directx::wined3d_restore_display_modes;
 pub use crate::d3dwine::sampler::wined3d_sampler_create;
 pub use crate::d3dwine::sampler::wined3d_sampler_decref;
 pub use crate::d3dwine::sampler::wined3d_sampler_incref;
+pub use crate::d3dwine::stateblock::wined3d_saved_states;
 pub use crate::d3dwine::shader::wined3d_shader_create_ffp_ps;
 pub use crate::d3dwine::shader::wined3d_shader_create_ffp_vs;
 pub use crate::d3dwine::shader::wined3d_shader_decref;
@@ -2660,6 +2808,7 @@ pub use crate::d3dwine::view::wined3d_shader_resource_view_destroy;
 pub use crate::d3dwine::view::wined3d_shader_resource_view_gl_bind;
 pub use crate::d3dwine::view::wined3d_shader_resource_view_gl_update;
 pub use crate::d3dwine::view::wined3d_shader_resource_view_incref;
+pub use crate::d3dwine::view::wined3d_shader_resource_view_vk_get_image_info;
 pub use crate::d3dwine::view::wined3d_shader_resource_view_vk_update_buffer;
 pub use crate::d3dwine::view::wined3d_shader_resource_view_vk_update_layout;
 pub use crate::d3dwine::shader::wined3d_srgb_const;
@@ -2667,12 +2816,14 @@ pub use crate::d3dwine::stateblock::wined3d_state_create;
 pub use crate::d3dwine::stateblock::wined3d_state_destroy;
 pub use crate::d3dwine::stateblock::wined3d_stateblock_get_state;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_activate;
+pub use crate::d3dwine::swapchain::wined3d_swapchain_desc_validate_flags;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_get_display_mode;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_get_gamma_ramp;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_get_raster_status;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_gl_get_context;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_resize_buffers;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_set_gamma_ramp;
+pub use crate::d3dwine::swapchain::wined3d_swapchain_set_max_frame_latency;
 pub use crate::d3dwine::swapchain::wined3d_swapchain_set_window;
 pub use crate::d3dwine::wined3d_main::wined3d_swapchain_state_cleanup;
 pub use crate::d3dwine::wined3d_main::wined3d_swapchain_state_register;
@@ -2686,24 +2837,38 @@ pub use crate::d3dwine::texture::wined3d_texture_decref;
 pub use crate::d3dwine::texture::wined3d_texture_from_resource;
 pub use crate::d3dwine::texture::wined3d_texture_get_bo_address;
 pub use crate::d3dwine::texture::wined3d_texture_get_dc;
-pub use crate::d3dwine::texture::wined3d_texture_get_gl_buffer;
+pub use crate::d3dwine::texture_gl::wined3d_texture_get_gl_buffer;
+pub use crate::d3dwine::texture::wined3d_texture_get_memory;
 pub use crate::d3dwine::texture::wined3d_texture_get_pitch;
-pub use crate::d3dwine::texture::wined3d_texture_gl_apply_sampler_desc;
-pub use crate::d3dwine::texture::wined3d_texture_gl_set_compatible_renderbuffer;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_apply_sampler_desc;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_download_data;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_load_location;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_prepare_location;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_set_compatible_renderbuffer;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_unload_location;
+pub use crate::d3dwine::texture_gl::wined3d_texture_gl_upload_data;
 pub use crate::d3dwine::texture::wined3d_texture_incref;
+pub use crate::d3dwine::texture::wined3d_texture_init;
 pub use crate::d3dwine::texture::wined3d_texture_invalidate_location;
 pub use crate::d3dwine::texture::wined3d_texture_load;
 pub use crate::d3dwine::texture::wined3d_texture_load_location;
 pub use crate::d3dwine::texture::wined3d_texture_prepare_location;
 pub use crate::d3dwine::texture::wined3d_texture_release_dc;
 pub use crate::d3dwine::texture::wined3d_texture_set_color_key;
+pub use crate::d3dwine::texture::wined3d_texture_set_dirty;
 pub use crate::d3dwine::texture::wined3d_texture_set_swapchain;
+pub use crate::d3dwine::texture::wined3d_texture_translate_drawable_coords;
 pub use crate::d3dwine::texture::wined3d_texture_update_sub_resource;
 pub use crate::d3dwine::texture::wined3d_texture_validate_location;
 pub use crate::d3dwine::texture::wined3d_texture_validate_sub_resource_idx;
-pub use crate::d3dwine::texture::wined3d_texture_vk_barrier;
-pub use crate::d3dwine::texture::wined3d_texture_vk_get_default_image_info;
-pub use crate::d3dwine::texture::wined3d_texture_vk_make_generic;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_barrier;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_download_data;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_get_default_image_info;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_load_location;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_make_generic;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_prepare_location;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_unload_location;
+pub use crate::d3dwine::texture_vk::wined3d_texture_vk_upload_data;
 pub use crate::d3dwine::view::wined3d_unordered_access_view_copy_counter;
 pub use crate::d3dwine::view::wined3d_unordered_access_view_decref;
 pub use crate::d3dwine::view::wined3d_unordered_access_view_gl_update;
@@ -2715,8 +2880,8 @@ pub use crate::d3dwine::wined3d_main::wined3d_unregister_window;
 pub use crate::d3dwine::vertexdeclaration::wined3d_vertex_declaration_decref;
 pub use crate::d3dwine::vertexdeclaration::wined3d_vertex_declaration_incref;
 // ==== end cross-TU definitions ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
@@ -2764,8 +2929,6 @@ pub struct limits_entry {
     pub max_version: ::core::ffi::c_uint,
     pub limits: wined3d_shader_limits,
 }
-// ssize_t: c2rust, directx.c
-pub type ssize_t = isize;
 // stage_state: c2rust, stateblock.c
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -2792,12 +2955,44 @@ pub struct wined3d_command_list {
     pub query_count: SIZE_T,
     pub queries: *mut wined3d_deferred_query_issue,
 }
-// wined3d_dc_info: c2rust, swapchain.c
+// wined3d_cs_decode: c2rust, cs.c
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct wined3d_dc_info {
-    pub bitmap: HBITMAP,
-    pub dc: HDC,
+pub struct wined3d_cs_decode {
+    pub opcode: wined3d_cs_op,
+    pub decoder: *mut wined3d_decoder,
+    pub output_view: *mut wined3d_decoder_output_view,
+    pub bitstream_size: ::core::ffi::c_uint,
+    pub slice_control_size: ::core::ffi::c_uint,
+}
+// wined3d_cs_discard_resource: c2rust, cs.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_cs_discard_resource {
+    pub opcode: wined3d_cs_op,
+    pub resource: *mut wined3d_resource,
+    pub desc: wined3d_view_desc,
+}
+// wined3d_cs_packet: c2rust, cs.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_cs_packet {
+    pub size: size_t,
+    pub data: [BYTE; 1],
+}
+// wined3d_cs_set_extra_ps_args: c2rust, cs.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_cs_set_extra_ps_args {
+    pub opcode: wined3d_cs_op,
+    pub args: wined3d_extra_ps_args,
+}
+// wined3d_cs_set_extra_vs_args: c2rust, cs.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_cs_set_extra_vs_args {
+    pub opcode: wined3d_cs_op,
+    pub args: wined3d_extra_vs_args,
 }
 // wined3d_deferred_query_issue: c2rust, cs.c
 #[derive(Copy, Clone)]
@@ -2818,14 +3013,6 @@ pub struct wined3d_deferred_upload {
     pub box_: wined3d_box,
     pub upload_flags: uint32_t,
 }
-// wined3d_dirty_regions: c2rust, device.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_dirty_regions {
-    pub boxes: *mut wined3d_box,
-    pub boxes_size: SIZE_T,
-    pub box_count: ::core::ffi::c_uint,
-}
 // wined3d_fallback_card: c2rust, directx.c
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -2833,589 +3020,16 @@ pub struct wined3d_fallback_card {
     pub feature_level: wined3d_feature_level,
     pub device_id: wined3d_pci_device,
 }
-// wined3d_fbo_entry_key: c2rust, context_gl.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_fbo_entry_key {
-    pub rb_namespace: uint32_t,
-    pub objects: [wined3d_fbo_resource; 9],
-}
-// wined3d_ffp_light_constants: c2rust, stateblock.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_ffp_light_constants {
-    pub ambient: wined3d_color,
-    pub lights: [wined3d_light_constants; 8],
-}
-// wined3d_ffp_point_constants: c2rust, stateblock.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_ffp_point_constants {
-    pub scale_const: ::core::ffi::c_float,
-    pub scale_linear: ::core::ffi::c_float,
-    pub scale_quad: ::core::ffi::c_float,
-    pub size: ::core::ffi::c_float,
-}
 // wined3d_gl_vendor: c2rust, adapter_gl.c
 pub type wined3d_gl_vendor = ::core::ffi::c_uint;
-// wined3d_overlay_info: c2rust, texture.c
+// wined3d_rect_f: c2rust, texture_gl.c
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct wined3d_overlay_info {
-    pub entry: list,
-    pub overlays: list,
-    pub dst_texture: *mut wined3d_texture,
-    pub dst_sub_resource_idx: ::core::ffi::c_uint,
-    pub src_rect: RECT,
-    pub dst_rect: RECT,
-}
-// wined3d_rendertarget_blend_state_desc: c2rust, context_vk.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_rendertarget_blend_state_desc {
-    pub enable: BOOL,
-    pub src: wined3d_blend,
-    pub dst: wined3d_blend,
-    pub op: wined3d_blend_op,
-    pub src_alpha: wined3d_blend,
-    pub dst_alpha: wined3d_blend,
-    pub op_alpha: wined3d_blend_op,
-    pub writemask: ::core::ffi::c_uint,
-}
-// wined3d_retired_block_gl: c2rust, context_gl.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_retired_block_gl {
-    pub block: *mut wined3d_allocator_block,
-    pub fence_id: uint64_t,
-}
-// wined3d_saved_states: c2rust, stateblock.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct wined3d_saved_states {
-    pub changed_lights: list,
-    pub vs_consts_f: [uint32_t; 8],
-    pub vertexShaderConstantsI: uint16_t,
-    pub vertexShaderConstantsB: uint16_t,
-    pub ps_consts_f: [uint32_t; 7],
-    pub pixelShaderConstantsI: uint16_t,
-    pub pixelShaderConstantsB: uint16_t,
-    pub transform: [uint32_t; 16],
-    pub streamSource: uint16_t,
-    pub streamFreq: uint16_t,
-    pub renderState: [uint32_t; 7],
-    pub textureState: [uint32_t; 8],
-    pub samplerState: [uint16_t; 20],
-    pub clipplane: uint32_t,
-    pub textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants:
-        [u8; 5],
-    pub c2rust_padding: [u8; 3],
-}
-impl wined3d_saved_states {
-    #[inline]
-    pub fn textures(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 20 {
-            let b = 0 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_textures(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 20 {
-            let b = 0 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn indices(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 20 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_indices(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 20 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn material(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 21 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_material(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 21 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn viewport(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 22 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_viewport(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 22 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn vertexDecl(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 23 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_vertexDecl(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 23 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn pixelShader(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 24 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_pixelShader(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 24 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn vertexShader(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 25 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_vertexShader(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 25 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn scissorRect(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 26 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_scissorRect(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 26 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn store_stream_offset(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 27 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_store_stream_offset(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 27 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn alpha_to_coverage(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 28 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_alpha_to_coverage(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 28 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn lights(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 29 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_lights(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 29 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn transforms(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 30 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_transforms(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 30 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn ffp_ps_constants(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 31 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_ffp_ps_constants(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 31 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn texture_matrices(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 32 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_texture_matrices(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 32 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn modelview_matrices(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 33 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_modelview_matrices(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 33 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn point_scale(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 34 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_point_scale(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 34 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn ffp_vs_settings(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 35 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_ffp_vs_settings(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 35 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn ffp_ps_settings(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 36 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_ffp_ps_settings(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 36 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn rasterizer_state(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 37 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_rasterizer_state(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 37 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn position_transformed(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 38 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_position_transformed(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 38 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
-    #[inline]
-    pub fn bumpenv_constants(&self) -> uint32_t {
-        let s = &self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut v: u64 = 0;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 39 + i;
-            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
-            i += 1;
-        }
-        v as uint32_t
-    }
-    #[inline]
-    pub fn set_bumpenv_constants(&mut self, value: uint32_t) {
-        let v = value as u64;
-        let s = &mut self.textures_indices_material_viewport_vertexDecl_pixelShader_vertexShader_scissorRect_store_stream_offset_alpha_to_coverage_lights_transforms_ffp_ps_constants_texture_matrices_modelview_matrices_point_scale_ffp_vs_settings_ffp_ps_settings_rasterizer_state_position_transformed_bumpenv_constants;
-        let mut i = 0usize;
-        while i < 1 {
-            let b = 39 + i;
-            let bit = (((v >> i) & 1) as u8) << (b % 8);
-            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
-            i += 1;
-        }
-    }
+pub struct wined3d_rect_f {
+    pub l: ::core::ffi::c_float,
+    pub t: ::core::ffi::c_float,
+    pub r: ::core::ffi::c_float,
+    pub b: ::core::ffi::c_float,
 }
 // wined3d_sm4_data_type: c2rust, shader_sm4.c
 pub type wined3d_sm4_data_type = ::core::ffi::c_uint;
@@ -3439,6 +3053,7 @@ pub type wined3d_sm4_swizzle_type = ::core::ffi::c_uint;
 pub struct wined3d_stateblock {
     pub ref_: LONG,
     pub device: *mut wined3d_device,
+    pub type_: wined3d_stateblock_type,
     pub changed: wined3d_saved_states,
     pub stateblock_state: wined3d_stateblock_state,
     pub light_state: wined3d_light_state,
@@ -3508,7 +3123,6 @@ extern "C" {
         _EndPtr: *mut *mut ::core::ffi::c_char,
         _Radix: ::core::ffi::c_int,
     ) -> ::core::ffi::c_ulong; // wined3d_main.c
-    pub fn vkd3d_set_log_callback(callback: PFN_vkd3d_log); // wined3d_main.c
     pub fn vkd3d_shader_build_varying_map(
         output_signature: *const vkd3d_shader_signature,
         input_signature: *const vkd3d_shader_signature,
@@ -3537,7 +3151,12 @@ extern "C" {
         compile_info: *const vkd3d_shader_compile_info,
         messages: *mut *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int; // shader_spirv.c
+    pub fn vkd3d_utils_set_log_callback(callback: PFN_vkd3d_log); // wined3d_main.c
 }
+extern "system" {
+    pub fn D3DKMTEscape(desc: *const D3DKMT_ESCAPE) -> NTSTATUS; // swapchain.c
+}
+pub use crate::types::DXVA_ModeH264_E as DXVA_ModeH264_VLD_NoFGT; // sdk alias
 pub use win32macros_rust::WINE_ERR as ERR; // sdk alias
 pub use win32macros_rust::WINE_FIXME as FIXME; // sdk alias
 pub use win32macros_rust::WINE_TRACE as TRACE; // sdk alias
@@ -3596,17 +3215,36 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_d3d };
 // ==== end wine debug channels ====
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! VK_MAKE_VERSION { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((((($p0) as u32) << 22) | ((($p1) as u32) << 12)) | (($p2) as u32)) }; }
+pub use crate::VK_MAKE_VERSION;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! VK_VERSION_MAJOR { ($p0:expr $(,)?) => { ((($p0) as u32) >> 22) }; }
+pub use crate::VK_VERSION_MAJOR;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! VK_VERSION_MINOR { ($p0:expr $(,)?) => { (((($p0) as u32) >> 12) & 0x3FF) }; }
+pub use crate::VK_VERSION_MINOR;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! VK_VERSION_PATCH { ($p0:expr $(,)?) => { ((($p0) as u32) & 0xFFF) }; }
+pub use crate::VK_VERSION_PATCH;
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! isfinite { ($p0:expr $(,)?) => { ((_finite((($p0) as f64)) != 0) as c_int) }; }
+pub use crate::isfinite;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((((((((_finite((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0) && ((((((_isnan((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0)) as c_int) }; }
+pub use crate::isinf;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as f64)) != 0) as c_int) }; }
+pub use crate::isnan;
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! CreateWindowA { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExA(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b82d9b081d79
-#[macro_export] macro_rules! VK_MAKE_VERSION { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((((($p0) as u32) << 22) | ((($p1) as u32) << 12)) | (($p2) as u32)) }; } // gen:40146e72bff6
-#[macro_export] macro_rules! VK_VERSION_MAJOR { ($p0:expr $(,)?) => { ((($p0) as u32) >> 22) }; } // gen:b5a99912ce06
-#[macro_export] macro_rules! VK_VERSION_MINOR { ($p0:expr $(,)?) => { (((($p0) as u32) >> 12) & 0x3FF) }; } // gen:1f8d945a708f
-#[macro_export] macro_rules! VK_VERSION_PATCH { ($p0:expr $(,)?) => { ((($p0) as u32) & 0xFFF) }; } // gen:678e6932448b
+#[macro_export] macro_rules! HandleToULong { ($p0:expr $(,)?) => { win32macros_rust::HandleToUlong!($p0) }; } // gen:2ed06a915110
+#[macro_export] macro_rules! TRACE_ { ($p0:expr $(,)?) => { win32macros_rust::WINE_TRACE_!($p0) }; } // gen:2e5c91887692
+#[macro_export] macro_rules! WARN_ { ($p0:expr $(,)?) => { win32macros_rust::WINE_WARN_!($p0) }; } // gen:de750edb6063
 #[macro_export] macro_rules! WINED3D_TS_WORLD_MATRIX { ($p0:expr $(,)?) => { ((($p0 + 256)) as wined3d_transform_state) }; } // gen:874f862f4537
 #[macro_export] macro_rules! WINEMAKEFOURCC { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0) as BYTE)) as DWORD) | ((((($p1) as BYTE)) as DWORD) << 8)) | ((((($p2) as BYTE)) as DWORD) << 16)) | ((((($p3) as BYTE)) as DWORD) << 24)) }; } // gen:bc2c6edbd35b
-#[macro_export] macro_rules! isfinite { ($p0:expr $(,)?) => { ((_finite((($p0) as double)) != 0) as c_int) }; } // gen:5c06c60b2e35
-#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((((((((_finite((($p0) as double))) as isize == 0) as c_int)) as isize) != 0) && ((((((_isnan((($p0) as double))) as isize == 0) as c_int)) as isize) != 0)) as c_int) }; } // gen:1a9fd1ff1fc3
-#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as double)) != 0) as c_int) }; } // gen:193e7c5b14af
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 #[macro_export] macro_rules! va_end { ($p0:expr $(,)?) => { __builtin_va_end((($p0) as _)) }; } // gen:70e72d575819
@@ -3634,6 +3272,7 @@ pub const WINED3DERR_NOTAVAILABLE: HRESULT = (((((((1) as c_uint) << 31) | (((0x
 pub const WINED3DERR_OUTOFVIDEOMEMORY: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((380) as c_uint))) as HRESULT); // gen:71de699a8e5a
 pub const WINED3DERR_UNSUPPORTEDTEXTUREFILTER: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2082) as c_uint))) as HRESULT); // gen:1384eaa43fe5
 pub const WINED3DOK_NOMIPGEN: HRESULT = (((((((0) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2159) as c_uint))) as HRESULT); // gen:6960a27191f9
+pub const WINED3DOK_PRESENT_OCCLUDED: HRESULT = (((((((0) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2168) as c_uint))) as HRESULT); // gen:19dc87566b4a
 pub const WINED3D_OK: HRESULT = ((0) as HRESULT); // gen:7d6ca58d383b
 pub const WINEDDERR_INVALIDRECT: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((150) as c_uint))) as HRESULT); // gen:e6270e3e06a4
 pub const WINEDDERR_NOTAOVERLAYSURFACE: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((580) as c_uint))) as HRESULT); // gen:5f576f9df060
@@ -3642,7 +3281,7 @@ pub const WINEDDERR_OVERLAYNOTVISIBLE: HRESULT = (((((((1) as c_uint) << 31) | (
 pub const WINEDDERR_SURFACEBUSY: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((430) as c_uint))) as HRESULT); // gen:9d1104cc5022
 pub type wine_rb_entry = rb_entry; // gen:50fa556f323c
 pub type wine_rb_tree = rb_tree; // gen:edcab44af885
-pub use crate::{CreateWindowA, VK_MAKE_VERSION, VK_VERSION_MAJOR, VK_VERSION_MINOR, VK_VERSION_PATCH, WINED3D_TS_WORLD_MATRIX, WINEMAKEFOURCC, isfinite, isinf, isnan, max, min, va_end, va_start};
+pub use crate::{CreateWindowA, HandleToULong, TRACE_, WARN_, WINED3D_TS_WORLD_MATRIX, WINEMAKEFOURCC, max, min, va_end, va_start};
 // ==== end SDK header macros ====
 
 // HAND PORT (above the generated block, so `port macros` never shadows it):
@@ -3686,53 +3325,8 @@ macro_rules! checkGLcall {
 #[allow(unused_imports)]
 pub(crate) use checkGLcall;
 
-// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/wined3d/wined3d_private.h:1561: #define D3DCOLOR_B_A(dw) (((dw) >> 24) & 0xff) // gen:b7bd839730e7
-#[allow(unused_macros)]
-macro_rules! D3DCOLOR_B_A {
-    ($dw:expr $(,)?) => {
-        ((($dw) >> 24) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use D3DCOLOR_B_A;
-// dll/directx/wine/wined3d/wined3d_private.h:1560: #define D3DCOLOR_B_B(dw) (((dw) >> 0) & 0xff) // gen:b99846f791e0
-#[allow(unused_macros)]
-macro_rules! D3DCOLOR_B_B {
-    ($dw:expr $(,)?) => {
-        ((($dw) >> 0) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use D3DCOLOR_B_B;
-// dll/directx/wine/wined3d/wined3d_private.h:1559: #define D3DCOLOR_B_G(dw) (((dw) >> 8) & 0xff) // gen:89efdd33a847
-#[allow(unused_macros)]
-macro_rules! D3DCOLOR_B_G {
-    ($dw:expr $(,)?) => {
-        ((($dw) >> 8) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use D3DCOLOR_B_G;
-// dll/directx/wine/wined3d/wined3d_private.h:1558: #define D3DCOLOR_B_R(dw) (((dw) >> 16) & 0xff) // gen:f46d8d02fc1d
-#[allow(unused_macros)]
-macro_rules! D3DCOLOR_B_R {
-    ($dw:expr $(,)?) => {
-        ((($dw) >> 16) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use D3DCOLOR_B_R;
-// dll/directx/wine/wined3d/wined3d_private.h:1711: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:717713e0fa56
-#[allow(unused_macros)]
-macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
-    ($v:expr, $t:expr $(,)?) => {
-        (((($v >> (16 + (2 * $t))) + 1) & 0x03) + 1)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use GET_TEXCOORD_SIZE_FROM_FVF;
-// dll/directx/wine/wined3d/wined3d_private.h:97: #define MAKEDWORD_VERSION(maj, min) (((maj & 0xffffu) << 16) | (min & 0xffffu)) // gen:74f2bf794775
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:97: #define MAKEDWORD_VERSION(maj, min) (((maj & 0xffffu) << 16) | (min & 0xffffu))
 #[allow(unused_macros)]
 macro_rules! MAKEDWORD_VERSION {
     ($maj:expr, $min:expr $(,)?) => {
@@ -3741,7 +3335,8 @@ macro_rules! MAKEDWORD_VERSION {
 }
 #[allow(unused_imports)]
 pub(crate) use MAKEDWORD_VERSION;
-// dll/directx/wine/wined3d/wined3d_private.h:1753: #define STATE_CLIPPLANE(a) (STATE_SCISSORRECT + 1 + (a)) // gen:eac60d992af5
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1753: #define STATE_CLIPPLANE(a) (STATE_SCISSORRECT + 1 + (a))
 #[allow(unused_macros)]
 macro_rules! STATE_CLIPPLANE {
     ($a:expr $(,)?) => {
@@ -3750,7 +3345,8 @@ macro_rules! STATE_CLIPPLANE {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_CLIPPLANE;
-// dll/directx/wine/wined3d/wined3d_private.h:1807: #define STATE_CONSTANT_BUFFER(a) ((a) != WINED3D_SHADER_TYPE_COMPUTE ? STATE_GRAPHICS_CONSTANT_BUFFER(a) : STATE_COMPUTE_CONSTANT_BUFFER) // gen:ed5f10e8cc46
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1807: #define STATE_CONSTANT_BUFFER(a) ((a) != WINED3D_SHADER_TYPE_COMPUTE ? STATE_GRAPHICS_CONSTANT_BUFFER(a) : STATE_COMPUTE_CONSTANT_BUFFER)
 #[allow(unused_macros)]
 macro_rules! STATE_CONSTANT_BUFFER {
     ($a:expr $(,)?) => {
@@ -3763,7 +3359,8 @@ macro_rules! STATE_CONSTANT_BUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_CONSTANT_BUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1728: #define STATE_GRAPHICS_CONSTANT_BUFFER(a) (STATE_GRAPHICS_SHADER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT) + (a)) // gen:9b496a6f72a0
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1728: #define STATE_GRAPHICS_CONSTANT_BUFFER(a) (STATE_GRAPHICS_SHADER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT) + (a))
 #[allow(unused_macros)]
 macro_rules! STATE_GRAPHICS_CONSTANT_BUFFER {
     ($a:expr $(,)?) => {
@@ -3772,7 +3369,8 @@ macro_rules! STATE_GRAPHICS_CONSTANT_BUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_GRAPHICS_CONSTANT_BUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1724: #define STATE_GRAPHICS_SHADER(a) (STATE_TEXTURESTAGE(WINED3D_MAX_FFP_TEXTURES - 1, WINED3D_HIGHEST_TEXTURE_STATE) + 1 + (a)) // gen:cb054692e142
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1724: #define STATE_GRAPHICS_SHADER(a) (STATE_TEXTURESTAGE(WINED3D_MAX_FFP_TEXTURES - 1, WINED3D_HIGHEST_TEXTURE_STATE) + 1 + (a))
 #[allow(unused_macros)]
 macro_rules! STATE_GRAPHICS_SHADER {
     ($a:expr $(,)?) => {
@@ -3781,7 +3379,8 @@ macro_rules! STATE_GRAPHICS_SHADER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_GRAPHICS_SHADER;
-// dll/directx/wine/wined3d/wined3d_private.h:1763: #define STATE_IS_BASEVERTEXINDEX(a) ((a) == STATE_BASEVERTEXINDEX) // gen:6b81a0fff4e3
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1763: #define STATE_IS_BASEVERTEXINDEX(a) ((a) == STATE_BASEVERTEXINDEX)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_BASEVERTEXINDEX {
     ($a:expr $(,)?) => {
@@ -3790,7 +3389,8 @@ macro_rules! STATE_IS_BASEVERTEXINDEX {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_BASEVERTEXINDEX;
-// dll/directx/wine/wined3d/wined3d_private.h:1772: #define STATE_IS_BLEND(a) ((a) == STATE_BLEND) // gen:5076286f37e0
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1772: #define STATE_IS_BLEND(a) ((a) == STATE_BLEND)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_BLEND {
     ($a:expr $(,)?) => {
@@ -3799,7 +3399,8 @@ macro_rules! STATE_IS_BLEND {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_BLEND;
-// dll/directx/wine/wined3d/wined3d_private.h:1775: #define STATE_IS_BLEND_FACTOR(a) ((a) == STATE_BLEND_FACTOR) // gen:7ff63d411d3d
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1775: #define STATE_IS_BLEND_FACTOR(a) ((a) == STATE_BLEND_FACTOR)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_BLEND_FACTOR {
     ($a:expr $(,)?) => {
@@ -3808,7 +3409,8 @@ macro_rules! STATE_IS_BLEND_FACTOR {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_BLEND_FACTOR;
-// dll/directx/wine/wined3d/wined3d_private.h:1754: #define STATE_IS_CLIPPLANE(a) ((a) >= STATE_CLIPPLANE(0) && (a) <= STATE_CLIPPLANE(WINED3D_MAX_CLIP_DISTANCES - 1)) // gen:f34f4c9cb20d
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1754: #define STATE_IS_CLIPPLANE(a) ((a) >= STATE_CLIPPLANE(0) && (a) <= STATE_CLIPPLANE(WINED3D_MAX_CLIP_DISTANCES - 1))
 #[allow(unused_macros)]
 macro_rules! STATE_IS_CLIPPLANE {
     ($a:expr $(,)?) => {
@@ -3817,7 +3419,8 @@ macro_rules! STATE_IS_CLIPPLANE {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_CLIPPLANE;
-// dll/directx/wine/wined3d/wined3d_private.h:1803: #define STATE_IS_COMPUTE(a) ((a) >= STATE_COMPUTE_OFFSET && (a) <= STATE_COMPUTE_HIGHEST) // gen:ea98ac91a631
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1803: #define STATE_IS_COMPUTE(a) ((a) >= STATE_COMPUTE_OFFSET && (a) <= STATE_COMPUTE_HIGHEST)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_COMPUTE {
     ($a:expr $(,)?) => {
@@ -3826,7 +3429,8 @@ macro_rules! STATE_IS_COMPUTE {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_COMPUTE;
-// dll/directx/wine/wined3d/wined3d_private.h:1792: #define STATE_IS_COMPUTE_CONSTANT_BUFFER(a) ((a) == STATE_COMPUTE_CONSTANT_BUFFER) // gen:64f020333be7
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1792: #define STATE_IS_COMPUTE_CONSTANT_BUFFER(a) ((a) == STATE_COMPUTE_CONSTANT_BUFFER)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_COMPUTE_CONSTANT_BUFFER {
     ($a:expr $(,)?) => {
@@ -3835,7 +3439,8 @@ macro_rules! STATE_IS_COMPUTE_CONSTANT_BUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_COMPUTE_CONSTANT_BUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1789: #define STATE_IS_COMPUTE_SHADER(a) ((a) == STATE_COMPUTE_SHADER) // gen:e85f903db087
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1789: #define STATE_IS_COMPUTE_SHADER(a) ((a) == STATE_COMPUTE_SHADER)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_COMPUTE_SHADER {
     ($a:expr $(,)?) => {
@@ -3844,7 +3449,8 @@ macro_rules! STATE_IS_COMPUTE_SHADER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_COMPUTE_SHADER;
-// dll/directx/wine/wined3d/wined3d_private.h:1795: #define STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING(a) ((a) == STATE_COMPUTE_SHADER_RESOURCE_BINDING) // gen:cdd53d873f1b
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1795: #define STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING(a) ((a) == STATE_COMPUTE_SHADER_RESOURCE_BINDING)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING {
     ($a:expr $(,)?) => {
@@ -3853,7 +3459,8 @@ macro_rules! STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING;
-// dll/directx/wine/wined3d/wined3d_private.h:1798: #define STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING) // gen:1b50a9569609
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1798: #define STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING {
     ($a:expr $(,)?) => {
@@ -3862,7 +3469,8 @@ macro_rules! STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING;
-// dll/directx/wine/wined3d/wined3d_private.h:1760: #define STATE_IS_DEPTH_BOUNDS(a) ((a) == STATE_DEPTH_BOUNDS) // gen:6011efde7ca4
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1760: #define STATE_IS_DEPTH_BOUNDS(a) ((a) == STATE_DEPTH_BOUNDS)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_DEPTH_BOUNDS {
     ($a:expr $(,)?) => {
@@ -3871,7 +3479,8 @@ macro_rules! STATE_IS_DEPTH_BOUNDS {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_DEPTH_BOUNDS;
-// dll/directx/wine/wined3d/wined3d_private.h:1781: #define STATE_IS_DEPTH_STENCIL(a) ((a) == STATE_DEPTH_STENCIL) // gen:f542625d89a9
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1781: #define STATE_IS_DEPTH_STENCIL(a) ((a) == STATE_DEPTH_STENCIL)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_DEPTH_STENCIL {
     ($a:expr $(,)?) => {
@@ -3880,7 +3489,8 @@ macro_rules! STATE_IS_DEPTH_STENCIL {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_DEPTH_STENCIL;
-// dll/directx/wine/wined3d/wined3d_private.h:1766: #define STATE_IS_FRAMEBUFFER(a) ((a) == STATE_FRAMEBUFFER) // gen:2327f97bbd67
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1766: #define STATE_IS_FRAMEBUFFER(a) ((a) == STATE_FRAMEBUFFER)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_FRAMEBUFFER {
     ($a:expr $(,)?) => {
@@ -3889,7 +3499,8 @@ macro_rules! STATE_IS_FRAMEBUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_FRAMEBUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1729: #define STATE_IS_GRAPHICS_CONSTANT_BUFFER(a) ((a) >= STATE_GRAPHICS_CONSTANT_BUFFER(0) && (a) < STATE_GRAPHICS_CONSTANT_BUFFER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT)) // gen:7fde08c2a5cc
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1729: #define STATE_IS_GRAPHICS_CONSTANT_BUFFER(a) ((a) >= STATE_GRAPHICS_CONSTANT_BUFFER(0) && (a) < STATE_GRAPHICS_CONSTANT_BUFFER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT))
 #[allow(unused_macros)]
 macro_rules! STATE_IS_GRAPHICS_CONSTANT_BUFFER {
     ($a:expr $(,)?) => {
@@ -3898,7 +3509,8 @@ macro_rules! STATE_IS_GRAPHICS_CONSTANT_BUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_GRAPHICS_CONSTANT_BUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1725: #define STATE_IS_GRAPHICS_SHADER(a) ((a) >= STATE_GRAPHICS_SHADER(0) && (a) < STATE_GRAPHICS_SHADER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT)) // gen:046ad6484a64
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1725: #define STATE_IS_GRAPHICS_SHADER(a) ((a) >= STATE_GRAPHICS_SHADER(0) && (a) < STATE_GRAPHICS_SHADER(WINED3D_SHADER_TYPE_GRAPHICS_COUNT))
 #[allow(unused_macros)]
 macro_rules! STATE_IS_GRAPHICS_SHADER {
     ($a:expr $(,)?) => {
@@ -3907,7 +3519,8 @@ macro_rules! STATE_IS_GRAPHICS_SHADER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_GRAPHICS_SHADER;
-// dll/directx/wine/wined3d/wined3d_private.h:1734: #define STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING(a) ((a) == STATE_GRAPHICS_SHADER_RESOURCE_BINDING) // gen:9e0457047e7f
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1734: #define STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING(a) ((a) == STATE_GRAPHICS_SHADER_RESOURCE_BINDING)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING {
     ($a:expr $(,)?) => {
@@ -3916,7 +3529,8 @@ macro_rules! STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING;
-// dll/directx/wine/wined3d/wined3d_private.h:1737: #define STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING) // gen:558b79831c70
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1737: #define STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING {
     ($a:expr $(,)?) => {
@@ -3925,7 +3539,8 @@ macro_rules! STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING;
-// dll/directx/wine/wined3d/wined3d_private.h:1742: #define STATE_IS_INDEXBUFFER(a) ((a) == STATE_INDEXBUFFER) // gen:775fdbc98cd5
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1742: #define STATE_IS_INDEXBUFFER(a) ((a) == STATE_INDEXBUFFER)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_INDEXBUFFER {
     ($a:expr $(,)?) => {
@@ -3934,7 +3549,8 @@ macro_rules! STATE_IS_INDEXBUFFER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_INDEXBUFFER;
-// dll/directx/wine/wined3d/wined3d_private.h:1757: #define STATE_IS_RASTERIZER(a) ((a) == STATE_RASTERIZER) // gen:4c636942cb0c
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1757: #define STATE_IS_RASTERIZER(a) ((a) == STATE_RASTERIZER)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_RASTERIZER {
     ($a:expr $(,)?) => {
@@ -3943,7 +3559,8 @@ macro_rules! STATE_IS_RASTERIZER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_RASTERIZER;
-// dll/directx/wine/wined3d/wined3d_private.h:1717: #define STATE_IS_RENDER(a) ((a) >= STATE_RENDER(1) && (a) <= STATE_RENDER(WINEHIGHEST_RENDER_STATE)) // gen:8677c82ec6bf
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1717: #define STATE_IS_RENDER(a) ((a) >= STATE_RENDER(1) && (a) <= STATE_RENDER(WINEHIGHEST_RENDER_STATE))
 #[allow(unused_macros)]
 macro_rules! STATE_IS_RENDER {
     ($a:expr $(,)?) => {
@@ -3952,7 +3569,8 @@ macro_rules! STATE_IS_RENDER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_RENDER;
-// dll/directx/wine/wined3d/wined3d_private.h:1778: #define STATE_IS_SAMPLE_MASK(a) ((a) == STATE_SAMPLE_MASK) // gen:bba0ca0b0035
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1778: #define STATE_IS_SAMPLE_MASK(a) ((a) == STATE_SAMPLE_MASK)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_SAMPLE_MASK {
     ($a:expr $(,)?) => {
@@ -3961,7 +3579,8 @@ macro_rules! STATE_IS_SAMPLE_MASK {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_SAMPLE_MASK;
-// dll/directx/wine/wined3d/wined3d_private.h:1751: #define STATE_IS_SCISSORRECT(a) ((a) == STATE_SCISSORRECT) // gen:98a37e099546
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1751: #define STATE_IS_SCISSORRECT(a) ((a) == STATE_SCISSORRECT)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_SCISSORRECT {
     ($a:expr $(,)?) => {
@@ -3970,7 +3589,8 @@ macro_rules! STATE_IS_SCISSORRECT {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_SCISSORRECT;
-// dll/directx/wine/wined3d/wined3d_private.h:1784: #define STATE_IS_STENCIL_REF(a) ((a) == STATE_STENCIL_REF) // gen:5da51153581e
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1784: #define STATE_IS_STENCIL_REF(a) ((a) == STATE_STENCIL_REF)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_STENCIL_REF {
     ($a:expr $(,)?) => {
@@ -3979,7 +3599,8 @@ macro_rules! STATE_IS_STENCIL_REF {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_STENCIL_REF;
-// dll/directx/wine/wined3d/wined3d_private.h:1740: #define STATE_IS_STREAMSRC(a) ((a) == STATE_STREAMSRC) // gen:e9dfa77d5d81
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1740: #define STATE_IS_STREAMSRC(a) ((a) == STATE_STREAMSRC)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_STREAMSRC {
     ($a:expr $(,)?) => {
@@ -3988,7 +3609,8 @@ macro_rules! STATE_IS_STREAMSRC {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_STREAMSRC;
-// dll/directx/wine/wined3d/wined3d_private.h:1769: #define STATE_IS_STREAM_OUTPUT(a) ((a) == STATE_STREAM_OUTPUT) // gen:ecee9e4ee99d
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1769: #define STATE_IS_STREAM_OUTPUT(a) ((a) == STATE_STREAM_OUTPUT)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_STREAM_OUTPUT {
     ($a:expr $(,)?) => {
@@ -3997,7 +3619,8 @@ macro_rules! STATE_IS_STREAM_OUTPUT {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_STREAM_OUTPUT;
-// dll/directx/wine/wined3d/wined3d_private.h:1721: #define STATE_IS_TEXTURESTAGE(a) ((a) >= STATE_TEXTURESTAGE(0, 1) && (a) <= STATE_TEXTURESTAGE(WINED3D_MAX_FFP_TEXTURES - 1, WINED3D_HIGHEST_TEXTURE_STATE)) // gen:cb990dfd4d42
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1721: #define STATE_IS_TEXTURESTAGE(a) ((a) >= STATE_TEXTURESTAGE(0, 1) && (a) <= STATE_TEXTURESTAGE(WINED3D_MAX_FFP_TEXTURES - 1, WINED3D_HIGHEST_TEXTURE_STATE))
 #[allow(unused_macros)]
 macro_rules! STATE_IS_TEXTURESTAGE {
     ($a:expr $(,)?) => {
@@ -4006,7 +3629,8 @@ macro_rules! STATE_IS_TEXTURESTAGE {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_TEXTURESTAGE;
-// dll/directx/wine/wined3d/wined3d_private.h:1745: #define STATE_IS_VDECL(a) ((a) == STATE_VDECL) // gen:878f638256f9
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1745: #define STATE_IS_VDECL(a) ((a) == STATE_VDECL)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_VDECL {
     ($a:expr $(,)?) => {
@@ -4015,7 +3639,8 @@ macro_rules! STATE_IS_VDECL {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_VDECL;
-// dll/directx/wine/wined3d/wined3d_private.h:1748: #define STATE_IS_VIEWPORT(a) ((a) == STATE_VIEWPORT) // gen:021354798cd7
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1748: #define STATE_IS_VIEWPORT(a) ((a) == STATE_VIEWPORT)
 #[allow(unused_macros)]
 macro_rules! STATE_IS_VIEWPORT {
     ($a:expr $(,)?) => {
@@ -4024,7 +3649,8 @@ macro_rules! STATE_IS_VIEWPORT {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_IS_VIEWPORT;
-// dll/directx/wine/wined3d/wined3d_private.h:1716: #define STATE_RENDER(a) (a) // gen:8101b2f614de
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1716: #define STATE_RENDER(a) (a)
 #[allow(unused_macros)]
 macro_rules! STATE_RENDER {
     ($a:expr $(,)?) => {
@@ -4033,7 +3659,8 @@ macro_rules! STATE_RENDER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_RENDER;
-// dll/directx/wine/wined3d/wined3d_private.h:1806: #define STATE_SHADER(a) ((a) != WINED3D_SHADER_TYPE_COMPUTE ? STATE_GRAPHICS_SHADER(a) : STATE_COMPUTE_SHADER) // gen:83fe75be4c39
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1806: #define STATE_SHADER(a) ((a) != WINED3D_SHADER_TYPE_COMPUTE ? STATE_GRAPHICS_SHADER(a) : STATE_COMPUTE_SHADER)
 #[allow(unused_macros)]
 macro_rules! STATE_SHADER {
     ($a:expr $(,)?) => {
@@ -4046,7 +3673,8 @@ macro_rules! STATE_SHADER {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_SHADER;
-// dll/directx/wine/wined3d/wined3d_private.h:1719: #define STATE_TEXTURESTAGE(stage, num) (STATE_RENDER(WINEHIGHEST_RENDER_STATE) + 1 + (stage) * (WINED3D_HIGHEST_TEXTURE_STATE + 1) + (num)) // gen:d3bd30884622
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1719: #define STATE_TEXTURESTAGE(stage, num) (STATE_RENDER(WINEHIGHEST_RENDER_STATE) + 1 + (stage) * (WINED3D_HIGHEST_TEXTURE_STATE + 1) + (num))
 #[allow(unused_macros)]
 macro_rules! STATE_TEXTURESTAGE {
     ($stage:expr, $num:expr $(,)?) => {
@@ -4055,7 +3683,8 @@ macro_rules! STATE_TEXTURESTAGE {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_TEXTURESTAGE;
-// dll/directx/wine/wined3d/wined3d_private.h:1809: #define STATE_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == WINED3D_PIPELINE_GRAPHICS ? STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING : STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING) // gen:9303c1eabfbf
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1809: #define STATE_UNORDERED_ACCESS_VIEW_BINDING(a) ((a) == WINED3D_PIPELINE_GRAPHICS ? STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING : STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING)
 #[allow(unused_macros)]
 macro_rules! STATE_UNORDERED_ACCESS_VIEW_BINDING {
     ($a:expr $(,)?) => {
@@ -4068,203 +3697,8 @@ macro_rules! STATE_UNORDERED_ACCESS_VIEW_BINDING {
 }
 #[allow(unused_imports)]
 pub(crate) use STATE_UNORDERED_ACCESS_VIEW_BINDING;
-// dll/directx/wine/wined3d/wined3d_vk.h:272: #define VK_CALL(f) (vk_info->vk_ops.f) // gen:f99a2aac0628
-#[allow(unused_macros)]
-macro_rules! VK_CALL {
-    ($f:ident $(,)?) => {
-        ((*vk_info).vk_ops.$f)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use VK_CALL;
-// dll/directx/wine/wined3d/wined3d_vk.h:61: #define VK_DEVICE_FUNCS() VK_DEVICE_PFN(vkAllocateCommandBuffers) VK_DEVICE_PFN(vkAllocateDescriptorSets) VK_DEVICE_PFN(vkAllocateMemory) VK_DEVICE_PFN(vkBeginCommandBuffer) VK_DEVICE_PFN(vkBindBufferMemory) VK_DEVICE_PFN(vkBindImageMemory) VK_DEVICE_PFN(vkCmdBeginQuery) VK_DEVICE_PFN(vkCmdBeginRenderPass) VK_DEVICE_PFN(vkCmdBindDescriptorSets) VK_DEVICE_PFN(vkCmdBindIndexBuffer) VK_DEVICE_PFN(vkCmdBindPipeline) VK_DEVICE_PFN(vkCmdBindVertexBuffers) VK_DEVICE_PFN(vkCmdBlitImage) VK_DEVICE_PFN(vkCmdClearAttachments) VK_DEVICE_PFN(vkCmdClearColorImage) VK_DEVICE_PFN(vkCmdClearDepthStencilImage) VK_DEVICE_PFN(vkCmdCopyBuffer) VK_DEVICE_PFN(vkCmdCopyBufferToImage) VK_DEVICE_PFN(vkCmdCopyImage) VK_DEVICE_PFN(vkCmdCopyImageToBuffer) VK_DEVICE_PFN(vkCmdCopyQueryPoolResults) VK_DEVICE_PFN(vkCmdDispatch) VK_DEVICE_PFN(vkCmdDispatchIndirect) VK_DEVICE_PFN(vkCmdDraw) VK_DEVICE_PFN(vkCmdDrawIndexed) VK_DEVICE_PFN(vkCmdDrawIndexedIndirect) VK_DEVICE_PFN(vkCmdDrawIndirect) VK_DEVICE_PFN(vkCmdEndQuery) VK_DEVICE_PFN(vkCmdEndRenderPass) VK_DEVICE_PFN(vkCmdExecuteCommands) VK_DEVICE_PFN(vkCmdFillBuffer) VK_DEVICE_PFN(vkCmdNextSubpass) VK_DEVICE_PFN(vkCmdPipelineBarrier) VK_DEVICE_PFN(vkCmdPushConstants) VK_DEVICE_PFN(vkCmdResetEvent) VK_DEVICE_PFN(vkCmdResetQueryPool) VK_DEVICE_PFN(vkCmdResolveImage) VK_DEVICE_PFN(vkCmdSetBlendConstants) VK_DEVICE_PFN(vkCmdSetDepthBias) VK_DEVICE_PFN(vkCmdSetDepthBounds) VK_DEVICE_PFN(vkCmdSetEvent) VK_DEVICE_PFN(vkCmdSetLineWidth) VK_DEVICE_PFN(vkCmdSetScissor) VK_DEVICE_PFN(vkCmdSetStencilCompareMask) VK_DEVICE_PFN(vkCmdSetStencilReference) VK_DEVICE_PFN(vkCmdSetStencilWriteMask) VK_DEVICE_PFN(vkCmdSetViewport) VK_DEVICE_PFN(vkCmdUpdateBuffer) VK_DEVICE_PFN(vkCmdWaitEvents) VK_DEVICE_PFN(vkCmdWriteTimestamp) VK_DEVICE_PFN(vkCreateBuffer) VK_DEVICE_PFN(vkCreateBufferView) VK_DEVICE_PFN(vkCreateCommandPool) VK_DEVICE_PFN(vkCreateComputePipelines) VK_DEVICE_PFN(vkCreateDescriptorPool) VK_DEVICE_PFN(vkCreateDescriptorSetLayout) VK_DEVICE_PFN(vkCreateEvent) VK_DEVICE_PFN(vkCreateFence) VK_DEVICE_PFN(vkCreateFramebuffer) VK_DEVICE_PFN(vkCreateGraphicsPipelines) VK_DEVICE_PFN(vkCreateImage) VK_DEVICE_PFN(vkCreateImageView) VK_DEVICE_PFN(vkCreatePipelineCache) VK_DEVICE_PFN(vkCreatePipelineLayout) VK_DEVICE_PFN(vkCreateQueryPool) VK_DEVICE_PFN(vkCreateRenderPass) VK_DEVICE_PFN(vkCreateSampler) VK_DEVICE_PFN(vkCreateSemaphore) VK_DEVICE_PFN(vkCreateShaderModule) VK_DEVICE_PFN(vkDestroyBuffer) VK_DEVICE_PFN(vkDestroyBufferView) VK_DEVICE_PFN(vkDestroyCommandPool) VK_DEVICE_PFN(vkDestroyDescriptorPool) VK_DEVICE_PFN(vkDestroyDescriptorSetLayout) VK_DEVICE_PFN(vkDestroyDevice) VK_DEVICE_PFN(vkDestroyEvent) VK_DEVICE_PFN(vkDestroyFence) VK_DEVICE_PFN(vkDestroyFramebuffer) VK_DEVICE_PFN(vkDestroyImage) VK_DEVICE_PFN(vkDestroyImageView) VK_DEVICE_PFN(vkDestroyPipeline) VK_DEVICE_PFN(vkDestroyPipelineCache) VK_DEVICE_PFN(vkDestroyPipelineLayout) VK_DEVICE_PFN(vkDestroyQueryPool) VK_DEVICE_PFN(vkDestroyRenderPass) VK_DEVICE_PFN(vkDestroySampler) VK_DEVICE_PFN(vkDestroySemaphore) VK_DEVICE_PFN(vkDestroyShaderModule) VK_DEVICE_PFN(vkDeviceWaitIdle) VK_DEVICE_PFN(vkEndCommandBuffer) VK_DEVICE_PFN(vkFlushMappedMemoryRanges) VK_DEVICE_PFN(vkFreeCommandBuffers) VK_DEVICE_PFN(vkFreeDescriptorSets) VK_DEVICE_PFN(vkFreeMemory) VK_DEVICE_PFN(vkGetBufferMemoryRequirements) VK_DEVICE_PFN(vkGetDeviceMemoryCommitment) VK_DEVICE_PFN(vkGetDeviceQueue) VK_DEVICE_PFN(vkGetEventStatus) VK_DEVICE_PFN(vkGetFenceStatus) VK_DEVICE_PFN(vkGetImageMemoryRequirements) VK_DEVICE_PFN(vkGetImageSparseMemoryRequirements) VK_DEVICE_PFN(vkGetImageSubresourceLayout) VK_DEVICE_PFN(vkGetPipelineCacheData) VK_DEVICE_PFN(vkGetQueryPoolResults) VK_DEVICE_PFN(vkGetRenderAreaGranularity) VK_DEVICE_PFN(vkInvalidateMappedMemoryRanges) VK_DEVICE_PFN(vkMapMemory) VK_DEVICE_PFN(vkMergePipelineCaches) VK_DEVICE_PFN(vkQueueBindSparse) VK_DEVICE_PFN(vkQueueSubmit) VK_DEVICE_PFN(vkQueueWaitIdle) VK_DEVICE_PFN(vkResetCommandBuffer) VK_DEVICE_PFN(vkResetCommandPool) VK_DEVICE_PFN(vkResetDescriptorPool) VK_DEVICE_PFN(vkResetEvent) VK_DEVICE_PFN(vkResetFences) VK_DEVICE_PFN(vkSetEvent) VK_DEVICE_PFN(vkUnmapMemory) VK_DEVICE_PFN(vkUpdateDescriptorSets) VK_DEVICE_PFN(vkWaitForFences) VK_DEVICE_EXT_PFN(vkCmdSetDepthCompareOpEXT) VK_DEVICE_EXT_PFN(vkCmdSetDepthTestEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetDepthWriteEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetPrimitiveTopologyEXT) VK_DEVICE_EXT_PFN(vkCmdSetStencilOpEXT) VK_DEVICE_EXT_PFN(vkCmdSetStencilTestEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetPatchControlPointsEXT) VK_DEVICE_EXT_PFN(vkCmdSetPrimitiveRestartEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetAlphaToCoverageEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetColorBlendEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetColorBlendEquationEXT) VK_DEVICE_EXT_PFN(vkCmdSetColorWriteMaskEXT) VK_DEVICE_EXT_PFN(vkCmdSetCullModeEXT) VK_DEVICE_EXT_PFN(vkCmdSetDepthBiasEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetDepthClampEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetFrontFaceEXT) VK_DEVICE_EXT_PFN(vkCmdSetRasterizationSamplesEXT) VK_DEVICE_EXT_PFN(vkCmdSetRasterizerDiscardEnableEXT) VK_DEVICE_EXT_PFN(vkCmdSetSampleMaskEXT) VK_DEVICE_EXT_PFN(vkCmdBeginQueryIndexedEXT) VK_DEVICE_EXT_PFN(vkCmdBeginTransformFeedbackEXT) VK_DEVICE_EXT_PFN(vkCmdBindTransformFeedbackBuffersEXT) VK_DEVICE_EXT_PFN(vkCmdEndQueryIndexedEXT) VK_DEVICE_EXT_PFN(vkCmdEndTransformFeedbackEXT) VK_DEVICE_PFN(vkAcquireNextImageKHR) VK_DEVICE_PFN(vkCreateSwapchainKHR) VK_DEVICE_PFN(vkDestroySwapchainKHR) VK_DEVICE_PFN(vkGetSwapchainImagesKHR) VK_DEVICE_PFN(vkQueuePresentKHR) // gen:e98ce8f6672a
-#[allow(unused_macros)]
-macro_rules! VK_DEVICE_FUNCS {
-    () => {
-        VK_DEVICE_PFN!(vkAllocateCommandBuffers)
-        VK_DEVICE_PFN!(vkAllocateDescriptorSets)
-        VK_DEVICE_PFN!(vkAllocateMemory)
-        VK_DEVICE_PFN!(vkBeginCommandBuffer)
-        VK_DEVICE_PFN!(vkBindBufferMemory)
-        VK_DEVICE_PFN!(vkBindImageMemory)
-        VK_DEVICE_PFN!(vkCmdBeginQuery)
-        VK_DEVICE_PFN!(vkCmdBeginRenderPass)
-        VK_DEVICE_PFN!(vkCmdBindDescriptorSets)
-        VK_DEVICE_PFN!(vkCmdBindIndexBuffer)
-        VK_DEVICE_PFN!(vkCmdBindPipeline)
-        VK_DEVICE_PFN!(vkCmdBindVertexBuffers)
-        VK_DEVICE_PFN!(vkCmdBlitImage)
-        VK_DEVICE_PFN!(vkCmdClearAttachments)
-        VK_DEVICE_PFN!(vkCmdClearColorImage)
-        VK_DEVICE_PFN!(vkCmdClearDepthStencilImage)
-        VK_DEVICE_PFN!(vkCmdCopyBuffer)
-        VK_DEVICE_PFN!(vkCmdCopyBufferToImage)
-        VK_DEVICE_PFN!(vkCmdCopyImage)
-        VK_DEVICE_PFN!(vkCmdCopyImageToBuffer)
-        VK_DEVICE_PFN!(vkCmdCopyQueryPoolResults)
-        VK_DEVICE_PFN!(vkCmdDispatch)
-        VK_DEVICE_PFN!(vkCmdDispatchIndirect)
-        VK_DEVICE_PFN!(vkCmdDraw)
-        VK_DEVICE_PFN!(vkCmdDrawIndexed)
-        VK_DEVICE_PFN!(vkCmdDrawIndexedIndirect)
-        VK_DEVICE_PFN!(vkCmdDrawIndirect)
-        VK_DEVICE_PFN!(vkCmdEndQuery)
-        VK_DEVICE_PFN!(vkCmdEndRenderPass)
-        VK_DEVICE_PFN!(vkCmdExecuteCommands)
-        VK_DEVICE_PFN!(vkCmdFillBuffer)
-        VK_DEVICE_PFN!(vkCmdNextSubpass)
-        VK_DEVICE_PFN!(vkCmdPipelineBarrier)
-        VK_DEVICE_PFN!(vkCmdPushConstants)
-        VK_DEVICE_PFN!(vkCmdResetEvent)
-        VK_DEVICE_PFN!(vkCmdResetQueryPool)
-        VK_DEVICE_PFN!(vkCmdResolveImage)
-        VK_DEVICE_PFN!(vkCmdSetBlendConstants)
-        VK_DEVICE_PFN!(vkCmdSetDepthBias)
-        VK_DEVICE_PFN!(vkCmdSetDepthBounds)
-        VK_DEVICE_PFN!(vkCmdSetEvent)
-        VK_DEVICE_PFN!(vkCmdSetLineWidth)
-        VK_DEVICE_PFN!(vkCmdSetScissor)
-        VK_DEVICE_PFN!(vkCmdSetStencilCompareMask)
-        VK_DEVICE_PFN!(vkCmdSetStencilReference)
-        VK_DEVICE_PFN!(vkCmdSetStencilWriteMask)
-        VK_DEVICE_PFN!(vkCmdSetViewport)
-        VK_DEVICE_PFN!(vkCmdUpdateBuffer)
-        VK_DEVICE_PFN!(vkCmdWaitEvents)
-        VK_DEVICE_PFN!(vkCmdWriteTimestamp)
-        VK_DEVICE_PFN!(vkCreateBuffer)
-        VK_DEVICE_PFN!(vkCreateBufferView)
-        VK_DEVICE_PFN!(vkCreateCommandPool)
-        VK_DEVICE_PFN!(vkCreateComputePipelines)
-        VK_DEVICE_PFN!(vkCreateDescriptorPool)
-        VK_DEVICE_PFN!(vkCreateDescriptorSetLayout)
-        VK_DEVICE_PFN!(vkCreateEvent)
-        VK_DEVICE_PFN!(vkCreateFence)
-        VK_DEVICE_PFN!(vkCreateFramebuffer)
-        VK_DEVICE_PFN!(vkCreateGraphicsPipelines)
-        VK_DEVICE_PFN!(vkCreateImage)
-        VK_DEVICE_PFN!(vkCreateImageView)
-        VK_DEVICE_PFN!(vkCreatePipelineCache)
-        VK_DEVICE_PFN!(vkCreatePipelineLayout)
-        VK_DEVICE_PFN!(vkCreateQueryPool)
-        VK_DEVICE_PFN!(vkCreateRenderPass)
-        VK_DEVICE_PFN!(vkCreateSampler)
-        VK_DEVICE_PFN!(vkCreateSemaphore)
-        VK_DEVICE_PFN!(vkCreateShaderModule)
-        VK_DEVICE_PFN!(vkDestroyBuffer)
-        VK_DEVICE_PFN!(vkDestroyBufferView)
-        VK_DEVICE_PFN!(vkDestroyCommandPool)
-        VK_DEVICE_PFN!(vkDestroyDescriptorPool)
-        VK_DEVICE_PFN!(vkDestroyDescriptorSetLayout)
-        VK_DEVICE_PFN!(vkDestroyDevice)
-        VK_DEVICE_PFN!(vkDestroyEvent)
-        VK_DEVICE_PFN!(vkDestroyFence)
-        VK_DEVICE_PFN!(vkDestroyFramebuffer)
-        VK_DEVICE_PFN!(vkDestroyImage)
-        VK_DEVICE_PFN!(vkDestroyImageView)
-        VK_DEVICE_PFN!(vkDestroyPipeline)
-        VK_DEVICE_PFN!(vkDestroyPipelineCache)
-        VK_DEVICE_PFN!(vkDestroyPipelineLayout)
-        VK_DEVICE_PFN!(vkDestroyQueryPool)
-        VK_DEVICE_PFN!(vkDestroyRenderPass)
-        VK_DEVICE_PFN!(vkDestroySampler)
-        VK_DEVICE_PFN!(vkDestroySemaphore)
-        VK_DEVICE_PFN!(vkDestroyShaderModule)
-        VK_DEVICE_PFN!(vkDeviceWaitIdle)
-        VK_DEVICE_PFN!(vkEndCommandBuffer)
-        VK_DEVICE_PFN!(vkFlushMappedMemoryRanges)
-        VK_DEVICE_PFN!(vkFreeCommandBuffers)
-        VK_DEVICE_PFN!(vkFreeDescriptorSets)
-        VK_DEVICE_PFN!(vkFreeMemory)
-        VK_DEVICE_PFN!(vkGetBufferMemoryRequirements)
-        VK_DEVICE_PFN!(vkGetDeviceMemoryCommitment)
-        VK_DEVICE_PFN!(vkGetDeviceQueue)
-        VK_DEVICE_PFN!(vkGetEventStatus)
-        VK_DEVICE_PFN!(vkGetFenceStatus)
-        VK_DEVICE_PFN!(vkGetImageMemoryRequirements)
-        VK_DEVICE_PFN!(vkGetImageSparseMemoryRequirements)
-        VK_DEVICE_PFN!(vkGetImageSubresourceLayout)
-        VK_DEVICE_PFN!(vkGetPipelineCacheData)
-        VK_DEVICE_PFN!(vkGetQueryPoolResults)
-        VK_DEVICE_PFN!(vkGetRenderAreaGranularity)
-        VK_DEVICE_PFN!(vkInvalidateMappedMemoryRanges)
-        VK_DEVICE_PFN!(vkMapMemory)
-        VK_DEVICE_PFN!(vkMergePipelineCaches)
-        VK_DEVICE_PFN!(vkQueueBindSparse)
-        VK_DEVICE_PFN!(vkQueueSubmit)
-        VK_DEVICE_PFN!(vkQueueWaitIdle)
-        VK_DEVICE_PFN!(vkResetCommandBuffer)
-        VK_DEVICE_PFN!(vkResetCommandPool)
-        VK_DEVICE_PFN!(vkResetDescriptorPool)
-        VK_DEVICE_PFN!(vkResetEvent)
-        VK_DEVICE_PFN!(vkResetFences)
-        VK_DEVICE_PFN!(vkSetEvent)
-        VK_DEVICE_PFN!(vkUnmapMemory)
-        VK_DEVICE_PFN!(vkUpdateDescriptorSets)
-        VK_DEVICE_PFN!(vkWaitForFences)
-        VK_DEVICE_EXT_PFN!(vkCmdSetDepthCompareOpEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetDepthTestEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetDepthWriteEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetPrimitiveTopologyEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetStencilOpEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetStencilTestEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetPatchControlPointsEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetPrimitiveRestartEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetAlphaToCoverageEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetColorBlendEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetColorBlendEquationEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetColorWriteMaskEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetCullModeEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetDepthBiasEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetDepthClampEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetFrontFaceEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetRasterizationSamplesEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetRasterizerDiscardEnableEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdSetSampleMaskEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdBeginQueryIndexedEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdBeginTransformFeedbackEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdBindTransformFeedbackBuffersEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdEndQueryIndexedEXT)
-        VK_DEVICE_EXT_PFN!(vkCmdEndTransformFeedbackEXT)
-        VK_DEVICE_PFN!(vkAcquireNextImageKHR)
-        VK_DEVICE_PFN!(vkCreateSwapchainKHR)
-        VK_DEVICE_PFN!(vkDestroySwapchainKHR)
-        VK_DEVICE_PFN!(vkGetSwapchainImagesKHR)
-        VK_DEVICE_PFN!(vkQueuePresentKHR)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use VK_DEVICE_FUNCS;
-// dll/directx/wine/wined3d/wined3d_vk.h:33: #define VK_INSTANCE_FUNCS() VK_INSTANCE_PFN(vkCreateDevice) VK_INSTANCE_PFN(vkDestroyInstance) VK_INSTANCE_PFN(vkEnumerateDeviceExtensionProperties) VK_INSTANCE_PFN(vkEnumerateDeviceLayerProperties) VK_INSTANCE_PFN(vkEnumeratePhysicalDevices) VK_INSTANCE_PFN(vkGetDeviceProcAddr) VK_INSTANCE_PFN(vkGetPhysicalDeviceFeatures) VK_INSTANCE_PFN(vkGetPhysicalDeviceFormatProperties) VK_INSTANCE_PFN(vkGetPhysicalDeviceImageFormatProperties) VK_INSTANCE_PFN(vkGetPhysicalDeviceMemoryProperties) VK_INSTANCE_PFN(vkGetPhysicalDeviceProperties) VK_INSTANCE_PFN(vkGetPhysicalDeviceQueueFamilyProperties) VK_INSTANCE_PFN(vkGetPhysicalDeviceSparseImageFormatProperties) VK_INSTANCE_EXT_PFN(vkGetPhysicalDeviceFeatures2) VK_INSTANCE_EXT_PFN(vkGetPhysicalDeviceProperties2) VK_INSTANCE_PFN(vkDestroySurfaceKHR) VK_INSTANCE_PFN(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) VK_INSTANCE_PFN(vkGetPhysicalDeviceSurfaceFormatsKHR) VK_INSTANCE_PFN(vkGetPhysicalDeviceSurfacePresentModesKHR) VK_INSTANCE_PFN(vkGetPhysicalDeviceSurfaceSupportKHR) VK_INSTANCE_PFN(vkCreateWin32SurfaceKHR) VK_INSTANCE_EXT_PFN(vkResetQueryPoolEXT) // gen:ff1865a70c08
-#[allow(unused_macros)]
-macro_rules! VK_INSTANCE_FUNCS {
-    () => {
-        VK_INSTANCE_PFN!(vkCreateDevice)
-        VK_INSTANCE_PFN!(vkDestroyInstance)
-        VK_INSTANCE_PFN!(vkEnumerateDeviceExtensionProperties)
-        VK_INSTANCE_PFN!(vkEnumerateDeviceLayerProperties)
-        VK_INSTANCE_PFN!(vkEnumeratePhysicalDevices)
-        VK_INSTANCE_PFN!(vkGetDeviceProcAddr)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceFeatures)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceFormatProperties)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceImageFormatProperties)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceMemoryProperties)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceProperties)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceQueueFamilyProperties)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceSparseImageFormatProperties)
-        VK_INSTANCE_EXT_PFN!(vkGetPhysicalDeviceFeatures2)
-        VK_INSTANCE_EXT_PFN!(vkGetPhysicalDeviceProperties2)
-        VK_INSTANCE_PFN!(vkDestroySurfaceKHR)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceSurfaceFormatsKHR)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceSurfacePresentModesKHR)
-        VK_INSTANCE_PFN!(vkGetPhysicalDeviceSurfaceSupportKHR)
-        VK_INSTANCE_PFN!(vkCreateWin32SurfaceKHR)
-        VK_INSTANCE_EXT_PFN!(vkResetQueryPoolEXT)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use VK_INSTANCE_FUNCS;
-// dll/directx/wine/wined3d/wined3d_private.h:1103: #define WINED3D_SHADER_VERSION(major, minor) (((major) << 8) | (minor)) // gen:3d51054ea192
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1103: #define WINED3D_SHADER_VERSION(major, minor) (((major) << 8) | (minor))
 #[allow(unused_macros)]
 macro_rules! WINED3D_SHADER_VERSION {
     ($major:expr, $minor:expr $(,)?) => {
@@ -4274,91 +3708,15 @@ macro_rules! WINED3D_SHADER_VERSION {
 }
 #[allow(unused_imports)]
 pub(crate) use WINED3D_SHADER_VERSION;
-// dll/directx/wine/wined3d/shader_sm1.c:90: #define WINED3D_SM1_VERSION_MAJOR(version) (((version) >> 8) & 0xff) // gen:e0df96f3017a
-#[allow(unused_macros)]
-macro_rules! WINED3D_SM1_VERSION_MAJOR {
-    ($version:expr $(,)?) => {
-        (($version >> 8) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use WINED3D_SM1_VERSION_MAJOR;
-// dll/directx/wine/wined3d/shader_sm1.c:91: #define WINED3D_SM1_VERSION_MINOR(version) (((version) >> 0) & 0xff) // gen:6d9ca8c5e1c6
-#[allow(unused_macros)]
-macro_rules! WINED3D_SM1_VERSION_MINOR {
-    ($version:expr $(,)?) => {
-        (($version >> 0) & 0xff)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use WINED3D_SM1_VERSION_MINOR;
-// dll/directx/wine/wined3d/shader_sm4.c:119: #define WINED3D_SM4_VERSION_MAJOR(version) (((version) >> 4) & 0xf) // gen:c8747116dde7
-#[allow(unused_macros)]
-macro_rules! WINED3D_SM4_VERSION_MAJOR {
-    ($version:expr $(,)?) => {
-        (($version >> 4) & 0xf)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use WINED3D_SM4_VERSION_MAJOR;
-// dll/directx/wine/wined3d/shader_sm4.c:120: #define WINED3D_SM4_VERSION_MINOR(version) (((version) >> 0) & 0xf) // gen:54e4ef9151e8
-#[allow(unused_macros)]
-macro_rules! WINED3D_SM4_VERSION_MINOR {
-    ($version:expr $(,)?) => {
-        (($version >> 0) & 0xf)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use WINED3D_SM4_VERSION_MINOR;
-// dll/directx/wine/wined3d/context_vk.c:2439: #define X (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT) // gen:aa00c5ce914f
-#[allow(unused_macros)]
-macro_rules! X {
-    ($($arg:expr),* $(,)?) => {
-        (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use X;
-// dll/directx/wine/wined3d/wined3d_private.h:54: header-inline `align` // gen:78ca8d879e14
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn align(addr: size_t, alignment: size_t) -> size_t {
-    (addr + (alignment - 1)) & !(alignment - 1)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3893: header-inline `buffer_from_resource` // gen:9f9307a48839
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn buffer_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_buffer {
-    CONTAINING_RECORD!(resource, wined3d_buffer, resource)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4661: header-inline `can_use_texture_swizzle` // gen:437f4ca08616
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4661: header-inline `can_use_texture_swizzle`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn can_use_texture_swizzle(d3d_info: *const wined3d_d3d_info, format: *const wined3d_format) -> BOOL {
     ((((*d3d_info).texture_swizzle()) != 0) && ((is_complex_fixup((*format).color_fixup)) == 0) && ((is_scaling_fixup((*format).color_fixup)) == 0)) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4782: header-inline `context_acquire` // gen:2e22b6229863
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn context_acquire(device: *mut wined3d_device, texture: *mut wined3d_texture, sub_resource_idx: u32) -> *mut wined3d_context {
-    wined3d_from_cs((*device).cs);
-    ((*(*(*device).adapter).adapter_ops).adapter_acquire_context.unwrap_unchecked())(device, texture, sub_resource_idx)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4626: header-inline `context_apply_state` // gen:016aeb8e6bd8
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn context_apply_state(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
-    let state_table: *const wined3d_state_entry = (*context).state_table;
-    let rep: u32 = (*state_table.add(state_id as usize)).representative;
-    ((*state_table.add(rep as usize)).apply.unwrap_unchecked())(context, state, rep);
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4790: header-inline `context_release` // gen:70e443d9aa24
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn context_release(context: *mut wined3d_context) {
-    ((*(*(*(*context).device).adapter).adapter_ops).adapter_release_context.unwrap_unchecked())(context);
-}
-// dll/directx/wine/wined3d/wined3d_private.h:256: header-inline `create_complex_fixup_desc` // gen:2eb8816dbcdb
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:256: header-inline `create_complex_fixup_desc`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn create_complex_fixup_desc(complex_fixup: complex_fixup) -> color_fixup_desc {
@@ -4373,56 +3731,8 @@ pub unsafe fn create_complex_fixup_desc(complex_fixup: complex_fixup) -> color_f
     d.set_w_source(src(3) as _);
     d
 }
-// dll/directx/wine/wined3d/wined3d_private.h:330: header-inline `float_16_to_32` // gen:f5881668703b
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn float_16_to_32(in_: *const u16) -> f32 {
-    let s: u16 = *in_ & 0x8000;
-    let e: u16 = (*in_ & 0x7c00) >> 10;
-    let m: u16 = *in_ & 0x3ff;
-    let sgn: f32 = if s != 0 { -1.0 } else { 1.0 };
-
-    if e == 0 {
-        if m == 0 {
-            return sgn * 0.0;
-        } else {
-            return sgn * powf(2.0, -14.0) * (m as f32 / 1024.0);
-        }
-    } else if e < 31 {
-        return sgn * powf(2.0, e as f32 - 15.0) * (1.0 + (m as f32 / 1024.0));
-    } else {
-        if m == 0 {
-            return sgn * INFINITY;
-        } else {
-            return NAN;
-        }
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:348: header-inline `float_24_to_32` // gen:db9b01dcac9b
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn float_24_to_32(in_: DWORD) -> f32 {
-    let sgn: f32 = if (in_ & 0x800000) != 0 { -1.0 } else { 1.0 };
-    let e: u16 = ((in_ & 0x780000) >> 19) as u16;
-    let m: u32 = in_ & 0x7ffff;
-
-    if e == 0 {
-        if m == 0 {
-            return sgn * 0.0;
-        } else {
-            return sgn * powf(2.0, -6.0) * (m as f32 / 524288.0);
-        }
-    } else if e < 15 {
-        return sgn * powf(2.0, e as f32 - 7.0) * (1.0 + (m as f32 / 524288.0));
-    } else {
-        if m == 0 {
-            return sgn * INFINITY;
-        } else {
-            return NAN;
-        }
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:370: header-inline `float_32_to_16` // gen:6d7b65c46e98
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:370: header-inline `float_32_to_16`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn float_32_to_16(in_: *const f32) -> u16 {
@@ -4482,7 +3792,8 @@ pub unsafe fn float_32_to_16(in_: *const f32) -> u16 {
     ret |= (if *in_ < 0.0 { 1u16 } else { 0u16 }) << 15;
     ret
 }
-// dll/directx/wine/wined3d/wined3d_private.h:291: header-inline `get_complex_fixup` // gen:dfb9d2dde438
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:291: header-inline `get_complex_fixup`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn get_complex_fixup(fixup: color_fixup_desc) -> complex_fixup {
@@ -4501,25 +3812,15 @@ pub unsafe fn get_complex_fixup(fixup: color_fixup_desc) -> complex_fixup {
     }
     complex_fixup
 }
-// dll/directx/wine/wined3d/wined3d_private.h:71: header-inline `int_to_float` // gen:1efcfda7a6da
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn int_to_float(i: uint32_t) -> f32 {
-    f32::from_bits(i)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:5019: header-inline `isStateDirty` // gen:600bbcc092c9
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn isStateDirty(context: *const wined3d_context, state_id: u32) -> bool {
-    wined3d_context_is_graphics_state_dirty(context, state_id)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:273: header-inline `is_complex_fixup` // gen:4e6efd94f22d
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:273: header-inline `is_complex_fixup`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn is_complex_fixup(fixup: color_fixup_desc) -> BOOL {
     ((fixup.x_source()) as u32 == CHANNEL_SOURCE_COMPLEX0 || (fixup.x_source()) as u32 == CHANNEL_SOURCE_COMPLEX1) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:268: header-inline `is_identity_fixup` // gen:a9117a388df7
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:268: header-inline `is_identity_fixup`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn is_identity_fixup(fixup: color_fixup_desc) -> BOOL {
@@ -4529,7 +3830,8 @@ pub unsafe fn is_identity_fixup(fixup: color_fixup_desc) -> BOOL {
         core::mem::size_of::<color_fixup_desc>(),
     ) == 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4666: header-inline `is_rasterization_disabled` // gen:7496b35bc8b7
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4666: header-inline `is_rasterization_disabled`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn is_rasterization_disabled(geometry_shader: *const wined3d_shader) -> BOOL {
@@ -4537,7 +3839,8 @@ pub unsafe fn is_rasterization_disabled(geometry_shader: *const wined3d_shader) 
         && !(*geometry_shader).u.gs.so_desc.is_null()
         && (*(*geometry_shader).u.gs.so_desc).rasterizer_stream_idx == WINED3D_NO_RASTERIZER_STREAM) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:283: header-inline `is_same_fixup` // gen:b8147a7e6476
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:283: header-inline `is_same_fixup`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn is_same_fixup(f1: color_fixup_desc, f2: color_fixup_desc) -> BOOL {
@@ -4546,13 +3849,15 @@ pub unsafe fn is_same_fixup(f1: color_fixup_desc, f2: color_fixup_desc) -> BOOL 
         && f1.z_sign_fixup() == f2.z_sign_fixup() && f1.z_source() == f2.z_source()
         && f1.w_sign_fixup() == f2.w_sign_fixup() && f1.w_source() == f2.w_source()) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:278: header-inline `is_scaling_fixup` // gen:82c857a427e2
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:278: header-inline `is_scaling_fixup`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn is_scaling_fixup(fixup: color_fixup_desc) -> BOOL {
     (fixup.x_sign_fixup() != 0 || fixup.y_sign_fixup() != 0 || fixup.z_sign_fixup() != 0 || fixup.w_sign_fixup() != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4634: header-inline `needs_separate_srgb_gl_texture` // gen:ba22f88eb075
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4634: header-inline `needs_separate_srgb_gl_texture`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn needs_separate_srgb_gl_texture(context: *const wined3d_context, texture: *const wined3d_texture) -> BOOL {
@@ -4578,16 +3883,18 @@ pub unsafe fn needs_separate_srgb_gl_texture(context: *const wined3d_context, te
 
     (FALSE as i32)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4653: header-inline `needs_srgb_write` // gen:3f78b4cd841f
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4725: header-inline `needs_srgb_write` (hand-ported to wine-11.23)
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn needs_srgb_write(d3d_info: *const wined3d_d3d_info, state: *const wined3d_state, fb: *const wined3d_fb_state) -> BOOL {
     ((((*d3d_info).wined3d_creation_flags & WINED3D_SRGB_READ_WRITE_CONTROL) == 0
-        || (*state).render_states[WINED3D_RS_SRGBWRITEENABLE as usize] != 0)
+        || (*state).extra_ps_args.srgb_write)
         && !(*fb).render_targets[0].is_null()
         && ((*(*fb).render_targets[0]).format_caps & WINED3D_FORMAT_CAP_SRGB_WRITE) != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4415: header-inline `shader_constant_is_local` // gen:e48d07f4cd60
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4415: header-inline `shader_constant_is_local`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn shader_constant_is_local(shader: *const wined3d_shader, reg: DWORD) -> BOOL {
@@ -4607,7 +3914,8 @@ pub unsafe fn shader_constant_is_local(shader: *const wined3d_shader, reg: DWORD
 
     (FALSE as i32)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4384: header-inline `shader_get_position_fixup` // gen:afc943e3f61a
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4447: header-inline `shader_get_position_fixup` (hand-ported to wine-11.23)
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn shader_get_position_fixup(
@@ -4621,7 +3929,7 @@ pub unsafe fn shader_get_position_fixup(
     let mut y: f32 = 0.0;
     let mut i: u32;
 
-    if ((*(*context).d3d_info).wined3d_creation_flags & WINED3D_PIXEL_CENTER_INTEGER) != 0 {
+    if ((*(*context).d3d_info).wined3d_creation_flags & WINED3D_LEGACY) != 0 {
         center_offset = 1.0;
     } else {
         center_offset = 0.0;
@@ -4643,7 +3951,8 @@ pub unsafe fn shader_get_position_fixup(
         i += 1;
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4341: header-inline `shader_is_scalar` // gen:5d1f066d9990
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4341: header-inline `shader_is_scalar`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn shader_is_scalar(reg: *const wined3d_shader_register) -> BOOL {
@@ -4674,7 +3983,8 @@ pub unsafe fn shader_is_scalar(reg: *const wined3d_shader_register) -> BOOL {
         _ => (FALSE as i32),
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4431: header-inline `shader_sampler_is_shadow` // gen:4ca86dcb3691
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4431: header-inline `shader_sampler_is_shadow`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn shader_sampler_is_shadow(
@@ -4691,19 +4001,15 @@ pub unsafe fn shader_sampler_is_shadow(
 
     ((*version).type_ == WINED3D_SHADER_TYPE_PIXEL && ((*ps_args).shadow as u32 & (1u32 << resource_idx)) != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3469: header-inline `texture_from_resource` // gen:6cacd6c3fc06
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn texture_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_texture {
-    CONTAINING_RECORD!(resource, wined3d_texture, resource)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4612: header-inline `use_ps` // gen:60b8e65825fc
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4612: header-inline `use_ps`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn use_ps(state: *const wined3d_state) -> BOOL {
     (!(*state).shader[WINED3D_SHADER_TYPE_PIXEL as usize].is_null()) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4617: header-inline `use_transform_feedback` // gen:f5418868d760
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4617: header-inline `use_transform_feedback`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn use_transform_feedback(state: *const wined3d_state) -> BOOL {
@@ -4713,14 +4019,16 @@ pub unsafe fn use_transform_feedback(state: *const wined3d_state) -> BOOL {
     }
     (!(*shader).u.gs.so_desc.is_null()) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4604: header-inline `use_vs` // gen:91ee2fec6d89
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4604: header-inline `use_vs`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn use_vs(state: *const wined3d_state) -> BOOL {
     (!(*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize].is_null()
         && ((*state).vertex_declaration.is_null() || !(*(*state).vertex_declaration).position_transformed)) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4726: header-inline `validate_material_colour_source` // gen:63d6cc69ff88
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4726: header-inline `validate_material_colour_source`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn validate_material_colour_source(
@@ -4735,97 +4043,8 @@ pub unsafe fn validate_material_colour_source(
     }
     WINED3D_MCS_MATERIAL
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:294: header-inline `vk_aspect_mask_from_format` // gen:7ef96a4ddd6c
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn vk_aspect_mask_from_format(format: *const wined3d_format) -> VkImageAspectFlags {
-    let mut mask: VkImageAspectFlags = 0;
-
-    if (*format).depth_size != 0 {
-        mask |= VK_IMAGE_ASPECT_DEPTH_BIT;
-    }
-    if (*format).stencil_size != 0 {
-        mask |= VK_IMAGE_ASPECT_STENCIL_BIT;
-    }
-    if mask == 0
-        || (*format).red_size != 0
-        || (*format).green_size != 0
-        || (*format).blue_size != 0
-        || (*format).alpha_size != 0
-    {
-        mask |= VK_IMAGE_ASPECT_COLOR_BIT;
-    }
-
-    mask
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:806: header-inline `wined3d_adapter_gl` // gen:f02a7590a0a5
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_adapter_gl(adapter: *mut wined3d_adapter) -> *mut wined3d_adapter_gl {
-    CONTAINING_RECORD!(adapter, wined3d_adapter_gl, a)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:811: header-inline `wined3d_adapter_gl_const` // gen:15cefad59847
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_adapter_gl_const(adapter: *const wined3d_adapter) -> *const wined3d_adapter_gl {
-    CONTAINING_RECORD!(adapter, wined3d_adapter_gl, a)
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:737: header-inline `wined3d_adapter_vk` // gen:364126290a12
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_adapter_vk(adapter: *mut wined3d_adapter) -> *mut wined3d_adapter_vk {
-    CONTAINING_RECORD!(adapter, wined3d_adapter_vk, a)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:825: header-inline `wined3d_allocator_chunk_gl` // gen:bd8c8cc5aad9
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_allocator_chunk_gl(chunk: *mut wined3d_allocator_chunk) -> *mut wined3d_allocator_chunk_gl {
-    CONTAINING_RECORD!(chunk, wined3d_allocator_chunk_gl, c)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:890: header-inline `wined3d_allocator_chunk_gl_lock` // gen:400617591443
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_allocator_chunk_gl_lock(chunk_gl: *mut wined3d_allocator_chunk_gl) {
-    wined3d_device_gl_allocator_lock(wined3d_device_gl_from_allocator((*chunk_gl).c.allocator));
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:895: header-inline `wined3d_allocator_chunk_gl_unlock` // gen:0119ac920625
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_allocator_chunk_gl_unlock(chunk_gl: *mut wined3d_allocator_chunk_gl) {
-    wined3d_device_gl_allocator_unlock(wined3d_device_gl_from_allocator((*chunk_gl).c.allocator));
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:783: header-inline `wined3d_allocator_chunk_vk` // gen:90c38f662e58
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_allocator_chunk_vk(chunk: *mut wined3d_allocator_chunk) -> *mut wined3d_allocator_chunk_vk {
-    CONTAINING_RECORD!(chunk, wined3d_allocator_chunk_vk, c)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3184: header-inline `wined3d_atomic_decrement_mutex_lock` // gen:5219a57fa3e4
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_atomic_decrement_mutex_lock(refcount: *mut LONG) -> ULONG {
-    let mut count: ULONG;
-    let mut old_count: ULONG = *refcount as ULONG;
-    loop {
-        count = old_count;
-        if count == 1 {
-            wined3d_mutex_lock();
-            count = InterlockedDecrement(refcount) as ULONG;
-            if count != 0 {
-                wined3d_mutex_unlock();
-            }
-            return count;
-        }
-
-        old_count = InterlockedCompareExchange(
-            refcount,
-            count.wrapping_sub(1) as LONG,
-            count as LONG,
-        ) as ULONG;
-        if old_count == count {
-            break;
-        }
-    }
-
-    count.wrapping_sub(1)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4940: header-inline `wined3d_bitmap_clear` // gen:b64d3b7309b0
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4940: header-inline `wined3d_bitmap_clear`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_bitmap_clear(map: *mut u32, idx: u32) -> BOOL {
@@ -4833,17 +4052,8 @@ pub unsafe fn wined3d_bitmap_clear(map: *mut u32, idx: u32) -> BOOL {
     *p &= !(1u32 << (idx & 0x1f));
     (*p != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4981: header-inline `wined3d_bitmap_ffs` // gen:d5d4ecb6f978
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_bitmap_ffs(
-    bitmap: *const uint32_t,
-    bit_count: core::ffi::c_uint,
-    start: core::ffi::c_uint,
-) -> core::ffi::c_uint {
-    wined3d_bitmap_ffs_xor(bitmap, bit_count, start, 0)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4955: header-inline `wined3d_bitmap_ffs_xor` // gen:332752afbd1f
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4955: header-inline `wined3d_bitmap_ffs_xor`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_bitmap_ffs_xor(
@@ -4876,13 +4086,8 @@ pub unsafe fn wined3d_bitmap_ffs_xor(
     (ptr.offset_from(bitmap) as core::ffi::c_uint) * word_bit_count
         + (wined3d_bit_scan(&mut map)) as u32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4986: header-inline `wined3d_bitmap_ffz` // gen:7c63bec93dc1
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_bitmap_ffz(bitmap: *const u32, bit_count: u32, start: u32) -> u32 {
-    wined3d_bitmap_ffs_xor(bitmap, bit_count, start, !0u32)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4991: header-inline `wined3d_bitmap_get_range` // gen:e7b38c4c1f7f
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4991: header-inline `wined3d_bitmap_get_range`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_bitmap_get_range(
@@ -4905,13 +4110,15 @@ pub unsafe fn wined3d_bitmap_get_range(
     (*range).size = range_end - range_start;
     (TRUE as i32)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4950: header-inline `wined3d_bitmap_is_set` // gen:66f2e96dcf24
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4950: header-inline `wined3d_bitmap_is_set`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_bitmap_is_set(map: *const u32, idx: u32) -> BOOL {
     ((*map.add((idx >> 5) as usize) & (1u32 << (idx & 0x1f))) != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4945: header-inline `wined3d_bitmap_set` // gen:c6f5941fce7b
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4945: header-inline `wined3d_bitmap_set`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_bitmap_set(map: *mut u32, idx: u32) -> BOOL {
@@ -4919,7 +4126,8 @@ pub unsafe fn wined3d_bitmap_set(map: *mut u32, idx: u32) -> BOOL {
     *p |= 1u32 << (idx & 0x1f);
     (*p != 0) as i32
 }
-// dll/directx/wine/wined3d/wined3d_private.h:2879: header-inline `wined3d_blend_state_get_writemask` // gen:4b9fd061e3b4
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:2879: header-inline `wined3d_blend_state_get_writemask`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_blend_state_get_writemask(state: *const wined3d_blend_state, mut index: u32) -> u32 {
@@ -4931,186 +4139,22 @@ pub unsafe fn wined3d_blend_state_get_writemask(state: *const wined3d_blend_stat
     }
     (*state).desc.rt[index as usize].writemask
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:429: header-inline `wined3d_bo_gl` // gen:e7c07f04d5e6
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_bo_gl(bo: *mut wined3d_bo) -> *mut wined3d_bo_gl {
-    CONTAINING_RECORD!(bo, wined3d_bo_gl, b)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:434: header-inline `wined3d_bo_gl_id` // gen:87188a68fde8
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_bo_gl_id(bo: *mut wined3d_bo) -> GLuint {
-    if !bo.is_null() {
-        (*wined3d_bo_gl(bo)).id
-    } else {
-        0
-    }
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:326: header-inline `wined3d_bo_vk` // gen:51c5a44662e4
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_bo_vk(bo: *mut wined3d_bo) -> *mut wined3d_bo_vk {
-    CONTAINING_RECORD!(bo, wined3d_bo_vk, b)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:1049: header-inline `wined3d_buffer_gl` // gen:9e7be2c6d22e
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_buffer_gl(buffer: *mut wined3d_buffer) -> *mut wined3d_buffer_gl {
-    CONTAINING_RECORD!(buffer, wined3d_buffer_gl, b)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3898: header-inline `wined3d_buffer_validate_user` // gen:c478e3174639
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_buffer_validate_user(buffer: *mut wined3d_buffer) {
-    if (*buffer).bo_user.valid {
-        return;
-    }
-    (*buffer).bo_user.valid = true;
-    list_add_head(&mut (*(*buffer).buffer_object).users, &mut (*buffer).bo_user.entry);
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:926: header-inline `wined3d_buffer_vk` // gen:6f502ac88522
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_buffer_vk(buffer: *mut wined3d_buffer) -> *mut wined3d_buffer_vk {
-    CONTAINING_RECORD!(buffer, wined3d_buffer_vk, b)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:1563: header-inline `wined3d_color_from_d3dcolor` // gen:8b47ee2fd401
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_color_from_d3dcolor(wined3d_color: *mut wined3d_color, d3d_color: DWORD) {
-    (*wined3d_color).r = D3DCOLOR_B_R!(d3d_color) as f32 / 255.0;
-    (*wined3d_color).g = D3DCOLOR_B_G!(d3d_color) as f32 / 255.0;
-    (*wined3d_color).b = D3DCOLOR_B_B!(d3d_color) as f32 / 255.0;
-    (*wined3d_color).a = D3DCOLOR_B_A!(d3d_color) as f32 / 255.0;
-}
-// dll/directx/wine/wined3d/wined3d_private.h:1584: header-inline `wined3d_colour_srgb_from_linear` // gen:f1f6c83b5016
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_colour_srgb_from_linear(colour_srgb: *mut wined3d_color, colour: *const wined3d_color) {
-    (*colour_srgb).r = wined3d_srgb_from_linear((*colour).r);
-    (*colour_srgb).g = wined3d_srgb_from_linear((*colour).g);
-    (*colour_srgb).b = wined3d_srgb_from_linear((*colour).b);
-    (*colour_srgb).a = (*colour).a;
-}
-// dll/directx/wine/wined3d/wined3d_private.h:1628: header-inline `wined3d_const_bo_address` // gen:b67df8b3c698
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_const_bo_address(data: *const wined3d_bo_address) -> *mut wined3d_const_bo_address {
-    data as *mut wined3d_const_bo_address
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4820: header-inline `wined3d_context_copy_bo_address` // gen:80ec74b3b78b
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_copy_bo_address(
-    context: *mut wined3d_context,
-    dst: *const wined3d_bo_address,
-    src: *const wined3d_bo_address,
-    range_count: u32,
-    ranges: *const wined3d_range,
-    map_flags: uint32_t,
-) {
-    ((*(*(*(*context).device).adapter).adapter_ops).adapter_copy_bo_address.unwrap_unchecked())(
-        context, dst, src, range_count, ranges, map_flags,
-    );
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4833: header-inline `wined3d_context_destroy_bo` // gen:4e7dc3fd3f97
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_destroy_bo(context: *mut wined3d_context, bo: *mut wined3d_bo) {
-    ((*(*(*(*context).device).adapter).adapter_ops).adapter_destroy_bo.unwrap_unchecked())(context, bo);
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:694: header-inline `wined3d_context_gl` // gen:455dbb6fd486
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_context_gl(context: *mut wined3d_context) -> *mut wined3d_context_gl {
-    CONTAINING_RECORD!(context, wined3d_context_gl, c)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:699: header-inline `wined3d_context_gl_const` // gen:e8e568c2a269
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_gl_const(context: *const wined3d_context) -> *const wined3d_context_gl {
-    CONTAINING_RECORD!(context, wined3d_context_gl, c)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:912: header-inline `wined3d_context_gl_reference_bo` // gen:8b348de8e1aa
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_gl_reference_bo(context_gl: *mut wined3d_context_gl, bo_gl: *mut wined3d_bo_gl) {
-    let device_gl: *mut wined3d_device_gl = wined3d_device_gl((*context_gl).c.device);
-    (*bo_gl).command_fence_id = (*device_gl).current_fence_id;
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:919: header-inline `wined3d_context_gl_reference_buffer` // gen:8f3eb73a6e3a
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_gl_reference_buffer(context_gl: *mut wined3d_context_gl, buffer: *mut wined3d_buffer) {
-    if !(*buffer).buffer_object.is_null() {
-        wined3d_context_gl_reference_bo(context_gl, wined3d_bo_gl((*buffer).buffer_object));
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:5014: header-inline `wined3d_context_is_compute_state_dirty` // gen:90af95cde8c9
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:5014: header-inline `wined3d_context_is_compute_state_dirty`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_is_compute_state_dirty(context: *const wined3d_context, state_id: u32) -> bool {
     ((wined3d_bitmap_is_set(((*context).dirty_compute_states).as_ptr(), state_id - (STATE_COMPUTE_OFFSET as u32))) != 0)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:5009: header-inline `wined3d_context_is_graphics_state_dirty` // gen:ca16e4700d22
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:5009: header-inline `wined3d_context_is_graphics_state_dirty`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_is_graphics_state_dirty(context: *const wined3d_context, state_id: u32) -> bool {
     ((wined3d_bitmap_is_set(((*context).dirty_graphics_states).as_ptr(), state_id)) != 0)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4808: header-inline `wined3d_context_map_bo_address` // gen:56cff71d6ac9
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_map_bo_address(
-    context: *mut wined3d_context,
-    data: *const wined3d_bo_address,
-    size: size_t,
-    map_flags: uint32_t,
-) -> *mut core::ffi::c_void {
-    ((*(*(*(*context).device).adapter).adapter_ops).adapter_map_bo_address.unwrap_unchecked())(context, data, size, map_flags)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4814: header-inline `wined3d_context_unmap_bo_address` // gen:fe4932ac95e0
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_unmap_bo_address(
-    context: *mut wined3d_context,
-    data: *const wined3d_bo_address,
-    range_count: u32,
-    ranges: *const wined3d_range,
-) {
-    ((*(*(*(*context).device).adapter).adapter_ops).adapter_unmap_bo_address.unwrap_unchecked())(
-        context, data, range_count, ranges,
-    );
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:662: header-inline `wined3d_context_vk` // gen:79f81c8ea6a8
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_context_vk(context: *mut wined3d_context) -> *mut wined3d_context_vk {
-    CONTAINING_RECORD!(context, wined3d_context_vk, c)
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1091: header-inline `wined3d_context_vk_reference_bo` // gen:c3d22c1ffdd8
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_vk_reference_bo(context_vk: *const wined3d_context_vk, bo: *mut wined3d_bo_vk) {
-    (*bo).command_buffer_id = (*context_vk).current_command_buffer.id;
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1097: header-inline `wined3d_context_vk_reference_image` // gen:07fd832b625d
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_vk_reference_image(context_vk: *const wined3d_context_vk, image: *mut wined3d_image_vk) {
-    (*image).command_buffer_id = (*context_vk).current_command_buffer.id;
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1118: header-inline `wined3d_context_vk_reference_query` // gen:34eef6f173e1
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_vk_reference_query(context_vk: *const wined3d_context_vk, query_vk: *mut wined3d_query_vk) {
-    (*query_vk).command_buffer_id = (*context_vk).current_command_buffer.id;
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1130: header-inline `wined3d_context_vk_reference_rendertarget_view` // gen:9002f34fc990
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_context_vk_reference_rendertarget_view(
-    context_vk: *const wined3d_context_vk,
-    rtv_vk: *mut wined3d_rendertarget_view_vk,
-) {
-    wined3d_context_vk_reference_resource(context_vk, (*rtv_vk).v.resource);
-    (*rtv_vk).command_buffer_id = (*context_vk).current_command_buffer.id;
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1109: header-inline `wined3d_context_vk_reference_resource` // gen:0a8efdc89917
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_vk.h:1109: header-inline `wined3d_context_vk_reference_resource`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_vk_reference_resource(
@@ -5129,13 +4173,875 @@ pub unsafe fn wined3d_context_vk_reference_resource(
         );
     }
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1124: header-inline `wined3d_context_vk_reference_sampler` // gen:ed22644e4897
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4838: header-inline `wined3d_dsv_srv_conflict`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_dsv_srv_conflict(dsv: *const wined3d_rendertarget_view, srv_format: *const wined3d_format) -> BOOL {
+    (srv_format.is_null()
+        || ((*srv_format).red_size != 0 && ((*dsv).desc.flags & WINED3D_VIEW_READ_ONLY_DEPTH) == 0)
+        || ((*srv_format).green_size != 0 && ((*dsv).desc.flags & WINED3D_VIEW_READ_ONLY_STENCIL) == 0)) as i32
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_gl.h:394: header-inline `wined3d_fence_supported`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_fence_supported(gl_info: *const wined3d_gl_info) -> BOOL {
+    ((((*gl_info).supported[ARB_SYNC as usize]) != 0)
+        || (((*gl_info).supported[NV_FENCE as usize]) != 0)
+        || (((*gl_info).supported[APPLE_FENCE as usize]) != 0)) as i32
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4599: header-inline `wined3d_format_is_typeless`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_format_is_typeless(format: *const wined3d_format) -> BOOL {
+    ((*format).id == (*format).typeless_id && (*format).id != WINED3DFMT_UNKNOWN) as i32
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_gl.h:1161: header-inline `wined3d_gl_get_internal_format`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_gl_get_internal_format(
+    resource: *mut wined3d_resource,
+    format_gl: *const wined3d_format_gl,
+    srgb: bool,
+) -> GLuint {
+    if srgb {
+        ((*format_gl).srgb_internal) as u32
+    } else if ((*resource).bind_flags & WINED3D_BIND_RENDER_TARGET) != 0 && ((wined3d_resource_is_offscreen(resource)) != 0) {
+        ((*format_gl).rt_internal) as u32
+    } else {
+        ((*format_gl).internal) as u32
+    }
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4161: header-inline `wined3d_lock_cleanup`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_lock_cleanup(lock: *mut CRITICAL_SECTION) {
+    if (*lock).DebugInfo != (usize::MAX as *mut RTL_CRITICAL_SECTION_DEBUG) {
+        (*(*lock).DebugInfo).__bindgen_anon_1.Spare[0] = 0;
+    }
+    DeleteCriticalSection(lock);
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4154: header-inline `wined3d_lock_init_`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_lock_init_(lock: *mut CRITICAL_SECTION, name: *const core::ffi::c_char) {
+    InitializeCriticalSectionEx(lock, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
+    if (*lock).DebugInfo != (-1isize) as *mut RTL_CRITICAL_SECTION_DEBUG {
+        (*(*lock).DebugInfo).__bindgen_anon_1.Spare[0] = name as DWORD_PTR;
+    }
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:3813: header-inline `wined3d_pause`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_pause(spin_count: *mut u32) {
+    static mut timeout: LARGE_INTEGER = LARGE_INTEGER {
+        QuadPart: (WINED3D_CS_CLIENT_WAIT_TIMEOUT as i64) * -10,
+    };
+
+    *spin_count += 1;
+    if *spin_count >= WINED3D_PAUSE_SPIN_COUNT {
+        NtDelayExecution((FALSE) as BOOLEAN, &raw mut timeout);
+    }
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_vk.h:938: header-inline `wined3d_resource_vk_barrier`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_resource_vk_barrier(
+    resource: *mut wined3d_resource,
+    context_vk: *mut wined3d_context_vk,
+    bind_mask: uint32_t,
+) {
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
+        wined3d_buffer_vk_barrier(
+            wined3d_buffer_vk(buffer_from_resource(resource)),
+            context_vk,
+            bind_mask,
+        );
+    } else {
+        wined3d_texture_vk_barrier(
+            wined3d_texture_vk(texture_from_resource(resource)),
+            context_vk,
+            bind_mask,
+        );
+    }
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:3827: header-inline `wined3d_resource_wait_idle`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_resource_wait_idle(resource: *const wined3d_resource) {
+    let cs: *const wined3d_cs = (*(*resource).device).cs;
+    let mut tail: ULONG;
+    let mut spin_count: u32 = 0;
+
+    if (*cs).thread.is_null() || (*cs).thread_id == GetCurrentThreadId() {
+        return;
+    }
+
+    let access_time: ULONG = (*resource).access_time;
+    let head: ULONG = (*cs).queue[WINED3D_CS_QUEUE_DEFAULT as usize].head;
+
+    if ((wined3d_ge_wrap(head, access_time)) == 0) {
+        return;
+    }
+
+    loop {
+        tail = core::ptr::read_volatile(&(*cs).queue[WINED3D_CS_QUEUE_DEFAULT as usize].tail);
+        if head == tail {
+            break;
+        }
+
+        if ((wined3d_ge_wrap(access_time, tail)) == 0) && access_time != tail {
+            break;
+        }
+
+        wined3d_pause(&mut spin_count);
+    }
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4865: header-inline `wined3d_rtv_all_subresources`
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_rtv_all_subresources(rtv: *const wined3d_rendertarget_view) -> bool {
+    if (*(*rtv).resource).type_ == WINED3D_RTYPE_BUFFER {
+        return ((TRUE) != 0);
+    }
+
+    if (*rtv).sub_resource_idx != 0 {
+        return ((FALSE) != 0);
+    }
+
+    let texture = texture_from_resource((*rtv).resource);
+    (*texture).level_count == 1 && (*rtv).layer_count == wined3d_bind_layer_count(texture)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:1367: header-inline `wined3d_shader_instruction_has_texel_offset`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_shader_instruction_has_texel_offset(ins: *const wined3d_shader_instruction) -> BOOL {
+    ((*ins).texel_offset.u != 0 || (*ins).texel_offset.v != 0 || (*ins).texel_offset.w != 0) as i32
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4850: header-inline `wined3d_srv_all_subresources`
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_srv_all_subresources(srv: *const wined3d_shader_resource_view) -> bool {
+    if (*(*srv).resource).type_ == WINED3D_RTYPE_BUFFER {
+        return ((TRUE) != 0);
+    }
+
+    if (*srv).desc.u.texture.layer_idx != 0 || (*srv).desc.u.texture.level_idx != 0 {
+        return ((FALSE) != 0);
+    }
+
+    let texture = texture_from_resource((*srv).resource);
+    (*srv).desc.u.texture.level_count == (*texture).level_count
+        && (*srv).desc.u.texture.layer_count == wined3d_bind_layer_count(texture)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:2985: header-inline `wined3d_state_uses_depth_buffer`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_state_uses_depth_buffer(state: *const wined3d_state) -> bool {
+    if (*state).depth_stencil_state.is_null() {
+        return true;
+    }
+    (((*(*state).depth_stencil_state).desc.depth) != 0)
+        || (((*(*state).depth_stencil_state).desc.depth_write) != 0)
+        || (((*(*state).depth_stencil_state).desc.stencil) != 0)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:3459: header-inline `wined3d_texture_allocate_object_memory`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_texture_allocate_object_memory(s: SIZE_T, level_count: SIZE_T, layer_count: SIZE_T) -> *mut core::ffi::c_void {
+    let elem: SIZE_T = (core::mem::size_of::<wined3d_texture_sub_resource>()) as _;
+
+    if level_count > ((!(0 as SIZE_T) - s) / elem) / layer_count {
+        return core::ptr::null_mut();
+    }
+
+    calloc(1, ((s + level_count * layer_count * elem) as u32) as _)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_gl.h:982: header-inline `wined3d_texture_gl_get_texture_name`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_texture_gl_get_texture_name(
+    texture_gl: *const wined3d_texture_gl,
+    context: *const wined3d_context,
+    srgb: bool,
+) -> GLuint {
+    if srgb && ((needs_separate_srgb_gl_texture(context, &(*texture_gl).t)) != 0) {
+        return (*texture_gl).texture_srgb.name;
+    }
+    (*texture_gl).texture_rgb.name
+}
+
+// Hand ports, kept ABOVE the generated block so `port macros` never rebuilds them.
+// MSVC's __popcnt intrinsic (wined3d_private.h wined3d_popcount): a population count.
+#[inline]
+pub fn __popcnt(x: u32) -> u32 {
+    x.count_ones()
+}
+// POSIX ssize_t as wine's msvcrt headers give it: pointer-width signed.
+#[allow(non_camel_case_types)]
+pub type ssize_t = isize;
+pub use core::ffi::c_float;
+// wined3d_private.h `#define eps 1e-8f` is a FLOAT; bindgen's island has it `f64`, and
+// every comparison it guards (device.c process_vertices) is against f32 coordinates.
+#[allow(non_upper_case_globals)]
+pub const eps: f32 = 1e-8;
+// xdk/memaccess.h `WriteRelease(volatile LONG *Destination, LONG Value)`, a forceinline the
+// island cannot import: a store with release ordering (wine/winnt.h's same-named macro only
+// casts the pointer). cs.c publishes queue->head/tail with it for the CS thread to acquire.
+#[inline]
+pub unsafe fn WriteRelease(destination: *mut LONG, value: LONG) {
+    core::sync::atomic::AtomicI32::from_ptr(destination as *mut i32)
+        .store(value as i32, core::sync::atomic::Ordering::Release);
+}
+// vulkan_core.h's pre-1.1 spellings, kept as aliases of the current names (adapter_vk.c uses them).
+#[allow(dead_code)]
+pub const VK_KHR_MAINTENANCE1_EXTENSION_NAME: &[u8; 20] = VK_KHR_MAINTENANCE_1_EXTENSION_NAME;
+#[allow(dead_code)]
+pub const VK_KHR_MAINTENANCE2_EXTENSION_NAME: &[u8; 20] = VK_KHR_MAINTENANCE_2_EXTENSION_NAME;
+// vkd3d_shader.h `VKD3D_SHADER_SWIZZLE(x, y, z, w)`: `VKD3D_SHADER_SWIZZLE_##x << SHIFT(0) | ..`
+// with SHIFT(idx) = 8u * idx. The paste names a component, so one arm per component.
+#[allow(unused_macros)]
+macro_rules! __vkd3d_swizzle_component {
+    (X) => { vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_X as u32 };
+    (Y) => { vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Y as u32 };
+    (Z) => { vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Z as u32 };
+    (W) => { vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_W as u32 };
+}
+#[allow(unused_imports)]
+pub(crate) use __vkd3d_swizzle_component;
+#[allow(unused_macros)]
+macro_rules! VKD3D_SHADER_SWIZZLE {
+    ($x:ident, $y:ident, $z:ident, $w:ident $(,)?) => {
+        (__vkd3d_swizzle_component!($x) << (8u32 * 0))
+            | (__vkd3d_swizzle_component!($y) << (8u32 * 1))
+            | (__vkd3d_swizzle_component!($z) << (8u32 * 2))
+            | (__vkd3d_swizzle_component!($w) << (8u32 * 3))
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use VKD3D_SHADER_SWIZZLE;
+// dll/directx/wine/wined3d/wined3d_vk.h:272: #define VK_CALL(f) (vk_info->vk_ops.f)
+// Hand port: the C is used as `VK_CALL(vkFoo(args))`, so the call shape is the main arm. The
+// field is bindgen's `Option<PFN>`, loaded at init and never NULL when called (C calls it bare).
+#[allow(unused_macros)]
+macro_rules! VK_CALL {
+    ($f:ident ( $($a:expr),* $(,)? )) => {
+        ((*vk_info).vk_ops.$f.unwrap_unchecked())($($a),*)
+    };
+    ($f:ident $(,)?) => {
+        ((*vk_info).vk_ops.$f)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use VK_CALL;
+// wined3d/unixlib.h under __REACTOS__ (hand-ported): there is no unix side (Wine's va.c drives
+// VA-API from wined3d.so), so every call fails as an unsupported init and decoder creation
+// reports no hardware video decode -- the qcap V4L_CALL precedent. Arguments are evaluated
+// and discarded, as the C macro discards them.
+#[allow(unused_macros)]
+macro_rules! __wine_init_unix_call {
+    () => {
+        STATUS_NOT_SUPPORTED
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use __wine_init_unix_call;
+#[allow(unused_macros)]
+macro_rules! WINE_UNIX_CALL {
+    ($code:expr, $args:expr $(,)?) => {{
+        let _ = ($code, $args);
+        STATUS_NOT_SUPPORTED
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use WINE_UNIX_CALL;
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_private.h:4845: header-inline `wined3d_bind_layer_count`
+// (macros did not buy it: no translated body called it; two header inlines here do).
+#[inline]
+pub unsafe fn wined3d_bind_layer_count(texture: *const wined3d_texture) -> u32 {
+    if (*texture).resource.type_ == WINED3D_RTYPE_TEXTURE_3D {
+        (*texture).resource.depth
+    } else {
+        (*texture).layer_count
+    }
+}
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_vk.h:384: header-inline `wined3d_init_vk_image_info`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_init_vk_image_info(
+    desc: *mut VkImageCreateInfo,
+    r#type: VkImageType,
+    usage: VkImageUsageFlags,
+    vk_format: VkFormat,
+    width: u32,
+    height: u32,
+    depth: u32,
+) {
+    (*desc).sType = VkStructureType_VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    (*desc).pNext = core::ptr::null();
+    (*desc).flags = 0;
+    (*desc).imageType = r#type;
+    (*desc).format = vk_format;
+    (*desc).extent.width = width;
+    (*desc).extent.height = height;
+    (*desc).extent.depth = depth;
+    (*desc).mipLevels = 1;
+    (*desc).arrayLayers = 1;
+    (*desc).samples = 1;
+    (*desc).tiling = VK_IMAGE_TILING_OPTIMAL;
+    (*desc).usage = usage;
+    (*desc).sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    (*desc).queueFamilyIndexCount = 0;
+    (*desc).pQueueFamilyIndices = core::ptr::null();
+    (*desc).initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_gl.h:1094: header-inline `wined3d_rendertarget_view_gl_get`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_rendertarget_view_gl_get(
+    view: *const wined3d_rendertarget_view_gl,
+) -> wined3d_gl_view {
+    let texture = wined3d_texture_from_resource((*view).v.resource);
+
+    if !(*texture).swapchain.is_null() {
+        return (*(*view).gl_view.as_ptr().add((*(*texture).swapchain).current_buffer_index as usize));
+    }
+
+    return (*view).gl_view[0];
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/wined3d/wined3d_vk.h:1081: header-inline `wined3d_rendertarget_view_vk_get_image_view`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_rendertarget_view_vk_get_image_view(
+    rtv_vk: *mut wined3d_rendertarget_view_vk,
+    context_vk: *mut wined3d_context_vk,
+) -> VkImageView {
+    let texture_vk = wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
+    if !((*rtv_vk).vk_image_view[0] == 0) {
+        if !(*texture_vk).t.swapchain.is_null() {
+            return (*(*rtv_vk).vk_image_view.as_ptr().add((*(*texture_vk).t.swapchain).current_buffer_index as usize));
+        }
+        return (*rtv_vk).vk_image_view[0];
+    }
+
+    (*wined3d_texture_vk_get_default_image_info(texture_vk, context_vk)).imageView
+}
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/directx/wine/wined3d/utils.c:4789: #define BIND_FLAG_TO_STR(x) if (bind_flags & x) { debug_append(&buffer, #x, " | "); bind_flags &= ~x; } // gen:783ebee00c33
+#[allow(unused_macros)]
+macro_rules! BIND_FLAG_TO_STR {
+    ($x:expr $(,)?) => {
+        {
+            if (bind_flags & ($x)) != 0 {
+                debug_append(&mut buffer, stringify!($x), " | ");
+                bind_flags &= !($x);
+            }
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use BIND_FLAG_TO_STR;
+// dll/directx/wine/wined3d/wined3d_private.h:1564: #define D3DCOLOR_B_A(dw) (((dw) >> 24) & 0xff) // gen:0e20bd89e434
+#[allow(unused_macros)]
+macro_rules! D3DCOLOR_B_A {
+    ($dw:expr $(,)?) => {
+        ((($dw) >> 24) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use D3DCOLOR_B_A;
+// dll/directx/wine/wined3d/wined3d_private.h:1563: #define D3DCOLOR_B_B(dw) (((dw) >> 0) & 0xff) // gen:17178a94b2b8
+#[allow(unused_macros)]
+macro_rules! D3DCOLOR_B_B {
+    ($dw:expr $(,)?) => {
+        ((($dw) >> 0) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use D3DCOLOR_B_B;
+// dll/directx/wine/wined3d/wined3d_private.h:1562: #define D3DCOLOR_B_G(dw) (((dw) >> 8) & 0xff) // gen:fe0c78ed7753
+#[allow(unused_macros)]
+macro_rules! D3DCOLOR_B_G {
+    ($dw:expr $(,)?) => {
+        ((($dw) >> 8) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use D3DCOLOR_B_G;
+// dll/directx/wine/wined3d/wined3d_private.h:1561: #define D3DCOLOR_B_R(dw) (((dw) >> 16) & 0xff) // gen:5110c9b858b5
+#[allow(unused_macros)]
+macro_rules! D3DCOLOR_B_R {
+    ($dw:expr $(,)?) => {
+        ((($dw) >> 16) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use D3DCOLOR_B_R;
+// dll/directx/wine/wined3d/wined3d_private.h:1714: #define GET_TEXCOORD_SIZE_FROM_FVF(d3dvtVertexType, tex_num) (((((d3dvtVertexType) >> (16 + (2 * (tex_num)))) + 1) & 0x03) + 1) // gen:45934991708b
+#[allow(unused_macros)]
+macro_rules! GET_TEXCOORD_SIZE_FROM_FVF {
+    ($v:expr, $t:expr $(,)?) => {
+        (((($v >> (16 + (2 * $t))) + 1) & 0x03) + 1)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use GET_TEXCOORD_SIZE_FROM_FVF;
+// dll/directx/wine/wined3d/shader_sm1.c:90: #define WINED3D_SM1_VERSION_MAJOR(version) (((version) >> 8) & 0xff) // gen:e0df96f3017a
+#[allow(unused_macros)]
+macro_rules! WINED3D_SM1_VERSION_MAJOR {
+    ($version:expr $(,)?) => {
+        (($version >> 8) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use WINED3D_SM1_VERSION_MAJOR;
+// dll/directx/wine/wined3d/shader_sm1.c:91: #define WINED3D_SM1_VERSION_MINOR(version) (((version) >> 0) & 0xff) // gen:6d9ca8c5e1c6
+#[allow(unused_macros)]
+macro_rules! WINED3D_SM1_VERSION_MINOR {
+    ($version:expr $(,)?) => {
+        (($version >> 0) & 0xff)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use WINED3D_SM1_VERSION_MINOR;
+// dll/directx/wine/wined3d/shader_sm4.c:119: #define WINED3D_SM4_VERSION_MAJOR(version) (((version) >> 4) & 0xf) // gen:c8747116dde7
+#[allow(unused_macros)]
+macro_rules! WINED3D_SM4_VERSION_MAJOR {
+    ($version:expr $(,)?) => {
+        (($version >> 4) & 0xf)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use WINED3D_SM4_VERSION_MAJOR;
+// dll/directx/wine/wined3d/shader_sm4.c:120: #define WINED3D_SM4_VERSION_MINOR(version) (((version) >> 0) & 0xf) // gen:54e4ef9151e8
+#[allow(unused_macros)]
+macro_rules! WINED3D_SM4_VERSION_MINOR {
+    ($version:expr $(,)?) => {
+        (($version >> 0) & 0xf)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use WINED3D_SM4_VERSION_MINOR;
+// dll/directx/wine/wined3d/context_vk.c:2672: #define X (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT) // gen:8a9186f9aff8
+#[allow(unused_macros)]
+macro_rules! X {
+    ($($arg:expr),* $(,)?) => {
+        (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use X;
+// dll/directx/wine/wined3d/wined3d_private.h:55: header-inline `align` // gen:ddf9772e5af6
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn align(addr: size_t, alignment: size_t) -> size_t {
+    (addr + (alignment - 1)) & !(alignment - 1)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:3935: header-inline `buffer_from_resource` // gen:72acdd01421d
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn buffer_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_buffer {
+    CONTAINING_RECORD!(resource, wined3d_buffer, resource)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4854: header-inline `context_acquire` // gen:6e508b642a80
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn context_acquire(device: *mut wined3d_device, texture: *mut wined3d_texture, sub_resource_idx: u32) -> *mut wined3d_context {
+    wined3d_from_cs((*device).cs);
+    ((*(*(*device).adapter).adapter_ops).adapter_acquire_context.unwrap_unchecked())(device, texture, sub_resource_idx)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4698: header-inline `context_apply_state` // gen:a5b1f71b5771
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn context_apply_state(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
+    let state_table: *const wined3d_state_entry = (*context).state_table;
+    let rep: u32 = (*state_table.add(state_id as usize)).representative;
+    ((*state_table.add(rep as usize)).apply.unwrap_unchecked())(context, state, rep);
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4862: header-inline `context_release` // gen:c0e00d4329cf
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn context_release(context: *mut wined3d_context) {
+    ((*(*(*(*context).device).adapter).adapter_ops).adapter_release_context.unwrap_unchecked())(context);
+}
+// dll/directx/wine/wined3d/device.c:3330: #define copy_and_next(dest, src, size) memcpy(dest, src, size); dest += (size) // gen:8de5384377a4
+#[allow(unused_macros)]
+macro_rules! copy_and_next {
+    ($dest:expr, $src:expr, $size:expr $(,)?) => {
+        {
+            core::ptr::copy_nonoverlapping($src.cast::<u8>(), $dest.cast::<u8>(), $size);
+            $dest = $dest.cast::<u8>().add($size).cast();
+        }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use copy_and_next;
+// dll/directx/wine/wined3d/wined3d_private.h:333: header-inline `float_16_to_32` // gen:0a76101255b8
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn float_16_to_32(in_: *const u16) -> f32 {
+    let s: u16 = *in_ & 0x8000;
+    let e: u16 = (*in_ & 0x7c00) >> 10;
+    let m: u16 = *in_ & 0x3ff;
+    let sgn: f32 = if s != 0 { -1.0 } else { 1.0 };
+
+    if e == 0 {
+        if m == 0 {
+            return sgn * 0.0;
+        } else {
+            return sgn * powf(2.0, -14.0) * (m as f32 / 1024.0);
+        }
+    } else if e < 31 {
+        return sgn * powf(2.0, e as f32 - 15.0) * (1.0 + (m as f32 / 1024.0));
+    } else {
+        if m == 0 {
+            return sgn * INFINITY;
+        } else {
+            return NAN;
+        }
+    }
+}
+// dll/directx/wine/wined3d/wined3d_private.h:351: header-inline `float_24_to_32` // gen:1ad37211061d
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn float_24_to_32(in_: DWORD) -> f32 {
+    let sgn: f32 = if (in_ & 0x800000) != 0 { -1.0 } else { 1.0 };
+    let e: u16 = ((in_ & 0x780000) >> 19) as u16;
+    let m: u32 = in_ & 0x7ffff;
+
+    if e == 0 {
+        if m == 0 {
+            return sgn * 0.0;
+        } else {
+            return sgn * powf(2.0, -6.0) * (m as f32 / 524288.0);
+        }
+    } else if e < 15 {
+        return sgn * powf(2.0, e as f32 - 7.0) * (1.0 + (m as f32 / 524288.0));
+    } else {
+        if m == 0 {
+            return sgn * INFINITY;
+        } else {
+            return NAN;
+        }
+    }
+}
+// dll/directx/wine/wined3d/wined3d_private.h:72: header-inline `int_to_float` // gen:6f795d9664fb
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn int_to_float(i: uint32_t) -> f32 {
+    f32::from_bits(i)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:5091: header-inline `isStateDirty` // gen:11c978d4125a
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn isStateDirty(context: *const wined3d_context, state_id: u32) -> bool {
+    wined3d_context_is_graphics_state_dirty(context, state_id)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:3497: header-inline `texture_from_resource` // gen:3eec68f529aa
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn texture_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_texture {
+    CONTAINING_RECORD!(resource, wined3d_texture, resource)
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:316: header-inline `vk_aspect_mask_from_format` // gen:d5e323cdee97
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn vk_aspect_mask_from_format(format: *const wined3d_format) -> VkImageAspectFlags {
+    let mut mask: VkImageAspectFlags = 0;
+
+    if (*format).depth_size != 0 {
+        mask |= VK_IMAGE_ASPECT_DEPTH_BIT;
+    }
+    if (*format).stencil_size != 0 {
+        mask |= VK_IMAGE_ASPECT_STENCIL_BIT;
+    }
+    if mask == 0
+        || (*format).red_size != 0
+        || (*format).green_size != 0
+        || (*format).blue_size != 0
+        || (*format).alpha_size != 0
+    {
+        mask |= VK_IMAGE_ASPECT_COLOR_BIT;
+    }
+
+    mask
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:823: header-inline `wined3d_adapter_gl` // gen:db7778f42df7
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_adapter_gl(adapter: *mut wined3d_adapter) -> *mut wined3d_adapter_gl {
+    CONTAINING_RECORD!(adapter, wined3d_adapter_gl, a)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:828: header-inline `wined3d_adapter_gl_const` // gen:ce7deeb280d8
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_adapter_gl_const(adapter: *const wined3d_adapter) -> *const wined3d_adapter_gl {
+    CONTAINING_RECORD!(adapter, wined3d_adapter_gl, a)
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:840: header-inline `wined3d_adapter_vk` // gen:4cf5137da6ef
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_adapter_vk(adapter: *mut wined3d_adapter) -> *mut wined3d_adapter_vk {
+    CONTAINING_RECORD!(adapter, wined3d_adapter_vk, a)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:842: header-inline `wined3d_allocator_chunk_gl` // gen:881cec89a950
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_allocator_chunk_gl(chunk: *mut wined3d_allocator_chunk) -> *mut wined3d_allocator_chunk_gl {
+    CONTAINING_RECORD!(chunk, wined3d_allocator_chunk_gl, c)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:907: header-inline `wined3d_allocator_chunk_gl_lock` // gen:3fb191ac0859
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_allocator_chunk_gl_lock(chunk_gl: *mut wined3d_allocator_chunk_gl) {
+    wined3d_device_gl_allocator_lock(wined3d_device_gl_from_allocator((*chunk_gl).c.allocator));
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:912: header-inline `wined3d_allocator_chunk_gl_unlock` // gen:a15c274414cc
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_allocator_chunk_gl_unlock(chunk_gl: *mut wined3d_allocator_chunk_gl) {
+    wined3d_device_gl_allocator_unlock(wined3d_device_gl_from_allocator((*chunk_gl).c.allocator));
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:891: header-inline `wined3d_allocator_chunk_vk` // gen:b8b289c078fb
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_allocator_chunk_vk(chunk: *mut wined3d_allocator_chunk) -> *mut wined3d_allocator_chunk_vk {
+    CONTAINING_RECORD!(chunk, wined3d_allocator_chunk_vk, c)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:3218: header-inline `wined3d_atomic_decrement_mutex_lock` // gen:681c2232bfba
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_atomic_decrement_mutex_lock(refcount: *mut LONG) -> ULONG {
+    let mut count: ULONG;
+    let mut old_count: ULONG = *refcount as ULONG;
+    loop {
+        count = old_count;
+        if count == 1 {
+            wined3d_mutex_lock();
+            count = InterlockedDecrement(refcount) as ULONG;
+            if count != 0 {
+                wined3d_mutex_unlock();
+            }
+            return count;
+        }
+
+        old_count = InterlockedCompareExchange(
+            refcount,
+            count.wrapping_sub(1) as LONG,
+            count as LONG,
+        ) as ULONG;
+        if old_count == count {
+            break;
+        }
+    }
+
+    count.wrapping_sub(1)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:5053: header-inline `wined3d_bitmap_ffs` // gen:0cadaed648f9
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_bitmap_ffs(
+    bitmap: *const uint32_t,
+    bit_count: core::ffi::c_uint,
+    start: core::ffi::c_uint,
+) -> core::ffi::c_uint {
+    wined3d_bitmap_ffs_xor(bitmap, bit_count, start, 0)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:5058: header-inline `wined3d_bitmap_ffz` // gen:549ab668e31d
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_bitmap_ffz(bitmap: *const u32, bit_count: u32, start: u32) -> u32 {
+    wined3d_bitmap_ffs_xor(bitmap, bit_count, start, !0u32)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:449: header-inline `wined3d_bo_gl` // gen:7986aa895cae
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_bo_gl(bo: *mut wined3d_bo) -> *mut wined3d_bo_gl {
+    CONTAINING_RECORD!(bo, wined3d_bo_gl, b)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:454: header-inline `wined3d_bo_gl_id` // gen:d14f78a1ffda
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_bo_gl_id(bo: *mut wined3d_bo) -> GLuint {
+    if !bo.is_null() {
+        (*wined3d_bo_gl(bo)).id
+    } else {
+        0
+    }
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:348: header-inline `wined3d_bo_vk` // gen:ad0875d8eb57
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_bo_vk(bo: *mut wined3d_bo) -> *mut wined3d_bo_vk {
+    CONTAINING_RECORD!(bo, wined3d_bo_vk, b)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:1067: header-inline `wined3d_buffer_gl` // gen:7d894711e631
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_buffer_gl(buffer: *mut wined3d_buffer) -> *mut wined3d_buffer_gl {
+    CONTAINING_RECORD!(buffer, wined3d_buffer_gl, b)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:3940: header-inline `wined3d_buffer_validate_user` // gen:4d40beb08371
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_buffer_validate_user(buffer: *mut wined3d_buffer) {
+    if (*buffer).bo_user.valid {
+        return;
+    }
+    (*buffer).bo_user.valid = true;
+    list_add_head(&mut (*(*buffer).buffer_object).users, &mut (*buffer).bo_user.entry);
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1039: header-inline `wined3d_buffer_vk` // gen:3cf09998535b
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_buffer_vk(buffer: *mut wined3d_buffer) -> *mut wined3d_buffer_vk {
+    CONTAINING_RECORD!(buffer, wined3d_buffer_vk, b)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:1566: header-inline `wined3d_color_from_d3dcolor` // gen:e9cff5daaf66
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_color_from_d3dcolor(wined3d_color: *mut wined3d_color, d3d_color: DWORD) {
+    (*wined3d_color).r = D3DCOLOR_B_R!(d3d_color) as f32 / 255.0;
+    (*wined3d_color).g = D3DCOLOR_B_G!(d3d_color) as f32 / 255.0;
+    (*wined3d_color).b = D3DCOLOR_B_B!(d3d_color) as f32 / 255.0;
+    (*wined3d_color).a = D3DCOLOR_B_A!(d3d_color) as f32 / 255.0;
+}
+// dll/directx/wine/wined3d/wined3d_private.h:1587: header-inline `wined3d_colour_srgb_from_linear` // gen:b8203352415d
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_colour_srgb_from_linear(colour_srgb: *mut wined3d_color, colour: *const wined3d_color) {
+    (*colour_srgb).r = wined3d_srgb_from_linear((*colour).r);
+    (*colour_srgb).g = wined3d_srgb_from_linear((*colour).g);
+    (*colour_srgb).b = wined3d_srgb_from_linear((*colour).b);
+    (*colour_srgb).a = (*colour).a;
+}
+// dll/directx/wine/wined3d/wined3d_private.h:1631: header-inline `wined3d_const_bo_address` // gen:d040e6b43001
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_const_bo_address(data: *const wined3d_bo_address) -> *mut wined3d_const_bo_address {
+    data as *mut wined3d_const_bo_address
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4892: header-inline `wined3d_context_copy_bo_address` // gen:d4cdd3455e54
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_copy_bo_address(
+    context: *mut wined3d_context,
+    dst: *const wined3d_bo_address,
+    src: *const wined3d_bo_address,
+    range_count: u32,
+    ranges: *const wined3d_range,
+    map_flags: uint32_t,
+) {
+    ((*(*(*(*context).device).adapter).adapter_ops).adapter_copy_bo_address.unwrap_unchecked())(
+        context, dst, src, range_count, ranges, map_flags,
+    );
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4905: header-inline `wined3d_context_destroy_bo` // gen:873558d8abd8
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_destroy_bo(context: *mut wined3d_context, bo: *mut wined3d_bo) {
+    ((*(*(*(*context).device).adapter).adapter_ops).adapter_destroy_bo.unwrap_unchecked())(context, bo);
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:712: header-inline `wined3d_context_gl` // gen:6cdcce3632ee
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_context_gl(context: *mut wined3d_context) -> *mut wined3d_context_gl {
+    CONTAINING_RECORD!(context, wined3d_context_gl, c)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:717: header-inline `wined3d_context_gl_const` // gen:dd1e0363cb9b
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_gl_const(context: *const wined3d_context) -> *const wined3d_context_gl {
+    CONTAINING_RECORD!(context, wined3d_context_gl, c)
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:930: header-inline `wined3d_context_gl_reference_bo` // gen:0a388885d884
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_gl_reference_bo(context_gl: *mut wined3d_context_gl, bo_gl: *mut wined3d_bo_gl) {
+    let device_gl: *mut wined3d_device_gl = wined3d_device_gl((*context_gl).c.device);
+    (*bo_gl).command_fence_id = (*device_gl).current_fence_id;
+}
+// dll/directx/wine/wined3d/wined3d_gl.h:937: header-inline `wined3d_context_gl_reference_buffer` // gen:caa0155e7bfc
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_gl_reference_buffer(context_gl: *mut wined3d_context_gl, buffer: *mut wined3d_buffer) {
+    if !(*buffer).buffer_object.is_null() {
+        wined3d_context_gl_reference_bo(context_gl, wined3d_bo_gl((*buffer).buffer_object));
+    }
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4880: header-inline `wined3d_context_map_bo_address` // gen:24dd844f9af7
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_map_bo_address(
+    context: *mut wined3d_context,
+    data: *const wined3d_bo_address,
+    size: size_t,
+    map_flags: uint32_t,
+) -> *mut core::ffi::c_void {
+    ((*(*(*(*context).device).adapter).adapter_ops).adapter_map_bo_address.unwrap_unchecked())(context, data, size, map_flags)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:4886: header-inline `wined3d_context_unmap_bo_address` // gen:b4197ca4ae8e
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_unmap_bo_address(
+    context: *mut wined3d_context,
+    data: *const wined3d_bo_address,
+    range_count: u32,
+    ranges: *const wined3d_range,
+) {
+    ((*(*(*(*context).device).adapter).adapter_ops).adapter_unmap_bo_address.unwrap_unchecked())(
+        context, data, range_count, ranges,
+    );
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:757: header-inline `wined3d_context_vk` // gen:6d5eee2d71fc
+#[allow(dead_code)]
+#[inline] pub unsafe fn wined3d_context_vk(context: *mut wined3d_context) -> *mut wined3d_context_vk {
+    CONTAINING_RECORD!(context, wined3d_context_vk, c)
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1229: header-inline `wined3d_context_vk_reference_bo` // gen:a6a0621f8091
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_vk_reference_bo(context_vk: *const wined3d_context_vk, bo: *mut wined3d_bo_vk) {
+    (*bo).command_buffer_id = (*context_vk).current_command_buffer.id;
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1235: header-inline `wined3d_context_vk_reference_image` // gen:94e157fc3623
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_vk_reference_image(context_vk: *const wined3d_context_vk, image: *mut wined3d_image_vk) {
+    (*image).command_buffer_id = (*context_vk).current_command_buffer.id;
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1256: header-inline `wined3d_context_vk_reference_query` // gen:70ec3c632b33
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_vk_reference_query(context_vk: *const wined3d_context_vk, query_vk: *mut wined3d_query_vk) {
+    (*query_vk).command_buffer_id = (*context_vk).current_command_buffer.id;
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1268: header-inline `wined3d_context_vk_reference_rendertarget_view` // gen:00f77b9a369c
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_context_vk_reference_rendertarget_view(
+    context_vk: *const wined3d_context_vk,
+    rtv_vk: *mut wined3d_rendertarget_view_vk,
+) {
+    wined3d_context_vk_reference_resource(context_vk, (*rtv_vk).v.resource);
+    (*rtv_vk).command_buffer_id = (*context_vk).current_command_buffer.id;
+}
+// dll/directx/wine/wined3d/wined3d_vk.h:1262: header-inline `wined3d_context_vk_reference_sampler` // gen:e0ea172cc27f
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_vk_reference_sampler(context_vk: *const wined3d_context_vk, sampler_vk: *mut wined3d_sampler_vk) {
     (*sampler_vk).command_buffer_id = (*context_vk).current_command_buffer.id;
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1137: header-inline `wined3d_context_vk_reference_shader_resource_view` // gen:be71fb522199
+// dll/directx/wine/wined3d/wined3d_vk.h:1275: header-inline `wined3d_context_vk_reference_shader_resource_view` // gen:466ccdb859dd
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_vk_reference_shader_resource_view(
@@ -5145,13 +5051,13 @@ pub unsafe fn wined3d_context_vk_reference_shader_resource_view(
     wined3d_context_vk_reference_resource(context_vk, (*srv_vk).v.resource);
     (*srv_vk).view_vk.command_buffer_id = (*context_vk).current_command_buffer.id;
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1103: header-inline `wined3d_context_vk_reference_texture` // gen:b2405b3595e8
+// dll/directx/wine/wined3d/wined3d_vk.h:1241: header-inline `wined3d_context_vk_reference_texture` // gen:61376f896340
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_vk_reference_texture(context_vk: *const wined3d_context_vk, texture_vk: *mut wined3d_texture_vk) {
     wined3d_context_vk_reference_image(context_vk, &mut (*texture_vk).image);
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1144: header-inline `wined3d_context_vk_reference_unordered_access_view` // gen:6615fd72bc07
+// dll/directx/wine/wined3d/wined3d_vk.h:1282: header-inline `wined3d_context_vk_reference_unordered_access_view` // gen:746996dd5b5c
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_context_vk_reference_unordered_access_view(
@@ -5161,25 +5067,33 @@ pub unsafe fn wined3d_context_vk_reference_unordered_access_view(
     wined3d_context_vk_reference_resource(context_vk, (*uav_vk).v.resource);
     (*uav_vk).view_vk.command_buffer_id = (*context_vk).current_command_buffer.id;
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3714: header-inline `wined3d_cs_finish` // gen:2922af62a1ee
+// dll/directx/wine/wined3d/wined3d_private.h:3756: header-inline `wined3d_cs_finish` // gen:c344e439c850
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_cs_finish(cs: *mut wined3d_cs, queue_id: wined3d_cs_queue_id) {
     ((*(*cs).c.ops).finish.unwrap_unchecked())(&mut (*cs).c, queue_id);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3100: header-inline `wined3d_device_bo_map_lock` // gen:7be5e32bbee1
+// dll/directx/wine/wined3d/wined3d_vk.h:1177: header-inline `wined3d_decoder_output_view_vk` // gen:28235062733c
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_decoder_output_view_vk(
+    view: *mut wined3d_decoder_output_view,
+) -> *mut wined3d_decoder_output_view_vk {
+    CONTAINING_RECORD!(view, wined3d_decoder_output_view_vk, v)
+}
+// dll/directx/wine/wined3d/wined3d_private.h:3134: header-inline `wined3d_device_bo_map_lock` // gen:89f82b6a5c24
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_bo_map_lock(device: *mut wined3d_device) {
     EnterCriticalSection(&mut (*device).bo_map_lock);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3105: header-inline `wined3d_device_bo_map_unlock` // gen:2ddd5ea62ab3
+// dll/directx/wine/wined3d/wined3d_private.h:3139: header-inline `wined3d_device_bo_map_unlock` // gen:9d5db228c332
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_bo_map_unlock(device: *mut wined3d_device) {
     LeaveCriticalSection(&mut (*device).bo_map_lock);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3676: header-inline `wined3d_device_context_lock` // gen:524b405dd617
+// dll/directx/wine/wined3d/wined3d_private.h:3716: header-inline `wined3d_device_context_lock` // gen:3b2b11fff9de
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_context_lock(context: *mut wined3d_device_context) {
@@ -5187,7 +5101,7 @@ pub unsafe fn wined3d_device_context_lock(context: *mut wined3d_device_context) 
         wined3d_mutex_lock();
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3682: header-inline `wined3d_device_context_unlock` // gen:3477ba3230aa
+// dll/directx/wine/wined3d/wined3d_private.h:3722: header-inline `wined3d_device_context_unlock` // gen:183894027cea
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_context_unlock(context: *mut wined3d_device_context) {
@@ -5195,66 +5109,58 @@ pub unsafe fn wined3d_device_context_unlock(context: *mut wined3d_device_context
         wined3d_mutex_unlock();
     }
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:870: header-inline `wined3d_device_gl` // gen:24984160eabd
+// dll/directx/wine/wined3d/wined3d_gl.h:887: header-inline `wined3d_device_gl` // gen:5138b2b6fea4
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_device_gl(device: *mut wined3d_device) -> *mut wined3d_device_gl {
     CONTAINING_RECORD!(device, wined3d_device_gl, d)
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:880: header-inline `wined3d_device_gl_allocator_lock` // gen:1996030ab3f3
+// dll/directx/wine/wined3d/wined3d_gl.h:897: header-inline `wined3d_device_gl_allocator_lock` // gen:24168a660dca
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_gl_allocator_lock(device_gl: *mut wined3d_device_gl) {
     EnterCriticalSection(&mut (*device_gl).allocator_cs);
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:885: header-inline `wined3d_device_gl_allocator_unlock` // gen:904a15e168c4
+// dll/directx/wine/wined3d/wined3d_gl.h:902: header-inline `wined3d_device_gl_allocator_unlock` // gen:f55132d08c90
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_gl_allocator_unlock(device_gl: *mut wined3d_device_gl) {
     LeaveCriticalSection(&mut (*device_gl).allocator_cs);
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:875: header-inline `wined3d_device_gl_from_allocator` // gen:d3b2eebb318d
+// dll/directx/wine/wined3d/wined3d_gl.h:892: header-inline `wined3d_device_gl_from_allocator` // gen:7bb7a9eaa84b
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_gl_from_allocator(allocator: *mut wined3d_allocator) -> *mut wined3d_device_gl {
     CONTAINING_RECORD!(allocator, wined3d_device_gl, allocator)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3117: header-inline `wined3d_device_no3d` // gen:76b96674ae97
+// dll/directx/wine/wined3d/wined3d_private.h:3151: header-inline `wined3d_device_no3d` // gen:7f67d133f135
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_device_no3d(device: *mut wined3d_device) -> *mut wined3d_device_no3d {
     CONTAINING_RECORD!(device, wined3d_device_no3d, d)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:841: header-inline `wined3d_device_vk` // gen:bc439b5ede4e
+// dll/directx/wine/wined3d/wined3d_vk.h:953: header-inline `wined3d_device_vk` // gen:fb939825225e
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_device_vk(device: *mut wined3d_device) -> *mut wined3d_device_vk {
     CONTAINING_RECORD!(device, wined3d_device_vk, d)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:851: header-inline `wined3d_device_vk_allocator_lock` // gen:00168c45e996
+// dll/directx/wine/wined3d/wined3d_vk.h:963: header-inline `wined3d_device_vk_allocator_lock` // gen:db58caa80121
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_vk_allocator_lock(device_vk: *mut wined3d_device_vk) {
     EnterCriticalSection(&mut (*device_vk).allocator_cs);
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:856: header-inline `wined3d_device_vk_allocator_unlock` // gen:4f516c9ddaa6
+// dll/directx/wine/wined3d/wined3d_vk.h:968: header-inline `wined3d_device_vk_allocator_unlock` // gen:380ec452284a
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_vk_allocator_unlock(device_vk: *mut wined3d_device_vk) {
     LeaveCriticalSection(&mut (*device_vk).allocator_cs);
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:846: header-inline `wined3d_device_vk_from_allocator` // gen:d33b95b7a1e8
+// dll/directx/wine/wined3d/wined3d_vk.h:958: header-inline `wined3d_device_vk_from_allocator` // gen:f0cb273afba5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_device_vk_from_allocator(allocator: *mut wined3d_allocator) -> *mut wined3d_device_vk {
     CONTAINING_RECORD!(allocator, wined3d_device_vk, allocator)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4838: header-inline `wined3d_dsv_srv_conflict` // gen:33636c4cd2cf
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_dsv_srv_conflict(dsv: *const wined3d_rendertarget_view, srv_format: *const wined3d_format) -> BOOL {
-    (srv_format.is_null()
-        || ((*srv_format).red_size != 0 && ((*dsv).desc.flags & WINED3D_VIEW_READ_ONLY_DEPTH) == 0)
-        || ((*srv_format).green_size != 0 && ((*dsv).desc.flags & WINED3D_VIEW_READ_ONLY_STENCIL) == 0)) as i32
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4677: header-inline `wined3d_extract_bits` // gen:d7f47f07530f
+// dll/directx/wine/wined3d/wined3d_private.h:4749: header-inline `wined3d_extract_bits` // gen:8bdfb15e0791
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_extract_bits(bitstream: *const u32, offset: u32, count: u32) -> DWORD {
@@ -5273,31 +5179,17 @@ pub unsafe fn wined3d_extract_bits(bitstream: *const u32, offset: u32, count: u3
     }
     ret
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:394: header-inline `wined3d_fence_supported` // gen:3854bce3e0ee
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_fence_supported(gl_info: *const wined3d_gl_info) -> BOOL {
-    ((((*gl_info).supported[ARB_SYNC as usize]) != 0)
-        || (((*gl_info).supported[NV_FENCE as usize]) != 0)
-        || (((*gl_info).supported[APPLE_FENCE as usize]) != 0)) as i32
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:1156: header-inline `wined3d_format_gl` // gen:57f2fd93c52c
+// dll/directx/wine/wined3d/wined3d_gl.h:1186: header-inline `wined3d_format_gl` // gen:cdbfb8e70854
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_format_gl(format: *const wined3d_format) -> *const wined3d_format_gl {
     CONTAINING_RECORD!(format, wined3d_format_gl, f)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4599: header-inline `wined3d_format_is_typeless` // gen:71392b7d1558
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_format_is_typeless(format: *const wined3d_format) -> BOOL {
-    ((*format).id == (*format).typeless_id && (*format).id != WINED3DFMT_UNKNOWN) as i32
-}
-// dll/directx/wine/wined3d/wined3d_vk.h:1086: header-inline `wined3d_format_vk` // gen:ea3ee60f9580
+// dll/directx/wine/wined3d/wined3d_vk.h:1224: header-inline `wined3d_format_vk` // gen:fffe5bf61f89
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_format_vk(format: *const wined3d_format) -> *const wined3d_format_vk {
     CONTAINING_RECORD!(format, wined3d_format_vk, f)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4715: header-inline `wined3d_from_cs` // gen:8499ec941f95
+// dll/directx/wine/wined3d/wined3d_private.h:4787: header-inline `wined3d_from_cs` // gen:65fc52e022f3
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_from_cs(cs: *const wined3d_cs) {
@@ -5305,13 +5197,13 @@ pub unsafe fn wined3d_from_cs(cs: *const wined3d_cs) {
         assert!((*cs).thread_id == GetCurrentThreadId());
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3821: header-inline `wined3d_ge_wrap` // gen:08b03ae4ff3b
+// dll/directx/wine/wined3d/wined3d_private.h:3863: header-inline `wined3d_ge_wrap` // gen:bf2d7b619068
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_ge_wrap(x: ULONG, y: ULONG) -> BOOL {
     (x.wrapping_sub(y) < UINT_MAX / 2) as BOOL
 }
-// dll/directx/wine/wined3d/wined3d_private.h:83: header-inline `wined3d_get_line` // gen:434937cbbc73
+// dll/directx/wine/wined3d/wined3d_private.h:84: header-inline `wined3d_get_line` // gen:f769c4c931bf
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_get_line(ptr: *mut *const core::ffi::c_char, end: *const core::ffi::c_char) -> *const core::ffi::c_char {
@@ -5335,7 +5227,7 @@ pub unsafe fn wined3d_get_line(ptr: *mut *const core::ffi::c_char, end: *const c
     }
     p
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4736: header-inline `wined3d_get_material_colour_source` // gen:7c31a744786c
+// dll/directx/wine/wined3d/wined3d_private.h:4808: header-inline `wined3d_get_material_colour_source` // gen:e4f32c1d99a2
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_get_material_colour_source(
@@ -5368,29 +5260,13 @@ pub unsafe fn wined3d_get_material_colour_source(
     *ambient = validate_material_colour_source(vdecl, (*state).render_states[WINED3D_RS_AMBIENTMATERIALSOURCE as usize]);
     *specular = validate_material_colour_source(vdecl, (*state).render_states[WINED3D_RS_SPECULARMATERIALSOURCE as usize]);
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:1161: header-inline `wined3d_gl_get_internal_format` // gen:b5b99e20b6c1
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_gl_get_internal_format(
-    resource: *mut wined3d_resource,
-    format_gl: *const wined3d_format_gl,
-    srgb: bool,
-) -> GLuint {
-    if srgb {
-        ((*format_gl).srgb_internal) as u32
-    } else if ((*resource).bind_flags & WINED3D_BIND_RENDER_TARGET) != 0 && ((wined3d_resource_is_offscreen(resource)) != 0) {
-        ((*format_gl).rt_internal) as u32
-    } else {
-        ((*format_gl).internal) as u32
-    }
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:377: header-inline `wined3d_gl_mag_filter` // gen:ed19ef97e449
+// dll/directx/wine/wined3d/wined3d_gl.h:396: header-inline `wined3d_gl_mag_filter` // gen:a012530a228e
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_gl_mag_filter(mag_filter: wined3d_texture_filter_type) -> GLenum {
     magLookup[mag_filter as usize]
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:382: header-inline `wined3d_gl_min_mip_filter` // gen:d48b9e9fdfcc
+// dll/directx/wine/wined3d/wined3d_gl.h:401: header-inline `wined3d_gl_min_mip_filter` // gen:d8f7d45fe332
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_gl_min_mip_filter(
@@ -5399,7 +5275,7 @@ pub unsafe fn wined3d_gl_min_mip_filter(
 ) -> GLenum {
     minMipLookup[min_filter as usize].mip[mip_filter as usize]
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4697: header-inline `wined3d_insert_bits` // gen:54d51628a778
+// dll/directx/wine/wined3d/wined3d_private.h:4769: header-inline `wined3d_insert_bits` // gen:59b236024854
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_insert_bits(bitstream: *mut u32, offset: u32, count: u32, bits: DWORD) {
@@ -5416,7 +5292,7 @@ pub unsafe fn wined3d_insert_bits(bitstream: *mut u32, offset: u32, count: u32, 
         *bitstream.add((idx + 1) as usize) |= (bits >> inserted_bit_count) & mask;
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4913: header-inline `wined3d_is_srv_rtv_bound` // gen:64777d2860c2
+// dll/directx/wine/wined3d/wined3d_private.h:4985: header-inline `wined3d_is_srv_rtv_bound` // gen:b303117352ec
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_is_srv_rtv_bound(state: *const wined3d_state, srv: *const wined3d_shader_resource_view) -> bool {
@@ -5436,41 +5312,13 @@ pub unsafe fn wined3d_is_srv_rtv_bound(state: *const wined3d_state, srv: *const 
 
     false
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4161: header-inline `wined3d_lock_cleanup` // gen:ab0ec35b5109
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_lock_cleanup(lock: *mut CRITICAL_SECTION) {
-    if (*lock).DebugInfo != (usize::MAX as *mut RTL_CRITICAL_SECTION_DEBUG) {
-        (*(*lock).DebugInfo).__bindgen_anon_1.Spare[0] = 0;
-    }
-    DeleteCriticalSection(lock);
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4154: header-inline `wined3d_lock_init_` // gen:97493a77a3b7
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_lock_init_(lock: *mut CRITICAL_SECTION, name: *const core::ffi::c_char) {
-    InitializeCriticalSectionEx(lock, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
-    if (*lock).DebugInfo != (-1isize) as *mut RTL_CRITICAL_SECTION_DEBUG {
-        (*(*lock).DebugInfo).__bindgen_anon_1.Spare[0] = name as DWORD_PTR;
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4845: header-inline `wined3d_bind_layer_count`
-// (macros did not buy it: no translated body called it; two header inlines here do).
-#[inline]
-pub unsafe fn wined3d_bind_layer_count(texture: *const wined3d_texture) -> u32 {
-    if (*texture).resource.type_ == WINED3D_RTYPE_TEXTURE_3D {
-        (*texture).resource.depth
-    } else {
-        (*texture).layer_count
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:5034: header-inline `wined3d_map_persistent` // gen:e81b62885fe6
+// dll/directx/wine/wined3d/wined3d_private.h:5106: header-inline `wined3d_map_persistent` // gen:24b6d112e042
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_map_persistent() -> bool {
     core::mem::size_of::<*const core::ffi::c_void>() >= core::mem::size_of::<uint64_t>()
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4672: header-inline `wined3d_mask_from_size` // gen:fe84a29544b9
+// dll/directx/wine/wined3d/wined3d_private.h:4744: header-inline `wined3d_mask_from_size` // gen:e6dc491d66d5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_mask_from_size(size: u32) -> uint32_t {
@@ -5480,34 +5328,19 @@ pub unsafe fn wined3d_mask_from_size(size: u32) -> uint32_t {
         !0u32
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4721: header-inline `wined3d_not_from_cs` // gen:f88cde775eaf
+// dll/directx/wine/wined3d/wined3d_private.h:4793: header-inline `wined3d_not_from_cs` // gen:36a41ec97098
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_not_from_cs(cs: *const wined3d_cs) {
     assert!((*cs).thread_id != GetCurrentThreadId());
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3813: header-inline `wined3d_pause` // gen:59d34ea04f77
+// dll/directx/wine/wined3d/wined3d_private.h:435: header-inline `wined3d_popcount` // gen:969c694b2a63
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn wined3d_pause(spin_count: *mut u32) {
-    static mut timeout: LARGE_INTEGER = LARGE_INTEGER {
-        QuadPart: (WINED3D_CS_CLIENT_WAIT_TIMEOUT as i64) * -10,
-    };
-
-    *spin_count += 1;
-    if *spin_count >= WINED3D_PAUSE_SPIN_COUNT {
-        NtDelayExecution((FALSE) as BOOLEAN, &raw mut timeout);
-    }
+pub unsafe fn wined3d_popcount(x: u32) -> u32 {
+    __popcnt(x)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:432: header-inline `wined3d_popcount` // gen:2520b7697582
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_popcount(mut x: u32) -> u32 {
-    x = x.wrapping_sub((x >> 1) & 0x55555555);
-    x = (x & 0x33333333).wrapping_add((x >> 2) & 0x33333333);
-    ((x.wrapping_add(x >> 4) & 0x0f0f0f0f).wrapping_mul(0x01010101)) >> 24
-}
-// dll/directx/wine/wined3d/wined3d_private.h:5024: header-inline `wined3d_primitive_type_is_list` // gen:ad69b914164f
+// dll/directx/wine/wined3d/wined3d_private.h:5096: header-inline `wined3d_primitive_type_is_list` // gen:b7a14b930a13
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_primitive_type_is_list(t: wined3d_primitive_type) -> bool {
@@ -5518,22 +5351,22 @@ pub unsafe fn wined3d_primitive_type_is_list(t: wined3d_primitive_type) -> bool 
         || t == WINED3D_PT_TRIANGLELIST_ADJ
         || t == WINED3D_PT_PATCH
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:407: header-inline `wined3d_query_vk` // gen:621f35323e74
+// dll/directx/wine/wined3d/wined3d_vk.h:451: header-inline `wined3d_query_vk` // gen:7bd6eace2862
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_query_vk(query: *mut wined3d_query) -> *mut wined3d_query_vk {
     CONTAINING_RECORD!(query, wined3d_query_vk, q)
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:1069: header-inline `wined3d_rendertarget_view_gl` // gen:6de320b15513
+// dll/directx/wine/wined3d/wined3d_gl.h:1088: header-inline `wined3d_rendertarget_view_gl` // gen:02294f855a4d
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_rendertarget_view_gl(view: *mut wined3d_rendertarget_view) -> *mut wined3d_rendertarget_view_gl {
     CONTAINING_RECORD!(view, wined3d_rendertarget_view_gl, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:955: header-inline `wined3d_rendertarget_view_vk` // gen:632ec423258f
+// dll/directx/wine/wined3d/wined3d_vk.h:1069: header-inline `wined3d_rendertarget_view_vk` // gen:bfef7e28f183
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_rendertarget_view_vk(view: *mut wined3d_rendertarget_view) -> *mut wined3d_rendertarget_view_vk {
     CONTAINING_RECORD!(view, wined3d_rendertarget_view_vk, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:961: header-inline `wined3d_rendertarget_view_vk_barrier` // gen:69fd7918457b
+// dll/directx/wine/wined3d/wined3d_vk.h:1075: header-inline `wined3d_rendertarget_view_vk_barrier` // gen:46449d8f0177
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_rendertarget_view_vk_barrier(
@@ -5543,39 +5376,19 @@ pub unsafe fn wined3d_rendertarget_view_vk_barrier(
 ) {
     wined3d_resource_vk_barrier((*rtv_vk).v.resource, context_vk, bind_mask);
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:967: header-inline `wined3d_rendertarget_view_vk_get_image_view` // gen:8f9e9b9de73b
+// dll/directx/wine/wined3d/wined3d_private.h:3251: header-inline `wined3d_resource_access_is_managed` // gen:5e825a8ee8a4
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn wined3d_rendertarget_view_vk_get_image_view(
-    rtv_vk: *mut wined3d_rendertarget_view_vk,
-    context_vk: *mut wined3d_context_vk,
-) -> VkImageView {
-    let texture_vk: *mut wined3d_texture_vk;
-
-    if (*rtv_vk).vk_image_view != 0 {
-        return (*rtv_vk).vk_image_view;
-    }
-
-    texture_vk = wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
-    (*wined3d_texture_vk_get_default_image_info(texture_vk, context_vk)).imageView
+pub unsafe fn wined3d_resource_access_is_managed(access: u32) -> BOOL {
+    (!(!access & (WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_CPU)) == 0) as BOOL
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3283: header-inline `wined3d_resource_decref` // gen:f42e0ae9f4e1
+// dll/directx/wine/wined3d/wined3d_private.h:3318: header-inline `wined3d_resource_decref` // gen:5802802e3c30
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_resource_decref(resource: *mut wined3d_resource) -> ULONG {
     ((*(*resource).resource_ops).resource_decref.unwrap_unchecked())(resource)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3288: header-inline `wined3d_resource_get_sub_resource_desc` // gen:8f7c7e20783f
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_resource_get_sub_resource_desc(
-    resource: *mut wined3d_resource,
-    sub_resource_idx: u32,
-    desc: *mut wined3d_sub_resource_desc,
-) -> HRESULT {
-    ((*(*resource).resource_ops).resource_sub_resource_get_desc.unwrap_unchecked())(resource, sub_resource_idx, desc)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3294: header-inline `wined3d_resource_get_sub_resource_map_pitch` // gen:940e8ac1aeab
+// dll/directx/wine/wined3d/wined3d_private.h:3323: header-inline `wined3d_resource_get_sub_resource_map_pitch` // gen:fa27534fa711
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_resource_get_sub_resource_map_pitch(
@@ -5588,100 +5401,32 @@ pub unsafe fn wined3d_resource_get_sub_resource_map_pitch(
         resource, sub_resource_idx, row_pitch, slice_pitch,
     );
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3278: header-inline `wined3d_resource_incref` // gen:567d6790005c
+// dll/directx/wine/wined3d/wined3d_private.h:3313: header-inline `wined3d_resource_incref` // gen:3aa905ceeb21
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_resource_incref(resource: *mut wined3d_resource) -> ULONG {
     ((*(*resource).resource_ops).resource_incref.unwrap_unchecked())(resource)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3805: header-inline `wined3d_resource_reference` // gen:af432e22a5f8
+// dll/directx/wine/wined3d/wined3d_private.h:3847: header-inline `wined3d_resource_reference` // gen:8a2b81f33399
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_resource_reference(resource: *mut wined3d_resource) {
     let cs: *const wined3d_cs = (*(*resource).device).cs;
     (*resource).access_time = (*cs).queue[WINED3D_CS_QUEUE_DEFAULT as usize].head;
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:938: header-inline `wined3d_resource_vk_barrier` // gen:b04eb63fc2d8
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_resource_vk_barrier(
-    resource: *mut wined3d_resource,
-    context_vk: *mut wined3d_context_vk,
-    bind_mask: uint32_t,
-) {
-    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
-        wined3d_buffer_vk_barrier(
-            wined3d_buffer_vk(buffer_from_resource(resource)),
-            context_vk,
-            bind_mask,
-        );
-    } else {
-        wined3d_texture_vk_barrier(
-            wined3d_texture_vk(texture_from_resource(resource)),
-            context_vk,
-            bind_mask,
-        );
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3827: header-inline `wined3d_resource_wait_idle` // gen:2bb8c5648cff
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_resource_wait_idle(resource: *const wined3d_resource) {
-    let cs: *const wined3d_cs = (*(*resource).device).cs;
-    let mut tail: ULONG;
-    let mut spin_count: u32 = 0;
-
-    if (*cs).thread.is_null() || (*cs).thread_id == GetCurrentThreadId() {
-        return;
-    }
-
-    let access_time: ULONG = (*resource).access_time;
-    let head: ULONG = (*cs).queue[WINED3D_CS_QUEUE_DEFAULT as usize].head;
-
-    if ((wined3d_ge_wrap(head, access_time)) == 0) {
-        return;
-    }
-
-    loop {
-        tail = core::ptr::read_volatile(&(*cs).queue[WINED3D_CS_QUEUE_DEFAULT as usize].tail);
-        if head == tail {
-            break;
-        }
-
-        if ((wined3d_ge_wrap(access_time, tail)) == 0) && access_time != tail {
-            break;
-        }
-
-        wined3d_pause(&mut spin_count);
-    }
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4865: header-inline `wined3d_rtv_all_subresources` // gen:910cdac69714
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_rtv_all_subresources(rtv: *const wined3d_rendertarget_view) -> bool {
-    if (*(*rtv).resource).type_ == WINED3D_RTYPE_BUFFER {
-        return ((TRUE) != 0);
-    }
-
-    if (*rtv).sub_resource_idx != 0 {
-        return ((FALSE) != 0);
-    }
-
-    let texture = texture_from_resource((*rtv).resource);
-    (*texture).level_count == 1 && (*rtv).layer_count == wined3d_bind_layer_count(texture)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4894: header-inline `wined3d_rtv_bind_count_dec` // gen:a1b0d728b64f
+// dll/directx/wine/wined3d/wined3d_private.h:4966: header-inline `wined3d_rtv_bind_count_dec` // gen:e2bbaa6e32ed
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_rtv_bind_count_dec(rtv: *mut wined3d_rendertarget_view) {
     InterlockedDecrement(&mut (*(*rtv).resource).rtv_bind_count_device);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4889: header-inline `wined3d_rtv_bind_count_inc` // gen:c93ae1ef81ee
+// dll/directx/wine/wined3d/wined3d_private.h:4961: header-inline `wined3d_rtv_bind_count_inc` // gen:57b25c199243
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_rtv_bind_count_inc(rtv: *mut wined3d_rendertarget_view) {
     InterlockedIncrement(&mut (*(*rtv).resource).rtv_bind_count_device);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4899: header-inline `wined3d_rtv_overlaps_srv` // gen:82f88fecebe8
+// dll/directx/wine/wined3d/wined3d_private.h:4971: header-inline `wined3d_rtv_overlaps_srv` // gen:e582d027f9f6
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_rtv_overlaps_srv(
@@ -5701,17 +5446,17 @@ pub unsafe fn wined3d_rtv_overlaps_srv(
             < (*srv).desc.u.texture.level_idx + (*srv).desc.u.texture.level_count
         && (*rtv).layer_count >= (*srv).desc.u.texture.layer_idx
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:1034: header-inline `wined3d_sampler_gl` // gen:03dbb31e90c4
+// dll/directx/wine/wined3d/wined3d_gl.h:1052: header-inline `wined3d_sampler_gl` // gen:9bfaddbc21ce
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_sampler_gl(sampler: *mut wined3d_sampler) -> *mut wined3d_sampler_gl {
     CONTAINING_RECORD!(sampler, wined3d_sampler_gl, s)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:909: header-inline `wined3d_sampler_vk` // gen:552f7bef5959
+// dll/directx/wine/wined3d/wined3d_vk.h:1022: header-inline `wined3d_sampler_vk` // gen:b2aa3a64c58b
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_sampler_vk(sampler: *mut wined3d_sampler) -> *mut wined3d_sampler_vk {
     CONTAINING_RECORD!(sampler, wined3d_sampler_vk, s)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:314: header-inline `wined3d_sanitize_cmp_func` // gen:8be737260386
+// dll/directx/wine/wined3d/wined3d_private.h:317: header-inline `wined3d_sanitize_cmp_func` // gen:293b69037a97
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_sanitize_cmp_func(func: wined3d_cmp_func) -> wined3d_cmp_func {
@@ -5720,23 +5465,17 @@ pub unsafe fn wined3d_sanitize_cmp_func(func: wined3d_cmp_func) -> wined3d_cmp_f
     }
     func
 }
-// dll/directx/wine/wined3d/wined3d_private.h:1367: header-inline `wined3d_shader_instruction_has_texel_offset` // gen:afcf5298a1f6
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_shader_instruction_has_texel_offset(ins: *const wined3d_shader_instruction) -> BOOL {
-    ((*ins).texel_offset.u != 0 || (*ins).texel_offset.v != 0 || (*ins).texel_offset.w != 0) as i32
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:1086: header-inline `wined3d_shader_resource_view_gl` // gen:4c63939f404f
+// dll/directx/wine/wined3d/wined3d_gl.h:1116: header-inline `wined3d_shader_resource_view_gl` // gen:a2fb96cdb7d1
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_shader_resource_view_gl(view: *mut wined3d_shader_resource_view) -> *mut wined3d_shader_resource_view_gl {
     CONTAINING_RECORD!(view, wined3d_shader_resource_view_gl, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1000: header-inline `wined3d_shader_resource_view_vk` // gen:b32f31fdbb5b
+// dll/directx/wine/wined3d/wined3d_vk.h:1119: header-inline `wined3d_shader_resource_view_vk` // gen:d30037036e6d
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_shader_resource_view_vk(view: *mut wined3d_shader_resource_view) -> *mut wined3d_shader_resource_view_vk {
     CONTAINING_RECORD!(view, wined3d_shader_resource_view_vk, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1006: header-inline `wined3d_shader_resource_view_vk_barrier` // gen:8e9cba344fd2
+// dll/directx/wine/wined3d/wined3d_vk.h:1125: header-inline `wined3d_shader_resource_view_vk_barrier` // gen:bb71e3e9675d
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_shader_resource_view_vk_barrier(
@@ -5746,7 +5485,7 @@ pub unsafe fn wined3d_shader_resource_view_vk_barrier(
 ) {
     wined3d_resource_vk_barrier((*srv_vk).v.resource, context_vk, bind_mask);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:1573: header-inline `wined3d_srgb_from_linear` // gen:fc9d01112f80
+// dll/directx/wine/wined3d/wined3d_private.h:1576: header-inline `wined3d_srgb_from_linear` // gen:98ac9ecbce86
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_srgb_from_linear(colour: f32) -> f32 {
@@ -5762,34 +5501,19 @@ pub unsafe fn wined3d_srgb_from_linear(colour: f32) -> f32 {
     }
     1.0
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4850: header-inline `wined3d_srv_all_subresources` // gen:808f79d9be38
-#[allow(dead_code)]
-#[inline] pub unsafe fn wined3d_srv_all_subresources(srv: *const wined3d_shader_resource_view) -> bool {
-    if (*(*srv).resource).type_ == WINED3D_RTYPE_BUFFER {
-        return ((TRUE) != 0);
-    }
-
-    if (*srv).desc.u.texture.layer_idx != 0 || (*srv).desc.u.texture.level_idx != 0 {
-        return ((FALSE) != 0);
-    }
-
-    let texture = texture_from_resource((*srv).resource);
-    (*srv).desc.u.texture.level_count == (*texture).level_count
-        && (*srv).desc.u.texture.layer_count == wined3d_bind_layer_count(texture)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:4884: header-inline `wined3d_srv_bind_count_dec` // gen:f379c9c07865
+// dll/directx/wine/wined3d/wined3d_private.h:4956: header-inline `wined3d_srv_bind_count_dec` // gen:017f3f05e98c
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_srv_bind_count_dec(srv: *mut wined3d_shader_resource_view) {
     InterlockedDecrement(&mut (*(*srv).resource).srv_bind_count_device);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4879: header-inline `wined3d_srv_bind_count_inc` // gen:6da5db807b03
+// dll/directx/wine/wined3d/wined3d_private.h:4951: header-inline `wined3d_srv_bind_count_inc` // gen:9a062b097629
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_srv_bind_count_inc(srv: *mut wined3d_shader_resource_view) {
     InterlockedIncrement(&mut (*(*srv).resource).srv_bind_count_device);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3987: header-inline `wined3d_state_get_ffp_texture` // gen:fa44c161d75f
+// dll/directx/wine/wined3d/wined3d_private.h:4032: header-inline `wined3d_state_get_ffp_texture` // gen:f533716231a9
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_state_get_ffp_texture(state: *const wined3d_state, idx: u32) -> *mut wined3d_texture {
@@ -5802,7 +5526,7 @@ pub unsafe fn wined3d_state_get_ffp_texture(state: *const wined3d_state, idx: u3
         core::ptr::null_mut()
     }
 }
-// dll/directx/wine/wined3d/wined3d_private.h:2976: header-inline `wined3d_state_reset` // gen:9ce1c1fd3c2a
+// dll/directx/wine/wined3d/wined3d_private.h:3010: header-inline `wined3d_state_reset` // gen:2331f76d6b8b
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_state_reset(state: *mut wined3d_state, d3d_info: *const wined3d_d3d_info) {
@@ -5812,40 +5536,17 @@ pub unsafe fn wined3d_state_reset(state: *mut wined3d_state, d3d_info: *const wi
     memset(state as *mut core::ffi::c_void, 0, core::mem::size_of::<wined3d_state>());
     state_init(state, d3d_info, flags, feature_level);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:2985: header-inline `wined3d_state_uses_depth_buffer` // gen:0a26e7f03737
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_state_uses_depth_buffer(state: *const wined3d_state) -> bool {
-    if (*state).depth_stencil_state.is_null() {
-        return true;
-    }
-    (((*(*state).depth_stencil_state).desc.depth) != 0)
-        || (((*(*state).depth_stencil_state).desc.depth_write) != 0)
-        || (((*(*state).depth_stencil_state).desc.stencil) != 0)
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:1129: header-inline `wined3d_swapchain_gl` // gen:e181e4b1557b
+// dll/directx/wine/wined3d/wined3d_gl.h:1159: header-inline `wined3d_swapchain_gl` // gen:2d60921eb5d7
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_swapchain_gl(swapchain: *mut wined3d_swapchain) -> *mut wined3d_swapchain_gl {
     CONTAINING_RECORD!(swapchain, wined3d_swapchain_gl, s)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1068: header-inline `wined3d_swapchain_vk` // gen:f7139e13d421
+// dll/directx/wine/wined3d/wined3d_vk.h:1206: header-inline `wined3d_swapchain_vk` // gen:3be6b77af310
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_swapchain_vk(swapchain: *mut wined3d_swapchain) -> *mut wined3d_swapchain_vk {
     CONTAINING_RECORD!(swapchain, wined3d_swapchain_vk, s)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3459: header-inline `wined3d_texture_allocate_object_memory` // gen:fab6f6193e6e
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_texture_allocate_object_memory(s: SIZE_T, level_count: SIZE_T, layer_count: SIZE_T) -> *mut core::ffi::c_void {
-    let elem: SIZE_T = (core::mem::size_of::<wined3d_texture_sub_resource>()) as _;
-
-    if level_count > ((!(0 as SIZE_T) - s) / elem) / layer_count {
-        return core::ptr::null_mut();
-    }
-
-    calloc(1, (s + level_count * layer_count * elem) as u32)
-}
-// dll/directx/wine/wined3d/wined3d_private.h:3492: header-inline `wined3d_texture_get_level_box` // gen:1d8c2ff39d55
+// dll/directx/wine/wined3d/wined3d_private.h:3520: header-inline `wined3d_texture_get_level_box` // gen:e60cb66214c0
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_get_level_box(texture: *const wined3d_texture, level: u32, box_: *mut wined3d_box) {
@@ -5859,30 +5560,30 @@ pub unsafe fn wined3d_texture_get_level_box(texture: *const wined3d_texture, lev
         wined3d_texture_get_level_depth(texture, level),
     );
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3486: header-inline `wined3d_texture_get_level_depth` // gen:22e55d9b8d35
+// dll/directx/wine/wined3d/wined3d_private.h:3514: header-inline `wined3d_texture_get_level_depth` // gen:dea258d28775
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_get_level_depth(texture: *const wined3d_texture, level: u32) -> u32 {
     max!(1, (*texture).resource.depth >> level)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3480: header-inline `wined3d_texture_get_level_height` // gen:f0b98f098c70
+// dll/directx/wine/wined3d/wined3d_private.h:3508: header-inline `wined3d_texture_get_level_height` // gen:3a3bb495b1e1
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_get_level_height(texture: *const wined3d_texture, level: u32) -> u32 {
     max!(1, (*texture).resource.height >> level)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3474: header-inline `wined3d_texture_get_level_width` // gen:e365c536c36b
+// dll/directx/wine/wined3d/wined3d_private.h:3502: header-inline `wined3d_texture_get_level_width` // gen:dff29ff91b3f
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_get_level_width(texture: *const wined3d_texture, level: u32) -> u32 {
     max!(1, (*texture).resource.width >> level)
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:954: header-inline `wined3d_texture_gl` // gen:de5da20266b2
+// dll/directx/wine/wined3d/wined3d_gl.h:972: header-inline `wined3d_texture_gl` // gen:4d6bf09ff431
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_texture_gl(texture: *mut wined3d_texture) -> *mut wined3d_texture_gl {
     CONTAINING_RECORD!(texture, wined3d_texture_gl, t)
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:959: header-inline `wined3d_texture_gl_get_gl_texture` // gen:04a7146f6c02
+// dll/directx/wine/wined3d/wined3d_gl.h:977: header-inline `wined3d_texture_gl_get_gl_texture` // gen:949348e016ff
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_gl_get_gl_texture(texture_gl: *mut wined3d_texture_gl, srgb: bool) -> *mut gl_texture {
@@ -5892,7 +5593,7 @@ pub unsafe fn wined3d_texture_gl_get_gl_texture(texture_gl: *mut wined3d_texture
         core::ptr::addr_of_mut!((*texture_gl).texture_rgb)
     }
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:964: header-inline `wined3d_texture_gl_get_sub_resource_target` // gen:3f5a0cb22906
+// dll/directx/wine/wined3d/wined3d_gl.h:982: header-inline `wined3d_texture_gl_get_sub_resource_target` // gen:40ab361bee1e
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_gl_get_sub_resource_target(texture_gl: *const wined3d_texture_gl, sub_resource_idx: u32) -> GLenum {
@@ -5910,20 +5611,7 @@ pub unsafe fn wined3d_texture_gl_get_sub_resource_target(texture_gl: *const wine
     }
     (*texture_gl).target
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:982: header-inline `wined3d_texture_gl_get_texture_name` // gen:30fc0186a183
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_texture_gl_get_texture_name(
-    texture_gl: *const wined3d_texture_gl,
-    context: *const wined3d_context,
-    srgb: bool,
-) -> GLuint {
-    if srgb && ((needs_separate_srgb_gl_texture(context, &(*texture_gl).t)) != 0) {
-        return (*texture_gl).texture_srgb.name;
-    }
-    (*texture_gl).texture_rgb.name
-}
-// dll/directx/wine/wined3d/wined3d_gl.h:990: header-inline `wined3d_texture_gl_is_multisample_location` // gen:bb5d8f2eda57
+// dll/directx/wine/wined3d/wined3d_gl.h:1008: header-inline `wined3d_texture_gl_is_multisample_location` // gen:97c940b94a54
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_gl_is_multisample_location(texture_gl: *const wined3d_texture_gl, location: uint32_t) -> bool {
@@ -5935,7 +5623,7 @@ pub unsafe fn wined3d_texture_gl_is_multisample_location(texture_gl: *const wine
     }
     (*texture_gl).target == GL_TEXTURE_2D_MULTISAMPLE || (*texture_gl).target == GL_TEXTURE_2D_MULTISAMPLE_ARRAY
 }
-// dll/directx/wine/wined3d/wined3d_private.h:3501: header-inline `wined3d_texture_is_full_rect` // gen:e5617f78e080
+// dll/directx/wine/wined3d/wined3d_private.h:3529: header-inline `wined3d_texture_is_full_rect` // gen:f35e84dd4af1
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_texture_is_full_rect(texture: *const wined3d_texture, level: u32, r: *const RECT) -> bool {
@@ -5953,34 +5641,34 @@ pub unsafe fn wined3d_texture_is_full_rect(texture: *const wined3d_texture, leve
 
     true
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:884: header-inline `wined3d_texture_vk` // gen:42b0aef8487d
+// dll/directx/wine/wined3d/wined3d_vk.h:997: header-inline `wined3d_texture_vk` // gen:9cff20d1001d
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_texture_vk(texture: *mut wined3d_texture) -> *mut wined3d_texture_vk {
     CONTAINING_RECORD!(texture, wined3d_texture_vk, t)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:443: header-inline `wined3d_uint32_compare` // gen:dc79a97ae2c5
+// dll/directx/wine/wined3d/wined3d_private.h:440: header-inline `wined3d_uint32_compare` // gen:4e884477b7ff
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_uint32_compare(x: uint32_t, y: uint32_t) -> i32 {
     ((x > y) as i32) - ((x < y) as i32)
 }
-// dll/directx/wine/wined3d/wined3d_private.h:448: header-inline `wined3d_uint64_compare` // gen:8c4c5f576afa
+// dll/directx/wine/wined3d/wined3d_private.h:445: header-inline `wined3d_uint64_compare` // gen:3fcaad874fa4
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_uint64_compare(x: uint64_t, y: uint64_t) -> i32 {
     ((x > y) as i32) - ((x < y) as i32)
 }
-// dll/directx/wine/wined3d/wined3d_gl.h:1110: header-inline `wined3d_unordered_access_view_gl` // gen:f08ef60f47a5
+// dll/directx/wine/wined3d/wined3d_gl.h:1140: header-inline `wined3d_unordered_access_view_gl` // gen:3f525c72589f
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_unordered_access_view_gl(view: *mut wined3d_unordered_access_view) -> *mut wined3d_unordered_access_view_gl {
     CONTAINING_RECORD!(view, wined3d_unordered_access_view_gl, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1031: header-inline `wined3d_unordered_access_view_vk` // gen:32cd2a00a9b5
+// dll/directx/wine/wined3d/wined3d_vk.h:1152: header-inline `wined3d_unordered_access_view_vk` // gen:a9b1cc52a6db
 #[allow(dead_code)]
 #[inline] pub unsafe fn wined3d_unordered_access_view_vk(view: *mut wined3d_unordered_access_view) -> *mut wined3d_unordered_access_view_vk {
     CONTAINING_RECORD!(view, wined3d_unordered_access_view_vk, v)
 }
-// dll/directx/wine/wined3d/wined3d_vk.h:1037: header-inline `wined3d_unordered_access_view_vk_barrier` // gen:d5e7f8234149
+// dll/directx/wine/wined3d/wined3d_vk.h:1158: header-inline `wined3d_unordered_access_view_vk_barrier` // gen:7b3c515a27d5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_unordered_access_view_vk_barrier(
@@ -5990,7 +5678,7 @@ pub unsafe fn wined3d_unordered_access_view_vk_barrier(
 ) {
     wined3d_resource_vk_barrier((*uav_vk).v.resource, context_vk, bind_mask);
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4764: header-inline `wined3d_vec4_transform` // gen:46cf5e48cc4b
+// dll/directx/wine/wined3d/wined3d_private.h:4836: header-inline `wined3d_vec4_transform` // gen:5b5eed0df5b5
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_vec4_transform(dst: *mut wined3d_vec4, v: *const wined3d_vec4, m: *const wined3d_matrix) {
@@ -6003,7 +5691,7 @@ pub unsafe fn wined3d_vec4_transform(dst: *mut wined3d_vec4, v: *const wined3d_v
 
     *dst = tmp;
 }
-// dll/directx/wine/wined3d/wined3d_private.h:4932: header-inline `wined3d_viewport_get_z_range` // gen:68d1995bf346
+// dll/directx/wine/wined3d/wined3d_private.h:5004: header-inline `wined3d_viewport_get_z_range` // gen:b2bf31ffbbc0
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_viewport_get_z_range(vp: *const wined3d_viewport, min_z: *mut f32, max_z: *mut f32) {
@@ -6014,7 +5702,19 @@ pub unsafe fn wined3d_viewport_get_z_range(vp: *const wined3d_viewport, min_z: *
 
 // ==== port resolve: INITGUID storage (generated) ====
 #[no_mangle]
+pub static DXVA_ModeH264_E: GUID = GUID { Data1: 0x1b81be68, Data2: 0xa0c7, Data3: 0x11d3, Data4: [0xb9, 0x84, 0x00, 0xc0, 0x4f, 0x2e, 0x73, 0xc5] };
+#[no_mangle]
 pub static IID_ID3D10Blob: GUID = GUID { Data1: 0x8ba5fb08, Data2: 0x5195, Data3: 0x40e2, Data4: [0xac, 0x58, 0x0d, 0x98, 0x9c, 0x3a, 0x01, 0x02] };
+#[no_mangle]
+pub static IID_ID3D10ShaderReflection: GUID = GUID { Data1: 0xd40e20b6, Data2: 0xf8f7, Data3: 0x42ad, Data4: [0xab, 0x20, 0x4b, 0xaf, 0x8f, 0x15, 0xdf, 0xaa] };
+#[no_mangle]
+pub static IID_ID3D10ShaderReflection1: GUID = GUID { Data1: 0xc3457783, Data2: 0xa846, Data3: 0x47ce, Data4: [0x95, 0x20, 0xce, 0xa6, 0xf6, 0x6e, 0x74, 0x47] };
+#[no_mangle]
+pub static IID_ID3D11ShaderReflection_v40: GUID = GUID { Data1: 0x17f27486, Data2: 0xa342, Data3: 0x4d10, Data4: [0x88, 0x42, 0xab, 0x08, 0x74, 0xe7, 0xf6, 0x70] };
+#[no_mangle]
+pub static IID_ID3D11ShaderReflection_v43: GUID = GUID { Data1: 0x0a233719, Data2: 0x3960, Data3: 0x4578, Data4: [0x9d, 0x7c, 0x20, 0x3b, 0x8b, 0x1d, 0x9c, 0xc1] };
+#[no_mangle]
+pub static IID_ID3D11ShaderReflection_v46: GUID = GUID { Data1: 0x8d536ca1, Data2: 0x0cca, Data3: 0x4956, Data4: [0xa8, 0x37, 0x78, 0x69, 0x63, 0x75, 0x55, 0x84] };
 #[no_mangle]
 pub static IID_ID3D12CommandAllocator: GUID = GUID { Data1: 0x6102dee4, Data2: 0xaf59, Data3: 0x4b09, Data4: [0xb9, 0x99, 0xb4, 0x4d, 0x73, 0xf0, 0x9b, 0x24] };
 #[no_mangle]
@@ -6087,6 +5787,8 @@ pub static IID_ID3D12RootSignature: GUID = GUID { Data1: 0xc54a6b66, Data2: 0x72
 pub static IID_ID3D12RootSignatureDeserializer: GUID = GUID { Data1: 0x34ab647b, Data2: 0x3cc8, Data3: 0x46ac, Data4: [0x84, 0x1b, 0xc0, 0x96, 0x56, 0x45, 0xc0, 0x46] };
 #[no_mangle]
 pub static IID_ID3D12ShaderCacheSession: GUID = GUID { Data1: 0x28e2495d, Data2: 0x0f64, Data3: 0x4ae4, Data4: [0xa6, 0xec, 0x12, 0x92, 0x55, 0xdc, 0x49, 0xa8] };
+#[no_mangle]
+pub static IID_ID3D12ShaderReflection: GUID = GUID { Data1: 0x5a58797d, Data2: 0xa72c, Data3: 0x478d, Data4: [0x8b, 0xa2, 0xef, 0xc6, 0xb0, 0xef, 0xe8, 0x8e] };
 #[no_mangle]
 pub static IID_ID3D12VersionedRootSignatureDeserializer: GUID = GUID { Data1: 0x7f91ce67, Data2: 0x090c, Data3: 0x4bb7, Data4: [0xb7, 0x8e, 0xed, 0x8f, 0xf2, 0xe3, 0x1d, 0xa0] };
 // ==== end INITGUID storage ====

@@ -48,3 +48,39 @@ def test_the_last_line_of_a_multiline_condition_gets_no_semicolon(tmp_path: Path
     bodies = {f.name: f.body_text for f in scan_file(c).functions}
     assert "Wheel" in bodies
     assert "WHEEL_DELTA)\n" in bodies["Wheel"] and "WHEEL_DELTA);" not in bodies["Wheel"]
+
+
+def test_a_bare_x_macro_member_does_not_swallow_the_next_function(tmp_path: Path):
+    # wine-11.23 wined3d_gl.h: `struct wined3d_gl_funcs` lists its members as bare
+    # `ALL_WGL_FUNCS` X-macro lines. Tree-sitter's recovery from that ate the header's next
+    # inlines, wined3d_gl_mag_filter/min_mip_filter, and `port macros` never saw them.
+    h = tmp_path / "gl.h"
+    h.write_text(
+        "struct wined3d_gl_funcs\n{\n    struct\n    {\n        ALL_WGL_FUNCS\n    } wgl;\n"
+        "    void (WINE_GLAPI *p_glEnableWINE)(GLenum cap);\n};\n\n"
+        "static inline GLenum wined3d_gl_mag_filter(enum wined3d_texture_filter_type f)\n"
+        "{\n    return magLookup[f];\n}\n"
+    )
+    assert "wined3d_gl_mag_filter" in {f.name for f in scan_file(h).functions}
+
+
+def test_a_bare_x_macro_statement_stays_in_its_function_body(tmp_path: Path):
+    # adapter_gl.c expands `ALL_GL_FUNCS` as STATEMENTS under a local USE_GL_FUNC: that line
+    # is body text the translation needs, so only an aggregate's member list is blanked.
+    c = tmp_path / "adapter.c"
+    c.write_text(
+        "static void load(struct gl_info *gl_info)\n{\n"
+        "#define USE_GL_FUNC(f) gl_info->p_##f = 0;\n        ALL_GL_FUNCS\n#undef USE_GL_FUNC\n}\n"
+    )
+    fns = {f.name: f for f in scan_file(c).functions}
+    assert "ALL_GL_FUNCS" in fns["load"].body_text
+
+
+def test_an_x_macro_initializer_row_is_data_not_blanked(tmp_path: Path):
+    # `static const struct x t[] = { ALL_ROWS };` -- its rows are the table's data.
+    c = tmp_path / "tab.c"
+    c.write_text(
+        "static const struct row table[] =\n{\n    ALL_ROWS\n};\n\n"
+        "static int f(void)\n{\n    return 0;\n}\n"
+    )
+    assert "ALL_ROWS" in scan_file(c).raw_source

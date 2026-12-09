@@ -1,6 +1,5 @@
 use crate::d3dwine::buffer::wined3d_buffer_copy;
 use crate::d3dwine::buffer::wined3d_buffer_create;
-use crate::d3dwine::buffer::wined3d_buffer_decref;
 use crate::d3dwine::buffer::wined3d_buffer_incref;
 use crate::d3dwine::buffer::wined3d_buffer_update_sub_resource;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
@@ -66,210 +65,60 @@ static mut wined3d_cs_push_constant_info: [push_constant_info; 8] = [
 
 static mut wined3d_cs_op_handlers: [Option<
     unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
->; 50] = unsafe {
-    [
-        Some(
-            wined3d_cs_exec_nop
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_present
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_clear
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_dispatch
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_draw
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_flush
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_predication
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_viewports
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_scissor_rects
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_rendertarget_views
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_depth_stencil_view
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_vertex_declaration
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_stream_sources
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_stream_outputs
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_index_buffer
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_constant_buffers
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_texture
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_shader_resource_views
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_unordered_access_views
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_samplers
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_shader
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_blend_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_depth_stencil_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_rasterizer_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_depth_bounds
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_render_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_texture_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_transform
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_clip_plane
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_color_key
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_light
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_light_enable
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_set_feature_level
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_push_constants
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_reset_state
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_callback
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_query_issue
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_preload_resource
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_unload_resource
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_map
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_unmap
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_map_bo_address
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_blt_sub_resource
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_update_sub_resource
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_add_dirty_texture_region
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_clear_sysmem_texture
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_clear_unordered_access_view
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_copy_uav_counter
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_generate_mipmaps
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-        Some(
-            wined3d_cs_exec_execute_command_list
-                as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> (),
-        ),
-    ]
-};
+>; 52] = [
+    /* WINED3D_CS_OP_NOP */ Some(wined3d_cs_exec_nop as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_PRESENT */ Some(wined3d_cs_exec_present as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_CLEAR */ Some(wined3d_cs_exec_clear as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_DISCARD_RESOURCE */ Some(wined3d_cs_exec_discard_resource as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_DISPATCH */ Some(wined3d_cs_exec_dispatch as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_DRAW */ Some(wined3d_cs_exec_draw as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_FLUSH */ Some(wined3d_cs_exec_flush as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_PREDICATION */ Some(wined3d_cs_exec_set_predication as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_VIEWPORTS */ Some(wined3d_cs_exec_set_viewports as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_SCISSOR_RECTS */ Some(wined3d_cs_exec_set_scissor_rects as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_RENDERTARGET_VIEWS */ Some(wined3d_cs_exec_set_rendertarget_views as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW */ Some(wined3d_cs_exec_set_depth_stencil_view as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_VERTEX_DECLARATION */ Some(wined3d_cs_exec_set_vertex_declaration as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_STREAM_SOURCES */ Some(wined3d_cs_exec_set_stream_sources as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_STREAM_OUTPUTS */ Some(wined3d_cs_exec_set_stream_outputs as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_INDEX_BUFFER */ Some(wined3d_cs_exec_set_index_buffer as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_CONSTANT_BUFFERS */ Some(wined3d_cs_exec_set_constant_buffers as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_TEXTURE */ Some(wined3d_cs_exec_set_texture as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS */ Some(wined3d_cs_exec_set_shader_resource_views as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS */ Some(wined3d_cs_exec_set_unordered_access_views as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_SAMPLERS */ Some(wined3d_cs_exec_set_samplers as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_SHADER */ Some(wined3d_cs_exec_set_shader as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_BLEND_STATE */ Some(wined3d_cs_exec_set_blend_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE */ Some(wined3d_cs_exec_set_depth_stencil_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_RASTERIZER_STATE */ Some(wined3d_cs_exec_set_rasterizer_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_DEPTH_BOUNDS */ Some(wined3d_cs_exec_set_depth_bounds as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_RENDER_STATE */ Some(wined3d_cs_exec_set_render_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_TEXTURE_STATE */ Some(wined3d_cs_exec_set_texture_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_COLOR_KEY */ Some(wined3d_cs_exec_set_color_key as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_LIGHT */ Some(wined3d_cs_exec_set_light as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_LIGHT_ENABLE */ Some(wined3d_cs_exec_set_light_enable as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_EXTRA_VS_ARGS */ Some(wined3d_cs_exec_set_extra_vs_args as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_EXTRA_PS_ARGS */ Some(wined3d_cs_exec_set_extra_ps_args as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_SET_FEATURE_LEVEL */ Some(wined3d_cs_exec_set_feature_level as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_PUSH_CONSTANTS */ Some(wined3d_cs_exec_push_constants as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_RESET_STATE */ Some(wined3d_cs_exec_reset_state as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_CALLBACK */ Some(wined3d_cs_exec_callback as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_QUERY_ISSUE */ Some(wined3d_cs_exec_query_issue as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_PRELOAD_RESOURCE */ Some(wined3d_cs_exec_preload_resource as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_UNLOAD_RESOURCE */ Some(wined3d_cs_exec_unload_resource as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_MAP */ Some(wined3d_cs_exec_map as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_UNMAP */ Some(wined3d_cs_exec_unmap as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_MAP_BO_ADDRESS */ Some(wined3d_cs_exec_map_bo_address as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_BLT_SUB_RESOURCE */ Some(wined3d_cs_exec_blt_sub_resource as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_UPDATE_SUB_RESOURCE */ Some(wined3d_cs_exec_update_sub_resource as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION */ Some(wined3d_cs_exec_add_dirty_texture_region as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE */ Some(wined3d_cs_exec_clear_sysmem_texture as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW */ Some(wined3d_cs_exec_clear_unordered_access_view as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_COPY_UAV_COUNTER */ Some(wined3d_cs_exec_copy_uav_counter as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_GENERATE_MIPMAPS */ Some(wined3d_cs_exec_generate_mipmaps as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_DECODE */ Some(wined3d_cs_exec_decode as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+    /* WINED3D_CS_OP_EXECUTE_COMMAND_LIST */ Some(wined3d_cs_exec_execute_command_list as unsafe extern "C" fn(*mut wined3d_cs, *const ::core::ffi::c_void) -> ()),
+];
 
 static mut wined3d_cs_st_ops: wined3d_device_context_ops = unsafe {
     wined3d_device_context_ops {
@@ -326,11 +175,11 @@ static mut wined3d_cs_st_ops: wined3d_device_context_ops = unsafe {
                 as unsafe extern "C" fn(*mut wined3d_device_context, *mut wined3d_resource) -> (),
         ),
         reference_command_list: Some(
-            wined3d_cs_reference_command_list
+            (wined3d_cs_reference_command_list
                 as unsafe extern "C" fn(
                     *mut wined3d_device_context,
                     *mut wined3d_command_list,
-                ) -> (),
+                ) -> ()),
         ),
     }
 };
@@ -390,11 +239,11 @@ static mut wined3d_cs_mt_ops: wined3d_device_context_ops = unsafe {
                 as unsafe extern "C" fn(*mut wined3d_device_context, *mut wined3d_resource) -> (),
         ),
         reference_command_list: Some(
-            wined3d_cs_reference_command_list
+            (wined3d_cs_reference_command_list
                 as unsafe extern "C" fn(
                     *mut wined3d_device_context,
                     *mut wined3d_command_list,
-                ) -> (),
+                ) -> ()),
         ),
     }
 };
@@ -454,11 +303,11 @@ static mut wined3d_deferred_context_ops: wined3d_device_context_ops = unsafe {
                 as unsafe extern "C" fn(*mut wined3d_device_context, *mut wined3d_resource) -> (),
         ),
         reference_command_list: Some(
-            wined3d_deferred_context_reference_command_list
+            (wined3d_deferred_context_reference_command_list
                 as unsafe extern "C" fn(
                     *mut wined3d_device_context,
                     *mut wined3d_command_list,
-                ) -> (),
+                ) -> ()),
         ),
     }
 };
@@ -466,74 +315,69 @@ static mut wined3d_deferred_context_ops: wined3d_device_context_ops = unsafe {
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d) / WINE_DECLARE_DEBUG_CHANNEL(d3d_perf|d3d_sync|fps|frametime): debug-channel macros, no Rust declaration emitted.
 
 pub const WINED3D_INITIAL_CS_SIZE: usize = 4096;
-
-
-
-pub type wined3d_cs_op = i32;
-pub const WINED3D_CS_OP_NOP: wined3d_cs_op = 0;
-pub const WINED3D_CS_OP_PRESENT: wined3d_cs_op = 1;
+pub type wined3d_cs_op = ::core::ffi::c_uint;
+pub const WINED3D_CS_OP_STOP: wined3d_cs_op = 52;
+pub const WINED3D_CS_OP_EXECUTE_COMMAND_LIST: wined3d_cs_op = 51;
+pub const WINED3D_CS_OP_DECODE: wined3d_cs_op = 50;
+pub const WINED3D_CS_OP_GENERATE_MIPMAPS: wined3d_cs_op = 49;
+pub const WINED3D_CS_OP_COPY_UAV_COUNTER: wined3d_cs_op = 48;
+pub const WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW: wined3d_cs_op = 47;
+pub const WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE: wined3d_cs_op = 46;
+pub const WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION: wined3d_cs_op = 45;
+pub const WINED3D_CS_OP_UPDATE_SUB_RESOURCE: wined3d_cs_op = 44;
+pub const WINED3D_CS_OP_BLT_SUB_RESOURCE: wined3d_cs_op = 43;
+pub const WINED3D_CS_OP_MAP_BO_ADDRESS: wined3d_cs_op = 42;
+pub const WINED3D_CS_OP_UNMAP: wined3d_cs_op = 41;
+pub const WINED3D_CS_OP_MAP: wined3d_cs_op = 40;
+pub const WINED3D_CS_OP_UNLOAD_RESOURCE: wined3d_cs_op = 39;
+pub const WINED3D_CS_OP_PRELOAD_RESOURCE: wined3d_cs_op = 38;
+pub const WINED3D_CS_OP_QUERY_ISSUE: wined3d_cs_op = 37;
+pub const WINED3D_CS_OP_CALLBACK: wined3d_cs_op = 36;
+pub const WINED3D_CS_OP_RESET_STATE: wined3d_cs_op = 35;
+pub const WINED3D_CS_OP_PUSH_CONSTANTS: wined3d_cs_op = 34;
+pub const WINED3D_CS_OP_SET_FEATURE_LEVEL: wined3d_cs_op = 33;
+pub const WINED3D_CS_OP_SET_EXTRA_PS_ARGS: wined3d_cs_op = 32;
+pub const WINED3D_CS_OP_SET_EXTRA_VS_ARGS: wined3d_cs_op = 31;
+pub const WINED3D_CS_OP_SET_LIGHT_ENABLE: wined3d_cs_op = 30;
+pub const WINED3D_CS_OP_SET_LIGHT: wined3d_cs_op = 29;
+pub const WINED3D_CS_OP_SET_COLOR_KEY: wined3d_cs_op = 28;
+pub const WINED3D_CS_OP_SET_TEXTURE_STATE: wined3d_cs_op = 27;
+pub const WINED3D_CS_OP_SET_RENDER_STATE: wined3d_cs_op = 26;
+pub const WINED3D_CS_OP_SET_DEPTH_BOUNDS: wined3d_cs_op = 25;
+pub const WINED3D_CS_OP_SET_RASTERIZER_STATE: wined3d_cs_op = 24;
+pub const WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE: wined3d_cs_op = 23;
+pub const WINED3D_CS_OP_SET_BLEND_STATE: wined3d_cs_op = 22;
+pub const WINED3D_CS_OP_SET_SHADER: wined3d_cs_op = 21;
+pub const WINED3D_CS_OP_SET_SAMPLERS: wined3d_cs_op = 20;
+pub const WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS: wined3d_cs_op = 19;
+pub const WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS: wined3d_cs_op = 18;
+pub const WINED3D_CS_OP_SET_TEXTURE: wined3d_cs_op = 17;
+pub const WINED3D_CS_OP_SET_CONSTANT_BUFFERS: wined3d_cs_op = 16;
+pub const WINED3D_CS_OP_SET_INDEX_BUFFER: wined3d_cs_op = 15;
+pub const WINED3D_CS_OP_SET_STREAM_OUTPUTS: wined3d_cs_op = 14;
+pub const WINED3D_CS_OP_SET_STREAM_SOURCES: wined3d_cs_op = 13;
+pub const WINED3D_CS_OP_SET_VERTEX_DECLARATION: wined3d_cs_op = 12;
+pub const WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW: wined3d_cs_op = 11;
+pub const WINED3D_CS_OP_SET_RENDERTARGET_VIEWS: wined3d_cs_op = 10;
+pub const WINED3D_CS_OP_SET_SCISSOR_RECTS: wined3d_cs_op = 9;
+pub const WINED3D_CS_OP_SET_VIEWPORTS: wined3d_cs_op = 8;
+pub const WINED3D_CS_OP_SET_PREDICATION: wined3d_cs_op = 7;
+pub const WINED3D_CS_OP_FLUSH: wined3d_cs_op = 6;
+pub const WINED3D_CS_OP_DRAW: wined3d_cs_op = 5;
+pub const WINED3D_CS_OP_DISPATCH: wined3d_cs_op = 4;
+pub const WINED3D_CS_OP_DISCARD_RESOURCE: wined3d_cs_op = 3;
 pub const WINED3D_CS_OP_CLEAR: wined3d_cs_op = 2;
-pub const WINED3D_CS_OP_DISPATCH: wined3d_cs_op = 3;
-pub const WINED3D_CS_OP_DRAW: wined3d_cs_op = 4;
-pub const WINED3D_CS_OP_FLUSH: wined3d_cs_op = 5;
-pub const WINED3D_CS_OP_SET_PREDICATION: wined3d_cs_op = 6;
-pub const WINED3D_CS_OP_SET_VIEWPORTS: wined3d_cs_op = 7;
-pub const WINED3D_CS_OP_SET_SCISSOR_RECTS: wined3d_cs_op = 8;
-pub const WINED3D_CS_OP_SET_RENDERTARGET_VIEWS: wined3d_cs_op = 9;
-pub const WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW: wined3d_cs_op = 10;
-pub const WINED3D_CS_OP_SET_VERTEX_DECLARATION: wined3d_cs_op = 11;
-pub const WINED3D_CS_OP_SET_STREAM_SOURCES: wined3d_cs_op = 12;
-pub const WINED3D_CS_OP_SET_STREAM_OUTPUTS: wined3d_cs_op = 13;
-pub const WINED3D_CS_OP_SET_INDEX_BUFFER: wined3d_cs_op = 14;
-pub const WINED3D_CS_OP_SET_CONSTANT_BUFFERS: wined3d_cs_op = 15;
-pub const WINED3D_CS_OP_SET_TEXTURE: wined3d_cs_op = 16;
-pub const WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS: wined3d_cs_op = 17;
-pub const WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS: wined3d_cs_op = 18;
-pub const WINED3D_CS_OP_SET_SAMPLERS: wined3d_cs_op = 19;
-pub const WINED3D_CS_OP_SET_SHADER: wined3d_cs_op = 20;
-pub const WINED3D_CS_OP_SET_BLEND_STATE: wined3d_cs_op = 21;
-pub const WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE: wined3d_cs_op = 22;
-pub const WINED3D_CS_OP_SET_RASTERIZER_STATE: wined3d_cs_op = 23;
-pub const WINED3D_CS_OP_SET_DEPTH_BOUNDS: wined3d_cs_op = 24;
-pub const WINED3D_CS_OP_SET_RENDER_STATE: wined3d_cs_op = 25;
-pub const WINED3D_CS_OP_SET_TEXTURE_STATE: wined3d_cs_op = 26;
-pub const WINED3D_CS_OP_SET_TRANSFORM: wined3d_cs_op = 27;
-pub const WINED3D_CS_OP_SET_CLIP_PLANE: wined3d_cs_op = 28;
-pub const WINED3D_CS_OP_SET_COLOR_KEY: wined3d_cs_op = 29;
-pub const WINED3D_CS_OP_SET_LIGHT: wined3d_cs_op = 30;
-pub const WINED3D_CS_OP_SET_LIGHT_ENABLE: wined3d_cs_op = 31;
-pub const WINED3D_CS_OP_SET_FEATURE_LEVEL: wined3d_cs_op = 32;
-pub const WINED3D_CS_OP_PUSH_CONSTANTS: wined3d_cs_op = 33;
-pub const WINED3D_CS_OP_RESET_STATE: wined3d_cs_op = 34;
-pub const WINED3D_CS_OP_CALLBACK: wined3d_cs_op = 35;
-pub const WINED3D_CS_OP_QUERY_ISSUE: wined3d_cs_op = 36;
-pub const WINED3D_CS_OP_PRELOAD_RESOURCE: wined3d_cs_op = 37;
-pub const WINED3D_CS_OP_UNLOAD_RESOURCE: wined3d_cs_op = 38;
-pub const WINED3D_CS_OP_MAP: wined3d_cs_op = 39;
-pub const WINED3D_CS_OP_UNMAP: wined3d_cs_op = 40;
-pub const WINED3D_CS_OP_MAP_BO_ADDRESS: wined3d_cs_op = 41;
-pub const WINED3D_CS_OP_BLT_SUB_RESOURCE: wined3d_cs_op = 42;
-pub const WINED3D_CS_OP_UPDATE_SUB_RESOURCE: wined3d_cs_op = 43;
-pub const WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION: wined3d_cs_op = 44;
-pub const WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE: wined3d_cs_op = 45;
-pub const WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW: wined3d_cs_op = 46;
-pub const WINED3D_CS_OP_COPY_UAV_COUNTER: wined3d_cs_op = 47;
-pub const WINED3D_CS_OP_GENERATE_MIPMAPS: wined3d_cs_op = 48;
-pub const WINED3D_CS_OP_EXECUTE_COMMAND_LIST: wined3d_cs_op = 49;
-pub const WINED3D_CS_OP_STOP: wined3d_cs_op = 50;
+pub const WINED3D_CS_OP_PRESENT: wined3d_cs_op = 1;
+pub const WINED3D_CS_OP_NOP: wined3d_cs_op = 0;
 
 #[repr(C)]
-pub struct wined3d_cs_packet {
-    pub size: usize,
-    pub data: [u8; 1],
-}
-
-#[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_nop {
     pub opcode: wined3d_cs_op,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_present {
     pub opcode: wined3d_cs_op,
     pub dst_window_override: HWND,
@@ -545,6 +389,7 @@ pub struct wined3d_cs_present {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_clear {
     pub opcode: wined3d_cs_op,
     pub flags: u32,
@@ -559,6 +404,7 @@ pub struct wined3d_cs_clear {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_clear_sysmem_texture {
     pub opcode: wined3d_cs_op,
     pub texture: *mut wined3d_texture,
@@ -568,12 +414,14 @@ pub struct wined3d_cs_clear_sysmem_texture {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_dispatch {
     pub opcode: wined3d_cs_op,
     pub parameters: wined3d_dispatch_parameters,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_draw {
     pub opcode: wined3d_cs_op,
     pub primitive_type: wined3d_primitive_type,
@@ -582,11 +430,13 @@ pub struct wined3d_cs_draw {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_flush {
     pub opcode: wined3d_cs_op,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_predication {
     pub opcode: wined3d_cs_op,
     pub predicate: *mut wined3d_query,
@@ -594,6 +444,7 @@ pub struct wined3d_cs_set_predication {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_viewports {
     pub opcode: wined3d_cs_op,
     pub viewport_count: u32,
@@ -601,6 +452,7 @@ pub struct wined3d_cs_set_viewports {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_scissor_rects {
     pub opcode: wined3d_cs_op,
     pub rect_count: u32,
@@ -608,6 +460,7 @@ pub struct wined3d_cs_set_scissor_rects {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_rendertarget_views {
     pub opcode: wined3d_cs_op,
     pub start_idx: u32,
@@ -616,18 +469,21 @@ pub struct wined3d_cs_set_rendertarget_views {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_depth_stencil_view {
     pub opcode: wined3d_cs_op,
     pub view: *mut wined3d_rendertarget_view,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_vertex_declaration {
     pub opcode: wined3d_cs_op,
     pub declaration: *mut wined3d_vertex_declaration,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_stream_sources {
     pub opcode: wined3d_cs_op,
     pub start_idx: u32,
@@ -636,12 +492,14 @@ pub struct wined3d_cs_set_stream_sources {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_stream_outputs {
     pub opcode: wined3d_cs_op,
     pub outputs: [wined3d_stream_output; (WINED3D_MAX_STREAM_OUTPUT_BUFFERS as _)],
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_index_buffer {
     pub opcode: wined3d_cs_op,
     pub buffer: *mut wined3d_buffer,
@@ -650,6 +508,7 @@ pub struct wined3d_cs_set_index_buffer {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_constant_buffers {
     pub opcode: wined3d_cs_op,
     pub type_: wined3d_shader_type,
@@ -659,6 +518,7 @@ pub struct wined3d_cs_set_constant_buffers {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_texture {
     pub opcode: wined3d_cs_op,
     pub shader_type: wined3d_shader_type,
@@ -667,6 +527,7 @@ pub struct wined3d_cs_set_texture {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_color_key {
     pub opcode: wined3d_cs_op,
     pub texture: *mut wined3d_texture,
@@ -676,6 +537,7 @@ pub struct wined3d_cs_set_color_key {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_shader_resource_views {
     pub opcode: wined3d_cs_op,
     pub type_: wined3d_shader_type,
@@ -685,12 +547,14 @@ pub struct wined3d_cs_set_shader_resource_views {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_uav_entry {
     pub view: *mut wined3d_unordered_access_view,
     pub initial_count: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_unordered_access_views {
     pub opcode: wined3d_cs_op,
     pub pipeline: wined3d_pipeline,
@@ -700,6 +564,7 @@ pub struct wined3d_cs_set_unordered_access_views {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_samplers {
     pub opcode: wined3d_cs_op,
     pub type_: wined3d_shader_type,
@@ -709,6 +574,7 @@ pub struct wined3d_cs_set_samplers {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_shader {
     pub opcode: wined3d_cs_op,
     pub type_: wined3d_shader_type,
@@ -716,6 +582,7 @@ pub struct wined3d_cs_set_shader {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_blend_state {
     pub opcode: wined3d_cs_op,
     pub state: *mut wined3d_blend_state,
@@ -724,6 +591,7 @@ pub struct wined3d_cs_set_blend_state {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_depth_stencil_state {
     pub opcode: wined3d_cs_op,
     pub state: *mut wined3d_depth_stencil_state,
@@ -731,12 +599,14 @@ pub struct wined3d_cs_set_depth_stencil_state {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_rasterizer_state {
     pub opcode: wined3d_cs_op,
     pub state: *mut wined3d_rasterizer_state,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_depth_bounds {
     pub opcode: wined3d_cs_op,
     pub enable: bool,
@@ -745,6 +615,7 @@ pub struct wined3d_cs_set_depth_bounds {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_render_state {
     pub opcode: wined3d_cs_op,
     pub state: wined3d_render_state,
@@ -752,6 +623,7 @@ pub struct wined3d_cs_set_render_state {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_texture_state {
     pub opcode: wined3d_cs_op,
     pub stage: u32,
@@ -760,6 +632,7 @@ pub struct wined3d_cs_set_texture_state {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_transform {
     pub opcode: wined3d_cs_op,
     pub state: wined3d_transform_state,
@@ -767,6 +640,7 @@ pub struct wined3d_cs_set_transform {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_clip_plane {
     pub opcode: wined3d_cs_op,
     pub plane_idx: u32,
@@ -774,12 +648,14 @@ pub struct wined3d_cs_set_clip_plane {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_light {
     pub opcode: wined3d_cs_op,
     pub light: wined3d_light_info,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_light_enable {
     pub opcode: wined3d_cs_op,
     pub idx: u32,
@@ -787,12 +663,14 @@ pub struct wined3d_cs_set_light_enable {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_set_feature_level {
     pub opcode: wined3d_cs_op,
     pub level: wined3d_feature_level,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_push_constants {
     pub opcode: wined3d_cs_op,
     pub type_: wined3d_push_constants,
@@ -802,12 +680,14 @@ pub struct wined3d_cs_push_constants {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_reset_state {
     pub opcode: wined3d_cs_op,
     pub invalidate: bool,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_callback {
     pub opcode: wined3d_cs_op,
     pub callback: Option<unsafe extern "C" fn(object: *mut core::ffi::c_void)>,
@@ -815,6 +695,7 @@ pub struct wined3d_cs_callback {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_query_issue {
     pub opcode: wined3d_cs_op,
     pub query: *mut wined3d_query,
@@ -822,18 +703,21 @@ pub struct wined3d_cs_query_issue {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_preload_resource {
     pub opcode: wined3d_cs_op,
     pub resource: *mut wined3d_resource,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_unload_resource {
     pub opcode: wined3d_cs_op,
     pub resource: *mut wined3d_resource,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_map {
     pub opcode: wined3d_cs_op,
     pub resource: *mut wined3d_resource,
@@ -845,6 +729,7 @@ pub struct wined3d_cs_map {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_unmap {
     pub opcode: wined3d_cs_op,
     pub resource: *mut wined3d_resource,
@@ -853,6 +738,7 @@ pub struct wined3d_cs_unmap {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_map_bo_address {
     pub opcode: wined3d_cs_op,
     pub addr: wined3d_bo_address,
@@ -861,6 +747,7 @@ pub struct wined3d_cs_map_bo_address {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_blt_sub_resource {
     pub opcode: wined3d_cs_op,
     pub dst_resource: *mut wined3d_resource,
@@ -875,6 +762,7 @@ pub struct wined3d_cs_blt_sub_resource {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_update_sub_resource {
     pub opcode: wined3d_cs_op,
     pub resource: *mut wined3d_resource,
@@ -886,6 +774,7 @@ pub struct wined3d_cs_update_sub_resource {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_add_dirty_texture_region {
     pub opcode: wined3d_cs_op,
     pub texture: *mut wined3d_texture,
@@ -893,6 +782,7 @@ pub struct wined3d_cs_add_dirty_texture_region {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_clear_unordered_access_view {
     pub opcode: wined3d_cs_op,
     pub view: *mut wined3d_unordered_access_view,
@@ -901,6 +791,7 @@ pub struct wined3d_cs_clear_unordered_access_view {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_copy_uav_counter {
     pub opcode: wined3d_cs_op,
     pub buffer: *mut wined3d_buffer,
@@ -909,23 +800,27 @@ pub struct wined3d_cs_copy_uav_counter {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_generate_mipmaps {
     pub opcode: wined3d_cs_op,
     pub view: *mut wined3d_shader_resource_view,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_execute_command_list {
     pub opcode: wined3d_cs_op,
     pub list: *mut wined3d_command_list,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_cs_stop {
     pub opcode: wined3d_cs_op,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct push_constant_info {
     pub size: usize,
     pub max_count: u32,
@@ -937,6 +832,7 @@ pub struct push_constant_info {
 // static void wined3d_cs_exec_execute_command_list(struct wined3d_cs *cs, const void *data);  (forward declaration, no Rust item)
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_deferred_context {
     pub c: wined3d_device_context,
     pub data_size: usize,
@@ -1011,64 +907,66 @@ unsafe extern "C" fn wined3d_cs_from_context(
     return (context as usize).wrapping_sub(core::mem::offset_of!(wined3d_cs, c)) as *mut wined3d_cs;
 }
 
-unsafe extern "C" fn debug_cs_op(op: wined3d_cs_op) -> *const ::core::ffi::c_char {
+unsafe extern "C" fn debug_cs_op(op: wined3d_cs_op) -> *const core::ffi::c_char {
     match op {
-        WINED3D_CS_OP_NOP => return b"WINED3D_CS_OP_NOP\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_PRESENT => return b"WINED3D_CS_OP_PRESENT\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_CLEAR => return b"WINED3D_CS_OP_CLEAR\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_DISPATCH => return b"WINED3D_CS_OP_DISPATCH\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_DRAW => return b"WINED3D_CS_OP_DRAW\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_FLUSH => return b"WINED3D_CS_OP_FLUSH\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_PREDICATION => return b"WINED3D_CS_OP_SET_PREDICATION\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_VIEWPORTS => return b"WINED3D_CS_OP_SET_VIEWPORTS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_SCISSOR_RECTS => return b"WINED3D_CS_OP_SET_SCISSOR_RECTS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_RENDERTARGET_VIEWS => return b"WINED3D_CS_OP_SET_RENDERTARGET_VIEWS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW => return b"WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_VERTEX_DECLARATION => return b"WINED3D_CS_OP_SET_VERTEX_DECLARATION\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_STREAM_SOURCES => return b"WINED3D_CS_OP_SET_STREAM_SOURCES\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_STREAM_OUTPUTS => return b"WINED3D_CS_OP_SET_STREAM_OUTPUTS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_INDEX_BUFFER => return b"WINED3D_CS_OP_SET_INDEX_BUFFER\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_CONSTANT_BUFFERS => return b"WINED3D_CS_OP_SET_CONSTANT_BUFFERS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_TEXTURE => return b"WINED3D_CS_OP_SET_TEXTURE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS => return b"WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS => return b"WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_SAMPLERS => return b"WINED3D_CS_OP_SET_SAMPLERS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_SHADER => return b"WINED3D_CS_OP_SET_SHADER\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_BLEND_STATE => return b"WINED3D_CS_OP_SET_BLEND_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE => return b"WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_RASTERIZER_STATE => return b"WINED3D_CS_OP_SET_RASTERIZER_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_DEPTH_BOUNDS => return b"WINED3D_CS_OP_SET_DEPTH_BOUNDS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_RENDER_STATE => return b"WINED3D_CS_OP_SET_RENDER_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_TEXTURE_STATE => return b"WINED3D_CS_OP_SET_TEXTURE_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_TRANSFORM => return b"WINED3D_CS_OP_SET_TRANSFORM\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_CLIP_PLANE => return b"WINED3D_CS_OP_SET_CLIP_PLANE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_COLOR_KEY => return b"WINED3D_CS_OP_SET_COLOR_KEY\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_LIGHT => return b"WINED3D_CS_OP_SET_LIGHT\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_LIGHT_ENABLE => return b"WINED3D_CS_OP_SET_LIGHT_ENABLE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_SET_FEATURE_LEVEL => return b"WINED3D_CS_OP_SET_FEATURE_LEVEL\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_PUSH_CONSTANTS => return b"WINED3D_CS_OP_PUSH_CONSTANTS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_RESET_STATE => return b"WINED3D_CS_OP_RESET_STATE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_CALLBACK => return b"WINED3D_CS_OP_CALLBACK\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_QUERY_ISSUE => return b"WINED3D_CS_OP_QUERY_ISSUE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_PRELOAD_RESOURCE => return b"WINED3D_CS_OP_PRELOAD_RESOURCE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_UNLOAD_RESOURCE => return b"WINED3D_CS_OP_UNLOAD_RESOURCE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_MAP => return b"WINED3D_CS_OP_MAP\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_UNMAP => return b"WINED3D_CS_OP_UNMAP\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_MAP_BO_ADDRESS => return b"WINED3D_CS_OP_MAP_BO_ADDRESS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_BLT_SUB_RESOURCE => return b"WINED3D_CS_OP_BLT_SUB_RESOURCE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_UPDATE_SUB_RESOURCE => return b"WINED3D_CS_OP_UPDATE_SUB_RESOURCE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION => return b"WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE => return b"WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW => return b"WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_COPY_UAV_COUNTER => return b"WINED3D_CS_OP_COPY_UAV_COUNTER\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_GENERATE_MIPMAPS => return b"WINED3D_CS_OP_GENERATE_MIPMAPS\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_EXECUTE_COMMAND_LIST => return b"WINED3D_CS_OP_EXECUTE_COMMAND_LIST\0" as *const u8 as *const ::core::ffi::c_char,
-        WINED3D_CS_OP_STOP => return b"WINED3D_CS_OP_STOP\0" as *const u8 as *const ::core::ffi::c_char,
+        WINED3D_CS_OP_NOP => return b"WINED3D_CS_OP_NOP\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_PRESENT => return b"WINED3D_CS_OP_PRESENT\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_CLEAR => return b"WINED3D_CS_OP_CLEAR\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_DISCARD_RESOURCE => return b"WINED3D_CS_OP_DISCARD_RESOURCE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_DISPATCH => return b"WINED3D_CS_OP_DISPATCH\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_DRAW => return b"WINED3D_CS_OP_DRAW\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_FLUSH => return b"WINED3D_CS_OP_FLUSH\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_PREDICATION => return b"WINED3D_CS_OP_SET_PREDICATION\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_VIEWPORTS => return b"WINED3D_CS_OP_SET_VIEWPORTS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_SCISSOR_RECTS => return b"WINED3D_CS_OP_SET_SCISSOR_RECTS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_RENDERTARGET_VIEWS => return b"WINED3D_CS_OP_SET_RENDERTARGET_VIEWS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW => return b"WINED3D_CS_OP_SET_DEPTH_STENCIL_VIEW\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_VERTEX_DECLARATION => return b"WINED3D_CS_OP_SET_VERTEX_DECLARATION\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_STREAM_SOURCES => return b"WINED3D_CS_OP_SET_STREAM_SOURCES\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_STREAM_OUTPUTS => return b"WINED3D_CS_OP_SET_STREAM_OUTPUTS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_INDEX_BUFFER => return b"WINED3D_CS_OP_SET_INDEX_BUFFER\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_CONSTANT_BUFFERS => return b"WINED3D_CS_OP_SET_CONSTANT_BUFFERS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_TEXTURE => return b"WINED3D_CS_OP_SET_TEXTURE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS => return b"WINED3D_CS_OP_SET_SHADER_RESOURCE_VIEWS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS => return b"WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_SAMPLERS => return b"WINED3D_CS_OP_SET_SAMPLERS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_SHADER => return b"WINED3D_CS_OP_SET_SHADER\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_BLEND_STATE => return b"WINED3D_CS_OP_SET_BLEND_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE => return b"WINED3D_CS_OP_SET_DEPTH_STENCIL_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_RASTERIZER_STATE => return b"WINED3D_CS_OP_SET_RASTERIZER_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_DEPTH_BOUNDS => return b"WINED3D_CS_OP_SET_DEPTH_BOUNDS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_RENDER_STATE => return b"WINED3D_CS_OP_SET_RENDER_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_TEXTURE_STATE => return b"WINED3D_CS_OP_SET_TEXTURE_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_COLOR_KEY => return b"WINED3D_CS_OP_SET_COLOR_KEY\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_LIGHT => return b"WINED3D_CS_OP_SET_LIGHT\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_LIGHT_ENABLE => return b"WINED3D_CS_OP_SET_LIGHT_ENABLE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_EXTRA_PS_ARGS => return b"WINED3D_CS_OP_SET_EXTRA_PS_ARGS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_EXTRA_VS_ARGS => return b"WINED3D_CS_OP_SET_EXTRA_VS_ARGS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_SET_FEATURE_LEVEL => return b"WINED3D_CS_OP_SET_FEATURE_LEVEL\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_PUSH_CONSTANTS => return b"WINED3D_CS_OP_PUSH_CONSTANTS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_RESET_STATE => return b"WINED3D_CS_OP_RESET_STATE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_CALLBACK => return b"WINED3D_CS_OP_CALLBACK\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_QUERY_ISSUE => return b"WINED3D_CS_OP_QUERY_ISSUE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_PRELOAD_RESOURCE => return b"WINED3D_CS_OP_PRELOAD_RESOURCE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_UNLOAD_RESOURCE => return b"WINED3D_CS_OP_UNLOAD_RESOURCE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_MAP => return b"WINED3D_CS_OP_MAP\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_UNMAP => return b"WINED3D_CS_OP_UNMAP\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_MAP_BO_ADDRESS => return b"WINED3D_CS_OP_MAP_BO_ADDRESS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_BLT_SUB_RESOURCE => return b"WINED3D_CS_OP_BLT_SUB_RESOURCE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_UPDATE_SUB_RESOURCE => return b"WINED3D_CS_OP_UPDATE_SUB_RESOURCE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION => return b"WINED3D_CS_OP_ADD_DIRTY_TEXTURE_REGION\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE => return b"WINED3D_CS_OP_CLEAR_SYSMEM_TEXTURE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW => return b"WINED3D_CS_OP_CLEAR_UNORDERED_ACCESS_VIEW\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_COPY_UAV_COUNTER => return b"WINED3D_CS_OP_COPY_UAV_COUNTER\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_GENERATE_MIPMAPS => return b"WINED3D_CS_OP_GENERATE_MIPMAPS\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_DECODE => return b"WINED3D_CS_OP_DECODE\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_EXECUTE_COMMAND_LIST => return b"WINED3D_CS_OP_EXECUTE_COMMAND_LIST\0".as_ptr() as *const core::ffi::c_char,
+        WINED3D_CS_OP_STOP => return b"WINED3D_CS_OP_STOP\0".as_ptr() as *const core::ffi::c_char,
         _ => {}
     }
     return wine_dbg_sprintf(
-        b"UNKNOWN_OP(%#x)\0" as *const u8 as *const ::core::ffi::c_char,
-        op as ::core::ffi::c_uint,
+        b"UNKNOWN_OP(%#x)\0".as_ptr() as *const core::ffi::c_char,
+        op as core::ffi::c_uint,
     );
 }
 
@@ -1083,17 +981,17 @@ unsafe extern "C" fn wined3d_next_cs_packet(data: *const uint8_t, offset: *mut S
 unsafe extern "C" fn wined3d_cs_exec_nop(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {}
 
 unsafe extern "C" fn wined3d_cs_exec_present(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
-    static mut freq: LARGE_INTEGER = LARGE_INTEGER { QuadPart: 0 };
+    static mut freq: LARGE_INTEGER = unsafe { core::mem::zeroed() };
 
     let mut logo_texture: *mut wined3d_texture = core::ptr::null_mut();
     let mut cursor_texture: *mut wined3d_texture = core::ptr::null_mut();
     let mut back_buffer: *mut wined3d_texture = core::ptr::null_mut();
-    let mut dsv: *mut wined3d_rendertarget_view = (*cs).state.fb.depth_stencil;
+    let dsv: *mut wined3d_rendertarget_view = (*cs).state.fb.depth_stencil;
     let op: *const wined3d_cs_present = data as *const wined3d_cs_present;
     let mut desc: *const wined3d_swapchain_desc = core::ptr::null();
     let mut swapchain: *mut wined3d_swapchain = core::ptr::null_mut();
-    let mut elapsed_time: LONGLONG;
-    let mut time: LARGE_INTEGER = LARGE_INTEGER { QuadPart: 0 };
+    let mut elapsed_time: LONGLONG = 0;
+    let mut time: LARGE_INTEGER = core::mem::zeroed();
 
     if freq.QuadPart == 0 {
         QueryPerformanceFrequency(&raw mut freq);
@@ -1113,7 +1011,6 @@ unsafe extern "C" fn wined3d_cs_exec_present(cs: *mut wined3d_cs, data: *const c
             bottom: (*logo_texture).resource.height as LONG,
         };
 
-        /* Blit the logo into the upper left corner of the back-buffer. */
         wined3d_device_context_blt(
             &raw mut (*cs).c,
             back_buffer,
@@ -1196,7 +1093,6 @@ unsafe extern "C" fn wined3d_cs_exec_present(cs: *mut wined3d_cs, data: *const c
         (*op).flags,
     );
 
-    /* Discard buffers if the swap effect allows it. */
     back_buffer = *(*swapchain).back_buffers.offset(
         (*desc)
             .backbuffer_count
@@ -1218,8 +1114,8 @@ unsafe extern "C" fn wined3d_cs_exec_present(cs: *mut wined3d_cs, data: *const c
     {
         let ds: *mut wined3d_texture = texture_from_resource((*dsv).resource);
 
-        if ((*desc).flags & (WINED3D_SWAPCHAIN_DISCARD_DEPTHSTENCIL as uint32_t)) != 0
-            || ((*ds).flags & (WINED3D_TEXTURE_DISCARD as uint32_t)) != 0
+        if ((*desc).flags & WINED3D_SWAPCHAIN_DISCARD_DEPTHSTENCIL as uint32_t) != 0
+            || ((*ds).flags & WINED3D_TEXTURE_DISCARD as uint32_t) != 0
         {
             wined3d_rendertarget_view_validate_location(dsv, WINED3D_LOCATION_DISCARDED as uint32_t);
         }
@@ -1231,57 +1127,52 @@ unsafe extern "C" fn wined3d_cs_exec_present(cs: *mut wined3d_cs, data: *const c
             elapsed_time = time.QuadPart - (*swapchain).last_present_time.QuadPart;
             WINE_TRACE_!(__wine_dbch_frametime,
                 "Frame duration %u μs.\n",
-                (elapsed_time * 1000000 as LONGLONG / freq.QuadPart) as core::ffi::c_uint
+                ((elapsed_time * 1000000 as LONGLONG) / freq.QuadPart)
+                    as core::ffi::c_uint,
             );
         }
         (*swapchain).last_present_time = time;
     }
 
     if ((TRACE_ON!(__wine_dbch_fps)) != 0) {
-        let time: DWORD = GetTickCount();
+        let time_0: DWORD = GetTickCount();
         (*swapchain).frames += 1;
 
         /* every 1.5 seconds */
-        if time.wrapping_sub((*swapchain).prev_time as DWORD) > 1500 as DWORD {
+        if time_0.wrapping_sub((*swapchain).prev_time as DWORD)
+            > 1500 as DWORD
+        {
             WINE_TRACE_!(__wine_dbch_fps,
                 "%p @ approx %.2ffps\n",
                 swapchain,
                 1000.0f64 * (*swapchain).frames as f64
-                    / time.wrapping_sub((*swapchain).prev_time as DWORD) as f64
+                    / time_0.wrapping_sub((*swapchain).prev_time as DWORD) as f64,
             );
-            (*swapchain).prev_time = time as LONG;
+            (*swapchain).prev_time = time_0 as LONG;
             (*swapchain).frames = 0 as LONG;
         }
     }
 
-    InterlockedDecrement(&raw mut (*cs).pending_presents as *mut LONG);
-    let __cmp_old: LONG = {
-        let __p: *mut LONG = &raw mut (*cs).waiting_for_present as *mut LONG;
-        match core::sync::atomic::AtomicI32::from_ptr(__p).compare_exchange(
-            TRUE as LONG,
-            FALSE as LONG,
-            core::sync::atomic::Ordering::SeqCst,
-            core::sync::atomic::Ordering::SeqCst,
-        ) {
-            Ok(v) => v,
-            Err(v) => v,
-        }
-    };
-    if __cmp_old != 0 {
-        SetEvent((*cs).present_event);
-    }
+    ReleaseSemaphore(
+        (*swapchain).frame_latency_semaphore,
+        1 as LONG,
+        core::ptr::null_mut(),
+    );
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_cs_emit_present(mut cs: *mut wined3d_cs, mut swapchain: *mut wined3d_swapchain, mut src_rect: *const RECT, mut dst_rect: *const RECT, mut dst_window_override: HWND, mut swap_interval: ::core::ffi::c_uint, mut flags: uint32_t) {
-    let mut op: *mut wined3d_cs_present = ::core::ptr::null_mut::<wined3d_cs_present>();
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut pending: LONG = 0;
+pub unsafe extern "C" fn wined3d_cs_emit_present(cs: *mut wined3d_cs, swapchain: *mut wined3d_swapchain, src_rect: *const RECT, dst_rect: *const RECT, dst_window_override: HWND, swap_interval: ::core::ffi::c_uint, flags: uint32_t) -> HRESULT {
+    let mut op: *mut wined3d_cs_present;
+    let mut i: u32;
+
     wined3d_not_from_cs(cs);
-    op = wined3d_device_context_require_space(
-        core::ptr::addr_of_mut!((*cs).c),
-        core::mem::size_of::<wined3d_cs_present>() as size_t,
-        WINED3D_CS_QUEUE_DEFAULT,
-    ) as *mut wined3d_cs_present;
+
+    if (*swapchain).state.desc.flags & WINED3D_SWAPCHAIN_REPORT_OCCLUSION != 0 && IsIconic((*swapchain).win_handle) != 0
+    {
+        wined3d_cs_destroy_object(cs, Some(wined3d_cs_release_frame_latency as unsafe extern "C" fn(*mut core::ffi::c_void)), swapchain as *mut core::ffi::c_void);
+        return WINED3DOK_PRESENT_OCCLUDED;
+    }
+
+    op = wined3d_device_context_require_space(core::ptr::addr_of_mut!((*cs).c), core::mem::size_of::<wined3d_cs_present>() as size_t, WINED3D_CS_QUEUE_DEFAULT) as *mut wined3d_cs_present;
     (*op).opcode = WINED3D_CS_OP_PRESENT;
     (*op).dst_window_override = dst_window_override;
     (*op).swapchain = swapchain;
@@ -1289,47 +1180,18 @@ pub unsafe extern "C" fn wined3d_cs_emit_present(mut cs: *mut wined3d_cs, mut sw
     (*op).dst_rect = *dst_rect;
     (*op).swap_interval = swap_interval;
     (*op).flags = flags;
-    pending = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*cs).pending_presents) as *mut ::core::ffi::c_long,
-    ) as LONG;
+
     wined3d_resource_reference(core::ptr::addr_of_mut!((*(*swapchain).front_buffer).resource));
-    i = 0 as ::core::ffi::c_uint;
-    while i < (*swapchain).state.desc.backbuffer_count {
-        wined3d_resource_reference(
-            core::ptr::addr_of_mut!((**(*swapchain).back_buffers.offset(i as isize)).resource),
-        );
+    i = 0;
+    while i < (*swapchain).state.desc.backbuffer_count
+    {
+        wined3d_resource_reference(core::ptr::addr_of_mut!((**(*swapchain).back_buffers.offset(i as isize)).resource));
         i = i.wrapping_add(1);
     }
+
     wined3d_device_context_submit(core::ptr::addr_of_mut!((*cs).c), WINED3D_CS_QUEUE_DEFAULT);
-    /* Limit input latency by limiting the number of presents that we can get
-     * ahead of the worker thread. */
-    while (pending as ::core::ffi::c_uint) >= (*swapchain).max_frame_latency {
-        InterlockedExchange(
-            core::ptr::addr_of_mut!((*cs).waiting_for_present) as *mut ::core::ffi::c_long,
-            TRUE as ::core::ffi::c_long,
-        );
-        pending = InterlockedCompareExchange(
-            core::ptr::addr_of_mut!((*cs).pending_presents) as *mut ::core::ffi::c_long,
-            0 as ::core::ffi::c_long,
-            0 as ::core::ffi::c_long,
-        ) as LONG;
-        if (pending as ::core::ffi::c_uint) >= (*swapchain).max_frame_latency
-            || InterlockedCompareExchange(
-                core::ptr::addr_of_mut!((*cs).waiting_for_present) as *mut ::core::ffi::c_long,
-                FALSE as ::core::ffi::c_long,
-                TRUE as ::core::ffi::c_long,
-            ) == 0
-        {
-            WINE_TRACE_!(__wine_dbch_d3d_perf,
-                "Reached latency limit (%u frames), blocking to wait.\n",
-                (*swapchain).max_frame_latency,
-            );
-            wined3d_mutex_unlock();
-            WaitForSingleObject((*cs).present_event, INFINITE);
-            wined3d_mutex_lock();
-            WINE_TRACE_!(__wine_dbch_d3d_perf,"Woken up from the wait.\n");
-        }
-    }
+
+    return WINED3D_OK;
 }
 
 unsafe extern "C" fn wined3d_cs_exec_clear(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
@@ -1789,36 +1651,39 @@ unsafe extern "C" fn wined3d_cs_exec_draw(cs: *mut wined3d_cs, data: *const ::co
 
 unsafe extern "C" fn reference_graphics_pipeline_resources(
     context: *mut wined3d_device_context,
-    indexed: BOOL,
+    indexed: bool,
     d3d_info: *const wined3d_d3d_info,
 ) {
     let state: *const wined3d_state = (*context).state;
-    let mut i: ::core::ffi::c_uint;
+    let mut i: core::ffi::c_uint;
 
-    if indexed != 0 {
-        wined3d_device_context_reference_resource(context, &raw mut (*(*state).index_buffer).resource);
+    if indexed {
+        wined3d_device_context_reference_resource(
+            context,
+            core::ptr::addr_of_mut!((*(*state).index_buffer).resource),
+        );
     }
-    i = 0 as ::core::ffi::c_uint;
+    i = 0;
     while (i as usize) < ARRAY_SIZE!((*state).streams) as usize {
         if !(*state).streams[i as usize].buffer.is_null() {
             wined3d_device_context_reference_resource(
                 context,
-                &raw mut (*(*state).streams[i as usize].buffer).resource,
+                core::ptr::addr_of_mut!((*(*state).streams[i as usize].buffer).resource),
             );
         }
         i = i.wrapping_add(1);
     }
-    i = 0 as ::core::ffi::c_uint;
+    i = 0;
     while (i as usize) < ARRAY_SIZE!((*state).stream_output) as usize {
         if !(*state).stream_output[i as usize].buffer.is_null() {
             wined3d_device_context_reference_resource(
                 context,
-                &raw mut (*(*state).stream_output[i as usize].buffer).resource,
+                core::ptr::addr_of_mut!((*(*state).stream_output[i as usize].buffer).resource),
             );
         }
         i = i.wrapping_add(1);
     }
-    i = 0 as ::core::ffi::c_uint;
+    i = 0;
     while i < (*d3d_info).limits.max_rt_count {
         if !(*state).fb.render_targets[i as usize].is_null() {
             wined3d_device_context_reference_resource(
@@ -1828,12 +1693,12 @@ unsafe extern "C" fn reference_graphics_pipeline_resources(
         }
         i = i.wrapping_add(1);
     }
-    i = 0 as ::core::ffi::c_uint;
-    while (i as usize) < (WINED3D_PUSH_CONSTANTS_COUNT as usize) {
+    i = 0;
+    while i < WINED3D_PUSH_CONSTANTS_COUNT {
         if !(*(*context).device).push_constants[i as usize].is_null() {
             wined3d_device_context_reference_resource(
                 context,
-                &raw mut (*(*(*context).device).push_constants[i as usize]).resource,
+                core::ptr::addr_of_mut!((*(*(*context).device).push_constants[i as usize]).resource),
             );
         }
         i = i.wrapping_add(1);
@@ -1843,12 +1708,12 @@ unsafe extern "C" fn reference_graphics_pipeline_resources(
     }
     reference_shader_resources(
         context,
-        !((1 as ::core::ffi::c_uint) << WINED3D_SHADER_TYPE_COMPUTE),
+        !(1 << WINED3D_SHADER_TYPE_COMPUTE),
     );
     reference_unordered_access_resources(
         context,
-        (*state).shader[WINED3D_SHADER_TYPE_PIXEL as usize],
-        &raw const (*state).unordered_access_view[WINED3D_PIPELINE_GRAPHICS as usize]
+        (*state).shader[(WINED3D_SHADER_TYPE_PIXEL) as usize],
+        core::ptr::addr_of!((*state).unordered_access_view[(WINED3D_PIPELINE_GRAPHICS) as usize])
             as *const *mut wined3d_unordered_access_view,
     );
 }
@@ -1873,35 +1738,40 @@ pub unsafe extern "C" fn wined3d_device_context_emit_draw(context: *mut wined3d_
     (*op).parameters.u.direct.instance_count = instance_count;
     (*op).parameters.indexed = indexed as BOOL;
 
-    reference_graphics_pipeline_resources(context, indexed as BOOL, d3d_info);
+    reference_graphics_pipeline_resources(context, ((indexed as BOOL) != 0), d3d_info);
 
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_context_draw_indirect(
-    mut context: *mut wined3d_device_context,
-    mut buffer: *mut wined3d_buffer,
-    mut offset: ::core::ffi::c_uint,
-    mut indexed: bool,
+    context: *mut wined3d_device_context,
+    buffer: *mut wined3d_buffer,
+    offset: ::core::ffi::c_uint,
+    indexed: bool,
 ) {
-    let mut d3d_info: *const wined3d_d3d_info = &raw mut (*(*(*context).device).adapter).d3d_info;
-    let mut state: *const wined3d_state = (*context).state;
+    let d3d_info: *const wined3d_d3d_info = core::ptr::addr_of!((*(*(*context).device).adapter).d3d_info);
+    let state: *const wined3d_state = (*context).state;
     let mut op: *mut wined3d_cs_draw = core::ptr::null_mut::<wined3d_cs_draw>();
+
     wined3d_device_context_lock(context);
-    op = wined3d_device_context_require_space(
-        context,
-        core::mem::size_of::<wined3d_cs_draw>() as size_t,
-        WINED3D_CS_QUEUE_DEFAULT,
-    ) as *mut wined3d_cs_draw;
+
+    if indexed && (*state).index_buffer.is_null() {
+        wined3d_device_context_unlock(context);
+        return;
+    }
+
+    op = wined3d_device_context_require_space(context, core::mem::size_of::<wined3d_cs_draw>() as size_t, WINED3D_CS_QUEUE_DEFAULT) as *mut wined3d_cs_draw;
     (*op).opcode = WINED3D_CS_OP_DRAW;
     (*op).primitive_type = (*state).primitive_type;
     (*op).patch_vertex_count = (*state).patch_vertex_count;
-    (*op).parameters.indirect = TRUE as BOOL;
+    (*op).parameters.indirect = (TRUE as i32);
     (*op).parameters.u.indirect.buffer = buffer;
     (*op).parameters.u.indirect.offset = offset;
     (*op).parameters.indexed = indexed as BOOL;
-    reference_graphics_pipeline_resources(context, indexed as BOOL, d3d_info);
-    wined3d_device_context_reference_resource(context, &raw mut (*buffer).resource);
+
+    reference_graphics_pipeline_resources(context, indexed, d3d_info);
+    wined3d_device_context_reference_resource(context, core::ptr::addr_of_mut!((*buffer).resource));
+
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
     wined3d_device_context_unlock(context);
 }
@@ -2022,40 +1892,43 @@ pub unsafe extern "C" fn wined3d_device_context_emit_set_scissor_rects(mut conte
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
 }
 
-unsafe extern "C" fn wined3d_cs_exec_set_rendertarget_views(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
+unsafe extern "C" fn wined3d_cs_exec_set_rendertarget_views(cs: *mut wined3d_cs, data: *const ::core::ffi::c_void) {
     let op: *const wined3d_cs_set_rendertarget_views = data as *const wined3d_cs_set_rendertarget_views;
     let device: *mut wined3d_device = (*cs).c.device;
-    let mut i: core::ffi::c_uint = 0;
-
+    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     while i < (*op).count {
-        let prev: *mut wined3d_rendertarget_view = (*cs).state.fb.render_targets[((*op).start_idx.wrapping_add(i)) as usize];
-        let view: *mut wined3d_rendertarget_view = *(&raw const (*op).views as *const *mut wined3d_rendertarget_view).offset(i as isize);
-        let prev_alpha_swizzle: bool;
-        let curr_alpha_swizzle: bool;
-        let prev_srgb_write: bool;
-        let curr_srgb_write: bool;
+        let prev: *mut wined3d_rendertarget_view = (*cs).state.fb.render_targets[(*op).start_idx.wrapping_add(i) as usize];
+        let view: *mut wined3d_rendertarget_view =
+            *(core::ptr::addr_of!((*op).views) as *const *mut wined3d_rendertarget_view).add(i as usize);
+        let mut prev_alpha_swizzle: bool;
+        let mut curr_alpha_swizzle: bool;
+        let mut prev_srgb_write: bool;
+        let mut curr_srgb_write: bool;
 
-        (*cs).state.fb.render_targets[((*op).start_idx.wrapping_add(i)) as usize] = view;
+        (*cs).state.fb.render_targets[(*op).start_idx.wrapping_add(i) as usize] = view;
 
-        prev_alpha_swizzle = !prev.is_null() && (*(*prev).format).id == WINED3DFMT_A8_UNORM;
-        curr_alpha_swizzle = !view.is_null() && (*(*view).format).id == WINED3DFMT_A8_UNORM;
+        prev_alpha_swizzle = !prev.is_null()
+            && ((*(*prev).format).id as ::core::ffi::c_uint == WINED3DFMT_A8_UNORM as ::core::ffi::c_uint);
+        curr_alpha_swizzle = !view.is_null()
+            && ((*(*view).format).id as ::core::ffi::c_uint == WINED3DFMT_A8_UNORM as ::core::ffi::c_uint);
         if prev_alpha_swizzle != curr_alpha_swizzle {
-            device_invalidate_state(device, STATE_SHADER!((WINED3D_SHADER_TYPE_PIXEL) as i32));
+            device_invalidate_state(device, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL));
         }
 
-        if ((((*(*device).adapter).d3d_info.wined3d_creation_flags) & WINED3D_SRGB_READ_WRITE_CONTROL) == 0)
-            || (*cs).state.render_states[(WINED3D_RS_SRGBWRITEENABLE) as usize] != 0
+        if ((*(*device).adapter).d3d_info.wined3d_creation_flags & WINED3D_SRGB_READ_WRITE_CONTROL as u32) == 0
+            || (*cs).state.extra_ps_args.srgb_write as ::core::ffi::c_int != 0
         {
-            prev_srgb_write = !prev.is_null() && ((*prev).format_caps & WINED3D_FORMAT_CAP_SRGB_WRITE) != 0;
-            curr_srgb_write = !view.is_null() && ((*view).format_caps & WINED3D_FORMAT_CAP_SRGB_WRITE) != 0;
+            prev_srgb_write = !prev.is_null()
+                && ((*prev).format_caps & WINED3D_FORMAT_CAP_SRGB_WRITE as ::core::ffi::c_uint) != 0;
+            curr_srgb_write = !view.is_null()
+                && ((*view).format_caps & WINED3D_FORMAT_CAP_SRGB_WRITE as ::core::ffi::c_uint) != 0;
             if prev_srgb_write != curr_srgb_write {
-                device_invalidate_state(device, STATE_RENDER!(WINED3D_RS_SRGBWRITEENABLE));
+                device_invalidate_state(device, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL));
             }
         }
 
         i = i.wrapping_add(1);
     }
-
     device_invalidate_state(device, (STATE_FRAMEBUFFER as u32));
 }
 #[no_mangle]
@@ -2345,8 +2218,6 @@ unsafe extern "C" fn texture_binding_might_invalidate_ps(
 ) -> bool {
     let mut old_usage: core::ffi::c_uint;
     let mut new_usage: core::ffi::c_uint;
-    let mut old_caps: core::ffi::c_uint;
-    let mut new_caps: core::ffi::c_uint;
     let mut old_format: *const wined3d_format;
     let mut new_format: *const wined3d_format;
 
@@ -2354,7 +2225,6 @@ unsafe extern "C" fn texture_binding_might_invalidate_ps(
         return true;
     }
 
-    /* 1.x pixel shaders need to be recompiled based on the resource type. */
     old_usage = (*(*prev).resource).usage as core::ffi::c_uint;
     new_usage = (*(*view).resource).usage as core::ffi::c_uint;
     if (*(*view).resource).type_ as core::ffi::c_uint
@@ -2366,9 +2236,9 @@ unsafe extern "C" fn texture_binding_might_invalidate_ps(
 
     old_format = (*(*prev).resource).format;
     new_format = (*(*view).resource).format;
-    old_caps = (*(*prev).resource).format_caps;
-    new_caps = (*(*view).resource).format_caps;
-    if (old_caps & WINED3D_FORMAT_CAP_SHADOW) != (new_caps & WINED3D_FORMAT_CAP_SHADOW) {
+    if ((*old_format).attrs as core::ffi::c_uint & WINED3D_FORMAT_ATTR_SHADOW)
+        != ((*new_format).attrs as core::ffi::c_uint & WINED3D_FORMAT_ATTR_SHADOW)
+    {
         return true;
     }
 
@@ -2382,7 +2252,7 @@ unsafe extern "C" fn texture_binding_might_invalidate_ps(
         return false;
     }
 
-    return true;
+    true
 }
 
 unsafe extern "C" fn wined3d_cs_exec_set_texture(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
@@ -2513,7 +2383,7 @@ pub unsafe extern "C" fn wined3d_device_context_emit_set_unordered_access_views(
     op = wined3d_device_context_require_space(
         context,
         (core::mem::offset_of!(wined3d_cs_set_unordered_access_views, uavs)
-            + (count as usize) * core::mem::size_of::<C2RustUnnamed_45>()) as size_t,
+            + (count as usize) * core::mem::size_of::<wined3d_cs_uav_entry>()) as size_t,
         WINED3D_CS_QUEUE_DEFAULT,
     ) as *mut wined3d_cs_set_unordered_access_views;
     (*op).opcode = WINED3D_CS_OP_SET_UNORDERED_ACCESS_VIEWS;
@@ -2737,51 +2607,7 @@ pub unsafe extern "C" fn wined3d_device_context_emit_set_texture_state(mut conte
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
 }
 
-unsafe extern "C" fn wined3d_cs_exec_set_transform(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
-    let op: *const wined3d_cs_set_transform = data as *const wined3d_cs_set_transform;
-    (*cs).state.transforms[(*op).state as usize] = (*op).matrix;
-    if (*op).state as u32 == WINED3D_TS_PROJECTION as u32
-        && (*cs).state.render_states[WINED3D_RS_FOGENABLE as usize] != 0
-        && (*cs).state.render_states[WINED3D_RS_FOGTABLEMODE as usize] != WINED3D_FOG_NONE as u32
-    {
-        device_invalidate_state((*cs).c.device, STATE_SHADER!((WINED3D_SHADER_TYPE_VERTEX) as i32));
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn wined3d_device_context_emit_set_transform(mut context: *mut wined3d_device_context, mut state: wined3d_transform_state, mut matrix: *const wined3d_matrix) {
-    let mut op: *mut wined3d_cs_set_transform = ::core::ptr::null_mut::<wined3d_cs_set_transform>();
-    op = wined3d_device_context_require_space(
-        context,
-        ::core::mem::size_of::<wined3d_cs_set_transform>() as size_t,
-        WINED3D_CS_QUEUE_DEFAULT,
-    ) as *mut wined3d_cs_set_transform;
-    (*op).opcode = WINED3D_CS_OP_SET_TRANSFORM;
-    (*op).state = state;
-    (*op).matrix = *matrix;
-    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
-}
 
-unsafe extern "C" fn wined3d_cs_exec_set_clip_plane(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
-    let op: *const wined3d_cs_set_clip_plane = data as *const wined3d_cs_set_clip_plane;
-
-    (*cs).state.clip_planes[(*op).plane_idx as usize] = (*op).plane;
-    device_invalidate_state((*cs).c.device, (STATE_CLIPPLANE!(((*op).plane_idx) as i32)) as u32);
-}
-#[no_mangle]
-pub unsafe extern "C" fn wined3d_device_context_emit_set_clip_plane(context: *mut wined3d_device_context, plane_idx: ::core::ffi::c_uint, plane: *const wined3d_vec4) {
-    let mut op: *mut wined3d_cs_set_clip_plane = core::ptr::null_mut();
-
-    op = wined3d_device_context_require_space(
-        context,
-        core::mem::size_of::<wined3d_cs_set_clip_plane>(),
-        WINED3D_CS_QUEUE_DEFAULT,
-    ) as *mut wined3d_cs_set_clip_plane;
-    (*op).opcode = WINED3D_CS_OP_SET_CLIP_PLANE;
-    (*op).plane_idx = plane_idx as UINT;
-    (*op).plane = *plane;
-
-    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
-}
 
 unsafe extern "C" fn wined3d_cs_exec_set_color_key(
     mut cs: *mut wined3d_cs,
@@ -3829,13 +3655,12 @@ unsafe extern "C" fn wined3d_cs_exec_update_sub_resource(mut cs: *mut wined3d_cs
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_device_context_emit_update_sub_resource(mut context: *mut wined3d_device_context, mut resource: *mut wined3d_resource, mut sub_resource_idx: ::core::ffi::c_uint, mut box_0: *const wined3d_box, mut data: *const ::core::ffi::c_void, mut row_pitch: ::core::ffi::c_uint, mut slice_pitch: ::core::ffi::c_uint) {
-    let mut op: *mut wined3d_cs_update_sub_resource =
-        ::core::ptr::null_mut::<wined3d_cs_update_sub_resource>();
+pub unsafe extern "C" fn wined3d_device_context_emit_update_sub_resource(context: *mut wined3d_device_context, resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, box_0: *const wined3d_box, data: *const ::core::ffi::c_void, row_pitch: ::core::ffi::c_uint, slice_pitch: ::core::ffi::c_uint) {
+    let mut op: *mut wined3d_cs_update_sub_resource = core::ptr::null_mut();
     let mut map_desc: wined3d_map_desc = wined3d_map_desc {
         row_pitch: 0,
         slice_pitch: 0,
-        data: ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        data: core::ptr::null_mut(),
     };
     let mut dummy_box: wined3d_box = wined3d_box {
         left: 0,
@@ -3847,66 +3672,107 @@ pub unsafe extern "C" fn wined3d_device_context_emit_update_sub_resource(mut con
     };
     let mut bo: upload_bo = upload_bo {
         addr: wined3d_const_bo_address {
-            buffer_object: ::core::ptr::null_mut::<wined3d_bo>(),
-            addr: ::core::ptr::null::<BYTE>(),
+            buffer_object: core::ptr::null_mut(),
+            addr: core::ptr::null(),
         },
         flags: 0,
     };
-    if (*resource).type_ as ::core::ffi::c_uint
-        == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint
-        && (*box_0).right.wrapping_sub((*box_0).left) == (*resource).size
+
+    if (*resource).type_ as u32 == WINED3D_RTYPE_BUFFER
+        && ((*box_0).right as u32).wrapping_sub((*box_0).left as u32) == (*resource).size
     {
         invalidate_client_address(resource);
     }
+
     if (*(*context).ops)
         .map_upload_bo
         .unwrap_unchecked()(
         context,
         resource,
         sub_resource_idx,
-        &raw mut map_desc,
+        core::ptr::addr_of_mut!(map_desc),
         box_0,
-        WINED3D_MAP_WRITE as uint32_t,
-    ) {
-        wined3d_format_copy_data(
-            (*resource).format,
-            data as *const uint8_t,
-            row_pitch,
-            slice_pitch,
-            map_desc.data as *mut uint8_t,
-            map_desc.row_pitch as ::core::ffi::c_uint,
-            map_desc.slice_pitch as ::core::ffi::c_uint,
-            ((*box_0).right as ::core::ffi::c_uint)
-                .wrapping_sub((*box_0).left as ::core::ffi::c_uint),
-            ((*box_0).bottom as ::core::ffi::c_uint)
-                .wrapping_sub((*box_0).top as ::core::ffi::c_uint),
-            ((*box_0).back as ::core::ffi::c_uint)
-                .wrapping_sub((*box_0).front as ::core::ffi::c_uint),
-        );
+        WINED3D_MAP_WRITE,
+    ) != false
+    {
+        let format: *const wined3d_format = (*resource).format;
+        if ((*format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+            let uv_height: u32 = (*format).uv_height;
+            let uv_width: u32 = (*format).uv_width;
+            let box_w: u32 = ((*box_0).right as u32).wrapping_sub((*box_0).left as u32);
+            let box_h: u32 = ((*box_0).bottom as u32).wrapping_sub((*box_0).top as u32);
+            let box_d: u32 = ((*box_0).back as u32).wrapping_sub((*box_0).front as u32);
+
+            wined3d_format_copy_data(
+                (*format).plane_formats[0 as usize],
+                data as *const u8,
+                row_pitch,
+                slice_pitch,
+                map_desc.data as *mut u8,
+                map_desc.row_pitch as u32,
+                map_desc.slice_pitch as u32,
+                box_w,
+                box_h,
+                box_d,
+            );
+            wined3d_format_copy_data(
+                (*format).plane_formats[1 as usize],
+                (data as *const u8).offset(
+                    (row_pitch as isize).wrapping_mul(
+                        ((*box_0).bottom as i32).wrapping_sub((*box_0).top as i32) as isize,
+                    ),
+                ),
+                row_pitch.wrapping_mul(2) / uv_width,
+                slice_pitch.wrapping_mul(2) / uv_width / uv_height,
+                (map_desc.data as *mut u8).offset(map_desc.slice_pitch as isize),
+                (map_desc.row_pitch as u32).wrapping_mul(2) / uv_width,
+                (map_desc.slice_pitch as u32).wrapping_mul(2) / uv_width
+                    / uv_height,
+                box_w / uv_width,
+                box_h / uv_height,
+                box_d,
+            );
+        } else {
+            wined3d_format_copy_data(
+                format,
+                data as *const u8,
+                row_pitch,
+                slice_pitch,
+                map_desc.data as *mut u8,
+                map_desc.row_pitch as u32,
+                map_desc.slice_pitch as u32,
+                ((*box_0).right as u32).wrapping_sub((*box_0).left as u32),
+                ((*box_0).bottom as u32).wrapping_sub((*box_0).top as u32),
+                ((*box_0).back as u32).wrapping_sub((*box_0).front as u32),
+            );
+        }
+
         (*(*context).ops)
             .unmap_upload_bo
             .unwrap_unchecked()(
             context,
             resource,
             sub_resource_idx,
-            &raw mut dummy_box,
-            &raw mut bo,
+            core::ptr::addr_of_mut!(dummy_box),
+            core::ptr::addr_of_mut!(bo),
         );
         wined3d_device_context_upload_bo(
             context,
             resource,
             sub_resource_idx,
             box_0,
-            &raw mut bo,
-            map_desc.row_pitch as ::core::ffi::c_uint,
-            map_desc.slice_pitch as ::core::ffi::c_uint,
+            core::ptr::addr_of_mut!(bo),
+            map_desc.row_pitch as u32,
+            map_desc.slice_pitch as u32,
         );
         return;
     }
+
     wined3d_resource_wait_idle(resource);
+
     op = wined3d_device_context_require_space(
         context,
-        ::core::mem::size_of::<wined3d_cs_update_sub_resource>() as size_t,
+        core::mem::size_of::<wined3d_cs_update_sub_resource>(),
         WINED3D_CS_QUEUE_MAP,
     ) as *mut wined3d_cs_update_sub_resource;
     (*op).opcode = WINED3D_CS_OP_UPDATE_SUB_RESOURCE;
@@ -3914,10 +3780,11 @@ pub unsafe extern "C" fn wined3d_device_context_emit_update_sub_resource(mut con
     (*op).sub_resource_idx = sub_resource_idx;
     (*op).box_ = *box_0;
     (*op).bo.addr.buffer_object = core::ptr::null_mut();
-    (*op).bo.addr.addr = data as *const BYTE;
-    (*op).bo.flags = 0 as uint32_t;
+    (*op).bo.addr.addr = data as *const u8;
+    (*op).bo.flags = 0;
     (*op).row_pitch = row_pitch;
     (*op).slice_pitch = slice_pitch;
+
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_MAP);
     wined3d_device_context_finish(context, WINED3D_CS_QUEUE_MAP);
 }
@@ -4089,7 +3956,7 @@ pub unsafe extern "C" fn wined3d_device_context_emit_execute_command_list(contex
     op = wined3d_device_context_require_space(context, core::mem::size_of::<wined3d_cs_execute_command_list>() as size_t, WINED3D_CS_QUEUE_DEFAULT) as *mut wined3d_cs_execute_command_list;
     (*op).opcode = WINED3D_CS_OP_EXECUTE_COMMAND_LIST;
     (*op).list = list;
-    ((*(*context).ops).reference_command_list.unwrap_unchecked())(context, list);
+    ((*(*context).ops).reference_command_list.unwrap_unchecked())(context, (list).cast());
     wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
     if restore_state {
         wined3d_device_context_set_state(context, (*context).state);
@@ -4162,40 +4029,47 @@ unsafe extern "C" fn wined3d_cs_st_finish(
 
 unsafe extern "C" fn get_map_pitch(
     format: *const wined3d_format,
-    box_0: *const wined3d_box,
+    box_: *const wined3d_box,
     map_desc: *mut wined3d_map_desc,
     size: *mut size_t,
 ) {
-    let height: ::core::ffi::c_uint =
-        ((*box_0).bottom as ::core::ffi::c_uint).wrapping_sub((*box_0).top as ::core::ffi::c_uint);
-    let width: ::core::ffi::c_uint =
-        ((*box_0).right as ::core::ffi::c_uint).wrapping_sub((*box_0).left as ::core::ffi::c_uint);
-    let depth: ::core::ffi::c_uint =
-        ((*box_0).back as ::core::ffi::c_uint).wrapping_sub((*box_0).front as ::core::ffi::c_uint);
+    let height: u32 = ((*box_).bottom as u32).wrapping_sub((*box_).top as u32);
+    let width: u32 = ((*box_).right as u32).wrapping_sub((*box_).left as u32);
+    let depth: u32 = ((*box_).back as u32).wrapping_sub((*box_).front as u32);
+
     wined3d_format_calculate_pitch(
         format,
-        1 as ::core::ffi::c_uint,
+        1,
         width,
         height,
         core::ptr::addr_of_mut!((*map_desc).row_pitch),
         core::ptr::addr_of_mut!((*map_desc).slice_pitch),
     );
-    *size = (depth as UINT)
-        .wrapping_sub(1 as UINT)
-        .wrapping_mul((*map_desc).slice_pitch)
-        .wrapping_add(
-            (height as UINT)
-                .wrapping_sub(1 as UINT)
-                .wrapping_div((*format).block_height)
-                .wrapping_mul((*map_desc).row_pitch),
-        )
-        .wrapping_add(
-            (width as UINT)
-                .wrapping_add((*format).block_width)
-                .wrapping_sub(1 as UINT)
-                .wrapping_div((*format).block_width)
-                .wrapping_mul((*format).block_byte_count),
+
+    if ((*format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+        *size = wined3d_format_calculate_size(
+            format,
+            1,
+            width,
+            height,
+            1,
         ) as size_t;
+    } else {
+        *size = (depth.wrapping_sub(1))
+            .wrapping_mul((*map_desc).slice_pitch)
+            .wrapping_add(
+                (height.wrapping_sub(1))
+                    .wrapping_div((*format).block_height)
+                    .wrapping_mul((*map_desc).row_pitch),
+            )
+            .wrapping_add(
+                (width
+                    .wrapping_add((*format).block_width)
+                    .wrapping_sub(1))
+                    .wrapping_div((*format).block_width)
+                    .wrapping_mul((*format).block_byte_count),
+            ) as size_t;
+    }
 }
 
 unsafe extern "C" fn wined3d_cs_map_upload_bo(
@@ -4383,25 +4257,19 @@ unsafe extern "C" fn wined3d_cs_queue_is_empty(
     return (core::ptr::read_volatile(core::ptr::addr_of!((*queue).head) as *const ULONG) == (*queue).tail) as BOOL;
 }
 
-unsafe extern "C" fn wined3d_cs_queue_submit(mut queue: *mut wined3d_cs_queue, mut cs: *mut wined3d_cs) {
-    let mut packet: *mut wined3d_cs_packet = core::ptr::null_mut();
+unsafe extern "C" fn wined3d_cs_queue_submit(queue: *mut wined3d_cs_queue, cs: *mut wined3d_cs) {
+    let mut packet: *mut wined3d_cs_packet = core::ptr::null_mut::<wined3d_cs_packet>();
     let mut packet_size: size_t = 0;
-    packet = (core::ptr::addr_of_mut!((*queue).data) as *mut BYTE)
-        .offset(((*queue).head as ::core::ffi::c_uint & WINED3D_CS_QUEUE_MASK) as isize)
+    packet = (&raw mut (*queue).data as *mut BYTE)
+        .offset(((*queue).head as usize & (WINED3D_CS_QUEUE_MASK) as usize) as isize)
         as *mut BYTE as *mut wined3d_cs_packet;
-    TRACE!(
-        "Queuing op %s at %p.\n",
-        debug_cs_op(*(core::ptr::addr_of_mut!((*packet).data) as *mut BYTE as *const wined3d_cs_op)),
-        packet
-    );
-    packet_size = (FIELD_OFFSET!(wined3d_cs_packet, data[(*packet).size as usize]) as usize)
-        as size_t;
-    InterlockedExchange(
-        core::ptr::addr_of_mut!((*queue).head) as *mut LONG,
+    packet_size = FIELD_OFFSET!(wined3d_cs_packet, data[(*packet).size as usize]) as size_t;
+    WriteRelease(
+        &raw mut (*queue).head as *mut LONG,
         ((*queue).head as size_t).wrapping_add(packet_size) as LONG,
     );
     if InterlockedCompareExchange(
-        core::ptr::addr_of_mut!((*cs).waiting_for_event) as *mut LONG,
+        &raw mut (*cs).waiting_for_event as *mut LONG,
         (FALSE as i32),
         (TRUE as i32),
     ) != 0
@@ -4619,52 +4487,44 @@ unsafe extern "C" fn wined3d_cs_command_unlock(cs: *const wined3d_cs) {
 }
 
 unsafe extern "C" fn wined3d_cs_execute_next(cs: *mut wined3d_cs, queue: *mut wined3d_cs_queue) -> bool {
-    let mut packet: *mut wined3d_cs_packet = core::ptr::null_mut();
-    let mut opcode: wined3d_cs_op = WINED3D_CS_OP_NOP;
+    let mut packet: *mut wined3d_cs_packet;
+    let mut opcode: wined3d_cs_op;
     let mut tail: SIZE_T;
 
     tail = (*queue).tail as SIZE_T;
     packet = wined3d_next_cs_packet(
-        core::ptr::addr_of_mut!((*queue).data) as *const u8,
-        core::ptr::addr_of_mut!(tail),
+        core::ptr::addr_of_mut!((*queue).data) as *mut BYTE,
+        &mut tail,
         WINED3D_CS_QUEUE_MASK as SIZE_T,
     );
 
     if (*packet).size != 0 {
-        opcode = *(core::ptr::addr_of_mut!((*packet).data) as *mut BYTE as *const wined3d_cs_op);
+        opcode = *(core::ptr::addr_of_mut!((*packet).data) as *const wined3d_cs_op);
 
-        TRACE!(
-            "Executing %s at %p.\n",
-            debug_cs_op(opcode),
-            packet
-        );
-
-        if opcode as ::core::ffi::c_uint >= WINED3D_CS_OP_STOP as ::core::ffi::c_uint {
-            if opcode as ::core::ffi::c_uint > WINED3D_CS_OP_STOP as ::core::ffi::c_uint {
-                ERR!("Invalid opcode %#x.\n", opcode as ::core::ffi::c_uint);
+        if (opcode as u32) >= (WINED3D_CS_OP_STOP as u32) {
+            if (opcode as u32) > (WINED3D_CS_OP_STOP as u32) {
+                ERR!(
+                    b"Invalid opcode %#x.\n\0" as *const u8 as PCHAR,
+                    opcode as u32,
+                );
             }
             return false;
         }
 
         wined3d_cs_command_lock(cs);
-        (wined3d_cs_op_handlers[opcode as usize].unwrap_unchecked())(
+        (wined3d_cs_op_handlers[opcode as usize])
+            .unwrap_unchecked()(
             cs,
-            core::ptr::addr_of_mut!((*packet).data) as *mut BYTE as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!((*packet).data) as *const core::ffi::c_void,
         );
         wined3d_cs_command_unlock(cs);
-
-        TRACE!(
-            "%s at %p executed.\n",
-            debug_cs_op(opcode),
-            packet
-        );
     }
 
-    InterlockedExchange(
+    WriteRelease(
         core::ptr::addr_of_mut!((*queue).tail) as *mut LONG,
         tail as LONG,
     );
-    return true;
+    true
 }
 
 unsafe extern "C" fn wined3d_cs_exec_execute_command_list(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
@@ -4811,36 +4671,35 @@ pub unsafe extern "C" fn wined3d_device_context_flush_mapped_buffer(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_cs_create(device: *mut wined3d_device, levels: *const wined3d_feature_level, level_count: ::core::ffi::c_uint) -> *mut wined3d_cs {
-    let d3d_info: *const wined3d_d3d_info = ::core::ptr::addr_of!((*(*device).adapter).d3d_info);
-    let mut cs: *mut wined3d_cs = ::core::ptr::null_mut();
+    let d3d_info: *const wined3d_d3d_info = core::ptr::addr_of!((*(*device).adapter).d3d_info);
+    let mut cs: *mut wined3d_cs = core::ptr::null_mut();
 
-    cs = calloc(1, (::core::mem::size_of::<wined3d_cs>()) as _) as *mut wined3d_cs;
+    cs = calloc(1, (core::mem::size_of::<wined3d_cs>()) as _) as *mut wined3d_cs;
     if cs.is_null() {
-        return ::core::ptr::null_mut();
+        return core::ptr::null_mut();
     }
 
-    if wined3d_state_create(device, levels, level_count, ::core::ptr::addr_of_mut!((*cs).c.state)) < 0 {
-        free(cs as *mut ::core::ffi::c_void);
-        return ::core::ptr::null_mut();
+    if wined3d_state_create(device, levels, level_count, core::ptr::addr_of_mut!((*cs).c.state)) < 0 {
+        free(cs as *mut core::ffi::c_void);
+        return core::ptr::null_mut();
     }
 
-    (*cs).c.ops = ::core::ptr::addr_of!(wined3d_cs_st_ops);
+    (*cs).c.ops = core::ptr::addr_of!(wined3d_cs_st_ops);
     (*cs).c.device = device;
-    (*cs).serialize_commands = (((TRACE_ON!(__wine_dbch_d3d_sync)) != 0)
-        || (wined3d_settings.cs_multithreaded & WINED3D_CSMT_SERIALIZE) != 0) as BOOL;
+    (*cs).serialize_commands = (((TRACE_ON!(__wine_dbch_d3d_sync)) != 0) || (wined3d_settings.cs_multithreaded & WINED3D_CSMT_SERIALIZE) != 0) as BOOL;
 
     if (*cs).serialize_commands != 0 {
-        WINE_ERR_!(__wine_dbch_d3d_sync, "Forcing serialization of all command streams.\n");
+        WINE_ERR_!(__wine_dbch_d3d_sync,b"Forcing serialization of all command streams.\n\0".as_ptr() as PCHAR);
     }
 
     state_init(
-        ::core::ptr::addr_of_mut!((*cs).state),
+        core::ptr::addr_of_mut!((*cs).state),
         d3d_info,
         WINED3D_STATE_NO_REF | WINED3D_STATE_INIT_DEFAULT,
         (*(*cs).c.state).feature_level,
     );
 
-    (*cs).data_size = WINED3D_INITIAL_CS_SIZE as usize;
+    (*cs).data_size = WINED3D_INITIAL_CS_SIZE;
 
     'fail: {
         (*cs).data = malloc((*cs).data_size);
@@ -4848,28 +4707,26 @@ pub unsafe extern "C" fn wined3d_cs_create(device: *mut wined3d_device, levels: 
             break 'fail;
         }
 
-        if wined3d_settings.cs_multithreaded & WINED3D_CSMT_ENABLE != 0 {
+        if (wined3d_settings.cs_multithreaded & WINED3D_CSMT_ENABLE) != 0 {
             if (*d3d_info).fences() == 0 {
-                WARN!("Disabling CSMT, adapter doesn't support fences.\n");
+                WARN!(b"Disabling CSMT, adapter doesn't support fences.\n\0".as_ptr() as PCHAR);
                 wined3d_settings.cs_multithreaded &= !WINED3D_CSMT_ENABLE;
             }
         }
 
-        if wined3d_settings.cs_multithreaded & WINED3D_CSMT_ENABLE != 0
-            && RtlIsCriticalSectionLockedByThread(
-                (*(*NtCurrentTeb()).ProcessEnvironmentBlock).LoaderLock as *mut RTL_CRITICAL_SECTION,
-            ) == 0
+        if (wined3d_settings.cs_multithreaded & WINED3D_CSMT_ENABLE) != 0
+            && RtlIsCriticalSectionLockedByThread((*(*NtCurrentTeb()).ProcessEnvironmentBlock).LoaderLock as *mut RTL_CRITICAL_SECTION) == 0
         {
-            (*cs).c.ops = ::core::ptr::addr_of!(wined3d_cs_mt_ops);
+            (*cs).c.ops = core::ptr::addr_of!(wined3d_cs_mt_ops);
 
             if pNtAlertThreadByThreadId.is_none() {
                 let ntdll: HANDLE = GetModuleHandleW(RUSTCONV_WSTR_80073828D8A0.as_ptr()) as HANDLE;
 
-                pNtAlertThreadByThreadId = ::core::mem::transmute(GetProcAddress(
+                pNtAlertThreadByThreadId = core::mem::transmute(GetProcAddress(
                     ntdll as HINSTANCE,
                     b"NtAlertThreadByThreadId\0".as_ptr() as LPCSTR,
                 ));
-                pNtWaitForAlertByThreadId = ::core::mem::transmute(GetProcAddress(
+                pNtWaitForAlertByThreadId = core::mem::transmute(GetProcAddress(
                     ntdll as HINSTANCE,
                     b"NtWaitForAlertByThreadId\0".as_ptr() as LPCSTR,
                 ));
@@ -4877,91 +4734,73 @@ pub unsafe extern "C" fn wined3d_cs_create(device: *mut wined3d_device, levels: 
 
             if pNtAlertThreadByThreadId.is_none() && {
                 (*cs).event = CreateEventW(
-                    ::core::ptr::null_mut(),
+                    core::ptr::null_mut(),
                     (FALSE) as BOOL,
                     (FALSE) as BOOL,
-                    ::core::ptr::null(),
+                    core::ptr::null(),
                 );
                 (*cs).event.is_null()
             } {
-                ERR!("Failed to create command stream event.\n");
+                ERR!(b"Failed to create command stream event.\n\0".as_ptr() as PCHAR);
                 free((*cs).data);
                 break 'fail;
-            } else {
-                (*cs).present_event = CreateEventW(
-                    ::core::ptr::null_mut(),
-                    (FALSE) as BOOL,
-                    (FALSE) as BOOL,
-                    ::core::ptr::null(),
-                );
-                if (*cs).present_event.is_null() {
-                    ERR!("Failed to create command stream present event.\n");
-                    free((*cs).data);
-                    break 'fail;
-                }
+            }
 
-                if GetModuleHandleExW(
-                    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-                    (wined3d_cs_run as *const ::core::ffi::c_void) as *const u16,
-                    ::core::ptr::addr_of_mut!((*cs).wined3d_module),
-                ) == 0
-                {
-                    ERR!("Failed to get wined3d module handle.\n");
-                    CloseHandle((*cs).present_event);
-                    if !(*cs).event.is_null() {
-                        CloseHandle((*cs).event);
-                    }
-                    free((*cs).data);
-                    break 'fail;
+            if GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                wined3d_cs_run as *const () as LPCWSTR,
+                core::ptr::addr_of_mut!((*cs).wined3d_module),
+            ) == 0
+            {
+                ERR!(b"Failed to get wined3d module handle.\n\0".as_ptr() as PCHAR);
+                if !(*cs).event.is_null() {
+                    CloseHandle((*cs).event);
                 }
+                free((*cs).data);
+                break 'fail;
+            }
 
-                (*cs).thread = CreateThread(
-                    ::core::ptr::null_mut(),
-                    0,
-                    Some(wined3d_cs_run),
-                    cs as *mut ::core::ffi::c_void,
-                    0,
-                    ::core::ptr::null_mut(),
-                );
-                if (*cs).thread.is_null() {
-                    ERR!("Failed to create wined3d command stream thread.\n");
-                    FreeLibrary((*cs).wined3d_module);
-                    CloseHandle((*cs).present_event);
-                    if !(*cs).event.is_null() {
-                        CloseHandle((*cs).event);
-                    }
-                    free((*cs).data);
-                    break 'fail;
+            (*cs).thread = CreateThread(
+                core::ptr::null_mut(),
+                0,
+                Some(wined3d_cs_run),
+                cs as PVOID,
+                0,
+                core::ptr::null_mut(),
+            );
+            if (*cs).thread.is_null() {
+                ERR!(b"Failed to create wined3d command stream thread.\n\0".as_ptr() as PCHAR);
+                FreeLibrary((*cs).wined3d_module);
+                if !(*cs).event.is_null() {
+                    CloseHandle((*cs).event);
                 }
+                free((*cs).data);
+                break 'fail;
             }
         }
 
-        TRACE!("Created command stream %p.\n", cs);
         return cs;
     }
 
     wined3d_state_destroy((*cs).c.state);
-    state_cleanup(::core::ptr::addr_of_mut!((*cs).state));
-    free(cs as *mut ::core::ffi::c_void);
-    return ::core::ptr::null_mut();
+    state_cleanup(core::ptr::addr_of_mut!((*cs).state));
+    free(cs as *mut core::ffi::c_void);
+    core::ptr::null_mut()
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_cs_destroy(cs: *mut wined3d_cs) {
     if !(*cs).thread.is_null() {
         wined3d_cs_emit_stop(cs);
         CloseHandle((*cs).thread);
-        if CloseHandle((*cs).present_event) == 0 {
-            ERR!("Closing present event failed.\n");
-        }
         if !(*cs).event.is_null() && CloseHandle((*cs).event) == 0 {
-            ERR!("Closing event failed.\n");
+            ERR!(b"Closing event failed.\n\0".as_ptr() as PCHAR);
         }
     }
 
     wined3d_state_destroy((*cs).c.state);
     state_cleanup(core::ptr::addr_of_mut!((*cs).state));
     free((*cs).data);
-    free((cs).cast());
+    free(cs as *mut core::ffi::c_void);
 }
 
 unsafe extern "C" fn wined3d_cs_packet_decref_objects(packet: *const wined3d_cs_packet) {
@@ -4969,7 +4808,7 @@ unsafe extern "C" fn wined3d_cs_packet_decref_objects(packet: *const wined3d_cs_
         *(&raw const (*packet).data as *const BYTE as *const wined3d_cs_op);
     let mut i: ::core::ffi::c_uint = 0;
 
-    match (opcode as ::core::ffi::c_uint) as i32 {
+    match ((opcode as ::core::ffi::c_uint) as i32) as u32 {
         WINED3D_CS_OP_SET_SAMPLERS => {
             let mut op: *mut wined3d_cs_set_samplers =
                 &raw const (*packet).data as *const BYTE as *mut wined3d_cs_set_samplers;
@@ -5180,7 +5019,7 @@ unsafe extern "C" fn wined3d_cs_packet_decref_objects(packet: *const wined3d_cs_
 unsafe extern "C" fn wined3d_cs_packet_incref_objects(packet: *mut wined3d_cs_packet) {
     let opcode: wined3d_cs_op = *(&raw mut (*packet).data as *mut BYTE as *const wined3d_cs_op);
     let mut i: ::core::ffi::c_uint;
-    match (opcode as ::core::ffi::c_uint) as i32 {
+    match ((opcode as ::core::ffi::c_uint) as i32) as u32 {
         WINED3D_CS_OP_SET_SAMPLERS => {
             let op: *mut wined3d_cs_set_samplers =
                 &raw mut (*packet).data as *mut BYTE as *mut wined3d_cs_set_samplers;
@@ -6063,4 +5902,206 @@ pub unsafe extern "C" fn wined3d_command_list_decref(mut list: *mut wined3d_comm
     }
 
     return refcount;
+}
+
+unsafe extern "C" fn debug_cs_packet(packet: *const wined3d_cs_packet) -> *const core::ffi::c_char {
+    if (*packet).size == 0 {
+        return wine_dbg_sprintf(b"padding at %p\0".as_ptr() as *const core::ffi::c_char, packet);
+    }
+    return wine_dbg_sprintf(
+        b"op %s at %p\0".as_ptr() as *const core::ffi::c_char,
+        debug_cs_op(*(&raw const (*packet).data as *const BYTE as *const wined3d_cs_op)),
+        packet,
+    );
+}
+
+unsafe extern "C" fn wined3d_cs_release_frame_latency(object: *mut ::core::ffi::c_void) {
+    let swapchain: *mut wined3d_swapchain = object as *mut wined3d_swapchain;
+    ReleaseSemaphore((*swapchain).frame_latency_semaphore, 1 as LONG, core::ptr::null_mut());
+}
+
+unsafe extern "C" fn wined3d_cs_exec_discard_resource(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
+    let op: *const wined3d_cs_discard_resource = data as *const wined3d_cs_discard_resource;
+    let resource: *mut wined3d_resource = (*op).resource;
+
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
+        let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
+        let byte_size: core::ffi::c_uint;
+
+        if (*op).desc.format_id == WINED3DFMT_UNKNOWN {
+            byte_size = (*op).desc.u.buffer.count.wrapping_mul(max!(
+                (*buffer).structure_byte_stride,
+                1,
+            ));
+        } else {
+            byte_size = (*op).desc.u.buffer.count.wrapping_mul(
+                (*wined3d_get_format(
+                    (*(*cs).c.device).adapter,
+                    (*op).desc.format_id,
+                    0,
+                ))
+                .byte_count,
+            );
+        }
+
+        if (*op).desc.u.buffer.start_idx == 0 && byte_size == (*buffer).resource.size {
+            wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_DISCARDED);
+        }
+    } else {
+        let texture: *mut wined3d_texture = texture_from_resource(resource);
+        let mut i: core::ffi::c_uint = 0;
+
+        while i < (*op).desc.u.texture.layer_count {
+            let layer: core::ffi::c_uint = (*op).desc.u.texture.layer_idx.wrapping_add(i);
+            let mut j: core::ffi::c_uint = 0;
+
+            while j < (*op).desc.u.texture.level_count {
+                let level: core::ffi::c_uint = (*op).desc.u.texture.level_idx.wrapping_add(j);
+
+                wined3d_texture_validate_location(
+                    texture,
+                    layer
+                        .wrapping_mul((*texture).level_count)
+                        .wrapping_add(level),
+                    WINED3D_LOCATION_DISCARDED,
+                );
+
+                j = j.wrapping_add(1);
+            }
+
+            i = i.wrapping_add(1);
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_device_context_discard_resource(
+    mut context: *mut wined3d_device_context,
+    mut resource: *mut wined3d_resource,
+    mut desc: *const wined3d_view_desc,
+) {
+    let mut op: *mut wined3d_cs_discard_resource = core::ptr::null_mut::<wined3d_cs_discard_resource>();
+    wined3d_device_context_lock(context);
+    op = wined3d_device_context_require_space(
+        context,
+        core::mem::size_of::<wined3d_cs_discard_resource>() as size_t,
+        WINED3D_CS_QUEUE_DEFAULT,
+    ) as *mut wined3d_cs_discard_resource;
+    (*op).opcode = WINED3D_CS_OP_DISCARD_RESOURCE;
+    (*op).resource = resource;
+    if !desc.is_null() {
+        (*op).desc = *desc;
+    } else {
+        (*op).desc.format_id = WINED3DFMT_UNKNOWN;
+        (*op).desc.flags = 0 as ::core::ffi::c_uint;
+        if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
+            let mut stride: ::core::ffi::c_uint = (*buffer_from_resource(resource)).structure_byte_stride;
+            (*op).desc.u.buffer.start_idx = 0 as ::core::ffi::c_uint;
+            (*op).desc.u.buffer.count = if stride != 0 {
+                ((*resource).size as ::core::ffi::c_uint).wrapping_div(stride)
+            } else {
+                (*resource).size as ::core::ffi::c_uint
+            };
+        } else {
+            (*op).desc.u.texture.level_idx = 0 as ::core::ffi::c_uint;
+            (*op).desc.u.texture.level_count = (*texture_from_resource(resource)).level_count;
+            (*op).desc.u.texture.layer_idx = 0 as ::core::ffi::c_uint;
+            (*op).desc.u.texture.layer_count =
+                (*texture_from_resource(resource)).layer_count as ::core::ffi::c_uint;
+        }
+    }
+    wined3d_device_context_reference_resource(context, resource);
+    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
+    wined3d_device_context_unlock(context);
+}
+
+unsafe extern "C" fn wined3d_cs_exec_set_extra_vs_args(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
+    let op: *const wined3d_cs_set_extra_vs_args = data as *const wined3d_cs_set_extra_vs_args;
+    (*cs).state.extra_vs_args = (*op).args;
+    device_invalidate_state((*cs).c.device, STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_device_context_emit_set_extra_vs_args(context: *mut wined3d_device_context, args: *const wined3d_extra_vs_args) {
+    let mut op: *mut wined3d_cs_set_extra_vs_args;
+    op = wined3d_device_context_require_space(context, core::mem::size_of::<wined3d_cs_set_extra_vs_args>(), WINED3D_CS_QUEUE_DEFAULT) as *mut wined3d_cs_set_extra_vs_args;
+    (*op).opcode = WINED3D_CS_OP_SET_EXTRA_VS_ARGS;
+    (*op).args = *args;
+    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
+}
+
+unsafe extern "C" fn wined3d_cs_exec_set_extra_ps_args(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
+    let op = data as *const wined3d_cs_set_extra_ps_args;
+    (*cs).state.extra_ps_args = (*op).args;
+    device_invalidate_state((*cs).c.device, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_device_context_emit_set_extra_ps_args(
+    context: *mut wined3d_device_context,
+    args: *const wined3d_extra_ps_args,
+) {
+    let mut op: *mut wined3d_cs_set_extra_ps_args = core::ptr::null_mut();
+
+    op = wined3d_device_context_require_space(
+        context,
+        core::mem::size_of::<wined3d_cs_set_extra_ps_args>() as size_t,
+        WINED3D_CS_QUEUE_DEFAULT,
+    ) as *mut wined3d_cs_set_extra_ps_args;
+    (*op).opcode = WINED3D_CS_OP_SET_EXTRA_PS_ARGS;
+    (*op).args = *args;
+
+    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
+}
+
+unsafe extern "C" fn wined3d_cs_exec_decode(cs: *mut wined3d_cs, data: *const core::ffi::c_void) {
+    let op: *const wined3d_cs_decode = data as *const wined3d_cs_decode;
+    let mut context: *mut wined3d_context = core::ptr::null_mut();
+    context = context_acquire((*cs).c.device, core::ptr::null_mut(), 0);
+    (*(*(*(*cs).c.device).adapter).decoder_ops)
+        .decode
+        .unwrap_unchecked()(
+        context,
+        (*op).decoder,
+        (*op).output_view,
+        (*op).bitstream_size,
+        (*op).slice_control_size,
+    );
+    context_release(context);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_cs_emit_decode(decoder: *mut wined3d_decoder, output_view: *mut wined3d_decoder_output_view, bitstream_size: ::core::ffi::c_uint, slice_control_size: ::core::ffi::c_uint) {
+    let context: *mut wined3d_device_context =
+        core::ptr::addr_of_mut!((*(*(*(*output_view).texture).resource.device).cs).c);
+    let op: *mut wined3d_cs_decode = wined3d_device_context_require_space(
+        context,
+        core::mem::size_of::<wined3d_cs_decode>() as size_t,
+        WINED3D_CS_QUEUE_DEFAULT,
+    ) as *mut wined3d_cs_decode;
+    (*op).opcode = WINED3D_CS_OP_DECODE;
+    (*op).decoder = decoder;
+    (*op).output_view = output_view;
+    (*op).bitstream_size = bitstream_size;
+    (*op).slice_control_size = slice_control_size;
+
+    wined3d_device_context_reference_resource(context, core::ptr::addr_of_mut!((*(*output_view).texture).resource));
+    wined3d_device_context_reference_resource(
+        context,
+        wined3d_decoder_get_buffer(decoder, WINED3D_DECODER_BUFFER_BITSTREAM),
+    );
+    wined3d_device_context_reference_resource(
+        context,
+        wined3d_decoder_get_buffer(decoder, WINED3D_DECODER_BUFFER_INVERSE_QUANTIZATION_MATRIX),
+    );
+    wined3d_device_context_reference_resource(
+        context,
+        wined3d_decoder_get_buffer(decoder, WINED3D_DECODER_BUFFER_PICTURE_PARAMETERS),
+    );
+    wined3d_device_context_reference_resource(
+        context,
+        wined3d_decoder_get_buffer(decoder, WINED3D_DECODER_BUFFER_SLICE_CONTROL),
+    );
+
+    wined3d_device_context_submit(context, WINED3D_CS_QUEUE_DEFAULT);
 }

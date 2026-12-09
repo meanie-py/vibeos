@@ -13307,6 +13307,10 @@ s2 = re.sub(r"^pub type (\w+) = [^;]+;\n", lambda m: "" if m.group(1) in defs el
 if s2 != s:
     open(p, "w").write(s2)
 PYEOF
+  # A bitfield constructor's parameter is a PATTERN; one named like a glob-imported const
+  # (d3dkmthk.h's `WaitAny` bit vs ntdll-sys's KWAIT_TYPE `WaitAny`) is E0005. See the tool.
+  python3 "${SCRIPT_DIR}/bindgen_bitfield_ctor_params.py" "$FINAL" \
+    "${SRC}"/sdk/lib/rust/*-sys/src/*bindgen*.rs
   # C++ drivers (LANG_ARGS has `-x c++`): the driver's OWN functions are declared without
   # `extern "C"`, so bindgen emits them as `_Z`-mangled extern decls. In an all-Rust cohab
   # those are dead AND collide name-for-name with the translated modules under a flat

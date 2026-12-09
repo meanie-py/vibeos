@@ -1,7 +1,6 @@
 use crate::d3dwine::context_gl::context_state_drawbuf;
 use crate::d3dwine::context_gl::context_state_fb;
 use crate::d3dwine::context_gl::wined3d_context_gl_enable_clip_distances;
-use crate::d3dwine::context_gl::wined3d_context_gl_end_transform_feedback;
 use crate::d3dwine::context_gl::wined3d_context_gl_update_stream_sources;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -4136,21 +4135,20 @@ unsafe extern "C" fn cullmode(
 pub unsafe extern "C" fn state_shademode(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
     let gl_info: *const wined3d_gl_info = (*wined3d_context_gl(context)).gl_info;
 
-    match (*state).render_states[WINED3D_RS_SHADEMODE as usize] {
-        WINED3D_SHADE_FLAT => {
-            (*gl_info).gl_ops.gl.p_glShadeModel.unwrap_unchecked()(GL_FLAT);
-            checkGLcall!(gl_info, "glShadeModel(GL_FLAT)");
-        }
-        /* WINED3D_SHADE_PHONG in practice is the same as WINED3D_SHADE_GOURAUD
-         * in D3D. */
-        WINED3D_SHADE_GOURAUD | WINED3D_SHADE_PHONG => {
-            (*gl_info).gl_ops.gl.p_glShadeModel.unwrap_unchecked()(GL_SMOOTH);
-            checkGLcall!(gl_info, "glShadeModel(GL_SMOOTH)");
-        }
-        _ => {
-            FIXME!("Unrecognized shade mode %#x.\n",
-                    (*state).render_states[WINED3D_RS_SHADEMODE as usize]);
-        }
+    if (*state).extra_ps_args.flat_shading != false {
+        (*gl_info)
+            .gl_ops
+            .gl
+            .p_glShadeModel
+            .unwrap_unchecked()(GL_FLAT as GLenum);
+        checkGLcall!(gl_info, b"glShadeModel(GL_FLAT)\0".as_ptr() as PCHAR);
+    } else {
+        (*gl_info)
+            .gl_ops
+            .gl
+            .p_glShadeModel
+            .unwrap_unchecked()(GL_SMOOTH as GLenum);
+        checkGLcall!(gl_info, b"glShadeModel(GL_SMOOTH)\0".as_ptr() as PCHAR);
     }
 }
 
@@ -4715,17 +4713,10 @@ unsafe extern "C" fn blend_dbb(context: *mut wined3d_context, state: *const wine
 }
 #[no_mangle]
 pub unsafe extern "C" fn state_clipping(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
-    let context_gl: *mut wined3d_context_gl = wined3d_context_gl(context);
-    let mut enable_mask: uint32_t;
-
-    (*context).set_shader_update_mask(((*context).shader_update_mask() | ((1 as DWORD) << WINED3D_SHADER_TYPE_VERTEX)) as _);
-
-    enable_mask = if (*state).render_states[WINED3D_RS_CLIPPING as usize] != 0 {
-        (*state).render_states[WINED3D_RS_CLIPPLANEENABLE as usize]
-    } else {
-        0
-    };
-    wined3d_context_gl_enable_clip_distances(context_gl, enable_mask);
+    (*context).set_shader_update_mask(
+        (*context).shader_update_mask()
+            | ((1 as DWORD) << (WINED3D_SHADER_TYPE_VERTEX as DWORD)),
+    );
 }
 
 unsafe extern "C" fn renderstate_stencil_twosided(
@@ -5342,52 +5333,7 @@ unsafe extern "C" fn state_shader(context: *mut wined3d_context, state: *const w
 pub unsafe extern "C" fn clipplane(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
     (*context).constant_update_mask |= WINED3D_SHADER_CONST_VS_CLIP_PLANES as DWORD;
 }
-#[no_mangle]
-pub unsafe extern "C" fn ffp_vertex_update_clip_plane_constants(gl_info: *const wined3d_gl_info, state: *const wined3d_state) {
-    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    while i < (*gl_info).limits.user_clip_distances {
-        let mut plane: [GLdouble; 4] = [0.0; 4];
 
-        (*gl_info)
-            .gl_ops
-            .gl
-            .p_glMatrixMode
-            .unwrap_unchecked()(GL_MODELVIEW as GLenum);
-        (*gl_info)
-            .gl_ops
-            .gl
-            .p_glPushMatrix
-            .unwrap_unchecked()();
-        (*gl_info)
-            .gl_ops
-            .gl
-            .p_glLoadIdentity
-            .unwrap_unchecked()();
-
-        plane[0 as usize] = (*state).clip_planes[i as usize].x as GLdouble;
-        plane[1 as usize] = (*state).clip_planes[i as usize].y as GLdouble;
-        plane[2 as usize] = (*state).clip_planes[i as usize].z as GLdouble;
-        plane[3 as usize] = (*state).clip_planes[i as usize].w as GLdouble;
-
-        (*gl_info)
-            .gl_ops
-            .gl
-            .p_glClipPlane
-            .unwrap_unchecked()(
-            (GL_CLIP_PLANE0 as GLenum).wrapping_add(i as GLenum),
-            core::ptr::addr_of_mut!(plane) as *mut GLdouble,
-        );
-        checkGLcall!(gl_info, b"glClipPlane\0".as_ptr() as *const ::core::ffi::c_char);
-
-        (*gl_info)
-            .gl_ops
-            .gl
-            .p_glPopMatrix
-            .unwrap_unchecked()();
-
-        i = i.wrapping_add(1);
-    }
-}
 
 unsafe extern "C" fn streamsrc(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
     wined3d_context_gl_update_stream_sources(wined3d_context_gl(context), state);
@@ -5538,52 +5484,41 @@ unsafe extern "C" fn viewport_miscpart_cc(
     state_id: DWORD,
 ) {
     let gl_info: *const wined3d_gl_info = (*wined3d_context_gl(context)).gl_info;
-    /* See get_projection_matrix() in glsl_shader.c for a discussion about those values. */
-    let mut pixel_center_offset: f32 = if (*(*context).d3d_info).wined3d_creation_flags
-        & WINED3D_PIXEL_CENTER_INTEGER != 0
-    {
+    let mut pixel_center_offset: f32 = if (*(*context).d3d_info).wined3d_creation_flags & WINED3D_LEGACY as u32 != 0 {
         0.5f32
     } else {
         0.0f32
     };
-    let mut depth_ranges: [GLdouble; (2 * WINED3D_MAX_VIEWPORTS) as _] =
-        [0.0; (2 * WINED3D_MAX_VIEWPORTS) as _];
-    let mut viewports: [GLfloat; (4 * WINED3D_MAX_VIEWPORTS) as _] =
-        [0.0; (4 * WINED3D_MAX_VIEWPORTS) as _];
-    let mut i: u32 = 0;
+    let mut depth_ranges: [GLdouble; (2 * WINED3D_MAX_VIEWPORTS) as _] = [0.0; (2 * WINED3D_MAX_VIEWPORTS) as _];
+    let mut viewports: [GLfloat; (4 * WINED3D_MAX_VIEWPORTS) as _] = [0.0; (4 * WINED3D_MAX_VIEWPORTS) as _];
+    let mut i: u32;
     let mut reset_count: u32 = 0;
-    let mut min_z: f32 = 0.0;
-    let mut max_z: f32 = 0.0;
+    let mut min_z: f32 = core::mem::zeroed();
+    let mut max_z: f32 = core::mem::zeroed();
 
     pixel_center_offset += (*(*context).d3d_info).filling_convention_offset / 2.0f32;
 
-    ((*gl_info).gl_ops.ext.p_glClipControl.unwrap_unchecked())(GL_UPPER_LEFT, GL_ZERO_TO_ONE);
+    (*gl_info).gl_ops.ext.p_glClipControl.unwrap_unchecked()(GL_UPPER_LEFT as GLenum, GL_ZERO_TO_ONE as GLenum);
 
+    i = 0;
     while i < (*state).viewport_count {
         wined3d_viewport_get_z_range(
-            core::ptr::addr_of!((*state).viewports[i as usize]),
+            (&raw const (*state).viewports as *const wined3d_viewport).offset(i as isize),
             &raw mut min_z,
             &raw mut max_z,
         );
-        depth_ranges[i.wrapping_mul(2) as usize] = min_z as GLdouble;
-        depth_ranges[i
-            .wrapping_mul(2)
-            .wrapping_add(1) as usize] = max_z as GLdouble;
+        depth_ranges[(i * 2) as usize] = min_z as GLdouble;
+        depth_ranges[(i * 2 + 1) as usize] = max_z as GLdouble;
 
-        viewports[i.wrapping_mul(4) as usize] =
+        viewports[(i * 4) as usize] =
             ((*state).viewports[i as usize].x + pixel_center_offset) as GLfloat;
-        viewports[i
-            .wrapping_mul(4)
-            .wrapping_add(1) as usize] =
+        viewports[(i * 4 + 1) as usize] =
             ((*state).viewports[i as usize].y + pixel_center_offset) as GLfloat;
-        viewports[i
-            .wrapping_mul(4)
-            .wrapping_add(2) as usize] =
+        viewports[(i * 4 + 2) as usize] =
             (*state).viewports[i as usize].width as GLfloat;
-        viewports[i
-            .wrapping_mul(4)
-            .wrapping_add(3) as usize] =
+        viewports[(i * 4 + 3) as usize] =
             (*state).viewports[i as usize].height as GLfloat;
+
         i = i.wrapping_add(1);
     }
 
@@ -5593,36 +5528,32 @@ unsafe extern "C" fn viewport_miscpart_cc(
 
     if reset_count != 0 {
         memset(
-            (&raw mut depth_ranges as *mut GLdouble).offset(
-                (*state).viewport_count.wrapping_mul(2) as isize,
-            ) as *mut GLdouble as *mut core::ffi::c_void,
-            0,
-            (reset_count.wrapping_mul(2) as usize)
-                .wrapping_mul(core::mem::size_of::<GLdouble>()),
+            (&raw mut depth_ranges as *mut GLdouble).offset(((*state).viewport_count * 2) as isize)
+                as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            (reset_count * 2) as usize * core::mem::size_of::<GLdouble>(),
         );
         memset(
-            (&raw mut viewports as *mut GLfloat).offset(
-                (*state).viewport_count.wrapping_mul(4) as isize,
-            ) as *mut GLfloat as *mut core::ffi::c_void,
-            0,
-            (reset_count.wrapping_mul(4) as usize)
-                .wrapping_mul(core::mem::size_of::<GLfloat>()),
+            (&raw mut viewports as *mut GLfloat).offset(((*state).viewport_count * 4) as isize)
+                as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            (reset_count * 4) as usize * core::mem::size_of::<GLfloat>(),
         );
     }
 
-    ((*gl_info).gl_ops.ext.p_glDepthRangeArrayv.unwrap_unchecked())(
-        0,
+    (*gl_info).gl_ops.ext.p_glDepthRangeArrayv.unwrap_unchecked()(
+        0 as GLuint,
         (*state).viewport_count.wrapping_add(reset_count) as GLsizei,
         &raw mut depth_ranges as *mut GLdouble,
     );
-    ((*gl_info).gl_ops.ext.p_glViewportArrayv.unwrap_unchecked())(
-        0,
+    (*gl_info).gl_ops.ext.p_glViewportArrayv.unwrap_unchecked()(
+        0 as GLuint,
         (*state).viewport_count.wrapping_add(reset_count) as GLsizei,
         &raw mut viewports as *mut GLfloat,
     );
     (*context).viewport_count = (*state).viewport_count;
 
-    checkGLcall!(gl_info, "setting clip space and viewport");
+    checkGLcall!(gl_info, b"setting clip space and viewport\0".as_ptr() as *const ::core::ffi::c_char);
 }
 
 unsafe extern "C" fn scissorrect(context: *mut wined3d_context, state: *const wined3d_state, state_id: DWORD) {
@@ -6052,41 +5983,36 @@ unsafe extern "C" fn prune_invalid_states(
 }
 
 unsafe extern "C" fn validate_state_table(state_table: *mut wined3d_state_entry) {
-    static rs_holes: [(u32, u32); 17] = [
-        (1, 8),
-        (11, 14),
-        (16, 24),
+    static rs_holes: [(DWORD, DWORD); 12] = [
+        (1, 9),
+        (11, 25),
         (27, 27),
-        (30, 33),
-        (39, 40),
+        (30, 40),
         (42, 47),
-        (49, 135),
+        (49, 136),
         (138, 139),
         (144, 144),
         (149, 150),
-        (153, 153),
-        (157, 160),
-        (162, 165),
-        (167, 193),
-        (195, 209),
+        (152, 160),
+        (162, 209),
         (0, 0),
     ];
-    static simple_states: [core::ffi::c_uint; 29] = [
+    static simple_states: [c_uint; 29] = [
         (STATE_VDECL as u32),
         (STATE_STREAMSRC as u32),
         (STATE_INDEXBUFFER as u32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_VERTEX) as i32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_HULL) as i32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_DOMAIN) as i32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_PIXEL) as i32),
-        STATE_SHADER!((WINED3D_SHADER_TYPE_COMPUTE) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_VERTEX) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_HULL) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_DOMAIN) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_PIXEL) as i32),
-        STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_COMPUTE) as i32),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_HULL),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_DOMAIN),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL),
+        STATE_SHADER!(WINED3D_SHADER_TYPE_COMPUTE),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_VERTEX),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_HULL),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_DOMAIN),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_GEOMETRY),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_PIXEL),
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_COMPUTE),
         (STATE_COMPUTE_SHADER_RESOURCE_BINDING as u32),
         (STATE_GRAPHICS_SHADER_RESOURCE_BINDING as u32),
         (STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING as u32),
@@ -6102,77 +6028,84 @@ unsafe extern "C" fn validate_state_table(state_table: *mut wined3d_state_entry)
         (STATE_STENCIL_REF as u32),
         (STATE_DEPTH_BOUNDS as u32),
     ];
-    let mut i: core::ffi::c_uint;
-    let mut current: core::ffi::c_uint;
+    let mut i: c_uint;
+    let mut current: c_uint;
 
-    i = STATE_RENDER!(1) as core::ffi::c_uint;
-    current = 0 as core::ffi::c_uint;
-    while i <= STATE_RENDER!(WINEHIGHEST_RENDER_STATE) as core::ffi::c_uint {
+    i = STATE_RENDER!(1) as c_uint;
+    current = 0 as c_uint;
+    let end: c_uint = STATE_RENDER!(WINEHIGHEST_RENDER_STATE) as c_uint;
+    while i <= end {
         if rs_holes[current as usize].0 == 0
-            || i < STATE_RENDER!(rs_holes[current as usize].0) as core::ffi::c_uint
+            || i < STATE_RENDER!(rs_holes[current as usize].0) as c_uint
         {
-            if (*state_table.offset(i as isize)).representative == 0 {
+            if (*state_table.add(i as usize)).representative == 0 {
                 ERR!(
-                    "State %s (%#x) should have a representative.\n",
-                    debug_d3dstate(i),
-                    i
+                    b"State %s (%#x) should have a representative.\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    debug_d3dstate(i as uint32_t),
+                    i,
                 );
             }
-        } else if (*state_table.offset(i as isize)).representative != 0 {
+        } else if (*state_table.add(i as usize)).representative != 0 {
             ERR!(
-                "State %s (%#x) shouldn't have a representative.\n",
-                debug_d3dstate(i),
-                i
+                b"State %s (%#x) shouldn't have a representative.\n\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                debug_d3dstate(i as uint32_t),
+                i,
             );
         }
 
-        if i == STATE_RENDER!(rs_holes[current as usize].1) as core::ffi::c_uint {
+        if i == STATE_RENDER!(rs_holes[current as usize].1) as c_uint {
             current = current.wrapping_add(1);
         }
         i = i.wrapping_add(1);
     }
 
-    i = 0 as core::ffi::c_uint;
+    i = 0 as c_uint;
     while (i as usize) < ARRAY_SIZE!(simple_states) as usize {
-        if (*state_table.offset(simple_states[i as usize] as isize)).representative == 0 {
+        if (*state_table.add(simple_states[i as usize] as usize)).representative == 0 {
             ERR!(
-                "State %s (%#x) should have a representative.\n",
-                debug_d3dstate(simple_states[i as usize]),
-                simple_states[i as usize]
+                b"State %s (%#x) should have a representative.\n\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                debug_d3dstate(simple_states[i as usize] as uint32_t),
+                simple_states[i as usize],
             );
         }
         i = i.wrapping_add(1);
     }
 
-    i = 0 as core::ffi::c_uint;
-    while i < (STATE_HIGHEST + 1) as core::ffi::c_uint {
-        let mut rep: core::ffi::c_uint = (*state_table.offset(i as isize)).representative;
+    i = 0 as c_uint;
+    let limit: c_uint = (STATE_HIGHEST + 1) as c_uint;
+    while i < limit {
+        let mut rep: c_uint = (*state_table.add(i as usize)).representative;
         if rep != 0 {
-            if (*state_table.offset(rep as isize)).representative != rep {
+            if (*state_table.add(rep as usize)).representative != rep {
                 ERR!(
-                    "State %s (%#x) has invalid representative %s (%#x).\n",
-                    debug_d3dstate(i),
+                    b"State %s (%#x) has invalid representative %s (%#x).\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    debug_d3dstate(i as uint32_t),
                     i,
-                    debug_d3dstate(rep),
-                    rep
+                    debug_d3dstate(rep as uint32_t),
+                    rep,
                 );
-                (*state_table.offset(i as isize)).representative =
-                    0 as core::ffi::c_uint;
+                (*state_table.add(i as usize)).representative = 0 as _;
             }
 
             if rep != i {
-                if (*state_table.offset(i as isize)).apply.is_some() {
+                if (*state_table.add(i as usize)).apply.is_some() {
                     ERR!(
-                        "State %s (%#x) has both a handler and representative.\n",
-                        debug_d3dstate(i),
-                        i
+                        b"State %s (%#x) has both a handler and representative.\n\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        debug_d3dstate(i as uint32_t),
+                        i,
                     );
                 }
-            } else if (*state_table.offset(i as isize)).apply.is_none() {
+            } else if (*state_table.add(i as usize)).apply.is_none() {
                 ERR!(
-                    "Self representing state %s (%#x) has no handler.\n",
-                    debug_d3dstate(i),
-                    i
+                    b"Self representing state %s (%#x) has no handler.\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    debug_d3dstate(i as uint32_t),
+                    i,
                 );
             }
         }
@@ -6371,4 +6304,17 @@ pub unsafe extern "C" fn compile_state_table(
     );
 
     return E_OUTOFMEMORY;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_gl_filter_reduction_mode(m: wined3d_filter_reduction_mode) -> GLenum {
+    match m {
+        WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE | WINED3D_FILTER_REDUCTION_COMPARISON => return GL_WEIGHTED_AVERAGE_ARB as GLenum,
+        WINED3D_FILTER_REDUCTION_MINIMUM => return GL_MIN as GLenum,
+        WINED3D_FILTER_REDUCTION_MAXIMUM => return GL_MAX as GLenum,
+        _ => {
+            WINE_FIXME!("Unhandled reduction mode %#x.\n", m as ::core::ffi::c_uint);
+            return GL_WEIGHTED_AVERAGE_ARB as GLenum;
+        }
+    }
 }

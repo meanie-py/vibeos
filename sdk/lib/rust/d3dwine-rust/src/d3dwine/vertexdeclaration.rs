@@ -1,4 +1,3 @@
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -6,6 +5,7 @@ use core::ffi::c_void;
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d_decl)
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_fvf_convert_state {
     pub adapter: *const wined3d_adapter,
     pub elements: *mut wined3d_vertex_element,
@@ -230,28 +230,39 @@ pub unsafe extern "C" fn wined3d_vertex_declaration_create(
     device: *mut wined3d_device,
     elements: *const wined3d_vertex_element,
     element_count: UINT,
-    parent: *mut core::ffi::c_void,
+    shader: *const wined3d_shader,
+    parent: *mut ::core::ffi::c_void,
     parent_ops: *const wined3d_parent_ops,
     declaration: *mut *mut wined3d_vertex_declaration,
 ) -> HRESULT {
     let mut object: *mut wined3d_vertex_declaration = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<wined3d_vertex_declaration>()) as _) as *mut wined3d_vertex_declaration;
+    if !shader.is_null() && !vertex_declaration_supplies_shader_inputs(elements, element_count, shader) {
+        return WINED3DERR_INVALIDCALL;
+    }
+
+    object = calloc(
+        (1 as size_t) as _,
+        (core::mem::size_of::<wined3d_vertex_declaration>() as size_t) as _,
+    ) as *mut wined3d_vertex_declaration;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
     hr = vertexdeclaration_init(object, device, elements, element_count, parent, parent_ops);
     if hr < 0 {
-        WARN!("Failed to initialize vertex declaration, hr %#lx.\n", hr);
-        free(object as *mut core::ffi::c_void);
+        WARN!(
+            b"Failed to initialize vertex declaration, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
+        free(object as *mut ::core::ffi::c_void);
         return hr;
     }
 
     *declaration = object;
 
-    return WINED3D_OK;
+    WINED3D_OK
 }
 
 unsafe extern "C" fn append_decl_element(
@@ -522,29 +533,67 @@ unsafe extern "C" fn convert_fvf_to_declaration(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_vertex_declaration_create_from_fvf(
-    mut device: *mut wined3d_device,
-    mut fvf: uint32_t,
-    mut parent: *mut core::ffi::c_void,
-    mut parent_ops: *const wined3d_parent_ops,
-    mut declaration: *mut *mut wined3d_vertex_declaration,
+    device: *mut wined3d_device,
+    fvf: uint32_t,
+    parent: *mut ::core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+    declaration: *mut *mut wined3d_vertex_declaration,
 ) -> HRESULT {
-    let mut elements: *mut wined3d_vertex_element = core::ptr::null_mut();
-    let mut size: u32;
-    let mut hr: DWORD;
-
-    size = convert_fvf_to_declaration((*device).adapter, fvf, core::ptr::addr_of_mut!(elements));
-    if size == !(0) {
+    let mut elements: *mut wined3d_vertex_element = core::ptr::null_mut::<wined3d_vertex_element>();
+    let mut size: ::core::ffi::c_uint = 0;
+    let mut hr: DWORD = 0;
+    WINE_TRACE!("device %p, fvf %#x, parent %p, parent_ops %p, declaration %p.\n", device, fvf, parent, parent_ops, declaration);
+    size = convert_fvf_to_declaration((*device).adapter, fvf, &raw mut elements);
+    if size == !0 {
         return E_OUTOFMEMORY;
     }
-
     hr = wined3d_vertex_declaration_create(
         device,
         elements,
         size as UINT,
+        core::ptr::null::<wined3d_shader>(),
         parent,
         parent_ops,
         declaration,
     ) as DWORD;
-    free(elements as *mut core::ffi::c_void);
+    free(elements as *mut ::core::ffi::c_void);
     return hr as HRESULT;
+}
+
+unsafe extern "C" fn vertex_declaration_has_output_slot(
+    elements: *const wined3d_vertex_element,
+    element_count: ::core::ffi::c_uint,
+    output_slot: ::core::ffi::c_uint,
+) -> bool {
+    let mut i: ::core::ffi::c_uint = 0;
+    while i < element_count {
+        if (*elements.offset(i as isize)).output_slot == output_slot {
+            return true;
+        }
+        i = i.wrapping_add(1);
+    }
+
+    false
+}
+
+unsafe extern "C" fn vertex_declaration_supplies_shader_inputs(
+    elements: *const wined3d_vertex_element,
+    element_count: ::core::ffi::c_uint,
+    shader: *const wined3d_shader,
+) -> bool {
+    let mut i: ::core::ffi::c_uint = 0;
+    while i < (*shader).input_signature.element_count {
+        let register_idx: ::core::ffi::c_uint =
+            (*(*shader).input_signature.elements.offset(i as isize)).register_idx;
+        if !vertex_declaration_has_output_slot(elements, element_count, register_idx) {
+            WARN!(
+                b"Shader input register %u is not supplied by the declaration.\n\0".as_ptr()
+                    as PCHAR,
+                register_idx,
+            );
+            return false;
+        }
+        i = i.wrapping_add(1);
+    }
+    true
 }

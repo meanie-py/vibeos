@@ -1,6 +1,5 @@
 use crate::d3dwine::context_gl::context_create_wgl_attribs;
 use crate::d3dwine::context_gl::context_gl_resource_released;
-use crate::d3dwine::utils::debug_glerror;
 use crate::d3dwine::context_gl::dispatch_compute;
 use crate::d3dwine::context_gl::draw_primitive;
 use crate::d3dwine::gl_compat::install_gl_compat_wrapper;
@@ -14,20 +13,16 @@ use crate::d3dwine::utils::wined3d_caps_gl_ctx_test_filling_convention;
 use crate::d3dwine::utils::wined3d_caps_gl_ctx_test_viewport_subpixel_bits;
 use crate::d3dwine::context_gl::wined3d_context_gl_acquire;
 use crate::d3dwine::context_gl::wined3d_context_gl_copy_bo_address;
-use crate::d3dwine::context_gl::wined3d_context_gl_destroy_bo;
 use crate::d3dwine::context_gl::wined3d_context_gl_flush_bo_address;
 use crate::d3dwine::context_gl::wined3d_context_gl_get_current;
 use crate::d3dwine::context_gl::wined3d_context_gl_map_bo_address;
 use crate::d3dwine::context_gl::wined3d_context_gl_release;
 use crate::d3dwine::context_gl::wined3d_context_gl_unmap_bo_address;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::cs::wined3d_cs_init_object;
 use crate::d3dwine::cs::wined3d_cs_map_bo_address;
-use crate::d3dwine::utils::wined3d_debug_view_desc;
 use crate::d3dwine::device::wined3d_device_cleanup;
 use crate::d3dwine::device::wined3d_device_decref;
 use crate::d3dwine::device::wined3d_device_destroy_default_samplers;
-use crate::d3dwine::device::wined3d_device_gl_create_bo;
 use crate::d3dwine::device::wined3d_device_gl_create_primary_opengl_context_cs;
 use crate::d3dwine::device::wined3d_device_gl_delete_opengl_contexts_cs;
 use crate::d3dwine::device::wined3d_device_incref;
@@ -39,10 +34,8 @@ use crate::d3dwine::directx::wined3d_get_user_override_gpu_description;
 use crate::d3dwine::directx::wined3d_gpu_from_feature_level;
 use crate::d3dwine::query::wined3d_query_gl_create;
 use crate::d3dwine::query::wined3d_query_gl_destroy_buffer_object;
-use crate::d3dwine::utils::wined3d_release_dc;
 use crate::d3dwine::view::wined3d_rendertarget_view_cleanup;
 use crate::d3dwine::view::wined3d_rendertarget_view_gl_init;
-use crate::d3dwine::resource::wined3d_resource_gl_storage_flags;
 use crate::d3dwine::sampler::wined3d_sampler_gl_init;
 use crate::d3dwine::view::wined3d_shader_resource_view_cleanup;
 use crate::d3dwine::view::wined3d_shader_resource_view_gl_generate_mipmap;
@@ -50,7 +43,7 @@ use crate::d3dwine::view::wined3d_shader_resource_view_gl_init;
 use crate::d3dwine::swapchain::wined3d_swapchain_gl_cleanup;
 use crate::d3dwine::swapchain::wined3d_swapchain_gl_init;
 use crate::d3dwine::texture::wined3d_texture_cleanup;
-use crate::d3dwine::texture::wined3d_texture_gl_init;
+use crate::d3dwine::texture_gl::wined3d_texture_gl_init;
 use crate::d3dwine::texture::wined3d_texture_sub_resources_destroyed;
 use crate::d3dwine::view::wined3d_unordered_access_view_cleanup;
 use crate::d3dwine::view::wined3d_unordered_access_view_gl_clear;
@@ -106,8 +99,7 @@ pub struct C2RustUnnamed_52 {
     pub gl_vendor_selection: *const gl_vendor_selection,
     pub gl_vendor_count: ::core::ffi::c_uint,
 }
-
-static mut gl_extension_map: [wined3d_extension_map; 179] = [
+static mut gl_extension_map: [wined3d_extension_map; 180] = [
     wined3d_extension_map {
         extension_string: b"GL_APPLE_fence\0" as *const u8 as *const ::core::ffi::c_char,
         extension: APPLE_FENCE,
@@ -495,6 +487,11 @@ static mut gl_extension_map: [wined3d_extension_map; 179] = [
         extension_string: b"GL_ARB_texture_filter_anisotropic\0" as *const u8
             as *const ::core::ffi::c_char,
         extension: ARB_TEXTURE_FILTER_ANISOTROPIC,
+    },
+    wined3d_extension_map {
+        extension_string: b"GL_ARB_texture_filter_minmax\0" as *const u8
+            as *const ::core::ffi::c_char,
+        extension: ARB_TEXTURE_FILTER_MINMAX,
     },
     wined3d_extension_map {
         extension_string: b"GL_ARB_texture_float\0" as *const u8 as *const ::core::ffi::c_char,
@@ -913,7 +910,6 @@ static mut wgl_extension_map: [wined3d_extension_map; 4] = [
         extension: WGL_WINE_QUERY_RENDERER,
     },
 ];
-
 static mut cards_intel: [wined3d_renderer_table; 49] = [
     wined3d_renderer_table {
         renderer: b"Iris Pro Graphics P580\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1431,18 +1427,24 @@ static mut cards_amd_binary: [wined3d_renderer_table; 79] = [
         id: CARD_AMD_RADEON_XPRESS_200M,
     },
 ];
-
 static mut cards_redhat: [wined3d_renderer_table; 1] = [wined3d_renderer_table {
     renderer: b"virgl\0" as *const u8 as *const ::core::ffi::c_char,
     id: CARD_REDHAT_VIRGL,
 }];
-
 static mut cards_vmware: [wined3d_renderer_table; 1] = [wined3d_renderer_table {
     renderer: b"SVGA3D\0" as *const u8 as *const ::core::ffi::c_char,
     id: CARD_VMWARE_SVGA3D,
 }];
 
-static mut cards_amd_mesa: [wined3d_renderer_table; 74] = [
+static mut cards_amd_mesa: [wined3d_renderer_table; 76] = [
+    wined3d_renderer_table {
+        renderer: b"gfx1200\0" as *const u8 as *const ::core::ffi::c_char,
+        id: CARD_AMD_RADEON_RX_NAVI_44,
+    },
+    wined3d_renderer_table {
+        renderer: b"rembrandt\0" as *const u8 as *const ::core::ffi::c_char,
+        id: CARD_AMD_RADEON_680M,
+    },
     wined3d_renderer_table {
         renderer: b"NAVI10\0" as *const u8 as *const ::core::ffi::c_char,
         id: CARD_AMD_RADEON_RX_NAVI_10,
@@ -1740,7 +1742,6 @@ static mut cards_amd_mesa: [wined3d_renderer_table; 74] = [
         id: CARD_AMD_RADEON_9500,
     },
 ];
-
 static mut cards_nvidia_mesa: [wined3d_renderer_table; 69] = [
     wined3d_renderer_table {
         renderer: b"NV124\0" as *const u8 as *const ::core::ffi::c_char,
@@ -2019,8 +2020,7 @@ static mut cards_nvidia_mesa: [wined3d_renderer_table; 69] = [
         id: CARD_NVIDIA_RIVA_128,
     },
 ];
-
-static mut cards_nvidia_binary: [wined3d_renderer_table; 196] = [
+static mut cards_nvidia_binary: [wined3d_renderer_table; 199] = [
     wined3d_renderer_table {
         renderer: b"RTX 4090\0" as *const u8 as *const ::core::ffi::c_char,
         id: CARD_NVIDIA_GEFORCE_RTX4090,
@@ -2058,6 +2058,10 @@ static mut cards_nvidia_binary: [wined3d_renderer_table; 196] = [
         id: CARD_NVIDIA_GEFORCE_RTX4060TI8G,
     },
     wined3d_renderer_table {
+        renderer: b"RTX 4060M\0" as *const u8 as *const ::core::ffi::c_char,
+        id: CARD_NVIDIA_GEFORCE_RTX4060M,
+    },
+    wined3d_renderer_table {
         renderer: b"RTX 4060\0" as *const u8 as *const ::core::ffi::c_char,
         id: CARD_NVIDIA_GEFORCE_RTX4060,
     },
@@ -2068,6 +2072,14 @@ static mut cards_nvidia_binary: [wined3d_renderer_table; 196] = [
     wined3d_renderer_table {
         renderer: b"Ampere A10\0" as *const u8 as *const ::core::ffi::c_char,
         id: CARD_NVIDIA_AMPERE_A10,
+    },
+    wined3d_renderer_table {
+        renderer: b"NVIDIA A10G\0" as *const u8 as *const ::core::ffi::c_char,
+        id: CARD_NVIDIA_AMPERE_A10G,
+    },
+    wined3d_renderer_table {
+        renderer: b"NVIDIA L4\0" as *const u8 as *const ::core::ffi::c_char,
+        id: CARD_NVIDIA_L4,
     },
     wined3d_renderer_table {
         renderer: b"RTX 3090 Ti\0" as *const u8 as *const ::core::ffi::c_char,
@@ -2933,7 +2945,6 @@ static mut card_vendor_table: [C2RustUnnamed_52; 5] = [
                 as ::core::ffi::c_uint,
         },
     ];
-
 static mut wined3d_adapter_gl_ops: wined3d_adapter_ops = unsafe {
     wined3d_adapter_ops {
         adapter_destroy: Some(
@@ -3123,6 +3134,20 @@ static mut wined3d_adapter_gl_ops: wined3d_adapter_ops = unsafe {
             adapter_gl_destroy_unordered_access_view
                 as unsafe extern "C" fn(*mut wined3d_unordered_access_view) -> (),
         ),
+        adapter_create_video_decoder_output_view: Some(
+            adapter_gl_create_video_decoder_output_view
+                as unsafe extern "C" fn(
+                    *const wined3d_view_desc,
+                    *mut wined3d_texture,
+                    *mut ::core::ffi::c_void,
+                    *const wined3d_parent_ops,
+                    *mut *mut wined3d_decoder_output_view,
+                ) -> HRESULT,
+        ),
+        adapter_destroy_video_decoder_output_view: Some(
+            adapter_gl_destroy_video_decoder_output_view
+                as unsafe extern "C" fn(*mut wined3d_decoder_output_view) -> (),
+        ),
         adapter_create_sampler: Some(
             adapter_gl_create_sampler
                 as unsafe extern "C" fn(
@@ -3196,6 +3221,7 @@ pub const GL_VENDOR_MESA: wined3d_gl_vendor = 3;
 pub const GL_VENDOR_NVIDIA: wined3d_gl_vendor = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_extension_map {
     pub extension_string: *const i8,
     pub extension: wined3d_gl_extension,
@@ -3203,12 +3229,13 @@ pub struct wined3d_extension_map {
 pub type PWined3d_extension_map = *mut wined3d_extension_map;
 
 // gl_extension_map, wgl_extension_map: c2rust file-scope data, not emitted here.
-
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct wined3d_renderer_table {
-    pub renderer: *const i8,
+    pub renderer: *const ::core::ffi::c_char,
     pub id: wined3d_pci_device,
 }
+
 pub type PWined3d_renderer_table = *mut wined3d_renderer_table;
 
 unsafe impl Sync for wined3d_renderer_table {}
@@ -3216,6 +3243,7 @@ unsafe impl Sync for wined3d_renderer_table {}
 // cards_amd_binary: c2rust file-scope data, not emitted here.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct gl_vendor_selection {
     pub gl_vendor: wined3d_gl_vendor,
     pub description: *const i8,
@@ -3230,6 +3258,7 @@ unsafe impl Sync for gl_vendor_selection {}
 // card_vendor_table (anonymous struct): c2rust file-scope data, not emitted here.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_view_gl_destroy_ctx {
     pub device: *mut wined3d_device,
     pub gl_view: *const wined3d_gl_view,
@@ -4973,7 +5002,7 @@ unsafe extern "C" fn feature_level_from_caps(
         return WINED3D_FEATURE_LEVEL_8;
     }
 
-    if (*fragment_caps).TextureOpCaps & WINED3DTEXOPCAPS_DOTPRODUCT3 != 0 {
+    if ((*fragment_caps).TextureOpCaps & WINED3DTEXOPCAPS_DOTPRODUCT3) != 0 {
         return WINED3D_FEATURE_LEVEL_7;
     }
     if (*fragment_caps).max_textures > 1 {
@@ -6837,6 +6866,8 @@ unsafe extern "C" fn wined3d_adapter_init_gl_caps(
     (*adapter).shader_backend = &raw const glsl_shader_backend;
     (*adapter).vertex_pipe = &raw const glsl_vertex_pipe;
     (*adapter).fragment_pipe = &raw const glsl_fragment_pipe;
+    // wine-11.23: hand-ported (the only change to this 31K-char body; the buy truncated).
+    (*adapter).decoder_ops = &raw const wined3d_null_decoder_ops;
 
     if (*gl_info).supported[ARB_FRAMEBUFFER_OBJECT as usize] != 0 {
         (*gl_info).fbo_ops.glIsRenderbuffer = (*gl_info).gl_ops.ext.p_glIsRenderbuffer;
@@ -7164,74 +7195,76 @@ unsafe extern "C" fn wined3d_adapter_init_ffp_attrib_ops(mut adapter_gl: *mut wi
     };
 }
 
-unsafe extern "C" fn wined3d_adapter_init_fb_cfgs(
-    mut adapter_gl: *mut wined3d_adapter_gl,
-    mut dc: HDC,
-) {
-    let mut gl_info: *const wined3d_gl_info = &raw mut (*adapter_gl).gl_info;
+unsafe extern "C" fn wined3d_adapter_init_fb_cfgs(adapter_gl: *mut wined3d_adapter_gl, dc: HDC) {
+    let gl_info: *const wined3d_gl_info = core::ptr::addr_of!((*adapter_gl).gl_info);
     let mut i: ::core::ffi::c_int = 0;
     if (*gl_info).supported[WGL_ARB_PIXEL_FORMAT as usize] != 0 {
         let mut attrib_count: UINT = 0 as UINT;
         let mut cfg_count: GLint = 0;
-        let mut attribs: [::core::ffi::c_int; 12] = [0; 12];
-        let mut values: [::core::ffi::c_int; 12] = [0; 12];
+        let mut attribs: [::core::ffi::c_int; 12 as usize] =
+            [0 as ::core::ffi::c_int; 12 as usize];
+        let mut values: [::core::ffi::c_int; 12 as usize] =
+            [0 as ::core::ffi::c_int; 12 as usize];
         let mut attribute: ::core::ffi::c_int = 0;
-        attribute = (WGL_NUMBER_PIXEL_FORMATS_ARB as i32);
+
+        attribute = WGL_NUMBER_PIXEL_FORMATS_ARB as ::core::ffi::c_int;
         ((*gl_info).gl_ops.ext.p_wglGetPixelFormatAttribivARB.unwrap_unchecked())(
             dc,
-            0,
-            0,
-            1,
-            &raw mut attribute,
-            &raw mut cfg_count,
+            0 as ::core::ffi::c_int,
+            0 as ::core::ffi::c_int,
+            1 as UINT,
+            &mut attribute,
+            &mut cfg_count,
         );
+
         (*adapter_gl).pixel_formats = calloc(
             (cfg_count as size_t) as _,
             (::core::mem::size_of::<wined3d_pixel_format>() as size_t) as _,
         ) as *mut wined3d_pixel_format;
-        attribs[attrib_count as usize] = (WGL_RED_BITS_ARB as i32);
+
+        attribs[attrib_count as usize] = WGL_RED_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_GREEN_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_GREEN_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_BLUE_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_BLUE_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_ALPHA_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_ALPHA_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_COLOR_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_COLOR_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_DEPTH_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_DEPTH_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_STENCIL_BITS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_STENCIL_BITS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_DRAW_TO_WINDOW_ARB as i32);
+        attribs[attrib_count as usize] = WGL_DRAW_TO_WINDOW_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_PIXEL_TYPE_ARB as i32);
+        attribs[attrib_count as usize] = WGL_PIXEL_TYPE_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_DOUBLE_BUFFER_ARB as i32);
+        attribs[attrib_count as usize] = WGL_DOUBLE_BUFFER_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_AUX_BUFFERS_ARB as i32);
+        attribs[attrib_count as usize] = WGL_AUX_BUFFERS_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
-        attribs[attrib_count as usize] = (WGL_SWAP_METHOD_ARB as i32);
+        attribs[attrib_count as usize] = WGL_SWAP_METHOD_ARB as ::core::ffi::c_int;
         attrib_count = attrib_count.wrapping_add(1);
 
         i = 0 as ::core::ffi::c_int;
         (*adapter_gl).pixel_format_count = 0 as ::core::ffi::c_uint;
         while i < cfg_count {
-            let mut cfg: *mut wined3d_pixel_format = (*adapter_gl)
+            let cfg: *mut wined3d_pixel_format = (*adapter_gl)
                 .pixel_formats
                 .offset((*adapter_gl).pixel_format_count as isize)
                 as *mut wined3d_pixel_format;
-            let mut format_id: ::core::ffi::c_int = i + 1 as ::core::ffi::c_int;
-            if !(((*gl_info).gl_ops.ext.p_wglGetPixelFormatAttribivARB.unwrap_unchecked())(
+            let format_id: ::core::ffi::c_int = i + 1 as ::core::ffi::c_int;
+
+            if ((*gl_info).gl_ops.ext.p_wglGetPixelFormatAttribivARB.unwrap_unchecked())(
                 dc,
                 format_id,
-                0,
+                0 as ::core::ffi::c_int,
                 attrib_count,
-                &raw mut attribs as *mut ::core::ffi::c_int,
-                &raw mut values as *mut ::core::ffi::c_int,
-            ) == 0)
+                attribs.as_mut_ptr(),
+                values.as_mut_ptr(),
+            ) != 0
             {
-                (*cfg).iPixelFormat = format_id;
                 (*cfg).redSize = values[0 as usize];
                 (*cfg).greenSize = values[1 as usize];
                 (*cfg).blueSize = values[2 as usize];
@@ -7245,134 +7278,110 @@ unsafe extern "C" fn wined3d_adapter_init_fb_cfgs(
                 (*cfg).auxBuffers = values[10 as usize];
                 (*cfg).swap_method = values[11 as usize];
 
-                (*cfg).numSamples = 0;
+                (*cfg).numSamples = 0 as ::core::ffi::c_int;
                 /* Check multisample support. */
                 if (*gl_info).supported[ARB_MULTISAMPLE as usize] != 0 {
-                    let mut attribs_0: [::core::ffi::c_int; 2] =
-                        [(WGL_SAMPLE_BUFFERS_ARB as i32), (WGL_SAMPLES_ARB as i32)];
-                    let mut values_0: [::core::ffi::c_int; 2] =
-                        [0; 2];
+                    let mut attribs_0: [::core::ffi::c_int; 2 as usize] = [
+                        WGL_SAMPLE_BUFFERS_ARB as ::core::ffi::c_int,
+                        WGL_SAMPLES_ARB as ::core::ffi::c_int,
+                    ];
+                    let mut values_0: [::core::ffi::c_int; 2 as usize] =
+                        [0 as ::core::ffi::c_int; 2 as usize];
+
                     if ((*gl_info).gl_ops.ext.p_wglGetPixelFormatAttribivARB.unwrap_unchecked())(
                         dc,
                         format_id,
-                        0,
-                        2,
-                        &raw mut attribs_0 as *mut ::core::ffi::c_int,
-                        &raw mut values_0 as *mut ::core::ffi::c_int,
+                        0 as ::core::ffi::c_int,
+                        2 as UINT,
+                        attribs_0.as_mut_ptr(),
+                        values_0.as_mut_ptr(),
                     ) != 0
                     {
                         /* values[0] = WGL_SAMPLE_BUFFERS_ARB which tells whether
-                         * multisampling is supported. values[1] = number of
+                         * multisampling is (*core::ptr::addr_of_mut!(supported.values[0]).add((1) as usize)) = number of
                          * multisample buffers. */
                         if values_0[0 as usize] != 0 {
                             (*cfg).numSamples = values_0[1 as usize];
                         }
                     }
                 }
-                WINE_TRACE!("iPixelFormat=%d, iPixelType=%#x, doubleBuffer=%d, RGBA=%d/%d/%d/%d, depth=%d, stencil=%d, samples=%d, windowDrawable=%d\n", (*cfg).iPixelFormat, (*cfg).iPixelType, (*cfg).doubleBuffer, (*cfg).redSize, (*cfg).greenSize, (*cfg).blueSize, (*cfg).alphaSize, (*cfg).depthSize, (*cfg).stencilSize, (*cfg).numSamples, (*cfg).windowDrawable);
+
                 (*adapter_gl).pixel_format_count = (*adapter_gl).pixel_format_count.wrapping_add(1);
             }
             i += 1;
         }
     } else {
-        let mut cfg_count_0: ::core::ffi::c_int = 0;
-        cfg_count_0 = DescribePixelFormat(
+        let cfg_count: ::core::ffi::c_int = DescribePixelFormat(
             dc,
-            0,
-            0,
-            core::ptr::null_mut(),
+            0 as ::core::ffi::c_int,
+            0 as UINT,
+            0 as *mut PIXELFORMATDESCRIPTOR,
         );
         (*adapter_gl).pixel_formats = calloc(
-            (cfg_count_0 as size_t) as _,
+            (cfg_count as size_t) as _,
             (::core::mem::size_of::<wined3d_pixel_format>() as size_t) as _,
         ) as *mut wined3d_pixel_format;
+
         i = 0 as ::core::ffi::c_int;
         (*adapter_gl).pixel_format_count = 0 as ::core::ffi::c_uint;
-        while i < cfg_count_0 {
-            let mut cfg_0: *mut wined3d_pixel_format = (*adapter_gl)
+        while i < cfg_count {
+            let cfg: *mut wined3d_pixel_format = (*adapter_gl)
                 .pixel_formats
                 .offset((*adapter_gl).pixel_format_count as isize)
                 as *mut wined3d_pixel_format;
-            let mut pfd: PIXELFORMATDESCRIPTOR = tagPIXELFORMATDESCRIPTOR {
-                nSize: 0,
-                nVersion: 0,
-                dwFlags: 0,
-                iPixelType: 0,
-                cColorBits: 0,
-                cRedBits: 0,
-                cRedShift: 0,
-                cGreenBits: 0,
-                cGreenShift: 0,
-                cBlueBits: 0,
-                cBlueShift: 0,
-                cAlphaBits: 0,
-                cAlphaShift: 0,
-                cAccumBits: 0,
-                cAccumRedBits: 0,
-                cAccumGreenBits: 0,
-                cAccumBlueBits: 0,
-                cAccumAlphaBits: 0,
-                cDepthBits: 0,
-                cStencilBits: 0,
-                cAuxBuffers: 0,
-                iLayerType: 0,
-                bReserved: 0,
-                dwLayerMask: 0,
-                dwVisibleMask: 0,
-                dwDamageMask: 0,
-            };
-            let mut format_id_0: ::core::ffi::c_int =
-                i + 1 as ::core::ffi::c_int;
-            if !(DescribePixelFormat(
+            let mut pfd: PIXELFORMATDESCRIPTOR = core::mem::zeroed::<PIXELFORMATDESCRIPTOR>();
+            let format_id: ::core::ffi::c_int = i + 1 as ::core::ffi::c_int;
+
+            if DescribePixelFormat(
                 dc,
-                format_id_0,
+                format_id,
                 ::core::mem::size_of::<PIXELFORMATDESCRIPTOR>() as UINT,
-                &raw mut pfd,
-            ) == 0)
+                &mut pfd,
+            ) != 0
             {
                 /* We only want HW acceleration using an OpenGL ICD driver.
                  * PFD_GENERIC_FORMAT = slow OpenGL 1.1 GDI software rendering.
                  * PFD_GENERIC_ACCELERATED = partial hw acceleration using a MCD
                  * driver (e.g. 3dfx minigl). */
-                if pfd.dwFlags & (PFD_GENERIC_FORMAT | PFD_GENERIC_ACCELERATED) as DWORD != 0 {
-                    WINE_TRACE!("Skipping format %d because it isn't ICD accelerated.\n", format_id_0);
-                } else {
-                    (*cfg_0).iPixelFormat = format_id_0;
-                    (*cfg_0).redSize = pfd.cRedBits as ::core::ffi::c_int;
-                    (*cfg_0).greenSize = pfd.cGreenBits as ::core::ffi::c_int;
-                    (*cfg_0).blueSize = pfd.cBlueBits as ::core::ffi::c_int;
-                    (*cfg_0).alphaSize = pfd.cAlphaBits as ::core::ffi::c_int;
-                    (*cfg_0).colorSize = pfd.cColorBits as ::core::ffi::c_int;
-                    (*cfg_0).depthSize = pfd.cDepthBits as ::core::ffi::c_int;
-                    (*cfg_0).stencilSize = pfd.cStencilBits as ::core::ffi::c_int;
-                    (*cfg_0).windowDrawable = (if pfd.dwFlags & PFD_DRAW_TO_WINDOW as DWORD != 0 {
+                if (pfd.dwFlags & ((PFD_GENERIC_FORMAT | PFD_GENERIC_ACCELERATED) as DWORD)) == 0
+                {
+                    (*cfg).redSize = pfd.cRedBits as ::core::ffi::c_int;
+                    (*cfg).greenSize = pfd.cGreenBits as ::core::ffi::c_int;
+                    (*cfg).blueSize = pfd.cBlueBits as ::core::ffi::c_int;
+                    (*cfg).alphaSize = pfd.cAlphaBits as ::core::ffi::c_int;
+                    (*cfg).colorSize = pfd.cColorBits as ::core::ffi::c_int;
+                    (*cfg).depthSize = pfd.cDepthBits as ::core::ffi::c_int;
+                    (*cfg).stencilSize = pfd.cStencilBits as ::core::ffi::c_int;
+                    (*cfg).windowDrawable = (if (pfd.dwFlags & (PFD_DRAW_TO_WINDOW as DWORD)) != 0
+                    {
                         1
                     } else {
                         0
                     }) as BOOL;
-                    (*cfg_0).iPixelType = if pfd.iPixelType as ::core::ffi::c_int
-                        == (PFD_TYPE_RGBA as i32)
+                    (*cfg).iPixelType = if (pfd.iPixelType as ::core::ffi::c_int)
+                        == (PFD_TYPE_RGBA as ::core::ffi::c_int)
                     {
                         (WGL_TYPE_RGBA_ARB as i32)
                     } else {
                         (WGL_TYPE_COLORINDEX_ARB as i32)
                     };
-                    (*cfg_0).doubleBuffer = (if pfd.dwFlags & PFD_DOUBLEBUFFER as DWORD != 0 {
+                    (*cfg).doubleBuffer = (if (pfd.dwFlags & (PFD_DOUBLEBUFFER as DWORD)) != 0
+                    {
                         1
                     } else {
                         0
                     }) as BOOL;
-                    (*cfg_0).auxBuffers = pfd.cAuxBuffers as ::core::ffi::c_int;
-                    (*cfg_0).swap_method = (WGL_SWAP_UNDEFINED_ARB as i32);
-                    (*cfg_0).numSamples = 0;
-                    WINE_TRACE!("iPixelFormat=%d, iPixelType=%#x, doubleBuffer=%d, RGBA=%d/%d/%d/%d, depth=%d, stencil=%d, windowDrawable=%d\n", (*cfg_0).iPixelFormat, (*cfg_0).iPixelType, (*cfg_0).doubleBuffer, (*cfg_0).redSize, (*cfg_0).greenSize, (*cfg_0).blueSize, (*cfg_0).alphaSize, (*cfg_0).depthSize, (*cfg_0).stencilSize, (*cfg_0).windowDrawable);
+                    (*cfg).auxBuffers = pfd.cAuxBuffers as ::core::ffi::c_int;
+                    (*cfg).swap_method = (WGL_SWAP_UNDEFINED_ARB as i32);
+                    (*cfg).numSamples = 0;
+
                     (*adapter_gl).pixel_format_count =
                         (*adapter_gl).pixel_format_count.wrapping_add(1);
                 }
             }
             i += 1;
         }
-    };
+    }
 }
 
 unsafe extern "C" fn adapter_gl_destroy(adapter: *mut wined3d_adapter) {
@@ -7972,36 +7981,39 @@ unsafe extern "C" fn adapter_gl_create_rendertarget_view(
     view: *mut *mut wined3d_rendertarget_view,
 ) -> HRESULT {
     let mut view_gl: *mut wined3d_rendertarget_view_gl = core::ptr::null_mut();
+    let mut view_count: core::ffi::c_uint = 1;
     let mut hr: HRESULT;
 
-    TRACE!(
-        "desc %s, resource %p, parent %p, parent_ops %p, view %p.\n",
-        wined3d_debug_view_desc(desc, resource),
-        resource,
-        parent,
-        parent_ops,
-        view
-    );
+    if (*resource).type_ as core::ffi::c_uint != WINED3D_RTYPE_BUFFER as core::ffi::c_uint {
+        let texture: *mut wined3d_texture = texture_from_resource(resource);
+        if !(*texture).swapchain.is_null() {
+            view_count = (*(*texture).swapchain).state.desc.backbuffer_count;
+        }
+    }
 
     view_gl = calloc(
-        1,
-        (core::mem::size_of::<wined3d_rendertarget_view_gl>()) as _,
+        (1 as size_t) as _,
+        ((FIELD_OFFSET!(wined3d_rendertarget_view_gl, gl_view[view_count as usize]) as usize) as size_t) as _,
     ) as *mut wined3d_rendertarget_view_gl;
     if view_gl.is_null() {
         return E_OUTOFMEMORY;
     }
 
+    (*view_gl).view_count = view_count;
+
     hr = wined3d_rendertarget_view_gl_init(view_gl, desc, resource, parent, parent_ops);
     if hr < 0 {
-        WARN!("Failed to initialise view, hr %#lx.\n", hr);
+        WARN!(
+            b"Failed to initialise view, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         free(view_gl as *mut core::ffi::c_void);
         return hr;
     }
 
-    TRACE!("Created render target view %p.\n", view_gl);
-
     *view = core::ptr::addr_of_mut!((*view_gl).v);
-    return hr;
+
+    hr
 }
 
 unsafe extern "C" fn wined3d_view_gl_destroy_object(object: *mut ::core::ffi::c_void) {
@@ -8098,16 +8110,28 @@ unsafe extern "C" fn wined3d_view_gl_destroy(
 unsafe extern "C" fn adapter_gl_destroy_rendertarget_view(view: *mut wined3d_rendertarget_view) {
     let view_gl: *mut wined3d_rendertarget_view_gl = wined3d_rendertarget_view_gl(view);
     let resource: *mut wined3d_resource = (*view_gl).v.resource;
-
-    TRACE!("view_gl %p.\n", view_gl);
-
-    wined3d_rendertarget_view_cleanup(core::ptr::addr_of_mut!((*view_gl).v));
+    let mut i: ::core::ffi::c_uint;
+    WINE_TRACE!("view_gl %p.\n", view_gl);
+    wined3d_rendertarget_view_cleanup(&raw mut (*view_gl).v);
+    i = (*view_gl).view_count.wrapping_sub(1);
+    while i != 0 {
+        wined3d_view_gl_destroy(
+            (*resource).device,
+            (&raw mut (*view_gl).gl_view as *mut wined3d_gl_view).offset(i as isize)
+                as *mut wined3d_gl_view,
+            core::ptr::null_mut::<wined3d_bo_user>(),
+            core::ptr::null_mut::<wined3d_bo_gl>(),
+            core::ptr::null_mut::<::core::ffi::c_void>(),
+        );
+        i = i.wrapping_sub(1);
+    }
     wined3d_view_gl_destroy(
         (*resource).device,
-        core::ptr::addr_of_mut!((*view_gl).gl_view),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        (view_gl).cast(),
+        (&raw mut (*view_gl).gl_view as *mut wined3d_gl_view)
+            .offset(0 as isize) as *mut wined3d_gl_view,
+        core::ptr::null_mut::<wined3d_bo_user>(),
+        core::ptr::null_mut::<wined3d_bo_gl>(),
+        view_gl as *mut ::core::ffi::c_void,
     );
 }
 
@@ -8329,14 +8353,14 @@ unsafe extern "C" fn adapter_gl_generate_mipmap(context: *mut wined3d_context, v
 }
 
 unsafe extern "C" fn wined3d_adapter_gl_init_d3d_info(
-    mut adapter_gl: *mut wined3d_adapter_gl,
-    mut wined3d_creation_flags: uint32_t,
+    adapter_gl: *mut wined3d_adapter_gl,
+    wined3d_creation_flags: uint32_t,
 ) {
-    let mut gl_info: *const wined3d_gl_info = &raw mut (*adapter_gl).gl_info;
-    let mut d3d_info: *mut wined3d_d3d_info = &raw mut (*adapter_gl).a.d3d_info;
+    let gl_info: *const wined3d_gl_info = &raw mut (*adapter_gl).gl_info;
+    let d3d_info: *mut wined3d_d3d_info = &raw mut (*adapter_gl).a.d3d_info;
     let mut vertex_caps: wined3d_vertex_caps = core::mem::zeroed();
     let mut shader_caps: shader_caps = core::mem::zeroed();
-    let mut f: [GLfloat; 2 as usize] = [0.; 2 as usize];
+    let mut f: [GLfloat; 2] = [0.; 2];
 
     (*(*adapter_gl).a.shader_backend)
         .shader_get_caps
@@ -8363,15 +8387,7 @@ unsafe extern "C" fn wined3d_adapter_gl_init_d3d_info(
     (*d3d_info).limits.ps_uniform_count = shader_caps.ps_uniform_count as DWORD;
     (*d3d_info).limits.varying_count = shader_caps.varying_count;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        TRACE!(
-            "Max texture stages: %u.\n",
-            (*d3d_info).ffp_fragment_caps.max_blend_stages,
-        );
-    }
+    WINE_TRACE!("Max texture stages: %u.\n", (*d3d_info).ffp_fragment_caps.max_blend_stages);
 
     (*d3d_info).limits.ffp_vertex_blend_matrices =
         vertex_caps.max_vertex_blend_matrices as ::core::ffi::c_uint;
@@ -8393,80 +8409,79 @@ unsafe extern "C" fn wined3d_adapter_gl_init_d3d_info(
         }) as GLenum,
         &raw mut f as *mut GLfloat,
     );
-    (*d3d_info).limits.pointsize_max =
-        f[1 as usize] as ::core::ffi::c_float;
+    (*d3d_info).limits.pointsize_max = f[1 as usize] as ::core::ffi::c_float;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        TRACE!(
-            "Maximum point size support - max point size %.8e.\n",
-            f[1 as usize] as ::core::ffi::c_double,
-        );
-    }
+    WINE_TRACE!("Maximum point size support - max point size %.8e.\n", f[1 as usize] as ::core::ffi::c_double);
 
     (*d3d_info).wined3d_creation_flags = wined3d_creation_flags;
     (*d3d_info).set_emulated_flatshading(vertex_caps.emulated_flatshading as uint32_t as uint32_t);
     (*d3d_info).set_ffp_alpha_test(
-        ((*gl_info).supported[WINED3D_GL_LEGACY_CONTEXT as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[WINED3D_GL_LEGACY_CONTEXT as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_shader_double_precision(
-        ((shader_caps.wined3d_caps as ::core::ffi::c_uint & (WINED3D_SHADER_CAP_DOUBLE_PRECISION as ::core::ffi::c_uint)) != 0)
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_DOUBLE_PRECISION != 0)
             as ::core::ffi::c_int as uint32_t as uint32_t,
     );
     (*d3d_info).set_shader_output_interpolation(
-        ((shader_caps.wined3d_caps as ::core::ffi::c_uint & (WINED3D_SHADER_CAP_OUTPUT_INTERPOLATION as ::core::ffi::c_uint))
-            != 0) as ::core::ffi::c_int as uint32_t as uint32_t,
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_OUTPUT_INTERPOLATION != 0)
+            as ::core::ffi::c_int as uint32_t as uint32_t,
     );
     (*d3d_info).set_viewport_array_index_any_shader(
-        ((*gl_info).supported[ARB_SHADER_VIEWPORT_LAYER_ARRAY as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_SHADER_VIEWPORT_LAYER_ARRAY as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_stencil_export(
-        ((*gl_info).supported[ARB_SHADER_STENCIL_EXPORT as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_SHADER_STENCIL_EXPORT as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
+    );
+    (*d3d_info).set_simple_instancing(
+        ((*gl_info).supported[ARB_INSTANCED_ARRAYS as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
+    );
+    (*d3d_info).set_min_max_filtering(
+        ((*gl_info).supported[ARB_TEXTURE_FILTER_MINMAX as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_unconditional_npot(
-        ((*gl_info).supported[ARB_TEXTURE_NON_POWER_OF_TWO as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_TEXTURE_NON_POWER_OF_TWO as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_draw_base_vertex_offset(
-        ((*gl_info).supported[ARB_DRAW_ELEMENTS_BASE_VERTEX as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_DRAW_ELEMENTS_BASE_VERTEX as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_vertex_bgra(
-        ((*gl_info).supported[ARB_VERTEX_ARRAY_BGRA as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_VERTEX_ARRAY_BGRA as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_texture_swizzle(
-        ((*gl_info).supported[ARB_TEXTURE_SWIZZLE as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_TEXTURE_SWIZZLE as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_srgb_read_control(
-        ((*gl_info).supported[EXT_TEXTURE_SRGB_DECODE as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[EXT_TEXTURE_SRGB_DECODE as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_srgb_write_control(
-        ((*gl_info).supported[ARB_FRAMEBUFFER_SRGB as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_FRAMEBUFFER_SRGB as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_clip_control(
-        ((*gl_info).supported[ARB_CLIP_CONTROL as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_CLIP_CONTROL as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_full_ffp_varyings(
-        ((shader_caps.wined3d_caps as ::core::ffi::c_uint & (WINED3D_SHADER_CAP_FULL_FFP_VARYINGS as ::core::ffi::c_uint))
-            != 0) as ::core::ffi::c_int as uint32_t as uint32_t,
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_FULL_FFP_VARYINGS != 0)
+            as ::core::ffi::c_int as uint32_t as uint32_t,
     );
     (*d3d_info).set_scaled_resolve(
-        ((*gl_info).supported[EXT_FRAMEBUFFER_MULTISAMPLE_BLIT_SCALED as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[EXT_FRAMEBUFFER_MULTISAMPLE_BLIT_SCALED as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_pbo(
-        ((*gl_info).supported[ARB_PIXEL_BUFFER_OBJECT as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_PIXEL_BUFFER_OBJECT as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_subpixel_viewport(
         ((*gl_info).limits.viewport_subpixel_bits >= 8 as ::core::ffi::c_uint)
@@ -8480,8 +8495,8 @@ unsafe extern "C" fn wined3d_adapter_gl_init_d3d_info(
     );
     (*d3d_info).filling_convention_offset = (*gl_info).filling_convention_offset;
     (*d3d_info).set_persistent_map(
-        ((*gl_info).supported[ARB_BUFFER_STORAGE as usize] != 0)
-            as ::core::ffi::c_int as uint32_t as uint32_t,
+        ((*gl_info).supported[ARB_BUFFER_STORAGE as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
     );
     (*d3d_info).set_ffp_hlsl(wined3d_settings.ffp_hlsl as uint32_t as uint32_t);
 
@@ -8489,7 +8504,7 @@ unsafe extern "C" fn wined3d_adapter_gl_init_d3d_info(
         (*d3d_info).multisample_draw_location = WINED3D_LOCATION_TEXTURE_RGB as DWORD;
     } else {
         (*d3d_info).multisample_draw_location = WINED3D_LOCATION_RB_MULTISAMPLE as DWORD;
-    };
+    }
 }
 
 unsafe extern "C" fn wined3d_adapter_find_fill_offset(ctx: *mut wined3d_caps_gl_ctx) -> f32 {
@@ -8575,32 +8590,30 @@ unsafe extern "C" fn wined3d_warn_no_3d() {
 
 unsafe extern "C" fn wined3d_adapter_gl_init(
     adapter_gl: *mut wined3d_adapter_gl,
-    ordinal: u32,
-    wined3d_creation_flags: u32,
+    ordinal: c_uint,
+    wined3d_creation_flags: c_uint,
 ) -> BOOL {
-    let supported_gl_versions: [u32; 3] = [
+    let supported_gl_versions = [
         MAKEDWORD_VERSION!(4, 4),
         MAKEDWORD_VERSION!(3, 2),
         MAKEDWORD_VERSION!(1, 0),
     ];
-    let driver_info: *mut wined3d_driver_info = core::ptr::addr_of_mut!((*adapter_gl).a.driver_info);
-    let gl_info: *mut wined3d_gl_info = core::ptr::addr_of_mut!((*adapter_gl).gl_info);
+    let driver_info = core::ptr::addr_of_mut!((*adapter_gl).a.driver_info);
+    let gl_info = core::ptr::addr_of_mut!((*adapter_gl).gl_info);
     let mut caps_gl_ctx: wined3d_caps_gl_ctx = core::mem::zeroed();
     let mut primary_luid: LUID = core::mem::zeroed();
     let mut luid: *mut LUID = core::ptr::null_mut();
-    let mut i: u32;
+    let mut i: c_uint;
 
     let required_extensions = [
-        (ARB_FRAGMENT_SHADER, b"ARB_fragment_shader\0".as_ptr() as *const i8),
-        (ARB_SHADING_LANGUAGE_100, b"ARB_shading_language_100\0".as_ptr() as *const i8),
-        (ARB_VERTEX_SHADER, b"ARB_vertex_shader\0".as_ptr() as *const i8),
-        (EXT_FRAMEBUFFER_OBJECT, b"EXT_framebuffer_object\0".as_ptr() as *const i8),
+        (ARB_FRAGMENT_SHADER, b"ARB_fragment_shader\0".as_ptr() as PCHAR),
+        (ARB_SHADING_LANGUAGE_100, b"ARB_shading_language_100\0".as_ptr() as PCHAR),
+        (ARB_VERTEX_SHADER, b"ARB_vertex_shader\0".as_ptr() as PCHAR),
+        (EXT_FRAMEBUFFER_OBJECT, b"EXT_framebuffer_object\0".as_ptr() as PCHAR),
     ];
 
-    if ordinal == 0
-        && wined3d_get_primary_adapter_luid(core::ptr::addr_of_mut!(primary_luid)) != 0
-    {
-        luid = core::ptr::addr_of_mut!(primary_luid);
+    if ordinal == 0 && wined3d_get_primary_adapter_luid(&mut primary_luid) != 0 {
+        luid = &mut primary_luid;
     }
 
     if wined3d_adapter_init(
@@ -8615,357 +8628,361 @@ unsafe extern "C" fn wined3d_adapter_gl_init(
 
     /* Dynamically load all GL core functions */
     {
-        let mod_gl: HMODULE = GetModuleHandleA(b"opengl32.dll\0".as_ptr() as *const i8);
-        // wgl_driver.h ALL_WGL_FUNCS with `USE_GL_FUNC(f)` -> `gl_ops.gl.p_##f = GetProcAddress(mod_gl, #f)`.
-        (*gl_info).gl_ops.gl.p_glAccum = core::mem::transmute(GetProcAddress(mod_gl, b"glAccum\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glAlphaFunc = core::mem::transmute(GetProcAddress(mod_gl, b"glAlphaFunc\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glAreTexturesResident = core::mem::transmute(GetProcAddress(mod_gl, b"glAreTexturesResident\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glArrayElement = core::mem::transmute(GetProcAddress(mod_gl, b"glArrayElement\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glBegin = core::mem::transmute(GetProcAddress(mod_gl, b"glBegin\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glBindTexture = core::mem::transmute(GetProcAddress(mod_gl, b"glBindTexture\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glBitmap = core::mem::transmute(GetProcAddress(mod_gl, b"glBitmap\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glBlendFunc = core::mem::transmute(GetProcAddress(mod_gl, b"glBlendFunc\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCallList = core::mem::transmute(GetProcAddress(mod_gl, b"glCallList\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCallLists = core::mem::transmute(GetProcAddress(mod_gl, b"glCallLists\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClear = core::mem::transmute(GetProcAddress(mod_gl, b"glClear\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClearAccum = core::mem::transmute(GetProcAddress(mod_gl, b"glClearAccum\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClearColor = core::mem::transmute(GetProcAddress(mod_gl, b"glClearColor\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClearDepth = core::mem::transmute(GetProcAddress(mod_gl, b"glClearDepth\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClearIndex = core::mem::transmute(GetProcAddress(mod_gl, b"glClearIndex\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClearStencil = core::mem::transmute(GetProcAddress(mod_gl, b"glClearStencil\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glClipPlane = core::mem::transmute(GetProcAddress(mod_gl, b"glClipPlane\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3b = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3b\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3bv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3bv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3d = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3dv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3f = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3fv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3i = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3iv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3s = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3sv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3ub = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3ub\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3ubv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3ubv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3ui = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3ui\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3uiv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3uiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3us = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3us\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor3usv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor3usv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4b = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4b\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4bv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4bv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4d = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4dv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4f = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4fv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4i = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4iv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4s = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4sv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4ub = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4ub\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4ubv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4ubv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4ui = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4ui\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4uiv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4uiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4us = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4us\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColor4usv = core::mem::transmute(GetProcAddress(mod_gl, b"glColor4usv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColorMask = core::mem::transmute(GetProcAddress(mod_gl, b"glColorMask\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColorMaterial = core::mem::transmute(GetProcAddress(mod_gl, b"glColorMaterial\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glColorPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glColorPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCopyPixels = core::mem::transmute(GetProcAddress(mod_gl, b"glCopyPixels\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCopyTexImage1D = core::mem::transmute(GetProcAddress(mod_gl, b"glCopyTexImage1D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCopyTexImage2D = core::mem::transmute(GetProcAddress(mod_gl, b"glCopyTexImage2D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCopyTexSubImage1D = core::mem::transmute(GetProcAddress(mod_gl, b"glCopyTexSubImage1D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCopyTexSubImage2D = core::mem::transmute(GetProcAddress(mod_gl, b"glCopyTexSubImage2D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glCullFace = core::mem::transmute(GetProcAddress(mod_gl, b"glCullFace\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDeleteLists = core::mem::transmute(GetProcAddress(mod_gl, b"glDeleteLists\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDeleteTextures = core::mem::transmute(GetProcAddress(mod_gl, b"glDeleteTextures\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDepthFunc = core::mem::transmute(GetProcAddress(mod_gl, b"glDepthFunc\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDepthMask = core::mem::transmute(GetProcAddress(mod_gl, b"glDepthMask\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDepthRange = core::mem::transmute(GetProcAddress(mod_gl, b"glDepthRange\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDisable = core::mem::transmute(GetProcAddress(mod_gl, b"glDisable\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDisableClientState = core::mem::transmute(GetProcAddress(mod_gl, b"glDisableClientState\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDrawArrays = core::mem::transmute(GetProcAddress(mod_gl, b"glDrawArrays\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDrawBuffer = core::mem::transmute(GetProcAddress(mod_gl, b"glDrawBuffer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDrawElements = core::mem::transmute(GetProcAddress(mod_gl, b"glDrawElements\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glDrawPixels = core::mem::transmute(GetProcAddress(mod_gl, b"glDrawPixels\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEdgeFlag = core::mem::transmute(GetProcAddress(mod_gl, b"glEdgeFlag\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEdgeFlagPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glEdgeFlagPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEdgeFlagv = core::mem::transmute(GetProcAddress(mod_gl, b"glEdgeFlagv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEnable = core::mem::transmute(GetProcAddress(mod_gl, b"glEnable\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEnableClientState = core::mem::transmute(GetProcAddress(mod_gl, b"glEnableClientState\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEnd = core::mem::transmute(GetProcAddress(mod_gl, b"glEnd\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEndList = core::mem::transmute(GetProcAddress(mod_gl, b"glEndList\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord1d = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord1d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord1dv = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord1dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord1f = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord1f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord1fv = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord1fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord2d = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord2dv = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord2dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord2f = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalCoord2fv = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalCoord2fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalMesh1 = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalMesh1\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalMesh2 = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalMesh2\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalPoint1 = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalPoint1\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glEvalPoint2 = core::mem::transmute(GetProcAddress(mod_gl, b"glEvalPoint2\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFeedbackBuffer = core::mem::transmute(GetProcAddress(mod_gl, b"glFeedbackBuffer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFinish = core::mem::transmute(GetProcAddress(mod_gl, b"glFinish\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFlush = core::mem::transmute(GetProcAddress(mod_gl, b"glFlush\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFogf = core::mem::transmute(GetProcAddress(mod_gl, b"glFogf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFogfv = core::mem::transmute(GetProcAddress(mod_gl, b"glFogfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFogi = core::mem::transmute(GetProcAddress(mod_gl, b"glFogi\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFogiv = core::mem::transmute(GetProcAddress(mod_gl, b"glFogiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFrontFace = core::mem::transmute(GetProcAddress(mod_gl, b"glFrontFace\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glFrustum = core::mem::transmute(GetProcAddress(mod_gl, b"glFrustum\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGenLists = core::mem::transmute(GetProcAddress(mod_gl, b"glGenLists\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGenTextures = core::mem::transmute(GetProcAddress(mod_gl, b"glGenTextures\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetBooleanv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetBooleanv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetClipPlane = core::mem::transmute(GetProcAddress(mod_gl, b"glGetClipPlane\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetDoublev = core::mem::transmute(GetProcAddress(mod_gl, b"glGetDoublev\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetError = core::mem::transmute(GetProcAddress(mod_gl, b"glGetError\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetFloatv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetFloatv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetIntegerv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetIntegerv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetLightfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetLightfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetLightiv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetLightiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetMapdv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetMapdv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetMapfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetMapfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetMapiv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetMapiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetMaterialfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetMaterialfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetMaterialiv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetMaterialiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetPixelMapfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetPixelMapfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetPixelMapuiv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetPixelMapuiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetPixelMapusv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetPixelMapusv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetPointerv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetPointerv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetPolygonStipple = core::mem::transmute(GetProcAddress(mod_gl, b"glGetPolygonStipple\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetString = core::mem::transmute(GetProcAddress(mod_gl, b"glGetString\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexEnvfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexEnvfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexEnviv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexEnviv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexGendv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexGendv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexGenfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexGenfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexGeniv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexGeniv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexImage = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexImage\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexLevelParameterfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexLevelParameterfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexLevelParameteriv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexLevelParameteriv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexParameterfv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexParameterfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glGetTexParameteriv = core::mem::transmute(GetProcAddress(mod_gl, b"glGetTexParameteriv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glHint = core::mem::transmute(GetProcAddress(mod_gl, b"glHint\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexMask = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexMask\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexd = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexd\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexdv = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexdv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexf = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexfv = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexi = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexi\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexiv = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexs = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexs\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexsv = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexsv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexub = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexub\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIndexubv = core::mem::transmute(GetProcAddress(mod_gl, b"glIndexubv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glInitNames = core::mem::transmute(GetProcAddress(mod_gl, b"glInitNames\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glInterleavedArrays = core::mem::transmute(GetProcAddress(mod_gl, b"glInterleavedArrays\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIsEnabled = core::mem::transmute(GetProcAddress(mod_gl, b"glIsEnabled\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIsList = core::mem::transmute(GetProcAddress(mod_gl, b"glIsList\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glIsTexture = core::mem::transmute(GetProcAddress(mod_gl, b"glIsTexture\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightModelf = core::mem::transmute(GetProcAddress(mod_gl, b"glLightModelf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightModelfv = core::mem::transmute(GetProcAddress(mod_gl, b"glLightModelfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightModeli = core::mem::transmute(GetProcAddress(mod_gl, b"glLightModeli\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightModeliv = core::mem::transmute(GetProcAddress(mod_gl, b"glLightModeliv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightf = core::mem::transmute(GetProcAddress(mod_gl, b"glLightf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightfv = core::mem::transmute(GetProcAddress(mod_gl, b"glLightfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLighti = core::mem::transmute(GetProcAddress(mod_gl, b"glLighti\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLightiv = core::mem::transmute(GetProcAddress(mod_gl, b"glLightiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLineStipple = core::mem::transmute(GetProcAddress(mod_gl, b"glLineStipple\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLineWidth = core::mem::transmute(GetProcAddress(mod_gl, b"glLineWidth\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glListBase = core::mem::transmute(GetProcAddress(mod_gl, b"glListBase\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLoadIdentity = core::mem::transmute(GetProcAddress(mod_gl, b"glLoadIdentity\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLoadMatrixd = core::mem::transmute(GetProcAddress(mod_gl, b"glLoadMatrixd\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLoadMatrixf = core::mem::transmute(GetProcAddress(mod_gl, b"glLoadMatrixf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLoadName = core::mem::transmute(GetProcAddress(mod_gl, b"glLoadName\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glLogicOp = core::mem::transmute(GetProcAddress(mod_gl, b"glLogicOp\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMap1d = core::mem::transmute(GetProcAddress(mod_gl, b"glMap1d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMap1f = core::mem::transmute(GetProcAddress(mod_gl, b"glMap1f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMap2d = core::mem::transmute(GetProcAddress(mod_gl, b"glMap2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMap2f = core::mem::transmute(GetProcAddress(mod_gl, b"glMap2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMapGrid1d = core::mem::transmute(GetProcAddress(mod_gl, b"glMapGrid1d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMapGrid1f = core::mem::transmute(GetProcAddress(mod_gl, b"glMapGrid1f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMapGrid2d = core::mem::transmute(GetProcAddress(mod_gl, b"glMapGrid2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMapGrid2f = core::mem::transmute(GetProcAddress(mod_gl, b"glMapGrid2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMaterialf = core::mem::transmute(GetProcAddress(mod_gl, b"glMaterialf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMaterialfv = core::mem::transmute(GetProcAddress(mod_gl, b"glMaterialfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMateriali = core::mem::transmute(GetProcAddress(mod_gl, b"glMateriali\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMaterialiv = core::mem::transmute(GetProcAddress(mod_gl, b"glMaterialiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMatrixMode = core::mem::transmute(GetProcAddress(mod_gl, b"glMatrixMode\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMultMatrixd = core::mem::transmute(GetProcAddress(mod_gl, b"glMultMatrixd\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glMultMatrixf = core::mem::transmute(GetProcAddress(mod_gl, b"glMultMatrixf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNewList = core::mem::transmute(GetProcAddress(mod_gl, b"glNewList\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3b = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3b\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3bv = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3bv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3d = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3dv = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3f = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3fv = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3i = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3iv = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3s = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormal3sv = core::mem::transmute(GetProcAddress(mod_gl, b"glNormal3sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glNormalPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glNormalPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glOrtho = core::mem::transmute(GetProcAddress(mod_gl, b"glOrtho\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPassThrough = core::mem::transmute(GetProcAddress(mod_gl, b"glPassThrough\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelMapfv = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelMapfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelMapuiv = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelMapuiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelMapusv = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelMapusv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelStoref = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelStoref\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelStorei = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelStorei\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelTransferf = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelTransferf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelTransferi = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelTransferi\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPixelZoom = core::mem::transmute(GetProcAddress(mod_gl, b"glPixelZoom\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPointSize = core::mem::transmute(GetProcAddress(mod_gl, b"glPointSize\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPolygonMode = core::mem::transmute(GetProcAddress(mod_gl, b"glPolygonMode\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPolygonOffset = core::mem::transmute(GetProcAddress(mod_gl, b"glPolygonOffset\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPolygonStipple = core::mem::transmute(GetProcAddress(mod_gl, b"glPolygonStipple\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPopAttrib = core::mem::transmute(GetProcAddress(mod_gl, b"glPopAttrib\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPopClientAttrib = core::mem::transmute(GetProcAddress(mod_gl, b"glPopClientAttrib\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPopMatrix = core::mem::transmute(GetProcAddress(mod_gl, b"glPopMatrix\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPopName = core::mem::transmute(GetProcAddress(mod_gl, b"glPopName\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPrioritizeTextures = core::mem::transmute(GetProcAddress(mod_gl, b"glPrioritizeTextures\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPushAttrib = core::mem::transmute(GetProcAddress(mod_gl, b"glPushAttrib\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPushClientAttrib = core::mem::transmute(GetProcAddress(mod_gl, b"glPushClientAttrib\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPushMatrix = core::mem::transmute(GetProcAddress(mod_gl, b"glPushMatrix\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glPushName = core::mem::transmute(GetProcAddress(mod_gl, b"glPushName\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2d = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2dv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2f = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2fv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2i = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2iv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2s = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos2sv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos2sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3d = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3dv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3f = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3fv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3i = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3iv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3s = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos3sv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos3sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4d = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4dv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4f = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4fv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4i = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4iv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4s = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRasterPos4sv = core::mem::transmute(GetProcAddress(mod_gl, b"glRasterPos4sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glReadBuffer = core::mem::transmute(GetProcAddress(mod_gl, b"glReadBuffer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glReadPixels = core::mem::transmute(GetProcAddress(mod_gl, b"glReadPixels\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectd = core::mem::transmute(GetProcAddress(mod_gl, b"glRectd\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectdv = core::mem::transmute(GetProcAddress(mod_gl, b"glRectdv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectf = core::mem::transmute(GetProcAddress(mod_gl, b"glRectf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectfv = core::mem::transmute(GetProcAddress(mod_gl, b"glRectfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRecti = core::mem::transmute(GetProcAddress(mod_gl, b"glRecti\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectiv = core::mem::transmute(GetProcAddress(mod_gl, b"glRectiv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRects = core::mem::transmute(GetProcAddress(mod_gl, b"glRects\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRectsv = core::mem::transmute(GetProcAddress(mod_gl, b"glRectsv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRenderMode = core::mem::transmute(GetProcAddress(mod_gl, b"glRenderMode\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRotated = core::mem::transmute(GetProcAddress(mod_gl, b"glRotated\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glRotatef = core::mem::transmute(GetProcAddress(mod_gl, b"glRotatef\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glScaled = core::mem::transmute(GetProcAddress(mod_gl, b"glScaled\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glScalef = core::mem::transmute(GetProcAddress(mod_gl, b"glScalef\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glScissor = core::mem::transmute(GetProcAddress(mod_gl, b"glScissor\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glSelectBuffer = core::mem::transmute(GetProcAddress(mod_gl, b"glSelectBuffer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glShadeModel = core::mem::transmute(GetProcAddress(mod_gl, b"glShadeModel\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glStencilFunc = core::mem::transmute(GetProcAddress(mod_gl, b"glStencilFunc\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glStencilMask = core::mem::transmute(GetProcAddress(mod_gl, b"glStencilMask\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glStencilOp = core::mem::transmute(GetProcAddress(mod_gl, b"glStencilOp\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1d = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1dv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1f = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1fv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1i = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1iv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1s = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord1sv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord1sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2d = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2dv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2f = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2fv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2i = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2iv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2s = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord2sv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord2sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3d = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3dv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3f = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3fv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3i = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3iv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3s = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord3sv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord3sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4d = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4dv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4f = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4fv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4i = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4iv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4s = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoord4sv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoord4sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexCoordPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glTexCoordPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexEnvf = core::mem::transmute(GetProcAddress(mod_gl, b"glTexEnvf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexEnvfv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexEnvfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexEnvi = core::mem::transmute(GetProcAddress(mod_gl, b"glTexEnvi\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexEnviv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexEnviv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGend = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGend\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGendv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGendv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGenf = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGenf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGenfv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGenfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGeni = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGeni\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexGeniv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexGeniv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexImage1D = core::mem::transmute(GetProcAddress(mod_gl, b"glTexImage1D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexImage2D = core::mem::transmute(GetProcAddress(mod_gl, b"glTexImage2D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexParameterf = core::mem::transmute(GetProcAddress(mod_gl, b"glTexParameterf\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexParameterfv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexParameterfv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexParameteri = core::mem::transmute(GetProcAddress(mod_gl, b"glTexParameteri\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexParameteriv = core::mem::transmute(GetProcAddress(mod_gl, b"glTexParameteriv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexSubImage1D = core::mem::transmute(GetProcAddress(mod_gl, b"glTexSubImage1D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTexSubImage2D = core::mem::transmute(GetProcAddress(mod_gl, b"glTexSubImage2D\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTranslated = core::mem::transmute(GetProcAddress(mod_gl, b"glTranslated\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glTranslatef = core::mem::transmute(GetProcAddress(mod_gl, b"glTranslatef\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2d = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2dv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2f = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2fv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2i = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2iv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2s = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex2sv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex2sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3d = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3dv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3f = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3fv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3i = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3iv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3s = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex3sv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex3sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4d = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4d\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4dv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4dv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4f = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4f\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4fv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4fv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4i = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4i\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4iv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4iv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4s = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4s\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertex4sv = core::mem::transmute(GetProcAddress(mod_gl, b"glVertex4sv\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glVertexPointer = core::mem::transmute(GetProcAddress(mod_gl, b"glVertexPointer\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.gl.p_glViewport = core::mem::transmute(GetProcAddress(mod_gl, b"glViewport\0".as_ptr() as *const i8));
-        (*gl_info).gl_ops.wgl.p_wglSwapBuffers = core::mem::transmute(
-            GetProcAddress(mod_gl, b"wglSwapBuffers\0".as_ptr() as *const i8),
-        );
-        (*gl_info).gl_ops.wgl.p_wglGetPixelFormat = core::mem::transmute(
-            GetProcAddress(mod_gl, b"wglGetPixelFormat\0".as_ptr() as *const i8),
-        );
+        let mod_gl: HMODULE = GetModuleHandleA(b"opengl32.dll\0".as_ptr() as LPCSTR);
+        // wgl.h ALL_GL_FUNCS with adapter_gl.c's local `USE_GL_FUNC(f)` ->
+        // `gl_info->gl_ops.gl.p_##f = (void *)GetProcAddress(mod_gl, #f)`, expanded from the header.
+        (*gl_info).gl_ops.gl.p_glAccum = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glAccum\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glAlphaFunc = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glAlphaFunc\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glAreTexturesResident = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glAreTexturesResident\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glArrayElement = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glArrayElement\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glBegin = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glBegin\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glBindTexture = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glBindTexture\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glBitmap = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glBitmap\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glBlendFunc = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glBlendFunc\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCallList = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCallList\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCallLists = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCallLists\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClear = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClear\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClearAccum = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClearAccum\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClearColor = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClearColor\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClearDepth = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClearDepth\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClearIndex = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClearIndex\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClearStencil = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClearStencil\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glClipPlane = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glClipPlane\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3b = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3b\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3bv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3bv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3ub = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3ub\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3ubv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3ubv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3ui = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3ui\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3uiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3uiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3us = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3us\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor3usv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor3usv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4b = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4b\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4bv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4bv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4ub = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4ub\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4ubv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4ubv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4ui = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4ui\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4uiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4uiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4us = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4us\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColor4usv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColor4usv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColorMask = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColorMask\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColorMaterial = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColorMaterial\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glColorPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glColorPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCopyPixels = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCopyPixels\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCopyTexImage1D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCopyTexImage1D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCopyTexImage2D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCopyTexImage2D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCopyTexSubImage1D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCopyTexSubImage1D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCopyTexSubImage2D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCopyTexSubImage2D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glCullFace = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glCullFace\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDeleteLists = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDeleteLists\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDeleteTextures = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDeleteTextures\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDepthFunc = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDepthFunc\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDepthMask = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDepthMask\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDepthRange = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDepthRange\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDisable = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDisable\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDisableClientState = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDisableClientState\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDrawArrays = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDrawArrays\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDrawBuffer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDrawBuffer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDrawElements = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDrawElements\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glDrawPixels = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glDrawPixels\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEdgeFlag = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEdgeFlag\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEdgeFlagPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEdgeFlagPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEdgeFlagv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEdgeFlagv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEnable = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEnable\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEnableClientState = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEnableClientState\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEnd = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEnd\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEndList = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEndList\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord1d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord1d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord1dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord1dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord1f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord1f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord1fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord1fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord2dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord2dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalCoord2fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalCoord2fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalMesh1 = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalMesh1\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalMesh2 = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalMesh2\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalPoint1 = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalPoint1\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glEvalPoint2 = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glEvalPoint2\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFeedbackBuffer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFeedbackBuffer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFinish = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFinish\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFlush = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFlush\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFogf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFogf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFogfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFogfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFogi = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFogi\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFogiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFogiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFrontFace = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFrontFace\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glFrustum = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glFrustum\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGenLists = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGenLists\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGenTextures = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGenTextures\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetBooleanv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetBooleanv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetClipPlane = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetClipPlane\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetDoublev = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetDoublev\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetError = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetError\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetFloatv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetFloatv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetIntegerv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetIntegerv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetLightfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetLightfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetLightiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetLightiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetMapdv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetMapdv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetMapfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetMapfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetMapiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetMapiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetMaterialfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetMaterialfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetMaterialiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetMaterialiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetPixelMapfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetPixelMapfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetPixelMapuiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetPixelMapuiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetPixelMapusv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetPixelMapusv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetPointerv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetPointerv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetPolygonStipple = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetPolygonStipple\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetString = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetString\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexEnvfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexEnvfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexEnviv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexEnviv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexGendv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexGendv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexGenfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexGenfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexGeniv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexGeniv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexImage = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexImage\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexLevelParameterfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexLevelParameterfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexLevelParameteriv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexLevelParameteriv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexParameterfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexParameterfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glGetTexParameteriv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glGetTexParameteriv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glHint = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glHint\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexMask = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexMask\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexd = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexd\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexdv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexdv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexi = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexi\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexs = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexs\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexsv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexsv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexub = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexub\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIndexubv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIndexubv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glInitNames = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glInitNames\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glInterleavedArrays = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glInterleavedArrays\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIsEnabled = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIsEnabled\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIsList = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIsList\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glIsTexture = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glIsTexture\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightModelf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightModelf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightModelfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightModelfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightModeli = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightModeli\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightModeliv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightModeliv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLighti = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLighti\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLightiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLightiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLineStipple = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLineStipple\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLineWidth = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLineWidth\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glListBase = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glListBase\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLoadIdentity = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLoadIdentity\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLoadMatrixd = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLoadMatrixd\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLoadMatrixf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLoadMatrixf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLoadName = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLoadName\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glLogicOp = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glLogicOp\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMap1d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMap1d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMap1f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMap1f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMap2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMap2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMap2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMap2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMapGrid1d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMapGrid1d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMapGrid1f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMapGrid1f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMapGrid2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMapGrid2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMapGrid2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMapGrid2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMaterialf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMaterialf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMaterialfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMaterialfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMateriali = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMateriali\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMaterialiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMaterialiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMatrixMode = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMatrixMode\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMultMatrixd = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMultMatrixd\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glMultMatrixf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glMultMatrixf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNewList = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNewList\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3b = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3b\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3bv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3bv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormal3sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormal3sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glNormalPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glNormalPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glOrtho = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glOrtho\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPassThrough = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPassThrough\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelMapfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelMapfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelMapuiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelMapuiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelMapusv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelMapusv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelStoref = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelStoref\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelStorei = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelStorei\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelTransferf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelTransferf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelTransferi = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelTransferi\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPixelZoom = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPixelZoom\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPointSize = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPointSize\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPolygonMode = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPolygonMode\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPolygonOffset = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPolygonOffset\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPolygonStipple = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPolygonStipple\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPopAttrib = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPopAttrib\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPopClientAttrib = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPopClientAttrib\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPopMatrix = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPopMatrix\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPopName = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPopName\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPrioritizeTextures = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPrioritizeTextures\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPushAttrib = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPushAttrib\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPushClientAttrib = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPushClientAttrib\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPushMatrix = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPushMatrix\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glPushName = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glPushName\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos2sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos2sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos3sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos3sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRasterPos4sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRasterPos4sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glReadBuffer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glReadBuffer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glReadPixels = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glReadPixels\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectd = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectd\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectdv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectdv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRecti = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRecti\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectiv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectiv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRects = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRects\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRectsv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRectsv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRenderMode = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRenderMode\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRotated = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRotated\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glRotatef = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glRotatef\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glScaled = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glScaled\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glScalef = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glScalef\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glScissor = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glScissor\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glSelectBuffer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glSelectBuffer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glShadeModel = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glShadeModel\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glStencilFunc = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glStencilFunc\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glStencilMask = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glStencilMask\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glStencilOp = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glStencilOp\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord1sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord1sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord2sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord2sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord3sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord3sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoord4sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoord4sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexCoordPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexCoordPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexEnvf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexEnvf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexEnvfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexEnvfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexEnvi = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexEnvi\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexEnviv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexEnviv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGend = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGend\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGendv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGendv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGenf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGenf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGenfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGenfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGeni = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGeni\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexGeniv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexGeniv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexImage1D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexImage1D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexImage2D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexImage2D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexParameterf = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexParameterf\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexParameterfv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexParameterfv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexParameteri = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexParameteri\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexParameteriv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexParameteriv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexSubImage1D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexSubImage1D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTexSubImage2D = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTexSubImage2D\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTranslated = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTranslated\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glTranslatef = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glTranslatef\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex2sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex2sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex3sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex3sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4d = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4d\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4dv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4dv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4f = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4f\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4fv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4fv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4i = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4i\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4iv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4iv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4s = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4s\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertex4sv = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertex4sv\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glVertexPointer = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glVertexPointer\0".as_ptr() as LPCSTR));
+        (*gl_info).gl_ops.gl.p_glViewport = core::mem::transmute(GetProcAddress(mod_gl as HINSTANCE, b"glViewport\0".as_ptr() as LPCSTR));
+
+        (*gl_info).gl_ops.wgl.p_wglSwapBuffers = core::mem::transmute(GetProcAddress(
+            mod_gl as HINSTANCE,
+            b"wglSwapBuffers\0".as_ptr() as LPCSTR,
+        ));
+        (*gl_info).gl_ops.wgl.p_wglGetPixelFormat = core::mem::transmute(GetProcAddress(
+            mod_gl as HINSTANCE,
+            b"wglGetPixelFormat\0".as_ptr() as LPCSTR,
+        ));
     }
 
     (*gl_info).p_glEnableWINE = (*gl_info).gl_ops.gl.p_glEnable;
     (*gl_info).p_glDisableWINE = (*gl_info).gl_ops.gl.p_glDisable;
 
-    if wined3d_caps_gl_ctx_create(adapter_gl, core::ptr::addr_of_mut!(caps_gl_ctx)) == 0 {
-        ERR!("Failed to get a GL context for adapter %p.\n", adapter_gl);
+    if wined3d_caps_gl_ctx_create(adapter_gl, &mut caps_gl_ctx) == 0 {
+        ERR!(b"Failed to get a GL context for adapter %p.\n\0".as_ptr() as PCHAR, adapter_gl);
         return (FALSE) as BOOL;
     }
 
@@ -8976,45 +8993,46 @@ unsafe extern "C" fn wined3d_adapter_gl_init(
         }
         i += 1;
     }
-    if (i as usize) == ARRAY_SIZE!(supported_gl_versions) as usize {
+    if i as usize == ARRAY_SIZE!(supported_gl_versions) as usize {
         WINE_ERR_!(__wine_dbch_winediag,
-            "Requested invalid GL version %u.%u.\n",
+            b"Requested invalid GL version %u.%u.\n\0".as_ptr() as PCHAR,
             wined3d_settings.max_gl_version >> 16,
-            wined3d_settings.max_gl_version & 0xffff
+            wined3d_settings.max_gl_version & 0xffff,
         );
-        i = (ARRAY_SIZE!(supported_gl_versions) as u32).wrapping_sub(1 as u32);
+        i = (ARRAY_SIZE!(supported_gl_versions) - 1) as c_uint;
     }
 
     while (i as usize) < ARRAY_SIZE!(supported_gl_versions) as usize {
         (*gl_info).selected_gl_version = supported_gl_versions[i as usize];
 
-        if wined3d_caps_gl_ctx_create_attribs(core::ptr::addr_of_mut!(caps_gl_ctx), gl_info) != 0 {
+        if wined3d_caps_gl_ctx_create_attribs(&mut caps_gl_ctx, gl_info) != 0 {
             break;
         }
 
         WARN!(
-            "Couldn't create an OpenGL %u.%u context, trying fallback to a lower version.\n",
+            b"Couldn't create an OpenGL %u.%u context, trying fallback to a lower version.\n\0"
+                .as_ptr() as PCHAR,
             supported_gl_versions[i as usize] >> 16,
-            supported_gl_versions[i as usize] & 0xffff
+            supported_gl_versions[i as usize] & 0xffff,
         );
         i += 1;
     }
 
-    if wined3d_adapter_init_gl_caps(adapter_gl, core::ptr::addr_of_mut!(caps_gl_ctx), wined3d_creation_flags) == 0 {
-        ERR!("Failed to initialize GL caps for adapter %p.\n", adapter_gl);
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+    if wined3d_adapter_init_gl_caps(adapter_gl, &mut caps_gl_ctx, wined3d_creation_flags) == 0 {
+        ERR!(b"Failed to initialize GL caps for adapter %p.\n\0".as_ptr() as PCHAR, adapter_gl);
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
         return (FALSE) as BOOL;
     }
 
-    let mut i_0: u32 = 0;
+    let mut i_0: c_uint = 0;
     while (i_0 as usize) < ARRAY_SIZE!(required_extensions) as usize {
         if (*gl_info).supported[required_extensions[i_0 as usize].0 as usize] == 0 {
             ERR!(
-                "Required extension %s is not supported.\n",
-                required_extensions[i_0 as usize].1
+                b"Required extension %s is not supported.\n\0".as_ptr() as PCHAR,
+                required_extensions[i_0 as usize].1,
             );
             wined3d_warn_no_3d();
-            wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+            wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
             return (FALSE) as BOOL;
         }
         i_0 += 1;
@@ -9023,31 +9041,33 @@ unsafe extern "C" fn wined3d_adapter_gl_init(
     if (*gl_info).supported[ARB_TEXTURE_NON_POWER_OF_TWO as usize] == 0
         && (*gl_info).supported[WINED3D_GL_NORMALIZED_TEXRECT as usize] == 0
     {
-        ERR!("Required extension ARB_texture_non_power_of_two is not supported.\n");
+        ERR!(
+            b"Required extension ARB_texture_non_power_of_two is not supported.\n\0".as_ptr()
+                as PCHAR,
+        );
         wined3d_warn_no_3d();
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
         return (FALSE) as BOOL;
     }
 
     if (*gl_info).glsl_version < MAKEDWORD_VERSION!(1, 20) {
         ERR!(
-            "GLSL version %s is too low; 1.20 is required.\n",
+            b"GLSL version %s is too low; 1.20 is required.\n\0".as_ptr() as PCHAR,
             (*gl_info)
                 .gl_ops
                 .gl
                 .p_glGetString
                 .unwrap_unchecked()(GL_SHADING_LANGUAGE_VERSION_ARB as GLenum)
-                as *const i8
+                as PCHAR,
         );
         wined3d_warn_no_3d();
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
         return (FALSE) as BOOL;
     }
 
-    (*gl_info).filling_convention_offset =
-        wined3d_adapter_find_fill_offset(core::ptr::addr_of_mut!(caps_gl_ctx));
+    (*gl_info).filling_convention_offset = wined3d_adapter_find_fill_offset(&mut caps_gl_ctx);
 
-    wined3d_adapter_gl_init_d3d_info(adapter_gl, wined3d_creation_flags);
+    wined3d_adapter_gl_init_d3d_info(adapter_gl, wined3d_creation_flags as uint32_t);
 
     if wined3d_driver_info_init(
         driver_info,
@@ -9057,7 +9077,7 @@ unsafe extern "C" fn wined3d_adapter_gl_init(
         0,
     ) == false
     {
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
         return (FALSE) as BOOL;
     }
 
@@ -9065,28 +9085,24 @@ unsafe extern "C" fn wined3d_adapter_gl_init(
     /* We haven't found any suitable formats. This should only happen in
      * case of GDI software rendering, which is pretty useless anyway. */
     if (*adapter_gl).pixel_format_count == 0 {
-        WARN!("No suitable pixel formats found.\n");
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
-        free((*adapter_gl).pixel_formats as *mut core::ffi::c_void);
+        WARN!(b"No suitable pixel formats found.\n\0".as_ptr() as PCHAR);
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
+        free((*adapter_gl).pixel_formats as *mut c_void);
         return (FALSE) as BOOL;
     }
 
-    if wined3d_adapter_gl_init_format_info(
-        core::ptr::addr_of_mut!((*adapter_gl).a),
-        core::ptr::addr_of_mut!(caps_gl_ctx),
-    ) == 0
-    {
-        ERR!("Failed to initialize GL format info.\n");
-        wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
-        free((*adapter_gl).pixel_formats as *mut core::ffi::c_void);
+    if wined3d_adapter_gl_init_format_info(core::ptr::addr_of_mut!((*adapter_gl).a), &mut caps_gl_ctx) == 0 {
+        ERR!(b"Failed to initialize GL format info.\n\0".as_ptr() as PCHAR);
+        wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
+        free((*adapter_gl).pixel_formats as *mut c_void);
         return (FALSE) as BOOL;
     }
 
-    wined3d_caps_gl_ctx_destroy(core::ptr::addr_of_mut!(caps_gl_ctx));
+    wined3d_caps_gl_ctx_destroy(&mut caps_gl_ctx);
 
     wined3d_adapter_init_ffp_attrib_ops(adapter_gl);
 
-    return (TRUE) as BOOL;
+    (TRUE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_adapter_gl_create(mut ordinal: ::core::ffi::c_uint, mut wined3d_creation_flags: ::core::ffi::c_uint) -> *mut wined3d_adapter {
@@ -9108,4 +9124,20 @@ pub unsafe extern "C" fn wined3d_adapter_gl_create(mut ordinal: ::core::ffi::c_u
     WINE_TRACE!("Created adapter %p.\n", adapter);
 
     return core::ptr::addr_of_mut!((*adapter).a);
+}
+
+unsafe extern "C" fn adapter_gl_create_video_decoder_output_view(
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+    view: *mut *mut wined3d_decoder_output_view,
+) -> HRESULT {
+    return E_NOTIMPL;
+}
+
+unsafe extern "C" fn adapter_gl_destroy_video_decoder_output_view(
+    view: *mut wined3d_decoder_output_view,
+) {
+    // TRACE("view %p.\n", view);
 }

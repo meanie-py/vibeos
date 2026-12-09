@@ -29,6 +29,7 @@ deliberate step once `check` is green on every arch.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import itertools
@@ -8671,6 +8672,11 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
         flags=re.S | re.M,
     )
     names -= set(re.findall(r"^pub (?:type|struct|union|enum) (\w+)", hand, re.M))
+    # ...nor one the island already has as a NESTED struct (`wined3d_texture_wined3d_dc_info`):
+    # a c2rust copy is a second, distinct type, and the island's own fields keep naming the
+    # island's -- wined3d's swapchain/context_vk were E0308 at every `&front_buffer->dc_info[0]`
+    # and `&b->rt[i]`. Left unresolved, the island-nested alias pass names the island's.
+    names -= set(prelude_resolve.island_nested_type_aliases(names, prelude.parent))
     items: dict[str, tuple[str, str]] = {}
     for tu in state["tus"]:
         c_file = REPO / tu
@@ -9380,11 +9386,37 @@ def _compiled_out(where: dict[str, Path], live: dict[Path, set[str]], tus: list[
     )
 
 
+@contextlib.contextmanager
+def _file_untouched(path: Path, enabled: bool):
+    """With `enabled`, `path` reads the same afterwards as before, whatever ran inside.
+
+    `port macros --dry-run` rewrote d3dwine's prelude: preserve() moved three hand-edited
+    items above the block and the SDK lowering ran, both before the dry-run check. Each is
+    an input to what the run would buy, so they still run -- on the file -- and are undone.
+    """
+    before = path.read_bytes() if enabled and path.is_file() else None
+    try:
+        yield
+    finally:
+        if before is not None and path.read_bytes() != before:
+            path.write_bytes(before)
+
+
 def stage_macros(
     stem: str, *, model: str, cost_cap: float, dry_run: bool, thinking: str = "on"
 ) -> None:
     """Port the module's own function-like C macros the crate calls (local_macros.py)."""
     state = load_state(stem)
+    prelude = _crate_dir(state) / "src" / "prelude.rs"
+    with _file_untouched(prelude, dry_run):
+        _stage_macros(
+            state, stem, model=model, cost_cap=cost_cap, dry_run=dry_run, thinking=thinking
+        )
+
+
+def _stage_macros(
+    state: dict, stem: str, *, model: str, cost_cap: float, dry_run: bool, thinking: str
+) -> None:
     started = time.time()
     crate = _crate_dir(state)
     prelude = crate / "src" / "prelude.rs"
@@ -9518,7 +9550,7 @@ def stage_macros(
     usd = 0.0
     if not todo:
         print(f"macros: {len(macros)} item(s) replayed from the bank ($0)")
-        if dry_run:  # a dry run that buys nothing must not write the prelude either
+        if dry_run:
             return
     else:
         text = local_macros.prompt(todo, local_macros.in_scope_macros(prelude) | set(ported))

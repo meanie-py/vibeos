@@ -1,33 +1,18 @@
 use crate::d3dwine::utils::debug_d3ddevicetype;
-use crate::d3dwine::utils::debug_d3dformat;
-use crate::d3dwine::utils::debug_d3dresourcetype;
-use crate::d3dwine::utils::debug_d3dusage;
-use crate::d3dwine::utils::debug_uvec4;
 use crate::d3dwine::device::device_context_add;
-use crate::d3dwine::device::device_context_remove;
-use crate::d3dwine::utils::pixelformat_for_depth;
 use crate::d3dwine::ffp_gl::state_nop;
 use crate::d3dwine::adapter_gl::wined3d_adapter_gl_create;
 use crate::d3dwine::utils::wined3d_adapter_no3d_init_format_info;
 use crate::d3dwine::adapter_vk::wined3d_adapter_vk_create;
-use crate::d3dwine::utils::wined3d_array_reserve;
 use crate::d3dwine::buffer::wined3d_buffer_cleanup;
 use crate::d3dwine::buffer::wined3d_buffer_no3d_init;
 use crate::d3dwine::context::wined3d_context_cleanup;
 use crate::d3dwine::context::wined3d_context_no3d_init;
-use crate::d3dwine::surface::wined3d_cpu_blitter_create;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
-use crate::d3dwine::utils::wined3d_debug_bind_flags;
-use crate::d3dwine::utils::wined3d_debug_view_desc;
 use crate::d3dwine::device::wined3d_device_cleanup;
 use crate::d3dwine::device::wined3d_device_decref;
 use crate::d3dwine::device::wined3d_device_incref;
 use crate::d3dwine::device::wined3d_device_init;
-use crate::d3dwine::utils::wined3d_format_calculate_pitch;
-use crate::d3dwine::utils::wined3d_get_format;
 use crate::d3dwine::utils::wined3d_get_primary_adapter_luid;
-use crate::d3dwine::wined3d_main::wined3d_mutex_lock;
-use crate::d3dwine::wined3d_main::wined3d_mutex_unlock;
 use crate::d3dwine::view::wined3d_rendertarget_view_cleanup;
 use crate::d3dwine::view::wined3d_rendertarget_view_no3d_init;
 use crate::d3dwine::swapchain::wined3d_swapchain_cleanup;
@@ -300,8 +285,7 @@ static mut driver_version_table: [driver_version_information; 26] = [
         build: 0 as WORD,
     },
 ];
-
-static mut gpu_description_table: [wined3d_gpu_description; 318] = [
+static mut gpu_description_table: [wined3d_gpu_description; 325] = [
     wined3d_gpu_description {
         vendor: HW_VENDOR_NVIDIA,
         device: CARD_NVIDIA_RIVA_128,
@@ -1453,8 +1437,29 @@ static mut gpu_description_table: [wined3d_gpu_description; 318] = [
     },
     wined3d_gpu_description {
         vendor: HW_VENDOR_NVIDIA,
+        device: CARD_NVIDIA_AMPERE_A10G,
+        description: b"NVIDIA A10G\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_NVIDIA_KEPLER,
+        vidmem: 24564 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_NVIDIA,
+        device: CARD_NVIDIA_L4,
+        description: b"NVIDIA L4\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_NVIDIA_KEPLER,
+        vidmem: 24570 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_NVIDIA,
         device: CARD_NVIDIA_GEFORCE_RTX4060,
         description: b"NVIDIA GeForce RTX 4060\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_NVIDIA_KEPLER,
+        vidmem: 8192 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_NVIDIA,
+        device: CARD_NVIDIA_GEFORCE_RTX4060M,
+        description: b"NVIDIA GeForce RTX 4060M\0" as *const u8 as *const ::core::ffi::c_char,
         driver: DRIVER_NVIDIA_KEPLER,
         vidmem: 8192 as ::core::ffi::c_uint,
     },
@@ -1890,6 +1895,13 @@ static mut gpu_description_table: [wined3d_gpu_description; 318] = [
     },
     wined3d_gpu_description {
         vendor: HW_VENDOR_AMD,
+        device: CARD_AMD_RADEON_RX_6700_XT,
+        description: b"AMD Radeon RX 6700 XT\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_AMD_RX,
+        vidmem: 12288 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_AMD,
         device: CARD_AMD_RADEON_RX_VEGA_10,
         description: b"Radeon RX Vega\0" as *const u8 as *const ::core::ffi::c_char,
         driver: DRIVER_AMD_RX,
@@ -1936,6 +1948,20 @@ static mut gpu_description_table: [wined3d_gpu_description; 318] = [
         device: CARD_AMD_RADEON_RX_NAVI_21,
         description: b"Radeon RX 6800/6800 XT / 6900 XT\0" as *const u8
             as *const ::core::ffi::c_char,
+        driver: DRIVER_AMD_RX,
+        vidmem: 16384 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_AMD,
+        device: CARD_AMD_RADEON_680M,
+        description: b"AMD Radeon(TM) Graphics\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_AMD_RX,
+        vidmem: 8192 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_AMD,
+        device: CARD_AMD_RADEON_RX_NAVI_44,
+        description: b"AMD Radeon RX 9060 XT\0" as *const u8 as *const ::core::ffi::c_char,
         driver: DRIVER_AMD_RX,
         vidmem: 16384 as ::core::ffi::c_uint,
     },
@@ -2522,7 +2548,14 @@ static mut gpu_description_table: [wined3d_gpu_description; 318] = [
     },
     wined3d_gpu_description {
         vendor: HW_VENDOR_INTEL,
-        device: CARD_INTEL_UHD620,
+        device: CARD_INTEL_UHD620_1,
+        description: b"Intel(R) UHD Graphics 620\0" as *const u8 as *const ::core::ffi::c_char,
+        driver: DRIVER_INTEL_HD4000,
+        vidmem: 3072 as ::core::ffi::c_uint,
+    },
+    wined3d_gpu_description {
+        vendor: HW_VENDOR_INTEL,
+        device: CARD_INTEL_UHD620_2,
         description: b"Intel(R) UHD Graphics 620\0" as *const u8 as *const ::core::ffi::c_char,
         driver: DRIVER_INTEL_HD4000,
         vidmem: 3072 as ::core::ffi::c_uint,
@@ -4008,7 +4041,6 @@ static mut misc_state_template_no3d: [wined3d_state_entry_template; 35] = [
             extension: 0,
         },
     ];
-
 static mut wined3d_adapter_no3d_ops: wined3d_adapter_ops = unsafe {
     wined3d_adapter_ops {
         adapter_destroy: Some(
@@ -4198,6 +4230,20 @@ static mut wined3d_adapter_no3d_ops: wined3d_adapter_ops = unsafe {
             adapter_no3d_destroy_unordered_access_view
                 as unsafe extern "C" fn(*mut wined3d_unordered_access_view) -> (),
         ),
+        adapter_create_video_decoder_output_view: Some(
+            adapter_no3d_create_video_decoder_output_view
+                as unsafe extern "C" fn(
+                    *const wined3d_view_desc,
+                    *mut wined3d_texture,
+                    *mut ::core::ffi::c_void,
+                    *const wined3d_parent_ops,
+                    *mut *mut wined3d_decoder_output_view,
+                ) -> HRESULT,
+        ),
+        adapter_destroy_video_decoder_output_view: Some(
+            adapter_no3d_destroy_video_decoder_output_view
+                as unsafe extern "C" fn(*mut wined3d_decoder_output_view) -> (),
+        ),
         adapter_create_sampler: Some(
             adapter_no3d_create_sampler
                 as unsafe extern "C" fn(
@@ -4278,6 +4324,7 @@ pub const DRIVER_MODEL_NT5X: wined3d_driver_model = 3;
 pub const DRIVER_MODEL_NT6X: wined3d_driver_model = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_adapter_budget_change_notification {
     pub adapter: *const wined3d_adapter,
     pub event: HANDLE,
@@ -4288,6 +4335,7 @@ pub struct wined3d_adapter_budget_change_notification {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct driver_version_information {
     pub driver: wined3d_display_driver,
     pub driver_model: wined3d_driver_model,
@@ -4412,13 +4460,9 @@ pub unsafe extern "C" fn adapter_adjust_memory(adapter: *mut wined3d_adapter, am
     return (*adapter).vram_bytes_used;
 }
 #[no_mangle]
-pub unsafe extern "C" fn adapter_adjust_mapped_memory(mut adapter: *mut wined3d_adapter, mut size: ssize_t) -> ssize_t {
-    let mut ret: ssize_t = InterlockedExchangeAddSizeT(
-        core::ptr::addr_of_mut!((*adapter).mapped_size),
-        size as _,
-    ) as ssize_t + size;
-    TRACE!("Adjusted mapped adapter memory by %Id to %Id.\n", size, ret);
-    return ret;
+pub unsafe extern "C" fn adapter_adjust_mapped_memory(adapter: *mut wined3d_adapter, size: SSIZE_T) -> SSIZE_T {
+    let ret: SSIZE_T = (InterlockedExchangeAddSizeT(core::ptr::addr_of_mut!((*adapter).mapped_size) as *mut isize, (size) as _) + (size) as isize) as SSIZE_T;
+    ret
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_adapter_cleanup(adapter: *mut wined3d_adapter) {
@@ -6680,19 +6724,45 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
     caps: *mut wined3d_caps,
 ) -> HRESULT {
     let mut d3d_info: *const wined3d_d3d_info = core::ptr::null::<wined3d_d3d_info>();
-    let mut vertex_caps: wined3d_vertex_caps = core::mem::zeroed();
+    let mut vertex_caps: wined3d_vertex_caps = wined3d_vertex_caps {
+        emulated_flatshading: 0,
+        max_active_lights: 0,
+        max_vertex_blend_matrices: 0,
+        max_vertex_blend_matrix_index: 0,
+        vertex_processing_caps: 0,
+        fvf_caps: 0,
+        max_user_clip_planes: 0,
+        raster_caps: 0,
+    };
     let mut ckey_caps: DWORD = 0;
     let mut blit_caps: DWORD = 0;
     let mut fx_caps: DWORD = 0;
-    let mut fragment_caps: fragment_caps = core::mem::zeroed();
-    let mut shader_caps: shader_caps = core::mem::zeroed();
+    let mut fragment_caps: fragment_caps = fragment_caps {
+        PrimitiveMiscCaps: 0,
+        TextureOpCaps: 0,
+        max_blend_stages: 0,
+        max_textures: 0,
+    };
+    let mut shader_caps: shader_caps = shader_caps {
+        vs_version: 0,
+        hs_version: 0,
+        ds_version: 0,
+        gs_version: 0,
+        ps_version: 0,
+        cs_version: 0,
+        vs_uniform_count: 0,
+        ps_uniform_count: 0,
+        ps_1x_max_value: 0.,
+        varying_count: 0,
+        wined3d_caps: 0,
+    };
 
     WINE_TRACE!("adapter %p, device_type %s, caps %p.\n", adapter, debug_d3ddevicetype(device_type), caps);
 
-    d3d_info = &raw const (*adapter).d3d_info;
+    d3d_info = core::ptr::addr_of!((*adapter).d3d_info);
 
     (*caps).DeviceType = (if device_type as ::core::ffi::c_uint
-        == WINED3D_DEVICE_TYPE_HAL as ::core::ffi::c_uint
+        == WINED3D_DEVICE_TYPE_HAL as ::core::ffi::c_int as ::core::ffi::c_uint
     {
         WINED3D_DEVICE_TYPE_HAL as ::core::ffi::c_int
     } else {
@@ -6703,14 +6773,11 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
     (*caps).Caps2 = (WINED3DCAPS2_CANRENDERWINDOWED
         | WINED3DCAPS2_FULLSCREENGAMMA
         | WINED3DCAPS2_DYNAMICTEXTURES) as DWORD;
-
     (*caps).Caps3 = (WINED3DCAPS3_ALPHA_FULLSCREEN_FLIP_OR_DISCARD
         | WINED3DCAPS3_COPY_TO_VIDMEM
         | WINED3DCAPS3_COPY_TO_SYSTEMMEM) as DWORD;
-
     (*caps).CursorCaps = (WINED3DCURSORCAPS_COLOR
         | WINED3DCURSORCAPS_LOWRES) as DWORD;
-
     (*caps).DevCaps = (WINED3DDEVCAPS_FLOATTLVERTEX
         | WINED3DDEVCAPS_EXECUTESYSTEMMEMORY
         | WINED3DDEVCAPS_TLVERTEXSYSTEMMEMORY
@@ -6725,7 +6792,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DDEVCAPS_CANRENDERAFTERFLIP
         | WINED3DDEVCAPS_DRAWPRIMITIVES2
         | WINED3DDEVCAPS_DRAWPRIMITIVES2EX) as DWORD;
-
     (*caps).PrimitiveMiscCaps = (WINED3DPMISCCAPS_CULLNONE
         | WINED3DPMISCCAPS_CULLCCW
         | WINED3DPMISCCAPS_CULLCW
@@ -6734,11 +6800,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPMISCCAPS_CLIPPLANESCALEDPOINTS
         | WINED3DPMISCCAPS_MASKZ
         | WINED3DPMISCCAPS_MRTPOSTPIXELSHADERBLENDING) as DWORD;
-    /* TODO:
-        WINED3DPMISCCAPS_NULLREFERENCE
-        WINED3DPMISCCAPS_FOGANDSPECULARALPHA
-        WINED3DPMISCCAPS_FOGVERTEXCLAMPED */
-
     (*caps).RasterCaps = (WINED3DPRASTERCAPS_DITHER
         | WINED3DPRASTERCAPS_PAT
         | WINED3DPRASTERCAPS_WFOG
@@ -6751,7 +6812,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPRASTERCAPS_SCISSORTEST
         | WINED3DPRASTERCAPS_SLOPESCALEDEPTHBIAS
         | WINED3DPRASTERCAPS_DEPTHBIAS) as DWORD;
-
     (*caps).ZCmpCaps = (WINED3DPCMPCAPS_ALWAYS
         | WINED3DPCMPCAPS_EQUAL
         | WINED3DPCMPCAPS_GREATER
@@ -6760,9 +6820,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPCMPCAPS_LESSEQUAL
         | WINED3DPCMPCAPS_NEVER
         | WINED3DPCMPCAPS_NOTEQUAL) as DWORD;
-
-    /* WINED3DPBLENDCAPS_BOTHINVSRCALPHA and WINED3DPBLENDCAPS_BOTHSRCALPHA
-     * are legacy settings for srcblend only. */
     (*caps).SrcBlendCaps = (WINED3DPBLENDCAPS_BOTHINVSRCALPHA
         | WINED3DPBLENDCAPS_BOTHSRCALPHA
         | WINED3DPBLENDCAPS_DESTALPHA
@@ -6776,7 +6833,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPBLENDCAPS_SRCALPHASAT
         | WINED3DPBLENDCAPS_SRCCOLOR
         | WINED3DPBLENDCAPS_ZERO) as DWORD;
-
     (*caps).DestBlendCaps = (WINED3DPBLENDCAPS_DESTALPHA
         | WINED3DPBLENDCAPS_DESTCOLOR
         | WINED3DPBLENDCAPS_INVDESTALPHA
@@ -6787,7 +6843,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPBLENDCAPS_SRCALPHA
         | WINED3DPBLENDCAPS_SRCCOLOR
         | WINED3DPBLENDCAPS_ZERO) as DWORD;
-
     (*caps).AlphaCmpCaps = (WINED3DPCMPCAPS_ALWAYS
         | WINED3DPCMPCAPS_EQUAL
         | WINED3DPCMPCAPS_GREATER
@@ -6796,7 +6851,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPCMPCAPS_LESSEQUAL
         | WINED3DPCMPCAPS_NEVER
         | WINED3DPCMPCAPS_NOTEQUAL) as DWORD;
-
     (*caps).ShadeCaps = (WINED3DPSHADECAPS_SPECULARGOURAUDRGB
         | WINED3DPSHADECAPS_COLORGOURAUDRGB
         | WINED3DPSHADECAPS_ALPHAFLATBLEND
@@ -6805,7 +6859,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPSHADECAPS_FOGFLAT
         | WINED3DPSHADECAPS_FOGGOURAUD
         | WINED3DPSHADECAPS_SPECULARFLATRGB) as DWORD;
-
     (*caps).TextureCaps = (WINED3DPTEXTURECAPS_ALPHA
         | WINED3DPTEXTURECAPS_ALPHAPALETTE
         | WINED3DPTEXTURECAPS_TRANSPARENCY
@@ -6814,10 +6867,9 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPTEXTURECAPS_PROJECTED
         | WINED3DPTEXTURECAPS_PERSPECTIVE) as DWORD;
     if (*d3d_info).unconditional_npot() == 0 {
-        (*caps).TextureCaps |=
-            (WINED3DPTEXTURECAPS_POW2 | WINED3DPTEXTURECAPS_NONPOW2CONDITIONAL) as DWORD;
+        (*caps).TextureCaps |= (WINED3DPTEXTURECAPS_POW2
+            | WINED3DPTEXTURECAPS_NONPOW2CONDITIONAL) as DWORD;
     }
-
     (*caps).TextureFilterCaps = (WINED3DPTFILTERCAPS_MAGFLINEAR
         | WINED3DPTFILTERCAPS_MAGFPOINT
         | WINED3DPTFILTERCAPS_MINFLINEAR
@@ -6830,63 +6882,44 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINED3DPTFILTERCAPS_MIPLINEAR
         | WINED3DPTFILTERCAPS_MIPNEAREST
         | WINED3DPTFILTERCAPS_NEAREST) as DWORD;
-
     (*caps).CubeTextureFilterCaps = 0 as DWORD;
     (*caps).VolumeTextureFilterCaps = 0 as DWORD;
-
     (*caps).TextureAddressCaps = (WINED3DPTADDRESSCAPS_INDEPENDENTUV
         | WINED3DPTADDRESSCAPS_CLAMP
         | WINED3DPTADDRESSCAPS_WRAP) as DWORD;
-
     (*caps).VolumeTextureAddressCaps = 0 as DWORD;
-
     (*caps).LineCaps = (WINED3DLINECAPS_TEXTURE
         | WINED3DLINECAPS_ZTEST
         | WINED3DLINECAPS_BLEND
         | WINED3DLINECAPS_ALPHACMP
         | WINED3DLINECAPS_FOG) as DWORD;
-    /* WINED3DLINECAPS_ANTIALIAS is not supported on Windows, and dx and gl seem to have a different
-     * idea how generating the smoothing alpha values works; the result is different
-     */
-
     (*caps).MaxTextureWidth = (*d3d_info).limits.texture_size as DWORD;
     (*caps).MaxTextureHeight = (*d3d_info).limits.texture_size as DWORD;
-
     (*caps).MaxVolumeExtent = 0 as DWORD;
-
     (*caps).MaxTextureRepeat = 32768 as DWORD;
     (*caps).MaxTextureAspectRatio = (*d3d_info).limits.texture_size as DWORD;
     (*caps).MaxVertexW = 1e10f32;
-
     (*caps).GuardBandLeft = -32768.0f32;
     (*caps).GuardBandTop = -32768.0f32;
     (*caps).GuardBandRight = 32768.0f32;
     (*caps).GuardBandBottom = 32768.0f32;
-
     (*caps).ExtentsAdjust = 0.0f32;
-
     (*caps).StencilCaps = (WINED3DSTENCILCAPS_DECRSAT
         | WINED3DSTENCILCAPS_INCRSAT
         | WINED3DSTENCILCAPS_INVERT
         | WINED3DSTENCILCAPS_KEEP
         | WINED3DSTENCILCAPS_REPLACE
         | WINED3DSTENCILCAPS_ZERO) as DWORD;
-
     (*caps).MaxAnisotropy = 0 as DWORD;
     (*caps).MaxPointSize = (*d3d_info).limits.pointsize_max;
-
-    (*caps).MaxPrimitiveCount = 0x555555 as DWORD; /* Taken from an AMD Radeon HD 5700 (Evergreen) GPU. */
-    (*caps).MaxVertexIndex = 0xffffff as DWORD; /* Taken from an AMD Radeon HD 5700 (Evergreen) GPU. */
+    (*caps).MaxPrimitiveCount = 0x555555 as DWORD;
+    (*caps).MaxVertexIndex = 0xffffff as DWORD;
     (*caps).MaxStreams = WINED3D_MAX_STREAMS as DWORD;
     (*caps).MaxStreamStride = 1024 as DWORD;
-
-    /* d3d9.dll sets D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES here because StretchRects is implemented in d3d9 */
     (*caps).DevCaps2 = (WINED3DDEVCAPS2_STREAMOFFSET
         | WINED3DDEVCAPS2_VERTEXELEMENTSCANSHARESTREAMOFFSET) as DWORD;
     (*caps).MaxNpatchTessellationLevel = 0 as ::core::ffi::c_float;
-
     (*caps).NumSimultaneousRTs = (*d3d_info).limits.max_rt_count as DWORD;
-
     (*caps).StretchRectFilterCaps = (WINED3DPTFILTERCAPS_MINFPOINT
         | WINED3DPTFILTERCAPS_MAGFPOINT
         | WINED3DPTFILTERCAPS_MINFLINEAR
@@ -6895,15 +6928,14 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
 
     (*(*adapter).shader_backend)
         .shader_get_caps
-        .unwrap_unchecked()(adapter, &raw mut shader_caps);
+        .unwrap_unchecked()(adapter, core::ptr::addr_of_mut!(shader_caps));
     (*(*adapter).fragment_pipe)
         .get_caps
-        .unwrap_unchecked()(adapter, &raw mut fragment_caps);
+        .unwrap_unchecked()(adapter, core::ptr::addr_of_mut!(fragment_caps));
     (*(*adapter).vertex_pipe)
         .vp_get_caps
-        .unwrap_unchecked()(adapter, &raw mut vertex_caps);
+        .unwrap_unchecked()(adapter, core::ptr::addr_of_mut!(vertex_caps));
 
-    /* Add shader misc caps. Only some of them belong to the shader parts of the pipeline */
     (*caps).PrimitiveMiscCaps |= fragment_caps.PrimitiveMiscCaps;
 
     (*caps).VertexShaderVersion = shader_caps.vs_version as DWORD;
@@ -6924,25 +6956,16 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
     (*caps).FVFCaps = vertex_caps.fvf_caps;
     (*caps).RasterCaps |= vertex_caps.raster_caps;
 
-    /* The following caps are shader specific, but they are things we cannot detect, or which
-     * are the same among all shader models. So to avoid code duplication set the shader version
-     * specific, but otherwise constant caps here
-     */
     if (*caps).VertexShaderVersion >= 3 as DWORD {
-        /* Where possible set the caps based on OpenGL extensions and if they
-         * aren't set (in case of software rendering) use the VS 3.0 from
-         * MSDN or else if there's OpenGL spec use a hardcoded value minimum
-         * VS3.0 value. */
         (*caps).VS20Caps.caps = WINED3DVS20CAPS_PREDICATION as DWORD;
-        /* VS 3.0 requires MAX_DYNAMICFLOWCONTROLDEPTH (24) */
         (*caps).VS20Caps.dynamic_flow_control_depth = WINED3DVS20_MAX_DYNAMICFLOWCONTROLDEPTH as INT;
         (*caps).VS20Caps.temp_count = 32 as INT;
-        /* level of nesting in loops / if-statements; VS 3.0 requires MAX (4) */
         (*caps).VS20Caps.static_flow_control_depth = WINED3DVS20_MAX_STATICFLOWCONTROLDEPTH as INT;
 
-        (*caps).MaxVShaderInstructionsExecuted = 65535 as DWORD; /* VS 3.0 needs at least 65535, some cards even use 2^32-1 */
+        (*caps).MaxVShaderInstructionsExecuted = 65535 as DWORD;
         (*caps).MaxVertexShader30InstructionSlots = WINED3DMIN30SHADERINSTRUCTIONS as DWORD;
-        (*caps).VertexTextureFilterCaps = (WINED3DPTFILTERCAPS_MINFPOINT | WINED3DPTFILTERCAPS_MAGFPOINT) as DWORD;
+        (*caps).VertexTextureFilterCaps = (WINED3DPTFILTERCAPS_MINFPOINT
+            | WINED3DPTFILTERCAPS_MAGFPOINT) as DWORD;
     } else if (*caps).VertexShaderVersion == 2 as DWORD {
         (*caps).VS20Caps.caps = 0 as DWORD;
         (*caps).VS20Caps.dynamic_flow_control_depth = WINED3DVS20_MIN_DYNAMICFLOWCONTROLDEPTH as INT;
@@ -6952,7 +6975,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         (*caps).MaxVShaderInstructionsExecuted = 65535 as DWORD;
         (*caps).MaxVertexShader30InstructionSlots = 0 as DWORD;
     } else {
-        /* VS 1.x */
         (*caps).VS20Caps.caps = 0 as DWORD;
         (*caps).VS20Caps.dynamic_flow_control_depth = 0 as INT;
         (*caps).VS20Caps.temp_count = 0 as INT;
@@ -6963,42 +6985,28 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
     }
 
     if (*caps).PixelShaderVersion >= 3 as DWORD {
-        /* Where possible set the caps based on OpenGL extensions and if they
-         * aren't set (in case of software rendering) use the PS 3.0 from
-         * MSDN or else if there's OpenGL spec use a hardcoded value minimum
-         * PS 3.0 value. */
-
-        /* Caps is more or less undocumented on MSDN but it appears to be
-         * used for PS20Caps based on results from R9600/FX5900/Geforce6800
-         * cards from Windows */
-        (*caps).PS20Caps.caps = (WINED3DPS20CAPS_ARBITRARYSWIZZLE |
-                WINED3DPS20CAPS_GRADIENTINSTRUCTIONS |
-                WINED3DPS20CAPS_PREDICATION |
-                WINED3DPS20CAPS_NODEPENDENTREADLIMIT |
-                WINED3DPS20CAPS_NOTEXINSTRUCTIONLIMIT) as DWORD;
-        /* PS 3.0 requires MAX_DYNAMICFLOWCONTROLDEPTH (24) */
+        (*caps).PS20Caps.caps = (WINED3DPS20CAPS_ARBITRARYSWIZZLE
+            | WINED3DPS20CAPS_GRADIENTINSTRUCTIONS
+            | WINED3DPS20CAPS_PREDICATION
+            | WINED3DPS20CAPS_NODEPENDENTREADLIMIT
+            | WINED3DPS20CAPS_NOTEXINSTRUCTIONLIMIT) as DWORD;
         (*caps).PS20Caps.dynamic_flow_control_depth = WINED3DPS20_MAX_DYNAMICFLOWCONTROLDEPTH as INT;
         (*caps).PS20Caps.temp_count = 32 as INT;
-        /* PS 3.0 requires MAX_STATICFLOWCONTROLDEPTH (4) */
         (*caps).PS20Caps.static_flow_control_depth = WINED3DPS20_MAX_STATICFLOWCONTROLDEPTH as INT;
-        /* PS 3.0 requires MAX_NUMINSTRUCTIONSLOTS (512) */
         (*caps).PS20Caps.instruction_slot_count = WINED3DPS20_MAX_NUMINSTRUCTIONSLOTS as INT;
 
         (*caps).MaxPShaderInstructionsExecuted = 65535 as DWORD;
         (*caps).MaxPixelShader30InstructionSlots = WINED3DMIN30SHADERINSTRUCTIONS as DWORD;
     } else if (*caps).PixelShaderVersion == 2 as DWORD {
-        /* Below we assume PS2.0 specs, not extended 2.0a(GeforceFX)/2.0b(Radeon R3xx) ones */
         (*caps).PS20Caps.caps = 0 as DWORD;
-        (*caps).PS20Caps.dynamic_flow_control_depth = 0 as INT; /* WINED3DVS20_MIN_DYNAMICFLOWCONTROLDEPTH = 0 */
+        (*caps).PS20Caps.dynamic_flow_control_depth = 0 as INT;
         (*caps).PS20Caps.temp_count = WINED3DPS20_MIN_NUMTEMPS as INT;
-        (*caps).PS20Caps.static_flow_control_depth = WINED3DPS20_MIN_STATICFLOWCONTROLDEPTH as INT; /* Minimum: 1 */
-        /* Minimum number (64 ALU + 32 Texture), a GeforceFX uses 512 */
+        (*caps).PS20Caps.static_flow_control_depth = WINED3DPS20_MIN_STATICFLOWCONTROLDEPTH as INT;
         (*caps).PS20Caps.instruction_slot_count = WINED3DPS20_MIN_NUMINSTRUCTIONSLOTS as INT;
 
-        (*caps).MaxPShaderInstructionsExecuted = 512 as DWORD; /* Minimum value, a GeforceFX uses 1024 */
+        (*caps).MaxPShaderInstructionsExecuted = 512 as DWORD;
         (*caps).MaxPixelShader30InstructionSlots = 0 as DWORD;
     } else {
-        /* PS 1.x */
         (*caps).PS20Caps.caps = 0 as DWORD;
         (*caps).PS20Caps.dynamic_flow_control_depth = 0 as INT;
         (*caps).PS20Caps.temp_count = 0 as INT;
@@ -7010,13 +7018,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
     }
 
     if (*caps).VertexShaderVersion >= 2 as DWORD {
-        /* OpenGL supports all the formats below, perhaps not always
-         * without conversion, but it supports them.
-         * Further GLSL doesn't seem to have an official unsigned type so
-         * don't advertise it yet as I'm not sure how we handle it.
-         * We might need to add some clamping in the shader engine to
-         * support it.
-         * TODO: WINED3DDTCAPS_USHORT2N, WINED3DDTCAPS_USHORT4N, WINED3DDTCAPS_UDEC3, WINED3DDTCAPS_DEC3N */
         (*caps).DeclTypes = (WINED3DDTCAPS_UBYTE4
             | WINED3DDTCAPS_UBYTE4N
             | WINED3DDTCAPS_SHORT2N
@@ -7025,7 +7026,6 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         (*caps).DeclTypes = 0 as DWORD;
     }
 
-    /* Set DirectDraw helper Caps */
     ckey_caps = (WINEDDCKEYCAPS_DESTBLT
         | WINEDDCKEYCAPS_SRCBLT) as DWORD;
     fx_caps = (WINEDDFXCAPS_BLTALPHA
@@ -7050,10 +7050,8 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINEDDCAPS_COLORKEY
         | WINEDDCAPS_COLORKEYHWASSIST) as DWORD;
 
-    /* Fill the ddraw caps structure */
     (*caps).ddraw_caps.caps = (WINEDDCAPS_GDI
-        | WINEDDCAPS_PALETTE
-        | blit_caps) as DWORD;
+        | WINEDDCAPS_PALETTE) as DWORD | blit_caps;
     (*caps).ddraw_caps.caps2 = (WINEDDCAPS2_CERTIFIED
         | WINEDDCAPS2_NOPAGELOCKREQUIRED
         | WINEDDCAPS2_PRIMARYGAMMA
@@ -7079,9 +7077,11 @@ pub unsafe extern "C" fn wined3d_get_device_caps(
         | WINEDDSCAPS_ZBUFFER
         | WINEDDSCAPS_MIPMAP) as DWORD;
 
-    (*caps).shader_double_precision = (*d3d_info).shader_double_precision() as BOOL;
-    (*caps).viewport_array_index_any_shader = (*d3d_info).viewport_array_index_any_shader() as BOOL;
-    (*caps).stencil_export = (*d3d_info).stencil_export() as BOOL;
+    (*caps).shader_double_precision = (*d3d_info).shader_double_precision() != 0;
+    (*caps).viewport_array_index_any_shader = (*d3d_info).viewport_array_index_any_shader() != 0;
+    (*caps).stencil_export = (*d3d_info).stencil_export() != 0;
+    (*caps).simple_instancing = (*d3d_info).simple_instancing() != 0;
+    (*caps).min_max_filtering = (*d3d_info).min_max_filtering() != 0;
 
     (*caps).max_feature_level = (*d3d_info).feature_level;
 
@@ -7645,45 +7645,43 @@ unsafe extern "C" fn wined3d_adapter_no3d_init_d3d_info(adapter: *mut wined3d_ad
     (*d3d_info).feature_level = WINED3D_FEATURE_LEVEL_5;
 }
 
-unsafe extern "C" fn wined3d_adapter_no3d_create(
-    mut ordinal: ::core::ffi::c_uint,
-    mut wined3d_creation_flags: ::core::ffi::c_uint,
-) -> *mut wined3d_adapter {
-    let mut adapter: *mut wined3d_adapter = ::core::ptr::null_mut::<wined3d_adapter>();
-    let mut primary_luid: LUID = LUID {
+unsafe extern "C" fn wined3d_adapter_no3d_create(ordinal: core::ffi::c_uint, wined3d_creation_flags: core::ffi::c_uint) -> *mut wined3d_adapter {
+    let mut adapter: *mut wined3d_adapter = core::ptr::null_mut();
+    let mut primary_luid: LUID = _LUID {
         LowPart: 0,
         HighPart: 0,
     };
-    let mut luid: *mut LUID = ::core::ptr::null_mut::<LUID>();
+    let mut luid: *mut LUID = core::ptr::null_mut();
     static mut gpu_description: wined3d_gpu_description = wined3d_gpu_description {
         vendor: HW_VENDOR_SOFTWARE,
         device: CARD_WINE,
-        description: b"WineD3D DirectDraw Emulation\0" as *const u8 as *const ::core::ffi::c_char,
+        description: b"WineD3D DirectDraw Emulation\0".as_ptr() as *const core::ffi::c_char,
         driver: DRIVER_WINE,
         vidmem: 128,
     };
+
     WINE_TRACE!("ordinal %u, wined3d_creation_flags %#x.\n", ordinal, wined3d_creation_flags);
-    adapter = calloc(
-        1,
-        (::core::mem::size_of::<wined3d_adapter>() as size_t) as _,
-    ) as *mut wined3d_adapter;
+
+    adapter = calloc((1 as size_t) as _, (core::mem::size_of::<wined3d_adapter>() as size_t) as _) as *mut wined3d_adapter;
     if adapter.is_null() {
-        return ::core::ptr::null_mut::<wined3d_adapter>();
+        return core::ptr::null_mut();
     }
-    if ordinal == 0
-        && wined3d_get_primary_adapter_luid(&raw mut primary_luid) != 0
-    {
+
+    if ordinal == 0 && wined3d_get_primary_adapter_luid(&raw mut primary_luid) != 0 {
         luid = &raw mut primary_luid;
     }
+
     if wined3d_adapter_init(adapter, ordinal, luid, &raw const wined3d_adapter_no3d_ops) == 0 {
-        free(adapter as *mut ::core::ffi::c_void);
-        return ::core::ptr::null_mut::<wined3d_adapter>();
+        free(adapter as *mut core::ffi::c_void);
+        return core::ptr::null_mut();
     }
+
     if wined3d_adapter_no3d_init_format_info(adapter) == 0 {
         wined3d_adapter_cleanup(adapter);
-        free(adapter as *mut ::core::ffi::c_void);
-        return ::core::ptr::null_mut::<wined3d_adapter>();
+        free(adapter as *mut core::ffi::c_void);
+        return core::ptr::null_mut();
     }
+
     if !wined3d_driver_info_init(
         &raw mut (*adapter).driver_info,
         &raw const gpu_description,
@@ -7692,19 +7690,24 @@ unsafe extern "C" fn wined3d_adapter_no3d_create(
         0,
     ) {
         wined3d_adapter_cleanup(adapter);
-        free(adapter as *mut ::core::ffi::c_void);
-        return ::core::ptr::null_mut::<wined3d_adapter>();
+        free(adapter as *mut core::ffi::c_void);
+        return core::ptr::null_mut();
     }
     (*adapter).vram_bytes_used = 0;
-    WINE_TRACE!("Emulating 0x%s bytes of video ram.\n", wine_dbgstr_longlong((*adapter).driver_info.vram_bytes as ULONGLONG));
+
+    WINE_TRACE!("Emulating 0x%s bytes of video ram.\n", wine_dbgstr_longlong((*adapter).driver_info.vram_bytes as u64));
+
     (*adapter).vertex_pipe = &raw const none_vertex_pipe;
     (*adapter).fragment_pipe = &raw const none_fragment_pipe;
-    (*adapter).misc_state_template =
-        &raw const misc_state_template_no3d as *const wined3d_state_entry_template;
+    (*adapter).misc_state_template = &raw const misc_state_template_no3d as *const wined3d_state_entry_template;
     (*adapter).shader_backend = &raw const none_shader_backend;
+    (*adapter).decoder_ops = &raw const wined3d_null_decoder_ops as *const wined3d_decoder_ops;
+
     wined3d_adapter_no3d_init_d3d_info(adapter, wined3d_creation_flags);
+
     WINE_TRACE!("Created adapter %p.\n", adapter);
-    return adapter;
+
+    adapter
 }
 
 unsafe extern "C" fn wined3d_adapter_create_output(
@@ -7899,4 +7902,66 @@ pub unsafe extern "C" fn wined3d_init(wined3d: *mut wined3d, flags: uint32_t) ->
     (*wined3d).adapter_count = 1 as ::core::ffi::c_uint;
 
     return WINED3D_OK;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_adapter_get_decode_profile_count(adapter: *mut wined3d_adapter) -> core::ffi::c_uint {
+    let mut profiles: [GUID; (WINED3D_DECODER_MAX_PROFILE_COUNT as _)] = core::mem::zeroed();
+    let mut count: core::ffi::c_uint = 0;
+
+    (*(*adapter).decoder_ops)
+        .get_profiles
+        .unwrap_unchecked()(
+        adapter,
+        core::ptr::addr_of_mut!(count),
+        profiles.as_mut_ptr(),
+    );
+    return count;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_adapter_get_decode_profile(
+    adapter: *mut wined3d_adapter,
+    idx: ::core::ffi::c_uint,
+    profile: *mut GUID,
+) -> HRESULT {
+    let mut profiles: [GUID; (WINED3D_DECODER_MAX_PROFILE_COUNT as _)] = [GUID {
+        Data1: 0,
+        Data2: 0,
+        Data3: 0,
+        Data4: [0; 8],
+    }; (WINED3D_DECODER_MAX_PROFILE_COUNT as _)];
+    let mut count: ::core::ffi::c_uint = 0;
+
+    (*(*adapter).decoder_ops)
+        .get_profiles
+        .unwrap_unchecked()(
+        adapter,
+        &raw mut count,
+        profiles.as_mut_ptr(),
+    );
+
+    if idx >= count {
+        return E_INVALIDARG;
+    }
+
+    *profile = profiles[idx as usize];
+    return S_OK;
+}
+
+unsafe extern "C" fn adapter_no3d_create_video_decoder_output_view(
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+    view: *mut *mut wined3d_decoder_output_view,
+) -> HRESULT {
+    WINE_TRACE!("desc %s, texture %p, parent %p, parent_ops %p, view %p.\n", wined3d_debug_view_desc(desc, core::ptr::addr_of_mut!((*texture).resource)), texture, parent, parent_ops, view);
+    return E_NOTIMPL;
+}
+
+unsafe extern "C" fn adapter_no3d_destroy_video_decoder_output_view(
+    view: *mut wined3d_decoder_output_view,
+) {
+    // TRACE("view %p.\n", view);
 }
