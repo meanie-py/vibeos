@@ -41,6 +41,39 @@ and prints that list so a shrinking case list is visible. ucrt-cases refuses
 to emit fewer rows than `tools/payloads/ucrtdiff/graded-floor` allows for the
 arch.
 
+### First arm64 grade against these sources (2026-12-09)
+
+8 shards, 711 exports: 674 MATCH / 31 DIFF / 2 FAULT / 4 NORUST, 0 NOCASES
+(`ucrt-tier2-table.tsv`). Before 7534da34b18 fixed LdrShutdownThread's FLS walk,
+every shard died at thread exit, and 55 rows read NOCASES. Three findings, none
+of them charged to a shipping body:
+
+* **11 locale rows DIFF with `rust=0`, the reference is the odd one out**
+  (`setlocale`, `_wsetlocale`, `_create_locale`, `_wcreate_locale`,
+  `_get_current_locale`, `localeconv`, `___lc_codepage_func`,
+  `___lc_locale_name_func`, `___mb_cur_max_func`, `__pctype_func`,
+  `__initialize_lconv_for_unsigned_char`). From `"de-DE.utf8"` on, the DLL
+  answers codepage 65001 and the reference keeps 1252. The cause is that
+  REFERENCE_REV compiles ReactOS's `ucrt_reactos/locale/MultiByteToWideChar.c`.
+  That `__acrt_MultiByteToWideChar` passes `MB_PRECOMPOSED` through for CP_UTF8,
+  which Windows rejects (ERROR_INVALID_FLAGS), so initctype's LCMapStringA and
+  GetStringTypeA fail and LC_CTYPE stays put. Measured in the guest: those two
+  return 0 with error 1004, while `GetCPInfo(65001)`, plain `MultiByteToWideChar`
+  and `LCMapStringEx` all succeed. ucrt-rust's port masks the flags as Microsoft's
+  wrapper does (`ucrt_reactos.rs`). The earlier MATCH rows (1f8afe0f9aa4) did not
+  disagree with this: Microsoft's locale C had already left the tree at
+  5238eecf60c, so they compared our locale code with itself. **Owed:** route or
+  replace that one shim in the reference (CRT's call), then re-grade the 11.
+* **legacy:strtox, `rust=14` of 598, a declared msvcrt-vs-UCRT divergence.** The
+  Rust side here is msvcrt-rust, which keeps msvcrt's contract on purpose. Four
+  rows are strtoul negative overflow (msvcrt gives 1, UCRT gives ULONG_MAX:
+  `-2147483648`/`-2147483649` at bases 16 and 36). Ten are atoi/atol overflow
+  (msvcrt wraps, UCRT clamps: `2147483648`, `-2147483649`, `4294967295`,
+  `4294967296`, `999999999999999`). All 14 were listed in a one-export boot;
+  none falls outside those two classes.
+* **`llabs` NORUST.** msvcrt-rust defines no `llabs`. The old MATCH n=48 came from
+  the hand-written runner the generated cases replaced.
+
 ## The problem
 
 `ucrt-difftest` (landed) grades our Rust against the genuine Microsoft UCRT C on
