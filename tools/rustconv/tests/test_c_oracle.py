@@ -250,6 +250,29 @@ def test_reflip_keeps_a_list_closing_on_its_last_flipped_entry():
     assert [c.name for c in co.commands(out)] == ["list", "add_library"]
 
 
+def test_reflip_restores_a_tu_flipped_before_the_pre_cargo_text():
+    """jscript: decode.c was already Rust (`# decode.c (compiler-translated ...)`, linked as
+    ${JSCRIPT_RUST_LIB}) in the text cargo replaced, so no list entry named it and jscript_c
+    failed to link on the missing decode_source."""
+    old = (
+        "# decode.c (compiler-translated into jscript-rust/src/decode.rs)\n"
+        "list(APPEND SOURCE\n    activex.c\n    array.c)\n"
+        "add_library(jscript MODULE ${SOURCE})\n"
+        "target_link_libraries(jscript ${JSCRIPT_RUST_LIB} uuid)\n"
+    )
+    cml = (
+        "add_library(jscript_shims OBJECT\n"
+        "    # decode.c  # replaced by Rust (x)\n"
+        "    # activex.c  # replaced by Rust (y)\n"
+        "    # array.c  # replaced by Rust (z)\n)\nadd_cargo_module(jscript)\n"
+    )
+    gen = co.generate(co.reflip(old, cml))
+    assert "set(SOURCE_C_ORACLE\n    decode.c\n    activex.c\n    array.c\n)" in gen
+    # ... and a TU the old text already names is not doubled.
+    named = old.replace("activex.c\n", "activex.c\n    decode.c\n")
+    assert co.reflip(named, cml).count("decode.c  #") == 1
+
+
 def test_an_untouched_list_the_oracle_names_is_carried_into_it():
     """The cargo flip deletes `list(APPEND PCH_SKIP_SOURCE .._stubs.c)`; imagehlp_c then read an
     empty ${PCH_SKIP_SOURCE} and lost spec2def's stubs."""
@@ -395,3 +418,24 @@ target_link_libraries(msctf uuid wine cicero)
     # A library the module defines itself is its own business, oracled or not.
     own = cml + "add_library(cicero STATIC x.c)\n"
     assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))
+
+
+def test_a_conditional_append_stays_under_its_if():
+    # uxtheme: pngsup.cpp only on a 0x600 build; the oracle hoisted it out of its `if`.
+    cml = """\
+list(APPEND SOURCE
+    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)
+    b.c)
+if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)
+    add_definitions(-DENABLE_PNG_SUPPORT)
+    list(APPEND SOURCE
+        png.cpp)
+endif()
+add_library(x MODULE ${SOURCE})
+"""
+    out = co.generate(cml)
+    head, _, body = out.partition("add_library")
+    assert "png.cpp" not in head.split("if(")[0]
+    assert "a.c" in head and "b.c" in head
+    assert "if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)\nlist(APPEND SOURCE_C_ORACLE png.cpp)\nendif()" in out
+    assert out.index("list(APPEND SOURCE_C_ORACLE png.cpp)") < out.index("add_library(x_c")

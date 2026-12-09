@@ -1,0 +1,29 @@
+# Wine's winhttp conformance suite, run by the apitest sweep runner.
+#
+# winhttp's C TUs are Rust (winhttp-rust, 2026-12-06); smoke reaches none of its
+# sessions, requests, URL cracking or cookies. Wine's own suite is the oracle.
+# Before/after: payload `winhttpwinetestc` runs this same list against the pre-flip C; diff the
+# [APITEST:...] lines of the two runs. The list is olewinetest's gen_suites.py pointed at
+# winhttp (build.sh), minus skips.txt; see olewinetest/payload.yaml for why children start on C:.
+name: winhttpwinetest
+description: Wine winhttp conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests winhttp && bash tools/payloads/winhttpwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/winhttpwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/winhttpwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/winhttpwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/winhttp/winhttp_winetest.exe
+    dest: bin/winhttp_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
