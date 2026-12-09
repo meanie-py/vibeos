@@ -1465,6 +1465,7 @@ members = [
     "d2d1-rust",
     "dwrite-rust",
     "usbhub3-rust",
+    "xmllite-rust",
 ]
 resolver = "2"
 
