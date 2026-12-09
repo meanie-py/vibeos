@@ -932,8 +932,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   dropped by translation. Each is listed with its verdict, so a baseline line is never
   mistaken for "owed but unexamined":
   - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
-    TransferList UAF in the entry below. Fixed on smp-bringup (pop under
-    `MapTransferSpinLock`); its landing drops the baseline line.
+    TransferList UAF in the entry below. FIXED (pop under `MapTransferSpinLock`); the landing
+    dropped the baseline line, so the rule now guards this site.
   - storport `PortScheduleComingRequestsOnCompletion` (`AwaitingRequestsListHead`,
     `FdoBlockedRequestsListHead`): SAFE. Its one caller, `PortCompleteRequest`, holds the
     flow-control in-stack queued lock across the call (C `srb.c`, "Schedule next IO before we
@@ -942,9 +942,36 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
     `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
     waits on that event before taking `Spinlock` and refilling, so the two never overlap.
-- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
-  smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
-  walk in `USBPORT_DmaEndpointActive`:
+- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path
+  (ROOT FOUND + FIXED, smp-bringup, 2026-12-06; landed on the code argument 2026-12-08).** The usbp tripwire
+  caught it: farm boot 43 of 185 (`fails/20261205-212430-amd64-bios-BUGCHECK/`, serial.log
+  kept), BUGCHECK 0xA reading freed special pool `0xfffff8807041dd50` at IRQL 2 in
+  `USBPORT_EndpointHasQueuedTransfers` -- `testb $0x8,(%rdx)` = `Transfer->Flags`
+  (endpoint.rs:313), RDX = a `USBPORT_TRANSFER` freed while still on `TransferList`, during
+  steady usbstor I/O (no abort/cancel/reset in the serial). 3 of 357 boots failed in those two
+  farms: this, plus one HANG_TIMEOUT each, consistent with the hang shape below.
+  **Root: `USBPORT_FlushMapTransfers` pops `FdoExtension->MapTransferList` under nothing but
+  `KeRaiseIrql(DISPATCH_LEVEL)`** (C `usbport.c:2540-2552`, ported verbatim) -- a uniprocessor
+  assumption, while the producer `USBPORT_QueueActiveUrbToEndpoint` inserts under
+  `MapTransferSpinLock` and three callers flush. Two CPUs read the same head; both
+  `AllocateAdapterChannel` it, so `USBPORT_MapTransfer` `InsertTailList`s one transfer onto
+  `Endpoint->TransferList` TWICE, and the stale link outlives its one unlink + free (the second
+  CPU's `RemoveHeadList` also drops a transfer that is never mapped). One mechanism for all
+  three shapes: cross-linked walk (hang), garbage Flink (panic), freed entry (this catch).
+  **Fix:** pop under `MapTransferSpinLock`, released before `AllocateAdapterChannel` (its
+  callback takes `EndpointSpinLock`). Found while reading, same SMP class, also fixed:
+  `USBPORT_CancelSplitTransfer` tested the parent's split list AFTER dropping
+  `TransferSpinLock`, racing `USBPORT_DoneSplitTransfer` into completing the parent AND
+  queueing it on `CancelList`. **Verification, and why it is
+  the code argument:** the base rate is ~1/357 boots, which no affordable farm resolves. A
+  double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
+  on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
+  803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box:
+  X: is the RAM disk, the usb-storage CD-ROM is NOT READY to the class driver after boot (open,
+  unexplained), and SCSI pass-through to it panicked sptilib (fixed separately on the fex lane).
+  So the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.
