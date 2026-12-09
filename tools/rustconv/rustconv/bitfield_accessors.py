@@ -32,6 +32,81 @@ _UNSIGNED |= {"uint8_t", "uint16_t", "uint32_t", "uint64_t", "UINT8", "UINT16", 
 _SIGNED_TYPES = {"int", "signed", "INT", "LONG", "BOOL", "char", "short", "long"}
 _SIGNED_TYPES |= {"int8_t", "int16_t", "int32_t", "int64_t", "INT8", "INT16", "INT32", "INT64"}
 _WIDTH = {"u8": 8, "u16": 16, "u32": 32, "u64": 64}
+# Base types whose width is the same on i386, amd64 and arm64 (LLP64: long is 32 bits).
+_BASE_WIDTH = {
+    "char": 8,
+    "BYTE": 8,
+    "UCHAR": 8,
+    "BOOLEAN": 8,
+    "uint8_t": 8,
+    "int8_t": 8,
+    "UINT8": 8,
+    "INT8": 8,
+    "short": 16,
+    "WORD": 16,
+    "USHORT": 16,
+    "uint16_t": 16,
+    "int16_t": 16,
+    "UINT16": 16,
+    "INT16": 16,
+    "int": 32,
+    "unsigned": 32,
+    "long": 32,
+    "UINT": 32,
+    "ULONG": 32,
+    "DWORD": 32,
+    "INT": 32,
+    "LONG": 32,
+    "BOOL": 32,
+    "uint32_t": 32,
+    "int32_t": 32,
+    "UINT32": 32,
+    "INT32": 32,
+    "uint64_t": 64,
+    "int64_t": 64,
+    "UINT64": 64,
+    "INT64": 64,
+}
+_RS_TRAILING = re.compile(
+    r"^(?P<head>(?:#\[[^\]]*\]\s*\n)*pub struct (?P<name>\w+) \{\s*\n"
+    r"(?:[^{}]*?\n)?\s*pub _bitfield_1: (?P<ty>u8|u16|u32|u64),\s*\n\})",
+    re.M,
+)
+
+
+def _base_width(type_words: str) -> int | None:
+    words = type_words.split()
+    if words.count("long") == 2:
+        return 64
+    for w in reversed(words):
+        if w in _BASE_WIDTH:
+            return _BASE_WIDTH[w]
+    return None
+
+
+def c_trailing_bitfield_runs(c_text: str) -> dict[str, tuple[int, list[tuple[str, int, bool]]]]:
+    """{struct: (base width, [(field, bits, signed)])} for structs that END in one bitfield run
+    after at least one ordinary member, with no bitfield earlier and one base width throughout."""
+    out: dict[str, tuple[int, list[tuple[str, int, bool]]]] = {}
+    for m in _C_STRUCT.finditer(_strip_comments(c_text)):
+        members = [s.strip() for s in m.group(2).split(";") if s.strip()]
+        run: list[tuple[str, int, bool]] = []
+        widths: set[int | None] = set()
+        ok = True
+        for member in members:
+            mm = _C_MEMBER.match(member)
+            if mm:
+                words = set(mm.group(1).split())
+                signed = not (words & _UNSIGNED) and bool(words & _SIGNED_TYPES)
+                run.append((mm.group(2), int(mm.group(3)), signed))
+                widths.add(_base_width(mm.group(1)))
+            elif run or ":" in member:
+                ok = False
+                break
+        width = widths.pop() if len(widths) == 1 else None
+        if ok and run and len(run) < len(members) and width is not None:
+            out[m.group(1)] = (width, run)
+    return out
 
 
 def _strip_comments(text: str) -> str:
@@ -94,6 +169,7 @@ def add_accessors(rust: str, c_text: str) -> tuple[str, list[str], list[str]]:
     c_structs = c_bitfield_structs(c_text)
     done: list[str] = []
     refused: list[str] = []
+    storage_only = {m.group("name") for m in _RS_STRUCT.finditer(rust)}
     for m in reversed(list(_RS_STRUCT.finditer(rust))):
         name, ty = m.group("name"), m.group("ty")
         if re.search(rf"^impl {re.escape(name)} \{{", rust, re.M):
@@ -105,6 +181,22 @@ def add_accessors(rust: str, c_text: str) -> tuple[str, list[str], list[str]]:
         total = sum(b for _, b, _ in fields)
         if total > _WIDTH[ty]:
             refused.append(f"{name}: {total} bits do not fit `_bitfield_1: {ty}`")
+            continue
+        rust = rust[: m.end()] + "\n" + _accessors(name, ty, fields) + rust[m.end() :]
+        done.append(name)
+    runs = c_trailing_bitfield_runs(c_text)
+    for m in reversed(list(_RS_TRAILING.finditer(rust))):
+        name, ty = m.group("name"), m.group("ty")
+        # A struct that is ONLY the storage field is the first shape's, already decided.
+        if name in storage_only or re.search(rf"^impl {re.escape(name)} \{{", rust, re.M):
+            continue
+        if name not in runs:
+            refused.append(f"{name}: no `struct {name}` ending in one bitfield run in the C")
+            continue
+        width, fields = runs[name]
+        total = sum(b for _, b, _ in fields)
+        if width != _WIDTH[ty] or total > width:
+            refused.append(f"{name}: a {width}-bit run of {total} bits is not `_bitfield_1: {ty}`")
             continue
         rust = rust[: m.end()] + "\n" + _accessors(name, ty, fields) + rust[m.end() :]
         done.append(name)

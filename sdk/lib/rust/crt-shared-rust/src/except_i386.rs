@@ -461,13 +461,16 @@ pub unsafe extern "C" fn cxx_frame_handler(
             ctx.nested_frame = nested_frame;
             except_ptrs.ExceptionRecord = rec;
             except_ptrs.ContextRecord = context;
-            se_translator((*rec).ExceptionCode, &mut except_ptrs);
-
-            // __EXCEPT_CTX(se_translation_filter, &ctx) -- never entered under DUMMY_PSEH,
-            // as in except.rs. Dropping it entirely left `ctx` built and never read.
-            if crate::cpp_rtti::_SEH2_Volatile0 != 0 {
-                se_translation_filter(&mut except_ptrs, core::ptr::addr_of_mut!(ctx).cast());
-            }
+            // __TRY { se_translator(..) } __EXCEPT_CTX(se_translation_filter, &ctx) {}: a C++
+            // exception the translator throws is run against this frame's catch blocks BY the
+            // filter (with ITS exception pointers, not this frame's); any other kind terminates.
+            let _ = crate::seh::try_except(
+                &mut ctx,
+                |_| se_translator((*rec).ExceptionCode, &mut except_ptrs),
+                |ctx, pointers| {
+                    se_translation_filter(pointers.cast(), (ctx as *mut se_translator_ctx).cast())
+                },
+            );
         }
     }
 

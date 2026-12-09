@@ -2181,27 +2181,31 @@ unsafe extern "C" fn TREEVIEW_GetItemT(
         if item.is_null() {
             return FALSE as LRESULT;
         }
-        infoPtr = (*item).infoPtr;
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/comctl32/treeview.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"TREEVIEW_GetItemT\0" as *const u8 as *const ::core::ffi::c_char,
-                2100 as ::core::ffi::c_int,
-                b"got item from different tree %p, called from %p\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                (*item).infoPtr,
-                infoPtr,
-            );
-        }
-        valid_item = TREEVIEW_ValidItem(infoPtr, item as HTREEITEM);
+        // __TRY/__EXCEPT_PAGE_FAULT with an empty handler: a stale item from another tree that
+        // faults on read leaves valid_item FALSE, and the message fails instead of the caller.
+        let _ = ntdll_sys::seh::page_fault_catch(|| {
+            infoPtr = (*item).infoPtr;
+            if (*__wine_dbch___default).flags as ::core::ffi::c_int
+                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
+                != 0
+            {
+                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+                ros_dbg_log(
+                    __dbcl,
+                    __dbch,
+                    b"dll/win32/comctl32/treeview.c\0"
+                        as *const u8 as *const ::core::ffi::c_char,
+                    b"TREEVIEW_GetItemT\0" as *const u8 as *const ::core::ffi::c_char,
+                    2100 as ::core::ffi::c_int,
+                    b"got item from different tree %p, called from %p\n\0" as *const u8
+                        as *const ::core::ffi::c_char,
+                    (*item).infoPtr,
+                    infoPtr,
+                );
+            }
+            valid_item = TREEVIEW_ValidItem(infoPtr, item as HTREEITEM);
+        });
         if valid_item == 0 {
             return FALSE as LRESULT;
         }
