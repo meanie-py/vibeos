@@ -2229,8 +2229,17 @@ def _guid_only_tu(text: str) -> bool:
     return all(not ln.strip() or ln.lstrip().startswith("#") for ln in code.splitlines())
 
 
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+
+
 def _prologue_lines(text: str) -> list[str]:
-    """The TU's lines up to its last `#include` before the first real code line."""
+    """The TU's lines up to its last `#include` before the first real code line.
+
+    Block comments are blanked first (newlines kept, so line numbers hold). wintrust's
+    crypt.c/softpub.c open a three-line comment AFTER `#include <stdlib.h>` on the same line;
+    a line-by-line view copied that include with half a comment into the wrapper, and bindgen
+    died on "unterminated /* comment"."""
+    text = _BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
     lines = text.splitlines()
     end = 0
     in_comment = False
