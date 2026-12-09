@@ -6058,7 +6058,45 @@ pub struct IEnumString {
     pub lpVtbl: *const IEnumStringVtbl,
 }
 pub type LPSTREAM = *mut IStream;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagSTATSTG {
+    pub pwcsName: LPOLESTR,
+    pub type_: DWORD,
+    pub cbSize: ULARGE_INTEGER,
+    pub mtime: FILETIME,
+    pub ctime: FILETIME,
+    pub atime: FILETIME,
+    pub grfMode: DWORD,
+    pub grfLocksSupported: DWORD,
+    pub clsid: CLSID,
+    pub grfStateBits: DWORD,
+    pub reserved: DWORD,
+}
 pub type STATSTG = tagSTATSTG;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IStreamVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
+    pub Read: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
+    pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
+    pub Seek: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, dlibMove: LARGE_INTEGER, dwOrigin: DWORD, plibNewPosition: *mut ULARGE_INTEGER, ) -> HRESULT, >,
+    pub SetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, libNewSize: ULARGE_INTEGER) -> HRESULT, >,
+    pub CopyTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstm: *mut IStream, cb: ULARGE_INTEGER, pcbRead: *mut ULARGE_INTEGER, pcbWritten: *mut ULARGE_INTEGER, ) -> HRESULT, >,
+    pub Commit: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, grfCommitFlags: DWORD) -> HRESULT, >,
+    pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> HRESULT>,
+    pub LockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub UnlockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IStream {
+    pub lpVtbl: *const IStreamVtbl,
+}
 pub type RPCOLEDATAREP = ULONG;
 #[derive(Copy, Clone)]
 #[repr(C)]

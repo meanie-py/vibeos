@@ -21,6 +21,7 @@ pub struct MAPI_IMALLOC {
 }
 
 pub type PMAPI_IMALLOC = *mut MAPI_IMALLOC;
+#[no_mangle]
 pub unsafe extern "system" fn MAPIGetDefaultMalloc() -> LPMALLOC {
     if let Some(f) = mapiFunctions.MAPIGetDefaultMalloc {
         return f();
@@ -36,8 +37,8 @@ unsafe extern "system" fn IMAPIMalloc_fnQueryInterface(
 ) -> HRESULT {
     TRACE!("(%s,%p)\n", debugstr_guid(refiid), ppvObj);
 
-    if IsEqualIID(refiid, &raw const IID_IUnknown) != 0
-        || IsEqualIID(refiid, &raw const IID_IMalloc) != 0
+    if IsEqualIID!(refiid, &raw const IID_IUnknown) != 0
+        || IsEqualIID!(refiid, &raw const IID_IMalloc) != 0
     {
         *ppvObj = &raw mut MAPI_IMalloc as LPVOID;
         TRACE!("Returning IMalloc (%p)\n", *ppvObj);

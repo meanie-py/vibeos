@@ -809,8 +809,16 @@ def fix_exports(code: str, exports: dict[str, SpecEntry]) -> str:
 
     The LLM often generates `pub unsafe extern "system" fn Name(...)` but
     forgets `#[no_mangle]`. Without it, the linker can't find the symbol.
+
+    The Rust fn is named by the entry's IMPLEMENTATION symbol when the .spec gives one:
+    mapi32's `77 stdcall UlPropSize@4(ptr) UlPropSize` exports `UlPropSize@4` from the
+    symbol `UlPropSize`. Keying only on the export name left 41 of mapi32's functions
+    (every one exported solely under a decorated `X@N` name) without `#[no_mangle]`.
     """
-    for name in exports:
+    names = dict.fromkeys(
+        [n for e_name, e in exports.items() for n in (e_name, getattr(e, "impl_symbol", None)) if n]
+    )
+    for name in names:
         # Match: pub unsafe extern "..." fn Name( without a preceding #[no_mangle]
         # We look for the pattern and check the line above isn't #[no_mangle]
         pattern = re.compile(

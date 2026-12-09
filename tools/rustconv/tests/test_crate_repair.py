@@ -5449,3 +5449,43 @@ def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
         rules=(RULE_OPTION_FOR_ADDRESS,),
     )
     assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]
+
+
+def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
+    from rustconv.crate_repair import RULE_STR_LITERAL_C_STRING, propose_edits
+
+    src = 'fn f() { DbgPrint("[mpr] x %S\\n", p); g("caf\\u{e9}"); h("done\\0"); }'.encode()
+
+    def diag(lit, msg):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": msg,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(b'"[mpr] x %S\\n"', "expected `*const i8`, found `&str`"),
+            # Not ASCII-spellable as a byte string: declined.
+            diag(b'"caf\\u{e9}"', "expected `*const i8`, found `&str`"),
+            # Already NUL-terminated: no second NUL.
+            diag(b'"done\\0"', "expected `*mut u8`, found `&'static str`"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_STR_LITERAL_C_STRING,),
+    )
+    assert [e.replacement for e in plan.edits] == [
+        'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
+        'b"done\\0".as_ptr() as *mut u8',
+    ]

@@ -8,9 +8,32 @@ ieflip shape (`ieflip-grading.md`). Grading record: `~/vibeos-rust-staging/wined
 
 ## RESUME HERE
 
-- [ ] profile_derive ×3 (needs a configured build dir: generated IDL headers)
-- [ ] estimate (Haiku) ×3; budget $15 total
-- [ ] port translate ×3
-- [ ] crate-repair + residual fixes
-- [ ] flip + build + smoke ×3 arches
-- [ ] grade (Rust vs C winetest, per subtest per arch)
+Done: profile_derive (no ERROR findings), estimate, `port translate --escalate` (all TUs have
+bodies), macros, integrate, resolve, crate-repair. In progress: residual compile errors.
+Then: flip, c_oracle, build + smoke x3, grade.
+
+- Spend (Haiku, `spend.py` over this worktree's `.responses/*/meta.json`, plus macro calls):
+  advpack $0.056 + $0.0015 macros, mpr $0.066, mapi32 $0.067 (+ macros). Estimate floors
+  (sync, Haiku 5.5): $0.03 / $0.04 / $0.04. Caps were 3x floor ($0.09 / $0.12 / $0.12).
+- `ros_dbg_log` resolves only once `build-<arch>/sdk/lib/**/libwine.a` exists: resolve
+  reads the static libs the module links off the BUILT archive. Re-run `port resolve` after a build.
+- mpr has two islands: netspi.h (main group) and npapi.h (wnet.c) both define NOTIFYINFO.
+  wnet.rs imports PF_NP*/WNNC_* from `types_1` explicitly. The mpr arm's hand block adds
+  nps.c's late `mprres.h` to the main island.
+
+## Known translation-quality gaps (thinking-off escalate pass)
+
+- Most `TRACE`/`WARN`/`FIXME` lines were dropped (e.g. advpack.c 20 in C, 1 in Rust; stub
+  FIXMEs became comments). Debug output only; owed: restore them, ideally by a $0 pass.
+- mpr `_tryLoadProvider` came back with `getCaps(getCaps(x))`, a `provider_p_placeholder`
+  name and DPRINT1 for TRACE; hand-fixed against the C.
+
+## Tool fixes on this branch
+
+- crate-repair `str_literal_c_string`: a `&str` literal where `*const/*mut i8|u8` is wanted
+  becomes its NUL-terminated byte string (mpr: 15 DbgPrint sites). Test in test_crate_repair.py.
+
+**FLEET RULE (2026-12-09, from control-plane, until lint-rs's vfork-rss fix lands after batch 310):** do NOT run a
+full `./vibeos-cli check` (broker double-count reserves 18-23 GiB, stalls the integrator). Use
+`./vibeos-cli check --only <rules>` (scan_const_vs_clang, scan_struct_vs_clang, scan_comment_named_literals,
+scan_dead_seh_handlers, cmake_linked_modules). check-tooling is fine. Wait for the all-clear.

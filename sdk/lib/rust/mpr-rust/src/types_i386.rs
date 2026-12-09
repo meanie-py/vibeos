@@ -4268,6 +4268,14 @@ pub const PARTITION_NTFT: u32 = 128;
 pub const PARTITION_SPACES: u32 = 231;
 pub const PARTITION_GPT: u32 = 238;
 pub const VALID_NTFT: u32 = 192;
+pub const IDS_ENTIRENETWORK: u32 = 1;
+pub const IDD_PROXYDLG: u32 = 1024;
+pub const IDC_PROXY: u32 = 1025;
+pub const IDC_REALM: u32 = 1026;
+pub const IDC_USERNAME: u32 = 1027;
+pub const IDC_PASSWORD: u32 = 1028;
+pub const IDC_SAVEPASSWORD: u32 = 1029;
+pub const IDC_EXPLAIN: u32 = 1030;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _NETRESOURCEA {

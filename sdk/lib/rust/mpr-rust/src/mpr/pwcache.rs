@@ -66,33 +66,33 @@ pub unsafe extern "system" fn WNetCachePassword(
         "(%p(%s), %d, %p(%s), %d, %d, 0x%08x): totally insecure\n",
         pbResource,
         debugstr_a(pbResource),
-        cbResource,
+        cbResource as core::ffi::c_uint,
         pbPassword,
         debugstr_a(pbPassword),
-        cbPassword,
-        nType,
-        x
+        cbPassword as core::ffi::c_uint,
+        nType as core::ffi::c_uint,
+        x as core::ffi::c_uint
     );
 
-    r = RegCreateKeyA(
+    r = (RegCreateKeyA(
         HKEY_CURRENT_USER,
         mpr_key.as_ptr() as LPCSTR,
         &mut hkey,
-    );
+    )) as DWORD;
     if r != 0 {
         return WN_ACCESS_DENIED;
     }
 
     valname = MPR_GetValueName(pbResource, cbResource, nType);
     if !valname.is_null() {
-        r = RegSetValueExA(
+        r = (RegSetValueExA(
             hkey,
             valname,
             0,
             REG_BINARY,
             pbPassword as LPBYTE,
             cbPassword as DWORD,
-        );
+        )) as DWORD;
         if r != 0 {
             r = WN_CANCEL;
         } else {
@@ -101,7 +101,7 @@ pub unsafe extern "system" fn WNetCachePassword(
         HeapFree(
             GetProcessHeap(),
             0,
-            valname,
+            (valname).cast(),
         );
     } else {
         r = WN_OUT_OF_MEMORY;
@@ -126,8 +126,8 @@ pub unsafe extern "system" fn WNetRemoveCachedPassword(
         "(%p(%s), %d, %d): totally insecure\n",
         pbResource,
         debugstr_a(pbResource),
-        cbResource,
-        nType
+        cbResource as core::ffi::c_uint,
+        nType as core::ffi::c_uint
     );
 
     r = RegCreateKeyA(
@@ -175,8 +175,8 @@ pub unsafe extern "system" fn WNetGetCachedPassword(
 
     WARN!(
         "(%p(%s), %d, %p, %p, %d): totally insecure\n",
-        pbResource, debugstr_a(pbResource), cbResource,
-        pbPassword, pcbPassword, nType
+        pbResource, debugstr_a(pbResource), cbResource as core::ffi::c_uint,
+        pbPassword, pcbPassword, nType as core::ffi::c_uint
     );
 
     memset(pbPassword as *mut core::ffi::c_void, 0, *pcbPassword as usize);
@@ -192,7 +192,7 @@ pub unsafe extern "system" fn WNetGetCachedPassword(
         r = RegQueryValueExA(
             hkey,
             valname as LPCSTR,
-            0,
+            core::ptr::null_mut(),
             &mut type_,
             pbPassword as LPBYTE,
             &mut sz,
@@ -233,9 +233,9 @@ pub unsafe extern "system" fn WNetEnumCachedPasswords(
 
     WARN!(
         "(%s, %d, %d, %p, 0x%08x) totally insecure\n",
-        debugstr_an(pbPrefix, cbPrefix),
-        cbPrefix,
-        nType,
+        debugstr_an(pbPrefix, (cbPrefix) as _),
+        cbPrefix as core::ffi::c_uint,
+        nType as core::ffi::c_uint,
         enumPasswordProc,
         param
     );
@@ -286,8 +286,8 @@ pub unsafe extern "system" fn WNetEnumCachedPasswords(
             continue;
         }
         if memcmp(
-            core::ptr::addr_of!(prefix) as *const CHAR,
-            core::ptr::addr_of!(val) as *const CHAR,
+            (core::ptr::addr_of!(prefix) as *const CHAR).cast(),
+            (core::ptr::addr_of!(val) as *const CHAR).cast(),
             5,
         ) != 0
         {
@@ -318,8 +318,8 @@ pub unsafe extern "system" fn WNetEnumCachedPasswords(
 
         /* check the prefix matches */
         if memcmp(
-            core::ptr::addr_of!(val) as *const CHAR,
-            pbPrefix as *const CHAR,
+            (core::ptr::addr_of!(val) as *const CHAR).cast(),
+            (pbPrefix as *const CHAR).cast(),
             cbPrefix as usize,
         ) != 0
         {
@@ -333,11 +333,11 @@ pub unsafe extern "system" fn WNetEnumCachedPasswords(
         entry = HeapAlloc(
             GetProcessHeap(),
             0,
-            size as usize,
+            (size) as SIZE_T,
         ) as *mut PASSWORD_CACHE_ENTRY;
         memcpy(
-            core::ptr::addr_of_mut!((*entry).abResource) as *mut CHAR,
-            core::ptr::addr_of!(val) as *const CHAR,
+            (core::ptr::addr_of_mut!((*entry).abResource) as *mut CHAR).cast(),
+            (core::ptr::addr_of!(val) as *const CHAR).cast(),
             val_sz as usize,
         );
         (*entry).cbEntry = size as WORD;
@@ -357,7 +357,7 @@ pub unsafe extern "system" fn WNetEnumCachedPasswords(
             &mut data_sz,
         ) as DWORD;
         if r == ERROR_SUCCESS {
-            enumPasswordProc(entry, param);
+            (enumPasswordProc.unwrap_unchecked())(entry, param);
         }
         HeapFree(GetProcessHeap(), 0, entry as *mut _);
         i += 1;

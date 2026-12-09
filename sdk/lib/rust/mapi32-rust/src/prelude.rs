@@ -99,24 +99,134 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! CHANGE_PROP_TYPE { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 & $p0) | $p1) }; } // gen:81f8f8fe856b
+#[macro_export] macro_rules! CbNewSPropTagArray { ($p0:expr $(,)?) => { ((((core::mem::offset_of!(SPropTagArray, aulPropTag))) as usize) + ((($p0) as usize) * core::mem::size_of::<ULONG>())) }; } // gen:ed96b5514591
+#[macro_export] macro_rules! CbSPropTagArray { ($p0:expr $(,)?) => { ((((core::mem::offset_of!(SPropTagArray, aulPropTag))) as usize) + ((((*$p0).cValues) as usize) * core::mem::size_of::<ULONG>())) }; } // gen:7759292d9a48
+#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
+#[macro_export] macro_rules! PROP_ID { ($p0:expr $(,)?) => { ($p0 >> 16) }; } // gen:b1ca292de0ff
 #[macro_export] macro_rules! PROP_TYPE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:bed4f550feb7
-pub use crate::{PROP_TYPE};
+#[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const E_ACCESSDENIED: HRESULT = ((0x80070005u32) as HRESULT); // gen:97ace9e06777
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const FL_IGNORECASE: ULONG = ((0x10000) as ULONG); // gen:2ccbd3f27920
+pub const FL_IGNORENONSPACE: ULONG = ((0x20000) as ULONG); // gen:d17206341b99
+pub const FL_LOOSE: ULONG = ((0x40000) as ULONG); // gen:9f35a152689a
+pub const FL_PREFIX: ULONG = ((0x00002) as ULONG); // gen:23a81511b5b1
+pub const FL_SUBSTRING: ULONG = ((0x00001) as ULONG); // gen:2f1b56239278
+pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)) as HKEY); // gen:6463b26ca00d
+#[inline] // gen:3cb3dcbfef47
+pub unsafe fn IAttach_OpenProperty(This: *mut IAttach, ulPropTag: ULONG, lpIid: LPCIID, ulOpts: ULONG, ulFlags: ULONG, lppUnk: *mut LPUNKNOWN) -> HRESULT { ((*(*This).lpVtbl).OpenProperty.unwrap_unchecked())(This, ulPropTag, lpIid, ulOpts, ulFlags, lppUnk) } // widl C wrapper
+#[inline] // gen:cea81809b2a5
+pub unsafe fn IAttach_Release(This: *mut IAttach) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3ed2ae4bc95b
+pub unsafe fn IAttach_SaveChanges(This: *mut IAttach, ulFlags: ULONG) -> HRESULT { ((*(*This).lpVtbl).SaveChanges.unwrap_unchecked())(This, ulFlags) } // widl C wrapper
+#[inline] // gen:a23c751d7eed
+pub unsafe fn IAttach_SetProps(This: *mut IAttach, cValues: ULONG, lpProps: LPSPropValue, lppProbs: *mut LPSPropProblemArray) -> HRESULT { ((*(*This).lpVtbl).SetProps.unwrap_unchecked())(This, cValues, lpProps, lppProbs) } // widl C wrapper
+#[inline] // gen:580ad45d0fdd
+pub unsafe fn IMAPIAdviseSink_AddRef(This: *mut IMAPIAdviseSink) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3b720d9a2f2d
+pub unsafe fn IMAPIFolder_CreateMessage(This: *mut IMAPIFolder, lpInterface: LPCIID, ulFlags: ULONG, lppMessage: *mut LPMESSAGE) -> HRESULT { ((*(*This).lpVtbl).CreateMessage.unwrap_unchecked())(This, lpInterface, ulFlags, lppMessage) } // widl C wrapper
+#[inline] // gen:04be9fcb0831
+pub unsafe fn IMAPIFolder_GetProps(This: *mut IMAPIFolder, lpPropTags: LPSPropTagArray, ulFlags: ULONG, lpValues: *mut ULONG, lppProps: *mut LPSPropValue) -> HRESULT { ((*(*This).lpVtbl).GetProps.unwrap_unchecked())(This, lpPropTags, ulFlags, lpValues, lppProps) } // widl C wrapper
+#[inline] // gen:3ea51368fc80
+pub unsafe fn IMAPIFolder_Release(This: *mut IMAPIFolder) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:482bb26be203
+pub unsafe fn IMAPIProp_GetPropList(This: *mut IMAPIProp, ulFlags: ULONG, lppPropTagArray: *mut LPSPropTagArray) -> HRESULT { ((*(*This).lpVtbl).GetPropList.unwrap_unchecked())(This, ulFlags, lppPropTagArray) } // widl C wrapper
+#[inline] // gen:fa740650a2cc
+pub unsafe fn IMAPIProp_GetProps(This: *mut IMAPIProp, lpPropTags: LPSPropTagArray, ulFlags: ULONG, lpValues: *mut ULONG, lppProps: *mut LPSPropValue) -> HRESULT { ((*(*This).lpVtbl).GetProps.unwrap_unchecked())(This, lpPropTags, ulFlags, lpValues, lppProps) } // widl C wrapper
+#[inline] // gen:75bb1e17e68c
+pub unsafe fn IMAPIProp_SetProps(This: *mut IMAPIProp, cValues: ULONG, lpProps: LPSPropValue, lppProbs: *mut LPSPropProblemArray) -> HRESULT { ((*(*This).lpVtbl).SetProps.unwrap_unchecked())(This, cValues, lpProps, lppProbs) } // widl C wrapper
+#[inline] // gen:2f90bd4482a8
+pub unsafe fn IMAPISession_GetMsgStoresTable(This: *mut IMAPISession, ulFlags: ULONG, lppTable: *mut LPMAPITABLE) -> HRESULT { ((*(*This).lpVtbl).GetMsgStoresTable.unwrap_unchecked())(This, ulFlags, lppTable) } // widl C wrapper
+#[inline] // gen:373751a92e6f
+pub unsafe fn IMAPISession_Logoff(This: *mut IMAPISession, ulUIParam: ULONG_PTR, ulFlags: ULONG, ulReserved: ULONG) -> HRESULT { ((*(*This).lpVtbl).Logoff.unwrap_unchecked())(This, ulUIParam, ulFlags, ulReserved) } // widl C wrapper
+#[inline] // gen:d6c03ecb55f4
+pub unsafe fn IMAPISession_OpenMsgStore(This: *mut IMAPISession, ulUIParam: ULONG_PTR, cbId: ULONG, lpId: LPENTRYID, lpIFace: LPCIID, ulFlags: ULONG, lppMDB: *mut LPMDB) -> HRESULT { ((*(*This).lpVtbl).OpenMsgStore.unwrap_unchecked())(This, ulUIParam, cbId, lpId, lpIFace, ulFlags, lppMDB) } // widl C wrapper
+#[inline] // gen:608630795a6c
+pub unsafe fn IMAPISession_PrepareForm(This: *mut IMAPISession, lpIFace: LPCIID, lpMsg: LPMESSAGE, lpToken: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).PrepareForm.unwrap_unchecked())(This, lpIFace, lpMsg, lpToken) } // widl C wrapper
+#[inline] // gen:ff956a701e88
+pub unsafe fn IMAPISession_Release(This: *mut IMAPISession) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a39c032a17e3
+pub unsafe fn IMAPISession_ShowForm(This: *mut IMAPISession, ulUIParam: ULONG_PTR, lpStore: LPMDB, lpParent: LPMAPIFOLDER, iid: LPCIID, ulToken: ULONG, lpSent: LPMESSAGE, ulFlags: ULONG, ulStatus: ULONG, ulMsgFlags: ULONG, ulAccess: ULONG, lpszClass: LPSTR) -> HRESULT { ((*(*This).lpVtbl).ShowForm.unwrap_unchecked())(This, ulUIParam, lpStore, lpParent, iid, ulToken, lpSent, ulFlags, ulStatus, ulMsgFlags, ulAccess, lpszClass) } // widl C wrapper
+#[inline] // gen:5ddfc8ab80de
+pub unsafe fn IMAPITable_QueryRows(This: *mut IMAPITable, lRows: LONG, ulFlags: ULONG, lppRows: *mut LPSRowSet) -> HRESULT { ((*(*This).lpVtbl).QueryRows.unwrap_unchecked())(This, lRows, ulFlags, lppRows) } // widl C wrapper
+#[inline] // gen:45b81af0e6c6
+pub unsafe fn IMAPITable_Release(This: *mut IMAPITable) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:663a7f3582c5
+pub unsafe fn IMAPITable_SetColumns(This: *mut IMAPITable, lpProps: LPSPropTagArray, ulFlags: ULONG) -> HRESULT { ((*(*This).lpVtbl).SetColumns.unwrap_unchecked())(This, lpProps, ulFlags) } // widl C wrapper
+#[inline] // gen:30be18c77763
+pub unsafe fn IMalloc_AddRef(This: *mut IMalloc) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:47ee00ef6fc9
+pub unsafe fn IMessage_CreateAttach(This: *mut IMessage, lpInterface: LPCIID, ulFlags: ULONG, lpulAttachmentNum: *mut ULONG, lppAttach: *mut LPATTACH) -> HRESULT { ((*(*This).lpVtbl).CreateAttach.unwrap_unchecked())(This, lpInterface, ulFlags, lpulAttachmentNum, lppAttach) } // widl C wrapper
+#[inline] // gen:257b17ba8890
+pub unsafe fn IMessage_GetProps(This: *mut IMessage, lpPropTags: LPSPropTagArray, ulFlags: ULONG, lpValues: *mut ULONG, lppProps: *mut LPSPropValue) -> HRESULT { ((*(*This).lpVtbl).GetProps.unwrap_unchecked())(This, lpPropTags, ulFlags, lpValues, lppProps) } // widl C wrapper
+#[inline] // gen:a739d9d7f492
+pub unsafe fn IMessage_OpenProperty(This: *mut IMessage, ulPropTag: ULONG, lpIid: LPCIID, ulOpts: ULONG, ulFlags: ULONG, lppUnk: *mut LPUNKNOWN) -> HRESULT { ((*(*This).lpVtbl).OpenProperty.unwrap_unchecked())(This, ulPropTag, lpIid, ulOpts, ulFlags, lppUnk) } // widl C wrapper
+#[inline] // gen:a21fb41efdca
+pub unsafe fn IMessage_Release(This: *mut IMessage) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ec870342eb2f
+pub unsafe fn IMessage_SaveChanges(This: *mut IMessage, ulFlags: ULONG) -> HRESULT { ((*(*This).lpVtbl).SaveChanges.unwrap_unchecked())(This, ulFlags) } // widl C wrapper
+#[inline] // gen:6875877264e4
+pub unsafe fn IMessage_SetProps(This: *mut IMessage, cValues: ULONG, lpProps: LPSPropValue, lppProbs: *mut LPSPropProblemArray) -> HRESULT { ((*(*This).lpVtbl).SetProps.unwrap_unchecked())(This, cValues, lpProps, lppProbs) } // widl C wrapper
+#[inline] // gen:6b83bae85750
+pub unsafe fn IMsgStore_GetProps(This: *mut IMsgStore, lpPropTags: LPSPropTagArray, ulFlags: ULONG, lpValues: *mut ULONG, lppProps: *mut LPSPropValue) -> HRESULT { ((*(*This).lpVtbl).GetProps.unwrap_unchecked())(This, lpPropTags, ulFlags, lpValues, lppProps) } // widl C wrapper
+#[inline] // gen:0f21af524adc
+pub unsafe fn IMsgStore_GetReceiveFolder(This: *mut IMsgStore, lpszMessageClass: LPSTR, ulFlags: ULONG, lpcbEntryID: *mut ULONG, lppEntryID: *mut LPENTRYID, lppszExplicitClass: *mut LPSTR) -> HRESULT { ((*(*This).lpVtbl).GetReceiveFolder.unwrap_unchecked())(This, lpszMessageClass, ulFlags, lpcbEntryID, lppEntryID, lppszExplicitClass) } // widl C wrapper
+#[inline] // gen:f44ae7c5d021
+pub unsafe fn IMsgStore_OpenEntry(This: *mut IMsgStore, cbEntryID: ULONG, lpEntryID: LPENTRYID, lpInterface: LPCIID, ulFlags: ULONG, lpulObjType: *mut ULONG, lppUnk: *mut LPUNKNOWN) -> HRESULT { ((*(*This).lpVtbl).OpenEntry.unwrap_unchecked())(This, cbEntryID, lpEntryID, lpInterface, ulFlags, lpulObjType, lppUnk) } // widl C wrapper
+#[inline] // gen:d5a83c628920
+pub unsafe fn IMsgStore_Release(This: *mut IMsgStore) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f941adfdc548
+pub unsafe fn IPropData_AddRef(This: *mut IPropData) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:342e5154971c
+pub unsafe fn IStream_Commit(This: *mut IStream, grfCommitFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).Commit.unwrap_unchecked())(This, grfCommitFlags) } // widl C wrapper
+#[inline] // gen:41d6f1edc6ec
+pub unsafe fn IStream_Release(This: *mut IStream) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:79f3871c5a05
+pub unsafe fn IStream_Write(This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Write.unwrap_unchecked())(This, pv, cb, pcbWritten) } // widl C wrapper
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub const LOCALE_USER_DEFAULT: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x01) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD); // gen:2d64a44f0c5a
+pub const MAPI_E_CALL_FAILED: HRESULT = ((0x80004005u32) as HRESULT); // gen:68ca766e6f80
+pub const MAPI_E_INTERFACE_NOT_SUPPORTED: HRESULT = ((0x80004002u32) as HRESULT); // gen:6560971d887a
+pub const MAPI_E_INVALID_PARAMETER: HRESULT = ((0x80070057u32) as HRESULT); // gen:0686567c502d
+pub const MAPI_E_NOT_ENOUGH_MEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:5a4d5492558d
+pub const MAPI_E_NOT_FOUND: SCODE = 0x8004010fusize as SCODE; // gen:6830105cb960
+pub const MAPI_E_NOT_INITIALIZED: SCODE = 0x80040605usize as SCODE; // gen:23d12a5f1c6b
+pub const MAPI_E_NO_SUPPORT: SCODE = 0x80040102usize as SCODE; // gen:ff2c7dba6431
+pub const MAPI_W_ERRORS_RETURNED: SCODE = 0x40380usize as SCODE; // gen:8e71b5c983d6
+pub type REFCLSID = *const CLSID; // gen:4a91e3a9efb2
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub use crate::{CHANGE_PROP_TYPE, CbNewSPropTagArray, CbSPropTagArray, IsEqualIID, PROP_ID, PROP_TYPE, min};
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const INSTALLMODE_DEFAULT: tagINSTALLMODE = tagINSTALLMODE_INSTALLMODE_DEFAULT; // island enum // gen:e05e27b8bea5
 pub const INSTALLMODE_EXISTING: tagINSTALLMODE = tagINSTALLMODE_INSTALLMODE_EXISTING; // island enum // gen:5c744811fb69
+pub const STGC_DEFAULT: tagSTGC = tagSTGC_STGC_DEFAULT; // island enum // gen:0067a4a2a0ed
 extern "C" {
     pub fn RtlUlongByteSwap(source: u32) -> u32; // byteswap/src/lib.rs // gen:4e0b04336ad8
     pub fn RtlUshortByteSwap(source: u16) -> u16; // byteswap/src/lib.rs // gen:a4f6284d71d1
     pub fn memchr( _Buf: *const ::core::ffi::c_void, _Val: ::core::ffi::c_int, _MaxCount: usize, ) -> *const ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:c31862bc5f19
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
     pub fn sprintf( _Dest: *mut ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:511e7f039c95
     pub fn strlen(_Str: *const ::core::ffi::c_char) -> usize; // tftpd-rust/src/types_i386.rs // gen:94aae5f3c72f
     pub static IID_IMalloc: GUID; // aclui-rust/src/types_amd64.rs // gen:5890749e5741
+    pub static IID_IStream: GUID; // aclui-rust/src/types_amd64.rs // gen:fa5c22881679
 }
 extern "system" {
+    pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
     pub fn CompareFileTime(arg1: *const FILETIME, arg2: *const FILETIME) -> LONG; // aclui-rust/src/types_i386.rs // gen:01018ee28ba8
     pub fn CompareStringA( Locale: LCID, dwCmpFlags: DWORD, lpString1: LPCSTR, cchCount1: ::core::ffi::c_int, lpString2: LPCSTR, cchCount2: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:8863f3372ac1
+    pub fn CreateFileW( arg1: LPCWSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:90b2fdf62411
     pub fn DeleteCriticalSection(arg1: PCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:7893eb6ab4e4
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
     pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:b4d73724c7aa
@@ -142,10 +252,12 @@ extern "system" {
     pub fn LocalSize(arg1: HLOCAL) -> SIZE_T; // aclui-rust/src/types_i386.rs // gen:3936c9775728
     pub fn MessageBoxW( hWnd: HWND, lpText: LPCWSTR, lpCaption: LPCWSTR, uType: UINT, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:b02599d26998
     pub fn MultiByteToWideChar( arg1: UINT, arg2: DWORD, arg3: LPCSTR, arg4: ::core::ffi::c_int, arg5: LPWSTR, arg6: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:364345b52ec2
+    pub fn ReadFile( arg1: HANDLE, arg2: PVOID, arg3: DWORD, arg4: PDWORD, arg5: LPOVERLAPPED, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:49bda6930c6d
     pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:d83c13224bef
     pub fn RegOpenKeyExW( arg1: HKEY, arg2: LPCWSTR, arg3: DWORD, arg4: REGSAM, arg5: PHKEY, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:a5045db5aff0
     pub fn RegQueryValueExW( hKey: HKEY, lpValueName: LPCWSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:cef016468a4f
     pub fn SHCreateStreamOnFileEx( arg1: LPCWSTR, arg2: DWORD, arg3: DWORD, arg4: BOOL, arg5: *mut IStream, arg6: *mut *mut IStream, ) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:449e379bb66b
+    pub fn StrChrA(arg1: LPCSTR, arg2: WORD) -> LPSTR; // acppage-rust/src/types_i386.rs // gen:364a3123842f
     pub fn StrChrIA(arg1: LPCSTR, arg2: WORD) -> LPSTR; // acppage-rust/src/types_i386.rs // gen:99e329223b55
     pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:0e129f7cfff2
     pub fn lstrcatW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:09f7e4d3dd9f
@@ -160,6 +272,7 @@ extern "system" {
 
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::mapi32::util::FBadEntryList;
+pub use crate::mapi32::prop::FreeProws;
 pub use crate::mapi32::util::MAPIAllocateBuffer;
 pub use crate::mapi32::util::MAPIFreeBuffer;
 pub use crate::mapi32::util::load_mapi_providers;
@@ -172,6 +285,29 @@ pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
 pub const CMC_E_NOT_SUPPORTED: CMC_return_code = 0x15; // clang, util.c
+pub const MAPI_E_USER_CANCEL: SCODE = -2147221229; // clang, sendmail.c
+pub const PR_ACCESS: u32 = 0xFF40003; // clang, sendmail.c
+pub const PR_ATTACH_DATA_BIN: u32 = 0x37010102; // clang, sendmail.c
+pub const PR_ATTACH_FILENAME_A: u32 = 0x3704001E; // clang, sendmail.c
+pub const PR_ATTACH_FILENAME_W: u32 = 0x3704001F; // clang, sendmail.c
+pub const PR_ATTACH_LONG_FILENAME_A: u32 = 0x3707001E; // clang, sendmail.c
+pub const PR_ATTACH_LONG_FILENAME_W: u32 = 0x3707001F; // clang, sendmail.c
+pub const PR_ATTACH_METHOD: u32 = 0x37050003; // clang, sendmail.c
+pub const PR_ATTACH_SIZE: u32 = 0xE200003; // clang, sendmail.c
+pub const PR_BODY_A: u32 = 0x1000001E; // clang, sendmail.c
+pub const PR_BODY_W: u32 = 0x1000001F; // clang, sendmail.c
+pub const PR_DEFAULT_STORE: u32 = 0x3400000B; // clang, sendmail.c
+pub const PR_ENTRYID: u32 = 0xFFF0102; // clang, sendmail.c
+pub const PR_IPM_DRAFTS_ENTRYID: u32 = 0x36D70102; // clang, sendmail.c
+pub const PR_IPM_OUTBOX_ENTRYID: u32 = 0x35E20102; // clang, sendmail.c
+pub const PR_MESSAGE_CLASS_A: u32 = 0x1A001E; // clang, sendmail.c
+pub const PR_MESSAGE_FLAGS: u32 = 0xE070003; // clang, sendmail.c
+pub const PR_MSG_STATUS: u32 = 0xE170003; // clang, sendmail.c
+pub const PR_RENDERING_POSITION: u32 = 0x370B0003; // clang, sendmail.c
+pub const PR_SENTMAIL_ENTRYID: u32 = 0xE0A0102; // clang, sendmail.c
+pub const PR_STORE_SUPPORT_MASK: u32 = 0x340D0003; // clang, sendmail.c
+pub const PR_SUBJECT_A: u32 = 0x37001E; // clang, sendmail.c
+pub const PR_SUBJECT_W: u32 = 0x37001F; // clang, sendmail.c
 // ==== end port facts ====
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
@@ -197,3 +333,29 @@ pub static mut __wine_dbch_mapi: __wine_debug_channel = __wine_debug_channel {
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_mapi };
 // ==== end wine debug channels ====
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/mapi32/prop.c:1491: #define CbNewSPropProblemArray(c) (offsetof(SPropProblemArray,aProblem)+(c)*sizeof(SPropProblem))
+#[allow(unused_macros)]
+macro_rules! CbNewSPropProblemArray {
+    ($c:expr $(,)?) => {
+        (core::mem::offset_of!(SPropProblemArray, aProblem)
+            + ($c) as usize * core::mem::size_of::<SPropProblem>())
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use CbNewSPropProblemArray;
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/win32/mapi32/prop.c:962: #define RELOC_PTR(p) (((char*)(p)) - (char*)lpOld + (char*)lpNew) // gen:9d66cb7cee61
+#[allow(unused_macros)]
+macro_rules! RELOC_PTR {
+    ($p:expr $(,)?) => {
+        (lpNew.cast::<u8>()).wrapping_offset(
+            (($p).cast::<u8>() as isize).wrapping_sub(lpOld.cast::<u8>() as isize),
+        )
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use RELOC_PTR;
+// ==== end port macros ====

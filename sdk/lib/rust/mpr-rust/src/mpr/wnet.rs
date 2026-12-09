@@ -1,5 +1,31 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+// npapi.h's provider-SPI types and WNNC_* capabilities: wnet.c's own island (lib.rs says why
+// there are two); every other name comes from the prelude's `types` glob.
+use crate::types_1::{
+    PF_NPAddConnection,
+    PF_NPAddConnection3,
+    PF_NPCancelConnection,
+    PF_NPCloseEnum,
+    PF_NPEnumResource,
+    PF_NPGetCaps,
+    PF_NPGetConnection,
+    PF_NPGetResourceInformation,
+    PF_NPOpenEnum,
+    WNNC_CONNECTION,
+    WNNC_CON_ADDCONNECTION,
+    WNNC_CON_ADDCONNECTION3,
+    WNNC_CON_CANCELCONNECTION,
+    WNNC_CON_GETCONNECTIONS,
+    WNNC_DIALOG,
+    WNNC_DLG_GETRESOURCEINFORMATION,
+    WNNC_ENUMERATION,
+    WNNC_ENUM_CONTEXT,
+    WNNC_ENUM_GLOBAL,
+    WNNC_ENUM_LOCAL,
+    WNNC_NET_TYPE,
+    WNNC_SPEC_VERSION,
+};
 pub static RUSTCONV_WSTR_14F41483E406: [u16; 13] = [
     0x0050u16, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0054, 0x0079,
     0x0070, 0x0065, 0x0000,
@@ -200,35 +226,36 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
     0x0072, 0x006B, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072,
     0x0000,
 ];
-    let mut serviceName: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut serviceName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut hKey: HKEY = core::ptr::null_mut();
 
-    DbgPrint("[mpr] _tryLoadProvider: '%S' ENTER\n", provider);
+    TRACE!("%s\n", debugstr_w(provider));
+    DbgPrint(b"[mpr] _tryLoadProvider: '%S' ENTER\n\0".as_ptr() as *const i8, provider);
     swprintf(
         serviceName.as_mut_ptr(),
         serviceFmt.as_ptr(),
         servicePrefix.as_ptr(),
         provider,
     );
-    serviceName[ARRAY_SIZE!(serviceName) - 1] = '\0' as u16;
-    DbgPrint("[mpr] _tryLoadProvider: opening reg key\n");
+    serviceName[(ARRAY_SIZE!(serviceName) - 1) as usize] = '\0' as u16;
+    DbgPrint(b"[mpr] _tryLoadProvider: opening reg key\n\0".as_ptr() as *const i8);
     if RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
         serviceName.as_ptr(),
         0,
         KEY_READ,
         &mut hKey,
-    ) == ERROR_SUCCESS
+    ) == (ERROR_SUCCESS as i32)
     {
         static szProviderPath: [u16; 13] = [
     0x0050u16, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0050, 0x0061,
     0x0074, 0x0068, 0x0000,
 ];
-        let mut providerPath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+        let mut providerPath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
         let mut type_: DWORD = 0;
         let mut size: DWORD = core::mem::size_of_val(&providerPath) as DWORD;
 
-        DbgPrint("[mpr] _tryLoadProvider: reg key opened, reading ProviderPath\n");
+        DbgPrint(b"[mpr] _tryLoadProvider: reg key opened, reading ProviderPath\n\0".as_ptr() as *const i8);
         if RegQueryValueExW(
             hKey,
             szProviderPath.as_ptr(),
@@ -236,18 +263,18 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
             &mut type_,
             providerPath.as_mut_ptr() as LPBYTE,
             &mut size,
-        ) == ERROR_SUCCESS
+        ) == (ERROR_SUCCESS as i32)
             && (type_ == REG_SZ || type_ == REG_EXPAND_SZ)
         {
             static szProviderName: [u16; 5] = [0x004Eu16, 0x0061, 0x006D, 0x0065, 0x0000];
             let mut name: PWSTR = core::ptr::null_mut();
             DbgPrint(
-                "[mpr] _tryLoadProvider: ProviderPath='%S'\n",
+                b"[mpr] _tryLoadProvider: ProviderPath='%S'\n\0".as_ptr() as *const i8,
                 providerPath.as_ptr(),
             );
 
             if type_ == REG_EXPAND_SZ {
-                let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+                let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
                 if ExpandEnvironmentStringsW(
                     providerPath.as_ptr(),
                     path.as_mut_ptr(),
@@ -271,7 +298,7 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                 name = HeapAlloc(
                     GetProcessHeap(),
                     0,
-                    size as usize,
+                    (size) as SIZE_T,
                 ) as PWSTR;
                 if RegQueryValueExW(
                     hKey,
@@ -280,22 +307,22 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                     &mut type_,
                     name as LPBYTE,
                     &mut size,
-                ) != ERROR_SUCCESS
+                ) != (ERROR_SUCCESS as i32)
                     || type_ != REG_SZ
                 {
-                    HeapFree(GetProcessHeap(), 0, name);
+                    HeapFree(GetProcessHeap(), 0, (name).cast());
                     name = core::ptr::null_mut();
                 }
             }
             if !name.is_null() {
                 let mut hLib: HMODULE;
                 DbgPrint(
-                    "[mpr] _tryLoadProvider: calling LoadLibraryW('%S')\n",
+                    b"[mpr] _tryLoadProvider: calling LoadLibraryW('%S')\n\0".as_ptr() as *const i8,
                     providerPath.as_ptr(),
                 );
                 hLib = LoadLibraryW(providerPath.as_ptr());
                 DbgPrint(
-                    "[mpr] _tryLoadProvider: LoadLibraryW returned %p\n",
+                    b"[mpr] _tryLoadProvider: LoadLibraryW returned %p\n\0".as_ptr() as *const i8,
                     hLib,
                 );
 
@@ -304,8 +331,9 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                     let getCaps: PF_NPGetCaps =
                         core::mem::transmute(GetProcAddress(hLib, b"NPGetCaps\0".as_ptr() as LPCSTR));
 
-                    if getCaps.is_some() {
-                        let mut connectCap: DWORD;
+                    TRACE!("loaded lib %p\n", hLib);
+                    if let Some(get_caps) = getCaps {
+                        let connectCap: DWORD;
                         let provider_p: PWNetProvider = (*providerTable)
                             .table
                             .as_mut_ptr()
@@ -313,27 +341,37 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
 
                         (*provider_p).hLib = hLib;
                         (*provider_p).name = name;
+                        TRACE!("name is %s\n", debugstr_w(name));
                         (*provider_p).getCaps = getCaps;
-                        (*provider_p).dwSpecVersion = getCaps.unwrap_unchecked()(getCaps(WNNC_SPEC_VERSION));
-                        (*provider_p).dwNetType = getCaps.unwrap_unchecked()(getCaps(WNNC_NET_TYPE));
-                        (*provider_p).dwEnumScopes = getCaps.unwrap_unchecked()(getCaps(WNNC_ENUMERATION));
+                        (*provider_p).dwSpecVersion = get_caps(WNNC_SPEC_VERSION);
+                        (*provider_p).dwNetType = get_caps(WNNC_NET_TYPE);
+                        TRACE!("net type is 0x%08x\n", (*provider_p).dwNetType);
+                        (*provider_p).dwEnumScopes = get_caps(WNNC_ENUMERATION);
                         if (*provider_p).dwEnumScopes != 0 {
+                            TRACE!("supports enumeration\n");
                             (*provider_p).openEnum = core::mem::transmute(GetProcAddress(
                                 hLib,
                                 b"NPOpenEnum\0".as_ptr() as LPCSTR,
                             ));
+                            TRACE!("NPOpenEnum %p\n", (*provider_p).openEnum);
                             (*provider_p).enumResource = core::mem::transmute(GetProcAddress(
                                 hLib,
                                 b"NPEnumResource\0".as_ptr() as LPCSTR,
                             ));
+                            TRACE!("NPEnumResource %p\n", (*provider_p).enumResource);
                             (*provider_p).closeEnum = core::mem::transmute(GetProcAddress(
                                 hLib,
                                 b"NPCloseEnum\0".as_ptr() as LPCSTR,
                             ));
+                            TRACE!("NPCloseEnum %p\n", (*provider_p).closeEnum);
                             (*provider_p).getResourceInformation = core::mem::transmute(GetProcAddress(
                                 hLib,
                                 b"NPGetResourceInformation\0".as_ptr() as LPCSTR,
                             ));
+                            TRACE!(
+                                "NPGetResourceInformation %p\n",
+                                (*provider_p).getResourceInformation
+                            );
                             if (*provider_p).openEnum.is_none()
                                 || (*provider_p).enumResource.is_none()
                                 || (*provider_p).closeEnum.is_none()
@@ -345,7 +383,7 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                                 WARN!("Couldn't load enumeration functions\n");
                             }
                         }
-                        connectCap = getCaps.unwrap_unchecked()(getCaps(WNNC_CONNECTION));
+                        connectCap = get_caps(WNNC_CONNECTION);
                         if connectCap & WNNC_CON_ADDCONNECTION != 0 {
                             (*provider_p).addConnection = core::mem::transmute(GetProcAddress(
                                 hLib,
@@ -370,14 +408,16 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                                 b"NPGetConnection\0".as_ptr() as LPCSTR,
                             ));
                         }
-                        DPRINT1!("NPAddConnection {:?}\n", (*provider_p).addConnection);
+                        TRACE!("NPAddConnection %p\n", (*provider_p).addConnection);
+                        TRACE!("NPAddConnection3 %p\n", (*provider_p).addConnection3);
+                        TRACE!("NPCancelConnection %p\n", (*provider_p).cancelConnection);
                         (*providerTable).numProviders += 1;
                     } else {
                         WARN!(
                             "Provider %s didn't export NPGetCaps\n",
-                            debugstr_w(provider_p_placeholder)
+                            debugstr_w(provider)
                         );
-                        HeapFree(GetProcessHeap(), 0, name);
+                        HeapFree(GetProcessHeap(), 0, (name).cast());
                         FreeLibrary(hLib);
                     }
                 } else {
@@ -386,7 +426,7 @@ unsafe extern "C" fn _tryLoadProvider(provider: PCWSTR) {
                         debugstr_w(providerPath.as_ptr()),
                         debugstr_w(provider)
                     );
-                    HeapFree(GetProcessHeap(), 0, name);
+                    HeapFree(GetProcessHeap(), 0, (name).cast());
                 }
             } else {
                 WARN!(
@@ -419,7 +459,7 @@ unsafe extern "C" fn _restoreSavedConnection(connection: HKEY, local: PWSTR) {
 
     size = core::mem::size_of::<DWORD>() as DWORD;
     'cleanup: {
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_EA6903A62155.as_ptr(), core::ptr::null_mut(), &mut type_, &mut net.dwType as *mut DWORD as *mut BYTE, &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_EA6903A62155.as_ptr(), core::ptr::null_mut(), &mut type_, &mut net.dwType as *mut DWORD as *mut BYTE, &mut size) != (ERROR_SUCCESS as i32) {
             return;
         }
 
@@ -427,7 +467,7 @@ unsafe extern "C" fn _restoreSavedConnection(connection: HKEY, local: PWSTR) {
             return;
         }
 
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_FCF60029E473.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::null_mut(), &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_FCF60029E473.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::null_mut(), &mut size) != (ERROR_SUCCESS as i32) {
             return;
         }
 
@@ -440,12 +480,12 @@ unsafe extern "C" fn _restoreSavedConnection(connection: HKEY, local: PWSTR) {
             return;
         }
 
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_FCF60029E473.as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), net.lpProvider as *mut BYTE, &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_FCF60029E473.as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), net.lpProvider as *mut BYTE, &mut size) != (ERROR_SUCCESS as i32) {
             break 'cleanup;
         }
 
         size = core::mem::size_of::<DWORD>() as DWORD;
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_14F41483E406.as_ptr(), core::ptr::null_mut(), &mut type_, &mut prov as *mut DWORD as *mut BYTE, &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_14F41483E406.as_ptr(), core::ptr::null_mut(), &mut type_, &mut prov as *mut DWORD as *mut BYTE, &mut size) != (ERROR_SUCCESS as i32) {
             break 'cleanup;
         }
 
@@ -462,7 +502,7 @@ unsafe extern "C" fn _restoreSavedConnection(connection: HKEY, local: PWSTR) {
             break 'cleanup;
         }
 
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_E018F371C13A.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::null_mut(), &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_E018F371C13A.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::null_mut(), &mut size) != (ERROR_SUCCESS as i32) {
             break 'cleanup;
         }
 
@@ -475,12 +515,12 @@ unsafe extern "C" fn _restoreSavedConnection(connection: HKEY, local: PWSTR) {
             break 'cleanup;
         }
 
-        if RegQueryValueExW(connection, RUSTCONV_WSTR_E018F371C13A.as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), net.lpRemoteName as *mut BYTE, &mut size) != ERROR_SUCCESS {
+        if RegQueryValueExW(connection, RUSTCONV_WSTR_E018F371C13A.as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), net.lpRemoteName as *mut BYTE, &mut size) != (ERROR_SUCCESS as i32) {
             break 'cleanup;
         }
 
         size = strlenW(local) as DWORD;
-        net.lpLocalName = HeapAlloc(GetProcessHeap(), 0, size as SIZE_T * core::mem::size_of::<WCHAR>() + 2 as SIZE_T * core::mem::size_of::<WCHAR>()) as PWSTR;
+        net.lpLocalName = HeapAlloc(GetProcessHeap(), 0, size as SIZE_T * (core::mem::size_of::<WCHAR>()) as SIZE_T + 2 as SIZE_T * (core::mem::size_of::<WCHAR>()) as SIZE_T) as PWSTR;
         if net.lpLocalName.is_null() {
             break 'cleanup;
         }
@@ -512,22 +552,22 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
 ];
     let mut hKey: HKEY = core::ptr::null_mut();
 
-    DbgPrint("[mpr] wnetInit: ENTER\n");
+    DbgPrint(b"[mpr] wnetInit: ENTER\n\0".as_ptr() as *const i8);
 
     if RegOpenKeyExW(HKEY_LOCAL_MACHINE, providerOrderKey.as_ptr(), 0, KEY_READ, &mut hKey)
-        == ERROR_SUCCESS
+        == (ERROR_SUCCESS as i32)
     {
         let mut size: DWORD = 0;
 
         RegQueryValueExW(hKey, providerOrder.as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), &mut size);
         if size != 0 {
-            let providers: PWSTR = HeapAlloc(GetProcessHeap(), 0, size as usize) as PWSTR;
+            let providers: PWSTR = HeapAlloc(GetProcessHeap(), 0, (size) as SIZE_T) as PWSTR;
 
             if !providers.is_null() {
                 let mut type_: DWORD = 0;
 
                 if RegQueryValueExW(hKey, providerOrder.as_ptr(), core::ptr::null_mut(), &mut type_,
-                    providers as LPBYTE, &mut size) == ERROR_SUCCESS && type_ == REG_SZ
+                    providers as LPBYTE, &mut size) == (ERROR_SUCCESS as i32) && type_ == REG_SZ
                 {
                     let mut ptr: PWSTR;
                     let mut numToAllocate: DWORD;
@@ -544,8 +584,8 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
                         }
                     }
                     providerTable = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
-                        core::mem::size_of::<WNetProviderTable>()
-                            + (numToAllocate as usize - 1) * core::mem::size_of::<WNetProvider>())
+                        (core::mem::size_of::<WNetProviderTable>()
+                            + (numToAllocate as usize - 1) * core::mem::size_of::<WNetProvider>()) as SIZE_T)
                         as PWNetProviderTable;
                     if !providerTable.is_null() {
                         let mut ptrPrev: PWSTR;
@@ -555,8 +595,8 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
                         entireNetworkLen = LoadStringW(hInstDll,
                             IDS_ENTIRENETWORK, &mut stringresource as *mut LPCWSTR as LPWSTR, 0);
                         (*providerTable).entireNetwork = HeapAlloc(
-                            GetProcessHeap(), 0, ((entireNetworkLen + 1) as usize) *
-                            core::mem::size_of::<WCHAR>()) as LPWSTR;
+                            GetProcessHeap(), 0, (((entireNetworkLen + 1) as usize) *
+                            core::mem::size_of::<WCHAR>()) as SIZE_T) as LPWSTR;
                         if !(*providerTable).entireNetwork.is_null() {
                             memcpy((*providerTable).entireNetwork as *mut _, stringresource as *const _, entireNetworkLen as usize * core::mem::size_of::<WCHAR>());
                             *(*providerTable).entireNetwork.offset(entireNetworkLen as isize) = 0;
@@ -570,9 +610,9 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
                                 *ptr = 0;
                                 ptr = ptr.add(1);
                             }
-                            DbgPrint("[mpr] wnetInit: loading provider '%S'\n", ptrPrev);
+                            DbgPrint(b"[mpr] wnetInit: loading provider '%S'\n\0".as_ptr() as *const i8, ptrPrev);
                             _tryLoadProvider(ptrPrev as PCWSTR);
-                            DbgPrint("[mpr] wnetInit: provider done\n");
+                            DbgPrint(b"[mpr] wnetInit: provider done\n\0".as_ptr() as *const i8);
                         }
                     }
                 }
@@ -582,26 +622,26 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
         RegCloseKey(hKey);
     }
 
-    DbgPrint("[mpr] wnetInit: providers done, checking saved connections (providerTable=%p)\n", providerTable);
+    DbgPrint(b"[mpr] wnetInit: providers done, checking saved connections (providerTable=%p)\n\0".as_ptr() as *const i8, providerTable);
     if !providerTable.is_null() {
         let mut user_profile: HKEY = core::ptr::null_mut();
 
-        DbgPrint("[mpr] wnetInit: calling RegOpenCurrentUser\n");
-        if RegOpenCurrentUser(KEY_ALL_ACCESS, &mut user_profile) == ERROR_SUCCESS {
+        DbgPrint(b"[mpr] wnetInit: calling RegOpenCurrentUser\n\0".as_ptr() as *const i8);
+        if RegOpenCurrentUser(KEY_ALL_ACCESS, &mut user_profile) == (ERROR_SUCCESS as i32) {
             let mut network: HKEY = core::ptr::null_mut();
             let mut subkey: [u16; 8] = [0x004Eu16, 0x0065, 0x0074, 0x0077, 0x006F, 0x0072, 0x006B, 0x0000];
 
-            DbgPrint("[mpr] wnetInit: RegOpenCurrentUser ok, opening Network key\n");
-            if RegOpenKeyExW(user_profile, subkey.as_mut_ptr(), 0, KEY_READ, &mut network) == ERROR_SUCCESS {
+            DbgPrint(b"[mpr] wnetInit: RegOpenCurrentUser ok, opening Network key\n\0".as_ptr() as *const i8);
+            if RegOpenKeyExW(user_profile, subkey.as_mut_ptr(), 0, KEY_READ, &mut network) == (ERROR_SUCCESS as i32) {
                 let mut size: DWORD = 0;
                 let mut max: DWORD = 0;
 
-                DbgPrint("[mpr] wnetInit: Network key opened, querying info\n");
+                DbgPrint(b"[mpr] wnetInit: Network key opened, querying info\n\0".as_ptr() as *const i8);
 
-                if RegQueryInfoKey(network, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), &mut max, &mut size, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()) == ERROR_SUCCESS {
+                if RegQueryInfoKey(network, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), &mut max, &mut size, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()) == (ERROR_SUCCESS as i32) {
                     let mut local: *mut WCHAR;
 
-                    local = HeapAlloc(GetProcessHeap(), 0, (size as usize + 1) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+                    local = HeapAlloc(GetProcessHeap(), 0, ((size as usize + 1) * core::mem::size_of::<WCHAR>()) as SIZE_T) as *mut WCHAR;
                     if !local.is_null() {
                         let mut index: DWORD;
 
@@ -610,12 +650,12 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
                             let mut len: DWORD = size + 1;
                             let mut connection: HKEY = core::ptr::null_mut();
 
-                            if RegEnumKeyExW(network, index, local, &mut len, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()) != ERROR_SUCCESS {
+                            if RegEnumKeyExW(network, index, local, &mut len, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()) != (ERROR_SUCCESS as i32) {
                                 index += 1;
                                 continue;
                             }
 
-                            if RegOpenKeyExW(network, local, 0, KEY_READ, &mut connection) != ERROR_SUCCESS {
+                            if RegOpenKeyExW(network, local, 0, KEY_READ, &mut connection) != (ERROR_SUCCESS as i32) {
                                 index += 1;
                                 continue;
                             }
@@ -634,10 +674,10 @@ pub unsafe extern "C" fn wnetInit(hInstDll: HINSTANCE) {
 
             RegCloseKey(user_profile);
         } else {
-            DbgPrint("[mpr] wnetInit: RegOpenCurrentUser failed\n");
+            DbgPrint(b"[mpr] wnetInit: RegOpenCurrentUser failed\n\0".as_ptr() as *const i8);
         }
     }
-    DbgPrint("[mpr] wnetInit: EXIT\n");
+    DbgPrint(b"[mpr] wnetInit: EXIT\n\0".as_ptr() as *const i8);
 }
 #[no_mangle]
 pub unsafe extern "C" fn wnetFree() {
@@ -720,7 +760,7 @@ unsafe extern "C" fn _createGlobalEnumeratorW(
     ) as PWNetEnumerator;
 
     if !ret.is_null() {
-        (*ret).enumType = WNET_ENUMERATOR_TYPE_GLOBAL;
+        (*ret).enumType = (WNET_ENUMERATOR_TYPE_GLOBAL as u32);
         (*ret).dwScope = dwScope;
         (*ret).dwType = dwType;
         (*ret).dwUsage = dwUsage;
@@ -743,7 +783,7 @@ unsafe extern "C" fn _createProviderEnumerator(
     } else {
         ret = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<WNetEnumerator>() as SIZE_T) as PWNetEnumerator;
         if !ret.is_null() {
-            (*ret).enumType = WNET_ENUMERATOR_TYPE_PROVIDER;
+            (*ret).enumType = (WNET_ENUMERATOR_TYPE_PROVIDER as u32);
             (*ret).providerIndex = index;
             (*ret).dwScope = dwScope;
             (*ret).dwType = dwType;
@@ -759,7 +799,7 @@ unsafe extern "C" fn _createContextEnumerator(dwScope: DWORD, dwType: DWORD, dwU
      HEAP_ZERO_MEMORY, ::core::mem::size_of::<WNetEnumerator>() as SIZE_T) as PWNetEnumerator;
 
     if !ret.is_null() {
-        (*ret).enumType = WNET_ENUMERATOR_TYPE_CONTEXT;
+        (*ret).enumType = (WNET_ENUMERATOR_TYPE_CONTEXT as u32);
         (*ret).dwScope = dwScope;
         (*ret).dwType = dwType;
         (*ret).dwUsage = dwUsage;
@@ -1150,7 +1190,7 @@ pub unsafe extern "system" fn WNetOpenEnumA(
             let mut buf: [BYTE; 1024] = [0; 1024];
             let mut size: DWORD = core::mem::size_of::<[BYTE; 1024]>() as DWORD;
             let mut count: DWORD = 1;
-            let mut allocated: BOOL = FALSE;
+            let mut allocated: BOOL = (FALSE) as BOOL;
 
             ret = _thunkNetResourceArrayAToW(lpNet, &raw mut count, buf.as_mut_ptr() as LPVOID, &raw mut size);
             if ret == WN_MORE_DATA {
@@ -1161,7 +1201,7 @@ pub unsafe extern "system" fn WNetOpenEnumA(
                 ) as LPNETRESOURCEW;
                 if !lpNetWide.is_null() {
                     ret = _thunkNetResourceArrayAToW(lpNet, &raw mut count, lpNetWide as LPVOID, &raw mut size);
-                    allocated = TRUE;
+                    allocated = (TRUE) as BOOL;
                 } else {
                     ret = WN_OUT_OF_MEMORY;
                 }
@@ -1231,11 +1271,11 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                                     dwScope,
                                     dwType,
                                     dwUsage,
-                                    lpNet,
+                                    (lpNet).cast(),
                                     &raw mut handle,
                                 );
                                 if ret == WN_SUCCESS {
-                                    *lphEnum = _createProviderEnumerator(dwScope, dwType, dwUsage, index, handle);
+                                    *lphEnum = (_createProviderEnumerator(dwScope, dwType, dwUsage, index, handle)).cast();
                                     ret = if !(*lphEnum).is_null() {
                                         WN_SUCCESS
                                     } else {
@@ -1251,7 +1291,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                             ret = WN_BAD_PROVIDER;
                         }
                     } else if !(*lpNet).lpRemoteName.is_null() {
-                        *lphEnum = _createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet);
+                        *lphEnum = (_createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet)).cast();
                         ret = if !(*lphEnum).is_null() {
                             WN_SUCCESS
                         } else {
@@ -1261,9 +1301,9 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                         if !(*lpNet).lpComment.is_null()
                             && !(lstrcmpW((*lpNet).lpComment, (*providerTable).entireNetwork) != 0)
                         {
-                            *lphEnum = _createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet);
+                            *lphEnum = (_createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet)).cast();
                         } else {
-                            *lphEnum = _createGlobalEnumeratorW(dwScope, dwType, dwUsage, core::ptr::null_mut());
+                            *lphEnum = (_createGlobalEnumeratorW(dwScope, dwType, dwUsage, core::ptr::null_mut())).cast();
                         }
                         ret = if !(*lphEnum).is_null() {
                             WN_SUCCESS
@@ -1272,7 +1312,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                         };
                     }
                 } else {
-                    *lphEnum = _createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet);
+                    *lphEnum = (_createGlobalEnumeratorW(dwScope, dwType, dwUsage, lpNet)).cast();
                     ret = if !(*lphEnum).is_null() {
                         WN_SUCCESS
                     } else {
@@ -1281,7 +1321,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                 }
             }
             RESOURCE_CONTEXT => {
-                *lphEnum = _createContextEnumerator(dwScope, dwType, dwUsage);
+                *lphEnum = (_createContextEnumerator(dwScope, dwType, dwUsage)).cast();
                 ret = if !(*lphEnum).is_null() {
                     WN_SUCCESS
                 } else {
@@ -1289,7 +1329,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                 };
             }
             RESOURCE_CONNECTED => {
-                *lphEnum = _createConnectedEnumerator(dwScope, dwType, dwUsage);
+                *lphEnum = (_createConnectedEnumerator(dwScope, dwType, dwUsage)).cast();
                 ret = if !(*lphEnum).is_null() {
                     WN_SUCCESS
                 } else {
@@ -1301,7 +1341,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                 let mut user_profile: HKEY = core::ptr::null_mut();
 
                 ret = WN_OUT_OF_MEMORY;
-                if RegOpenCurrentUser(KEY_READ, &raw mut user_profile) == ERROR_SUCCESS {
+                if RegOpenCurrentUser(KEY_READ, &raw mut user_profile) == (ERROR_SUCCESS as i32) {
                     let mut subkey: [WCHAR; 8] = [0x004Eu16, 0x0065, 0x0074, 0x0077, 0x006F, 0x0072, 0x006B, 0x0000];
 
                     if RegOpenKeyExW(
@@ -1310,9 +1350,9 @@ pub unsafe extern "system" fn WNetOpenEnumW(
                         0,
                         KEY_READ,
                         &raw mut remembered,
-                    ) == ERROR_SUCCESS
+                    ) == (ERROR_SUCCESS as i32)
                     {
-                        *lphEnum = _createRememberedEnumerator(dwScope, dwType, remembered);
+                        *lphEnum = (_createRememberedEnumerator(dwScope, dwType, remembered)).cast();
                         ret = if !(*lphEnum).is_null() {
                             WN_SUCCESS
                         } else {
@@ -1361,7 +1401,7 @@ pub unsafe extern "system" fn WNetEnumResourceA(
         let localBuffer: LPVOID = HeapAlloc(
             GetProcessHeap(),
             0,
-            localSize as usize,
+            (localSize) as SIZE_T,
         ) as LPVOID;
 
         if !localBuffer.is_null() {
@@ -1413,7 +1453,7 @@ unsafe extern "C" fn _enumerateProvidersW(
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_GLOBAL {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_GLOBAL as DWORD) {
         return WN_BAD_VALUE;
     }
     if lpcCount.is_null() {
@@ -1506,7 +1546,7 @@ unsafe extern "C" fn _globalEnumeratorAdvance(mut enumerator: PWNetEnumerator) -
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_GLOBAL {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_GLOBAL as DWORD) {
         return WN_BAD_VALUE;
     }
     if providerTable.is_null() || (*enumerator).providerIndex >= (*providerTable).numProviders {
@@ -1515,7 +1555,7 @@ unsafe extern "C" fn _globalEnumeratorAdvance(mut enumerator: PWNetEnumerator) -
 
     if (*enumerator).providerDone != 0 {
         let mut dwEnum: DWORD = 0;
-        (*enumerator).providerDone = FALSE;
+        (*enumerator).providerDone = (FALSE as i32);
         if !(*enumerator).handle.is_null() {
             (*(&raw mut (*providerTable).table as *mut WNetProvider)
                 .offset((*enumerator).providerIndex as isize))
@@ -1559,7 +1599,7 @@ unsafe extern "C" fn _enumerateGlobalPassthroughW(
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_GLOBAL {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_GLOBAL as DWORD) {
         return WN_BAD_VALUE;
     }
     if lpcCount.is_null() {
@@ -1584,7 +1624,7 @@ unsafe extern "C" fn _enumerateGlobalPassthroughW(
             (*enumerator).dwScope,
             (*enumerator).dwType,
             (*enumerator).dwUsage,
-            (*enumerator).specific.net,
+            ((*enumerator).specific.net).cast(),
             &raw mut (*enumerator).handle,
         );
         if ret == WN_SUCCESS {
@@ -1598,7 +1638,7 @@ unsafe extern "C" fn _enumerateGlobalPassthroughW(
                 lpBufferSize,
             );
             if ret != WN_MORE_DATA {
-                (*enumerator).providerDone = TRUE;
+                (*enumerator).providerDone = (TRUE as i32);
             }
         }
     }
@@ -1617,7 +1657,7 @@ unsafe extern "C" fn _enumerateGlobalW(
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_GLOBAL {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_GLOBAL as DWORD) {
         return WN_BAD_VALUE;
     }
     if lpcCount.is_null() {
@@ -1665,7 +1705,7 @@ unsafe extern "C" fn _enumerateProviderW(
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_PROVIDER {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_PROVIDER as DWORD) {
         return WN_BAD_VALUE;
     }
     if (*enumerator).handle.is_null() {
@@ -1714,7 +1754,7 @@ unsafe extern "C" fn _enumerateContextW(
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_CONTEXT {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_CONTEXT as DWORD) {
         return WN_BAD_VALUE;
     }
     if lpcCount.is_null() {
@@ -1731,7 +1771,7 @@ unsafe extern "C" fn _enumerateContextW(
     }
 
     cchEntireNetworkLen =
-        (lstrlenW((*providerTable).entireNetwork as LPCWSTR) + 1 as size_t) as size_t;
+        (lstrlenW((*providerTable).entireNetwork as LPCWSTR) + (1 as size_t) as i32) as size_t;
     bytesNeeded = (::core::mem::size_of::<NETRESOURCEW>() as usize).wrapping_add(
         (cchEntireNetworkLen as usize).wrapping_mul(::core::mem::size_of::<WCHAR>() as usize),
     ) as size_t;
@@ -1763,7 +1803,7 @@ unsafe extern "C" fn _enumerateContextW(
         // "Entire Network" entry enumerated--morph this into a global
         // enumerator.  enumerator->lpNet continues to be NULL, since it has
         // no meaning when the scope isn't RESOURCE_GLOBALNET.
-        (*enumerator).enumType = WNET_ENUMERATOR_TYPE_GLOBAL;
+        (*enumerator).enumType = (WNET_ENUMERATOR_TYPE_GLOBAL as u32);
         ret = _enumerateGlobalW(
             enumerator,
             lpcCount,
@@ -1821,7 +1861,7 @@ unsafe extern "C" fn _enumerateConnectedW(enumerator: PWNetEnumerator, user_coun
     if enumerator.is_null() {
         return WN_BAD_POINTER;
     }
-    if (*enumerator).enumType != WNET_ENUMERATOR_TYPE_CONNECTED {
+    if (*enumerator).enumType != (WNET_ENUMERATOR_TYPE_CONNECTED as DWORD) {
         return WN_BAD_VALUE;
     }
     if user_count.is_null() || user_buffer.is_null() || user_size.is_null() {
@@ -1849,7 +1889,7 @@ unsafe extern "C" fn _enumerateConnectedW(enumerator: PWNetEnumerator, user_coun
     while index < (*providerTable).numProviders {
         if (*(&raw mut (*providerTable).table as *mut WNetProvider).add(index as usize)).dwEnumScopes != 0 {
             let mut skip_enum = false;
-            if *handles.add(index as usize) == 0 {
+            if *handles.add(index as usize) == core::ptr::null_mut() {
                 ret = (*(&raw mut (*providerTable).table as *mut WNetProvider).add(index as usize))
                     .openEnum
                     .unwrap_unchecked()(
@@ -2018,7 +2058,7 @@ unsafe extern "C" fn _enumeratorRememberedW(
             break;
         }
 
-        if RegOpenKeyExW(registry, buffer.as_ptr(), 0, KEY_READ, &mut connection) != ERROR_SUCCESS {
+        if RegOpenKeyExW(registry, buffer.as_ptr(), 0, KEY_READ, &mut connection) != (ERROR_SUCCESS as i32) {
             index = index.wrapping_add(1);
             continue;
         }
@@ -2140,7 +2180,7 @@ pub unsafe extern "system" fn WNetEnumResourceW(
     } else {
         let enumerator: PWNetEnumerator = hEnum as PWNetEnumerator;
 
-        match (*enumerator).enumType {
+        match ((*enumerator).enumType) as i32 {
             WNET_ENUMERATOR_TYPE_GLOBAL => {
                 ret = _enumerateGlobalW(enumerator, lpcCount, lpBuffer, lpBufferSize);
             }
@@ -2179,7 +2219,7 @@ pub unsafe extern "system" fn WNetCloseEnum(hEnum: HANDLE) -> DWORD {
     if !hEnum.is_null() {
         let enumerator: PWNetEnumerator = hEnum as PWNetEnumerator;
 
-        match (*enumerator).enumType {
+        match ((*enumerator).enumType) as i32 {
             WNET_ENUMERATOR_TYPE_GLOBAL => {
                 if !(*enumerator).specific.net.is_null() {
                     _freeEnumNetResource((*enumerator).specific.net as LPNETRESOURCEW);
@@ -2357,7 +2397,7 @@ pub unsafe extern "system" fn WNetGetResourceInformationW(
                         .offset(index as isize))
                     .getResourceInformation
                     .unwrap_unchecked()(
-                        lpNetResource,
+                        (lpNetResource).cast(),
                         lpBuffer,
                         cbBuffer,
                         lplpSystem,
@@ -2419,7 +2459,7 @@ pub unsafe extern "system" fn WNetAddConnectionA(
         core::ptr::null(),
         0,
         core::ptr::null_mut(),
-        0,
+        core::ptr::null_mut(),
         core::ptr::null_mut(),
     )
 }
@@ -2588,14 +2628,14 @@ unsafe extern "C" fn wnet_use_provider(
         if (caps & WNNC_CON_ADDCONNECTION3) != 0 && (*provider).addConnection3.is_some() {
             ret = (*provider).addConnection3.unwrap_unchecked()(
                 (*ctxt).hwndOwner,
-                netres,
+                (netres).cast(),
                 (*ctxt).password,
                 (*ctxt).userid,
                 (*ctxt).flags,
             );
         } else if (caps & WNNC_CON_ADDCONNECTION) != 0 && (*provider).addConnection.is_some() {
             ret = (*provider).addConnection.unwrap_unchecked()(
-                netres,
+                (netres).cast(),
                 (*ctxt).password,
                 (*ctxt).userid,
             );
@@ -2624,7 +2664,7 @@ unsafe extern "C" fn wnet_use_connection(ctxt: *mut use_connection_context) -> D
     let mut provider: *mut WNetProvider = core::ptr::null_mut();
     let mut index: DWORD;
     let mut ret: DWORD = WN_NO_NETWORK;
-    let mut redirect: BOOL = FALSE;
+    let mut redirect: BOOL = (FALSE) as BOOL;
     let mut letter: [WCHAR; 3] = [0x005Au16, 0x003A, 0x0000];
     let mut netres: NETRESOURCEW;
 
@@ -2646,7 +2686,7 @@ unsafe extern "C" fn wnet_use_connection(ctxt: *mut use_connection_context) -> D
             return WN_NO_NETWORK;
         }
 
-        redirect = TRUE;
+        redirect = (TRUE) as BOOL;
         netres.lpLocalName = letter.as_mut_ptr();
     }
 
@@ -2686,7 +2726,7 @@ unsafe extern "C" fn wnet_use_connection(ctxt: *mut use_connection_context) -> D
             return ret;
         }
 
-        if RegOpenCurrentUser(KEY_ALL_ACCESS, &raw mut user_profile) == ERROR_SUCCESS {
+        if RegOpenCurrentUser(KEY_ALL_ACCESS, &raw mut user_profile) == (ERROR_SUCCESS as i32) {
             let mut network: HKEY = core::ptr::null_mut();
             let mut subkey: [WCHAR; 10] = [
                 'N' as u16, 'e' as u16, 't' as u16, 'w' as u16, 'o' as u16, 'r' as u16, 'k' as u16,
@@ -2705,7 +2745,7 @@ unsafe extern "C" fn wnet_use_connection(ctxt: *mut use_connection_context) -> D
                 core::ptr::null_mut(),
                 &raw mut network,
                 core::ptr::null_mut(),
-            ) == ERROR_SUCCESS
+            ) == (ERROR_SUCCESS as i32)
             {
                 let mut dword_arg: DWORD = RESOURCETYPE_DISK;
                 let mut len: DWORD = ((lstrlenW((*provider).name) + 1) as usize
@@ -2991,7 +3031,7 @@ pub unsafe extern "system" fn WNetCancelConnection2W(
 
         if iswalpha(*lpName.offset(0 as isize) as wint_t) != 0
             && *lpName.offset(1 as isize) == ':' as WCHAR
-            && RegOpenCurrentUser(KEY_ALL_ACCESS, &mut user_profile) == ERROR_SUCCESS
+            && RegOpenCurrentUser(KEY_ALL_ACCESS, &mut user_profile) == (ERROR_SUCCESS as i32)
         {
             let mut subkey: [WCHAR; 10] = [
                 'N' as WCHAR,
@@ -3055,14 +3095,14 @@ pub unsafe extern "system" fn WNetGetConnectionA(
             let wideLocalName: PWSTR = HeapAlloc(
                 GetProcessHeap(),
                 0,
-                (len as usize) * core::mem::size_of::<WCHAR>(),
+                ((len as usize) * core::mem::size_of::<WCHAR>()) as SIZE_T,
             ) as PWSTR;
 
             if !wideLocalName.is_null() {
-                let mut wideRemoteStatic: [WCHAR; MAX_PATH] =
-                    [0; MAX_PATH];
+                let mut wideRemoteStatic: [WCHAR; (MAX_PATH) as _] =
+                    [0; (MAX_PATH) as _];
                 let mut wideRemoteSize: DWORD =
-                    (core::mem::size_of::<[WCHAR; MAX_PATH]>()
+                    (core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>()
                         / core::mem::size_of::<WCHAR>()) as DWORD;
 
                 MultiByteToWideChar(
@@ -3112,7 +3152,7 @@ pub unsafe extern "system" fn WNetGetConnectionA(
                     let wideRemote: PWSTR = HeapAlloc(
                         GetProcessHeap(),
                         0,
-                        (wideRemoteSize as usize) * core::mem::size_of::<WCHAR>(),
+                        ((wideRemoteSize as usize) * core::mem::size_of::<WCHAR>()) as SIZE_T,
                     ) as PWSTR;
 
                     if !wideRemote.is_null() {
@@ -3383,7 +3423,7 @@ pub unsafe extern "system" fn WNetClearConnections(owner: HWND) -> DWORD {
     }
 
     size = 0x1000;
-    resources = HeapAlloc(GetProcessHeap(), 0, size as usize) as *mut NETRESOURCEW;
+    resources = HeapAlloc(GetProcessHeap(), 0, (size) as SIZE_T) as *mut NETRESOURCEW;
     if resources.is_null() {
         WNetCloseEnum(connected);
         return WN_OUT_OF_MEMORY;
@@ -3404,7 +3444,7 @@ pub unsafe extern "system" fn WNetClearConnections(owner: HWND) -> DWORD {
                     connection = (*iter).lpRemoteName;
                 }
 
-                WNetCancelConnection2W(connection, 0, TRUE);
+                WNetCancelConnection2W(connection, 0, (TRUE) as BOOL);
                 count = count.wrapping_sub(1);
                 iter = iter.offset(1);
             }
@@ -3477,10 +3517,10 @@ pub unsafe extern "system" fn WNetDisconnectDialog(hwnd: HWND, dwType: DWORD) ->
     let hDll: HMODULE = LoadLibraryW(RUSTCONV_WSTR_C28102BB491E.as_ptr());
     static mut pSHDisconnectNetDrives: Option<unsafe extern "system" fn(PVOID) -> BOOL> = None;
     pSHDisconnectNetDrives = core::mem::transmute::<*mut core::ffi::c_void, Option<unsafe extern "system" fn(PVOID) -> BOOL>>(
-        GetProcAddress(hDll, b"SHDisconnectNetDrives\0".as_ptr() as LPCSTR) as *mut core::ffi::c_void,
+        (GetProcAddress(hDll, b"SHDisconnectNetDrives\0".as_ptr() as LPCSTR)).map_or(core::ptr::null_mut(), |f| f as *mut core::ffi::c_void),
     );
 
-    dwRet = pSHDisconnectNetDrives(core::ptr::null_mut()) as DWORD;
+    dwRet = (pSHDisconnectNetDrives.unwrap_unchecked())(core::ptr::null_mut()) as DWORD;
 
     FreeLibrary(hDll);
     return dwRet;
@@ -3530,7 +3570,7 @@ pub unsafe extern "system" fn WNetGetNetworkInformationA(
 
         len = MultiByteToWideChar(CP_ACP, 0, lpProvider, -1, core::ptr::null_mut(), 0);
         if len != 0 {
-            let wideProvider: LPWSTR = HeapAlloc(GetProcessHeap(), 0, len as usize * core::mem::size_of::<u16>()) as LPWSTR;
+            let wideProvider: LPWSTR = HeapAlloc(GetProcessHeap(), 0, (len as usize * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
 
             if !wideProvider.is_null() {
                 MultiByteToWideChar(CP_ACP, 0, lpProvider, -1, wideProvider, len);
@@ -3687,9 +3727,9 @@ pub unsafe extern "system" fn WNetGetProviderNameW(
                 i += 1;
             }
             if i < (*providerTable).numProviders {
-                let sizeNeeded: DWORD = lstrlenW(
+                let sizeNeeded: DWORD = (lstrlenW(
                     (*(&raw mut (*providerTable).table as *mut WNetProvider).offset(i as isize)).name,
-                ) + 1;
+                ) + 1) as DWORD;
 
                 if *lpBufferSize < sizeNeeded {
                     *lpBufferSize = sizeNeeded;

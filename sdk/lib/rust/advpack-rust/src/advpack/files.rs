@@ -148,7 +148,7 @@ pub unsafe extern "system" fn AddDelBackupEntryW(
     lpcszBaseName: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    let mut szIniPath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut szIniPath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut szString: LPCWSTR = core::ptr::null();
     let mut lpcszFileList = lpcszFileList;
 
@@ -284,7 +284,7 @@ pub unsafe extern "system" fn AdvInstallFileW(
     pContext = core::ptr::null_mut();
     dwLastError = ERROR_SUCCESS;
 
-    lstrcpynW(szRootPath.as_mut_ptr(), lpszSourceDir, ROOT_LENGTH);
+    lstrcpynW(szRootPath.as_mut_ptr(), lpszSourceDir, (ROOT_LENGTH as i32));
     szPath = lpszSourceDir.add(ROOT_LENGTH as usize);
 
     /* use lpszSourceFile as destination filename if lpszDestFile is NULL */
@@ -307,7 +307,7 @@ pub unsafe extern "system" fn AdvInstallFileW(
     } else {
         pContext = SetupInitDefaultQueueCallbackEx(
             hwnd,
-            INVALID_HANDLE_VALUE,
+            (INVALID_HANDLE_VALUE).cast(),
             0,
             0,
             core::ptr::null_mut(),
@@ -317,9 +317,9 @@ pub unsafe extern "system" fn AdvInstallFileW(
         } else {
             /* don't output anything for AIF_QUIET */
             if dwFlags & AIF_QUIET != 0 {
-                pFileCallback = pQuietQueueCallback;
+                pFileCallback = Some(pQuietQueueCallback);
             } else {
-                pFileCallback = pQueueCallback;
+                pFileCallback = Some(pQueueCallback);
             }
 
             /* perform the file copy */
@@ -343,7 +343,7 @@ unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRE
     if fattrs & FILE_ATTRIBUTE_DIRECTORY != 0 {
         let mut hFindFile: HANDLE = core::ptr::null_mut();
         let mut w32fd: WIN32_FIND_DATAW = core::mem::zeroed();
-        let mut done: BOOL = TRUE;
+        let mut done: BOOL = (TRUE) as BOOL;
         let mut fname_len: i32 = lstrlenW(fname as LPCWSTR);
         'body: {
             if flags & ADN_DEL_IF_EMPTY != 0 {
@@ -360,13 +360,13 @@ unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRE
             hFindFile = FindFirstFileW(fname as LPCWSTR, &mut w32fd);
             if hFindFile != INVALID_HANDLE_VALUE {
                 /* Iterate through the files in the directory */
-                done = FALSE;
+                done = (FALSE) as BOOL;
                 while done == 0 {
                     if lstrcmpW(RUSTCONV_WSTR_C245AFF91259.as_ptr(), w32fd.cFileName.as_ptr()) != 0
                         && lstrcmpW(RUSTCONV_WSTR_77ECA80E282A.as_ptr(), w32fd.cFileName.as_ptr()) != 0
                     {
                         lstrcpyW(fname.offset(fname_len as isize), w32fd.cFileName.as_ptr());
-                        if DELNODE_recurse_dirtree(fname as LPCWSTR, flags) != S_OK {
+                        if DELNODE_recurse_dirtree(fname, flags) != S_OK {
                             break; /* Failure */
                         }
                     }
@@ -418,7 +418,7 @@ pub unsafe extern "system" fn DelNodeA(pszFileOrDirName: LPCSTR, dwFlags: DWORD)
 
 #[no_mangle]
 pub unsafe extern "system" fn DelNodeW(pszFileOrDirName: LPCWSTR, dwFlags: DWORD) -> HRESULT {
-    let mut fname: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut fname: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ret: HRESULT = E_FAIL;
 
     if dwFlags & !ADN_DEL_IF_EMPTY != 0 {
@@ -475,8 +475,8 @@ pub unsafe extern "system" fn DelNodeRunDLL32W(
     cmdline_ptr = cmdline_copy;
 
     /* get the parameters at indexes 0 and 1 respectively */
-    szFilename = get_parameter(&mut cmdline_ptr, ',' as WCHAR, TRUE);
-    szFlags = get_parameter(&mut cmdline_ptr, ',' as WCHAR, TRUE);
+    szFilename = get_parameter(&mut cmdline_ptr, ',' as WCHAR, (TRUE) as BOOL);
+    szFlags = get_parameter(&mut cmdline_ptr, ',' as WCHAR, (TRUE) as BOOL);
 
     if !szFlags.is_null() {
         dwFlags = wcstol(szFlags, core::ptr::null_mut(), 10) as DWORD;
@@ -552,14 +552,14 @@ unsafe extern "C" fn file_in_list(szFile: LPCSTR, szFileList: LPCSTR) -> BOOL {
 
         if dwTestLen == dwLen {
             if lstrcmpiA(szFile, szFileList) != 0 {
-                return TRUE;
+                return (TRUE) as BOOL;
             }
         }
 
         szFileList = szFileList.offset((dwTestLen.wrapping_add(1)) as isize);
     }
 
-    FALSE
+    (FALSE as i32)
 }
 
 unsafe extern "C" fn fill_file_list(session: *mut SESSION, szCabName: LPCSTR, szFileList: LPCSTR) -> DWORD {
@@ -567,7 +567,7 @@ unsafe extern "C" fn fill_file_list(session: *mut SESSION, szCabName: LPCSTR, sz
     let mut pNode: *mut FILELIST;
 
     (*session).Operation |= EXTRACT_FILLFILELIST;
-    if pExtract(session, szCabName) != S_OK {
+    if (pExtract.unwrap_unchecked())(session, szCabName) != S_OK {
         (*session).Operation &= !EXTRACT_FILLFILELIST;
         return -(1 as ::core::ffi::c_int) as DWORD;
     }
@@ -575,7 +575,7 @@ unsafe extern "C" fn fill_file_list(session: *mut SESSION, szCabName: LPCSTR, sz
     pNode = (*session).FileList;
     while !pNode.is_null() {
         if file_in_list((*pNode).FileName as LPCSTR, szFileList) == 0 {
-            (*pNode).DoExtract = FALSE;
+            (*pNode).DoExtract = (FALSE as i32);
         } else {
             dwNumFound = dwNumFound.wrapping_add(1);
         }
@@ -924,16 +924,16 @@ pub unsafe extern "system" fn GetVersionFromFileExW(
     let mut pLangAndCodePage: *mut LANGANDCODEPAGE = core::ptr::null_mut();
     let mut dwHandle: DWORD = 0;
     let mut dwInfoSize: DWORD;
-    let mut szWinDir: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut szFile: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut szWinDir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut szFile: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut pVersionInfo: LPVOID = core::ptr::null_mut();
-    let mut bFileCopied: BOOL = FALSE;
+    let mut bFileCopied: BOOL = (FALSE) as BOOL;
     let mut uValueLen: UINT = 0;
 
     *pdwLSVer = 0;
     *pdwMSVer = 0;
 
-    lstrcpynW(szFile.as_mut_ptr(), lpszFilename, MAX_PATH);
+    lstrcpynW(szFile.as_mut_ptr(), lpszFilename, (MAX_PATH as i32));
 
     dwInfoSize = GetFileVersionInfoSizeW(szFile.as_ptr(), &mut dwHandle);
     'done: {
@@ -953,8 +953,8 @@ pub unsafe extern "system" fn GetVersionFromFileExW(
                 0,
                 szFile.as_mut_ptr(),
             );
-            CopyFileW(lpszFilename, szFile.as_ptr(), FALSE);
-            bFileCopied = TRUE;
+            CopyFileW(lpszFilename, szFile.as_ptr(), (FALSE) as BOOL);
+            bFileCopied = (TRUE) as BOOL;
 
             dwInfoSize = GetFileVersionInfoSizeW(szFile.as_ptr(), &mut dwHandle);
             if dwInfoSize == 0 {
@@ -962,7 +962,7 @@ pub unsafe extern "system" fn GetVersionFromFileExW(
             }
         }
 
-        pVersionInfo = malloc(dwInfoSize);
+        pVersionInfo = malloc((dwInfoSize) as _);
         if pVersionInfo.is_null() {
             break 'done;
         }

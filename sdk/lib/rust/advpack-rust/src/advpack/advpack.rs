@@ -134,7 +134,7 @@ unsafe extern "C" fn get_dest_dir(hInf: HINF, pszSection: PCWSTR, pszBuffer: PWS
 pub unsafe extern "C" fn set_ldids(hInf: HINF, pszInstallSection: LPCWSTR, pszWorkingDir: LPCWSTR) {
     let mut field: [WCHAR; MAX_FIELD_LENGTH] = [0; MAX_FIELD_LENGTH];
     let mut line: [WCHAR; MAX_FIELD_LENGTH] = [0; MAX_FIELD_LENGTH];
-    let mut dest: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut dest: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut context: INFCONTEXT = core::mem::zeroed();
     let mut size: DWORD = 0;
     let mut ldid: i32;
@@ -251,38 +251,37 @@ pub unsafe extern "system" fn CloseINFEngine(hInf: HINF) -> HRESULT {
 #[no_mangle]
 pub unsafe extern "system" fn IsNTAdmin(reserved: DWORD, pReserved: LPDWORD) -> BOOL {
     let mut SidAuthority: SID_IDENTIFIER_AUTHORITY = SID_IDENTIFIER_AUTHORITY {
-        Value: [
-            SECURITY_NT_AUTHORITY,
-        ],
+        // SECURITY_NT_AUTHORITY is winnt.h's `{0,0,0,0,0,5}`, a brace initializer.
+        Value: [0, 0, 0, 0, 0, 5],
     };
     let mut pTokenGroups: PTOKEN_GROUPS = core::ptr::null_mut();
-    let mut bSidFound: BOOL = FALSE;
+    let mut bSidFound: BOOL = (FALSE) as BOOL;
     let mut dwSize: DWORD = 0;
     let mut i: DWORD;
     let mut hToken: HANDLE = core::ptr::null_mut();
     let mut pSid: PSID = core::ptr::null_mut();
 
     if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut hToken) == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if GetTokenInformation(hToken, TokenGroups, core::ptr::null_mut(), 0, &mut dwSize) == 0 {
         if GetLastError() != ERROR_INSUFFICIENT_BUFFER {
             CloseHandle(hToken);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 
     pTokenGroups = malloc(dwSize as usize) as PTOKEN_GROUPS;
     if pTokenGroups.is_null() {
         CloseHandle(hToken);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if GetTokenInformation(hToken, TokenGroups, pTokenGroups as PVOID, dwSize, &mut dwSize) == 0 {
         free(pTokenGroups as *mut core::ffi::c_void);
         CloseHandle(hToken);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     CloseHandle(hToken);
@@ -290,13 +289,13 @@ pub unsafe extern "system" fn IsNTAdmin(reserved: DWORD, pReserved: LPDWORD) -> 
     if AllocateAndInitializeSid(&mut SidAuthority, 2, SECURITY_BUILTIN_DOMAIN_RID,
                                   DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &mut pSid) == 0 {
         free(pTokenGroups as *mut core::ffi::c_void);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     i = 0;
     while i < (*pTokenGroups).GroupCount {
         if EqualSid(pSid, (*(&raw mut (*pTokenGroups).Groups as *mut SID_AND_ATTRIBUTES).offset(i as isize)).Sid) != 0 {
-            bSidFound = TRUE;
+            bSidFound = (TRUE) as BOOL;
             break;
         }
         i = i.wrapping_add(1);
@@ -317,7 +316,7 @@ pub unsafe extern "system" fn NeedRebootInit() -> DWORD {
 #[no_mangle]
 pub unsafe extern "system" fn NeedReboot(dwRebootCheck: DWORD) -> BOOL {
     // FIXME("(%ld): stub\n", dwRebootCheck);
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -423,7 +422,7 @@ pub unsafe extern "C" fn do_ocx_reg(hocx: HMODULE, do_reg: BOOL, flags: *const W
         return E_FAIL;
     }
 
-    reg_func();
+    (reg_func.unwrap_unchecked())();
     return S_OK;
 }
 
@@ -452,25 +451,25 @@ pub unsafe extern "system" fn RegisterOCX(
     cmdline_copy = wcsdup(cmdlineW.Buffer);
     cmdline_ptr = cmdline_copy;
 
-    ocx_filename = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, TRUE);
+    ocx_filename = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, (TRUE) as BOOL);
     'done: {
         if ocx_filename.is_null() || *ocx_filename == 0 {
             break 'done;
         }
 
-        str_flags = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, TRUE);
-        param = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, TRUE);
+        str_flags = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, (TRUE) as BOOL);
+        param = get_parameter(&raw mut cmdline_ptr, ',' as WCHAR, (TRUE) as BOOL);
 
         hm = LoadLibraryExW(ocx_filename, core::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH);
         if hm.is_null() {
             break 'done;
         }
 
-        hr = do_ocx_reg(hm, TRUE, str_flags, param);
+        hr = do_ocx_reg(hm, (TRUE) as BOOL, str_flags, param);
     }
 
     FreeLibrary(hm);
-    free(cmdline_copy);
+    free((cmdline_copy).cast());
     RtlFreeUnicodeString(&raw mut cmdlineW);
 
     hr
@@ -484,12 +483,12 @@ pub unsafe extern "system" fn SetPerUserSecValuesA(pPerUser: *mut PERUSERSECTION
         return E_INVALIDARG;
     }
 
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szGUID.as_ptr(), -1, perUserW.szGUID.as_mut_ptr(), ARRAY_SIZE!(perUserW.szGUID));
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szDispName.as_ptr(), -1, perUserW.szDispName.as_mut_ptr(), ARRAY_SIZE!(perUserW.szDispName));
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szLocale.as_ptr(), -1, perUserW.szLocale.as_mut_ptr(), ARRAY_SIZE!(perUserW.szLocale));
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szStub.as_ptr(), -1, perUserW.szStub.as_mut_ptr(), ARRAY_SIZE!(perUserW.szStub));
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szVersion.as_ptr(), -1, perUserW.szVersion.as_mut_ptr(), ARRAY_SIZE!(perUserW.szVersion));
-    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szCompID.as_ptr(), -1, perUserW.szCompID.as_mut_ptr(), ARRAY_SIZE!(perUserW.szCompID));
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szGUID.as_ptr(), -1, perUserW.szGUID.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szGUID)) as i32);
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szDispName.as_ptr(), -1, perUserW.szDispName.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szDispName)) as i32);
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szLocale.as_ptr(), -1, perUserW.szLocale.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szLocale)) as i32);
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szStub.as_ptr(), -1, perUserW.szStub.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szStub)) as i32);
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szVersion.as_ptr(), -1, perUserW.szVersion.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szVersion)) as i32);
+    MultiByteToWideChar(CP_ACP, 0, (*pPerUser).szCompID.as_ptr(), -1, perUserW.szCompID.as_mut_ptr(), (ARRAY_SIZE!(perUserW.szCompID)) as i32);
     perUserW.dwIsInstalled = (*pPerUser).dwIsInstalled;
     perUserW.bRollback = (*pPerUser).bRollback;
 
@@ -866,8 +865,8 @@ pub unsafe extern "system" fn UserInstStubWrapperW(
 ) -> HRESULT {
     let mut setup: HKEY = core::ptr::null_mut();
     let mut guid: HKEY = core::ptr::null_mut();
-    let mut stub: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut size: DWORD = core::mem::size_of::<[WCHAR; MAX_PATH]>() as DWORD;
+    let mut stub: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut size: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
     let mut hr: HRESULT = S_OK;
     let mut res: BOOL;
 

@@ -112,7 +112,7 @@ unsafe extern "C" fn del_dirs_callback(hinf: HINF, field: PCWSTR, arg: *const co
 
     while ok != 0 {
         'body: {
-            let mut directory: [WCHAR; MAX_INF_STRING_LENGTH] = [0; MAX_INF_STRING_LENGTH];
+            let mut directory: [WCHAR; (MAX_INF_STRING_LENGTH) as _] = [0; (MAX_INF_STRING_LENGTH) as _];
 
             if SetupGetLineTextW(
                 core::ptr::addr_of_mut!(context),
@@ -149,7 +149,7 @@ unsafe extern "C" fn per_user_install_callback(hinf: HINF, field: PCWSTR, arg: *
     let mut context: INFCONTEXT = core::mem::zeroed();
     let mut size: DWORD = 0;
 
-    per_user.bRollback = FALSE;
+    per_user.bRollback = (FALSE as i32);
     per_user.dwIsInstalled = 0;
 
     SetupGetLineTextW(core::ptr::null_mut(), hinf, field, RUSTCONV_WSTR_B242AF06724D.as_ptr() as PCWSTR, per_user.szDispName.as_mut_ptr(), ARRAY_SIZE!(per_user.szDispName), &mut size);
@@ -179,7 +179,7 @@ unsafe extern "C" fn register_ocxs_callback(hinf: HINF, field: PCWSTR, arg: *con
     let mut ok: BOOL = SetupFindFirstLineW(hinf, field, core::ptr::null(), core::ptr::addr_of_mut!(context));
 
     'outer: while ok != 0 {
-        let mut buffer: [WCHAR; MAX_INF_STRING_LENGTH] = [0; MAX_INF_STRING_LENGTH];
+        let mut buffer: [WCHAR; (MAX_INF_STRING_LENGTH) as _] = [0; (MAX_INF_STRING_LENGTH) as _];
 
         'body: {
             /* get OCX filename */
@@ -200,7 +200,7 @@ unsafe extern "C" fn register_ocxs_callback(hinf: HINF, field: PCWSTR, arg: *con
                 LOAD_WITH_ALTERED_SEARCH_PATH as DWORD,
             ) as HMODULE;
             if !hm.is_null() {
-                if do_ocx_reg(hm, TRUE, core::ptr::null(), core::ptr::null())
+                if do_ocx_reg(hm, (TRUE) as BOOL, core::ptr::null(), core::ptr::null())
                     != S_OK
                 {
                     hr = E_FAIL;
@@ -235,7 +235,7 @@ unsafe extern "C" fn run_setup_commands_callback(hinf: HINF, field: PCWSTR, arg:
     let mut ok: BOOL = SetupFindFirstLineW(hinf, field, core::ptr::null(), &mut context);
 
     while ok != 0 {
-        let mut buffer: [WCHAR; MAX_INF_STRING_LENGTH] = [0; MAX_INF_STRING_LENGTH];
+        let mut buffer: [WCHAR; (MAX_INF_STRING_LENGTH) as _] = [0; (MAX_INF_STRING_LENGTH) as _];
 
         if SetupGetLineTextW(
             &mut context,
@@ -294,16 +294,16 @@ unsafe extern "C" fn is_full_path(path: LPCWSTR) -> BOOL {
     const MIN_PATH_LEN: i32 = 3;
 
     if path.is_null() || lstrlenW(path) < MIN_PATH_LEN {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*path.offset(1) as i32 == ':' as i32 && *path.offset(2) as i32 == '\\' as i32)
         || (*path.offset(0) as i32 == '\\' as i32 && *path.offset(1) as i32 == '\\' as i32)
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "C" fn get_field_string(
@@ -373,7 +373,7 @@ unsafe extern "C" fn iterate_section_fields(
                     break 'done;
                 }
 
-                hr = callback(hinf, buffer, arg);
+                hr = (callback.unwrap_unchecked())(hinf, buffer, arg);
                 if hr != S_OK {
                     break 'done;
                 }
@@ -423,7 +423,7 @@ unsafe extern "C" fn spapi_install(info: *const ADVInfo) -> HRESULT {
 
     context = SetupInitDefaultQueueCallbackEx(
         core::ptr::null_mut(),
-        INVALID_HANDLE_VALUE,
+        (INVALID_HANDLE_VALUE).cast(),
         0,
         0,
         core::ptr::null_mut(),
@@ -437,10 +437,10 @@ unsafe extern "C" fn spapi_install(info: *const ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec as PCWSTR,
         SPINST_FILES,
-        core::ptr::null(),
+        core::ptr::null_mut(),
         (*info).working_dir as PCWSTR,
         SP_COPY_NEWER,
-        Some(SetupDefaultQueueCallbackW as unsafe extern "C" fn(PVOID, UINT, UINT_PTR, UINT_PTR) -> UINT),
+        Some(SetupDefaultQueueCallbackW),
         context,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
@@ -459,7 +459,7 @@ unsafe extern "C" fn spapi_install(info: *const ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec as PCWSTR,
         SPINST_INIFILES | SPINST_REGISTRY | SPINST_REGSVR,
-        HKEY_LOCAL_MACHINE as PCWSTR,
+        HKEY_LOCAL_MACHINE,
         core::ptr::null(),
         0,
         None,
@@ -486,7 +486,7 @@ unsafe extern "C" fn adv_install(info: *mut ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec,
         RUSTCONV_WSTR_4296FC6C06EF.as_ptr(),
-        run_setup_commands_callback,
+        Some(run_setup_commands_callback),
         info as *mut ::core::ffi::c_void,
     );
     if hr != S_OK {
@@ -498,7 +498,7 @@ unsafe extern "C" fn adv_install(info: *mut ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec,
         RUSTCONV_WSTR_B4A49F2FB48D.as_ptr(),
-        register_ocxs_callback,
+        Some(register_ocxs_callback),
         core::ptr::null_mut(),
     );
     OleUninitialize();
@@ -510,7 +510,7 @@ unsafe extern "C" fn adv_install(info: *mut ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec,
         RUSTCONV_WSTR_589C5A4CCE8E.as_ptr(),
-        per_user_install_callback,
+        Some(per_user_install_callback),
         info as *mut ::core::ffi::c_void,
     );
     if hr != S_OK {
@@ -521,7 +521,7 @@ unsafe extern "C" fn adv_install(info: *mut ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec,
         RUSTCONV_WSTR_8818B14F83FD.as_ptr(),
-        run_setup_commands_callback,
+        Some(run_setup_commands_callback),
         info as *mut ::core::ffi::c_void,
     );
     if hr != S_OK {
@@ -532,7 +532,7 @@ unsafe extern "C" fn adv_install(info: *mut ADVInfo) -> HRESULT {
         (*info).hinf,
         (*info).install_sec,
         RUSTCONV_WSTR_2A286D8B6EB9.as_ptr(),
-        del_dirs_callback,
+        Some(del_dirs_callback),
         info as *mut ::core::ffi::c_void,
     );
     if hr != S_OK {
@@ -547,7 +547,7 @@ unsafe extern "C" fn get_working_dir(
     inf_filename: LPCWSTR,
     working_dir: LPCWSTR,
 ) -> HRESULT {
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ptr: LPCWSTR = core::ptr::null();
     let mut len: DWORD;
 
@@ -662,7 +662,7 @@ unsafe extern "C" fn install_init(
     /* FIXME: check that the INF is advanced */
 
     (*info).flags = flags;
-    (*info).need_reboot = FALSE;
+    (*info).need_reboot = (FALSE as i32);
 
     S_OK
 }
@@ -879,10 +879,10 @@ pub unsafe extern "system" fn LaunchINFSectionW(
     cmdline_copy = wcsdup(cmdline as *const u16) as LPWSTR;
     cmdline_ptr = cmdline_copy;
 
-    inf_filename = get_parameter(&mut cmdline_ptr, ',' as u16, TRUE);
-    install_sec = get_parameter(&mut cmdline_ptr, ',' as u16, TRUE);
+    inf_filename = get_parameter(&mut cmdline_ptr, ',' as u16, (TRUE) as BOOL);
+    install_sec = get_parameter(&mut cmdline_ptr, ',' as u16, (TRUE) as BOOL);
 
-    str_flags = get_parameter(&mut cmdline_ptr, ',' as u16, TRUE);
+    str_flags = get_parameter(&mut cmdline_ptr, ',' as u16, (TRUE) as BOOL);
     if !str_flags.is_null() {
         let inf_flags: DWORD = wcstol(str_flags as *const u16, core::ptr::null_mut(), 10) as DWORD;
         if inf_flags & LIS_QUIET != 0 {
@@ -967,12 +967,12 @@ pub unsafe extern "system" fn LaunchINFSectionExW(
     cmdline_copy = wcsdup(cmdline as *const WCHAR) as LPWSTR;
     cmdline_ptr = cmdline_copy;
 
-    cabinfo.pszInf = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, TRUE);
-    cabinfo.pszSection = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, TRUE);
-    cabinfo.pszCab = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, TRUE);
+    cabinfo.pszInf = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, (TRUE) as BOOL);
+    cabinfo.pszSection = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, (TRUE) as BOOL);
+    cabinfo.pszCab = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, (TRUE) as BOOL);
     *(&raw mut cabinfo.szSrcPath as *mut WCHAR) = '\0' as i32 as WCHAR;
 
-    flags = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, TRUE);
+    flags = get_parameter(&raw mut cmdline_ptr, ',' as i32 as WCHAR, (TRUE) as BOOL);
     if !flags.is_null() {
         cabinfo.dwFlags = wcstol(flags as *const wchar_t, core::ptr::null_mut(), 10) as DWORD;
     }
@@ -1021,7 +1021,7 @@ pub unsafe extern "C" fn launch_exe(cmd: LPCWSTR, dir: LPCWSTR, phEXE: *mut HAND
         cmd as LPWSTR,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
-        FALSE,
+        (FALSE) as BOOL,
         CREATE_DEFAULT_ERROR_MODE | CREATE_NEW_PROCESS_GROUP,
         core::ptr::null_mut(),
         dir,

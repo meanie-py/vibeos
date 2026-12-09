@@ -12845,6 +12845,14 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_CRT_NON_CONFORMING_SWPRINTFS -D_DLL -D_WINE -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/mpr-rust/src}"
+    # >>> hand
+    # nps.c includes mprres.h AFTER its prologue (line 34, past WINE_DEFAULT_DEBUG_CHANNEL),
+    # and profile_derive carries no module-local late include, so the main island lacked
+    # IDD_PROXYDLG / IDC_* (E0425 in nps.rs). wnet.c's island already takes it in its prologue.
+    if [ "$DRIVER" = mpr ]; then
+      WRAPPER_INC+=$'\n#include "mprres.h"'
+    fi
+    # <<< hand
     ;;
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
@@ -12897,6 +12905,11 @@ case "$DRIVER" in
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    # >>> hand
+    # ntdll-sys carries IStream OPAQUE; sendmail.c writes the message body and attachments
+    # through IStream_Write/Commit/Release, whose COBJMACROS wrappers need the real vtable.
+    UNBLOCK="IStream IStreamVtbl tagSTATSTG STATSTG LPSTREAM"
+    # <<< hand
     ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac

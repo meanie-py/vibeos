@@ -35,24 +35,24 @@ unsafe extern "system" fn NPS_ProxyPasswordDialog(
         SetWindowLongPtrW(hdlg, GWLP_USERDATA, lParam as LONG_PTR);
 
         if !(*lpAuthDlgStruct).lpExplainText.is_null() {
-            hitem = GetDlgItem(hdlg, IDC_EXPLAIN);
+            hitem = GetDlgItem(hdlg, (IDC_EXPLAIN as i32));
             SetWindowTextA(hitem, (*lpAuthDlgStruct).lpExplainText);
         }
 
         if !(*lpAuthDlgStruct).lpResource.is_null() {
-            hitem = GetDlgItem(hdlg, IDC_REALM);
+            hitem = GetDlgItem(hdlg, (IDC_REALM as i32));
             SetWindowTextA(hitem, (*lpAuthDlgStruct).lpResource);
         }
 
-        return TRUE;
+        return (TRUE) as INT_PTR;
     }
 
     lpAuthDlgStruct = GetWindowLongPtrW(hdlg, GWLP_USERDATA) as LPAUTHDLGSTRUCTA;
 
     match uMsg {
         WM_COMMAND => {
-            if wParam == IDOK {
-                hitem = GetDlgItem(hdlg, IDC_USERNAME);
+            if wParam == (IDOK as WPARAM) {
+                hitem = GetDlgItem(hdlg, (IDC_USERNAME as i32));
                 if !hitem.is_null() {
                     GetWindowTextA(
                         hitem,
@@ -61,7 +61,7 @@ unsafe extern "system" fn NPS_ProxyPasswordDialog(
                     );
                 }
 
-                hitem = GetDlgItem(hdlg, IDC_PASSWORD);
+                hitem = GetDlgItem(hdlg, (IDC_PASSWORD as i32));
                 if !hitem.is_null() {
                     GetWindowTextA(
                         hitem,
@@ -71,18 +71,17 @@ unsafe extern "system" fn NPS_ProxyPasswordDialog(
                 }
 
                 EndDialog(hdlg, WN_SUCCESS as INT_PTR);
-                return TRUE;
+                return (TRUE) as INT_PTR;
             }
-            if wParam == IDCANCEL {
+            if wParam == (IDCANCEL as WPARAM) {
                 EndDialog(hdlg, WN_CANCEL as INT_PTR);
-                return TRUE;
+                return (TRUE) as INT_PTR;
             }
-            break;
         }
         _ => {}
     }
 
-    FALSE
+    FALSE as INT_PTR
 }
 
 #[no_mangle]
@@ -100,7 +99,7 @@ pub unsafe extern "system" fn NPSAuthenticationDialogA(lpAuthDlgStruct: LPAUTHDL
         hwininet,
         (IDD_PROXYDLG as WORD) as usize as LPWSTR as LPCWSTR,
         (*lpAuthDlgStruct).hwndOwner,
-        Some(NPS_ProxyPasswordDialog as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+        Some(NPS_ProxyPasswordDialog),
         lpAuthDlgStruct as LPARAM,
     ) as DWORD;
 }

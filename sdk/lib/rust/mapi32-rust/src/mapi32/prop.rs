@@ -19,9 +19,9 @@ pub type LPIPropDataItem = *mut IPropDataItem;
 pub struct IPropDataImpl {
     pub IPropData_iface: IPropData,
     pub lRef: LONG,
-    pub lpAlloc: *mut ALLOCATEBUFFER,
-    pub lpMore: *mut ALLOCATEMORE,
-    pub lpFree: *mut FREEBUFFER,
+    pub lpAlloc: LPALLOCATEBUFFER,
+    pub lpMore: LPALLOCATEMORE,
+    pub lpFree: LPFREEBUFFER,
     pub ulObjAccess: ULONG,
     pub ulNumValues: ULONG,
     pub values: list,
@@ -36,10 +36,11 @@ unsafe extern "C" fn PROP_BadArray(lpProp: LPSPropValue, elemSize: size_t) -> UL
         ((*lpProp).Value.MVi.cValues as UINT_PTR).wrapping_mul(elemSize as UINT_PTR),
     ) as ULONG
 }
+#[no_mangle]
 pub unsafe extern "system" fn PropCopyMore(
     lpDest: LPSPropValue,
     lpSrc: LPSPropValue,
-    lpMore: *mut ALLOCATEMORE,
+    lpMore: LPALLOCATEMORE,
     lpOrig: LPVOID,
 ) -> SCODE {
     let mut ulLen: ULONG;
@@ -47,9 +48,9 @@ pub unsafe extern "system" fn PropCopyMore(
     let mut scode: SCODE = S_OK;
 
     if lpDest.is_null()
-        || IsBadWritePtr(lpDest as LPVOID, core::mem::size_of::<SPropValue>()) != 0
+        || IsBadWritePtr(lpDest as LPVOID, (core::mem::size_of::<SPropValue>()) as UINT_PTR) != 0
         || FBadProp(lpSrc) != 0
-        || lpMore.is_null()
+        || lpMore.is_none()
     {
         return MAPI_E_INVALID_PARAMETER;
     }
@@ -59,7 +60,7 @@ pub unsafe extern "system" fn PropCopyMore(
 
     match PROP_TYPE!((*lpSrc).ulPropTag) {
         PT_CLSID => {
-            scode = lpMore(
+            scode = (lpMore.unwrap_unchecked())(
                 core::mem::size_of::<GUID>() as ULONG,
                 lpOrig,
                 &mut (*lpDest).Value.lpguid as *mut _ as *mut LPVOID,
@@ -69,43 +70,44 @@ pub unsafe extern "system" fn PropCopyMore(
             }
         }
         PT_STRING8 => {
-            ulLen = lstrlenA((*lpSrc).Value.lpszA) + 1;
-            scode = lpMore(
+            ulLen = (lstrlenA((*lpSrc).Value.lpszA) + 1) as ULONG;
+            scode = (lpMore.unwrap_unchecked())(
                 ulLen,
                 lpOrig,
                 &mut (*lpDest).Value.lpszA as *mut _ as *mut LPVOID,
             );
             if scode >= 0 {
-                memcpy((*lpDest).Value.lpszA, (*lpSrc).Value.lpszA, ulLen);
+                memcpy(((*lpDest).Value.lpszA).cast(), ((*lpSrc).Value.lpszA).cast_const().cast(), (ulLen) as _);
             }
         }
         PT_UNICODE => {
-            ulLen = (lstrlenW((*lpSrc).Value.lpszW) + 1)
-                * core::mem::size_of::<WCHAR>() as ULONG;
-            scode = lpMore(
+            ulLen = ((lstrlenW((*lpSrc).Value.lpszW) + 1)
+                * (core::mem::size_of::<WCHAR>() as ULONG) as i32) as ULONG;
+            scode = (lpMore.unwrap_unchecked())(
                 ulLen,
                 lpOrig,
                 &mut (*lpDest).Value.lpszW as *mut _ as *mut LPVOID,
             );
             if scode >= 0 {
-                memcpy((*lpDest).Value.lpszW, (*lpSrc).Value.lpszW, ulLen);
+                memcpy(((*lpDest).Value.lpszW).cast(), ((*lpSrc).Value.lpszW).cast_const().cast(), (ulLen) as _);
             }
         }
         PT_BINARY => {
-            scode = lpMore(
+            scode = (lpMore.unwrap_unchecked())(
                 (*lpSrc).Value.bin.cb,
                 lpOrig,
                 &mut (*lpDest).Value.bin.lpb as *mut _ as *mut LPVOID,
             );
             if scode >= 0 {
                 memcpy(
-                    (*lpDest).Value.bin.lpb,
-                    (*lpSrc).Value.bin.lpb,
-                    (*lpSrc).Value.bin.cb,
+                    ((*lpDest).Value.bin.lpb).cast(),
+                    ((*lpSrc).Value.bin.lpb).cast_const().cast(),
+                    ((*lpSrc).Value.bin.cb) as _,
                 );
             }
         }
-        _ => {
+        // The C's `break` on a failed allocation leaves the switch: a labeled block.
+        _ => 'sw: {
             if (*lpSrc).ulPropTag & MV_FLAG != 0 {
                 ulLen = UlPropSize(lpSrc);
 
@@ -122,13 +124,13 @@ pub unsafe extern "system" fn PropCopyMore(
                 }
 
                 (*lpDest).Value.MVi.cValues = (*lpSrc).Value.MVi.cValues;
-                scode = lpMore(
+                scode = (lpMore.unwrap_unchecked())(
                     ulLen,
                     lpOrig,
                     &mut (*lpDest).Value.MVi.lpi as *mut _ as *mut LPVOID,
                 );
                 if scode < 0 {
-                    break;
+                    break 'sw;
                 }
 
                 /* Note that we could allocate the memory for each value in a
@@ -149,14 +151,14 @@ pub unsafe extern "system" fn PropCopyMore(
                         i = 0;
                         while i < (*lpSrc).Value.MVszA.cValues {
                             let ulStrLen: ULONG =
-                                lstrlenA((*lpSrc).Value.MVszA.lppszA.add(i as usize).read())
-                                    + 1;
+                                (lstrlenA((*lpSrc).Value.MVszA.lppszA.add(i as usize).read())
+                                    + 1) as ULONG;
 
                             (*lpDest).Value.MVszA.lppszA.add(i as usize).write(lpNextStr);
                             memcpy(
-                                lpNextStr,
-                                (*lpSrc).Value.MVszA.lppszA.add(i as usize).read(),
-                                ulStrLen,
+                                (lpNextStr).cast(),
+                                ((*lpSrc).Value.MVszA.lppszA.add(i as usize).read()).cast_const().cast(),
+                                (ulStrLen) as _,
                             );
                             lpNextStr = lpNextStr.add(ulStrLen as usize);
                             i += 1;
@@ -171,14 +173,14 @@ pub unsafe extern "system" fn PropCopyMore(
                         i = 0;
                         while i < (*lpSrc).Value.MVszW.cValues {
                             let ulStrLen: ULONG =
-                                lstrlenW((*lpSrc).Value.MVszW.lppszW.add(i as usize).read())
-                                    + 1;
+                                (lstrlenW((*lpSrc).Value.MVszW.lppszW.add(i as usize).read())
+                                    + 1) as ULONG;
 
                             (*lpDest).Value.MVszW.lppszW.add(i as usize).write(lpNextStr);
                             memcpy(
-                                lpNextStr,
-                                (*lpSrc).Value.MVszW.lppszW.add(i as usize).read(),
-                                ulStrLen * core::mem::size_of::<WCHAR>() as ULONG,
+                                (lpNextStr).cast(),
+                                ((*lpSrc).Value.MVszW.lppszW.add(i as usize).read()).cast_const().cast(),
+                                (ulStrLen * core::mem::size_of::<WCHAR>() as ULONG) as _,
                             );
                             lpNextStr = lpNextStr.add(ulStrLen as usize);
                             i += 1;
@@ -195,9 +197,9 @@ pub unsafe extern "system" fn PropCopyMore(
                                 (*(*lpSrc).Value.MVbin.lpbin.add(i as usize)).cb;
                             (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).lpb = lpNext;
                             memcpy(
-                                lpNext,
-                                (*(*lpSrc).Value.MVbin.lpbin.add(i as usize)).lpb,
-                                (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb,
+                                (lpNext).cast(),
+                                ((*(*lpSrc).Value.MVbin.lpbin.add(i as usize)).lpb).cast_const().cast(),
+                                ((*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb) as _,
                             );
                             lpNext = lpNext.add((*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb as usize);
                             i += 1;
@@ -205,7 +207,7 @@ pub unsafe extern "system" fn PropCopyMore(
                     }
                     _ => {
                         /* No embedded pointers, just copy the data over */
-                        memcpy((*lpDest).Value.MVi.lpi, (*lpSrc).Value.MVi.lpi, ulLen);
+                        memcpy(((*lpDest).Value.MVi.lpi).cast(), ((*lpSrc).Value.MVi.lpi).cast_const().cast(), (ulLen) as _);
                     }
                 }
                 // C `break` from the outer switch default arm
@@ -214,6 +216,7 @@ pub unsafe extern "system" fn PropCopyMore(
     }
     scode
 }
+#[no_mangle]
 pub unsafe extern "system" fn UlPropSize(lpProp: LPSPropValue) -> ULONG {
     let mut ulRet: ULONG = 1;
     let mut i: ULONG;
@@ -330,6 +333,7 @@ pub unsafe extern "system" fn UlPropSize(lpProp: LPSPropValue) -> ULONG {
     return ulRet;
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn FPropContainsProp(
     lpHaystack: LPSPropValue,
     lpNeedle: LPSPropValue,
@@ -339,7 +343,7 @@ pub unsafe extern "system" fn FPropContainsProp(
         || FBadProp(lpNeedle) != 0
         || PROP_TYPE!((*lpHaystack).ulPropTag) != PROP_TYPE!((*lpNeedle).ulPropTag)
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if PROP_TYPE!((*lpHaystack).ulPropTag) == PT_STRING8 {
@@ -369,13 +373,13 @@ pub unsafe extern "system" fn FPropContainsProp(
                     dwNeedleLen as i32,
                     (*lpNeedle).Value.lpszA as LPCSTR,
                     dwNeedleLen as i32,
-                ) == CSTR_EQUAL
+                ) == (CSTR_EQUAL as i32)
             {
-                return TRUE; /* needle is a prefix of haystack */
+                return (TRUE) as BOOL; /* needle is a prefix of haystack */
             }
         } else if ulFuzzy & (FL_SUBSTRING | FL_PREFIX) == FL_SUBSTRING {
             let mut pStrChrFn: unsafe extern "system" fn(LPCSTR, WORD) -> LPSTR =
-                LPSTR as unsafe extern "system" fn(LPCSTR, WORD) -> LPSTR;
+                StrChrA as unsafe extern "system" fn(LPCSTR, WORD) -> LPSTR;
             let mut lpStr: LPSTR = (*lpHaystack).Value.lpszA;
 
             if dwFlags & NORM_IGNORECASE != 0 {
@@ -396,9 +400,9 @@ pub unsafe extern "system" fn FPropContainsProp(
                         dwNeedleLen as i32,
                         (*lpNeedle).Value.lpszA as LPCSTR,
                         dwNeedleLen as i32,
-                    ) == CSTR_EQUAL
+                    ) == (CSTR_EQUAL as i32)
                 {
-                    return TRUE; /* needle is a substring of haystack */
+                    return (TRUE) as BOOL; /* needle is a substring of haystack */
                 }
                 lpStr = lpStr.offset(1);
             }
@@ -409,44 +413,45 @@ pub unsafe extern "system" fn FPropContainsProp(
             dwHaystackLen as i32,
             (*lpNeedle).Value.lpszA as LPCSTR,
             dwNeedleLen as i32,
-        ) == CSTR_EQUAL
+        ) == (CSTR_EQUAL as i32)
         {
-            return TRUE; /* full string match */
+            return (TRUE) as BOOL; /* full string match */
         }
     } else if PROP_TYPE!((*lpHaystack).ulPropTag) == PT_BINARY {
         if ulFuzzy & (FL_SUBSTRING | FL_PREFIX) == FL_PREFIX {
             if (*lpNeedle).Value.bin.cb <= (*lpHaystack).Value.bin.cb
                 && memcmp(
-                    (*lpNeedle).Value.bin.lpb,
-                    (*lpHaystack).Value.bin.lpb,
-                    (*lpNeedle).Value.bin.cb,
+                    ((*lpNeedle).Value.bin.lpb).cast_const().cast(),
+                    ((*lpHaystack).Value.bin.lpb).cast_const().cast(),
+                    ((*lpNeedle).Value.bin.cb) as _,
                 ) == 0
             {
-                return TRUE; /* needle is a prefix of haystack */
+                return (TRUE) as BOOL; /* needle is a prefix of haystack */
             }
         } else if ulFuzzy & (FL_SUBSTRING | FL_PREFIX) == FL_SUBSTRING {
             let mut ulLen: ULONG = (*lpHaystack).Value.bin.cb;
             let mut lpb: LPBYTE = (*lpHaystack).Value.bin.lpb;
 
             loop {
-                lpb = memchr(lpb, *(*lpNeedle).Value.bin.lpb, ulLen as usize) as LPBYTE;
+                lpb = memchr((lpb).cast_const().cast(), (*(*lpNeedle).Value.bin.lpb) as _, ulLen as usize) as LPBYTE;
                 if lpb.is_null() {
                     break;
                 }
                 ulLen = (*lpHaystack).Value.bin.cb - lpb.offset_from((*lpHaystack).Value.bin.lpb) as ULONG;
                 if (*lpNeedle).Value.bin.cb <= ulLen
-                    && memcmp((*lpNeedle).Value.bin.lpb, lpb, (*lpNeedle).Value.bin.cb) == 0
+                    && memcmp(((*lpNeedle).Value.bin.lpb).cast_const().cast(), (lpb).cast_const().cast(), ((*lpNeedle).Value.bin.cb) as _) == 0
                 {
-                    return TRUE; /* needle is a substring of haystack */
+                    return (TRUE) as BOOL; /* needle is a substring of haystack */
                 }
                 lpb = lpb.offset(1);
             }
         } else if LPropCompareProp(lpHaystack, lpNeedle) == 0 {
-            return TRUE; /* needle is an exact match with haystack */
+            return (TRUE) as BOOL; /* needle is an exact match with haystack */
         }
     }
-    FALSE
+    (FALSE as i32)
 }
+#[no_mangle]
 pub unsafe extern "system" fn FPropCompareProp(
     lpPropLeft: LPSPropValue,
     ulOp: ULONG,
@@ -455,12 +460,12 @@ pub unsafe extern "system" fn FPropCompareProp(
     let mut iCmp: LONG;
 
     if ulOp > RELOP_RE || FBadProp(lpPropLeft) != 0 || FBadProp(lpPropRight) != 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if ulOp == RELOP_RE {
         ERR!("Comparison operator RELOP_RE not yet implemented!\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     iCmp = LPropCompareProp(lpPropLeft, lpPropRight);
@@ -474,8 +479,9 @@ pub unsafe extern "system" fn FPropCompareProp(
         RELOP_NE => return (iCmp != 0) as BOOL,
         _ => {}
     }
-    FALSE
+    (FALSE as i32)
 }
+#[no_mangle]
 pub unsafe extern "system" fn LPropCompareProp(lpPropLeft: LPSPropValue, lpPropRight: LPSPropValue) -> LONG {
     let mut iRet: LONG;
 
@@ -489,7 +495,7 @@ pub unsafe extern "system" fn LPropCompareProp(lpPropLeft: LPSPropValue, lpPropR
             return 0; /* NULLs are equal */
         }
         PT_I2 => {
-            return (*lpPropLeft).Value.i - (*lpPropRight).Value.i;
+            return ((*lpPropLeft).Value.i - (*lpPropRight).Value.i) as LONG;
         }
         PT_I4 => {
             return (*lpPropLeft).Value.l - (*lpPropRight).Value.l;
@@ -540,15 +546,15 @@ pub unsafe extern "system" fn LPropCompareProp(lpPropLeft: LPSPropValue, lpPropR
         PT_BINARY => {
             if (*lpPropLeft).Value.bin.cb == (*lpPropRight).Value.bin.cb {
                 iRet = memcmp(
-                    (*lpPropLeft).Value.bin.lpb,
-                    (*lpPropRight).Value.bin.lpb,
-                    (*lpPropLeft).Value.bin.cb,
+                    ((*lpPropLeft).Value.bin.lpb).cast_const().cast(),
+                    ((*lpPropRight).Value.bin.lpb).cast_const().cast(),
+                    ((*lpPropLeft).Value.bin.cb) as _,
                 );
             } else {
                 iRet = memcmp(
-                    (*lpPropLeft).Value.bin.lpb,
-                    (*lpPropRight).Value.bin.lpb,
-                    min((*lpPropLeft).Value.bin.cb, (*lpPropRight).Value.bin.cb),
+                    ((*lpPropLeft).Value.bin.lpb).cast_const().cast(),
+                    ((*lpPropRight).Value.bin.lpb).cast_const().cast(),
+                    min!((*lpPropLeft).Value.bin.cb, (*lpPropRight).Value.bin.cb) as usize,
                 );
 
                 if iRet == 0 {
@@ -574,8 +580,8 @@ pub unsafe extern "system" fn LPropCompareProp(lpPropLeft: LPSPropValue, lpPropR
         }
         PT_CLSID => {
             return memcmp(
-                (*lpPropLeft).Value.lpguid,
-                (*lpPropRight).Value.lpguid,
+                ((*lpPropLeft).Value.lpguid).cast_const().cast(),
+                ((*lpPropRight).Value.lpguid).cast_const().cast(),
                 core::mem::size_of::<GUID>(),
             );
         }
@@ -584,6 +590,7 @@ pub unsafe extern "system" fn LPropCompareProp(lpPropLeft: LPSPropValue, lpPropR
 
     return 0;
 }
+#[no_mangle]
 pub unsafe extern "system" fn HrGetOneProp(
     lpIProp: LPMAPIPROP,
     ulPropTag: ULONG,
@@ -607,6 +614,7 @@ pub unsafe extern "system" fn HrGetOneProp(
     return hRet;
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn HrSetOneProp(
     lpIProp: LPMAPIPROP,
     lpProp: LPSPropValue,
@@ -618,15 +626,16 @@ pub unsafe extern "system" fn HrSetOneProp(
         core::ptr::null_mut(),
     );
 }
+#[no_mangle]
 pub unsafe extern "system" fn FPropExists(lpIProp: LPMAPIPROP, ulPropTag: ULONG) -> BOOL {
-    let mut bRet: BOOL = FALSE;
+    let mut bRet: BOOL = (FALSE) as BOOL;
 
     if !lpIProp.is_null() {
         let mut lpTags: LPSPropTagArray = core::ptr::null_mut();
         let mut i: ULONG;
 
         if (IMAPIProp_GetPropList(lpIProp, 0, &mut lpTags as *mut _) as HRESULT) < 0 as HRESULT {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         i = 0;
@@ -635,9 +644,9 @@ pub unsafe extern "system" fn FPropExists(lpIProp: LPMAPIPROP, ulPropTag: ULONG)
             if FBadPropTag(tag_i) == 0
                 && (tag_i == ulPropTag
                     || (PROP_TYPE!(ulPropTag) == PT_UNSPECIFIED
-                        && PROP_ID(tag_i) == tag_i))
+                        && PROP_ID!(tag_i) == tag_i))
             {
-                bRet = TRUE;
+                bRet = (TRUE) as BOOL;
                 break;
             }
             i = i.wrapping_add(1);
@@ -647,6 +656,7 @@ pub unsafe extern "system" fn FPropExists(lpIProp: LPMAPIPROP, ulPropTag: ULONG)
     bRet
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn PpropFindProp(lpProps: LPSPropValue, cValues: ULONG, ulPropTag: ULONG) -> LPSPropValue {
     if !lpProps.is_null() && cValues != 0 {
         let mut i: ULONG = 0;
@@ -654,7 +664,7 @@ pub unsafe extern "system" fn PpropFindProp(lpProps: LPSPropValue, cValues: ULON
             if FBadPropTag((*lpProps.offset(i as isize)).ulPropTag) == 0
                 && ((*lpProps.offset(i as isize)).ulPropTag == ulPropTag
                     || PROP_TYPE!(ulPropTag) == PT_UNSPECIFIED
-                        && PROP_ID((*lpProps.offset(i as isize)).ulPropTag) == PROP_ID(ulPropTag))
+                        && PROP_ID!((*lpProps.offset(i as isize)).ulPropTag) == PROP_ID!(ulPropTag))
             {
                 return lpProps.offset(i as isize);
             }
@@ -663,9 +673,11 @@ pub unsafe extern "system" fn PpropFindProp(lpProps: LPSPropValue, cValues: ULON
     }
     core::ptr::null_mut()
 }
+#[no_mangle]
 pub unsafe extern "system" fn FreePadrlist(lpAddrs: LPADRLIST) {
     FreeProws(lpAddrs as LPSRowSet);
 }
+#[no_mangle]
 pub unsafe extern "system" fn FreeProws(lpRowSet: LPSRowSet) {
     if !lpRowSet.is_null() {
         let mut i: ULONG = 0;
@@ -676,13 +688,14 @@ pub unsafe extern "system" fn FreeProws(lpRowSet: LPSRowSet) {
         MAPIFreeBuffer(lpRowSet as LPVOID);
     }
 }
+#[no_mangle]
 pub unsafe extern "system" fn ScCountProps(iCount: INT, lpProps: LPSPropValue, pcBytes: *mut ULONG) -> SCODE {
     let mut i: ULONG = 0;
     let ulCount: ULONG = iCount as ULONG;
     let mut ulBytes: ULONG = 0 as ULONG;
 
     if iCount <= 0 || lpProps.is_null() ||
-        IsBadReadPtr(lpProps as *const core::ffi::c_void, (iCount as usize).wrapping_mul(core::mem::size_of::<SPropValue>())) != 0
+        IsBadReadPtr(lpProps as *const core::ffi::c_void, ((iCount as usize).wrapping_mul(core::mem::size_of::<SPropValue>())) as UINT_PTR) != 0
     {
         return MAPI_E_INVALID_PARAMETER;
     }
@@ -754,6 +767,7 @@ pub unsafe extern "system" fn ScCountProps(iCount: INT, lpProps: LPSPropValue, p
 
     S_OK
 }
+#[no_mangle]
 pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, lpDst: LPVOID, lpCount: *mut ULONG) -> SCODE {
     let mut lpProps = lpProps;
     let mut lpDest: LPSPropValue = lpDst as LPSPropValue;
@@ -777,20 +791,20 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
                 lpDataDest = lpDataDest.add(core::mem::size_of::<GUID>());
             }
             PT_STRING8 => {
-                ulLen = lstrlenA((*lpProps).Value.lpszA) + 1;
+                ulLen = (lstrlenA((*lpProps).Value.lpszA) + 1) as ULONG;
                 (*lpDest).Value.lpszA = lpDataDest as LPSTR;
-                memcpy((*lpDest).Value.lpszA, (*lpProps).Value.lpszA, ulLen as usize);
+                memcpy(((*lpDest).Value.lpszA).cast(), ((*lpProps).Value.lpszA).cast_const().cast(), ulLen as usize);
                 lpDataDest = lpDataDest.add(ulLen as usize);
             }
             PT_UNICODE => {
-                ulLen = (lstrlenW((*lpProps).Value.lpszW) + 1) * core::mem::size_of::<WCHAR>() as ULONG;
+                ulLen = ((lstrlenW((*lpProps).Value.lpszW) + 1) * (core::mem::size_of::<WCHAR>() as ULONG) as i32) as ULONG;
                 (*lpDest).Value.lpszW = lpDataDest as LPWSTR;
-                memcpy((*lpDest).Value.lpszW, (*lpProps).Value.lpszW, ulLen as usize);
+                memcpy(((*lpDest).Value.lpszW).cast(), ((*lpProps).Value.lpszW).cast_const().cast(), ulLen as usize);
                 lpDataDest = lpDataDest.add(ulLen as usize);
             }
             PT_BINARY => {
                 (*lpDest).Value.bin.lpb = lpDataDest as LPBYTE;
-                memcpy((*lpDest).Value.bin.lpb, (*lpProps).Value.bin.lpb, (*lpProps).Value.bin.cb as usize);
+                memcpy(((*lpDest).Value.bin.lpb).cast(), ((*lpProps).Value.bin.lpb).cast_const().cast(), (*lpProps).Value.bin.cb as usize);
                 lpDataDest = lpDataDest.add((*lpProps).Value.bin.cb as usize);
             }
             _ => {
@@ -804,10 +818,10 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
 
                             i = 0;
                             while i < (*lpProps).Value.MVszA.cValues {
-                                let ulStrLen: ULONG = lstrlenA(*(*lpProps).Value.MVszA.lppszA.add(i as usize)) + 1;
+                                let ulStrLen: ULONG = (lstrlenA(*(*lpProps).Value.MVszA.lppszA.add(i as usize)) + 1) as ULONG;
 
                                 *(*lpDest).Value.MVszA.lppszA.add(i as usize) = lpDataDest as LPSTR;
-                                memcpy(lpDataDest as LPVOID, *(*lpProps).Value.MVszA.lppszA.add(i as usize), ulStrLen as usize);
+                                memcpy(lpDataDest as LPVOID, (*(*lpProps).Value.MVszA.lppszA.add(i as usize)).cast_const().cast(), ulStrLen as usize);
                                 lpDataDest = lpDataDest.add(ulStrLen as usize);
                                 i += 1;
                             }
@@ -817,10 +831,10 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
 
                             i = 0;
                             while i < (*lpProps).Value.MVszW.cValues {
-                                let ulStrLen: ULONG = (lstrlenW(*(*lpProps).Value.MVszW.lppszW.add(i as usize)) + 1) * core::mem::size_of::<WCHAR>() as ULONG;
+                                let ulStrLen: ULONG = ((lstrlenW(*(*lpProps).Value.MVszW.lppszW.add(i as usize)) + 1) * (core::mem::size_of::<WCHAR>() as ULONG) as i32) as ULONG;
 
                                 *(*lpDest).Value.MVszW.lppszW.add(i as usize) = lpDataDest as LPWSTR;
-                                memcpy(lpDataDest as LPVOID, *(*lpProps).Value.MVszW.lppszW.add(i as usize), ulStrLen as usize);
+                                memcpy(lpDataDest as LPVOID, (*(*lpProps).Value.MVszW.lppszW.add(i as usize)).cast_const().cast(), ulStrLen as usize);
                                 lpDataDest = lpDataDest.add(ulStrLen as usize);
                                 i += 1;
                             }
@@ -832,14 +846,14 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
                             while i < (*lpProps).Value.MVszW.cValues {
                                 (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb = (*(*lpProps).Value.MVbin.lpbin.add(i as usize)).cb;
                                 (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).lpb = lpDataDest as LPBYTE;
-                                memcpy(lpDataDest as LPVOID, (*(*lpProps).Value.MVbin.lpbin.add(i as usize)).lpb, (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb as usize);
+                                memcpy(lpDataDest as LPVOID, ((*(*lpProps).Value.MVbin.lpbin.add(i as usize)).lpb).cast_const().cast(), (*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb as usize);
                                 lpDataDest = lpDataDest.add((*(*lpDest).Value.MVbin.lpbin.add(i as usize)).cb as usize);
                                 i += 1;
                             }
                         }
                         _ => {
                             ulLen = UlPropSize(lpProps);
-                            memcpy((*lpDest).Value.MVi.lpi, (*lpProps).Value.MVi.lpi, ulLen as usize);
+                            memcpy(((*lpDest).Value.MVi.lpi).cast(), ((*lpProps).Value.MVi.lpi).cast_const().cast(), ulLen as usize);
                             lpDataDest = lpDataDest.add(ulLen as usize);
                         }
                     }
@@ -857,6 +871,7 @@ pub unsafe extern "system" fn ScCopyProps(cValues: i32, lpProps: LPSPropValue, l
 
     S_OK
 }
+#[no_mangle]
 pub unsafe extern "system" fn ScRelocProps(
     cValues: i32,
     lpProps: LPSPropValue,
@@ -864,7 +879,17 @@ pub unsafe extern "system" fn ScRelocProps(
     lpNew: LPVOID,
     lpCount: *mut ULONG,
 ) -> SCODE {
-    static mut bBadPtr: BOOL = TRUE;
+    // prop.c's RELOC_PTR names this function's lpOld/lpNew. A crate-level macro_rules! cannot
+    // see a caller's locals (hygiene: E0425 in the prelude copy), so the C macro is defined
+    // here, where they are in scope; textual scope makes it shadow the prelude's.
+    macro_rules! RELOC_PTR {
+        ($p:expr $(,)?) => {
+            (lpNew.cast::<u8>()).wrapping_offset(
+                (($p).cast::<u8>() as isize).wrapping_sub(lpOld.cast::<u8>() as isize),
+            )
+        };
+    }
+    static mut bBadPtr: BOOL = (TRUE as i32);
     let mut lpDest: LPSPropValue = lpProps;
     let mut ulCount: ULONG = (cValues as usize).wrapping_mul(core::mem::size_of::<SPropValue>()) as ULONG;
     let mut ulLen: ULONG;
@@ -879,18 +904,18 @@ pub unsafe extern "system" fn ScRelocProps(
     while iter < cValues {
         match PROP_TYPE!((*lpDest).ulPropTag) {
             PT_CLSID => {
-                (*lpDest).Value.lpguid = RELOC_PTR((*lpDest).Value.lpguid) as LPGUID;
+                (*lpDest).Value.lpguid = RELOC_PTR!((*lpDest).Value.lpguid) as LPGUID;
                 ulCount = ulCount.wrapping_add(core::mem::size_of::<GUID>() as ULONG);
             }
             PT_STRING8 => {
                 ulLen = if bBadPtr != 0 {
                     0
                 } else {
-                    lstrlenA((*lpDest).Value.lpszA) + 1
+                    (lstrlenA((*lpDest).Value.lpszA) + 1) as u32
                 };
-                (*lpDest).Value.lpszA = RELOC_PTR((*lpDest).Value.lpszA) as LPSTR;
+                (*lpDest).Value.lpszA = RELOC_PTR!((*lpDest).Value.lpszA) as LPSTR;
                 if bBadPtr != 0 {
-                    ulLen = lstrlenA((*lpDest).Value.lpszA) + 1;
+                    ulLen = (lstrlenA((*lpDest).Value.lpszA) + 1) as ULONG;
                 }
                 ulCount = ulCount.wrapping_add(ulLen);
             }
@@ -898,22 +923,22 @@ pub unsafe extern "system" fn ScRelocProps(
                 ulLen = if bBadPtr != 0 {
                     0
                 } else {
-                    (lstrlenW((*lpDest).Value.lpszW) + 1) * core::mem::size_of::<WCHAR>() as ULONG
+                    ((lstrlenW((*lpDest).Value.lpszW) + 1) * (core::mem::size_of::<WCHAR>() as ULONG) as i32) as u32
                 };
-                (*lpDest).Value.lpszW = RELOC_PTR((*lpDest).Value.lpszW) as LPWSTR;
+                (*lpDest).Value.lpszW = RELOC_PTR!((*lpDest).Value.lpszW) as LPWSTR;
                 if bBadPtr != 0 {
-                    ulLen = (lstrlenW((*lpDest).Value.lpszW) + 1) * core::mem::size_of::<WCHAR>() as ULONG;
+                    ulLen = ((lstrlenW((*lpDest).Value.lpszW) + 1) * (core::mem::size_of::<WCHAR>() as ULONG) as i32) as ULONG;
                 }
                 ulCount = ulCount.wrapping_add(ulLen);
             }
             PT_BINARY => {
-                (*lpDest).Value.bin.lpb = RELOC_PTR((*lpDest).Value.bin.lpb) as LPBYTE;
+                (*lpDest).Value.bin.lpb = RELOC_PTR!((*lpDest).Value.bin.lpb) as LPBYTE;
                 ulCount = ulCount.wrapping_add((*lpDest).Value.bin.cb);
             }
             _ => {
                 if (*lpDest).ulPropTag & MV_FLAG != 0 {
                     if bBadPtr != 0 {
-                        (*lpDest).Value.MVszA.lppszA = RELOC_PTR((*lpDest).Value.MVszA.lppszA) as *mut LPSTR;
+                        (*lpDest).Value.MVszA.lppszA = RELOC_PTR!((*lpDest).Value.MVszA.lppszA) as *mut LPSTR;
                     }
 
                     match PROP_TYPE!((*lpProps).ulPropTag) {
@@ -928,13 +953,13 @@ pub unsafe extern "system" fn ScRelocProps(
                                 let mut ulStrLen: ULONG = if bBadPtr != 0 {
                                     0
                                 } else {
-                                    lstrlenA(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) + 1
+                                    (lstrlenA(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) + 1) as u32
                                 };
 
                                 *(*lpDest).Value.MVszA.lppszA.add(i as usize) =
-                                    RELOC_PTR(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) as LPSTR;
+                                    RELOC_PTR!(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) as LPSTR;
                                 if bBadPtr != 0 {
-                                    ulStrLen = lstrlenA(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) + 1;
+                                    ulStrLen = (lstrlenA(*(*lpDest).Value.MVszA.lppszA.add(i as usize)) + 1) as ULONG;
                                 }
                                 ulCount = ulCount.wrapping_add(ulStrLen);
                                 i = i.wrapping_add(1);
@@ -951,13 +976,13 @@ pub unsafe extern "system" fn ScRelocProps(
                                 let mut ulStrLen: ULONG = if bBadPtr != 0 {
                                     0
                                 } else {
-                                    (lstrlenW(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) + 1) * core::mem::size_of::<WCHAR>() as ULONG
+                                    ((lstrlenW(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) as ULONG).wrapping_add(1)).wrapping_mul(core::mem::size_of::<WCHAR>() as ULONG)
                                 };
 
                                 *(*lpDest).Value.MVszW.lppszW.add(i as usize) =
-                                    RELOC_PTR(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) as LPWSTR;
+                                    RELOC_PTR!(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) as LPWSTR;
                                 if bBadPtr != 0 {
-                                    ulStrLen = (lstrlenW(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) + 1) * core::mem::size_of::<WCHAR>() as ULONG;
+                                    ulStrLen = ((lstrlenW(*(*lpDest).Value.MVszW.lppszW.add(i as usize)) as ULONG).wrapping_add(1)).wrapping_mul(core::mem::size_of::<WCHAR>() as ULONG);
                                 }
                                 ulCount = ulCount.wrapping_add(ulStrLen);
                                 i = i.wrapping_add(1);
@@ -972,7 +997,7 @@ pub unsafe extern "system" fn ScRelocProps(
                             i = 0;
                             while i < (*lpDest).Value.MVszW.cValues {
                                 let bin = (*lpDest).Value.MVbin.lpbin.add(i as usize);
-                                (*bin).lpb = RELOC_PTR((*bin).lpb) as LPBYTE;
+                                (*bin).lpb = RELOC_PTR!((*bin).lpb) as LPBYTE;
                                 ulCount = ulCount.wrapping_add((*bin).cb);
                                 i = i.wrapping_add(1);
                             }
@@ -982,7 +1007,7 @@ pub unsafe extern "system" fn ScRelocProps(
                         }
                     }
                     if bBadPtr == 0 {
-                        (*lpDest).Value.MVszA.lppszA = RELOC_PTR((*lpDest).Value.MVszA.lppszA) as *mut LPSTR;
+                        (*lpDest).Value.MVszA.lppszA = RELOC_PTR!((*lpDest).Value.MVszA.lppszA) as *mut LPSTR;
                     }
                     break;
                 }
@@ -998,11 +1023,12 @@ pub unsafe extern "system" fn ScRelocProps(
     S_OK
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn LpValFindProp(ulPropTag: ULONG, cValues: ULONG, lpProps: LPSPropValue) -> LPSPropValue {
     if !lpProps.is_null() && cValues != 0 {
         let mut i: ULONG = 0;
         while i < cValues {
-            if PROP_ID(ulPropTag) == PROP_ID((*lpProps.offset(i as isize)).ulPropTag) {
+            if PROP_ID!(ulPropTag) == PROP_ID!((*lpProps.offset(i as isize)).ulPropTag) {
                 return lpProps.offset(i as isize);
             }
             i += 1;
@@ -1010,13 +1036,14 @@ pub unsafe extern "system" fn LpValFindProp(ulPropTag: ULONG, cValues: ULONG, lp
     }
     core::ptr::null_mut()
 }
+#[no_mangle]
 pub unsafe extern "system" fn ScDupPropset(cValues: i32, lpProps: LPSPropValue, lpAlloc: LPALLOCATEBUFFER, lpNewProp: *mut LPSPropValue) -> SCODE {
     let mut ulCount: ULONG = 0;
     let mut sc: SCODE;
 
     sc = ScCountProps(cValues, lpProps, &raw mut ulCount);
     if sc >= 0 {
-        sc = lpAlloc(ulCount, lpNewProp as *mut LPVOID);
+        sc = (lpAlloc.unwrap_unchecked())(ulCount, lpNewProp as *mut LPVOID);
         if sc >= 0 {
             sc = ScCopyProps(cValues, lpProps, *lpNewProp as LPVOID, &raw mut ulCount);
         }
@@ -1028,43 +1055,45 @@ pub unsafe extern "system" fn FBadRglpszA(lppszStrs: *mut LPSTR, ulCount: ULONG)
     let mut i: ULONG;
 
     if ulCount == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if lppszStrs.is_null() || IsBadReadPtr(lppszStrs as *const core::ffi::c_void, ulCount as UINT_PTR * core::mem::size_of::<LPWSTR>() as UINT_PTR) != 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     i = 0;
     while i < ulCount {
-        if (*lppszStrs.offset(i as isize)).is_null() || IsBadStringPtrA(*lppszStrs.offset(i as isize) as LPCSTR, -(1) as UINT_PTR) != 0 {
-            return TRUE;
+        if (*lppszStrs.offset(i as isize)).is_null() || IsBadStringPtrA(*lppszStrs.offset(i as isize) as LPCSTR, (-1isize) as UINT_PTR) != 0 {
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
         // NOTE: C `i++`; kept as wrapping_add to match ULONG unsigned wraparound semantics
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadRglpszW(lppszStrs: *mut LPWSTR, ulCount: ULONG) -> BOOL {
     let mut i: ULONG;
 
     if ulCount == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    if lppszStrs.is_null() || IsBadReadPtr(lppszStrs as LPVOID, (ulCount as usize) * core::mem::size_of::<LPWSTR>()) != 0 {
-        return TRUE;
+    if lppszStrs.is_null() || IsBadReadPtr(lppszStrs as LPVOID, ((ulCount as usize) * core::mem::size_of::<LPWSTR>()) as UINT_PTR) != 0 {
+        return (TRUE) as BOOL;
     }
 
     i = 0;
     while i < ulCount {
-        if (*lppszStrs.add(i as usize)).is_null() || IsBadStringPtrW(*lppszStrs.add(i as usize) as LPCWSTR, -(1 as isize) as usize) != 0 {
-            return TRUE;
+        if (*lppszStrs.add(i as usize)).is_null() || IsBadStringPtrW(*lppszStrs.add(i as usize) as LPCWSTR, (-(1 as isize)) as UINT_PTR) != 0 {
+            return (TRUE) as BOOL;
         }
         i += 1;
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadRowSet(lpRowSet: LPSRowSet) -> BOOL {
     let mut i: ULONG;
 
@@ -1077,18 +1106,19 @@ pub unsafe extern "system" fn FBadRowSet(lpRowSet: LPSRowSet) -> BOOL {
             ),
         ) != 0
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     i = 0;
     while i < (*lpRowSet).cRows {
         if FBadRow((&raw mut (*lpRowSet).aRow as *mut SRow).offset(i as isize) as LPSRow) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    FALSE
+    (FALSE as i32)
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadPropTag(ulPropTag: ULONG) -> ULONG {
     match ulPropTag & (!MV_FLAG & PROP_TYPE_MASK) {
         PT_UNSPECIFIED
@@ -1114,6 +1144,7 @@ pub unsafe extern "system" fn FBadPropTag(ulPropTag: ULONG) -> ULONG {
     }
     return TRUE;
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadRow(lpRow: LPSRow) -> ULONG {
     let mut i: ULONG;
 
@@ -1137,9 +1168,10 @@ pub unsafe extern "system" fn FBadRow(lpRow: LPSRow) -> ULONG {
     }
     FALSE as ULONG
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadProp(lpProp: LPSPropValue) -> ULONG {
     if lpProp.is_null()
-        || IsBadReadPtr(lpProp as LPVOID, core::mem::size_of::<SPropValue>()) != 0
+        || IsBadReadPtr(lpProp as LPVOID, (core::mem::size_of::<SPropValue>()) as UINT_PTR) != 0
         || FBadPropTag((*lpProp).ulPropTag) != 0
     {
         return TRUE;
@@ -1148,25 +1180,25 @@ pub unsafe extern "system" fn FBadProp(lpProp: LPSPropValue) -> ULONG {
     match PROP_TYPE!((*lpProp).ulPropTag) {
         PT_STRING8 => {
             if (*lpProp).Value.lpszA.is_null()
-                || IsBadStringPtrA((*lpProp).Value.lpszA as LPCSTR, -(1 as isize) as usize) != 0
+                || IsBadStringPtrA((*lpProp).Value.lpszA as LPCSTR, (-(1 as isize)) as UINT_PTR) != 0
             {
                 return TRUE;
             }
         }
         PT_UNICODE => {
             if (*lpProp).Value.lpszW.is_null()
-                || IsBadStringPtrW((*lpProp).Value.lpszW as LPCWSTR, -(1 as isize) as usize) != 0
+                || IsBadStringPtrW((*lpProp).Value.lpszW as LPCWSTR, (-(1 as isize)) as UINT_PTR) != 0
             {
                 return TRUE;
             }
         }
         PT_BINARY => {
-            if IsBadReadPtr((*lpProp).Value.bin.lpb as LPVOID, (*lpProp).Value.bin.cb as usize) != 0 {
+            if IsBadReadPtr((*lpProp).Value.bin.lpb as LPVOID, ((*lpProp).Value.bin.cb) as UINT_PTR) != 0 {
                 return TRUE;
             }
         }
         PT_CLSID => {
-            if IsBadReadPtr((*lpProp).Value.lpguid as LPVOID, core::mem::size_of::<GUID>()) != 0 {
+            if IsBadReadPtr((*lpProp).Value.lpguid as LPVOID, (core::mem::size_of::<GUID>()) as UINT_PTR) != 0 {
                 return TRUE;
             }
         }
@@ -1197,30 +1229,31 @@ pub unsafe extern "system" fn FBadProp(lpProp: LPSPropValue) -> ULONG {
         }
 
         PT_MV_STRING8 => {
-            return FBadRglpszA(
+            return (FBadRglpszA(
                 (*lpProp).Value.MVszA.lppszA,
                 (*lpProp).Value.MVszA.cValues,
-            );
+            )) as ULONG;
         }
         PT_MV_UNICODE => {
-            return FBadRglpszW(
+            return (FBadRglpszW(
                 (*lpProp).Value.MVszW.lppszW,
                 (*lpProp).Value.MVszW.cValues,
-            );
+            )) as ULONG;
         }
         PT_MV_BINARY => {
-            return FBadEntryList(&raw mut (*lpProp).Value.MVbin);
+            return (FBadEntryList(&raw mut (*lpProp).Value.MVbin)) as ULONG;
         }
         _ => {}
     }
     FALSE
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadColumnSet(lpCols: LPSPropTagArray) -> ULONG {
     let mut ulRet: ULONG = FALSE;
     let mut i: ULONG;
 
     if lpCols.is_null()
-        || IsBadReadPtr(lpCols as *const core::ffi::c_void, CbSPropTagArray(lpCols)) != 0
+        || IsBadReadPtr(lpCols as *const core::ffi::c_void, (CbSPropTagArray!(lpCols)) as UINT_PTR) != 0
     {
         ulRet = TRUE;
     } else {
@@ -1255,7 +1288,7 @@ unsafe extern "C" fn IMAPIPROP_GetValue(This: *mut IPropDataImpl, ulPropTag: ULO
             .offset(-(core::mem::offset_of!(IPropDataItem, entry) as isize))
             as LPIPropDataItem;
         /* Note that property types don't have to match, just Id's */
-        if PROP_ID((*(*current).value).ulPropTag) == PROP_ID(ulPropTag) {
+        if PROP_ID!((*(*current).value).ulPropTag) == PROP_ID!(ulPropTag) {
             return current;
         }
         cursor = (*cursor).next;
@@ -1327,9 +1360,9 @@ unsafe extern "system" fn IPropData_fnQueryInterface(iface: LPPROPDATA, riid: RE
 
     *ppvObj = core::ptr::null_mut();
 
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IMAPIProp))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IMAPIPropData))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IMAPIProp))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IMAPIPropData))) != 0)
     {
         *ppvObj = core::ptr::addr_of_mut!((*This).IPropData_iface) as LPVOID;
         IPropData_AddRef(iface);
@@ -1360,7 +1393,7 @@ unsafe extern "system" fn IPropData_fnRelease(iface: LPPROPDATA) -> ULONG {
             (*This).lpFree.unwrap_unchecked()((*current).value as LPVOID);
             (*This).lpFree.unwrap_unchecked()(current as LPVOID);
         }
-        (*(*This).cs.DebugInfo).Spare[0] = 0;
+        (*(*This).cs.DebugInfo).__bindgen_anon_1.Spare[0] = 0;
         DeleteCriticalSection(core::ptr::addr_of_mut!((*This).cs));
         (*This).lpFree.unwrap_unchecked()(This as LPVOID);
     }
@@ -1437,7 +1470,7 @@ unsafe extern "system" fn IPropData_fnGetProps(
             }
             if hRetTmp < 0 {
                 hRet = MAPI_W_ERRORS_RETURNED;
-                (*(*lppProps).offset(i as isize)).ulPropTag = CHANGE_PROP_TYPE(
+                (*(*lppProps).offset(i as isize)).ulPropTag = CHANGE_PROP_TYPE!(
                     *(&raw mut (*lpTags).aulPropTag as *mut ULONG).offset(i as isize),
                     PT_ERROR,
                 );
@@ -1466,7 +1499,7 @@ unsafe extern "system" fn IPropData_fnGetPropList(
 
     IMAPIPROP_Lock(This);
 
-    hRet = MAPIAllocateBuffer(CbNewSPropTagArray((*This).ulNumValues), lppTags as *mut LPVOID);
+    hRet = MAPIAllocateBuffer((CbNewSPropTagArray!((*This).ulNumValues)) as ULONG, lppTags as *mut LPVOID);
     if hRet >= 0 {
         let mut cursor: *mut list;
 
@@ -1628,7 +1661,7 @@ unsafe extern "system" fn IPropData_fnDeleteProps(
                 /* Can't write the value. Create/populate problems array */
                 if (*lppProbs).is_null() {
                     /* Create problems array */
-                    let ulSize: ULONG = CbNewSPropProblemArray((*lpTags).cValues.wrapping_sub(i));
+                    let ulSize: ULONG = (CbNewSPropProblemArray!((*lpTags).cValues.wrapping_sub(i))) as u32;
                     let hRetTmp: HRESULT =
                         MAPIAllocateBuffer(ulSize, lppProbs as *mut LPVOID);
                     if hRetTmp < 0 {
@@ -1725,11 +1758,11 @@ unsafe extern "C" fn PROP_IsBadAccess(ulAccess: ULONG) -> BOOL {
         | IPROP_READONLY | IPROP_DIRTY
         | IPROP_READWRITE | IPROP_CLEAN
         | IPROP_READWRITE | IPROP_DIRTY => {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         _ => {}
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "system" fn IPropData_fnHrSetPropAccess(iface: LPPROPDATA, lpTags: LPSPropTagArray, lpAccess: *mut ULONG) -> HRESULT {
@@ -1785,7 +1818,7 @@ unsafe extern "system" fn IPropData_fnHrGetPropAccess(iface: LPPROPDATA, lppTags
     IMAPIPROP_Lock(This);
 
     hRet = (*This).lpAlloc.unwrap_unchecked()(
-        CbNewSPropTagArray((*This).ulNumValues),
+        (CbNewSPropTagArray!((*This).ulNumValues)) as _,
         &raw mut lpMem,
     );
     if hRet >= 0 {
@@ -1816,7 +1849,7 @@ unsafe extern "system" fn IPropData_fnHrGetPropAccess(iface: LPPROPDATA, lppTags
             return S_OK;
         }
         (*This).lpFree.unwrap_unchecked()(*lppTags as LPVOID);
-        *lppTags = 0;
+        *lppTags = core::ptr::null_mut();
     }
     IMAPIPROP_Unlock(This);
     MAPI_E_NOT_ENOUGH_MEMORY
@@ -1829,11 +1862,12 @@ unsafe extern "system" fn IPropData_fnHrAddObjProps(iface: LPPROPDATA, lpTags: L
     }
     return S_OK;
 }
+#[no_mangle]
 pub unsafe extern "system" fn CreateIProp(
     iid: LPCIID,
-    lpAlloc: Option<ALLOCATEBUFFER>,
-    lpMore: Option<ALLOCATEMORE>,
-    lpFree: Option<FREEBUFFER>,
+    lpAlloc: LPALLOCATEBUFFER,
+    lpMore: LPALLOCATEMORE,
+    lpFree: LPFREEBUFFER,
     lpReserved: LPVOID,
     lppPropData: *mut LPPROPDATA,
 ) -> SCODE {
@@ -1852,7 +1886,7 @@ pub unsafe extern "system" fn CreateIProp(
         return MAPI_E_INVALID_PARAMETER;
     }
 
-    scode = lpAlloc(
+    scode = (lpAlloc.unwrap_unchecked())(
         core::mem::size_of::<IPropDataImpl>() as ULONG,
         core::ptr::addr_of_mut!(lpPropData) as *mut LPVOID,
     );
@@ -1871,7 +1905,7 @@ pub unsafe extern "system" fn CreateIProp(
             0,
             RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO,
         );
-        (*(*lpPropData).cs.DebugInfo).Spare[0] =
+        (*(*lpPropData).cs.DebugInfo).__bindgen_anon_1.Spare[0] =
             (concat!(file!(), "\0").as_ptr() as DWORD_PTR);
         *lppPropData = core::ptr::addr_of_mut!((*lpPropData).IPropData_iface) as LPPROPDATA;
     }

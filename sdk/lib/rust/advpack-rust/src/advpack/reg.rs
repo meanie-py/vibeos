@@ -22,13 +22,13 @@ pub static RUSTCONV_WSTR_FD1B96BF0940: [u16; 11] = [
 use core::ffi::c_void;
 
 unsafe extern "C" fn get_temp_ini_path(name: LPWSTR) -> BOOL {
-    let mut tmp_dir: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut tmp_dir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
     if !GetTempPathW(
         ARRAY_SIZE!(tmp_dir),
         tmp_dir.as_mut_ptr(),
     ) == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if GetTempFileNameW(
@@ -37,9 +37,9 @@ unsafe extern "C" fn get_temp_ini_path(name: LPWSTR) -> BOOL {
         0,
         name,
     ) == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn create_tmp_ini_file(hm: HMODULE, ini_file: *mut WCHAR) -> BOOL {
@@ -92,7 +92,7 @@ unsafe extern "C" fn create_tmp_ini_file(hm: HMODULE, ini_file: *mut WCHAR) -> B
         }
         FreeResource(hmem);
         CloseHandle(hf);
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     if !hmem.is_null() {
         FreeResource(hmem);
@@ -100,7 +100,7 @@ unsafe extern "C" fn create_tmp_ini_file(hm: HMODULE, ini_file: *mut WCHAR) -> B
     if hf != INVALID_HANDLE_VALUE {
         CloseHandle(hf);
     }
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn strentry_atow(aentry: *const STRENTRYA, wentry: *mut STRENTRYW) {
     let mut name_len: DWORD;
@@ -202,9 +202,9 @@ pub unsafe extern "system" fn RegInstallA(hm: HMODULE, pszSection: LPCSTR, pstTa
 }
 
 unsafe extern "C" fn write_predefined_strings(hm: HMODULE, ini_path: LPCWSTR) -> HRESULT {
-    let mut mod_path: [WCHAR; MAX_PATH + 2] = [0; MAX_PATH + 2];
-    let mut sys_mod_path: [WCHAR; MAX_PATH + 2] = [0; MAX_PATH + 2];
-    let mut sys_root: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut mod_path: [WCHAR; (MAX_PATH + 2) as _] = [0; (MAX_PATH + 2) as _];
+    let mut sys_mod_path: [WCHAR; (MAX_PATH + 2) as _] = [0; (MAX_PATH + 2) as _];
+    let mut sys_root: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
     *(mod_path.as_mut_ptr()) = '"' as u16;
     if GetModuleFileNameW(hm, mod_path.as_mut_ptr().add(1), (ARRAY_SIZE!(&mod_path) - 2) as DWORD) == 0 {
@@ -238,7 +238,7 @@ pub unsafe extern "system" fn RegInstallW(
 ) -> HRESULT {
     let mut i: u32;
     let mut cabinfo: CABINFOW = core::mem::zeroed();
-    let mut tmp_ini_path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut tmp_ini_path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut hr: HRESULT = E_FAIL;
 
     'done: {
@@ -254,8 +254,8 @@ pub unsafe extern "system" fn RegInstallW(
         if !pstTable.is_null() {
             i = 0;
             while i < (*pstTable).cEntries {
-                let mut tmp_value: [WCHAR; MAX_PATH + 2] =
-                    [0; MAX_PATH + 2];
+                let mut tmp_value: [WCHAR; (MAX_PATH + 2) as _] =
+                    [0; (MAX_PATH + 2) as _];
 
                 tmp_value[0] = '"' as WCHAR;
                 lstrcpyW(
@@ -289,7 +289,7 @@ pub unsafe extern "system" fn RegInstallW(
         );
         cabinfo.pszInf = tmp_ini_path.as_mut_ptr();
         cabinfo.pszSection = pszSection as LPWSTR;
-        cabinfo.dwFlags = core::mem::size_of::<CABINFOW>();
+        cabinfo.dwFlags = (core::mem::size_of::<CABINFOW>()) as _;
 
         hr = ExecuteCabW(core::ptr::null_mut(), &mut cabinfo, core::ptr::null_mut());
     }

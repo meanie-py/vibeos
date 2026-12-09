@@ -133,6 +133,7 @@ static mut mapi_ex_provider: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mu
 // WINE_DEFAULT_DEBUG_CHANNEL(mapi): debug channel name for this file.
 
 pub type LPMAPIALLOCBUFFER = *mut LPVOID;
+#[no_mangle]
 pub unsafe extern "system" fn ScInitMapiUtil(ulReserved: ULONG) -> SCODE {
     if mapiFunctions.ScInitMapiUtil.is_some() {
         return mapiFunctions
@@ -144,6 +145,7 @@ pub unsafe extern "system" fn ScInitMapiUtil(ulReserved: ULONG) -> SCODE {
     }
     return S_OK;
 }
+#[no_mangle]
 pub unsafe extern "system" fn DeinitMapiUtil() {
     if let Some(f) = mapiFunctions.DeinitMapiUtil {
         f();
@@ -240,10 +242,12 @@ pub unsafe extern "system" fn WrapProgress(
     MAPI_E_NO_SUPPORT
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn HrDispatchNotifications(flags: ULONG) -> HRESULT {
     // FIXME("(%08lx)\n", flags);
     S_OK
 }
+#[no_mangle]
 pub unsafe extern "system" fn HrThisThreadAdviseSink(lpSink: LPMAPIADVISESINK, lppNewSink: *mut LPMAPIADVISESINK) -> HRESULT {
     if let Some(f) = mapiFunctions.HrThisThreadAdviseSink {
         return f(lpSink, lppNewSink);
@@ -258,6 +262,7 @@ pub unsafe extern "system" fn HrThisThreadAdviseSink(lpSink: LPMAPIADVISESINK, l
     IMAPIAdviseSink_AddRef(lpSink);
     return S_OK;
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBinFromHex(lpszHex: LPWSTR, mut lpOut: LPBYTE) -> BOOL {
     let mut lpStr: LPSTR = lpszHex as LPSTR;
 
@@ -269,7 +274,7 @@ pub unsafe extern "system" fn FBinFromHex(lpszHex: LPWSTR, mut lpOut: LPBYTE) ->
             || (*lpStr.offset(1) as i32) > 'f' as i32
             || digitsToHex[(*lpStr.offset(1) as i32 - '0' as i32) as usize] as i32 == 0xff
         {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         *lpOut = ((digitsToHex[(*lpStr.offset(0) as i32 - '0' as i32) as usize] as i32)
@@ -278,8 +283,9 @@ pub unsafe extern "system" fn FBinFromHex(lpszHex: LPWSTR, mut lpOut: LPBYTE) ->
         lpOut = lpOut.offset(1);
         lpStr = lpStr.offset(2);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
+#[no_mangle]
 pub unsafe extern "system" fn HexFromBin(lpHex: LPBYTE, iCount: ::core::ffi::c_int, lpszOut: LPWSTR) {
     static mut hexDigits: [::core::ffi::c_char; 17] = unsafe {
         ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"0123456789ABCDEF\0")
@@ -324,15 +330,18 @@ pub unsafe extern "system" fn SwapPword(lpData: PUSHORT, ulLen: ULONG) {
     }
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrlenW(lpszStr: LPCWSTR) -> ULONG {
     // TRACE("(%s)\n", debugstr_w(lpszStr));
-    lstrlenW(lpszStr)
+    (lstrlenW(lpszStr)) as u32
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrcmpW(lpszLeft: LPCWSTR, lpszRight: LPCWSTR) -> INT {
     // TRACE("(%s,%s)\n", debugstr_w(lpszLeft), debugstr_w(lpszRight));
     lstrcmpW(lpszLeft, lpszRight)
 }
+#[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrcpyW(lpszDest: LPWSTR, lpszSrc: LPCWSTR) -> ULONG {
     let mut len: ULONG;
     len = (lstrlenW(lpszSrc) + 1) as ULONG * core::mem::size_of::<WCHAR>() as ULONG;
@@ -340,18 +349,20 @@ pub unsafe extern "system" fn MNLS_lstrcpyW(lpszDest: LPWSTR, lpszSrc: LPCWSTR) 
     return len;
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn MNLS_CompareStringW(dwCp: DWORD, lpszLeft: LPCWSTR, lpszRight: LPCWSTR) -> INT {
     let mut ret: INT;
     ret = MNLS_lstrcmpW(lpszLeft, lpszRight);
-    return if ret < 0 { CSTR_LESS_THAN } else if ret != 0 { CSTR_GREATER_THAN } else { CSTR_EQUAL };
+    return if ret < 0 { (CSTR_LESS_THAN as i32) } else if ret != 0 { (CSTR_GREATER_THAN as i32) } else { (CSTR_EQUAL as i32) };
 }
+#[no_mangle]
 pub unsafe extern "system" fn FEqualNames(lpName1: LPMAPINAMEID, lpName2: LPMAPINAMEID) -> BOOL {
     if lpName1.is_null()
         || lpName2.is_null()
         || !IsEqualGUID!((*lpName1).lpguid, (*lpName2).lpguid)
         || (*lpName1).ulKind != (*lpName2).ulKind
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*lpName1).ulKind == MNID_STRING {
@@ -361,14 +372,15 @@ pub unsafe extern "system" fn FEqualNames(lpName1: LPMAPINAMEID, lpName2: LPMAPI
     ((*lpName1).Kind.lID == (*lpName2).Kind.lID) as BOOL
 }
 
+#[no_mangle]
 pub unsafe extern "system" fn IsBadBoundedStringPtr(lpszStr: LPCSTR, ulLen: ULONG) -> BOOL {
     if lpszStr.is_null()
         || IsBadStringPtrA(lpszStr, -(1 as core::ffi::c_int) as UINT_PTR) != 0
         || strlen(lpszStr as *const core::ffi::c_char) >= ulLen as usize
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -405,18 +417,21 @@ pub unsafe extern "system" fn MAPI32_FtNegFt(mut ft: FILETIME) -> LONGLONG {
 
     return -*p;
 }
+#[no_mangle]
 pub unsafe extern "system" fn UlAddRef(lpUnk: *mut ::core::ffi::c_void) -> ULONG {
     if lpUnk.is_null() {
         return 0;
     }
     return IUnknown_AddRef(lpUnk as LPUNKNOWN);
 }
+#[no_mangle]
 pub unsafe extern "system" fn UlRelease(lpUnk: *mut core::ffi::c_void) -> ULONG {
     if lpUnk.is_null() {
         return 0 as ULONG;
     }
     return IUnknown_Release(lpUnk as LPUNKNOWN);
 }
+#[no_mangle]
 pub unsafe extern "system" fn UFromSz(lpszStr: LPCSTR) -> UINT {
     let mut lpszStr = lpszStr;
     let mut ulRet: ULONG = 0;
@@ -443,7 +458,7 @@ pub unsafe extern "system" fn OpenStreamOnFile(
     lpszPrefix: LPWSTR,
     lppStream: *mut LPSTREAM,
 ) -> HRESULT {
-    let mut szBuff: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut szBuff: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut dwMode: DWORD = STGM_READWRITE;
     let mut dwAttributes: DWORD = 0;
     let mut hRet: HRESULT;
@@ -472,18 +487,19 @@ pub unsafe extern "system" fn OpenStreamOnFile(
         lpszPath as LPSTR as LPCSTR,
         -1,
         &raw mut szBuff as LPWSTR,
-        MAX_PATH,
+        (MAX_PATH as i32),
     );
     hRet = SHCreateStreamOnFileEx(
         &raw mut szBuff as *mut WCHAR as LPCWSTR,
         dwMode,
         dwAttributes,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::null_mut(),
         lppStream as *mut *mut IStream,
     );
     return hRet;
 }
+#[no_mangle]
 pub unsafe extern "system" fn UlFromSzHex(lpszHex: LPCWSTR) -> ULONG {
     let mut lpStr: LPCSTR = lpszHex as LPCSTR;
     let mut ulRet: ULONG = 0 as ULONG;
@@ -515,6 +531,7 @@ pub unsafe extern "system" fn UlFromSzHex(lpszHex: LPCWSTR) -> ULONG {
     }
     return ulRet;
 }
+#[no_mangle]
 pub unsafe extern "system" fn FBadEntryList(lpEntryList: LPENTRYLIST) -> BOOL {
     let mut i: ULONG;
 
@@ -522,7 +539,7 @@ pub unsafe extern "system" fn FBadEntryList(lpEntryList: LPENTRYLIST) -> BOOL {
         IsBadReadPtr((*lpEntryList).lpbin as *const core::ffi::c_void,
                      ((*lpEntryList).cValues as UINT_PTR).wrapping_mul(core::mem::size_of::<SBinary>() as UINT_PTR)) != 0
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     i = 0;
@@ -530,12 +547,12 @@ pub unsafe extern "system" fn FBadEntryList(lpEntryList: LPENTRYLIST) -> BOOL {
         if IsBadReadPtr((*(*lpEntryList).lpbin.offset(i as isize)).lpb as *const core::ffi::c_void,
                                   (*(*lpEntryList).lpbin.offset(i as isize)).cb as UINT_PTR) != 0
         {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -543,7 +560,7 @@ pub unsafe extern "system" fn CbOfEncoded(lpszEnc: LPCSTR) -> ULONG {
     let mut ulRet: ULONG = 0;
 
     if !lpszEnc.is_null() {
-        ulRet = (((strlen(lpszEnc) | 3) >> 2) + 1) * 3;
+        ulRet = ((((strlen(lpszEnc) | 3) >> 2) + 1) * 3) as ULONG;
     }
     return ulRet;
 }
@@ -567,7 +584,7 @@ pub unsafe extern "system" fn FGetComponentPath(
     mut dll_path_length: DWORD,
     install: BOOL,
 ) -> BOOL {
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     let mut hmsi: HMODULE;
 
     if mapiFunctions.FGetComponentPath.is_some() {
@@ -619,7 +636,7 @@ pub unsafe extern "system" fn FGetComponentPath(
                     sprintf(
                         lcid_ver.as_mut_ptr(),
                         fmt[i as usize],
-                        GetUserDefaultUILanguage(),
+                        GetUserDefaultUILanguage() as core::ffi::c_uint,
                     );
                     qualifier = lcid_ver.as_ptr();
                 }
@@ -636,7 +653,7 @@ pub unsafe extern "system" fn FGetComponentPath(
                     core::ptr::addr_of_mut!(dll_path_length),
                 ) == ERROR_SUCCESS
                 {
-                    ret = TRUE;
+                    ret = (TRUE) as BOOL;
                     break;
                 }
 
@@ -650,6 +667,7 @@ pub unsafe extern "system" fn FGetComponentPath(
     }
     return ret;
 }
+#[no_mangle]
 pub unsafe extern "system" fn HrQueryAllRows(
     lpTable: LPMAPITABLE,
     lpPropTags: LPSPropTagArray,
@@ -689,7 +707,9 @@ pub unsafe extern "system" fn WrapCompressedRTFStream(
 unsafe extern "C" fn load_mapi_provider(
     hkeyMail: HKEY,
     valueName: LPCWSTR,
-    mapi_provider: *mut HMODULE,
+    // The C's parameter is `mapi_provider`; Rust forbids a parameter named after the
+    // file's `static mut mapi_provider` (E0530), so it is spelled apart here.
+    mapi_provider_local: *mut HMODULE,
 ) {
     let mut dwType: DWORD = 0;
     let mut dwLen: DWORD = 0 as DWORD;
@@ -738,7 +758,7 @@ unsafe extern "C" fn load_mapi_provider(
                     dllPathExpanded = HeapAlloc(
                         GetProcessHeap(),
                         0 as DWORD,
-                        core::mem::size_of::<WCHAR>() * dwExpandLen as usize + 1 as usize,
+                        (core::mem::size_of::<WCHAR>() * dwExpandLen as usize + 1) as SIZE_T,
                     ) as LPWSTR;
 
                     if !dllPathExpanded.is_null() {
@@ -754,7 +774,7 @@ unsafe extern "C" fn load_mapi_provider(
                 }
 
                 /* Load the DLL */
-                *mapi_provider = LoadLibraryW(dllPath as LPCWSTR) as HMODULE;
+                *mapi_provider_local = LoadLibraryW(dllPath as LPCWSTR) as HMODULE;
             }
 
             HeapFree(GetProcessHeap(), 0 as DWORD, dllPath as LPVOID);
@@ -776,13 +796,13 @@ pub unsafe extern "C" fn load_mapi_providers() {
     let mut appKey: LPWSTR = core::ptr::null_mut();
 
     /* Open the Mail key */
-    if RegOpenKeyExW(HKEY_LOCAL_MACHINE, regkey_mail.as_ptr(), 0, KEY_READ, &mut hkeyMail) != ERROR_SUCCESS {
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE, regkey_mail.as_ptr(), 0, KEY_READ, &mut hkeyMail) != (ERROR_SUCCESS as i32) {
         return;
     }
 
     /* Check if we have a default value set, and the length of it */
     'cleanUp: {
-        if RegQueryValueExW(hkeyMail, core::ptr::null(), core::ptr::null_mut(), &mut dwType, core::ptr::null_mut(), &mut dwLen) != ERROR_SUCCESS
+        if RegQueryValueExW(hkeyMail, core::ptr::null(), core::ptr::null_mut(), &mut dwType, core::ptr::null_mut(), &mut dwLen) != (ERROR_SUCCESS as i32)
             || !((dwType == REG_SZ) || (dwType == REG_EXPAND_SZ))
             || (dwLen == 0)
         {
@@ -798,10 +818,10 @@ pub unsafe extern "C" fn load_mapi_providers() {
         /* Get the value, and get the path to the app key */
         RegQueryValueExW(hkeyMail, core::ptr::null(), core::ptr::null_mut(), core::ptr::null_mut(), appName as LPBYTE, &mut dwLen);
 
-        appKey = HeapAlloc(GetProcessHeap(), 0, core::mem::size_of::<WCHAR>().wrapping_mul(
+        appKey = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<WCHAR>().wrapping_mul(
             (lstrlenW(regkey_mail.as_ptr()) +
                 lstrlenW(RUSTCONV_WSTR_B7FC02907B1F.as_ptr()) + lstrlenW(appName) + 1) as usize,
-        )) as LPWSTR;
+        )) as SIZE_T) as LPWSTR;
 
         if appKey.is_null() {
             break 'cleanUp;
@@ -814,7 +834,7 @@ pub unsafe extern "C" fn load_mapi_providers() {
         RegCloseKey(hkeyMail);
 
         /* Open the app's key */
-        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, appKey, 0, KEY_READ, &mut hkeyMail) != ERROR_SUCCESS {
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, appKey, 0, KEY_READ, &mut hkeyMail) != (ERROR_SUCCESS as i32) {
             break 'cleanUp;
         }
 
@@ -827,41 +847,41 @@ pub unsafe extern "C" fn load_mapi_providers() {
 
         /* Simple MAPI functions */
         if !mapi_provider.is_null() {
-            mapiFunctions.MAPIAddress = GetProcAddress(mapi_provider, b"MAPIAddress\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIDeleteMail = GetProcAddress(mapi_provider, b"MAPIDeleteMail\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIDetails = GetProcAddress(mapi_provider, b"MAPIDetails\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIFindNext = GetProcAddress(mapi_provider, b"MAPIFindNext\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPILogoff = GetProcAddress(mapi_provider, b"MAPILogoff\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPILogon = GetProcAddress(mapi_provider, b"MAPILogon\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIReadMail = GetProcAddress(mapi_provider, b"MAPIReadMail\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIResolveName = GetProcAddress(mapi_provider, b"MAPIResolveName\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPISaveMail = GetProcAddress(mapi_provider, b"MAPISaveMail\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPISendDocuments = GetProcAddress(mapi_provider, b"MAPISendDocuments\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPISendMail = GetProcAddress(mapi_provider, b"MAPISendMail\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPISendMailW = GetProcAddress(mapi_provider, b"MAPISendMailW\0".as_ptr()) as *mut _;
+            mapiFunctions.MAPIAddress = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIAddress\0".as_ptr()).cast()));
+            mapiFunctions.MAPIDeleteMail = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIDeleteMail\0".as_ptr()).cast()));
+            mapiFunctions.MAPIDetails = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIDetails\0".as_ptr()).cast()));
+            mapiFunctions.MAPIFindNext = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIFindNext\0".as_ptr()).cast()));
+            mapiFunctions.MAPILogoff = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPILogoff\0".as_ptr()).cast()));
+            mapiFunctions.MAPILogon = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPILogon\0".as_ptr()).cast()));
+            mapiFunctions.MAPIReadMail = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIReadMail\0".as_ptr()).cast()));
+            mapiFunctions.MAPIResolveName = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPIResolveName\0".as_ptr()).cast()));
+            mapiFunctions.MAPISaveMail = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPISaveMail\0".as_ptr()).cast()));
+            mapiFunctions.MAPISendDocuments = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPISendDocuments\0".as_ptr()).cast()));
+            mapiFunctions.MAPISendMail = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPISendMail\0".as_ptr()).cast()));
+            mapiFunctions.MAPISendMailW = core::mem::transmute(GetProcAddress(mapi_provider, (b"MAPISendMailW\0".as_ptr()).cast()));
         }
 
         /* Extended MAPI functions */
         if !mapi_ex_provider.is_null() {
-            mapiFunctions.MAPIInitialize = GetProcAddress(mapi_ex_provider, b"MAPIInitialize\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPILogonEx = GetProcAddress(mapi_ex_provider, b"MAPILogonEx\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIUninitialize = GetProcAddress(mapi_ex_provider, b"MAPIUninitialize\0".as_ptr()) as *mut _;
+            mapiFunctions.MAPIInitialize = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIInitialize\0".as_ptr()).cast()));
+            mapiFunctions.MAPILogonEx = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPILogonEx\0".as_ptr()).cast()));
+            mapiFunctions.MAPIUninitialize = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIUninitialize\0".as_ptr()).cast()));
 
-            mapiFunctions.DeinitMapiUtil = GetProcAddress(mapi_ex_provider, b"DeinitMapiUtil@0\0".as_ptr()) as *mut _;
-            mapiFunctions.DllCanUnloadNow = GetProcAddress(mapi_ex_provider, b"DllCanUnloadNow\0".as_ptr()) as *mut _;
-            mapiFunctions.DllGetClassObject = GetProcAddress(mapi_ex_provider, b"DllGetClassObject\0".as_ptr()) as *mut _;
-            mapiFunctions.FGetComponentPath = GetProcAddress(mapi_ex_provider, b"FGetComponentPath\0".as_ptr()) as *mut _;
-            mapiFunctions.HrThisThreadAdviseSink = GetProcAddress(mapi_ex_provider, b"HrThisThreadAdviseSink@8\0".as_ptr()) as *mut _;
-            mapiFunctions.HrQueryAllRows = GetProcAddress(mapi_ex_provider, b"HrQueryAllRows@24\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIAdminProfiles = GetProcAddress(mapi_ex_provider, b"MAPIAdminProfiles\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIAllocateBuffer = GetProcAddress(mapi_ex_provider, b"MAPIAllocateBuffer\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIAllocateMore = GetProcAddress(mapi_ex_provider, b"MAPIAllocateMore\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIFreeBuffer = GetProcAddress(mapi_ex_provider, b"MAPIFreeBuffer\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIGetDefaultMalloc = GetProcAddress(mapi_ex_provider, b"MAPIGetDefaultMalloc@0\0".as_ptr()) as *mut _;
-            mapiFunctions.MAPIOpenLocalFormContainer = GetProcAddress(mapi_ex_provider, b"MAPIOpenLocalFormContainer\0".as_ptr()) as *mut _;
-            mapiFunctions.OpenStreamOnFile = GetProcAddress(mapi_ex_provider, b"OpenStreamOnFile@24\0".as_ptr()) as *mut _;
-            mapiFunctions.ScInitMapiUtil = GetProcAddress(mapi_ex_provider, b"ScInitMapiUtil@4\0".as_ptr()) as *mut _;
-            mapiFunctions.WrapCompressedRTFStream = GetProcAddress(mapi_ex_provider, b"WrapCompressedRTFStream@12\0".as_ptr()) as *mut _;
+            mapiFunctions.DeinitMapiUtil = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"DeinitMapiUtil@0\0".as_ptr()).cast()));
+            mapiFunctions.DllCanUnloadNow = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"DllCanUnloadNow\0".as_ptr()).cast()));
+            mapiFunctions.DllGetClassObject = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"DllGetClassObject\0".as_ptr()).cast()));
+            mapiFunctions.FGetComponentPath = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"FGetComponentPath\0".as_ptr()).cast()));
+            mapiFunctions.HrThisThreadAdviseSink = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"HrThisThreadAdviseSink@8\0".as_ptr()).cast()));
+            mapiFunctions.HrQueryAllRows = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"HrQueryAllRows@24\0".as_ptr()).cast()));
+            mapiFunctions.MAPIAdminProfiles = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIAdminProfiles\0".as_ptr()).cast()));
+            mapiFunctions.MAPIAllocateBuffer = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIAllocateBuffer\0".as_ptr()).cast()));
+            mapiFunctions.MAPIAllocateMore = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIAllocateMore\0".as_ptr()).cast()));
+            mapiFunctions.MAPIFreeBuffer = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIFreeBuffer\0".as_ptr()).cast()));
+            mapiFunctions.MAPIGetDefaultMalloc = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIGetDefaultMalloc@0\0".as_ptr()).cast()));
+            mapiFunctions.MAPIOpenLocalFormContainer = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"MAPIOpenLocalFormContainer\0".as_ptr()).cast()));
+            mapiFunctions.OpenStreamOnFile = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"OpenStreamOnFile@24\0".as_ptr()).cast()));
+            mapiFunctions.ScInitMapiUtil = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"ScInitMapiUtil@4\0".as_ptr()).cast()));
+            mapiFunctions.WrapCompressedRTFStream = core::mem::transmute(GetProcAddress(mapi_ex_provider, (b"WrapCompressedRTFStream@12\0".as_ptr()).cast()));
         }
     }
 

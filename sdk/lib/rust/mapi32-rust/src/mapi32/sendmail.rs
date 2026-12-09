@@ -38,6 +38,8 @@ unsafe extern "C" fn convert_to_unicode(str: LPSTR) -> LPWSTR {
     return wstr;
 }
 
+// Hand-ported from sendmail.c: the paid (thinking-off) body stopped after the column set-up,
+// dropping ~220 lines (store/folder lookup, message build, attachments, the form).
 unsafe extern "C" fn sendmail_extended_mapi(
     mapi_session: LHANDLE,
     uiparam: ULONG_PTR,
@@ -49,7 +51,7 @@ unsafe extern "C" fn sendmail_extended_mapi(
     let mut bodyA: *mut ::core::ffi::c_char = ::core::ptr::null_mut();
     let mut retval: ULONG = MAPI_E_FAILURE;
     let mut session: *mut IMAPISession = ::core::ptr::null_mut();
-    let mut unicode_aware: BOOL = FALSE;
+    let mut unicode_aware: BOOL = FALSE as BOOL;
     let mut msg_table: *mut IMAPITable = ::core::ptr::null_mut();
     let mut rows: LPSRowSet = ::core::ptr::null_mut();
     let mut msg_store: *mut IMsgStore = ::core::ptr::null_mut();
@@ -63,6 +65,8 @@ unsafe extern "C" fn sendmail_extended_mapi(
     let mut values: ULONG = 0;
     let mut ret: HRESULT;
 
+    TRACE!("Using Extended MAPI wrapper for MAPISendMail\n");
+
     /* Attempt to log on via Extended MAPI */
     ret = MAPILogonEx(
         0,
@@ -71,6 +75,7 @@ unsafe extern "C" fn sendmail_extended_mapi(
         MAPI_EXTENDED | MAPI_USE_DEFAULT | MAPI_NEW_SESSION,
         &mut session,
     );
+    TRACE!("MAPILogonEx: %lx\n", ret);
 
     'cleanup: {
         if ret != S_OK {
@@ -78,18 +83,411 @@ unsafe extern "C" fn sendmail_extended_mapi(
             break 'cleanup;
         }
 
-        /* Open the default message store */
-        if IMAPISession_GetMsgStoresTable(session, 0, &mut msg_table)
-            == S_OK
-        {
-            /* We want the default store */
-            let mut columns = SizedSPropTagArray!(2, columns);
-            // NOTE: SizedSPropTagArray initializer kept as the fact-token pair below.
-            columns = SizedSPropTagArray!(2, {2, {PR_ENTRYID, PR_DEFAULT_STORE}});
-            let _ = &mut columns;
+        'logoff: {
+            /* Open the default message store */
+            if IMAPISession_GetMsgStoresTable(session, 0, &mut msg_table) == S_OK {
+                /* We want the default store: SizedSPropTagArray(2, columns), which is laid
+                 * out as cValues then aulPropTag[2], exactly as these three ULONGs. */
+                let mut columns: [ULONG; 3] = [2, PR_ENTRYID, PR_DEFAULT_STORE];
+
+                /* Set the columns we want */
+                if IMAPITable_SetColumns(msg_table, columns.as_mut_ptr() as LPSPropTagArray, 0) == S_OK {
+                    loop {
+                        if IMAPITable_QueryRows(msg_table, 1, 0, &mut rows) != S_OK {
+                            MAPIFreeBuffer(rows as LPVOID);
+                            rows = ::core::ptr::null_mut();
+                        } else if (*rows).cRows != 1 {
+                            FreeProws(rows);
+                            rows = ::core::ptr::null_mut();
+                        } else {
+                            /* If it's not the default store, try the next row */
+                            if (*(*rows).aRow[0].lpProps.add(1)).Value.b == 0 {
+                                FreeProws(rows);
+                                continue;
+                            }
+                        }
+                        break;
+                    }
+                }
+
+                IMAPITable_Release(msg_table);
+            }
+
+            /* Did we manage to get the right store? */
+            if rows.is_null() {
+                break 'logoff;
+            }
+
+            /* Open the message store */
+            let store_id = &(*(*rows).aRow[0].lpProps.add(0)).Value.bin;
+            IMAPISession_OpenMsgStore(
+                session,
+                0,
+                store_id.cb,
+                store_id.lpb as *mut ENTRYID,
+                ::core::ptr::null_mut(),
+                MDB_NO_DIALOG | MAPI_BEST_ACCESS,
+                &mut msg_store,
+            );
+
+            /* We don't need this any more */
+            FreeProws(rows);
+
+            /* Check if the message store supports Unicode */
+            tags[1] = PR_STORE_SUPPORT_MASK;
+            ret = IMsgStore_GetProps(msg_store, tags.as_mut_ptr() as LPSPropTagArray, 0, &mut values, &mut props);
+
+            if ret == S_OK && ((*props.add(0)).Value.l as ULONG & STORE_UNICODE_OK) != 0 {
+                unicode_aware = TRUE as BOOL;
+            } else {
+                /* Don't convert to ANSI */
+                if flags & MAPI_FORCE_UNICODE != 0 {
+                    WARN!("No Unicode-capable mail client, and MAPI_FORCE_UNICODE is specified. MAPISendMail failed.\n");
+                    retval = MAPI_E_UNICODE_NOT_SUPPORTED;
+                    IMsgStore_Release(msg_store);
+                    break 'logoff;
+                }
+            }
+
+            /* First open the inbox, from which the drafts folder can be opened */
+            if IMsgStore_GetReceiveFolder(
+                msg_store,
+                ::core::ptr::null_mut(),
+                0,
+                &mut entry_len,
+                &mut entry_id,
+                ::core::ptr::null_mut(),
+            ) == S_OK
+            {
+                IMsgStore_OpenEntry(
+                    msg_store,
+                    entry_len,
+                    entry_id,
+                    ::core::ptr::null_mut(),
+                    0,
+                    &mut obj_type,
+                    &mut folder as *mut *mut IMAPIFolder as *mut LPUNKNOWN,
+                );
+                MAPIFreeBuffer(entry_id as LPVOID);
+            }
+
+            tags[1] = PR_IPM_DRAFTS_ENTRYID;
+
+            /* Open the drafts folder, or failing that, try asking the message store for the outbox */
+            if folder.is_null() || {
+                ret = IMAPIFolder_GetProps(folder, tags.as_mut_ptr() as LPSPropTagArray, 0, &mut values, &mut props);
+                ret != S_OK
+            } {
+                TRACE!("Unable to open Drafts folder; opening Outbox instead\n");
+                tags[1] = PR_IPM_OUTBOX_ENTRYID;
+                ret = IMsgStore_GetProps(msg_store, tags.as_mut_ptr() as LPSPropTagArray, 0, &mut values, &mut props);
+            }
+
+            if ret != S_OK {
+                break 'logoff;
+            }
+
+            IMsgStore_OpenEntry(
+                msg_store,
+                (*props.add(0)).Value.bin.cb,
+                (*props.add(0)).Value.bin.lpb as LPENTRYID,
+                ::core::ptr::null_mut(),
+                MAPI_MODIFY,
+                &mut obj_type,
+                &mut draft_folder as *mut *mut IMAPIFolder as *mut LPUNKNOWN,
+            );
+
+            /* Create a new message */
+            if IMAPIFolder_CreateMessage(draft_folder, ::core::ptr::null_mut(), 0, &mut msg) == S_OK {
+                let mut token: ULONG = 0;
+                let mut p: SPropValue = ::core::mem::zeroed();
+
+                /* Define message properties */
+                p.ulPropTag = PR_MESSAGE_FLAGS;
+                p.Value.l = (MSGFLAG_FROMME | MSGFLAG_UNSENT) as LONG;
+
+                IMessage_SetProps(msg, 1, &mut p, ::core::ptr::null_mut());
+
+                p.ulPropTag = PR_SENTMAIL_ENTRYID;
+                p.Value.bin.cb = (*props.add(0)).Value.bin.cb;
+                p.Value.bin.lpb = (*props.add(0)).Value.bin.lpb;
+                IMessage_SetProps(msg, 1, &mut p, ::core::ptr::null_mut());
+
+                /* Set message subject */
+                if !(*message).lpszSubject.is_null() {
+                    if unicode_aware != 0 {
+                        p.ulPropTag = PR_SUBJECT_W;
+                        p.Value.lpszW = (*message).lpszSubject;
+                    } else {
+                        subjectA = convert_from_unicode((*message).lpszSubject);
+
+                        p.ulPropTag = PR_SUBJECT_A;
+                        p.Value.lpszA = subjectA;
+                    }
+
+                    IMessage_SetProps(msg, 1, &mut p, ::core::ptr::null_mut());
+                }
+
+                /* Set message body */
+                if !(*message).lpszNoteText.is_null() {
+                    let mut stream: LPSTREAM = ::core::ptr::null_mut();
+
+                    if IMessage_OpenProperty(
+                        msg,
+                        if unicode_aware != 0 { PR_BODY_W } else { PR_BODY_A },
+                        &IID_IStream,
+                        0,
+                        MAPI_MODIFY | MAPI_CREATE,
+                        &mut stream as *mut LPSTREAM as *mut LPUNKNOWN,
+                    ) == S_OK
+                    {
+                        if unicode_aware != 0 {
+                            IStream_Write(
+                                stream,
+                                (*message).lpszNoteText as *const c_void,
+                                ((lstrlenW((*message).lpszNoteText) + 1) as ULONG)
+                                    .wrapping_mul(::core::mem::size_of::<WCHAR>() as ULONG),
+                                ::core::ptr::null_mut(),
+                            );
+                        } else {
+                            bodyA = convert_from_unicode((*message).lpszNoteText);
+                            IStream_Write(
+                                stream,
+                                bodyA as *const c_void,
+                                (strlen(bodyA) + 1) as ULONG,
+                                ::core::ptr::null_mut(),
+                            );
+                        }
+
+                        IStream_Release(stream);
+                    }
+                }
+
+                /* Add message attachments */
+                if (*message).nFileCount > 0 {
+                    let mut num_attach: ULONG = 0;
+                    let mut i: u32 = 0;
+
+                    while i < (*message).nFileCount {
+                        let file_desc = (*message).lpFiles.add(i as usize);
+                        let mut attachment: *mut IAttach = ::core::ptr::null_mut();
+                        let mut filenameA: *mut ::core::ffi::c_char = ::core::ptr::null_mut();
+                        let mut prop: [SPropValue; 4] = ::core::mem::zeroed();
+                        let mut filename: LPCWSTR;
+                        let file: HANDLE;
+
+                        if (*file_desc).lpszPathName.is_null() {
+                            i += 1;
+                            continue;
+                        }
+
+                        /* Open the attachment for reading */
+                        file = CreateFileW(
+                            (*file_desc).lpszPathName,
+                            GENERIC_READ,
+                            FILE_SHARE_READ,
+                            ::core::ptr::null_mut(),
+                            OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL,
+                            ::core::ptr::null_mut(),
+                        );
+
+                        if file == INVALID_HANDLE_VALUE {
+                            i += 1;
+                            continue;
+                        }
+
+                        /* Check if a display filename has been given; if not, get one ourselves from path name */
+                        filename = (*file_desc).lpszFileName;
+
+                        if filename.is_null() {
+                            let path = (*file_desc).lpszPathName;
+                            filename = path;
+
+                            /* DIVERGES from the C, which indexes the path with the ATTACHMENT index
+                             * `i` inside this `j` loop (`lpszPathName[i] == '\\'`) and so takes a
+                             * wrong or no base name; this scans the path backwards with `j`, as the
+                             * loop plainly intends. */
+                            let mut j: i32 = lstrlenW(path) - 1;
+                            while j >= 0 {
+                                let c = *path.add(j as usize);
+                                if c == b'\\' as WCHAR || c == b'/' as WCHAR {
+                                    filename = path.add(j as usize + 1);
+                                    break;
+                                }
+                                j -= 1;
+                            }
+                        }
+
+                        TRACE!(
+                            "Attachment %u path: '%s'; filename: '%s'\n",
+                            i,
+                            debugstr_w((*file_desc).lpszPathName),
+                            debugstr_w(filename)
+                        );
+
+                        /* Create the attachment */
+                        if IMessage_CreateAttach(msg, ::core::ptr::null_mut(), 0, &mut num_attach, &mut attachment) != S_OK {
+                            TRACE!("Unable to create attachment\n");
+                            CloseHandle(file);
+                            i += 1;
+                            continue;
+                        }
+
+                        /* Set the attachment properties */
+                        prop = ::core::mem::zeroed();
+
+                        prop[0].ulPropTag = PR_ATTACH_METHOD;
+                        prop[0].Value.ul = ATTACH_BY_VALUE;
+
+                        if unicode_aware != 0 {
+                            prop[1].ulPropTag = PR_ATTACH_LONG_FILENAME_W;
+                            prop[1].Value.lpszW = filename as LPWSTR;
+                            prop[2].ulPropTag = PR_ATTACH_FILENAME_W;
+                            prop[2].Value.lpszW = filename as LPWSTR;
+                        } else {
+                            filenameA = convert_from_unicode(filename);
+
+                            prop[1].ulPropTag = PR_ATTACH_LONG_FILENAME_A;
+                            prop[1].Value.lpszA = filenameA as LPSTR;
+                            prop[2].ulPropTag = PR_ATTACH_FILENAME_A;
+                            prop[2].Value.lpszA = filenameA as LPSTR;
+                        }
+
+                        prop[3].ulPropTag = PR_RENDERING_POSITION;
+                        prop[3].Value.l = -1;
+
+                        if IAttach_SetProps(attachment, 4, prop.as_mut_ptr(), ::core::ptr::null_mut()) == S_OK {
+                            let mut stream: LPSTREAM = ::core::ptr::null_mut();
+
+                            if IAttach_OpenProperty(
+                                attachment,
+                                PR_ATTACH_DATA_BIN,
+                                &IID_IStream,
+                                0,
+                                MAPI_MODIFY | MAPI_CREATE,
+                                &mut stream as *mut LPSTREAM as *mut LPUNKNOWN,
+                            ) == S_OK
+                            {
+                                let mut data: [BYTE; READ_BUF_SIZE] = [0; READ_BUF_SIZE];
+                                let mut size: DWORD = 0;
+                                let mut read: DWORD = 0;
+                                let mut written: DWORD = 0;
+
+                                while ReadFile(
+                                    file,
+                                    data.as_mut_ptr() as LPVOID,
+                                    READ_BUF_SIZE as DWORD,
+                                    &mut read,
+                                    ::core::ptr::null_mut(),
+                                ) != 0
+                                    && read != 0
+                                {
+                                    IStream_Write(stream, data.as_ptr() as *const c_void, read, &mut written);
+                                    size = size.wrapping_add(read);
+                                }
+
+                                TRACE!("%ld bytes written of attachment\n", size);
+
+                                IStream_Commit(stream, STGC_DEFAULT as DWORD);
+                                IStream_Release(stream);
+
+                                prop[0].ulPropTag = PR_ATTACH_SIZE;
+                                prop[0].Value.ul = size;
+                                IAttach_SetProps(attachment, 1, prop.as_mut_ptr(), ::core::ptr::null_mut());
+
+                                IAttach_SaveChanges(attachment, KEEP_OPEN_READONLY);
+                                num_attach += 1;
+                            }
+                        }
+
+                        CloseHandle(file);
+                        IAttach_Release(attachment);
+
+                        HeapFree(GetProcessHeap(), 0, filenameA as LPVOID);
+                        i += 1;
+                    }
+                }
+
+                IMessage_SaveChanges(msg, KEEP_OPEN_READWRITE);
+
+                /* Prepare the message form */
+                if IMAPISession_PrepareForm(session, ::core::ptr::null_mut(), msg, &mut token) == S_OK {
+                    let mut access: ULONG = 0;
+                    let mut status: ULONG = 0;
+                    let mut message_flags: ULONG = 0;
+                    let mut pc: ULONG = 0;
+                    let mut pT: [ULONG; 2] = [1, PR_MSG_STATUS];
+
+                    /* Retrieve message status, flags, access rights and class */
+                    if IMessage_GetProps(msg, pT.as_mut_ptr() as LPSPropTagArray, 0, &mut pc, &mut props) == S_OK {
+                        status = (*props).Value.ul;
+                        MAPIFreeBuffer(props as LPVOID);
+                    }
+
+                    pT[1] = PR_MESSAGE_FLAGS;
+
+                    if IMessage_GetProps(msg, pT.as_mut_ptr() as LPSPropTagArray, 0, &mut pc, &mut props) == S_OK {
+                        message_flags = (*props).Value.ul;
+                        MAPIFreeBuffer(props as LPVOID);
+                    }
+
+                    pT[1] = PR_ACCESS;
+
+                    if IMessage_GetProps(msg, pT.as_mut_ptr() as LPSPropTagArray, 0, &mut pc, &mut props) == S_OK {
+                        access = (*props).Value.ul;
+                        MAPIFreeBuffer(props as LPVOID);
+                    }
+
+                    pT[1] = PR_MESSAGE_CLASS_A;
+
+                    if IMessage_GetProps(msg, pT.as_mut_ptr() as LPSPropTagArray, 0, &mut pc, &mut props) == S_OK {
+                        /* Show the message form (edit window) */
+                        ret = IMAPISession_ShowForm(
+                            session,
+                            0,
+                            msg_store,
+                            draft_folder as LPMAPIFOLDER,
+                            ::core::ptr::null_mut(),
+                            token,
+                            ::core::ptr::null_mut(),
+                            0,
+                            status,
+                            message_flags,
+                            access,
+                            (*props).Value.lpszA,
+                        );
+
+                        match ret {
+                            S_OK => retval = SUCCESS_SUCCESS,
+                            MAPI_E_USER_CANCEL => retval = MAPI_E_USER_ABORT,
+                            _ => {
+                                TRACE!("ShowForm failure: %lx\n", ret);
+                            }
+                        }
+                    }
+                }
+
+                IMessage_Release(msg);
+            }
+
+            /* Free up the resources we've used */
+            IMAPIFolder_Release(draft_folder);
+            if !folder.is_null() {
+                IMAPIFolder_Release(folder);
+            }
+            IMsgStore_Release(msg_store);
+
+            HeapFree(GetProcessHeap(), 0, subjectA as LPVOID);
+            HeapFree(GetProcessHeap(), 0, bodyA as LPVOID);
         }
+
+        // logoff:
+        IMAPISession_Logoff(session, 0, 0, 0);
+        IMAPISession_Release(session);
     }
 
+    // cleanup:
     MAPIUninitialize();
     retval
 }
@@ -134,7 +532,7 @@ pub unsafe extern "system" fn MAPISendMail(
             filesW = HeapAlloc(
                 GetProcessHeap(),
                 HEAP_ZERO_MEMORY,
-                core::mem::size_of::<MapiFileDescW>() * (*message).nFileCount as usize,
+                (core::mem::size_of::<MapiFileDescW>() * ((*message).nFileCount) as usize) as SIZE_T,
             ) as lpMapiFileDescW;
 
             i = 0 as core::ffi::c_uint;
@@ -198,13 +596,13 @@ pub unsafe extern "system" fn MAPISendMail(
         hInstMAPI32,
         IDS_NO_MAPI_CLIENT,
         error_msg.as_mut_ptr(),
-        ARRAY_SIZE!(error_msg),
+        (ARRAY_SIZE!(error_msg)) as i32,
     );
     LoadStringW(
         hInstMAPI32,
         IDS_SEND_MAIL,
         msg_title.as_mut_ptr(),
-        ARRAY_SIZE!(msg_title),
+        (ARRAY_SIZE!(msg_title)) as i32,
     );
 
     MessageBoxW(
@@ -300,7 +698,7 @@ pub unsafe extern "system" fn MAPISendMailW(
             recipsA = HeapAlloc(
                 GetProcessHeap(),
                 HEAP_ZERO_MEMORY,
-                core::mem::size_of::<MapiRecipDesc>() * (*message).nRecipCount as usize,
+                (core::mem::size_of::<MapiRecipDesc>() * ((*message).nRecipCount) as usize) as SIZE_T,
             ) as lpMapiRecipDesc;
 
             i = 0;
@@ -322,7 +720,7 @@ pub unsafe extern "system" fn MAPISendMailW(
             filesA = HeapAlloc(
                 GetProcessHeap(),
                 HEAP_ZERO_MEMORY,
-                core::mem::size_of::<MapiFileDesc>() * (*message).nFileCount as usize,
+                (core::mem::size_of::<MapiFileDesc>() * ((*message).nFileCount) as usize) as SIZE_T,
             ) as lpMapiFileDesc;
 
             i = 0;
@@ -353,17 +751,17 @@ pub unsafe extern "system" fn MAPISendMailW(
             HeapFree(
                 GetProcessHeap(),
                 0,
-                (*messageA.lpOriginator).lpszName,
+                ((*messageA.lpOriginator).lpszName).cast(),
             );
             HeapFree(
                 GetProcessHeap(),
                 0,
-                (*messageA.lpOriginator).lpszAddress,
+                ((*messageA.lpOriginator).lpszAddress).cast(),
             );
             HeapFree(
                 GetProcessHeap(),
                 0,
-                messageA.lpOriginator,
+                (messageA.lpOriginator).cast(),
             );
         }
 
@@ -375,17 +773,17 @@ pub unsafe extern "system" fn MAPISendMailW(
                 HeapFree(
                     GetProcessHeap(),
                     0,
-                    (*messageA.lpRecips.offset(i as isize)).lpszName,
+                    ((*messageA.lpRecips.offset(i as isize)).lpszName).cast(),
                 );
                 HeapFree(
                     GetProcessHeap(),
                     0,
-                    (*messageA.lpRecips.offset(i as isize)).lpszAddress,
+                    ((*messageA.lpRecips.offset(i as isize)).lpszAddress).cast(),
                 );
                 i += 1;
             }
 
-            HeapFree(GetProcessHeap(), 0, messageA.lpRecips);
+            HeapFree(GetProcessHeap(), 0, (messageA.lpRecips).cast());
         }
 
         if (*message).nFileCount != 0 && !(*message).lpFiles.is_null() {
@@ -396,23 +794,23 @@ pub unsafe extern "system" fn MAPISendMailW(
                 HeapFree(
                     GetProcessHeap(),
                     0,
-                    (*messageA.lpFiles.offset(i as isize)).lpszPathName,
+                    ((*messageA.lpFiles.offset(i as isize)).lpszPathName).cast(),
                 );
                 HeapFree(
                     GetProcessHeap(),
                     0,
-                    (*messageA.lpFiles.offset(i as isize)).lpszFileName,
+                    ((*messageA.lpFiles.offset(i as isize)).lpszFileName).cast(),
                 );
                 i += 1;
             }
 
-            HeapFree(GetProcessHeap(), 0, messageA.lpFiles);
+            HeapFree(GetProcessHeap(), 0, (messageA.lpFiles).cast());
         }
 
-        HeapFree(GetProcessHeap(), 0, messageA.lpszSubject);
-        HeapFree(GetProcessHeap(), 0, messageA.lpszNoteText);
-        HeapFree(GetProcessHeap(), 0, messageA.lpszDateReceived);
-        HeapFree(GetProcessHeap(), 0, messageA.lpszConversationID);
+        HeapFree(GetProcessHeap(), 0, (messageA.lpszSubject).cast());
+        HeapFree(GetProcessHeap(), 0, (messageA.lpszNoteText).cast());
+        HeapFree(GetProcessHeap(), 0, (messageA.lpszDateReceived).cast());
+        HeapFree(GetProcessHeap(), 0, (messageA.lpszConversationID).cast());
 
         return ret;
     }
@@ -422,13 +820,13 @@ pub unsafe extern "system" fn MAPISendMailW(
         hInstMAPI32,
         IDS_NO_MAPI_CLIENT,
         error_msg.as_mut_ptr(),
-        ARRAY_SIZE!(error_msg),
+        (ARRAY_SIZE!(error_msg)) as i32,
     );
     LoadStringW(
         hInstMAPI32,
         IDS_SEND_MAIL,
         msg_title.as_mut_ptr(),
-        ARRAY_SIZE!(msg_title),
+        (ARRAY_SIZE!(msg_title)) as i32,
     );
 
     MessageBoxW(

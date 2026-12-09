@@ -24,7 +24,7 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, fIm
         }
         _ => {}
     }
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -96,8 +96,8 @@ pub unsafe extern "system" fn MAPILogoff(
 
 #[no_mangle]
 pub unsafe extern "system" fn MAPILogonEx(uiparam: ULONG_PTR, profile: LPWSTR, password: LPWSTR, flags: ULONG, session: *mut LPMAPISESSION) -> HRESULT {
-    if !mapiFunctions.MAPILogonEx.is_null() {
-        return mapiFunctions.MAPILogonEx(uiparam, profile, password, flags, session);
+    if !mapiFunctions.MAPILogonEx.is_none() {
+        return (mapiFunctions.MAPILogonEx.unwrap_unchecked())(uiparam, profile, password, flags, session);
     }
 
     return E_FAIL;

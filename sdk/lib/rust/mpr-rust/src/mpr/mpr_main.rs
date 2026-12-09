@@ -5,14 +5,14 @@ use core::ffi::c_void;
 
 #[no_mangle]
 pub unsafe extern "system" fn MPR_Alloc(dwSize: DWORD) -> LPVOID {
-    return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize) as LPVOID;
+    return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (dwSize) as SIZE_T) as LPVOID;
 }
 #[no_mangle]
 pub unsafe extern "system" fn MPR_ReAlloc(lpSrc: LPVOID, dwSize: DWORD) -> LPVOID {
     if !lpSrc.is_null() {
-        return HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, lpSrc, dwSize);
+        return HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, lpSrc, (dwSize) as SIZE_T);
     } else {
-        return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize);
+        return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (dwSize) as SIZE_T);
     }
 }
 
@@ -21,14 +21,14 @@ pub unsafe extern "system" fn MPR_Free(lpMem: LPVOID) -> BOOL {
     if !lpMem.is_null() {
         return HeapFree(GetProcessHeap(), 0, lpMem);
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn _MPR_25(lpMem: LPBYTE, len: INT) -> BOOL {
     // FIXME( "(%p, %d): stub\n", lpMem, len );
-    FALSE
+    (FALSE as i32)
 }
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(
@@ -48,5 +48,5 @@ pub unsafe extern "system" fn DllMain(
         }
         _ => {}
     }
-    TRUE
+    (TRUE as i32)
 }
