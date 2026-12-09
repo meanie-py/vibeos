@@ -979,7 +979,10 @@ def _most_common(items: list[Item]) -> Item:
 
 
 def island_enum_aliases(
-    names: set[str], src: Path, substrate: Path | None = None
+    names: set[str],
+    src: Path,
+    substrate: Path | None = None,
+    scoped: frozenset[str] = frozenset(),
 ) -> dict[str, Item]:
     """`FreeLdr` -> `pub const FreeLdr: _BOOT_STORE_TYPE = _BOOT_STORE_TYPE_FreeLdr;`.
 
@@ -1017,11 +1020,17 @@ def island_enum_aliases(
             # ...or an anonymous enum nested in a struct: bindgen prefixes the STRUCT's name
             # and types it `<struct>__bindgen_ty_N` (winhlp32's `enum {hlp_link_link, ..}
             # cookie;` inside tagHlpFileLink).
+            # ...but never a C++ `enum class` (`scoped`): its members are reached only as
+            # `PortFlag::DeviceConnected`, so a bare `DeviceConnected` is the OTHER enum's
+            # (usbhub3's USB_CONNECTION_STATUS) and the scoped one must not make it ambiguous.
             hits = {
                 (m.group(1), m.group(2))
                 for m in pat.finditer(text)
-                if m.group(1) == m.group(2)
-                or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                if m.group(2) not in scoped
+                and (
+                    m.group(1) == m.group(2)
+                    or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                )
             }
             if len(hits) != 1:
                 ok = False
@@ -1120,6 +1129,9 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
             if n
         }
         - own
+        # by name it is always E0659 against core's `assert!`; scaffold forwards it with a
+        # `macro_rules!` instead (and a prelude without one wants the same, not this).
+        - {"assert"}
     )
     if not m or not names:
         return False

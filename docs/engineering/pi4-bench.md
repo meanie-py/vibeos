@@ -4,6 +4,8 @@
 > (`picousb`), HDMI capture and Ethernet, now `tools/pi4`'s defaults. Its first plug,
 > Pico (`picousb5`) and capture card drive the OptiPlex 9020 (`optiplex-bench.md`)
 > since 2026-10-09. The Pi 5 has no bench until it gets its own again.
+> **2026-12-08: that gear is back on the Pi 5** (`pi5-bench.md`'s header): the Pi 4 has no
+> plug (`tools/pi4/power.sh` refuses until `PI4_PLUG` is set) and `picousb` is the Pi 5's.
 > The Pi 4 has no JST debug connector, so its serial is the header's: pin 8 (TXD) to
 > the Pico's GP1, pin 10 (RXD) from GP0, GND to GND (see "Serial" below).
 

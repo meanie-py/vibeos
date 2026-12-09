@@ -2868,7 +2868,9 @@ pub unsafe extern "C" fn DeviceProcessDsmTrimRequest(
         let alignment = KeGetRecommendedSharedDataAlignment() as usize;
         bufferLength = ((bufferLength.wrapping_sub(1)) / (alignment as u32) + 1) * (alignment as u32);
         buffer = ExAllocatePoolWithTag(
-            0x204u32, // NonPagedPoolNxCacheAligned
+            // classp.h:69 maps NonPagedPoolNxCacheAligned to NonPagedPoolCacheAligned (4): this
+            // kernel takes no NX pool types. 0x204 was the Windows 8 value.
+            4u32, // NonPagedPoolCacheAligned
             bufferLength as usize,
             u32::from_ne_bytes(*b"TpLC"),
         ) as *mut _UNMAP_LIST_HEADER;

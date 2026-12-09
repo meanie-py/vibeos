@@ -5322,6 +5322,9 @@ pub const CmResourceTypeInterrupt: u8 = 2;
 pub const CmResourceTypeMemory: u8 = 3;
 
 // ================= kernel header helpers ======================================================
+// ntdef.h's `#define VOID void`: a macro, so no island carries it, and `const VOID*` is how
+// the DDK spells an untyped pointer (usbhub3's IsAllZero, 17 E0412).
+pub type VOID = core::ffi::c_void;
 // wdm.h/ntddk.h MACROS and MSVC intrinsics the C calls as functions. ntkrnl-sys has portable
 // wrappers for them outside the `ddk` glob (ke, inline::tier1, inline::ke, interlocked), so
 // they are re-exported here BY NAME -- the C's `_`-prefixed intrinsic spellings included.
@@ -5388,7 +5391,15 @@ pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
 pub unsafe fn __assume(cond: bool) {
     core::hint::assert_unchecked(cond)
 }
-#[macro_export] macro_rules! RTL_BITS_OF { ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) }; }
+// C applies it to an expression too (usbhub3: `RTL_BITS_OF(Child->m_ValidationBits)`). A
+// `ty` fragment that fails to parse aborts the macro instead of trying the next arm, so a
+// plain path goes to `ty` first and a parenthesised place never reaches the `ty` parser.
+#[macro_export] macro_rules! RTL_BITS_OF {
+    ($($p:ident)::+ $(,)?) => { (core::mem::size_of::<$($p)::+>() * 8) };
+    (($($x:tt)*) $($rest:tt)*) => { (core::mem::size_of_val(&(($($x)*) $($rest)*)) * 8) };
+    ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) };
+    ($e:expr $(,)?) => { (core::mem::size_of_val(&$e) * 8) };
+}
 pub use crate::RTL_BITS_OF;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange as _InterlockedCompareExchange;
@@ -5710,8 +5721,21 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
+    # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
+    # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression
+    # calls the CRT's `_assert`, as these modules are built).
+    assert_shim = "assert" in names
+    names = [n for n in names if n != "assert"]
+    if assert_shim:
+        win32_reexport += (
+            "// <assert.h>: forwarded by textual scope; a `pub use` would be ambiguous (E0659).\n"
+            "macro_rules! assert {\n"
+            "    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };\n"
+            "}\n"
+        )
     if names:
-        win32_reexport = (
+        win32_reexport += (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
             f"pub use win32macros_rust::{{{', '.join(names)}}};\n"
         )

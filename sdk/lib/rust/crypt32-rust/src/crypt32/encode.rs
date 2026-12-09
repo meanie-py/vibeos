@@ -650,7 +650,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAlgorithmId(
 }
 unsafe extern "system" fn CRYPT_AsnEncodePubKeyInfo(mut dwCertEncodingType: DWORD, mut lpszStructType: LPCSTR, mut pvStructInfo: *const core::ffi::c_void, mut dwFlags: DWORD, mut pEncodePara: PCRYPT_ENCODE_PARA, mut pbEncoded: *mut BYTE, mut pcbEncoded: *mut DWORD) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_PUBLIC_KEY_INFO = pvStructInfo as *const CERT_PUBLIC_KEY_INFO;
         let mut items: [AsnEncodeSequenceItem; 2] = [
             AsnEncodeSequenceItem {
@@ -678,8 +678,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePubKeyInfo(mut dwCertEncodingType: DWOR
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -695,7 +694,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCert(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_SIGNED_CONTENT_INFO = pvStructInfo as *const CERT_SIGNED_CONTENT_INFO;
         let mut items: [AsnEncodeSequenceItem; 3] = [
             AsnEncodeSequenceItem {
@@ -732,11 +731,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCert(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -785,7 +780,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertInfo(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CERT_INFO = pvStructInfo as *const CERT_INFO;
         let mut items: [AsnEncodeSequenceItem; 10] = [
             AsnEncodeSequenceItem {
@@ -917,8 +912,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertInfo(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -1073,9 +1067,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCRLInfo(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    let _SEH2_Volatile0_local: i32 = 0;
-    let _SEH2_VolatileExceptionCode_local: u32 = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CRL_INFO = pvStructInfo as *const CRL_INFO;
         let mut items: [AsnEncodeSequenceItem; 7] = [
             AsnEncodeSequenceItem {
@@ -1164,11 +1156,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCRLInfo(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0_local != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode_local as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -1233,8 +1221,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeExtensions(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    let mut _SEH2_Volatile0_local: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut bytesNeeded: DWORD = 0;
         let mut dataLen: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -1300,8 +1287,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeExtensions(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0_local != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE) as BOOL;
     }
@@ -1637,7 +1623,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeNameValue(
 ) -> BOOL {
     let mut ret: BOOL = TRUE as BOOL;
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let value: *const CERT_NAME_VALUE = pvStructInfo as *const CERT_NAME_VALUE;
 
         match (*value).dwValueType {
@@ -1775,11 +1761,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeNameValue(
                 ret = FALSE as BOOL;
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || _SEH2_Volatile0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -2143,84 +2125,78 @@ unsafe extern "C" fn CRYPT_AsnEncodeRdn(
         cBlob: 0,
         rgBlob: ::core::ptr::null_mut::<CRYPT_DATA_BLOB>(),
     };
-    {
-        let mut i: DWORD = 0;
-        ret = (TRUE as i32);
-        if (*rdn).cRDNAttr != 0 {
-            setOf.rgBlob = CryptMemAlloc(
-                ((*rdn).cRDNAttr as usize)
-                    .wrapping_mul(::core::mem::size_of::<CRYPT_DER_BLOB>() as usize)
-                    as ULONG,
-            ) as PCRYPT_DATA_BLOB;
-            if setOf.rgBlob.is_null() {
-                ret = (FALSE as i32);
-            } else {
-                setOf.cBlob = (*rdn).cRDNAttr;
-                memset(
-                    setOf.rgBlob as *mut ::core::ffi::c_void,
-                    0,
-                    (setOf.cBlob as size_t)
-                        .wrapping_mul(::core::mem::size_of::<CRYPT_DER_BLOB>() as size_t),
-                );
-            }
-        }
-        i = 0;
-        while ret != 0 && i < (*rdn).cRDNAttr {
-            (*setOf.rgBlob.offset(i as isize)).cbData = 0;
-            ret = CRYPT_AsnEncodeRdnAttr(
-                dwCertEncodingType,
-                (*rdn).rgRDNAttr.offset(i as isize) as *mut _CERT_RDN_ATTR,
-                nameValueEncodeFunc,
-                ::core::ptr::null_mut::<BYTE>(),
-                ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).cbData),
-            );
-            if ret != 0 {
-                let fresh73 = ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).pbData);
-                *fresh73 = CryptMemAlloc((*setOf.rgBlob.offset(i as isize)).cbData as ULONG)
-                    as *mut BYTE;
-                if (*setOf.rgBlob.offset(i as isize)).pbData.is_null() {
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let mut i: DWORD = 0;
+            ret = (TRUE as i32);
+            if (*rdn).cRDNAttr != 0 {
+                setOf.rgBlob = CryptMemAlloc(
+                    ((*rdn).cRDNAttr as usize)
+                        .wrapping_mul(::core::mem::size_of::<CRYPT_DER_BLOB>() as usize)
+                        as ULONG,
+                ) as PCRYPT_DATA_BLOB;
+                if setOf.rgBlob.is_null() {
                     ret = (FALSE as i32);
                 } else {
-                    ret = CRYPT_AsnEncodeRdnAttr(
-                        dwCertEncodingType,
-                        (*rdn).rgRDNAttr.offset(i as isize) as *mut _CERT_RDN_ATTR,
-                        nameValueEncodeFunc,
-                        (*setOf.rgBlob.offset(i as isize)).pbData,
-                        ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).cbData),
+                    setOf.cBlob = (*rdn).cRDNAttr;
+                    memset(
+                        setOf.rgBlob as *mut ::core::ffi::c_void,
+                        0,
+                        (setOf.cBlob as size_t)
+                            .wrapping_mul(::core::mem::size_of::<CRYPT_DER_BLOB>() as size_t),
                     );
                 }
             }
-            if ret == 0 {
-                /* Have to propagate index of failing character */
-                *pcbEncoded = (*setOf.rgBlob.offset(i as isize)).cbData;
+            i = 0;
+            while ret != 0 && i < (*rdn).cRDNAttr {
+                (*setOf.rgBlob.offset(i as isize)).cbData = 0;
+                ret = CRYPT_AsnEncodeRdnAttr(
+                    dwCertEncodingType,
+                    (*rdn).rgRDNAttr.offset(i as isize) as *mut _CERT_RDN_ATTR,
+                    nameValueEncodeFunc,
+                    ::core::ptr::null_mut::<BYTE>(),
+                    ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).cbData),
+                );
+                if ret != 0 {
+                    let fresh73 = ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).pbData);
+                    *fresh73 = CryptMemAlloc((*setOf.rgBlob.offset(i as isize)).cbData as ULONG)
+                        as *mut BYTE;
+                    if (*setOf.rgBlob.offset(i as isize)).pbData.is_null() {
+                        ret = (FALSE as i32);
+                    } else {
+                        ret = CRYPT_AsnEncodeRdnAttr(
+                            dwCertEncodingType,
+                            (*rdn).rgRDNAttr.offset(i as isize) as *mut _CERT_RDN_ATTR,
+                            nameValueEncodeFunc,
+                            (*setOf.rgBlob.offset(i as isize)).pbData,
+                            ::core::ptr::addr_of_mut!((*setOf.rgBlob.offset(i as isize)).cbData),
+                        );
+                    }
+                }
+                if ret == 0 {
+                    /* Have to propagate index of failing character */
+                    *pcbEncoded = (*setOf.rgBlob.offset(i as isize)).cbData;
+                }
+                i = i.wrapping_add(1);
             }
-            i = i.wrapping_add(1);
+            if ret != 0 {
+                ret = CRYPT_DEREncodeSet(
+                    X509_ASN_ENCODING,
+                    ::core::ptr::null::<CHAR>(),
+                    ::core::ptr::addr_of_mut!(setOf) as *const ::core::ffi::c_void,
+                    0,
+                    ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
+                    pbEncoded,
+                    pcbEncoded,
+                );
+            }
+            i = 0;
+            while i < setOf.cBlob {
+                CryptMemFree((*setOf.rgBlob.offset(i as isize)).pbData as LPVOID);
+                i = i.wrapping_add(1);
+            }
         }
-        if ret != 0 {
-            ret = CRYPT_DEREncodeSet(
-                X509_ASN_ENCODING,
-                ::core::ptr::null::<CHAR>(),
-                ::core::ptr::addr_of_mut!(setOf) as *const ::core::ffi::c_void,
-                0,
-                ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
-                pbEncoded,
-                pcbEncoded,
-            );
-        }
-        i = 0;
-        while i < setOf.cBlob {
-            CryptMemFree((*setOf.rgBlob.offset(i as isize)).pbData as LPVOID);
-            i = i.wrapping_add(1);
-        }
-    }
-    if _SEH2_Volatile0 != 0 {
-        SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
-        ret = (FALSE as i32);
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -2273,7 +2249,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeUnicodeName(
 ) -> BOOL {
     let mut ret: BOOL = (TRUE as i32);
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_NAME_INFO = pvStructInfo as *const CERT_NAME_INFO;
         let mut bytesNeeded: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -2352,8 +2328,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeUnicodeName(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -2556,7 +2531,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCTL(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CTL_INFO = pvStructInfo as *const CTL_INFO;
         let mut items: [AsnEncodeSequenceItem; 9] = [
             AsnEncodeSequenceItem {
@@ -2665,11 +2640,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCTL(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -2677,7 +2648,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCTL(
 
 unsafe extern "C" fn CRYPT_AsnEncodeSMIMECapability(mut dwCertEncodingType: DWORD, mut lpszStructType: LPCSTR, mut pvStructInfo: *const ::core::ffi::c_void, mut dwFlags: DWORD, mut pEncodePara: PCRYPT_ENCODE_PARA, mut pbEncoded: *mut BYTE, mut pcbEncoded: *mut DWORD) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut capability: *const CRYPT_SMIME_CAPABILITY = pvStructInfo as *const CRYPT_SMIME_CAPABILITY;
         if (*capability).pszObjId.is_null() {
             SetLastError(E_INVALIDARG as DWORD);
@@ -2708,8 +2679,7 @@ unsafe extern "C" fn CRYPT_AsnEncodeSMIMECapability(mut dwCertEncodingType: DWOR
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -2725,7 +2695,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeSMIMECapabilities(
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut bytesNeeded: DWORD = 0;
         let mut dataLen: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -2813,8 +2783,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeSMIMECapabilities(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -2954,7 +2923,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePolicyQualifierUserNotice(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut notice: *const CERT_POLICY_QUALIFIER_USER_NOTICE =
             pvStructInfo as *const CERT_POLICY_QUALIFIER_USER_NOTICE;
         let mut items: [AsnEncodeSequenceItem; 2] =
@@ -2986,8 +2955,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePolicyQualifierUserNotice(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -3003,7 +2971,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSAttribute(
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let attr: *const CRYPT_ATTRIBUTE = pvStructInfo as *const CRYPT_ATTRIBUTE;
 
         if (*attr).pszObjId.is_null() {
@@ -3036,11 +3004,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSAttribute(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -3056,7 +3020,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSAttributes(
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut attributes: *const CRYPT_ATTRIBUTES = pvStructInfo as *const CRYPT_ATTRIBUTES;
         let mut desc: DERSetDescriptor = DERSetDescriptor {
             cItems: (*attributes).cAttr,
@@ -3077,11 +3041,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSAttributes(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -3181,28 +3141,25 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSContentInfo(
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
 
-    {
-        let info: *const CRYPT_CONTENT_INFO = pvStructInfo as *const CRYPT_CONTENT_INFO;
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let info: *const CRYPT_CONTENT_INFO = pvStructInfo as *const CRYPT_CONTENT_INFO;
 
-        if (*info).pszObjId.is_null() {
-            SetLastError(E_INVALIDARG as DWORD);
-        } else {
-            ret = CRYPT_AsnEncodePKCSContentInfoInternal(
-                dwCertEncodingType,
-                lpszStructType,
-                pvStructInfo,
-                dwFlags,
-                pEncodePara,
-                pbEncoded,
-                pcbEncoded,
-            );
+            if (*info).pszObjId.is_null() {
+                SetLastError(E_INVALIDARG as DWORD);
+            } else {
+                ret = CRYPT_AsnEncodePKCSContentInfoInternal(
+                    dwCertEncodingType,
+                    lpszStructType,
+                    pvStructInfo,
+                    dwFlags,
+                    pEncodePara,
+                    pbEncoded,
+                    pcbEncoded,
+                );
+            }
         }
-    }
-
-    // __EXCEPT handler: runs only when the protected body raised an exception.
-    // No exception is raised on this path, so the flag stays false.
-    let exception_raised: bool = false;
-    if exception_raised {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
 
@@ -3532,123 +3489,124 @@ unsafe extern "system" fn CRYPT_AsnEncodeUnicodeNameValue(
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
 
-    {
-        let value: *const CERT_NAME_VALUE = pvStructInfo as *const CERT_NAME_VALUE;
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let value: *const CERT_NAME_VALUE = pvStructInfo as *const CERT_NAME_VALUE;
 
-        match (*value).dwValueType {
-            CERT_RDN_ANY_TYPE | CERT_RDN_ENCODED_BLOB | CERT_RDN_OCTET_STRING => {
-                SetLastError(CRYPT_E_NOT_CHAR_STRING as DWORD);
-            }
-            CERT_RDN_NUMERIC_STRING => {
-                ret = CRYPT_AsnEncodeNumericString(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_PRINTABLE_STRING => {
-                ret = CRYPT_AsnEncodePrintableString(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_TELETEX_STRING => {
-                ret = CRYPT_AsnEncodeUnicodeStringCoerce(
-                    value,
-                    ASN_T61STRING as BYTE,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_VIDEOTEX_STRING => {
-                ret = CRYPT_AsnEncodeUnicodeStringCoerce(
-                    value,
-                    ASN_VIDEOTEXSTRING as BYTE,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_IA5_STRING => {
-                ret = CRYPT_AsnEncodeIA5String(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_GRAPHIC_STRING => {
-                ret = CRYPT_AsnEncodeUnicodeStringCoerce(
-                    value,
-                    ASN_GRAPHICSTRING as BYTE,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_VISIBLE_STRING => {
-                ret = CRYPT_AsnEncodeUnicodeStringCoerce(
-                    value,
-                    ASN_VISIBLESTRING as BYTE,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_GENERAL_STRING => {
-                ret = CRYPT_AsnEncodeUnicodeStringCoerce(
-                    value,
-                    ASN_GENERALSTRING as BYTE,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_UNIVERSAL_STRING => {
-                ret = CRYPT_AsnEncodeUniversalString(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_BMP_STRING => {
-                ret = CRYPT_AsnEncodeBMPString(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            CERT_RDN_UTF8_STRING => {
-                ret = CRYPT_AsnEncodeUTF8String(
-                    value,
-                    dwFlags,
-                    pEncodePara as *const CRYPT_ENCODE_PARA,
-                    pbEncoded,
-                    pcbEncoded,
-                );
-            }
-            _ => {
-                SetLastError(CRYPT_E_ASN1_CHOICE as DWORD);
+            match (*value).dwValueType {
+                CERT_RDN_ANY_TYPE | CERT_RDN_ENCODED_BLOB | CERT_RDN_OCTET_STRING => {
+                    SetLastError(CRYPT_E_NOT_CHAR_STRING as DWORD);
+                }
+                CERT_RDN_NUMERIC_STRING => {
+                    ret = CRYPT_AsnEncodeNumericString(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_PRINTABLE_STRING => {
+                    ret = CRYPT_AsnEncodePrintableString(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_TELETEX_STRING => {
+                    ret = CRYPT_AsnEncodeUnicodeStringCoerce(
+                        value,
+                        ASN_T61STRING as BYTE,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_VIDEOTEX_STRING => {
+                    ret = CRYPT_AsnEncodeUnicodeStringCoerce(
+                        value,
+                        ASN_VIDEOTEXSTRING as BYTE,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_IA5_STRING => {
+                    ret = CRYPT_AsnEncodeIA5String(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_GRAPHIC_STRING => {
+                    ret = CRYPT_AsnEncodeUnicodeStringCoerce(
+                        value,
+                        ASN_GRAPHICSTRING as BYTE,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_VISIBLE_STRING => {
+                    ret = CRYPT_AsnEncodeUnicodeStringCoerce(
+                        value,
+                        ASN_VISIBLESTRING as BYTE,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_GENERAL_STRING => {
+                    ret = CRYPT_AsnEncodeUnicodeStringCoerce(
+                        value,
+                        ASN_GENERALSTRING as BYTE,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_UNIVERSAL_STRING => {
+                    ret = CRYPT_AsnEncodeUniversalString(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_BMP_STRING => {
+                    ret = CRYPT_AsnEncodeBMPString(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                CERT_RDN_UTF8_STRING => {
+                    ret = CRYPT_AsnEncodeUTF8String(
+                        value,
+                        dwFlags,
+                        pEncodePara as *const CRYPT_ENCODE_PARA,
+                        pbEncoded,
+                        pcbEncoded,
+                    );
+                }
+                _ => {
+                    SetLastError(CRYPT_E_ASN1_CHOICE as DWORD);
+                }
             }
         }
-    }
-    if false {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
     }
     return ret;
@@ -3663,7 +3621,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeName(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_NAME_INFO = pvStructInfo as *const CERT_NAME_INFO;
         let mut bytesNeeded: DWORD = 0 as DWORD;
         let mut lenBytes: DWORD = 0;
@@ -3749,11 +3707,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeName(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -3935,7 +3889,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityKeyId(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CERT_AUTHORITY_KEY_ID_INFO =
             pvStructInfo as *const CERT_AUTHORITY_KEY_ID_INFO;
         let mut items: [AsnEncodeSequenceItem; 3] = [
@@ -4027,11 +3981,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityKeyId(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -4047,9 +3997,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAltName(
     pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    let mut _SEH2_Volatile0_local: i32 = 0;
-    let mut _SEH2_VolatileExceptionCode_local: u32 = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_ALT_NAME_INFO = pvStructInfo as *const CERT_ALT_NAME_INFO;
         let mut bytesNeeded: DWORD = 0;
         let mut dataLen: DWORD = 0;
@@ -4130,11 +4078,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAltName(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0_local != 0
-        || 0 as core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode_local as DWORD == 0xc0000005u32 as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -4150,7 +4094,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityKeyId2(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_AUTHORITY_KEY_ID2_INFO =
             pvStructInfo as *const CERT_AUTHORITY_KEY_ID2_INFO;
         let _ = 0;
@@ -4210,11 +4154,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityKeyId2(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -4266,9 +4206,9 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityInfoAccess(
     mut pbEncoded: *mut BYTE,
     pcbEncoded: *mut DWORD,
 ) -> BOOL {
-    let mut ret: BOOL;
+    let mut ret: BOOL = 0; // a page fault can reach the handler before the body assigns it
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut bytesNeeded: DWORD;
         let mut dataLen: DWORD;
         let mut lenBytes: DWORD = core::mem::zeroed();
@@ -4336,8 +4276,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeAuthorityInfoAccess(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -4352,56 +4291,56 @@ unsafe extern "system" fn CRYPT_AsnEncodeBasicConstraints(
     mut pbEncoded: *mut BYTE,
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
-    let mut ret: BOOL;
-    let mut seh_faulted: bool = false;
-    {
-        let info: *const CERT_BASIC_CONSTRAINTS_INFO =
-            pvStructInfo as *const CERT_BASIC_CONSTRAINTS_INFO;
-        let mut items: [AsnEncodeSequenceItem; 3] = [
-            AsnEncodeSequenceItem {
-                pvStructInfo: &raw const (*info).SubjectType as *const ::core::ffi::c_void,
-                encodeFunc: Some(
-                    CRYPT_AsnEncodeBits,
-                ),
-                size: 0 as DWORD,
-            },
-            AsnEncodeSequenceItem {
-                pvStructInfo: ::core::ptr::null::<::core::ffi::c_void>(),
-                encodeFunc: None,
-                size: 0,
-            },
-            AsnEncodeSequenceItem {
-                pvStructInfo: ::core::ptr::null::<::core::ffi::c_void>(),
-                encodeFunc: None,
-                size: 0,
-            },
-        ];
-        let mut cItem: DWORD = 0 as DWORD;
-        let _ = 1;
+    let mut ret: BOOL = 0; // a page fault can reach the handler before the body assigns it
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let info: *const CERT_BASIC_CONSTRAINTS_INFO =
+                pvStructInfo as *const CERT_BASIC_CONSTRAINTS_INFO;
+            let mut items: [AsnEncodeSequenceItem; 3] = [
+                AsnEncodeSequenceItem {
+                    pvStructInfo: &raw const (*info).SubjectType as *const ::core::ffi::c_void,
+                    encodeFunc: Some(
+                        CRYPT_AsnEncodeBits,
+                    ),
+                    size: 0 as DWORD,
+                },
+                AsnEncodeSequenceItem {
+                    pvStructInfo: ::core::ptr::null::<::core::ffi::c_void>(),
+                    encodeFunc: None,
+                    size: 0,
+                },
+                AsnEncodeSequenceItem {
+                    pvStructInfo: ::core::ptr::null::<::core::ffi::c_void>(),
+                    encodeFunc: None,
+                    size: 0,
+                },
+            ];
+            let mut cItem: DWORD = 0 as DWORD;
+            let _ = 1;
 
-        if (*info).fPathLenConstraint != 0 {
-            items[cItem as usize].pvStructInfo =
-                &raw const (*info).dwPathLenConstraint as *const ::core::ffi::c_void;
-            items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
-            cItem = cItem.wrapping_add(1);
+            if (*info).fPathLenConstraint != 0 {
+                items[cItem as usize].pvStructInfo =
+                    &raw const (*info).dwPathLenConstraint as *const ::core::ffi::c_void;
+                items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
+                cItem = cItem.wrapping_add(1);
+            }
+            if (*info).cSubtreesConstraint != 0 {
+                items[cItem as usize].pvStructInfo =
+                    &raw const (*info).cSubtreesConstraint as *const ::core::ffi::c_void;
+                items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSequenceOfAny);
+                cItem = cItem.wrapping_add(1);
+            }
+            ret = CRYPT_AsnEncodeSequence(
+                dwCertEncodingType,
+                &raw mut items as *mut AsnEncodeSequenceItem,
+                cItem,
+                dwFlags,
+                pEncodePara,
+                pbEncoded,
+                pcbEncoded,
+            );
         }
-        if (*info).cSubtreesConstraint != 0 {
-            items[cItem as usize].pvStructInfo =
-                &raw const (*info).cSubtreesConstraint as *const ::core::ffi::c_void;
-            items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSequenceOfAny);
-            cItem = cItem.wrapping_add(1);
-        }
-        ret = CRYPT_AsnEncodeSequence(
-            dwCertEncodingType,
-            &raw mut items as *mut AsnEncodeSequenceItem,
-            cItem,
-            dwFlags,
-            pEncodePara,
-            pbEncoded,
-            pcbEncoded,
-        );
-    }
-    if seh_faulted {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -4416,8 +4355,8 @@ unsafe extern "system" fn CRYPT_AsnEncodeBasicConstraints2(
     pbEncoded: *mut BYTE,
     pcbEncoded: *mut DWORD,
 ) -> BOOL {
-    let mut ret: BOOL;
-    {
+    let mut ret: BOOL = 0; // a page fault can reach the handler before the body assigns it
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_BASIC_CONSTRAINTS2_INFO = pvStructInfo as *const CERT_BASIC_CONSTRAINTS2_INFO;
         let mut items: [AsnEncodeSequenceItem; 2] =
             core::array::from_fn(|_| AsnEncodeSequenceItem {
@@ -4448,8 +4387,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeBasicConstraints2(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -4633,7 +4571,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertPolicies(
 ) -> BOOL {
     let mut ret: BOOL = FALSE as BOOL;
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CERT_POLICIES_INFO = pvStructInfo as *const CERT_POLICIES_INFO;
         let mut bytesNeeded: DWORD = 0 as DWORD;
         let mut lenBytes: DWORD = 0;
@@ -4712,11 +4650,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertPolicies(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
     }
     return ret;
@@ -4765,7 +4699,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertPolicyMappings(
     pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = (FALSE as i32);
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let info: *const CERT_POLICY_MAPPINGS_INFO = pvStructInfo as *const CERT_POLICY_MAPPINGS_INFO;
         let mut bytesNeeded: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -4841,8 +4775,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertPolicyMappings(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -4861,55 +4794,50 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertPolicyConstraints(
     let mut _SEH2_Volatile0_local: i32 = 0;
     let mut _SEH2_VolatileExceptionCode_local: DWORD = 0;
 
-    {
-        let info: *const CERT_POLICY_CONSTRAINTS_INFO =
-            pvStructInfo as *const CERT_POLICY_CONSTRAINTS_INFO;
-        let mut items: [AsnEncodeSequenceItem; 2] = core::mem::zeroed();
-        let mut swapped: [AsnEncodeTagSwappedItem; 2] = core::mem::zeroed();
-        let mut cItem: DWORD = 0;
-        let mut cSwapped: DWORD = 0;
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let info: *const CERT_POLICY_CONSTRAINTS_INFO =
+                pvStructInfo as *const CERT_POLICY_CONSTRAINTS_INFO;
+            let mut items: [AsnEncodeSequenceItem; 2] = core::mem::zeroed();
+            let mut swapped: [AsnEncodeTagSwappedItem; 2] = core::mem::zeroed();
+            let mut cItem: DWORD = 0;
+            let mut cSwapped: DWORD = 0;
 
-        if (*info).fRequireExplicitPolicy != 0 {
-            swapped[cSwapped as usize].tag = (ASN_CONTEXT | 0) as BYTE;
-            swapped[cSwapped as usize].pvStructInfo =
-                &raw const (*info).dwRequireExplicitPolicySkipCerts as *const core::ffi::c_void;
-            swapped[cSwapped as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
-            items[cItem as usize].pvStructInfo =
-                (&raw mut swapped as *mut AsnEncodeTagSwappedItem).offset(cSwapped as isize)
-                    as *mut AsnEncodeTagSwappedItem as *const core::ffi::c_void;
-            items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSwapTag);
-            cSwapped = cSwapped.wrapping_add(1);
-            cItem = cItem.wrapping_add(1);
+            if (*info).fRequireExplicitPolicy != 0 {
+                swapped[cSwapped as usize].tag = (ASN_CONTEXT | 0) as BYTE;
+                swapped[cSwapped as usize].pvStructInfo =
+                    &raw const (*info).dwRequireExplicitPolicySkipCerts as *const core::ffi::c_void;
+                swapped[cSwapped as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
+                items[cItem as usize].pvStructInfo =
+                    (&raw mut swapped as *mut AsnEncodeTagSwappedItem).offset(cSwapped as isize)
+                        as *mut AsnEncodeTagSwappedItem as *const core::ffi::c_void;
+                items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSwapTag);
+                cSwapped = cSwapped.wrapping_add(1);
+                cItem = cItem.wrapping_add(1);
+            }
+            if (*info).fInhibitPolicyMapping != 0 {
+                swapped[cSwapped as usize].tag = (ASN_CONTEXT | 1) as BYTE;
+                swapped[cSwapped as usize].pvStructInfo =
+                    &raw const (*info).dwInhibitPolicyMappingSkipCerts as *const core::ffi::c_void;
+                swapped[cSwapped as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
+                items[cItem as usize].pvStructInfo =
+                    (&raw mut swapped as *mut AsnEncodeTagSwappedItem).offset(cSwapped as isize)
+                        as *mut AsnEncodeTagSwappedItem as *const core::ffi::c_void;
+                items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSwapTag);
+                cSwapped = cSwapped.wrapping_add(1);
+                cItem = cItem.wrapping_add(1);
+            }
+            ret = CRYPT_AsnEncodeSequence(
+                dwCertEncodingType,
+                &raw mut items as *mut AsnEncodeSequenceItem,
+                cItem,
+                dwFlags,
+                core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
+                pbEncoded,
+                pcbEncoded,
+            );
         }
-        if (*info).fInhibitPolicyMapping != 0 {
-            swapped[cSwapped as usize].tag = (ASN_CONTEXT | 1) as BYTE;
-            swapped[cSwapped as usize].pvStructInfo =
-                &raw const (*info).dwInhibitPolicyMappingSkipCerts as *const core::ffi::c_void;
-            swapped[cSwapped as usize].encodeFunc = Some(CRYPT_AsnEncodeInt);
-            items[cItem as usize].pvStructInfo =
-                (&raw mut swapped as *mut AsnEncodeTagSwappedItem).offset(cSwapped as isize)
-                    as *mut AsnEncodeTagSwappedItem as *const core::ffi::c_void;
-            items[cItem as usize].encodeFunc = Some(CRYPT_AsnEncodeSwapTag);
-            cSwapped = cSwapped.wrapping_add(1);
-            cItem = cItem.wrapping_add(1);
-        }
-        ret = CRYPT_AsnEncodeSequence(
-            dwCertEncodingType,
-            &raw mut items as *mut AsnEncodeSequenceItem,
-            cItem,
-            dwFlags,
-            core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
-            pbEncoded,
-            pcbEncoded,
-        );
-    }
-    if _SEH2_Volatile0 != 0 {
-        SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
-    }
-    if _SEH2_Volatile0_local != 0
-        || 0 as core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode_local as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -4924,7 +4852,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeRsaPubKey_Bcrypt(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let hdr: *const BCRYPT_RSAKEY_BLOB = pvStructInfo as *const BCRYPT_RSAKEY_BLOB;
 
         let pubexp: *mut BYTE = (pvStructInfo as *mut BYTE)
@@ -4979,11 +4907,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeRsaPubKey_Bcrypt(
 
         CryptMemFree(pubexp_be as LPVOID);
         CryptMemFree(modulus_be as LPVOID);
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -4999,7 +4923,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeRsaPubKey(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut hdr: *const BLOBHEADER = pvStructInfo as *const BLOBHEADER;
         if (*hdr).bType as ::core::ffi::c_int != (PUBLICKEYBLOB as i32) {
             SetLastError(E_INVALIDARG as DWORD);
@@ -5041,11 +4965,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeRsaPubKey(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5057,48 +4977,46 @@ pub unsafe extern "system" fn CRYPT_AsnEncodeOctets(mut dwCertEncodingType: DWOR
     let mut blob: *const CRYPT_DATA_BLOB = pvStructInfo as *const CRYPT_DATA_BLOB;
     let mut bytesNeeded: DWORD = 0;
     let mut lenBytes: DWORD = 0;
-    WINE_TRACE!("(%ld, %p), %08lx, %p, %p, %ld\n", (*blob).cbData, (*blob).pbData, dwFlags, pEncodePara, pbEncoded, if !pbEncoded.is_null() { *pcbEncoded } else { 0 as DWORD });
-    CRYPT_EncodeLen(
-        (*blob).cbData,
-        ::core::ptr::null_mut::<BYTE>(),
-        &raw mut lenBytes,
-    );
-    bytesNeeded = (1 as DWORD)
-        .wrapping_add(lenBytes)
-        .wrapping_add((*blob).cbData);
-    if pbEncoded.is_null() {
-        *pcbEncoded = bytesNeeded;
-        ret = TRUE as BOOL;
-    } else {
-        ret = CRYPT_EncodeEnsureSpace(
-            dwFlags,
-            pEncodePara as *const CRYPT_ENCODE_PARA,
-            pbEncoded,
-            pcbEncoded,
-            bytesNeeded,
+    if ntdll_sys::seh::page_fault_catch(|| {
+        WINE_TRACE!("(%ld, %p), %08lx, %p, %p, %ld\n", (*blob).cbData, (*blob).pbData, dwFlags, pEncodePara, pbEncoded, if !pbEncoded.is_null() { *pcbEncoded } else { 0 as DWORD });
+        CRYPT_EncodeLen(
+            (*blob).cbData,
+            ::core::ptr::null_mut::<BYTE>(),
+            &raw mut lenBytes,
         );
-        if ret != 0 {
-            if dwFlags & CRYPT_ENCODE_ALLOC_FLAG as DWORD != 0 {
-                pbEncoded = *(pbEncoded as *mut *mut BYTE);
-            }
-            let fresh29 = pbEncoded;
-            pbEncoded = pbEncoded.offset(1);
-            *fresh29 = ASN_OCTETSTRING as BYTE;
-            CRYPT_EncodeLen((*blob).cbData, pbEncoded, &raw mut lenBytes);
-            pbEncoded = pbEncoded.offset(lenBytes as isize);
-            if (*blob).cbData != 0 {
-                memcpy(
-                    pbEncoded as *mut ::core::ffi::c_void,
-                    (*blob).pbData as *const ::core::ffi::c_void,
-                    (*blob).cbData as size_t,
-                );
+        bytesNeeded = (1 as DWORD)
+            .wrapping_add(lenBytes)
+            .wrapping_add((*blob).cbData);
+        if pbEncoded.is_null() {
+            *pcbEncoded = bytesNeeded;
+            ret = TRUE as BOOL;
+        } else {
+            ret = CRYPT_EncodeEnsureSpace(
+                dwFlags,
+                pEncodePara as *const CRYPT_ENCODE_PARA,
+                pbEncoded,
+                pcbEncoded,
+                bytesNeeded,
+            );
+            if ret != 0 {
+                if dwFlags & CRYPT_ENCODE_ALLOC_FLAG as DWORD != 0 {
+                    pbEncoded = *(pbEncoded as *mut *mut BYTE);
+                }
+                let fresh29 = pbEncoded;
+                pbEncoded = pbEncoded.offset(1);
+                *fresh29 = ASN_OCTETSTRING as BYTE;
+                CRYPT_EncodeLen((*blob).cbData, pbEncoded, &raw mut lenBytes);
+                pbEncoded = pbEncoded.offset(lenBytes as isize);
+                if (*blob).cbData != 0 {
+                    memcpy(
+                        pbEncoded as *mut ::core::ffi::c_void,
+                        (*blob).pbData as *const ::core::ffi::c_void,
+                        (*blob).cbData as size_t,
+                    );
+                }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5116,7 +5034,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeBits(
 ) -> BOOL {
     let mut ret: BOOL = 0;
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let blob: *const CRYPT_BIT_BLOB = pvStructInfo as *const CRYPT_BIT_BLOB;
         let mut bytesNeeded: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -5202,8 +5120,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeBits(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5219,59 +5136,53 @@ unsafe extern "system" fn CRYPT_AsnEncodeBitsSwapBytes(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
-        let blob: *const CRYPT_BIT_BLOB = pvStructInfo as *const CRYPT_BIT_BLOB;
-        let mut newBlob: CRYPT_BIT_BLOB = CRYPT_BIT_BLOB {
-            cbData: (*blob).cbData,
-            pbData: core::ptr::null_mut::<BYTE>(),
-            cUnusedBits: (*blob).cUnusedBits,
-        };
-
-        ret = TRUE as BOOL;
-        if newBlob.cbData != 0 {
-            newBlob.pbData = CryptMemAlloc(newBlob.cbData as ULONG) as *mut BYTE;
-            if !newBlob.pbData.is_null() {
-                let mut i: DWORD;
-
-                i = 0 as DWORD;
-                while i < newBlob.cbData {
-                    *newBlob
-                        .pbData
-                        .offset(
-                            newBlob
-                                .cbData
-                                .wrapping_sub(i)
-                                .wrapping_sub(1 as DWORD) as isize,
-                        ) = *(*blob).pbData.offset(i as isize);
-                    i = i.wrapping_add(1);
-                }
-            } else {
-                ret = FALSE as BOOL;
-            }
-        }
-        if ret != 0 {
-            ret = CRYPT_AsnEncodeBits(
-                dwCertEncodingType,
-                lpszStructType,
-                &raw mut newBlob as *const core::ffi::c_void,
-                dwFlags,
-                pEncodePara,
-                pbEncoded,
-                pcbEncoded,
-            );
-        }
-        CryptMemFree(newBlob.pbData as LPVOID);
-    }
-    {
-        let _SEH2_Volatile0_local: i32 = 0;
-        let _SEH2_VolatileExceptionCode_local: i32 = 0;
-        if _SEH2_Volatile0_local != 0
-            || 0 as core::ffi::c_int != 0
-                && _SEH2_VolatileExceptionCode_local as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD
+    if ntdll_sys::seh::page_fault_catch(|| {
         {
+            let blob: *const CRYPT_BIT_BLOB = pvStructInfo as *const CRYPT_BIT_BLOB;
+            let mut newBlob: CRYPT_BIT_BLOB = CRYPT_BIT_BLOB {
+                cbData: (*blob).cbData,
+                pbData: core::ptr::null_mut::<BYTE>(),
+                cUnusedBits: (*blob).cUnusedBits,
+            };
+
+            ret = TRUE as BOOL;
+            if newBlob.cbData != 0 {
+                newBlob.pbData = CryptMemAlloc(newBlob.cbData as ULONG) as *mut BYTE;
+                if !newBlob.pbData.is_null() {
+                    let mut i: DWORD;
+
+                    i = 0 as DWORD;
+                    while i < newBlob.cbData {
+                        *newBlob
+                            .pbData
+                            .offset(
+                                newBlob
+                                    .cbData
+                                    .wrapping_sub(i)
+                                    .wrapping_sub(1 as DWORD) as isize,
+                            ) = *(*blob).pbData.offset(i as isize);
+                        i = i.wrapping_add(1);
+                    }
+                } else {
+                    ret = FALSE as BOOL;
+                }
+            }
+            if ret != 0 {
+                ret = CRYPT_AsnEncodeBits(
+                    dwCertEncodingType,
+                    lpszStructType,
+                    &raw mut newBlob as *const core::ffi::c_void,
+                    dwFlags,
+                    pEncodePara,
+                    pbEncoded,
+                    pcbEncoded,
+                );
+            }
+            CryptMemFree(newBlob.pbData as LPVOID);
+        }
+    }) {
             SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
             ret = FALSE as BOOL;
-        }
     }
     return ret;
 }
@@ -5296,7 +5207,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeInteger(
 ) -> BOOL {
     let mut ret: BOOL = 0;
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut significantBytes: DWORD = 0;
         let mut lenBytes: DWORD = 0;
         let mut bytesNeeded: DWORD = 0;
@@ -5421,8 +5332,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeInteger(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5438,108 +5348,106 @@ unsafe extern "system" fn CRYPT_AsnEncodeUnsignedInteger(
     pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
-        let mut significantBytes: DWORD = 0;
-        let mut lenBytes: DWORD = 0;
-        let mut bytesNeeded: DWORD = 0;
-        let mut pad: BOOL = FALSE as BOOL;
-        let blob: *const CRYPT_INTEGER_BLOB = pvStructInfo as *const CRYPT_INTEGER_BLOB;
+    if ntdll_sys::seh::page_fault_catch(|| {
+        {
+            let mut significantBytes: DWORD = 0;
+            let mut lenBytes: DWORD = 0;
+            let mut bytesNeeded: DWORD = 0;
+            let mut pad: BOOL = FALSE as BOOL;
+            let blob: *const CRYPT_INTEGER_BLOB = pvStructInfo as *const CRYPT_INTEGER_BLOB;
 
-        significantBytes = (*blob).cbData;
-        if significantBytes != 0 {
-            /* positive, lop off leading (little-endian) zeroes */
-            while significantBytes > (0 as DWORD)
-                && *(*blob)
-                    .pbData
-                    .offset(significantBytes.wrapping_sub(1 as DWORD) as isize)
-                    == 0
-            {
-                significantBytes = significantBytes.wrapping_sub(1);
-            }
-            if significantBytes == (0 as DWORD) {
-                significantBytes = 1 as DWORD;
-            }
-            if (*(*blob)
-                .pbData
-                .offset(significantBytes.wrapping_sub(1 as DWORD) as isize)
-                as core::ffi::c_int)
-                > (0x7f as core::ffi::c_int)
-            {
-                pad = TRUE as BOOL;
-            }
-        }
-        if pad != 0 {
-            CRYPT_EncodeLen(
-                significantBytes.wrapping_add(1 as DWORD),
-                core::ptr::null_mut::<BYTE>(),
-                core::ptr::addr_of_mut!(lenBytes),
-            );
-        } else {
-            CRYPT_EncodeLen(
-                significantBytes,
-                core::ptr::null_mut::<BYTE>(),
-                core::ptr::addr_of_mut!(lenBytes),
-            );
-        }
-        bytesNeeded = (1 as DWORD)
-            .wrapping_add(lenBytes)
-            .wrapping_add(significantBytes);
-        if pad != 0 {
-            bytesNeeded = bytesNeeded.wrapping_add(1);
-        }
-        if pbEncoded.is_null() {
-            *pcbEncoded = bytesNeeded;
-            ret = TRUE as BOOL;
-        } else {
-            ret = CRYPT_EncodeEnsureSpace(
-                dwFlags,
-                pEncodePara as *const CRYPT_ENCODE_PARA,
-                pbEncoded,
-                pcbEncoded,
-                bytesNeeded,
-            );
-            if ret != 0 {
-                if (dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD)) != 0 {
-                    pbEncoded = *(pbEncoded as *mut *mut BYTE);
-                }
-                let fresh54 = pbEncoded;
-                pbEncoded = pbEncoded.offset(1);
-                *fresh54 = ASN_INTEGER as BYTE;
-                if pad != 0 {
-                    CRYPT_EncodeLen(
-                        significantBytes.wrapping_add(1 as DWORD),
-                        pbEncoded,
-                        core::ptr::addr_of_mut!(lenBytes),
-                    );
-                    pbEncoded = pbEncoded.offset(lenBytes as isize);
-                    let fresh55 = pbEncoded;
-                    pbEncoded = pbEncoded.offset(1);
-                    *fresh55 = 0 as BYTE;
-                } else {
-                    CRYPT_EncodeLen(
-                        significantBytes,
-                        pbEncoded,
-                        core::ptr::addr_of_mut!(lenBytes),
-                    );
-                    pbEncoded = pbEncoded.offset(lenBytes as isize);
-                }
-                while significantBytes > (0 as DWORD) {
-                    let fresh56 = pbEncoded;
-                    pbEncoded = pbEncoded.offset(1);
-                    *fresh56 = *(*blob)
+            significantBytes = (*blob).cbData;
+            if significantBytes != 0 {
+                /* positive, lop off leading (little-endian) zeroes */
+                while significantBytes > (0 as DWORD)
+                    && *(*blob)
                         .pbData
-                        .offset(significantBytes.wrapping_sub(1 as DWORD) as isize);
+                        .offset(significantBytes.wrapping_sub(1 as DWORD) as isize)
+                        == 0
+                {
                     significantBytes = significantBytes.wrapping_sub(1);
                 }
+                if significantBytes == (0 as DWORD) {
+                    significantBytes = 1 as DWORD;
+                }
+                if (*(*blob)
+                    .pbData
+                    .offset(significantBytes.wrapping_sub(1 as DWORD) as isize)
+                    as core::ffi::c_int)
+                    > (0x7f as core::ffi::c_int)
+                {
+                    pad = TRUE as BOOL;
+                }
+            }
+            if pad != 0 {
+                CRYPT_EncodeLen(
+                    significantBytes.wrapping_add(1 as DWORD),
+                    core::ptr::null_mut::<BYTE>(),
+                    core::ptr::addr_of_mut!(lenBytes),
+                );
+            } else {
+                CRYPT_EncodeLen(
+                    significantBytes,
+                    core::ptr::null_mut::<BYTE>(),
+                    core::ptr::addr_of_mut!(lenBytes),
+                );
+            }
+            bytesNeeded = (1 as DWORD)
+                .wrapping_add(lenBytes)
+                .wrapping_add(significantBytes);
+            if pad != 0 {
+                bytesNeeded = bytesNeeded.wrapping_add(1);
+            }
+            if pbEncoded.is_null() {
+                *pcbEncoded = bytesNeeded;
+                ret = TRUE as BOOL;
+            } else {
+                ret = CRYPT_EncodeEnsureSpace(
+                    dwFlags,
+                    pEncodePara as *const CRYPT_ENCODE_PARA,
+                    pbEncoded,
+                    pcbEncoded,
+                    bytesNeeded,
+                );
+                if ret != 0 {
+                    if (dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD)) != 0 {
+                        pbEncoded = *(pbEncoded as *mut *mut BYTE);
+                    }
+                    let fresh54 = pbEncoded;
+                    pbEncoded = pbEncoded.offset(1);
+                    *fresh54 = ASN_INTEGER as BYTE;
+                    if pad != 0 {
+                        CRYPT_EncodeLen(
+                            significantBytes.wrapping_add(1 as DWORD),
+                            pbEncoded,
+                            core::ptr::addr_of_mut!(lenBytes),
+                        );
+                        pbEncoded = pbEncoded.offset(lenBytes as isize);
+                        let fresh55 = pbEncoded;
+                        pbEncoded = pbEncoded.offset(1);
+                        *fresh55 = 0 as BYTE;
+                    } else {
+                        CRYPT_EncodeLen(
+                            significantBytes,
+                            pbEncoded,
+                            core::ptr::addr_of_mut!(lenBytes),
+                        );
+                        pbEncoded = pbEncoded.offset(lenBytes as isize);
+                    }
+                    while significantBytes > (0 as DWORD) {
+                        let fresh56 = pbEncoded;
+                        pbEncoded = pbEncoded.offset(1);
+                        *fresh56 = *(*blob)
+                            .pbData
+                            .offset(significantBytes.wrapping_sub(1 as DWORD) as isize);
+                        significantBytes = significantBytes.wrapping_sub(1);
+                    }
+                }
             }
         }
-    }
-    {
-        let _seh_volatile_exc: BOOL = 0;
-        if _seh_volatile_exc != 0 {
+    }) {
             SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
             ret = FALSE as BOOL;
-        }
     }
     return ret;
 }
@@ -5565,7 +5473,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeEnumerated(dwCertEncodingType: DWORD, l
 }
 unsafe extern "system" fn CRYPT_AsnEncodeUtcTime(dwCertEncodingType: DWORD, lpszStructType: LPCSTR, pvStructInfo: *const core::ffi::c_void, dwFlags: DWORD, pEncodePara: PCRYPT_ENCODE_PARA, pbEncoded: *mut BYTE, pcbEncoded: *mut DWORD) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut sysTime: SYSTEMTIME = core::mem::zeroed();
         let bytesNeeded: DWORD = 15;
         let mut buf: [core::ffi::c_char; 40] = [0; 40];
@@ -5607,8 +5515,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeUtcTime(dwCertEncodingType: DWORD, lpsz
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 || 0 as core::ffi::c_int != 0 && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -5625,7 +5532,7 @@ unsafe extern "C" fn CRYPT_AsnEncodeGeneralizedTime(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut sysTime: SYSTEMTIME = core::mem::zeroed();
         let bytesNeeded: DWORD = 17;
         let mut buf: [::core::ffi::c_char; 40] =
@@ -5674,8 +5581,7 @@ unsafe extern "C" fn CRYPT_AsnEncodeGeneralizedTime(
                 );
             }
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5691,40 +5597,41 @@ unsafe extern "system" fn CRYPT_AsnEncodeChoiceOfTime(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    let mut _seh_raised: bool = false;
 
-    {
-        let mut sysTime: SYSTEMTIME = core::mem::zeroed();
-
-        /* Check the year, if it's in the UTCTime range call that encode func */
-        if FileTimeToSystemTime(pvStructInfo as *const FILETIME, core::ptr::addr_of_mut!(sysTime)) == 0 {
-            return (FALSE) as BOOL;
-        }
-        if (*core::ptr::addr_of!(sysTime)).wYear as core::ffi::c_int >= 1950
-            && (*core::ptr::addr_of!(sysTime)).wYear as core::ffi::c_int <= 2050
+    if ntdll_sys::seh::page_fault_catch(|| {
         {
-            ret = CRYPT_AsnEncodeUtcTime(
-                dwCertEncodingType,
-                lpszStructType,
-                pvStructInfo,
-                dwFlags,
-                pEncodePara,
-                pbEncoded,
-                pcbEncoded,
-            );
-        } else {
-            ret = CRYPT_AsnEncodeGeneralizedTime(
-                dwCertEncodingType,
-                lpszStructType,
-                pvStructInfo,
-                dwFlags,
-                pEncodePara,
-                pbEncoded,
-                pcbEncoded,
-            );
+            let mut sysTime: SYSTEMTIME = core::mem::zeroed();
+
+            /* Check the year, if it's in the UTCTime range call that encode func */
+            if FileTimeToSystemTime(pvStructInfo as *const FILETIME, core::ptr::addr_of_mut!(sysTime)) == 0 {
+                ret = FALSE as BOOL; // the C returns FALSE from inside __TRY; leave the guarded body with it
+                return;
+            }
+            if (*core::ptr::addr_of!(sysTime)).wYear as core::ffi::c_int >= 1950
+                && (*core::ptr::addr_of!(sysTime)).wYear as core::ffi::c_int <= 2050
+            {
+                ret = CRYPT_AsnEncodeUtcTime(
+                    dwCertEncodingType,
+                    lpszStructType,
+                    pvStructInfo,
+                    dwFlags,
+                    pEncodePara,
+                    pbEncoded,
+                    pcbEncoded,
+                );
+            } else {
+                ret = CRYPT_AsnEncodeGeneralizedTime(
+                    dwCertEncodingType,
+                    lpszStructType,
+                    pvStructInfo,
+                    dwFlags,
+                    pEncodePara,
+                    pbEncoded,
+                    pcbEncoded,
+                );
+            }
         }
-    }
-    if _seh_raised {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -5741,7 +5648,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeSequenceOfAny(
 ) -> BOOL {
     let mut ret: BOOL = 0;
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut bytesNeeded: DWORD = 0;
         let mut dataLen: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -5799,11 +5706,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeSequenceOfAny(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -5899,7 +5802,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCRLDistPoints(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CRL_DIST_POINTS_INFO = pvStructInfo as *const CRL_DIST_POINTS_INFO;
         if (*info).cDistPoint == 0 {
             SetLastError(E_INVALIDARG as DWORD);
@@ -5977,11 +5880,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCRLDistPoints(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -5996,92 +5895,90 @@ unsafe extern "system" fn CRYPT_AsnEncodeEnhancedKeyUsage(
     mut pbEncoded: *mut BYTE,
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
-    let mut ret: BOOL;
+    let mut ret: BOOL = 0; // a page fault can reach the handler before the body assigns it
     let mut usage: *const CERT_ENHKEY_USAGE = pvStructInfo as *const CERT_ENHKEY_USAGE;
     let mut bytesNeeded: DWORD = 0 as DWORD;
     let mut lenBytes: DWORD = 0;
     let mut size: DWORD = 0;
     let mut i: DWORD = 0;
-    ret = TRUE as BOOL;
-    i = 0 as DWORD;
-    while ret != 0 && i < (*usage).cUsageIdentifier {
-        ret = CRYPT_AsnEncodeOid(
-            dwCertEncodingType,
-            ::core::ptr::null::<CHAR>(),
-            *(*usage).rgpszUsageIdentifier.offset(i as isize) as *const ::core::ffi::c_void,
-            dwFlags & !(CRYPT_ENCODE_ALLOC_FLAG as DWORD),
-            ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
-            ::core::ptr::null_mut::<BYTE>(),
-            &raw mut size,
-        );
-        if ret != 0 {
-            bytesNeeded = bytesNeeded.wrapping_add(size);
-        }
-        i = i.wrapping_add(1);
-    }
-    CRYPT_EncodeLen(
-        bytesNeeded,
-        ::core::ptr::null_mut::<BYTE>(),
-        &raw mut lenBytes,
-    );
-    bytesNeeded = bytesNeeded.wrapping_add((1 as DWORD).wrapping_add(lenBytes));
-    if ret != 0 {
-        if pbEncoded.is_null() {
-            *pcbEncoded = bytesNeeded;
-        } else {
-            ret = CRYPT_EncodeEnsureSpace(
-                dwFlags,
-                pEncodePara as *const CRYPT_ENCODE_PARA,
-                pbEncoded,
-                pcbEncoded,
-                bytesNeeded,
+    if ntdll_sys::seh::page_fault_catch(|| {
+        ret = TRUE as BOOL;
+        i = 0 as DWORD;
+        while ret != 0 && i < (*usage).cUsageIdentifier {
+            ret = CRYPT_AsnEncodeOid(
+                dwCertEncodingType,
+                ::core::ptr::null::<CHAR>(),
+                *(*usage).rgpszUsageIdentifier.offset(i as isize) as *const ::core::ffi::c_void,
+                dwFlags & !(CRYPT_ENCODE_ALLOC_FLAG as DWORD),
+                ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
+                ::core::ptr::null_mut::<BYTE>(),
+                &raw mut size,
             );
             if ret != 0 {
-                let mut out: *mut BYTE = ::core::ptr::null_mut::<BYTE>();
-                if dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD) != 0 {
-                    pbEncoded = *(pbEncoded as *mut *mut BYTE);
-                }
-                out = pbEncoded;
-                let fresh15 = out;
-                out = out.offset(1);
-                *fresh15 = ASN_SEQUENCEOF as BYTE;
-                CRYPT_EncodeLen(
-                    bytesNeeded
-                        .wrapping_sub(lenBytes)
-                        .wrapping_sub(1 as DWORD),
-                    out,
-                    &raw mut lenBytes,
+                bytesNeeded = bytesNeeded.wrapping_add(size);
+            }
+            i = i.wrapping_add(1);
+        }
+        CRYPT_EncodeLen(
+            bytesNeeded,
+            ::core::ptr::null_mut::<BYTE>(),
+            &raw mut lenBytes,
+        );
+        bytesNeeded = bytesNeeded.wrapping_add((1 as DWORD).wrapping_add(lenBytes));
+        if ret != 0 {
+            if pbEncoded.is_null() {
+                *pcbEncoded = bytesNeeded;
+            } else {
+                ret = CRYPT_EncodeEnsureSpace(
+                    dwFlags,
+                    pEncodePara as *const CRYPT_ENCODE_PARA,
+                    pbEncoded,
+                    pcbEncoded,
+                    bytesNeeded,
                 );
-                out = out.offset(lenBytes as isize);
-                i = 0 as DWORD;
-                while ret != 0 && i < (*usage).cUsageIdentifier {
-                    size = bytesNeeded;
-                    ret = CRYPT_AsnEncodeOid(
-                        dwCertEncodingType,
-                        ::core::ptr::null::<CHAR>(),
-                        *(*usage).rgpszUsageIdentifier.offset(i as isize)
-                            as *const ::core::ffi::c_void,
-                        dwFlags & !(CRYPT_ENCODE_ALLOC_FLAG as DWORD),
-                        ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
-                        out,
-                        &raw mut size,
-                    );
-                    if ret != 0 {
-                        out = out.offset(size as isize);
-                        bytesNeeded = bytesNeeded.wrapping_sub(size);
+                if ret != 0 {
+                    let mut out: *mut BYTE = ::core::ptr::null_mut::<BYTE>();
+                    if dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD) != 0 {
+                        pbEncoded = *(pbEncoded as *mut *mut BYTE);
                     }
-                    i = i.wrapping_add(1);
-                }
-                if ret == 0 && dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD) != 0 {
-                    CRYPT_FreeSpace(pEncodePara as *const CRYPT_ENCODE_PARA, pbEncoded as LPVOID);
+                    out = pbEncoded;
+                    let fresh15 = out;
+                    out = out.offset(1);
+                    *fresh15 = ASN_SEQUENCEOF as BYTE;
+                    CRYPT_EncodeLen(
+                        bytesNeeded
+                            .wrapping_sub(lenBytes)
+                            .wrapping_sub(1 as DWORD),
+                        out,
+                        &raw mut lenBytes,
+                    );
+                    out = out.offset(lenBytes as isize);
+                    i = 0 as DWORD;
+                    while ret != 0 && i < (*usage).cUsageIdentifier {
+                        size = bytesNeeded;
+                        ret = CRYPT_AsnEncodeOid(
+                            dwCertEncodingType,
+                            ::core::ptr::null::<CHAR>(),
+                            *(*usage).rgpszUsageIdentifier.offset(i as isize)
+                                as *const ::core::ffi::c_void,
+                            dwFlags & !(CRYPT_ENCODE_ALLOC_FLAG as DWORD),
+                            ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
+                            out,
+                            &raw mut size,
+                        );
+                        if ret != 0 {
+                            out = out.offset(size as isize);
+                            bytesNeeded = bytesNeeded.wrapping_sub(size);
+                        }
+                        i = i.wrapping_add(1);
+                    }
+                    if ret == 0 && dwFlags & (CRYPT_ENCODE_ALLOC_FLAG as DWORD) != 0 {
+                        CRYPT_FreeSpace(pEncodePara as *const CRYPT_ENCODE_PARA, pbEncoded as LPVOID);
+                    }
                 }
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || _SEH2_Volatile0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -6097,7 +5994,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeIssuingDistPoint(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut point: *const CRL_ISSUING_DIST_POINT = pvStructInfo as *const CRL_ISSUING_DIST_POINT;
         let mut items: [AsnEncodeSequenceItem; 6] = core::mem::zeroed();
         let _items_init = 0;
@@ -6195,8 +6092,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeIssuingDistPoint(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -6294,7 +6190,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeNameConstraints(mut dwCertEncodingType:
         cBlob: 0 as DWORD,
         rgBlob: ::core::ptr::null_mut::<_CRYPTOAPI_BLOB>(),
     };
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut constraints: *const CERT_NAME_CONSTRAINTS_INFO = pvStructInfo as *const CERT_NAME_CONSTRAINTS_INFO;
         let _ = (0, 0);
         let mut items: [AsnEncodeSequenceItem; 2] = [
@@ -6441,11 +6337,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeNameConstraints(mut dwCertEncodingType:
             LocalFree((*excluded.rgBlob.offset(i as isize)).pbData as HLOCAL);
             i = i.wrapping_add(1);
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     CryptMemFree(permitted.rgBlob as LPVOID);
@@ -6505,7 +6397,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSSignerInfo(
         SetLastError(E_INVALIDARG as DWORD);
         return (FALSE) as BOOL;
     }
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CMSG_SIGNER_INFO = pvStructInfo as *const CMSG_SIGNER_INFO;
         if (*info).Issuer.cbData == 0 {
             SetLastError(E_INVALIDARG as DWORD);
@@ -6613,11 +6505,7 @@ unsafe extern "system" fn CRYPT_AsnEncodePKCSSignerInfo(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -6638,7 +6526,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCMSSignerInfo(
         return (FALSE) as BOOL;
     }
 
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const CMSG_CMS_SIGNER_INFO = pvStructInfo as *const CMSG_CMS_SIGNER_INFO;
 
         if (*info).SignerId.dwIdChoice != CERT_ID_ISSUER_SERIAL_NUMBER as DWORD
@@ -6732,8 +6620,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCMSSignerInfo(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
     }
     return ret;
@@ -7042,7 +6929,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertId(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut id: *const OCSP_CERT_ID = pvStructInfo as *const OCSP_CERT_ID;
         let mut items: [AsnEncodeSequenceItem; 4] = [
             AsnEncodeSequenceItem {
@@ -7084,8 +6971,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeCertId(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0 {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = (FALSE as i32);
     }
@@ -7102,7 +6988,7 @@ unsafe extern "C" fn CRYPT_AsnEncodeOCSPRequestEntry(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const OCSP_REQUEST_ENTRY = pvStructInfo as *const OCSP_REQUEST_ENTRY;
         let mut items: [AsnEncodeSequenceItem; 1] = [AsnEncodeSequenceItem {
             pvStructInfo: &raw const (*info).CertId as *const ::core::ffi::c_void,
@@ -7126,11 +7012,7 @@ unsafe extern "C" fn CRYPT_AsnEncodeOCSPRequestEntry(
                 pcbEncoded,
             );
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -7146,9 +7028,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPRequestEntries(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    let mut _SEH2_Volatile0_local: ::core::ffi::c_int = 0;
-    let mut _SEH2_VolatileExceptionCode_local: ::core::ffi::c_uint = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut bytesNeeded: DWORD = 0;
         let mut dataLen: DWORD = 0;
         let mut lenBytes: DWORD = 0;
@@ -7225,11 +7105,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPRequestEntries(
                 }
             }
         }
-    }
-    if _SEH2_Volatile0_local != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode_local as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
         ret = FALSE as BOOL;
     }
@@ -7245,7 +7121,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPRequest(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const OCSP_REQUEST_INFO = pvStructInfo as *const OCSP_REQUEST_INFO;
         if (*info).dwVersion != OCSP_REQUEST_V1 as DWORD {
             SetLastError(E_INVALIDARG as DWORD);
@@ -7285,11 +7161,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPRequest(
                 );
             }
         }
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }
@@ -7305,7 +7177,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPSignedRequest(
     mut pcbEncoded: *mut DWORD,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    {
+    if ntdll_sys::seh::page_fault_catch(|| {
         let mut info: *const OCSP_SIGNED_REQUEST_INFO = pvStructInfo as *const OCSP_SIGNED_REQUEST_INFO;
         let mut items: [AsnEncodeSequenceItem; 1] = [AsnEncodeSequenceItem {
             pvStructInfo: &raw const (*info).ToBeSigned as *const ::core::ffi::c_void,
@@ -7327,11 +7199,7 @@ unsafe extern "system" fn CRYPT_AsnEncodeOCSPSignedRequest(
             pbEncoded,
             pcbEncoded,
         );
-    }
-    if _SEH2_Volatile0 != 0
-        || 0 as ::core::ffi::c_int != 0
-            && _SEH2_VolatileExceptionCode as DWORD == 0xc0000005 as ::core::ffi::c_uint as DWORD
-    {
+    }) {
         SetLastError((STATUS_ACCESS_VIOLATION) as DWORD);
         ret = FALSE as BOOL;
     }

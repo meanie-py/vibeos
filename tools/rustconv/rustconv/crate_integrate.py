@@ -1164,7 +1164,11 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
         stmt = out.rfind(";", 0, m.start())
         stmt = max(stmt, out.rfind("{", 0, m.start()), out.rfind("}", 0, m.start()))
         bound = re.match(r"\s*let\s+(?:mut\s+)?(\w+)\b", out[stmt + 1 : m.start()])
-        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", out[m.end() :]):
+        # The bound name must be CALLED in the same function: the rest of the file would let a
+        # reused name in a later fn vouch for a value that is never called here.
+        nxt = _NEXT_FN.search(out, m.end())
+        rest = out[m.end() : nxt.start() if nxt else len(out)]
+        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", rest):
             continue
         pieces += [out[last : m.start()], ".unwrap_unchecked()"]
         last = m.end() - 1  # keep the `;`
@@ -1177,7 +1181,13 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
 _REWRAPPED_FN_EXPECT = re.compile(
     r"\.expect\(\s*\"non-null function pointer\"\s*\)(\s*,?\s*\)\s*\.unwrap_unchecked\(\)\s*\()"
 )
-_BOUND_FN_EXPECT = re.compile(r"\.expect\(\s*\"non-null function pointer\"\s*\)\s*;")
+# c2rust's `.expect("non-null function pointer")`, or the model's bare `.unwrap()` -- usbhub3's
+# C++ member-pointer calls `let Then = (*this_).m_Then.unwrap(); Then(&mut *obj)`, nine of them:
+# `(this->*m_Then)()` in the C, which calls without a check.
+_BOUND_FN_EXPECT = re.compile(r"\.(?:expect\(\s*\"non-null function pointer\"\s*\)|unwrap\(\))\s*;")
+_NEXT_FN = re.compile(
+    r"(?m)^\s*(?:pub(?:\([\w:]+\))?\s+)?(?:const\s+)?(?:unsafe\s+)?(?:extern\s+\"\w+\"\s+)?fn\s"
+)
 
 
 def integrate(

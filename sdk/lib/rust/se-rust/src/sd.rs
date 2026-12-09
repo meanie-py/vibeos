@@ -595,15 +595,29 @@ pub unsafe extern "system" fn SeQuerySecurityDescriptorInfo(
         Control |= (*ObjectSd).Control & (SE_DACL_DEFAULTED | SE_DACL_PRESENT);
     }
 
-    if (*SecurityInformation & SACL_SECURITY_INFORMATION != 0) &&
-       ((*ObjectSd).Control & SE_SACL_PRESENT != 0)
-    {
+    // The SACL holds both audit ACEs (ACCESS_SYSTEM_SECURITY) and the integrity label
+    // (READ_CONTROL), so return just the ACEs of the classes asked for.
+    let mut _label_sacl_guard = None;
+    let want_sacl = *SecurityInformation & SACL_SECURITY_INFORMATION != 0;
+    let want_label = *SecurityInformation & crate::integrity::LABEL_SECURITY_INFORMATION != 0;
+    if (want_sacl || want_label) && ((*ObjectSd).Control & SE_SACL_PRESENT != 0) {
         Sacl = SepGetSaclFromDescriptor(ObjectSd);
+        if !(want_sacl && want_label) {
+            use crate::integrity::{merge_sacl, Keep};
+            let k = if want_label { Keep::Labels } else { Keep::Others };
+            // Only the ACEs of the class asked for; none of them means no SACL.
+            Sacl = match merge_sacl(&[(Sacl, k)], None, PagedPool, TAG_SD) {
+                Ok(p) => p,
+                Err(e) => return e,
+            };
+            if !Sacl.is_null() {
+                _label_sacl_guard = Some(PoolAllocGuard::new(Sacl as PVOID, TAG_SD));
+            }
+        }
         if !Sacl.is_null() {
             SaclLength = ((*Sacl).AclSize as ULONG + 3) & !3 ;
+            Control |= (*ObjectSd).Control & (SE_SACL_DEFAULTED | SE_SACL_PRESENT);
         }
-
-        Control |= (*ObjectSd).Control & (SE_SACL_DEFAULTED | SE_SACL_PRESENT);
     }
 
     SdLength = OwnerLength + GroupLength + DaclLength + SaclLength +
@@ -701,6 +715,24 @@ pub unsafe extern "system" fn SeSetSecurityDescriptorInfo(
     )
 }
 
+/// A caller may set any label up to its own level; above it needs SeRelabelPrivilege, as
+/// on Windows (otherwise a Low process could mark its object System and lock everyone out).
+unsafe fn check_relabel(new_sacl: PACL) -> Result<(), NTSTATUS> {
+    let Some((rid, _)) = crate::integrity::object_label(new_sacl) else { return Ok(()) };
+    let mut ctx: SECURITY_SUBJECT_CONTEXT = core::mem::zeroed();
+    crate::subject::SeCaptureSubjectContext(&mut ctx);
+    let token = if !ctx.ClientToken.is_null() { ctx.ClientToken } else { ctx.PrimaryToken } as PTOKEN;
+    let allowed = match crate::integrity::token_rid(token) {
+        Some(own) if rid > own => {
+            let relabel = LUID { LowPart: crate::integrity::SE_RELABEL_PRIVILEGE, HighPart: 0 };
+            crate::priv_::SepSinglePrivilegeCheck(relabel, token, 1 /* UserMode */) != 0
+        }
+        _ => true,
+    };
+    crate::subject::SeReleaseSubjectContext(&mut ctx);
+    if allowed { Ok(()) } else { Err(crate::integrity::STATUS_INVALID_LABEL) }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn SeSetSecurityDescriptorInfoEx(
     Object: PVOID,
@@ -765,9 +797,37 @@ pub unsafe extern "system" fn SeSetSecurityDescriptorInfoEx(
     }
     DaclLength = if !Dacl.is_null() { ((*Dacl).AclSize as ULONG + 3) & !3  } else { 0 };
 
-    if SecurityInformation & SACL_SECURITY_INFORMATION != 0 {
+    // The SACL carries two classes set separately: audit ACEs (SACL_SECURITY_INFORMATION) and
+    // the integrity label (LABEL_SECURITY_INFORMATION). Setting one keeps the object's other.
+    let set_sacl = SecurityInformation & SACL_SECURITY_INFORMATION != 0;
+    let set_label = SecurityInformation & crate::integrity::LABEL_SECURITY_INFORMATION != 0;
+    let mut _merged_guard = None;
+    if set_label {
+        if let Err(e) = check_relabel(SepGetSaclFromDescriptor(SecurityDescriptor)) {
+            return e;
+        }
+        crate::integrity::report_relabel(SepGetSaclFromDescriptor(SecurityDescriptor));
+    }
+    if set_sacl && set_label {
         Sacl = SepGetSaclFromDescriptor(SecurityDescriptor);
         Control |= (*SecurityDescriptor).Control & (SE_SACL_DEFAULTED | SE_SACL_PRESENT);
+    } else if set_sacl || set_label {
+        use crate::integrity::{merge_sacl, Keep};
+        let new = SepGetSaclFromDescriptor(SecurityDescriptor);
+        let old = SepGetSaclFromDescriptor(ObjectSd as PISECURITY_DESCRIPTOR);
+        let parts = if set_label {
+            [(new, Keep::Labels), (old, Keep::Others)]
+        } else {
+            [(old, Keep::Labels), (new, Keep::Others)]
+        };
+        Sacl = match merge_sacl(&parts, None, PagedPool, TAG_SD) {
+            Ok(p) => p,
+            Err(e) => return e,
+        };
+        if !Sacl.is_null() {
+            _merged_guard = Some(PoolAllocGuard::new(Sacl as PVOID, TAG_SD));
+            Control |= SE_SACL_PRESENT;
+        }
     } else {
         Sacl = SepGetSaclFromDescriptor(ObjectSd as PISECURITY_DESCRIPTOR);
         Control |= (*ObjectSd).Control & (SE_SACL_DEFAULTED | SE_SACL_PRESENT);
@@ -964,6 +1024,93 @@ pub unsafe extern "system" fn SeDeassignSecurity(
     }
 
     STATUS_SUCCESS
+}
+
+/// A copy of the self-relative `sd` (PagedPool, TAG_SD) whose SACL is `sacl` plus a label
+/// ACE (level, policy). Owner, group and DACL are copied unchanged.
+/// `replace` drops the SACL's existing label ACEs first; otherwise they stay ahead of the
+/// new one (and, being first, keep deciding).
+unsafe fn relabel_descriptor(
+    sd: PISECURITY_DESCRIPTOR_RELATIVE,
+    sacl: PACL,
+    label: (ULONG, ULONG),
+    replace: bool,
+) -> Result<PISECURITY_DESCRIPTOR_RELATIVE, NTSTATUS> {
+    use crate::integrity::{merge_sacl, Keep};
+    let new_sacl = if replace {
+        merge_sacl(&[(sacl, Keep::Others)], Some(label), PagedPool, TAG_SD)?
+    } else {
+        merge_sacl(&[(sacl, Keep::Labels), (sacl, Keep::Others)], Some(label), PagedPool, TAG_SD)?
+    };
+    let _sacl_guard = PoolAllocGuard::new(new_sacl as PVOID, TAG_SD);
+    let base = sd as PISECURITY_DESCRIPTOR;
+    let owner = SepGetOwnerFromDescriptor(base.cast());
+    let group = SepGetGroupFromDescriptor(base);
+    let dacl = SepGetDaclFromDescriptor(base);
+    let len = |p: *const u8, n: ULONG| if p.is_null() { 0 } else { (n + 3) & !3 };
+    let parts: [(*const u8, ULONG); 4] = [
+        (new_sacl as *const u8, len(new_sacl as *const u8, (*new_sacl).AclSize as ULONG)),
+        (dacl as *const u8, if dacl.is_null() { 0 } else { len(dacl as *const u8, (*dacl).AclSize as ULONG) }),
+        (owner as *const u8, if owner.is_null() { 0 } else { len(owner as *const u8, RtlLengthSid(owner)) }),
+        (group as *const u8, if group.is_null() { 0 } else { len(group as *const u8, RtlLengthSid(group)) }),
+    ];
+    let header = core::mem::size_of::<_SECURITY_DESCRIPTOR_RELATIVE>() as ULONG;
+    let total = header + parts.iter().map(|p| p.1).sum::<ULONG>();
+    let new = ExAllocatePoolWithTag(PagedPool, total as SIZE_T, TAG_SD) as PISECURITY_DESCRIPTOR_RELATIVE;
+    if new.is_null() {
+        return Err(STATUS_INSUFFICIENT_RESOURCES);
+    }
+    core::ptr::write_bytes(new as *mut u8, 0, total as usize);
+    RtlCreateSecurityDescriptorRelative(new, SECURITY_DESCRIPTOR_REVISION);
+    (*new).Control = (*sd).Control | SE_SACL_PRESENT | SE_SELF_RELATIVE;
+    let mut cur = header;
+    let mut offsets = [0u32; 4];
+    for (i, &(p, n)) in parts.iter().enumerate() {
+        if n != 0 {
+            // A SID's length may not be a multiple of 4; copy its own bytes, pad stays zero.
+            let bytes = match i {
+                2 => RtlLengthSid(owner),
+                3 => RtlLengthSid(group),
+                _ => n,
+            };
+            core::ptr::copy_nonoverlapping(p, (new as *mut u8).add(cur as usize), bytes as usize);
+            offsets[i] = cur;
+            cur += n;
+        }
+    }
+    (*new).Sacl = offsets[0];
+    (*new).Dacl = offsets[1];
+    (*new).Owner = offsets[2];
+    (*new).Group = offsets[3];
+    Ok(new)
+}
+
+/// A token object carries its own integrity level as its label (no-write-up), as on
+/// Windows: a Low process must be able to open its own Low token for TOKEN_ADJUST_DEFAULT,
+/// and an unlabelled token reads as Medium. ObAssignSecurity calls this for every token it
+/// inserts; `*Descriptor` is the self-relative PagedPool/TAG_SD descriptor SeAssignSecurity
+/// made, replaced in place. A token without an integrity group is left unlabelled.
+#[no_mangle]
+pub unsafe extern "system" fn SepLabelTokenDescriptor(
+    Descriptor: *mut PSECURITY_DESCRIPTOR,
+    Token: PVOID,
+) -> NTSTATUS {
+    let Some(rid) = crate::integrity::token_rid(Token as PTOKEN) else {
+        return STATUS_SUCCESS;
+    };
+    let old = *Descriptor as PISECURITY_DESCRIPTOR_RELATIVE;
+    if old.is_null() {
+        return STATUS_SUCCESS;
+    }
+    let sacl = SepGetSaclFromDescriptor(old as PISECURITY_DESCRIPTOR);
+    match relabel_descriptor(old, sacl, (rid, crate::integrity::SYSTEM_MANDATORY_LABEL_NO_WRITE_UP), true) {
+        Ok(new) => {
+            ExFreePoolWithTag(old as PVOID, TAG_SD);
+            *Descriptor = new as PSECURITY_DESCRIPTOR;
+            STATUS_SUCCESS
+        }
+        Err(e) => e,
+    }
 }
 
 #[no_mangle]
@@ -1232,6 +1379,25 @@ pub unsafe extern "system" fn SeAssignSecurityEx(
             GroupLength as usize,
         );
         (*Descriptor).Group = Current;
+    }
+
+    // A creator below Medium labels what it creates with its own level (Windows does the
+    // same), or it could not write an object it just made: unlabelled reads as Medium.
+    let mut Descriptor = Descriptor;
+    let sacl_now = SepGetSaclFromDescriptor(Descriptor as PISECURITY_DESCRIPTOR);
+    if let Some(label) = crate::integrity::creator_label(Token, sacl_now) {
+        match relabel_descriptor(Descriptor, sacl_now, label, false) {
+            Ok(d) => {
+                ExFreePoolWithTag(Descriptor as PVOID, TAG_SD);
+                Descriptor = d;
+            }
+            Err(e) => {
+                ExFreePoolWithTag(Descriptor as PVOID, TAG_SD);
+                SeUnlockSubjectContext(SubjectContext);
+                core::ptr::write_volatile(NewDescriptor, core::ptr::null_mut());
+                return e;
+            }
+        }
     }
 
     SeUnlockSubjectContext(SubjectContext);

@@ -508,6 +508,11 @@ struct CSide {
     partly_unjudged: Option<String>,
     /// site -> its own TU, which needs a header the build has not generated.
     own_gap: BTreeMap<usize, PathBuf>,
+    /// site -> the arches whose probe of it failed on a header the build has not generated
+    /// and that no other TU answered. A verdict for that site covers fewer arches than a
+    /// full build's, so its text (`... on arm64` for `... on amd64,arm64`) cannot match the
+    /// baseline: a headers-only build-amd64 turned six baselined findings NEW this way.
+    gap_arches: BTreeMap<usize, BTreeSet<&'static str>>,
 }
 
 /// The C TU a Rust file translates, by file stem (`collection.rs` -> `collection.c`): its
@@ -577,6 +582,9 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
                     .is_some()
                     {
                         gap_tus.insert(tu.clone());
+                        for &site in &todo {
+                            out.gap_arches.entry(site).or_default().insert(arch);
+                        }
                     }
                     errors.push(e)
                 }
@@ -617,6 +625,13 @@ fn c_side(u: &CrateUnit, dbs: &CompileDbs) -> CSide {
         }
         pending.retain(|i| !out.got.contains_key(i));
     }
+    // An arch another TU answered for is judged after all.
+    for (site, arches) in out.gap_arches.iter_mut() {
+        if let Some(per) = out.got.get(site) {
+            arches.retain(|a| !per.contains_key(a));
+        }
+    }
+    out.gap_arches.retain(|_, a| !a.is_empty());
     // A type whose OWN TU needs a header the build has not generated: another TU's answer
     // may be a different struct or other defines (rpcrt4's ndr_typelib.c without
     // ndr_types.h fell back to cproxy.c's CInterfaceProxyHeader), so it waits for the build.
@@ -1539,6 +1554,23 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
                     s.name,
                     site.file.display(),
                     s.line
+                ));
+            } else if let Some(gap) = c.gap_arches.get(&si).filter(|_| !diffs.is_empty()) {
+                // Judged on some arches only: deferred like every other generated-header gap,
+                // rather than failing with an arch list the baseline was never written for.
+                counts.waiting += 1;
+                let d = diffs
+                    .iter()
+                    .map(|(a, d)| format!("{a}: {}", d.join(", ")))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                listed.push(format!(
+                    "struct-vs-clang cannot judge: {} {} ({}:{}) on {}: its C needs a header that build has not generated; layouts differ on the arches judged ({d}) (the gate judges it after its builds)",
+                    u.krate,
+                    s.name,
+                    site.file.display(),
+                    s.line,
+                    gap.iter().copied().collect::<Vec<_>>().join(",")
                 ));
             } else if !diffs.is_empty() {
                 counts.mismatched += 1;

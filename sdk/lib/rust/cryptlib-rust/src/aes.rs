@@ -4463,13 +4463,13 @@ pub unsafe extern "C" fn aes_setup(
     let mut rrk: *mut u32;
 
     if keylen != 16 && keylen != 24 && keylen != 32 {
-        return -1; // CRYPT_INVALID_KEYSIZE
+        return 3; // CRYPT_INVALID_KEYSIZE
     }
 
     if rounds != 0
         && rounds != 10 + ((keylen / 8) - 2) * 2
     {
-        return -2; // CRYPT_INVALID_ROUNDS
+        return 4; // CRYPT_INVALID_ROUNDS
     }
 
     (*skey).Nr = 10 + ((keylen / 8) - 2) * 2;

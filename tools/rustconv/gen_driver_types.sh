@@ -10806,7 +10806,7 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   d2d1)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/directx/wine/d2d1/CMakeLists.txt
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from dll/directx/wine/d2d1/CMakeLists.txt
     # (15 compiled TU(s), 191 headers in the include closure, 83 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
@@ -10838,26 +10838,40 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]dxgitype\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
                   --allowlist-file '.*[/\\]objbase\.h'
-                  --allowlist-file '.*[/\\]objidl\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]wincodec\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
                   --allowlist-file '.*[/\\]xmllite\.h'
-                  --allowlist-file '.*d2d1[/\\].*\.h' )
-    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
-    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+                  --allowlist-file '.*d2d1[/\\].*\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     EXTRA_BL_ITEMS=( list )
-    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d2d1" -I"${SRC}/build-amd64/dll/directx/wine/d2d1" -I"${SRC}/sdk/include/wine" )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d2d1" -I"${SRC}/build-i386/dll/directx/wine/d2d1" -I"${SRC}/sdk/include/wine" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
-    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_USE_MATH_DEFINES -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_UNICODE -D_USE_MATH_DEFINES -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    # >>> hand
+    # objidl.h: IStream's real layout (see UNBLOCK). Hand-set knobs live in this block so a
+    # re-derive keeps them: the 2026-12-08 derive dropped UNBLOCK and this allowlist when they
+    # sat in the generated part of the arm.
+    ALLOW_FILES+=( --allowlist-file '.*[/\\]objidl\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    # IStream/IStreamVtbl: ntdll-sys declares them OPAQUE (`_unused: [u8; 0]`), so factory.c's
+    # IStream_Write/Seek/Release need this island's real layout, from objidl.h above.
+    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    # d2d_geometry's `u` is a C union of per-kind structs (path/rectangle/transformed/...) that
+    # the C walks as plain members, offset_of! included (`u.path.ID2D1GeometrySink_iface`), and
+    # D2D_MATRIX_3X2_F flattens _11.._32 through anonymous unions. The `__BindgenUnionField`
+    # emulation can express neither -- 126 member reads failed and crate-repair's `.as_mut()`
+    # inside offset_of! halted its pass -- so this new crate gets real unions from the start.
+    REAL_UNIONS=1
+    # <<< hand
     ;;
   dwrite)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/directx/wine/dwrite/CMakeLists.txt
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from dll/directx/wine/dwrite/CMakeLists.txt
     # (18 compiled TU(s), 184 headers in the include closure, 247 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
@@ -10875,22 +10889,37 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]dwrite_3\.h'
                   --allowlist-file '.*[/\\]ft2build\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]minwinbase\.h'
                   --allowlist-file '.*[/\\]synchapi\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winnls\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
-                  --allowlist-file '.*dwrite[/\\].*\.h' )
+                  --allowlist-file '.*dwrite[/\\].*\.h'
+                  --allowlist-file '.*[/\\]\.\.[/\\]\.\.[/\\]psdk[/\\]guiddef\.h'
+                  --allowlist-file '.*[/\\]basetsd\.h'
+                  --allowlist-file '.*[/\\]minwindef\.h'
+                  --allowlist-file '.*[/\\]psdk[/\\]winnt\.h'
+                  --allowlist-file '.*[/\\]winbase\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
     EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
-    EXTRA_INC=( -I"${SRC}/dll/directx/wine/dwrite" -I"${SRC}/build-amd64/dll/directx/wine/dwrite" -I"${SRC}/sdk/include/wine" -I"${SRC}/dll/directx/wine/dwrite/shapers" )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/dwrite" -I"${SRC}/build-i386/dll/directx/wine/dwrite" -I"${SRC}/sdk/include/wine" -I"${SRC}/dll/directx/wine/dwrite/shapers" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/freetype/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 '-DSONAME_LIBFREETYPE="libfreetype"' -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    # >>> hand
+    # Real Rust unions from the start, as for d2d1: C union members walked as plain fields
+    # (offset_of! included) are beyond the __BindgenUnionField emulation.
+    REAL_UNIONS=1
+    # freetype.c is a real FreeType client (FT_Face, FT_Fixed, FT_Outline ...); derive allowlists
+    # only ft2build.h, which merely #defines the header names.
+    ALLOW_FILES+=( --allowlist-file '.*[/\\]freetype[/\\].*\.h' )
+    # <<< hand
     ;;
   d3d9)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-11-04 from dll/directx/wine/d3d9/CMakeLists.txt
@@ -12418,6 +12447,97 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  usbhub3)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from drivers/usb/usbhub3/CMakeLists.txt
+    # (51 compiled TU(s), 161 headers in the include closure, 206 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )
+    DRIVER_DIR="${SRC}/drivers/usb/usbhub3"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "usbhub3.h"\n#include "hubregistry.h"\n#include "hubid.h"\n#include <acpiioct.h>\n#include "devreq.h"\n#include "desccheck.h"\n#include "devhcd.h"\n#define NDEBUG\n#include <debug.h>\n#define MSOS_FLAG_CONTAINER_ID          0x02\n#define MSOS_EXT_PROPERTIES_INDEX       5\n#define MSOS_EXT_PROPERTIES_VERSION     0x0100\n#define MSOS_EXT_PROPERTIES_MAX         4096\n#define MSOS20_TYPE_REGISTRY_PROPERTY   4'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]acpiioct\.h' --allowlist-file '.*[/\\]devpkey\.h'
+                  --allowlist-file '.*[/\\]devpropdef\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]hubucx\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]smengine\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdclient\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdhub\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*[/\\]ucxclass\.h'
+                  --allowlist-file '.*[/\\]ucxcontroller\.h'
+                  --allowlist-file '.*[/\\]ucxendpoint\.h'
+                  --allowlist-file '.*[/\\]ucxroothub\.h'
+                  --allowlist-file '.*[/\\]usb100\.h'
+                  --allowlist-file '.*[/\\]usb200\.h'
+                  --allowlist-file '.*[/\\]usb300\.h'
+                  --allowlist-file '.*[/\\]usb\.h'
+                  --allowlist-file '.*[/\\]usbbusif\.h'
+                  --allowlist-file '.*[/\\]usbdlib\.h'
+                  --allowlist-file '.*[/\\]usbioctl\.h'
+                  --allowlist-file '.*[/\\]usbiodef\.h'
+                  --allowlist-file '.*[/\\]wdf\.h'
+                  --allowlist-file '.*[/\\]wdfchildlist\.h'
+                  --allowlist-file '.*[/\\]wdfdevice\.h'
+                  --allowlist-file '.*[/\\]wdfio\.h'
+                  --allowlist-file '.*[/\\]wdfobject\.h'
+                  --allowlist-file '.*[/\\]wdftypes\.h'
+                  --allowlist-file '.*[/\\]wdfwmi\.h'
+                  --allowlist-file '.*[/\\]wdmguid\.h'
+                  --allowlist-file '.*usbhub3[/\\].*\.h'
+                  --allowlist-file '.*[/\\]devsm\.h'
+                  --allowlist-file '.*[/\\]ntdef\.h'
+                  --allowlist-file '.*[/\\]portsm\.h'
+                  --allowlist-file '.*[/\\]ucxusbdevice\.h'
+                  --allowlist-file '.*[/\\]wdfdriver\.h'
+                  --allowlist-file '.*[/\\]wdfiotarget\.h'
+                  --allowlist-file '.*[/\\]wdfmemory\.h'
+                  --allowlist-file '.*[/\\]wdfpdo\.h'
+                  --allowlist-file '.*[/\\]wdfqueryinterface\.h'
+                  --allowlist-file '.*[/\\]wdfrequest\.h'
+                  --allowlist-file '.*[/\\]wdfsync\.h'
+                  --allowlist-file '.*[/\\]wdftimer\.h'
+                  --allowlist-file '.*[/\\]wdfworkitem\.h'
+                  --allowlist-file '.*[/\\]wdm\.h'
+                  --allowlist-file '.*[/\\]winnt\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/usb/usbhub3" -I"${SRC}/build-i386/drivers/usb/usbhub3" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/vendor/wdf/include/kmdf/1.17" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/include/ucx/1.6" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x603 -DNTDDI_VERSION=0x06030000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWDF_DEVICE_NO_WDMSEC_H -DNTKRNLVISTA -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  xmllite)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-07 from dll/win32/xmllite/CMakeLists.txt
+    # (3 compiled TU(s), 153 headers in the include closure, 45 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 12 external prototype(s) declared by the include closure, 12 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/xmllite"
+    WRAPPER_INC=$'#define COBJMACROS\n#include <stdio.h>\n#include <stdarg.h>\n#include <assert.h>\n#define WIN32_NO_STATUS\n#define _INC_WINDOWS\n#define COM_NO_WINDOWS_H\n#include "windef.h"\n#include "winbase.h"\n#include "initguid.h"\n#include "objbase.h"\n#include "xmllite.h"\n#include "xmllite_private.h"\n#include <wchar.h>\n#include <winnls.h>\n#include "wine/debug.h"\n#include "wine/list.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]initguid\.h' --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]xmllite\.h'
+                  --allowlist-file '.*xmllite[/\\].*\.h' )
+    # OPAQUE in the -sys crate but defined by an allowlisted header and named by
+    # this module's C, so the island emits the real layout (fields reachable).
+    UNBLOCK="IStream PIStream IStreamVtbl"
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    EXTRA_BL_ITEMS=( list )
+    EXTRA_INC=( -I"${SRC}/dll/win32/xmllite" -I"${SRC}/build-i386/dll/win32/xmllite" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 
@@ -12628,13 +12748,19 @@ run_arch() {
   # Opacity propagates: an opaque replacement keeps its align(N), so a packed struct holding
   # it is the next conflict (MINIDUMP_CALLBACK_INPUT, after MINIDUMP_THREAD_CALLBACK). Repeat
   # until a pass finds nothing new; the bound is a guard, never reached in practice.
+  # A C++ island never takes a METHOD from bindgen: cppapp renders every module class with
+  # its methods (no island in the tree carries a `_Z` link_name). Asking for them only
+  # reaches bindgen's method codegen, which panics "How in the world?" on usbhub3's amd64
+  # parse (a member whose signature does not resolve to a function type there).
+  local CXX_BG=()
+  [[ " ${LANG_ARGS[*]} " == *" c++ "* ]] && CXX_BG=( --ignore-methods )
   local OPQ=() _pass _bad _new _done=" "
   for _pass in 1 2 3 4 5; do
     bindgen "$WRAPPER" \
       --use-core --no-layout-tests --no-doc-comments \
       "${MACRO_ARGS[@]}" \
       "${ALLOW_FILES[@]}" \
-      "${BL[@]}" "${FN_BL[@]}" "${ITEM_BL[@]}" "${OPQ[@]}" \
+      "${BL[@]}" "${FN_BL[@]}" "${ITEM_BL[@]}" "${OPQ[@]}" "${CXX_BG[@]}" \
       --raw-line '// @generated by tools/rustconv/gen_driver_types.sh — driver-private structs.' \
       --raw-line '#![allow(non_camel_case_types, non_snake_case, dead_code, unnecessary_transmutes)]' \
       --raw-line '// base field types resolved via the sibling -sys glob below (kernel: private' \
