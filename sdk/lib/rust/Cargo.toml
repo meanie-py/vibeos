@@ -1480,6 +1480,7 @@ members = [
     "usbhub3-rust",
     "xmllite-rust",
     "wintrust-rust",
+    "itss-rust",
 ]
 resolver = "2"
 

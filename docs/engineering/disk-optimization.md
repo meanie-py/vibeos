@@ -90,8 +90,9 @@ Baseline: `/tmp/vibeos-cli/20260913-002736-o02ws6ne-build-i386/summary.json`.
 Four shards: `/tmp/vibeos-cli/20260913-003247-fpppz0a9-build-i386/summary.json`.
 Warm: `/tmp/vibeos-cli/20260913-003550-xfyp8pw1-build-i386/summary.json`.
 Allocated-byte reports are in `disk-optimization-results/`. Reproduce a local
-inventory with `python3 tools/rust_storage_report.py --arch i386`; this explicitly
-reads artifact bytes and should not run on every build.
+inventory with `./vibeos-cli artifact-store inventory --arch i386` (add `--output FILE`,
+outside the surveyed tree, for the per-inode report); this explicitly reads artifact bytes
+and should not run on every build.
 
 The handoff's repeated Cargo filenames did **not** imply byte-identical rlibs in
 this fresh baseline: 330 rlibs had 326 distinct SHA-256 hashes. Metadata was highly
@@ -197,7 +198,8 @@ includes target JSON **contents**, not just its basename. Exact-byte identity
 markers make hash collisions fail loudly. No cross-worktree outputs or hardlinks
 are introduced, and existing cold-target discovery includes the new shards.
 
-`python3 tools/rust_storage_report.py --workspace --no-hash` inventories allocated
+`./vibeos-cli artifact-store inventory --no-hash` (the workspace target is its default
+root) inventories allocated
 file bytes, counting each inode once, including consumer snapshots. Omit
 `--no-hash` to additionally measure byte-identical artifacts. Repeated Cargo
 filenames are not content hashes and must not be reported as identical bytes.
