@@ -1149,6 +1149,24 @@ def _render_wrapper(
 ) -> str:
     assert sig is not None
     args, ret = sig
+    # widl's struct return (`D2D1_PIXEL_FORMAT GetPixelFormat()`): in C the vtable slot takes a
+    # trailing `T *__ret` and returns it, but the COBJMACROS inline HIDES it --
+    # `static inline T X(This) { T __ret; return *This->lpVtbl->M(This,&__ret); }` -- so the
+    # translated C calls `X(This)` and wants a `T` back (d2d1: 14 E0061 + 19 E0308).
+    if args and args[-1][0] == "__ret" and ret is not None:
+        ret_ty = args[-1][1]
+        m = re.fullmatch(r"\*mut\s+(.+)", ret_ty.strip())
+        if m and ret.strip() == ret_ty.strip():
+            inner = m.group(1)
+            front = args[:-1]
+            params = ", ".join([f"This: *mut {iface}", *(f"{n}: {t}" for n, t in front)])
+            call = ", ".join(["This", *(n for n, _ in front), "&mut __ret"])
+            return (
+                f"{cfg}#[inline]\npub unsafe fn {name}({params}) -> {inner}"
+                + f" {{ let mut __ret: {inner} = core::mem::zeroed();"
+                + f" *((*(*This).lpVtbl).{method}.unwrap_unchecked())({call}) }}"
+                + " // widl C wrapper (struct return)"
+            )
     params = ", ".join([f"This: *mut {iface}", *(f"{n}: {t}" for n, t in args)])
     call = ", ".join(["This", *(n for n, _ in args)])
     return (
@@ -1157,6 +1175,13 @@ def _render_wrapper(
         + f" {{ ((*(*This).lpVtbl).{method}.unwrap_unchecked())({call}) }}"
         + " // widl C wrapper"
     )
+
+
+def _overload_slot(methods: dict, method: str) -> str | None:
+    """The vtable slot widl's `IFoo_<method>` macro calls: the last of `<method>` and its
+    `I<Iface>_<method>` overload renames, in vtable order (None when there is neither)."""
+    hits = [m for m in methods if m == method or re.fullmatch(rf"I\w+_{re.escape(method)}", m)]
+    return hits[-1] if hits else None
 
 
 def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
@@ -1191,6 +1216,17 @@ def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
         parts = name.split("_")
         for cut in range(1, len(parts)):
             iface, method = "_".join(parts[:cut]), "_".join(parts[cut:])
+            # widl renames a method that OVERLOADS an inherited one -- IDWriteFactory2's own
+            # CreateGlyphRunAnalysis is the slot `IDWriteFactory2_CreateGlyphRunAnalysis` -- and
+            # every derived interface's C macro calls the MOST-DERIVED redeclaration in its own
+            # vtable: IDWriteFactory3_CreateGlyphRunAnalysis -> the IDWriteFactory2_ slot,
+            # IDWriteTextLayout4_SetLineSpacing -> IDWriteTextLayout3_SetLineSpacing. That is
+            # the LAST matching slot in vtable order. The base slot's parameters differ (d2d1
+            # passed 9 args to the 8-arg base; dwrite 2 args to the 4-arg one).
+            slots = {_overload_slot(v.get(iface, {}), method) for v in per_arch.values()}
+            slot = slots.pop() if len(slots) == 1 else None
+            if slot is not None:
+                method = slot
             sigs = {a: v.get(iface, {}).get(method) for a, v in per_arch.items()}
             if any(sig is None for sig in sigs.values()):
                 continue

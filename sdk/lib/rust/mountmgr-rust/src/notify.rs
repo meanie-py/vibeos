@@ -100,7 +100,7 @@ pub unsafe extern "C" fn SendOnlineNotification(
     DeviceObject = IoGetAttachedDeviceReference((*FileObject).DeviceObject);
 
     Status = MountMgrSendSyncDeviceIoCtl(
-        0 /* IOCTL_VOLUME_ONLINE */,
+        0x0056_C008 /* IOCTL_VOLUME_ONLINE */,
         DeviceObject,
         core::ptr::null_mut(),
         0,
