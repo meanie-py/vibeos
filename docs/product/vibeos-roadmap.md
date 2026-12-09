@@ -657,6 +657,23 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
+  rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
+  screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
+  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
+    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
+  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
+    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
+    and ReactX version blank (amd64 fills them).
+  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
+    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
+  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
+    (disconnected) overlay.
+  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
+    Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
+    (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
+    Picking a zone at setup, or letting the Date/Time panel stick, is what would fix it.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
