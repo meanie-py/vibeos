@@ -103,6 +103,9 @@ against the Python on a real corpus before the Python was deleted.
   SAME reference objects, through a scratch root, gives sha256-identical libucrt_ref.a on
   all three arches, and libucrt_rust.a / libucrt_ours.a / .refalias / the rerouted ref on
   i386. export_census.py lost `parse_spec` (its last importer) and is a pure facade.
+  Graded end to end on arm64 (2026-12-09, after 7534da34b18 fixed the LdrShutdownThread
+  FLS walk that had crashed every shard at thread exit): 8 shards, 711 exports, 674 MATCH /
+  31 DIFF / 2 FAULT (the same two _ismbclegal rows as before) / 4 NORUST, 0 NOCASES.
 - **(a) NEXT:** rust_storage_report.py: port its standalone CLI into native `inventory`
   (`--arch` scope with root_kind "build", bounded stdout summary, exit 2 on incomplete),
   repoint disk-optimization.md, retire it with test_rust_storage_report.py,
