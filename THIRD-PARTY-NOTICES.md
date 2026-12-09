@@ -38,7 +38,7 @@ This product includes third-party software. **This file is GENERATED** from `ven
 - [Unicode Character Database (normalization subset)](#unicode-character-database-normalization-subset) — UCD 15.0.0 (UnicodeData.txt sha256 806e9aed65037197f1ec85e12be6e8cd870fc5608b4de0fffd990f689f376a73, CompositionExclusions.txt sha256 3b019c0a33c3140cbc920c078f4f9af2680ba4f71869c8d4de5190667c70b6a3) — Unicode-3.0
 - [VirtIO driver library](#virtio-driver-library) — unknown — BSD-3-Clause
 - [VirtIO NetKVM guest driver (NDIS 5)](#virtio-netkvm-guest-driver-ndis-5) — git commit 5e01b36 — BSD-3-Clause
-- [vkd3d](#vkd3d) — 1.14 — LGPL-2.1-or-later
+- [vkd3d](#vkd3d) — 2.2 — LGPL-2.1-or-later
 - [win-iconv](#win-iconv) — unknown — Unlicense OR MIT
 - [Windows Driver Frameworks (KMDF/UMDF)](#windows-driver-frameworks-kmdfumdf) — 1.17.7600 — MIT
 - [zlib](#zlib) — 1.3.2 — Zlib
@@ -5023,13 +5023,13 @@ SUCH DAMAGE.
 ## vkd3d
 
 - Upstream: https://gitlab.winehq.org/wine/vkd3d
-- Version: 1.14
+- Version: 2.2
 - In this tree: `vendor/vkd3d`
 - Licence: LGPL-2.1-or-later
 - Grant reproduced from: `vendor/vkd3d/COPYING`
 
 ```
-Copyright 2016-2024 the Vkd3d project authors (see the file AUTHORS for a
+Copyright 2016-2026 the vkd3d project authors (see the file AUTHORS for a
 complete list)
 
 Vkd3d is free software; you can redistribute it and/or modify it under
