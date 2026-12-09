@@ -1753,7 +1753,8 @@ pub unsafe fn strlenW(s: *const u16) -> usize {
 /// `wchar.h:2602` — `__CRT_INLINE wchar_t *wmemchr(const wchar_t *, wchar_t, size_t)`. A header
 /// inline, never a CRT export: the C never imports it, and an `extern` declaration of it in
 /// a Rust crate links only where some other archive happens to define it (jscript-rust's
-/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64).
+/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64; windowscodecs' failed
+/// to link on every arch the same way).
 #[inline]
 pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
     let mut i = 0;
@@ -1770,21 +1771,6 @@ pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
 #[inline]
 pub unsafe fn tolowerW(c: u16) -> u16 {
     unsafe { towlower(c) }
-}
-
-/// `<wchar.h>` `wmemchr`: clang expands it as a builtin, so no CRT this tree links exports it
-/// (the C DLLs import none). A Rust `extern` declaration links to nothing: windowscodecs'
-/// did, and the DLL failed to link on every arch. Shared since its second copy (crypt32).
-#[inline]
-pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
-    let mut i = 0;
-    while i < n {
-        if unsafe { *s.add(i) } == c {
-            return unsafe { s.add(i) } as *mut u16;
-        }
-        i += 1;
-    }
-    core::ptr::null_mut()
 }
 
 /// `ctype.h:664` — `#define iswalpha(_c) (iswctype(_c,_ALPHA))`. `wint_t` is `u16`.

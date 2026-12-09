@@ -380,7 +380,8 @@ pub unsafe extern "system" fn GdipSetImageAttributesThreshold(
         FIXME!("not implemented\n");
     }
 
-    return 3; // NotImplemented
+    // The C returns NotImplemented (6); the translation had 3, which is OutOfMemory.
+    return NotImplemented;
 }
 
 #[no_mangle]
