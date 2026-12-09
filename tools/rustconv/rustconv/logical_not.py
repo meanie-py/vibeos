@@ -46,9 +46,12 @@ def _close(text: str, open_idx: int) -> int | None:
     return None
 
 
-def _fn_bodies(text: str):
+def _fn_bodies(text: str, methods: bool = False):
+    """Each top-level fn's (name, `{` index, `}` index). `methods` also yields the indented
+    ones -- an `impl` block's, which is where a C++ module's member functions live."""
+    indent = r"[ \t]*" if methods else ""
     for m in re.finditer(
-        r"^(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:extern\s+\"[^\"]+\"\s+)?fn\s+([A-Za-z_]\w*)\s*\(",
+        rf"^{indent}(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:extern\s+\"[^\"]+\"\s+)?fn\s+([A-Za-z_]\w*)\s*\(",
         text,
         re.M,
     ):
@@ -64,12 +67,30 @@ def _fn_bodies(text: str):
         yield m.group(1), brace, j
 
 
+def _block_end(text: str, brace: int) -> int:
+    depth = 0
+    for j in range(brace, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        if depth == 0:
+            return j
+    return len(text)
+
+
 def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list[str]]:
     """Returns (text, fixed `fn: count` notes, refused `fn` notes)."""
     edits: list[tuple[int, int, str]] = []
     fixed: list[str] = []
     refused: list[str] = []
-    for name, lo, hi in _fn_bodies(rust):
+    seen: set[int] = set()
+    impls = [
+        (m.group(1), m.start(), _block_end(rust, rust.find("{", m.end() - 1)))
+        for m in re.finditer(r"(?m)^impl(?:<[^>]*>)?\s+(?:[\w:]+\s+for\s+)?(\w+)[^{\n]*\{", rust)
+    ]
+    for name, lo, hi in _fn_bodies(rust, methods=True):
+        # A method's C is cppapp's lowered `Class__method` (its synthetic unit's name).
+        owner = next((c for c, a, b in impls if a < lo < b), None)
+        if owner is not None:
+            name = f"{owner}__{name}"
         n = 0
         for m in _SITE.finditer(rust, lo, hi):
             # `!=` is not a not; `!(` after an identifier char is a macro call (`ASSERT!(`).
@@ -82,14 +103,22 @@ def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list
             close = _close(rust, m.end() - 1)
             if close is None or close > hi:
                 continue
-            cmp = re.match(r"\s*(!=|==)\s*0\b(?!\.|x)", rust[close + 1 :])
-            if cmp is None:
+            # A field or index chain on the parenthesized head is still the operand:
+            # `!(*this_).m_fCapture != 0` is C++'s `if (!m_fCapture)` (portcls's capture
+            # streams took the render path: `!1u8` is 254).
+            chain = re.match(r"(?:\s*\.\s*[A-Za-z_]\w*(?!\s*\()|\[[^\[\]]*\])*", rust[close + 1 :])
+            tail = chain.end() if chain else 0
+            cmp = re.match(r"\s*(!=|==)\s*0\b(?!\.|x)", rust[close + 1 + tail :])
+            if cmp is None or m.start() in seen:
                 continue
             c = decls.get(name)
             if c is None:
                 continue
             callee = rust[m.start() + 1 : m.end() - 1].strip()
-            inner = callee + rust[m.end() - 1 : close + 1] if callee else rust[m.end() : close]
+            if callee:
+                inner = callee + rust[m.end() - 1 : close + 1 + tail]
+            else:
+                inner = rust[m.end() : close] if not tail else rust[m.end() - 1 : close + 1 + tail]
             # The C spelling `!( same operand )` decides the site even where the function
             # uses `~` elsewhere (pciidex's QBR: `Bitmap & ~Seen` two lines above the test).
             same = re.sub(r"\s+", "", re.sub(r"\bas\s+[A-Za-z_]\w*", "", inner))
@@ -97,8 +126,9 @@ def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list
                 refused.append(name)
                 continue
             op = "==" if cmp.group(1) == "!=" else "!="
+            seen.add(m.start())
             new = f"{inner} {op} 0" if callee else f"({inner}) {op} 0"
-            edits.append((m.start(), close + 1 + cmp.end(), new))
+            edits.append((m.start(), close + 1 + tail + cmp.end(), new))
             n += 1
         if n:
             fixed.append(f"{name}: {n}")

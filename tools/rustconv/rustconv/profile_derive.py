@@ -5394,6 +5394,14 @@ pub use crate::RTL_BITS_OF;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange as _InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::ke::{BitScanForward, BitScanReverse};
+// wdm.h: KeQuerySystemTime is a MACRO on amd64/arm64 (a KSYSTEM_TIME read that retries
+// until High1Time == High2Time) and an export on i386. portcls's PcGetTimeInterval came back
+// with the amd64 expansion hand-inlined -- one plain 64-bit load, torn on i386 and a 64-bit
+// literal that does not fit its usize. ntkrnl-sys's ke_query_system_time is every arch.
+#[inline]
+pub unsafe fn KeQuerySystemTime(CurrentTime: PLARGE_INTEGER) {
+    (*CurrentTime).QuadPart = ntkrnl_sys::ke::ke_query_system_time();
+}
 pub use ntkrnl_sys::inline::ke::{
     BitScanForward as _BitScanForward, BitScanReverse as _BitScanReverse,
 };

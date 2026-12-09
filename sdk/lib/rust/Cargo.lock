@@ -7845,8 +7845,12 @@ dependencies = [
 name = "portcls-rust"
 version = "0.1.0"
 dependencies = [
+ "atlclasses-rust",
+ "ddk-macros-rust",
  "ntkrnl-sys",
  "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]

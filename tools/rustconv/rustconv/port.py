@@ -300,6 +300,8 @@ def derive(
         usermode = recorded_mode(module_dir, target)
     if stem is None:
         stem = _renamed_stem(module_dir, target)
+    if stem is None and target is not None:
+        stem = _cargo_body_stem(module_dir, target)
     # A module whose CMakeLists carries the flip's own `# x.c  # replaced by Rust` lines is
     # flipped even when real C still compiles beside the stub: mstsc keeps its 18 vendored
     # rdesktop TUs, so the "already flipped" refusal never fired and a re-derive recorded
@@ -613,8 +615,6 @@ def stage_derive(
     keep_c: list[str] | None = None,
 ) -> pd.DerivedProfile:
     started = time.time()
-    if stem is None and target is not None:
-        stem = _cargo_body_stem(module_dir, target)
     dp = derive(module_dir, target, usermode=usermode, stem=stem)
     renamed = stem is not None or bool(load_state(dp.module.crate_stem).get("renamed"))
     stem = dp.module.crate_stem
@@ -1689,6 +1689,7 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
         new = cpp_app.drop_global_qualifier(new)
         new = cpp_app.ccomptr_new_addrefs(new)
+        new = cpp_app.secondary_base_casts(new, app)
         new = cpp_app.c_linkage_statics(new, app)
         if unit.endswith("_h.hpp"):
             new = cpp_app.publish_header_statics(new)
@@ -1806,6 +1807,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         hand_names=hand_names,
         substrate=substrate,
         kernel=state.get("usermode") is False,
+        data_names=frozenset(
+            m
+            for f in sorted((crate_src / "guid").glob("*.rs"))
+            for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
+        ),
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -1916,7 +1922,11 @@ def _cppapp_wire_crate(state: dict) -> None:
     kept = [
         ln
         for ln in block.group(1).splitlines()
-        if not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
+        # A `port data` module shares its TU's name (portcls's guid.cpp -> `guid`) but is no
+        # stale unit: dropping it on a cppapp re-run took every GUID out of the build, and
+        # the cell link then failed on all 51 (cargo, compiling nothing, stayed green).
+        if "C data: `port data`" in ln
+        or not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
     ]
     if not any("pub mod cpp_classes;" in ln for ln in kept):
         kept.insert(0, "    pub mod cpp_classes; // generated: rustconv port cppapp")
@@ -2232,6 +2242,8 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     name or refused; a GUID a translated module already defines is left to it.
     Returns (block, refused names).
     """
+    from tools.source_walk import source_files  # repo-root package: imported at use
+
     module_dir = REPO / state["module_dir"]
     # Quoted too: wmiutils's main.c has `#include "initguid.h"` (3 IIDs undefined at link).
     # C++ sources too: mmcshext.cpp includes <initguid.h> before <msxml2.h>, so the C++ TU
@@ -2257,7 +2269,15 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
         deferred |= set(re.findall(r"^\s*pub use crate::prelude::(\w+);", text, re.M))
     declared |= deferred
     body = "\n".join(p.read_text(errors="replace") for p in sorted(modules_dir.glob("*.rs")))
-    own = set(re.findall(r"\bstatic\s+(?:mut\s+)?(\w+)\s*:", body))
+    # A `port data` TU lands in a SUBDIRECTORY (portcls's guid.cpp -> portcls/guid/*.rs), so
+    # its definitions are counted recursively: the prelude's copy of the 41 GUIDs it already
+    # defined was a second #[no_mangle] symbol ("symbol already defined", all three arches).
+    own = set(
+        re.findall(
+            r"\bstatic\s+(?:mut\s+)?(\w+)\s*:",
+            "\n".join(p.read_text(errors="replace") for p in sorted(source_files(modules_dir))),
+        )
+    )
     # The prelude's SDK aliases count as references: sxs names `CLSID_DOMDocument`, which
     # msxml2.h defines as CLSID_DOMDocument2 -- the GUID guid.c gave storage under that name.
     prelude = crate / "src" / "prelude.rs"
@@ -3472,6 +3492,16 @@ def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
     state = load_state(stem)
+    # A port derived before cargo-cell targets were recognised keys the cell's OBJECT library
+    # (portcls: `target: portcls_shims`). Every flip helper reads `<target>_shims` and
+    # `add_cargo_module(<target> ..)`, so that key missed the cell and took the classic flip:
+    # a rust_staticlib_variant on the OBJECT library and an untouched cell build.rs, whose
+    # compile replay then panicked on the commented-out adapter.cpp (all three arches).
+    tgt = state.get("target") or ""
+    if tgt.endswith("_shims"):
+        cml_text = (REPO / state["module_dir"] / "CMakeLists.txt").read_text(errors="replace")
+        if _body_less_cell(cml_text, tgt[: -len("_shims")]):
+            state["target"] = tgt[: -len("_shims")]
     # Never flip a TU that has no Rust: its C would leave the build with nothing in its place.
     # expand's translate stitch was refused (no body written), `port check` said "+1 module
     # not translated yet", and the flip went ahead -- the build then failed E0583 on all three
@@ -3550,7 +3580,7 @@ def stage_flip(stem: str) -> None:
         # A flip IS a census change (check-tooling's test_cohab_census fails until the
         # snapshot is re-recorded); record it here rather than leave it to be remembered.
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
@@ -3662,7 +3692,7 @@ def stage_data(stem: str, tu_arg: str, per_arch: bool = False) -> None:
     if new_cml != old_cml:
         cml.write_text(new_cml)
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
