@@ -2468,6 +2468,12 @@ ucx01000, fixed on cpp-cluster-followup 4c2959ab330, plus mmebuddy, oleaut32, wb
    the existing clang probe and flag the Rust value that violates it). Fixture: cdrom's
    ioctl.rs DVD lengths before 4c2959ab330.
 
+5. **`scan_dowhile_continue` fires on a C `while`** (owed, a precision bug in an existing rule; the
+   merge-integrator found it reading ieflip's rows). urlmon uri.rs `parse_username`: uri.c:1029-1038
+   is a plain `while`, whose `continue` deliberately skips `++(*ptr)` because
+   `check_pct_encoded` advances `ptr` itself. The Rust is faithful and the 4 uri.rs rows are
+   baselined. Fix: confirm the C twin's loop is a `do { } while` before flagging. Fixtures: those 4 rows.
+
 ### 2026-12-08 — owed: a lane's own check must be able to judge struct/const-vs-clang
 
 `scan_struct_vs_clang` and `scan_const_contradictions`' clang probes report "cannot judge:
