@@ -85,6 +85,8 @@ pub mod nt {
         RemoveEntryList, RemoveHeadList, RemoveTailList,
         // ndk/rtlfuncs.h FORCEINLINE: bindgen's extern for it links against nothing.
         RtlInitEmptyUnicodeString,
+        // wine/winternl.h `static inline` / rtlfuncs.h macros: no every-arch export.
+        RtlUlongByteSwap, RtlUlonglongByteSwap, RtlUshortByteSwap,
     };
 
     // Hand-written NTSTATUS codes (ntstatus.h cast-macros are not

@@ -13,9 +13,9 @@ bodies), macros, integrate, resolve, crate-repair. All three crates `cargo check
 i386/amd64/arm64 and export_audit CLEAN 3x3 (commit 15849d676d3).
 Next: `port flip` x3 + `c_oracle`, ONLY after the base builds in this worktree finish
 (no source edits under a running build); then build + smoke x3, grade.
-QUEUED for the moment the base builds exit (crate edits): advpack files.rs `pExtract` -> `extern "system"`
-(both sites); `python -m rustconv.trace_restore dll/win32/<m> sdk/lib/rust/<m>-rust/src/<m>
---prelude .../prelude.rs --write` x3 (155 entry traces), then crate-repair x3 for variadic promotion.
+Flipped + c_oracle'd (82d7413a680). First post-flip arm64 build: LINK_FAIL in mapi32
+(IID_IMAPIProp/IID_IMAPIPropData, RtlU*ByteSwap undefined) -- both fixed at the tool/shared level
+(see below); rebuild x3 next, then the grade loop (`~/vibeos-rust-staging/winedlls4-grades/grade.sh`).
 
 - Spend (Haiku, `spend.py` over this worktree's `.responses/*/meta.json`, plus macro calls):
   advpack $0.056 + $0.0015 macros, mpr $0.066, mapi32 $0.067 (+ macros). Estimate floors
@@ -34,6 +34,16 @@ QUEUED for the moment the base builds exit (crate edits): advpack files.rs `pExt
   name and DPRINT1 for TRACE; hand-fixed against the C.
 
 ## Tool fixes on this branch
+
+- port resolve `_guid_values` reads `DEFINE_OLEGUID` and any same-file 4-arg wrapper of it:
+  mapiguid.h spells every IID `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with
+  IID_IMAPIProp/IID_IMAPIPropData undefined. Test: test_guid_values_oleguid.py.
+- ntdll-sys `inlines.rs` gains RtlUshort/Ulong/UlonglongByteSwap (wine/winternl.h `static inline`;
+  ntdll exports them fastcall on i386 only). resolve had copied byteswap-rs's kernel definition as an
+  `extern` declaration into mapi32 -- undefined on arm64.
+- `rustconv.trace_restore` ($0): restores the entry TRACE/FIXME a function opens with. 155 restored.
+- `_c2rust_fnptr_static_abi`: a c2rust fn-pointer static the C declares `(WINAPI *name)` gets
+  `extern "system"` (advpack's pExtract was cdecl: stack leak per cabinet Extract call on i386).
 
 - postprocess `fix_exports` now keys on the spec's `impl_symbol` as well as the export name:
   mapi32 exports 41 functions ONLY as decorated `X@N` (`77 stdcall UlPropSize@4(ptr) UlPropSize`)

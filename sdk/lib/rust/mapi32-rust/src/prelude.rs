@@ -213,8 +213,6 @@ pub const INSTALLMODE_DEFAULT: tagINSTALLMODE = tagINSTALLMODE_INSTALLMODE_DEFAU
 pub const INSTALLMODE_EXISTING: tagINSTALLMODE = tagINSTALLMODE_INSTALLMODE_EXISTING; // island enum // gen:5c744811fb69
 pub const STGC_DEFAULT: tagSTGC = tagSTGC_STGC_DEFAULT; // island enum // gen:0067a4a2a0ed
 extern "C" {
-    pub fn RtlUlongByteSwap(source: u32) -> u32; // byteswap/src/lib.rs // gen:4e0b04336ad8
-    pub fn RtlUshortByteSwap(source: u16) -> u16; // byteswap/src/lib.rs // gen:a4f6284d71d1
     pub fn memchr( _Buf: *const ::core::ffi::c_void, _Val: ::core::ffi::c_int, _MaxCount: usize, ) -> *const ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:c31862bc5f19
     pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
     pub fn sprintf( _Dest: *mut ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:511e7f039c95
@@ -359,3 +357,10 @@ macro_rules! RELOC_PTR {
 #[allow(unused_imports)]
 pub(crate) use RELOC_PTR;
 // ==== end port macros ====
+
+// ==== port resolve: INITGUID storage (generated) ====
+#[no_mangle]
+pub static IID_IMAPIProp: GUID = GUID { Data1: 0x20303, Data2: 0x0, Data3: 0x0, Data4: [0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46] };
+#[no_mangle]
+pub static IID_IMAPIPropData: GUID = GUID { Data1: 0x2031a, Data2: 0x0, Data3: 0x0, Data4: [0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46] };
+// ==== end INITGUID storage ====
