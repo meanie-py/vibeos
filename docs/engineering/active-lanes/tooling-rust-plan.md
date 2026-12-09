@@ -107,23 +107,46 @@ against the Python on a real corpus before the Python was deleted.
 - Surveyed 2026-12-08, not ports: lint_parity.py is the deliberate replay harness for
   retired scanners. fix_cc_mismatch.py is a live `--fix` rewriter (its scanner half is
   the cc_mismatch plugin), so it is a real port, owed.
-- **Owed (small):** fold `widl-to-rust` and `layout-checks` into tools/codegen's
-  `-h`/`--list` carve-out (main.rs `owned`). First check that their parsers answer `-h`
-  themselves, or the carve-out turns help into an argument error. They landed after this
-  branch's base, so this goes on a branch from master.
-- **Root-caused, fix on `wow64-defer-no-reconfigure` (2026-12-08):** amd64 ninja-reaffirm
-  "relinked 36 target(s)" (gate 20261208-101725-AHQRNX-build-amd64). It was not a glob:
-  the log has no GLOB mismatch line. The amd64 build.ninja carried 21 build-i386 and
-  24 build-fex-hello exes as CMAKE_CONFIGURE_DEPENDS, from dll/win32/wow64cpu's
-  nearest-existing-ancestor loops, even under VIBEOS_WOW64_NO_STAGE. The gate's concurrent
-  i386 build relinked them at 10:22-10:29, so reaffirm re-ran cmake, and the new
-  build.ninja tripped `generate_rpc_stub_rust`'s rerun-if-changed. Done only when a gate's
-  amd64 reaffirm line reads no-op; the urlmon_shims/cmlib recompiles are unproven until
-  then.
+- **Closed, no change (2026-12-08):** folding `widl-to-rust` and `layout-checks` into
+  tools/codegen's `-h`/`--list` carve-out. Neither parser answers `-h` itself, so the
+  carve-out would turn help into an argument error.
+- **Sent 2026-12-08 (amd64 ninja-reaffirm "relinked 36", gate 20261208-101725):**
+  `wow64-defer-no-reconfigure` @ 5daead41fe5 + `urlmon-proxy-clsid-stable` @ dcc7b02a836,
+  paired in one slot. Causes: dll/win32/wow64cpu's nearest-existing-ancestor loops put
+  build-i386/build-fex-hello exes in amd64's CMAKE_CONFIGURE_DEPENDS even under
+  VIBEOS_WOW64_NO_STAGE, so a concurrent i386 relink re-ran amd64's cmake; urlmon's
+  `file(WRITE)` re-stamped force-included proxy_clsid.h on every configure (23 of the 35
+  reproduced edges); efisys was output-less, so it ran every time ("relinked 2" in 665 of
+  1,180 builds). The reaffirm counter now counts outputs whose `.ninja_log` mtime falls in
+  the stage. Appended bytes were wrong: a cmake re-run recompacts the log, and run B read
+  4874. Proof: fixed reads no-op (20261208-164257-Inj9gx, -174945-Wd0395); reverted plus a
+  mid-build touch reads "relinked 35" (-174553-g7FbxP). Done when the gate's amd64
+  reaffirm line reads no-op. Still unexplained: cmlib, services/winlogon/lsasrv/samsrv and
+  the kernels also relinked in the reverted run (follow-on edges of the re-configure?
+  unproven).
+- **Sent 2026-12-08:** `self-exe-deleted` @ 30e1786d649. Self-spawns used
+  `current_exe()`, which reads "<path> (deleted)" once a lane rebuilds .cache/vibeos-test
+  mid-build (exit 127 at ninja-reaffirm, run 20261208-141619-6wcsms). Now
+  `vibeos_build::process::self_exe()`. `codegen-one-fingerprint` @ 29fd5b7171e: the
+  build policy's CARGO_INCREMENTAL=0 split vibeos-codegen into two profile fingerprints,
+  so gates recompiled 219 MB under provision.lock (297's tooling false-red).
+  bdc9103e8f8 (ninja stages honour VIBEOS_BUILD_TIMEOUT) rides inside the wow64 branch.
+- **Landed 2026-12-08 (batch 294, ea0689f38c5):** host-jobs reads build-policy.json for
+  its slot cap (18, not nproc 24), and the build door measures disk growth under the
+  outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
+  lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
+  at 18:00, until merged.
 - **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
   export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
   the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
   is the widl-to-rust-native lane's.
+- **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
+  an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
+  difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
+  rpcrt4-ndr32-difftest are the reference), and an i386-only bug class shipped through
+  the gap.
+- **Pre-existing flake, unowned:** vibeos-build `trim::tests::apply_leaves_a_profile_a_cargo_build_holds`
+  failed once under host load, 3/3 alone.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
