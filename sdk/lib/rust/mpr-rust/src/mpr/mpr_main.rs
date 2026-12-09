@@ -27,7 +27,7 @@ pub unsafe extern "system" fn MPR_Free(lpMem: LPVOID) -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn _MPR_25(lpMem: LPBYTE, len: INT) -> BOOL {
-    // FIXME( "(%p, %d): stub\n", lpMem, len );
+    FIXME!("(%p, %d): stub\n", lpMem, len);
     (FALSE as i32)
 }
 #[no_mangle]

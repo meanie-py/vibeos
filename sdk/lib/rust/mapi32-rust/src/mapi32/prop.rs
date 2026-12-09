@@ -43,6 +43,7 @@ pub unsafe extern "system" fn PropCopyMore(
     lpMore: LPALLOCATEMORE,
     lpOrig: LPVOID,
 ) -> SCODE {
+    TRACE!("(%p,%p,%p,%p)\n", lpDest, lpSrc, lpMore, lpOrig);
     let mut ulLen: ULONG;
     let mut i: ULONG;
     let mut scode: SCODE = S_OK;
@@ -339,6 +340,7 @@ pub unsafe extern "system" fn FPropContainsProp(
     lpNeedle: LPSPropValue,
     ulFuzzy: ULONG,
 ) -> BOOL {
+    TRACE!("(%p,%p,0x%08lx)\n", lpHaystack, lpNeedle, ulFuzzy);
     if FBadProp(lpHaystack) != 0
         || FBadProp(lpNeedle) != 0
         || PROP_TYPE!((*lpHaystack).ulPropTag) != PROP_TYPE!((*lpNeedle).ulPropTag)
@@ -457,6 +459,7 @@ pub unsafe extern "system" fn FPropCompareProp(
     ulOp: ULONG,
     lpPropRight: LPSPropValue,
 ) -> BOOL {
+    TRACE!("(%p,%ld,%p)\n", lpPropLeft, ulOp, lpPropRight);
     let mut iCmp: LONG;
 
     if ulOp > RELOP_RE || FBadProp(lpPropLeft) != 0 || FBadProp(lpPropRight) != 0 {
@@ -596,6 +599,7 @@ pub unsafe extern "system" fn HrGetOneProp(
     ulPropTag: ULONG,
     lppProp: *mut LPSPropValue,
 ) -> HRESULT {
+    TRACE!("(%p,%ld,%p)\n", lpIProp, ulPropTag, lppProp);
     let mut pta: SPropTagArray = SPropTagArray {
         cValues: 0,
         aulPropTag: [0; 1],
@@ -619,6 +623,7 @@ pub unsafe extern "system" fn HrSetOneProp(
     lpIProp: LPMAPIPROP,
     lpProp: LPSPropValue,
 ) -> HRESULT {
+    TRACE!("(%p,%p)\n", lpIProp, lpProp);
     return IMAPIProp_SetProps(
         lpIProp,
         1,
@@ -628,6 +633,7 @@ pub unsafe extern "system" fn HrSetOneProp(
 }
 #[no_mangle]
 pub unsafe extern "system" fn FPropExists(lpIProp: LPMAPIPROP, ulPropTag: ULONG) -> BOOL {
+    TRACE!("(%p,%ld)\n", lpIProp, ulPropTag);
     let mut bRet: BOOL = (FALSE) as BOOL;
 
     if !lpIProp.is_null() {
@@ -658,6 +664,7 @@ pub unsafe extern "system" fn FPropExists(lpIProp: LPMAPIPROP, ulPropTag: ULONG)
 
 #[no_mangle]
 pub unsafe extern "system" fn PpropFindProp(lpProps: LPSPropValue, cValues: ULONG, ulPropTag: ULONG) -> LPSPropValue {
+    TRACE!("(%p,%ld,%ld)\n", lpProps, cValues, ulPropTag);
     if !lpProps.is_null() && cValues != 0 {
         let mut i: ULONG = 0;
         while i < cValues {
@@ -675,10 +682,12 @@ pub unsafe extern "system" fn PpropFindProp(lpProps: LPSPropValue, cValues: ULON
 }
 #[no_mangle]
 pub unsafe extern "system" fn FreePadrlist(lpAddrs: LPADRLIST) {
+    TRACE!("(%p)\n", lpAddrs);
     FreeProws(lpAddrs as LPSRowSet);
 }
 #[no_mangle]
 pub unsafe extern "system" fn FreeProws(lpRowSet: LPSRowSet) {
+    TRACE!("(%p)\n", lpRowSet);
     if !lpRowSet.is_null() {
         let mut i: ULONG = 0;
         while i < (*lpRowSet).cRows {
@@ -690,6 +699,7 @@ pub unsafe extern "system" fn FreeProws(lpRowSet: LPSRowSet) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn ScCountProps(iCount: INT, lpProps: LPSPropValue, pcBytes: *mut ULONG) -> SCODE {
+    TRACE!("(%d,%p,%p)\n", iCount, lpProps, pcBytes);
     let mut i: ULONG = 0;
     let ulCount: ULONG = iCount as ULONG;
     let mut ulBytes: ULONG = 0 as ULONG;
@@ -1025,6 +1035,7 @@ pub unsafe extern "system" fn ScRelocProps(
 
 #[no_mangle]
 pub unsafe extern "system" fn LpValFindProp(ulPropTag: ULONG, cValues: ULONG, lpProps: LPSPropValue) -> LPSPropValue {
+    TRACE!("(%ld,%ld,%p)\n", ulPropTag, cValues, lpProps);
     if !lpProps.is_null() && cValues != 0 {
         let mut i: ULONG = 0;
         while i < cValues {
@@ -1038,6 +1049,7 @@ pub unsafe extern "system" fn LpValFindProp(ulPropTag: ULONG, cValues: ULONG, lp
 }
 #[no_mangle]
 pub unsafe extern "system" fn ScDupPropset(cValues: i32, lpProps: LPSPropValue, lpAlloc: LPALLOCATEBUFFER, lpNewProp: *mut LPSPropValue) -> SCODE {
+    TRACE!("(%d,%p,%p,%p)\n", cValues, lpProps, lpAlloc, lpNewProp);
     let mut ulCount: ULONG = 0;
     let mut sc: SCODE;
 
@@ -1052,6 +1064,7 @@ pub unsafe extern "system" fn ScDupPropset(cValues: i32, lpProps: LPSPropValue, 
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadRglpszA(lppszStrs: *mut LPSTR, ulCount: ULONG) -> BOOL {
+    TRACE!("(%p,%ld)\n", lppszStrs, ulCount);
     let mut i: ULONG;
 
     if ulCount == 0 {
@@ -1074,6 +1087,7 @@ pub unsafe extern "system" fn FBadRglpszA(lppszStrs: *mut LPSTR, ulCount: ULONG)
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadRglpszW(lppszStrs: *mut LPWSTR, ulCount: ULONG) -> BOOL {
+    TRACE!("(%p,%ld)\n", lppszStrs, ulCount);
     let mut i: ULONG;
 
     if ulCount == 0 {
@@ -1095,6 +1109,7 @@ pub unsafe extern "system" fn FBadRglpszW(lppszStrs: *mut LPWSTR, ulCount: ULONG
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadRowSet(lpRowSet: LPSRowSet) -> BOOL {
+    TRACE!("(%p)\n", lpRowSet);
     let mut i: ULONG;
 
     if lpRowSet.is_null()
@@ -1120,6 +1135,7 @@ pub unsafe extern "system" fn FBadRowSet(lpRowSet: LPSRowSet) -> BOOL {
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadPropTag(ulPropTag: ULONG) -> ULONG {
+    TRACE!("(0x%08lx)\n", ulPropTag);
     match ulPropTag & (!MV_FLAG & PROP_TYPE_MASK) {
         PT_UNSPECIFIED
         | PT_NULL
@@ -1146,6 +1162,7 @@ pub unsafe extern "system" fn FBadPropTag(ulPropTag: ULONG) -> ULONG {
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadRow(lpRow: LPSRow) -> ULONG {
+    TRACE!("(%p)\n", lpRow);
     let mut i: ULONG;
 
     if lpRow.is_null()
@@ -1249,6 +1266,7 @@ pub unsafe extern "system" fn FBadProp(lpProp: LPSPropValue) -> ULONG {
 }
 #[no_mangle]
 pub unsafe extern "system" fn FBadColumnSet(lpCols: LPSPropTagArray) -> ULONG {
+    TRACE!("(%p)\n", lpCols);
     let mut ulRet: ULONG = FALSE;
     let mut i: ULONG;
 
@@ -1405,6 +1423,7 @@ unsafe extern "system" fn IPropData_fnGetLastError(
     ulFlags: ULONG,
     lppError: *mut LPMAPIERROR,
 ) -> HRESULT {
+    TRACE!("(%p,0x%08lX,0x%08lX,%p)\n", iface, hRes, ulFlags, lppError);
     if lppError.is_null() || (hRes) >= 0 || (ulFlags & !MAPI_UNICODE) != 0 {
         return MAPI_E_INVALID_PARAMETER;
     }
@@ -1416,7 +1435,7 @@ unsafe extern "system" fn IPropData_fnSaveChanges(
     iface: LPPROPDATA,
     ulFlags: ULONG,
 ) -> HRESULT {
-    // TRACE("(%p,0x%08lX)\n", iface, ulFlags);
+    TRACE!("(%p,0x%08lX)\n", iface, ulFlags);
     S_OK
 }
 unsafe extern "system" fn IPropData_fnGetProps(
@@ -1526,7 +1545,7 @@ unsafe extern "system" fn IPropData_fnOpenProperty(
     ulFlags: ULONG,
     lpUnk: *mut LPUNKNOWN,
 ) -> HRESULT {
-    // FIXME("(%p,%lu,%s,%lu,0x%08lx,%p) stub\n", iface, ulPropTag, debugstr_guid(iid), ulOpts, ulFlags, lpUnk);
+    FIXME!("(%p,%lu,%s,%lu,0x%08lx,%p) stub\n", iface, ulPropTag, debugstr_guid(iid), ulOpts, ulFlags, lpUnk);
     MAPI_E_NO_SUPPORT
 }
 
@@ -1700,7 +1719,7 @@ unsafe extern "system" fn IPropData_fnCopyTo(
     ulFlags: ULONG,
     lppProbs: *mut LPSPropProblemArray,
 ) -> HRESULT {
-    // FIXME("(%p,%lu,%p,%p,%lx,%p,%s,%p,0x%08lX,%p) stub\n", iface, niids, lpiidExcl, lpPropsExcl, ulParam, lpIProgress, debugstr_guid(lpIfaceIid), lpDstObj, ulFlags, lppProbs);
+    FIXME!("(%p,%lu,%p,%p,%lx,%p,%s,%p,0x%08lX,%p) stub\n", iface, niids, lpiidExcl, lpPropsExcl, ulParam, lpIProgress, debugstr_guid(lpIfaceIid), lpDstObj, ulFlags, lppProbs);
     MAPI_E_NO_SUPPORT
 }
 unsafe extern "system" fn IPropData_fnCopyProps(
@@ -1713,7 +1732,7 @@ unsafe extern "system" fn IPropData_fnCopyProps(
     ulFlags: ULONG,
     lppProbs: *mut LPSPropProblemArray,
 ) -> HRESULT {
-    // FIXME("(%p,%p,%lx,%p,%s,%p,0x%08lX,%p) stub\n", iface, lpInclProps, ulParam, lpIProgress, debugstr_guid(lpIface), lpDstObj, ulFlags, lppProbs);
+    FIXME!("(%p,%p,%lx,%p,%s,%p,0x%08lX,%p) stub\n", iface, lpInclProps, ulParam, lpIProgress, debugstr_guid(lpIface), lpDstObj, ulFlags, lppProbs);
     MAPI_E_NO_SUPPORT
 }
 unsafe extern "system" fn IPropData_fnGetNamesFromIDs(
@@ -1724,7 +1743,7 @@ unsafe extern "system" fn IPropData_fnGetNamesFromIDs(
     lpCount: *mut ULONG,
     lpppNames: *mut *mut LPMAPINAMEID,
 ) -> HRESULT {
-    // FIXME("(%p,%p,%s,0x%08lX,%p,%p) stub\n", iface, lppPropTags, debugstr_guid(iid), ulFlags, lpCount, lpppNames);
+    FIXME!("(%p,%p,%s,0x%08lX,%p,%p) stub\n", iface, lppPropTags, debugstr_guid(iid), ulFlags, lpCount, lpppNames);
     MAPI_E_NO_SUPPORT
 }
 unsafe extern "system" fn IPropData_fnGetIDsFromNames(
@@ -1734,7 +1753,7 @@ unsafe extern "system" fn IPropData_fnGetIDsFromNames(
     ulFlags: ULONG,
     lppPropTags: *mut LPSPropTagArray,
 ) -> HRESULT {
-    // FIXME("(%p,%ld,%p,0x%08lX,%p) stub\n", iface, ulNames, lppNames, ulFlags, lppPropTags);
+    FIXME!("(%p,%ld,%p,0x%08lX,%p) stub\n", iface, ulNames, lppNames, ulFlags, lppPropTags);
     MAPI_E_NO_SUPPORT
 }
 unsafe extern "system" fn IPropData_fnHrSetObjAccess(iface: LPPROPDATA, ulAccess: ULONG) -> HRESULT {
@@ -1871,6 +1890,7 @@ pub unsafe extern "system" fn CreateIProp(
     lpReserved: LPVOID,
     lppPropData: *mut LPPROPDATA,
 ) -> SCODE {
+    TRACE!("(%s,%p,%p,%p,%p,%p)\n", debugstr_guid(iid), lpAlloc, lpMore, lpFree, lpReserved, lppPropData);
     let mut lpPropData: *mut IPropDataImpl = core::ptr::null_mut::<IPropDataImpl>();
     let mut scode: SCODE = 0;
 

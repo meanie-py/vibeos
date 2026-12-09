@@ -676,6 +676,7 @@ unsafe extern "C" fn install_release(info: *const ADVInfo) {
     free((*info).working_dir as *mut ::core::ffi::c_void);
 }
 unsafe extern "C" fn DoInfInstallW(setup: *const SETUPCOMMAND_PARAMSW) -> HRESULT {
+    TRACE!("(%p)\n", setup);
     let mut info: ADVInfo = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -736,6 +737,7 @@ pub unsafe extern "system" fn DoInfInstall(setup: *const SETUPCOMMAND_PARAMS) ->
 
 #[no_mangle]
 pub unsafe extern "system" fn ExecuteCabA(hwnd: HWND, pCab: *mut CABINFOA, pReserved: LPVOID) -> HRESULT {
+    TRACE!("(%p, %p, %p)\n", hwnd, pCab, pReserved);
     let mut cab: _UNICODE_STRING = core::mem::zeroed();
     let mut inf: _UNICODE_STRING = core::mem::zeroed();
     let mut section: _UNICODE_STRING = core::mem::zeroed();
@@ -783,6 +785,7 @@ pub unsafe extern "system" fn ExecuteCabA(hwnd: HWND, pCab: *mut CABINFOA, pRese
 
 #[no_mangle]
 pub unsafe extern "system" fn ExecuteCabW(hwnd: HWND, pCab: *mut CABINFOW, pReserved: LPVOID) -> HRESULT {
+    TRACE!("(%p, %p, %p)\n", hwnd, pCab, pReserved);
     let mut info: ADVInfo = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -840,6 +843,7 @@ pub unsafe extern "system" fn LaunchINFSectionA(
     cmdline: LPSTR,
     show: INT,
 ) -> INT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInst, debugstr_a(cmdline), show);
     let mut cmd: _UNICODE_STRING = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -863,6 +867,7 @@ pub unsafe extern "system" fn LaunchINFSectionW(
     cmdline: LPWSTR,
     show: INT,
 ) -> INT {
+    TRACE!("(%p, %p, %s, %d)\n", hWnd, hInst, debugstr_w(cmdline), show);
     let mut info: ADVInfo = core::mem::zeroed();
     let mut cmdline_copy: LPWSTR;
     let mut cmdline_ptr: LPWSTR;
@@ -926,6 +931,7 @@ pub unsafe extern "system" fn LaunchINFSectionExA(
     cmdline: LPSTR,
     show: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInst, debugstr_a(cmdline), show);
     let mut cmd: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,
@@ -953,6 +959,7 @@ pub unsafe extern "system" fn LaunchINFSectionExW(
     cmdline: LPWSTR,
     show: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %d)\n", hWnd, hInst, debugstr_w(cmdline), show);
     let mut cmdline_copy: LPWSTR;
     let mut cmdline_ptr: LPWSTR;
     let mut flags: LPWSTR;
@@ -1057,6 +1064,7 @@ pub unsafe extern "system" fn RunSetupCommandA(
     dwFlags: DWORD,
     pvReserved: LPVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %s, %p, %ld, %p)\n", hWnd, debugstr_a(szCmdName), debugstr_a(szInfSection), debugstr_a(szDir), debugstr_a(lpszTitle), phEXE, dwFlags, pvReserved);
     let mut cmdname: _UNICODE_STRING = core::mem::zeroed();
     let mut infsec: _UNICODE_STRING = core::mem::zeroed();
     let mut dir: _UNICODE_STRING = core::mem::zeroed();
@@ -1101,6 +1109,7 @@ pub unsafe extern "system" fn RunSetupCommandW(
     dwFlags: DWORD,
     pvReserved: LPVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %s, %p, %ld, %p)\n", hWnd, debugstr_w(szCmdName), debugstr_w(szInfSection), debugstr_w(szDir), debugstr_w(lpszTitle), phEXE, dwFlags, pvReserved);
     let mut info: ADVInfo = core::mem::zeroed();
     let mut hr: HRESULT;
 

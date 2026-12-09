@@ -20,7 +20,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut pExtract: Option<unsafe extern "C" fn(*mut SESSION, LPCSTR) -> HRESULT> = None;
+static mut pExtract: Option<unsafe extern "system" fn(*mut SESSION, LPCSTR) -> HRESULT> = None;
 
 // WINE_DEFAULT_DEBUG_CHANNEL(advpack);
 
@@ -102,6 +102,7 @@ pub unsafe extern "system" fn AddDelBackupEntryA(
     lpcszBaseName: LPCSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s, %ld)\n", debugstr_a(lpcszFileList), debugstr_a(lpcszBackupDir), debugstr_a(lpcszBaseName), dwFlags);
     let mut backupdir: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,
@@ -148,6 +149,7 @@ pub unsafe extern "system" fn AddDelBackupEntryW(
     lpcszBaseName: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s, %ld)\n", debugstr_w(lpcszFileList), debugstr_w(lpcszBackupDir), debugstr_w(lpcszBaseName), dwFlags);
     let mut szIniPath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut szString: LPCWSTR = core::ptr::null();
     let mut lpcszFileList = lpcszFileList;
@@ -221,6 +223,7 @@ pub unsafe extern "system" fn AdvInstallFileA(
     dwFlags: DWORD,
     dwReserved: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %s, %ld, %ld)\n", hwnd, debugstr_a(lpszSourceDir), debugstr_a(lpszSourceFile), debugstr_a(lpszDestDir), debugstr_a(lpszDestFile), dwFlags, dwReserved);
     let mut sourcedir: _UNICODE_STRING = core::mem::zeroed();
     let mut sourcefile: _UNICODE_STRING = core::mem::zeroed();
     let mut destdir: _UNICODE_STRING = core::mem::zeroed();
@@ -264,6 +267,7 @@ pub unsafe extern "system" fn AdvInstallFileW(
     dwFlags: DWORD,
     dwReserved: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %s, %ld, %ld)\n", hwnd, debugstr_w(lpszSourceDir), debugstr_w(lpszSourceFile), debugstr_w(lpszDestDir), debugstr_w(lpszDestFile), dwFlags, dwReserved);
     let mut pFileCallback: PSP_FILE_CALLBACK_W;
     let mut szDestFilename: LPWSTR;
     let mut szPath: LPCWSTR;
@@ -404,6 +408,7 @@ unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRE
 
 #[no_mangle]
 pub unsafe extern "system" fn DelNodeA(pszFileOrDirName: LPCSTR, dwFlags: DWORD) -> HRESULT {
+    TRACE!("(%s, %ld)\n", debugstr_a(pszFileOrDirName), dwFlags);
     let mut fileordirname: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
 
@@ -418,6 +423,7 @@ pub unsafe extern "system" fn DelNodeA(pszFileOrDirName: LPCSTR, dwFlags: DWORD)
 
 #[no_mangle]
 pub unsafe extern "system" fn DelNodeW(pszFileOrDirName: LPCWSTR, dwFlags: DWORD) -> HRESULT {
+    TRACE!("(%s, %ld)\n", debugstr_w(pszFileOrDirName), dwFlags);
     let mut fname: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut ret: HRESULT = E_FAIL;
 
@@ -441,6 +447,7 @@ pub unsafe extern "system" fn DelNodeRunDLL32A(
     cmdline: LPSTR,
     show: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInst, debugstr_a(cmdline), show);
     let mut params: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,
@@ -464,6 +471,7 @@ pub unsafe extern "system" fn DelNodeRunDLL32W(
     cmdline: LPWSTR,
     show: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInst, debugstr_w(cmdline), show);
     let mut szFilename: LPWSTR;
     let mut szFlags: LPWSTR;
     let mut cmdline_copy: LPWSTR;
@@ -607,6 +615,7 @@ pub unsafe extern "system" fn ExtractFilesA(
     LReserved: LPVOID,
     Reserved: DWORD,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %ld, %s, %p, %ld)\n", debugstr_a(CabName), debugstr_a(ExpandDir), Flags, debugstr_a(FileList), LReserved, Reserved);
     let mut session: SESSION = core::mem::zeroed();
     let mut hCabinet: HMODULE = core::ptr::null_mut();
     let mut res: HRESULT = S_OK;
@@ -634,7 +643,7 @@ pub unsafe extern "system" fn ExtractFilesA(
 
     pExtract = ::core::mem::transmute::<
         *mut core::ffi::c_void,
-        Option<unsafe extern "C" fn(*mut SESSION, LPCSTR) -> HRESULT>,
+        Option<unsafe extern "system" fn(*mut SESSION, LPCSTR) -> HRESULT>,
     >(::core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
         GetProcAddress(hCabinet as HINSTANCE, b"Extract\0".as_ptr() as LPCSTR),
     ));
@@ -684,6 +693,7 @@ pub unsafe extern "system" fn ExtractFilesW(
     LReserved: LPVOID,
     Reserved: DWORD,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %ld, %s, %p, %ld)\n", debugstr_w(CabName), debugstr_w(ExpandDir), Flags, debugstr_w(FileList), LReserved, Reserved);
     let mut cab_name: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut expand_dir: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut file_list: *mut core::ffi::c_char = core::ptr::null_mut();
@@ -735,6 +745,7 @@ pub unsafe extern "system" fn FileSaveMarkNotExistA(
     pszDir: LPSTR,
     pszBaseName: LPSTR,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s)\n", debugstr_a(pszFileList), debugstr_a(pszDir), debugstr_a(pszBaseName));
     AddDelBackupEntryA(pszFileList as LPCSTR, pszDir as LPCSTR, pszBaseName as LPCSTR, AADBE_DEL_ENTRY as DWORD)
 }
 
@@ -744,6 +755,7 @@ pub unsafe extern "system" fn FileSaveMarkNotExistW(
     pszDir: LPWSTR,
     pszBaseName: LPWSTR,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s)\n", debugstr_w(pszFileList), debugstr_w(pszDir), debugstr_w(pszBaseName));
     return AddDelBackupEntryW(
         pszFileList as LPCWSTR,
         pszDir as LPCWSTR,
@@ -760,6 +772,7 @@ pub unsafe extern "system" fn FileSaveRestoreA(
     pszBaseName: LPSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %ld)\n", hDlg, debugstr_a(pszFileList), debugstr_a(pszDir), debugstr_a(pszBaseName), dwFlags);
     let mut filelist: _UNICODE_STRING = core::mem::zeroed();
     let mut dir: _UNICODE_STRING = core::mem::zeroed();
     let mut basename: _UNICODE_STRING = core::mem::zeroed();
@@ -792,7 +805,7 @@ pub unsafe extern "system" fn FileSaveRestoreW(
     pszBaseName: LPWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %s, %s, %ld) stub\n", hDlg, debugstr_w(pszFileList), debugstr_w(pszDir), debugstr_w(pszBaseName), dwFlags);
+    FIXME!("(%p, %s, %s, %s, %ld) stub\n", hDlg, debugstr_w(pszFileList), debugstr_w(pszDir), debugstr_w(pszBaseName), dwFlags);
     E_FAIL
 }
 
@@ -806,6 +819,7 @@ pub unsafe extern "system" fn FileSaveRestoreOnINFA(
     pszBaseBackupFile: LPCSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %s, %s, %ld)\n", hWnd, debugstr_a(pszTitle), debugstr_a(pszINF), debugstr_a(pszSection), debugstr_a(pszBackupDir), debugstr_a(pszBaseBackupFile), dwFlags);
     let mut title: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,
@@ -868,7 +882,7 @@ pub unsafe extern "system" fn FileSaveRestoreOnINFW(
     pszBaseBackupFile: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %s, %s, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszTitle), debugstr_w(pszINF), debugstr_w(pszSection), debugstr_w(pszBackupDir), debugstr_w(pszBaseBackupFile), dwFlags);
+    FIXME!("(%p, %s, %s, %s, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszTitle), debugstr_w(pszINF), debugstr_w(pszSection), debugstr_w(pszBackupDir), debugstr_w(pszBaseBackupFile), dwFlags);
     E_FAIL
 }
 
@@ -879,7 +893,7 @@ pub unsafe extern "system" fn GetVersionFromFileA(
     MinorVer: LPDWORD,
     Version: BOOL,
 ) -> HRESULT {
-    // TRACE("(%s, %p, %p, %d)\n", debugstr_a(Filename), MajorVer, MinorVer, Version);
+    TRACE!("(%s, %p, %p, %d)\n", debugstr_a(Filename), MajorVer, MinorVer, Version);
     GetVersionFromFileExA(Filename, MajorVer, MinorVer, Version)
 }
 
@@ -890,7 +904,7 @@ pub unsafe extern "system" fn GetVersionFromFileW(
     MinorVer: LPDWORD,
     Version: BOOL,
 ) -> HRESULT {
-    // TRACE("(%s, %p, %p, %d)\n", debugstr_w(Filename), MajorVer, MinorVer, Version);
+    TRACE!("(%s, %p, %p, %d)\n", debugstr_w(Filename), MajorVer, MinorVer, Version);
     GetVersionFromFileExW(Filename, MajorVer, MinorVer, Version)
 }
 
@@ -901,6 +915,7 @@ pub unsafe extern "system" fn GetVersionFromFileExA(
     pdwLSVer: LPDWORD,
     bVersion: BOOL,
 ) -> HRESULT {
+    TRACE!("(%s, %p, %p, %d)\n", debugstr_a(lpszFilename), pdwMSVer, pdwLSVer, bVersion);
     let mut filename: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
 
@@ -920,6 +935,7 @@ pub unsafe extern "system" fn GetVersionFromFileExW(
     pdwLSVer: LPDWORD,
     bVersion: BOOL,
 ) -> HRESULT {
+    TRACE!("(%s, %p, %p, %d)\n", debugstr_w(lpszFilename), pdwMSVer, pdwLSVer, bVersion);
     let mut pFixedVersionInfo: *mut VS_FIXEDFILEINFO = core::ptr::null_mut();
     let mut pLangAndCodePage: *mut LANGANDCODEPAGE = core::ptr::null_mut();
     let mut dwHandle: DWORD = 0;

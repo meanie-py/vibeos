@@ -23,6 +23,7 @@ pub struct MAPI_IMALLOC {
 pub type PMAPI_IMALLOC = *mut MAPI_IMALLOC;
 #[no_mangle]
 pub unsafe extern "system" fn MAPIGetDefaultMalloc() -> LPMALLOC {
+    TRACE!("()\n");
     if let Some(f) = mapiFunctions.MAPIGetDefaultMalloc {
         return f();
     }
@@ -54,15 +55,18 @@ unsafe extern "system" fn IMAPIMalloc_fnAddRef(iface: LPMALLOC) -> ULONG {
 }
 
 unsafe extern "system" fn IMAPIMalloc_fnRelease(iface: LPMALLOC) -> ULONG {
+    TRACE!("(%p)\n", iface);
     InterlockedDecrement(core::ptr::addr_of_mut!(MAPI_ObjectCount) as *mut LONG);
     return 1;
 }
 
 unsafe extern "system" fn IMAPIMalloc_fnAlloc(iface: LPMALLOC, cb: SIZE_T) -> LPVOID {
+    TRACE!("(%p)->(%Id)\n", iface, cb);
     return LocalAlloc(LMEM_FIXED, cb);
 }
 
 unsafe extern "system" fn IMAPIMalloc_fnRealloc(iface: LPMALLOC, pv: LPVOID, cb: SIZE_T) -> LPVOID {
+    TRACE!("(%p)->(%p, %Id)\n", iface, pv, cb);
     if pv.is_null() {
         return LocalAlloc(LMEM_FIXED, cb);
     }
@@ -73,6 +77,7 @@ unsafe extern "system" fn IMAPIMalloc_fnRealloc(iface: LPMALLOC, pv: LPVOID, cb:
     core::ptr::null_mut()
 }
 unsafe extern "system" fn IMAPIMalloc_fnFree(iface: LPMALLOC, pv: LPVOID) {
+    TRACE!("(%p)->(%p)\n", iface, pv);
     let _ = iface;
     LocalFree(pv as HLOCAL);
 }
@@ -85,7 +90,7 @@ unsafe extern "system" fn IMAPIMalloc_fnDidAlloc(iface: LPMALLOC, pv: LPVOID) ->
     return -(1 as INT);
 }
 unsafe extern "system" fn IMAPIMalloc_fnHeapMinimize(iface: LPMALLOC) {
-    // TRACE("(%p)\n", iface);
+    TRACE!("(%p)\n", iface);
 }
 
 // COM vtable tables — generated from imalloc.c by vtbl_gen.py

@@ -178,6 +178,7 @@ unsafe extern "C" fn free_strtable(wtable: *mut STRTABLEW) {
 
 #[no_mangle]
 pub unsafe extern "system" fn RegInstallA(hm: HMODULE, pszSection: LPCSTR, pstTable: *const STRTABLEA) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", hm, debugstr_a(pszSection), pstTable);
     let mut section: _UNICODE_STRING = core::mem::zeroed();
     let mut wtable: *mut STRTABLEW;
     let mut hr: HRESULT;
@@ -236,6 +237,7 @@ pub unsafe extern "system" fn RegInstallW(
     pszSection: LPCWSTR,
     pstTable: *const STRTABLEW,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", hm, debugstr_w(pszSection), pstTable);
     let mut i: u32;
     let mut cabinfo: CABINFOW = core::mem::zeroed();
     let mut tmp_ini_path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
@@ -305,6 +307,7 @@ pub unsafe extern "system" fn RegRestoreAllA(
     pszTitleString: LPSTR,
     hkBackupKey: HKEY,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", hWnd, debugstr_a(pszTitleString), hkBackupKey);
     let mut title: _UNICODE_STRING = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -323,7 +326,7 @@ pub unsafe extern "system" fn RegRestoreAllW(
     pszTitleString: LPWSTR,
     hkBackupKey: HKEY,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %p) stub\n", hWnd, debugstr_w(pszTitleString), hkBackupKey);
+    FIXME!("(%p, %s, %p) stub\n", hWnd, debugstr_w(pszTitleString), hkBackupKey);
     E_FAIL
 }
 
@@ -337,6 +340,7 @@ pub unsafe extern "system" fn RegSaveRestoreA(
     pcszValueName: LPCSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p, %s, %s, %s, %ld)\n", hWnd, debugstr_a(pszTitleString), hkBackupKey, debugstr_a(pcszRootKey), debugstr_a(pcszSubKey), debugstr_a(pcszValueName), dwFlags);
     let mut title: _UNICODE_STRING = core::mem::zeroed();
     let mut root: _UNICODE_STRING = core::mem::zeroed();
     let mut subkey: _UNICODE_STRING = core::mem::zeroed();
@@ -376,7 +380,7 @@ pub unsafe extern "system" fn RegSaveRestoreW(
     pcszValueName: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %p, %s, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszTitleString), hkBackupKey, debugstr_w(pcszRootKey), debugstr_w(pcszSubKey), debugstr_w(pcszValueName), dwFlags);
+    FIXME!("(%p, %s, %p, %s, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszTitleString), hkBackupKey, debugstr_w(pcszRootKey), debugstr_w(pcszSubKey), debugstr_w(pcszValueName), dwFlags);
     E_FAIL
 }
 
@@ -390,6 +394,7 @@ pub unsafe extern "system" fn RegSaveRestoreOnINFA(
     hHKCUBackKey: HKEY,
     dwFlags: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %p, %p, %ld)\n", hWnd, debugstr_a(pszTitle), debugstr_a(pszINF), debugstr_a(pszSection), hHKLMBackKey, hHKCUBackKey, dwFlags);
     let mut title: _UNICODE_STRING = core::mem::zeroed();
     let mut inf: _UNICODE_STRING = core::mem::zeroed();
     let mut section: _UNICODE_STRING = core::mem::zeroed();
@@ -426,6 +431,6 @@ pub unsafe extern "system" fn RegSaveRestoreOnINFW(
     hHKCUBackKey: HKEY,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %s, %s, %p, %p, %ld): stub\n", hWnd, debugstr_w(pszTitle), debugstr_w(pszINF), debugstr_w(pszSection), hHKLMBackKey, hHKCUBackKey, dwFlags);
+    FIXME!("(%p, %s, %s, %s, %p, %p, %ld): stub\n", hWnd, debugstr_w(pszTitle), debugstr_w(pszINF), debugstr_w(pszSection), hHKLMBackKey, hHKCUBackKey, dwFlags);
     E_FAIL
 }

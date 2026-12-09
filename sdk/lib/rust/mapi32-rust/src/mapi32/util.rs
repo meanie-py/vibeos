@@ -156,6 +156,7 @@ pub unsafe extern "system" fn DeinitMapiUtil() {
 
 #[no_mangle]
 pub unsafe extern "system" fn MAPIAllocateBuffer(cbSize: ULONG, lppBuffer: *mut LPVOID) -> SCODE {
+    TRACE!("(%ld,%p)\n", cbSize, lppBuffer);
     let mut lpBuff: LPMAPIALLOCBUFFER;
 
     if mapiFunctions.MAPIAllocateBuffer.is_some() {
@@ -180,6 +181,7 @@ pub unsafe extern "system" fn MAPIAllocateBuffer(cbSize: ULONG, lppBuffer: *mut 
 }
 #[no_mangle]
 pub unsafe extern "system" fn MAPIAllocateMore(cbSize: ULONG, lpOrig: LPVOID, lppBuffer: *mut LPVOID) -> SCODE {
+    TRACE!("(%ld,%p,%p)\n", cbSize, lpOrig, lppBuffer);
     let mut lpBuff: LPMAPIALLOCBUFFER = lpOrig as LPMAPIALLOCBUFFER;
 
     if mapiFunctions.MAPIAllocateMore.is_some() {
@@ -212,6 +214,7 @@ pub unsafe extern "system" fn MAPIAllocateMore(cbSize: ULONG, lpOrig: LPVOID, lp
 
 #[no_mangle]
 pub unsafe extern "system" fn MAPIFreeBuffer(lpBuffer: LPVOID) -> ULONG {
+    TRACE!("(%p)\n", lpBuffer);
     let mut lpBuff: LPMAPIALLOCBUFFER = lpBuffer as LPMAPIALLOCBUFFER;
 
     if mapiFunctions.MAPIFreeBuffer.is_some() {
@@ -244,7 +247,7 @@ pub unsafe extern "system" fn WrapProgress(
 
 #[no_mangle]
 pub unsafe extern "system" fn HrDispatchNotifications(flags: ULONG) -> HRESULT {
-    // FIXME("(%08lx)\n", flags);
+    FIXME!("(%08lx)\n", flags);
     S_OK
 }
 #[no_mangle]
@@ -332,17 +335,18 @@ pub unsafe extern "system" fn SwapPword(lpData: PUSHORT, ulLen: ULONG) {
 
 #[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrlenW(lpszStr: LPCWSTR) -> ULONG {
-    // TRACE("(%s)\n", debugstr_w(lpszStr));
+    TRACE!("(%s)\n", debugstr_w(lpszStr));
     (lstrlenW(lpszStr)) as u32
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrcmpW(lpszLeft: LPCWSTR, lpszRight: LPCWSTR) -> INT {
-    // TRACE("(%s,%s)\n", debugstr_w(lpszLeft), debugstr_w(lpszRight));
+    TRACE!("(%s,%s)\n", debugstr_w(lpszLeft), debugstr_w(lpszRight));
     lstrcmpW(lpszLeft, lpszRight)
 }
 #[no_mangle]
 pub unsafe extern "system" fn MNLS_lstrcpyW(lpszDest: LPWSTR, lpszSrc: LPCWSTR) -> ULONG {
+    TRACE!("(%p,%s)\n", lpszDest, debugstr_w(lpszSrc));
     let mut len: ULONG;
     len = (lstrlenW(lpszSrc) + 1) as ULONG * core::mem::size_of::<WCHAR>() as ULONG;
     memcpy(lpszDest as *mut core::ffi::c_void, lpszSrc as *const core::ffi::c_void, len as usize);
@@ -351,12 +355,14 @@ pub unsafe extern "system" fn MNLS_lstrcpyW(lpszDest: LPWSTR, lpszSrc: LPCWSTR) 
 
 #[no_mangle]
 pub unsafe extern "system" fn MNLS_CompareStringW(dwCp: DWORD, lpszLeft: LPCWSTR, lpszRight: LPCWSTR) -> INT {
+    TRACE!("0x%08lx,%s,%s\n", dwCp, debugstr_w(lpszLeft), debugstr_w(lpszRight));
     let mut ret: INT;
     ret = MNLS_lstrcmpW(lpszLeft, lpszRight);
     return if ret < 0 { (CSTR_LESS_THAN as i32) } else if ret != 0 { (CSTR_GREATER_THAN as i32) } else { (CSTR_EQUAL as i32) };
 }
 #[no_mangle]
 pub unsafe extern "system" fn FEqualNames(lpName1: LPMAPINAMEID, lpName2: LPMAPINAMEID) -> BOOL {
+    TRACE!("(%p,%p)\n", lpName1, lpName2);
     if lpName1.is_null()
         || lpName2.is_null()
         || !IsEqualGUID!((*lpName1).lpguid, (*lpName2).lpguid)
@@ -419,6 +425,7 @@ pub unsafe extern "system" fn MAPI32_FtNegFt(mut ft: FILETIME) -> LONGLONG {
 }
 #[no_mangle]
 pub unsafe extern "system" fn UlAddRef(lpUnk: *mut ::core::ffi::c_void) -> ULONG {
+    TRACE!("(%p)\n", lpUnk);
     if lpUnk.is_null() {
         return 0;
     }
@@ -426,6 +433,7 @@ pub unsafe extern "system" fn UlAddRef(lpUnk: *mut ::core::ffi::c_void) -> ULONG
 }
 #[no_mangle]
 pub unsafe extern "system" fn UlRelease(lpUnk: *mut core::ffi::c_void) -> ULONG {
+    TRACE!("(%p)\n", lpUnk);
     if lpUnk.is_null() {
         return 0 as ULONG;
     }
@@ -433,6 +441,7 @@ pub unsafe extern "system" fn UlRelease(lpUnk: *mut core::ffi::c_void) -> ULONG 
 }
 #[no_mangle]
 pub unsafe extern "system" fn UFromSz(lpszStr: LPCSTR) -> UINT {
+    TRACE!("(%s)\n", debugstr_a(lpszStr));
     let mut lpszStr = lpszStr;
     let mut ulRet: ULONG = 0;
 
@@ -557,6 +566,7 @@ pub unsafe extern "system" fn FBadEntryList(lpEntryList: LPENTRYLIST) -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn CbOfEncoded(lpszEnc: LPCSTR) -> ULONG {
+    TRACE!("(%s)\n", debugstr_a(lpszEnc));
     let mut ulRet: ULONG = 0;
 
     if !lpszEnc.is_null() {
@@ -572,7 +582,7 @@ pub unsafe extern "system" fn cmc_query_configuration(
     reference: CMC_buffer,
     config_extensions: *mut CMC_extension,
 ) -> CMC_return_code {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     CMC_E_NOT_SUPPORTED
 }
 
@@ -584,6 +594,7 @@ pub unsafe extern "system" fn FGetComponentPath(
     mut dll_path_length: DWORD,
     install: BOOL,
 ) -> BOOL {
+    TRACE!("%s %s %p %lu %d\n", component, qualifier, dll_path, dll_path_length, install);
     let mut ret: BOOL = (FALSE) as BOOL;
     let mut hmsi: HMODULE;
 
@@ -783,6 +794,7 @@ unsafe extern "C" fn load_mapi_provider(
 }
 #[no_mangle]
 pub unsafe extern "C" fn load_mapi_providers() {
+    TRACE!("()\n");
     static regkey_mail: [u16; 22] = [
     0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x0043,
     0x006C, 0x0069, 0x0065, 0x006E, 0x0074, 0x0073, 0x005C, 0x004D, 0x0061, 0x0069,
@@ -892,6 +904,7 @@ pub unsafe extern "C" fn load_mapi_providers() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn unload_mapi_providers() {
+    TRACE!("()\n");
     FreeLibrary(mapi_provider);
     FreeLibrary(mapi_ex_provider);
 }

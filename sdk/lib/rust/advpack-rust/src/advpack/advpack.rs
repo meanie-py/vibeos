@@ -250,6 +250,7 @@ pub unsafe extern "system" fn CloseINFEngine(hInf: HINF) -> HRESULT {
 
 #[no_mangle]
 pub unsafe extern "system" fn IsNTAdmin(reserved: DWORD, pReserved: LPDWORD) -> BOOL {
+    TRACE!("(%ld, %p)\n", reserved, pReserved);
     let mut SidAuthority: SID_IDENTIFIER_AUTHORITY = SID_IDENTIFIER_AUTHORITY {
         // SECURITY_NT_AUTHORITY is winnt.h's `{0,0,0,0,0,5}`, a brace initializer.
         Value: [0, 0, 0, 0, 0, 5],
@@ -309,13 +310,13 @@ pub unsafe extern "system" fn IsNTAdmin(reserved: DWORD, pReserved: LPDWORD) -> 
 
 #[no_mangle]
 pub unsafe extern "system" fn NeedRebootInit() -> DWORD {
-    // FIXME("(VOID): stub\n");
+    FIXME!("(VOID): stub\n");
     0
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NeedReboot(dwRebootCheck: DWORD) -> BOOL {
-    // FIXME("(%ld): stub\n", dwRebootCheck);
+    FIXME!("(%ld): stub\n", dwRebootCheck);
     (FALSE as i32)
 }
 
@@ -327,6 +328,7 @@ pub unsafe extern "system" fn OpenINFEngineA(
     phInf: *mut HINF,
     pvReserved: PVOID,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %ld, %p, %p)\n", debugstr_a(pszInfFilename), debugstr_a(pszInstallSection), dwFlags, phInf, pvReserved);
     let mut filenameW: _UNICODE_STRING = core::mem::zeroed();
     let mut installW: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
@@ -354,6 +356,7 @@ pub unsafe extern "system" fn OpenINFEngineA(
 
 #[no_mangle]
 pub unsafe extern "system" fn OpenINFEngineW(pszInfFilename: LPCWSTR, pszInstallSection: LPCWSTR, dwFlags: DWORD, phInf: *mut HINF, pvReserved: PVOID) -> HRESULT {
+    TRACE!("(%s, %s, %ld, %p, %p)\n", debugstr_w(pszInfFilename), debugstr_w(pszInstallSection), dwFlags, phInf, pvReserved);
     if pszInfFilename.is_null() || phInf.is_null() {
         return E_INVALIDARG;
     }
@@ -375,6 +378,7 @@ pub unsafe extern "system" fn RebootCheckOnInstallA(
     pszSec: LPCSTR,
     dwReserved: DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %ld)\n", hWnd, debugstr_a(pszINF), debugstr_a(pszSec), dwReserved);
     let mut infW: _UNICODE_STRING = core::mem::zeroed();
     let mut secW: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
@@ -401,7 +405,7 @@ pub unsafe extern "system" fn RebootCheckOnInstallW(
     pszSec: LPCWSTR,
     dwReserved: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszINF), debugstr_w(pszSec), dwReserved);
+    FIXME!("(%p, %s, %s, %ld): stub\n", hWnd, debugstr_w(pszINF), debugstr_w(pszSec), dwReserved);
     E_FAIL
 }
 #[no_mangle]
@@ -433,6 +437,7 @@ pub unsafe extern "system" fn RegisterOCX(
     cmdline: LPCSTR,
     show: INT,
 ) -> HRESULT {
+    TRACE!("(%s)\n", debugstr_a(cmdline));
     let mut ocx_filename: LPWSTR;
     let mut str_flags: LPWSTR;
     let mut param: LPWSTR;
@@ -477,6 +482,7 @@ pub unsafe extern "system" fn RegisterOCX(
 
 #[no_mangle]
 pub unsafe extern "system" fn SetPerUserSecValuesA(pPerUser: *mut PERUSERSECTIONA) -> HRESULT {
+    TRACE!("(%p)\n", pPerUser);
     let mut perUserW: PERUSERSECTIONW = core::mem::zeroed();
 
     if pPerUser.is_null() {
@@ -497,6 +503,7 @@ pub unsafe extern "system" fn SetPerUserSecValuesA(pPerUser: *mut PERUSERSECTION
 
 #[no_mangle]
 pub unsafe extern "system" fn SetPerUserSecValuesW(pPerUser: *mut PERUSERSECTIONW) -> HRESULT {
+    TRACE!("(%p)\n", pPerUser);
     let mut setup: HKEY = core::ptr::null_mut();
     let mut guid: HKEY = core::ptr::null_mut();
 
@@ -562,6 +569,7 @@ pub unsafe extern "system" fn TranslateInfStringA(
     pdwRequiredSize: PDWORD,
     pvReserved: PVOID,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s, %s, %p, %ld, %p, %p)\n", debugstr_a(pszInfFilename), debugstr_a(pszInstallSection), debugstr_a(pszTranslateSection), debugstr_a(pszTranslateKey), pszBuffer, dwBufferSize, pdwRequiredSize, pvReserved);
     let mut filenameW: _UNICODE_STRING = core::mem::zeroed();
     let mut installW: _UNICODE_STRING = core::mem::zeroed();
     let mut translateW: _UNICODE_STRING = core::mem::zeroed();
@@ -657,6 +665,7 @@ pub unsafe extern "system" fn TranslateInfStringW(
     pdwRequiredSize: PDWORD,
     pvReserved: PVOID,
 ) -> HRESULT {
+    TRACE!("(%s, %s, %s, %s, %p, %ld, %p, %p)\n", debugstr_w(pszInfFilename), debugstr_w(pszInstallSection), debugstr_w(pszTranslateSection), debugstr_w(pszTranslateKey), pszBuffer, dwBufferSize, pdwRequiredSize, pvReserved);
     let mut hInf: HINF = core::ptr::null_mut();
     let mut hret: HRESULT = S_OK;
 
@@ -712,6 +721,7 @@ pub unsafe extern "system" fn TranslateInfStringExA(
     pdwRequiredSize: PDWORD,
     pvReserved: PVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %p, %ld, %p, %p)\n", hInf, debugstr_a(pszInfFilename), debugstr_a(pszTranslateSection), debugstr_a(pszTranslateKey), pszBuffer, dwBufferSize, pdwRequiredSize, pvReserved);
     let mut filenameW: _UNICODE_STRING = core::mem::zeroed();
     let mut sectionW: _UNICODE_STRING = core::mem::zeroed();
     let mut keyW: _UNICODE_STRING = core::mem::zeroed();
@@ -805,6 +815,7 @@ pub unsafe extern "system" fn TranslateInfStringExW(
     pdwRequiredSize: PDWORD,
     pvReserved: PVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %s, %s, %p, %ld, %p, %p)\n", hInf, debugstr_w(pszInfFilename), debugstr_w(pszTranslateSection), debugstr_w(pszTranslateKey), pszBuffer, dwBufferSize, pdwRequiredSize, pvReserved);
     if hInf.is_null()
         || pszInfFilename.is_null()
         || pszTranslateSection.is_null()
@@ -840,6 +851,7 @@ pub unsafe extern "system" fn UserInstStubWrapperA(
     pszParms: LPSTR,
     nShow: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInstance, debugstr_a(pszParms), nShow);
     let mut parmsW: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
 
@@ -907,6 +919,7 @@ pub unsafe extern "system" fn UserUnInstStubWrapperA(
     pszParms: LPSTR,
     nShow: INT,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %s, %i)\n", hWnd, hInstance, debugstr_a(pszParms), nShow);
     let mut parmsW: _UNICODE_STRING = core::mem::zeroed();
     let mut res: HRESULT;
 
@@ -930,6 +943,6 @@ pub unsafe extern "system" fn UserUnInstStubWrapperW(
     pszParms: LPWSTR,
     nShow: INT,
 ) -> HRESULT {
-    // FIXME("(%p, %p, %s, %i): stub\n", hWnd, hInstance, debugstr_w(pszParms), nShow);
+    FIXME!("(%p, %p, %s, %i): stub\n", hWnd, hInstance, debugstr_w(pszParms), nShow);
     E_FAIL
 }

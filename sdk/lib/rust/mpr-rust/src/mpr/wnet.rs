@@ -1177,6 +1177,7 @@ pub unsafe extern "system" fn WNetOpenEnumA(
     lpNet: LPNETRESOURCEA,
     lphEnum: LPHANDLE,
 ) -> DWORD {
+    TRACE!("(%08X, %08X, %08X, %p, %p)\n", dwScope, dwType, dwUsage, lpNet, lphEnum);
     let mut ret: DWORD;
 
     if lphEnum.is_null() {
@@ -1232,6 +1233,7 @@ pub unsafe extern "system" fn WNetOpenEnumW(
     lpNet: LPNETRESOURCEW,
     lphEnum: LPHANDLE,
 ) -> DWORD {
+    TRACE!("(%08X, %08X, %08X, %p, %p)\n", dwScope, dwType, dwUsage, lpNet, lphEnum);
     let mut ret: DWORD;
 
     if lphEnum.is_null() {
@@ -1382,6 +1384,7 @@ pub unsafe extern "system" fn WNetEnumResourceA(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    TRACE!("(%p, %p, %p, %p)\n", hEnum, lpcCount, lpBuffer, lpBufferSize);
     let mut ret: DWORD;
 
     if hEnum.is_null() {
@@ -2164,6 +2167,7 @@ pub unsafe extern "system" fn WNetEnumResourceW(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    TRACE!("(%p, %p, %p, %p)\n", hEnum, lpcCount, lpBuffer, lpBufferSize);
     let mut ret: DWORD;
 
     if hEnum.is_null() {
@@ -2212,6 +2216,7 @@ pub unsafe extern "system" fn WNetEnumResourceW(
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetCloseEnum(hEnum: HANDLE) -> DWORD {
+    TRACE!("(%p)\n", hEnum);
     let mut ret: DWORD;
     let mut index: DWORD;
     let mut handles: *mut HANDLE;
@@ -2289,6 +2294,7 @@ pub unsafe extern "system" fn WNetGetResourceInformationA(
     cbBuffer: LPDWORD,
     lplpSystem: *mut LPSTR,
 ) -> DWORD {
+    TRACE!("(%p, %p, %p, %p)\n", lpNetResource, lpBuffer, cbBuffer, lplpSystem);
     let mut ret: DWORD;
 
     if !providerTable.is_null() && (*providerTable).numProviders != 0 as DWORD {
@@ -2375,6 +2381,7 @@ pub unsafe extern "system" fn WNetGetResourceInformationW(
     cbBuffer: LPDWORD,
     lplpSystem: *mut LPWSTR,
 ) -> DWORD {
+    TRACE!("(%p, %p, %p, %p)\n", lpNetResource, lpBuffer, cbBuffer, lplpSystem);
     let mut ret: DWORD = WN_NO_NETWORK;
     let mut index: DWORD;
 
@@ -2424,6 +2431,7 @@ pub unsafe extern "system" fn WNetGetResourceParentA(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    FIXME!("(%p, %p, %p): stub\n", lpNetResource, lpBuffer, lpBufferSize);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -2434,6 +2442,7 @@ pub unsafe extern "system" fn WNetGetResourceParentW(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    FIXME!("(%p, %p, %p): stub\n", lpNetResource, lpBuffer, lpBufferSize);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -2807,6 +2816,7 @@ unsafe extern "C" fn wnet_use_connection(ctxt: *mut use_connection_context) -> D
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetUseConnectionW(hwndOwner: HWND, resource: *mut NETRESOURCEW, password: LPCWSTR, userid: LPCWSTR, flags: DWORD, accessname: LPWSTR, buffer_size: *mut DWORD, result: *mut DWORD) -> DWORD {
+    TRACE!("(%p, %p, %p, %s, 0x%08X, %p, %p, %p)\n", hwndOwner, resource, password, debugstr_w(userid), flags, accessname, buffer_size, result);
     let mut ctxt: use_connection_context = core::mem::zeroed();
 
     ctxt.hwndOwner = hwndOwner;
@@ -2922,6 +2932,7 @@ pub unsafe extern "system" fn WNetUseConnectionA(
     buffer_size: *mut DWORD,
     result: *mut DWORD,
 ) -> DWORD {
+    TRACE!("(%p, %p, %p, %s, 0x%08X, %p, %p, %p)\n", hwndOwner, resource, password, debugstr_a(userid), flags, accessname, buffer_size, result);
     let mut ctxt: use_connection_context = use_connection_context {
         hwndOwner: core::ptr::null_mut(),
         resource: core::ptr::null_mut(),
@@ -3057,12 +3068,14 @@ pub unsafe extern "system" fn WNetCancelConnection2W(
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetRestoreConnectionA(hwndOwner: HWND, lpszDevice: LPCSTR) -> DWORD {
+    FIXME!("(%p, %s), stub\n", hwndOwner, debugstr_a(lpszDevice));
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetRestoreConnectionW(hwndOwner: HWND, lpszDevice: LPCWSTR) -> DWORD {
+    FIXME!("(%p, %s), stub\n", hwndOwner, debugstr_w(lpszDevice));
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3292,6 +3305,7 @@ pub unsafe extern "system" fn WNetSetConnectionA(
     dwProperty: DWORD,
     pvValue: LPVOID,
 ) -> DWORD {
+    FIXME!("(%s, %08X, %p): stub\n", debugstr_a(lpName), dwProperty, pvValue);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3302,6 +3316,7 @@ pub unsafe extern "system" fn WNetSetConnectionW(
     dwProperty: DWORD,
     pvValue: LPVOID,
 ) -> DWORD {
+    FIXME!("(%s, %08X, %p): stub\n", debugstr_w(lpName), dwProperty, pvValue);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3313,6 +3328,7 @@ pub unsafe extern "system" fn WNetGetUniversalNameA(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    FIXME!("(%s, 0x%08X, %p, %p): stub\n", debugstr_a(lpLocalPath), dwInfoLevel, lpBuffer, lpBufferSize);
     let mut err: DWORD;
     let mut size: DWORD;
 
@@ -3356,6 +3372,7 @@ pub unsafe extern "system" fn WNetGetUniversalNameW(
     lpBuffer: LPVOID,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    FIXME!("(%s, 0x%08X, %p, %p): stub\n", debugstr_w(lpLocalPath), dwInfoLevel, lpBuffer, lpBufferSize);
     let mut err: DWORD;
     let mut size: DWORD;
 
@@ -3501,12 +3518,14 @@ pub unsafe extern "system" fn WNetConnectionDialog(hwnd: HWND, dwType: DWORD) ->
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetConnectionDialog1A(lpConnDlgStruct: LPCONNECTDLGSTRUCTA) -> DWORD {
+    FIXME!("(%p): stub\n", lpConnDlgStruct);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetConnectionDialog1W(lpConnDlgStruct: LPCONNECTDLGSTRUCTW) -> DWORD {
+    FIXME!("(%p): stub\n", lpConnDlgStruct);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3528,12 +3547,14 @@ pub unsafe extern "system" fn WNetDisconnectDialog(hwnd: HWND, dwType: DWORD) ->
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetDisconnectDialog1A(lpConnDlgStruct: LPDISCDLGSTRUCTA) -> DWORD {
+    FIXME!("(%p): stub\n", lpConnDlgStruct);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetDisconnectDialog1W(lpConnDlgStruct: LPDISCDLGSTRUCTW) -> DWORD {
+    FIXME!("(%p): stub\n", lpConnDlgStruct);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3546,12 +3567,14 @@ pub unsafe extern "system" fn WNetGetLastErrorA(
     lpNameBuf: LPSTR,
     nNameBufSize: DWORD,
 ) -> DWORD {
+    FIXME!("(%p, %p, %d, %p, %d): stub\n", lpError, lpErrorBuf, nErrorBufSize, lpNameBuf, nNameBufSize);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn WNetGetLastErrorW(lpError: LPDWORD, lpErrorBuf: LPWSTR, nErrorBufSize: DWORD, lpNameBuf: LPWSTR, nNameBufSize: DWORD) -> DWORD {
+    FIXME!("(%p, %p, %d, %p, %d): stub\n", lpError, lpErrorBuf, nErrorBufSize, lpNameBuf, nNameBufSize);
     SetLastError(WN_NO_NETWORK);
     return WN_NO_NETWORK;
 }
@@ -3561,6 +3584,7 @@ pub unsafe extern "system" fn WNetGetNetworkInformationA(
     lpProvider: LPCSTR,
     lpNetInfoStruct: LPNETINFOSTRUCT,
 ) -> DWORD {
+    TRACE!("(%s, %p)\n", debugstr_a(lpProvider), lpNetInfoStruct);
     let mut ret: DWORD = 0;
 
     if lpProvider.is_null() {
@@ -3594,6 +3618,7 @@ pub unsafe extern "system" fn WNetGetNetworkInformationW(
     lpProvider: LPCWSTR,
     lpNetInfoStruct: LPNETINFOSTRUCT,
 ) -> DWORD {
+    TRACE!("(%s, %p)\n", debugstr_w(lpProvider), lpNetInfoStruct);
     let mut ret: DWORD;
 
     if lpProvider.is_null() {
@@ -3645,6 +3670,7 @@ pub unsafe extern "system" fn WNetGetProviderNameA(
     lpProvider: LPSTR,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    TRACE!("(0x%08x, %s, %p)\n", dwNetType, debugstr_a(lpProvider), lpBufferSize);
     let mut ret: DWORD;
 
     if lpProvider.is_null() {
@@ -3708,6 +3734,7 @@ pub unsafe extern "system" fn WNetGetProviderNameW(
     lpProvider: LPWSTR,
     lpBufferSize: LPDWORD,
 ) -> DWORD {
+    TRACE!("(0x%08x, %s, %p)\n", dwNetType, debugstr_w(lpProvider), lpBufferSize);
     let mut ret: DWORD;
 
     if lpProvider.is_null() {

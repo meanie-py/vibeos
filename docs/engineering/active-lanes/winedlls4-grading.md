@@ -9,8 +9,13 @@ ieflip shape (`ieflip-grading.md`). Grading record: `~/vibeos-rust-staging/wined
 ## RESUME HERE
 
 Done: profile_derive (no ERROR findings), estimate, `port translate --escalate` (all TUs have
-bodies), macros, integrate, resolve, crate-repair. In progress: residual compile errors.
-Then: flip, c_oracle, build + smoke x3, grade.
+bodies), macros, integrate, resolve, crate-repair. All three crates `cargo check` CLEAN on
+i386/amd64/arm64 and export_audit CLEAN 3x3 (commit 15849d676d3).
+Next: `port flip` x3 + `c_oracle`, ONLY after the base builds in this worktree finish
+(no source edits under a running build); then build + smoke x3, grade.
+QUEUED for the moment the base builds exit (crate edits): advpack files.rs `pExtract` -> `extern "system"`
+(both sites); `python -m rustconv.trace_restore dll/win32/<m> sdk/lib/rust/<m>-rust/src/<m>
+--prelude .../prelude.rs --write` x3 (155 entry traces), then crate-repair x3 for variadic promotion.
 
 - Spend (Haiku, `spend.py` over this worktree's `.responses/*/meta.json`, plus macro calls):
   advpack $0.056 + $0.0015 macros, mpr $0.066, mapi32 $0.067 (+ macros). Estimate floors
@@ -29,6 +34,15 @@ Then: flip, c_oracle, build + smoke x3, grade.
   name and DPRINT1 for TRACE; hand-fixed against the C.
 
 ## Tool fixes on this branch
+
+- postprocess `fix_exports` now keys on the spec's `impl_symbol` as well as the export name:
+  mapi32 exports 41 functions ONLY as decorated `X@N` (`77 stdcall UlPropSize@4(ptr) UlPropSize`)
+  and they shipped without `#[no_mangle]`. Test: test_postprocess_fix_exports.py.
+- Body-length audit (`~/vibeos-rust-staging/winedlls4-grades/bodylen.py <m>`) found
+  mapi32 `sendmail_extended_mapi` at 47 of 269 C lines: hand-ported in full.
+- mapi32 island UNBLOCKs IStream (ntdll-sys has it opaque) so the COBJMACROS wrappers lower;
+  with it, resolve's `com_method_names` filter also drops the tree-consensus copy of shlwapi's
+  C++-only 3-arg `IStream_Write`, which had shadowed the 4-arg COM macro.
 
 - crate-repair `str_literal_c_string`: a `&str` literal where `*const/*mut i8|u8` is wanted
   becomes its NUL-terminated byte string (mpr: 15 DbgPrint sites). Test in test_crate_repair.py.

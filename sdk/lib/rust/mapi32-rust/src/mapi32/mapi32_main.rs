@@ -10,6 +10,7 @@ pub static mut MAPI_ObjectCount: LONG = 0 as LONG;
 pub static mut hInstMAPI32: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, fImpLoad: LPVOID) -> BOOL {
+    TRACE!("(%p,%ld,%p)\n", hinstDLL, fdwReason, fImpLoad);
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             hInstMAPI32 = hinstDLL;
@@ -68,6 +69,7 @@ pub unsafe extern "system" fn MAPILogon(
     reserved: ULONG,
     session: LPLHANDLE,
 ) -> ULONG {
+    TRACE!("(0x%08Ix %s %p 0x%08lx 0x%08lx %p)\n", uiparam, debugstr_a(profile), password, flags, reserved, session);
     if let Some(f) = mapiFunctions.MAPILogon {
         return f(uiparam, profile, password, flags, reserved, session);
     }
@@ -85,6 +87,7 @@ pub unsafe extern "system" fn MAPILogoff(
     flags: FLAGS,
     reserved: ULONG,
 ) -> ULONG {
+    TRACE!("(0x%08Ix 0x%08Ix 0x%08lx 0x%08lx)\n", session, uiparam, flags, reserved);
     if mapiFunctions.MAPILogoff.is_some() {
         return mapiFunctions.MAPILogoff.unwrap_unchecked()(
             session, uiparam, flags, reserved,
@@ -96,6 +99,7 @@ pub unsafe extern "system" fn MAPILogoff(
 
 #[no_mangle]
 pub unsafe extern "system" fn MAPILogonEx(uiparam: ULONG_PTR, profile: LPWSTR, password: LPWSTR, flags: ULONG, session: *mut LPMAPISESSION) -> HRESULT {
+    TRACE!("(0x%08Ix %s %p 0x%08lx %p)\n", uiparam, debugstr_w(profile), password, flags, session);
     if !mapiFunctions.MAPILogonEx.is_none() {
         return (mapiFunctions.MAPILogonEx.unwrap_unchecked())(uiparam, profile, password, flags, session);
     }
@@ -116,6 +120,7 @@ pub unsafe extern "system" fn MAPIOpenLocalFormContainer(ppfcnt: *mut LPVOID) ->
 
 #[no_mangle]
 pub unsafe extern "system" fn MAPIUninitialize() {
+    TRACE!("()\n");
     if let Some(f) = mapiFunctions.MAPIUninitialize {
         f();
     }

@@ -106,7 +106,7 @@ pub unsafe extern "system" fn NPSAuthenticationDialogA(lpAuthDlgStruct: LPAUTHDL
 
 #[no_mangle]
 pub unsafe extern "system" fn NPSGetProviderHandleA(phProvider: PHPROVIDER) -> DWORD {
-    // FIXME( "(%p): stub\n", phProvider );
+    FIXME!("(%p): stub\n", phProvider);
     WN_NOT_SUPPORTED
 }
 
@@ -115,7 +115,7 @@ pub unsafe extern "system" fn NPSGetProviderNameA(
     hProvider: HPROVIDER,
     lpszProviderName: *mut LPCSTR,
 ) -> DWORD {
-    // FIXME( "(%p, %p): stub\n", hProvider, lpszProviderName );
+    FIXME!("(%p, %p): stub\n", hProvider, lpszProviderName);
     WN_NOT_SUPPORTED
 }
 
@@ -124,7 +124,7 @@ pub unsafe extern "system" fn NPSGetSectionNameA(
     hProvider: HPROVIDER,
     lpszSectionName: *mut LPCSTR,
 ) -> DWORD {
-    // FIXME( "(%p, %p): stub\n", hProvider, lpszSectionName );
+    FIXME!("(%p, %p): stub\n", hProvider, lpszSectionName);
     WN_NOT_SUPPORTED
 }
 
@@ -133,13 +133,13 @@ pub unsafe extern "system" fn NPSSetExtendedErrorA(
     NetSpecificError: DWORD,
     lpExtendedErrorText: LPSTR,
 ) -> DWORD {
-    // FIXME( "(%08x, %s): stub\n", NetSpecificError, debugstr_a(lpExtendedErrorText) );
+    FIXME!("(%08x, %s): stub\n", NetSpecificError, debugstr_a(lpExtendedErrorText));
     WN_NOT_SUPPORTED
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NPSSetCustomTextA(lpCustomErrorText: LPSTR) {
-    // FIXME( "(%s): stub\n", debugstr_a(lpCustomErrorText) );
+    FIXME!("(%s): stub\n", debugstr_a(lpCustomErrorText));
 }
 
 #[no_mangle]
@@ -148,7 +148,7 @@ pub unsafe extern "system" fn NPSCopyStringA(
     lpBuffer: LPVOID,
     lpdwBufferSize: LPDWORD,
 ) -> DWORD {
-    // FIXME( "(%s, %p, %p): stub\n", debugstr_a(lpString), lpBuffer, lpdwBufferSize );
+    FIXME!("(%s, %p, %p): stub\n", debugstr_a(lpString), lpBuffer, lpdwBufferSize);
     WN_NOT_SUPPORTED
 }
 
@@ -158,7 +158,7 @@ pub unsafe extern "system" fn NPSDeviceGetNumberA(
     lpdwNumber: LPDWORD,
     lpdwType: LPDWORD,
 ) -> DWORD {
-    // FIXME( "(%s, %p, %p): stub\n", debugstr_a(lpLocalName), lpdwNumber, lpdwType );
+    FIXME!("(%s, %p, %p): stub\n", debugstr_a(lpLocalName), lpdwNumber, lpdwType);
     WN_NOT_SUPPORTED
 }
 
@@ -169,7 +169,7 @@ pub unsafe extern "system" fn NPSDeviceGetStringA(
     lpLocalName: LPSTR,
     lpdwBufferSize: LPDWORD,
 ) -> DWORD {
-    // FIXME( "(%d, %d, %p, %p): stub\n", dwNumber, dwType, lpLocalName, lpdwBufferSize );
+    FIXME!("(%d, %d, %p, %p): stub\n", dwNumber, dwType, lpLocalName, lpdwBufferSize);
     WN_NOT_SUPPORTED
 }
 
@@ -178,13 +178,13 @@ pub unsafe extern "system" fn NPSNotifyRegisterA(
     NotifyType: NOTIFYTYPE,
     pfNotifyCallBack: NOTIFYCALLBACK,
 ) -> DWORD {
-    // FIXME( "(%d, %p): stub\n", NotifyType, pfNotifyCallBack );
+    FIXME!("(%d, %p): stub\n", NotifyType, pfNotifyCallBack);
     WN_NOT_SUPPORTED
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NPSNotifyGetContextA(pfNotifyCallBack: NOTIFYCALLBACK) -> LPVOID {
-    // FIXME( "(%p): stub\n", pfNotifyCallBack );
+    FIXME!("(%p): stub\n", pfNotifyCallBack);
     NULL
 }
 
@@ -194,6 +194,7 @@ pub unsafe extern "system" fn PwdGetPasswordStatusA(
     dwIndex: DWORD,
     status: LPDWORD,
 ) -> DWORD {
+    FIXME!("%s %d %p\n", debugstr_a(lpProvider), dwIndex, status);
     *status = 0;
     return WN_SUCCESS;
 }
@@ -211,7 +212,7 @@ pub unsafe extern "system" fn PwdSetPasswordStatusA(
     dwIndex: DWORD,
     status: DWORD,
 ) -> DWORD {
-    // FIXME("%s %d %d\n", debugstr_a(lpProvider), dwIndex, status );
+    FIXME!("%s %d %d\n", debugstr_a(lpProvider), dwIndex, status);
     WN_SUCCESS
 }
 
@@ -221,7 +222,7 @@ pub unsafe extern "system" fn PwdSetPasswordStatusW(
     dwIndex: DWORD,
     status: DWORD,
 ) -> DWORD {
-    // FIXME("%s %d %d\n", debugstr_w(lpProvider), dwIndex, status );
+    FIXME!("%s %d %d\n", debugstr_w(lpProvider), dwIndex, status);
     WN_SUCCESS
 }
 
@@ -232,7 +233,7 @@ pub unsafe extern "system" fn PwdChangePasswordA(
     flags: DWORD,
     info: LPCHANGEPWDINFOA,
 ) -> DWORD {
-    // FIXME("%s %p %x %p\n", debugstr_a(lpProvider), hWnd, flags, info );
+    FIXME!("%s %p %x %p\n", debugstr_a(lpProvider), hWnd, flags, info);
     WN_SUCCESS
 }
 
@@ -243,6 +244,6 @@ pub unsafe extern "system" fn PwdChangePasswordW(
     flags: DWORD,
     info: LPCHANGEPWDINFOW,
 ) -> DWORD {
-    // FIXME("%s %p %x %p\n", debugstr_w(lpProvider), hWnd, flags, info );
+    FIXME!("%s %p %x %p\n", debugstr_w(lpProvider), hWnd, flags, info);
     WN_SUCCESS
 }
