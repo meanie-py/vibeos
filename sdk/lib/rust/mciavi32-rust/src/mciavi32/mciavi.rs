@@ -35,7 +35,7 @@ pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, fIm
         }
         _ => {}
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MCIAVI_drvOpen(str: LPCWSTR, modp: LPMCI_OPEN_DRIVER_PARMSW) -> DWORD {
@@ -63,12 +63,12 @@ unsafe extern "C" fn MCIAVI_drvOpen(str: LPCWSTR, modp: LPMCI_OPEN_DRIVER_PARMSW
         0,
         RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO,
     );
-    (*(*wma).cs.DebugInfo).Spare[0 as usize] =
+    (*(*wma).cs.DebugInfo).__bindgen_anon_1.Spare[0 as usize] =
         concat!(file!(), "\0").as_ptr() as DWORD_PTR;
     (*wma).hStopEvent = CreateEventW(
         core::ptr::null_mut(),
-        FALSE,
-        FALSE,
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
         core::ptr::null_mut(),
     );
     (*wma).wDevID = (*modp).wDeviceID;
@@ -99,12 +99,12 @@ unsafe extern "C" fn MCIAVI_drvClose(dwDevID: DWORD) -> DWORD {
         EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
 
         mciSetDriverData(dwDevID, 0);
-        mciFreeCommandResource((*wma).wCommandTable);
+        mciFreeCommandResource(((*wma).wCommandTable) as UINT);
 
         CloseHandle((*wma).hStopEvent);
 
         LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
-        (*(*wma).cs.DebugInfo).Spare[0] = 0;
+        (*(*wma).cs.DebugInfo).__bindgen_anon_1.Spare[0] = 0;
         DeleteCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
 
         free(wma as *mut core::ffi::c_void);
@@ -146,7 +146,7 @@ pub unsafe extern "C" fn MCIAVI_mciGetOpenDev(wDevID: UINT) -> *mut WINE_MCIAVI 
     let mut wma: *mut WINE_MCIAVI = mciGetDriverData(wDevID) as *mut WINE_MCIAVI;
     if wma.is_null() || (*wma).nUseCount == 0 {
         WARN!("Invalid wDevID=%u\n", wDevID);
-        return 0;
+        return core::ptr::null_mut();
     }
     return wma;
 }
@@ -156,7 +156,7 @@ unsafe extern "C" fn MCIAVI_CleanUp(wma: *mut WINE_MCIAVI) {
     (*wma).dwStatus = MCI_MODE_NOT_READY as DWORD;
     if !(*wma).hFile.is_null() {
         mmioClose((*wma).hFile, 0 as UINT);
-        (*wma).hFile = 0;
+        (*wma).hFile = core::ptr::null_mut();
 
         free((*wma).lpFileName as *mut core::ffi::c_void);
         (*wma).lpFileName = core::ptr::null_mut::<WCHAR>();
@@ -170,7 +170,7 @@ unsafe extern "C" fn MCIAVI_CleanUp(wma: *mut WINE_MCIAVI) {
         if !(*wma).hic.is_null() {
             ICClose((*wma).hic);
         }
-        (*wma).hic = 0;
+        (*wma).hic = core::ptr::null_mut();
         free((*wma).inbih as *mut core::ffi::c_void);
         (*wma).inbih = core::ptr::null_mut::<tagBITMAPINFOHEADER>();
         free((*wma).outbih as *mut core::ffi::c_void);
@@ -182,14 +182,14 @@ unsafe extern "C" fn MCIAVI_CleanUp(wma: *mut WINE_MCIAVI) {
         if !(*wma).hbmFrame.is_null() {
             DeleteObject((*wma).hbmFrame as HGDIOBJ);
         }
-        (*wma).hbmFrame = 0;
+        (*wma).hbmFrame = core::ptr::null_mut();
         if !(*wma).hWnd.is_null() {
             DestroyWindow((*wma).hWnd);
         }
-        (*wma).hWnd = 0;
+        (*wma).hWnd = core::ptr::null_mut();
 
         free((*wma).lpWaveFormat as *mut core::ffi::c_void);
-        (*wma).lpWaveFormat = 0;
+        (*wma).lpWaveFormat = core::ptr::null_mut();
 
         memset(
             core::ptr::addr_of_mut!((*wma).mah) as *mut core::ffi::c_void,
@@ -208,7 +208,7 @@ unsafe extern "C" fn MCIAVI_CleanUp(wma: *mut WINE_MCIAVI) {
         );
         (*wma).dwCurrAudioBlock = 0 as DWORD;
         (*wma).dwCurrVideoFrame = (*wma).dwCurrAudioBlock;
-        (*wma).dwCachedFrame = -(1) as DWORD;
+        (*wma).dwCachedFrame = (1 as u32).wrapping_neg() as DWORD;
     }
 }
 
@@ -296,7 +296,7 @@ unsafe extern "C" fn MCIAVI_mciOpen(
     LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
     if dwRet == 0 && dwFlags & MCI_NOTIFY as DWORD != 0 {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpOpenParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpOpenParms).dwCallback)),
             wDevID,
             MCI_NOTIFY_SUCCESSFUL as UINT,
         );
@@ -322,7 +322,7 @@ pub unsafe extern "C" fn MCIAVI_mciClose(wDevID: UINT, dwFlags: DWORD, lpParms: 
 
         if (dwFlags & (MCI_NOTIFY as DWORD) != 0) && !lpParms.is_null() {
             mciDriverNotify(
-                HWND_32(LOWORD!((*lpParms).dwCallback)),
+                HWND_32!(LOWORD!((*lpParms).dwCallback)),
                 wDevID,
                 MCI_NOTIFY_SUCCESSFUL as UINT,
             );
@@ -352,7 +352,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
     let mut numEvents: DWORD = 1;
     let mut events: [HANDLE; 2] = [core::ptr::null_mut::<core::ffi::c_void>(); 2];
     let mut next_frame_us: f64 = 0.0;
-    let mut wait_audio: BOOL = TRUE;
+    let mut wait_audio: BOOL = (TRUE) as BOOL;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
 
@@ -418,7 +418,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
             if tc < next_frame_us {
                 delta = next_frame_us - tc;
             } else {
-                delta = 0;
+                delta = 0.0;
             }
 
             /* check if the playback was cancelled */
@@ -430,7 +430,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
                 {
                     /* we queue audio blocks ahead so ignore them otherwise the audio
                      * will keep playing until the buffer is empty */
-                    wait_audio = FALSE;
+                    wait_audio = (FALSE) as BOOL;
 
                     break;
                 }
@@ -440,8 +440,8 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
             ret = WaitForMultipleObjects(
                 numEvents,
                 core::ptr::addr_of_mut!(events) as *mut HANDLE,
-                FALSE,
-                delta / (1000 as f64) as DWORD,
+                (FALSE) as BOOL,
+                (delta / 1000.0) as DWORD,
             );
             EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
             if ret == WAIT_OBJECT_0 || (*wma).dwStatus != MCI_MODE_PLAY {
@@ -451,7 +451,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
 
         if !(*wma).lpWaveFormat.is_null() {
             if wait_audio != 0 {
-                while (*wma).dwEventCount != nHdr.wrapping_sub(1) {
+                while ((*wma).dwEventCount) as u32 != nHdr.wrapping_sub(1) {
                     LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
                     Sleep(100);
                     EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
@@ -460,12 +460,12 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
 
             /* just to get rid of some race conditions between play, stop and pause */
             LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
-            waveOutReset((*wma).hWave);
+            waveOutReset(((*wma).hWave).cast());
             EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
 
             i = 0;
             while i < nHdr {
-                waveOutUnprepareHeader((*wma).hWave, waveHdr.offset(i as isize), core::mem::size_of::<WAVEHDR>() as UINT);
+                waveOutUnprepareHeader(((*wma).hWave).cast(), waveHdr.offset(i as isize), core::mem::size_of::<WAVEHDR>() as UINT);
                 i = i.wrapping_add(1);
             }
         }
@@ -477,7 +477,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
 
             if !(*wma).hWave.is_null() {
                 LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
-                waveOutClose((*wma).hWave);
+                waveOutClose(((*wma).hWave).cast());
                 EnterCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
                 (*wma).hWave = 0 as HANDLE;
             }
@@ -489,7 +489,7 @@ unsafe extern "C" fn MCIAVI_player(wma: *mut WINE_MCIAVI, dwFlags: DWORD, lpParm
 
     if (dwFlags & MCI_NOTIFY) != 0 {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpParms).dwCallback)),
             (*wma).wDevID as UINT,
             MCI_NOTIFY_SUCCESSFUL,
         );
@@ -532,14 +532,14 @@ unsafe extern "C" fn MCIAVI_mciPlay_async(
     handle = CreateThread(
         core::ptr::null_mut::<_SECURITY_ATTRIBUTES>(),
         0 as DWORD,
-        Some(MCIAVI_mciPlay_thread as unsafe extern "C" fn(LPVOID) -> DWORD),
+        Some(MCIAVI_mciPlay_thread),
         data as PVOID,
         0 as DWORD,
         core::ptr::null_mut::<DWORD>(),
     );
     if handle.is_null() {
         WARN!("Couldn't create thread for async play, playing synchronously\n");
-        return MCIAVI_mciPlay_thread(data) as DWORD;
+        return MCIAVI_mciPlay_thread((data).cast()) as DWORD;
     }
     SetThreadPriority(handle, THREAD_PRIORITY_TIME_CRITICAL as i32);
     CloseHandle(handle);
@@ -606,7 +606,7 @@ unsafe extern "C" fn MCIAVI_mciPlay(mut wDevID: UINT, mut dwFlags: DWORD, mut lp
         let mut mi: MONITORINFO = core::mem::zeroed();
         mi.cbSize = core::mem::size_of::<MONITORINFO>() as DWORD;
         GetMonitorInfoA(mon, core::ptr::addr_of_mut!(mi));
-        (*wma).hWndPaint = CreateWindowA(
+        (*wma).hWndPaint = CreateWindowA!(
             b"STATIC\0".as_ptr() as *const i8,
             core::ptr::null(),
             (WS_POPUP | WS_VISIBLE) as DWORD,
@@ -704,7 +704,7 @@ unsafe extern "C" fn MCIAVI_mciStop(wDevID: UINT, dwFlags: DWORD, lpParms: LPMCI
 
     if (dwFlags & MCI_NOTIFY) != 0 && !lpParms.is_null() {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpParms).dwCallback)),
             wDevID,
             MCI_NOTIFY_SUCCESSFUL,
         );
@@ -737,7 +737,7 @@ unsafe extern "C" fn MCIAVI_mciPause(
 
     if !(*wma).lpWaveFormat.is_null() {
         LeaveCriticalSection(&raw mut (*wma).cs);
-        return waveOutPause((*wma).hWave) as DWORD;
+        return waveOutPause(((*wma).hWave).cast()) as DWORD;
     }
 
     LeaveCriticalSection(&raw mut (*wma).cs);
@@ -809,7 +809,7 @@ unsafe extern "C" fn MCIAVI_mciSeek(mut wDevID: UINT, mut dwFlags: DWORD, mut lp
 
     if dwFlags & MCI_NOTIFY as DWORD != 0 {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpParms).dwCallback)),
             wDevID,
             MCI_NOTIFY_SUCCESSFUL as UINT,
         );
@@ -916,7 +916,7 @@ unsafe extern "C" fn MCIAVI_mciStep(mut wDevID: UINT, mut dwFlags: DWORD, mut lp
 
     if (dwFlags & MCI_NOTIFY as DWORD) != 0 {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpParms).dwCallback)),
             wDevID,
             MCI_NOTIFY_SUCCESSFUL as UINT,
         );
@@ -1060,9 +1060,9 @@ pub unsafe extern "system" fn MCIAVI_DriverProc(
     } else if wMsg == DRV_CONFIGURE {
         return MCIAVI_drvConfigure(dwDevID as DWORD) as LRESULT;
     } else if wMsg == DRV_INSTALL {
-        return DRVCNF_RESTART;
+        return (DRVCNF_RESTART) as LRESULT;
     } else if wMsg == DRV_REMOVE {
-        return DRVCNF_RESTART;
+        return (DRVCNF_RESTART) as LRESULT;
     }
 
     /* session instance */
@@ -1136,7 +1136,7 @@ pub unsafe extern "system" fn MCIAVI_DriverProc(
             || wMsg == MCI_UNFREEZE
         {
             TRACE!("Unsupported function [0x%x] flags=%08Ix\n", wMsg, dwParam1);
-            return MCIERR_UNSUPPORTED_FUNCTION;
+            return (MCIERR_UNSUPPORTED_FUNCTION) as LRESULT;
         } else if wMsg == MCI_SPIN || wMsg == MCI_ESCAPE {
             WARN!("Unsupported command [0x%x] %08Ix\n", wMsg, dwParam1);
             break 'sw;
@@ -1148,5 +1148,5 @@ pub unsafe extern "system" fn MCIAVI_DriverProc(
             return DefDriverProc(dwDevID, hDriv, wMsg, dwParam1, dwParam2);
         }
     }
-    return MCIERR_UNRECOGNIZED_COMMAND;
+    return (MCIERR_UNRECOGNIZED_COMMAND) as LRESULT;
 }

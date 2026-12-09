@@ -93,87 +93,87 @@ pub unsafe extern "C" fn MCIAVI_mciGetDevCaps(wDevID: UINT, dwFlags: DWORD, lpPa
         match (*lpParms).dwItem {
             MCI_GETDEVCAPS_DEVICE_TYPE => {
                 TRACE!("MCI_GETDEVCAPS_DEVICE_TYPE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(MCI_DEVTYPE_DIGITAL_VIDEO, MCI_DEVTYPE_DIGITAL_VIDEO);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(MCI_DEVTYPE_DIGITAL_VIDEO, MCI_DEVTYPE_DIGITAL_VIDEO)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_HAS_AUDIO => {
                 TRACE!("MCI_GETDEVCAPS_HAS_AUDIO !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_HAS_VIDEO => {
                 TRACE!("MCI_GETDEVCAPS_HAS_VIDEO !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_USES_FILES => {
                 TRACE!("MCI_GETDEVCAPS_USES_FILES !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_COMPOUND_DEVICE => {
                 TRACE!("MCI_GETDEVCAPS_COMPOUND_DEVICE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_EJECT => {
                 TRACE!("MCI_GETDEVCAPS_CAN_EJECT !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_PLAY => {
                 TRACE!("MCI_GETDEVCAPS_CAN_PLAY !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_RECORD => {
                 TRACE!("MCI_GETDEVCAPS_CAN_RECORD !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_SAVE => {
                 TRACE!("MCI_GETDEVCAPS_CAN_SAVE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_REVERSE => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_REVERSE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE); /* FIXME */
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as DWORD; /* FIXME */
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_STRETCH => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_STRETCH !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE); /* FIXME */
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as DWORD; /* FIXME */
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_LOCK => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_LOCK !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_FREEZE => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_FREEZE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_STR_IN => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_STRETCH_INPUT !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_HAS_STILL => {
                 TRACE!("MCI_DGV_GETDEVCAPS_HAS_STILL !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_CAN_TEST => {
                 TRACE!("MCI_DGV_GETDEVCAPS_CAN_TEST !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(TRUE, MCI_TRUE) as DWORD;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_DGV_GETDEVCAPS_PALETTES => {
                 TRACE!("MCI_DGV_GETDEVCAPS_PALETTES !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE(FALSE, MCI_FALSE); /* FIXME */
+                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD; /* FIXME */
                 ret = MCI_RESOURCE_RETURNED;
             }
             /* w2k does not know MAX_WINDOWS or MAX/MINIMUM_RATE */
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn MCIAVI_mciGetDevCaps(wDevID: UINT, dwFlags: DWORD, lpPa
 }
 #[no_mangle]
 pub unsafe extern "C" fn MCIAVI_mciInfo(wDevID: UINT, dwFlags: DWORD, lpParms: LPMCI_DGV_INFO_PARMSW) -> DWORD {
-    let mut str: LPCWSTR = 0;
+    let mut str: LPCWSTR = core::ptr::null();
     let mut wma: *mut WINE_MCIAVI = MCIAVI_mciGetOpenDev(wDevID);
     let mut ret: DWORD = 0;
 
@@ -219,7 +219,7 @@ pub unsafe extern "C" fn MCIAVI_mciInfo(wDevID: UINT, dwFlags: DWORD, lpParms: L
         lstrcpynW(
             (*lpParms).lpstrReturn,
             if !str.is_null() { str } else { RUSTCONV_WSTR_96A296D224F2.as_ptr() },
-            (*lpParms).dwRetSize,
+            ((*lpParms).dwRetSize) as i32,
         );
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*wma).cs));
@@ -400,11 +400,11 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
             ) as DWORD_PTR;
         } else if __sw == MCI_STATUS_MODE {
             (*lpParms).dwReturn =
-                MAKEMCIRESOURCE((*wma).dwStatus, (*wma).dwStatus) as DWORD_PTR;
+                MAKEMCIRESOURCE!((*wma).dwStatus, (*wma).dwStatus) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_STATUS_MEDIA_PRESENT {
             TRACE!("MCI_STATUS_MEDIA_PRESENT => TRUE\n");
-            (*lpParms).dwReturn = MAKEMCIRESOURCE(
+            (*lpParms).dwReturn = MAKEMCIRESOURCE!(
                 TRUE,
                 MCI_TRUE,
             ) as DWORD_PTR;
@@ -429,29 +429,29 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
             ) as DWORD_PTR;
         } else if __sw == MCI_STATUS_READY {
             (*lpParms).dwReturn = (if (*wma).dwStatus == MCI_MODE_NOT_READY {
-                MAKEMCIRESOURCE(FALSE, MCI_FALSE)
+                MAKEMCIRESOURCE!(FALSE, MCI_FALSE)
             } else {
-                MAKEMCIRESOURCE(TRUE, MCI_TRUE)
+                MAKEMCIRESOURCE!(TRUE, MCI_TRUE)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_STATUS_TIME_FORMAT {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE(
+            (*lpParms).dwReturn = MAKEMCIRESOURCE!(
                 (*wma).dwMciTimeFormat,
-                (*wma).dwMciTimeFormat + MCI_FORMAT_RETURN_BASE,
+                (*wma).dwMciTimeFormat + (MCI_FORMAT_RETURN_BASE as u32),
             ) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_AUDIO {
             (*lpParms).dwReturn = (if ((*wma).dwSet & 3) != 0 {
-                MAKEMCIRESOURCE(MCI_ON, MCI_ON_S)
+                MAKEMCIRESOURCE!(MCI_ON, MCI_ON_S)
             } else {
-                MAKEMCIRESOURCE(MCI_OFF, MCI_OFF_S)
+                MAKEMCIRESOURCE!(MCI_OFF, MCI_OFF_S)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED | MCI_RESOURCE_DRIVER;
         } else if __sw == MCI_DGV_STATUS_VIDEO {
             (*lpParms).dwReturn = (if ((*wma).dwSet & 4) != 0 {
-                MAKEMCIRESOURCE(MCI_ON, MCI_ON_S)
+                MAKEMCIRESOURCE!(MCI_ON, MCI_ON_S)
             } else {
-                MAKEMCIRESOURCE(MCI_OFF, MCI_OFF_S)
+                MAKEMCIRESOURCE!(MCI_OFF, MCI_OFF_S)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED | MCI_RESOURCE_DRIVER;
         } else if __sw == MCI_DGV_STATUS_BITSPERPEL {
@@ -462,23 +462,23 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
             (*lpParms).dwReturn = (*wma).hWndPaint as DWORD_PTR;
         } else if __sw == MCI_DGV_STATUS_WINDOW_VISIBLE {
             (*lpParms).dwReturn = (if IsWindowVisible((*wma).hWndPaint) != 0 {
-                MAKEMCIRESOURCE(TRUE, MCI_TRUE)
+                MAKEMCIRESOURCE!(TRUE, MCI_TRUE)
             } else {
-                MAKEMCIRESOURCE(FALSE, MCI_FALSE)
+                MAKEMCIRESOURCE!(FALSE, MCI_FALSE)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_WINDOW_MINIMIZED {
             (*lpParms).dwReturn = (if IsIconic((*wma).hWndPaint) != 0 {
-                MAKEMCIRESOURCE(TRUE, MCI_TRUE)
+                MAKEMCIRESOURCE!(TRUE, MCI_TRUE)
             } else {
-                MAKEMCIRESOURCE(FALSE, MCI_FALSE)
+                MAKEMCIRESOURCE!(FALSE, MCI_FALSE)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_WINDOW_MAXIMIZED {
             (*lpParms).dwReturn = (if IsZoomed((*wma).hWndPaint) != 0 {
-                MAKEMCIRESOURCE(TRUE, MCI_TRUE)
+                MAKEMCIRESOURCE!(TRUE, MCI_TRUE)
             } else {
-                MAKEMCIRESOURCE(FALSE, MCI_FALSE)
+                MAKEMCIRESOURCE!(FALSE, MCI_FALSE)
             }) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_SPEED {
@@ -492,7 +492,7 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
             ) as DWORD_PTR;
         } else if __sw == MCI_DGV_STATUS_FORWARD {
             (*lpParms).dwReturn =
-                MAKEMCIRESOURCE(TRUE, MCI_TRUE) as DWORD_PTR;
+                MAKEMCIRESOURCE!(TRUE, MCI_TRUE) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_PAUSE_MODE {
             if (*wma).dwStatus != MCI_MODE_PAUSE {
@@ -500,7 +500,7 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
                 return MCIERR_NONAPPLICABLE_FUNCTION;
             }
             (*lpParms).dwReturn =
-                MAKEMCIRESOURCE(MCI_MODE_PLAY, MCI_MODE_PLAY) as DWORD_PTR;
+                MAKEMCIRESOURCE!(MCI_MODE_PLAY, MCI_MODE_PLAY) as DWORD_PTR;
             ret = MCI_RESOURCE_RETURNED;
         } else if __sw == MCI_DGV_STATUS_AUDIO_STREAM {
             (*lpParms).dwReturn = (*wma).audio_stream_n as DWORD_PTR;
@@ -513,7 +513,7 @@ pub unsafe extern "C" fn MCIAVI_mciStatus(wDevID: UINT, dwFlags: DWORD, lpParms:
 
     if (dwFlags & MCI_NOTIFY) != 0 {
         mciDriverNotify(
-            HWND_32(LOWORD!((*lpParms).dwCallback)),
+            HWND_32!(LOWORD!((*lpParms).dwCallback)),
             wDevID,
             MCI_NOTIFY_SUCCESSFUL,
         );

@@ -39,16 +39,16 @@ unsafe extern "C" fn MCIAVI_GetInfoAudio(
         MMIO_FINDCHUNK as UINT,
     ) != 0 {
         WARN!("Can't find 'strf' chunk\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if (mmckInfo.cksize as usize) < core::mem::size_of::<WAVEFORMAT>() {
         WARN!("Size of strf chunk (%ld) < audio format struct\n", mmckInfo.cksize);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     (*wma).lpWaveFormat = malloc(mmckInfo.cksize as usize) as LPWAVEFORMATEX;
     if (*wma).lpWaveFormat.is_null() {
         WARN!("Can't alloc WaveFormat\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mmioRead(
@@ -67,7 +67,7 @@ unsafe extern "C" fn MCIAVI_GetInfoAudio(
         TRACE!("waveFormat.cbSize=%d\n", (*(*wma).lpWaveFormat).cbSize as ::core::ffi::c_int);
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MCIAVI_GetInfoVideo(
@@ -110,13 +110,13 @@ unsafe extern "C" fn MCIAVI_GetInfoVideo(
     ) != 0
     {
         WARN!("Can't find 'strf' chunk\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     (*wma).inbih = malloc(mmckInfo.cksize as usize) as LPBITMAPINFOHEADER;
     if (*wma).inbih.is_null() {
         WARN!("Can't alloc input BIH\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mmioRead((*wma).hFile, (*wma).inbih as LPSTR, mmckInfo.cksize as LONG);
@@ -142,7 +142,7 @@ unsafe extern "C" fn MCIAVI_GetInfoVideo(
     );
     (*wma).dest = (*wma).source;
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn MCIAVI_AddFrame(
@@ -155,7 +155,7 @@ unsafe extern "C" fn MCIAVI_AddFrame(
     let mut twocc: DWORD;
 
     if (*mmck).ckid == ckidAVIPADDING {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     p = &raw mut (*mmck).ckid as *const BYTE;
@@ -164,7 +164,7 @@ unsafe extern "C" fn MCIAVI_AddFrame(
         || isxdigit(*p.offset(1 as isize) as ::core::ffi::c_int) == 0
     {
         WARN!("wrongly encoded stream #\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     stream_n = (if (*p.offset(0 as isize) as ::core::ffi::c_int) <= '9' as i32 {
@@ -190,13 +190,13 @@ unsafe extern "C" fn MCIAVI_AddFrame(
      * Another possibility is that these TWOCC are simply ignored.
      * Default to cktypeDIBcompressed when this case happens.
      */
-    twocc = TWOCCFromFOURCC((*mmck).ckid);
-    if twocc == TWOCCFromFOURCC((*(*wma).inbih).biCompression) {
+    twocc = (TWOCCFromFOURCC!((*mmck).ckid)) as u32;
+    if twocc == TWOCCFromFOURCC!((*(*wma).inbih).biCompression) as DWORD {
         twocc = cktypeDIBcompressed as DWORD;
     }
     /* Also detect some chunks that seem to be used by Indeo videos where the chunk is named
      * after the codec. */
-    else if twocc == LOWORD!((*wma).ash_video.fccHandler) {
+    else if twocc == LOWORD!((*wma).ash_video.fccHandler) as DWORD {
         twocc = cktypeDIBcompressed as DWORD;
     }
 
@@ -204,7 +204,7 @@ unsafe extern "C" fn MCIAVI_AddFrame(
         // cktypeDIBbits, cktypeDIBcompressed, cktypePALchange
         25188 | 25444 | 25456 => {
             if stream_n != (*wma).video_stream_n {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
 
             if (*alb).numVideoFrames < (*wma).dwPlayableVideoFrames {
@@ -219,12 +219,11 @@ unsafe extern "C" fn MCIAVI_AddFrame(
             } else {
                 WARN!("Too many video frames\n");
             }
-            break_out_switch_guard();
         }
         // cktypeWAVEbytes
         25207 => {
             if stream_n != (*wma).audio_stream_n {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
 
             if !(*wma).lpWaveFormat.is_null() {
@@ -237,7 +236,7 @@ unsafe extern "C" fn MCIAVI_AddFrame(
                         (newsize as size_t).wrapping_mul(core::mem::size_of::<MMIOPos>() as size_t),
                     ) as *mut MMIOPos;
                     if newindex.is_null() {
-                        return FALSE;
+                        return (FALSE) as BOOL;
                     }
                     (*alb).numAudioAllocated = newsize;
                     (*wma).lpAudioIndex = newindex;
@@ -253,14 +252,12 @@ unsafe extern "C" fn MCIAVI_AddFrame(
             } else {
                 WARN!("Wave chunk without wave format... discarding\n");
             }
-            break_out_switch_guard();
         }
         _ => {
             WARN!("Unknown frame type %4.4s\n", &raw mut (*mmck).ckid as LPSTR);
-            break_out_switch_guard();
         }
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
@@ -280,12 +277,12 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     ) != 0 as MMRESULT
     {
         WARN!("Can't find 'RIFF' chunk\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if ckMainRIFF.ckid != FOURCC_RIFF as FOURCC || ckMainRIFF.fccType != formtypeAVI {
         WARN!("Can't find 'AVI ' chunk\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mmckHead.fccType = listtypeAVIHEADER as FOURCC;
@@ -297,7 +294,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     ) != 0 as MMRESULT
     {
         WARN!("Can't find 'hdrl' list\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mmckInfo.ckid = ckidAVIMAINHDR as FOURCC;
@@ -309,7 +306,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     ) != 0 as MMRESULT
     {
         WARN!("Can't find 'avih' chunk\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mmioRead(
@@ -385,7 +382,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
                         core::ptr::addr_of_mut!(mmckStream),
                     ) == 0
                     {
-                        return FALSE;
+                        return (FALSE) as BOOL;
                     }
                     (*wma).video_stream_n = stream_n;
                     (*wma).dwSet |= 4 as DWORD;
@@ -403,7 +400,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
                         core::ptr::addr_of_mut!(mmckStream),
                     ) == 0
                     {
-                        return FALSE;
+                        return (FALSE) as BOOL;
                     }
                     (*wma).audio_stream_n = stream_n;
                     (*wma).dwSet |= 3 as DWORD;
@@ -440,7 +437,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     ) != 0 as MMRESULT
     {
         WARN!("Can't find 'movi' list\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     (*wma).dwPlayableVideoFrames = (*wma).mah.dwTotalFrames;
@@ -450,7 +447,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     ) as *mut MMIOPos;
     if (*wma).lpVideoIndex.is_null() {
         WARN!("Can't alloc video index array\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     (*wma).dwPlayableAudioBlocks = 0 as DWORD;
     (*wma).lpAudioIndex = core::ptr::null_mut::<MMIOPos>();
@@ -500,7 +497,7 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
         /* Empty file */
         if alb.numVideoFrames == 0 as DWORD {
             WARN!("NumVideoFrames: %u, Empty or possibly corrupt video file");
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 
@@ -534,10 +531,10 @@ pub unsafe extern "C" fn MCIAVI_GetInfo(wma: *mut WINE_MCIAVI) -> BOOL {
     (*wma).indata = malloc((*wma).ash_video.dwSuggestedBufferSize as usize) as LPVOID;
     if (*wma).indata.is_null() {
         WARN!("Can't alloc input buffer\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
@@ -548,8 +545,8 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
     (*wma).dwCachedFrame = (-(1 as i32)) as DWORD;
 
     /* get the right handle */
-    if fcc == mmioFOURCC('C' as u8, 'R' as u8, 'A' as u8, 'M' as u8) {
-        fcc = mmioFOURCC('M' as u8, 'S' as u8, 'V' as u8, 'C' as u8);
+    if fcc == mmioFOURCC!('C' as u8, 'R' as u8, 'A' as u8, 'M' as u8) {
+        fcc = mmioFOURCC!('M' as u8, 'S' as u8, 'V' as u8, 'C' as u8);
     }
 
     /* try to get a decompressor for that type */
@@ -558,14 +555,14 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
         fcc,
         (*wma).inbih,
         core::ptr::null_mut(),
-        ICMODE_DECOMPRESS,
+        (ICMODE_DECOMPRESS) as WORD,
     );
     'paint_frame: {
         if (*wma).hic.is_null() {
             /* check for builtin DIB compressions */
             fcc = (*(*wma).inbih).biCompression;
-            if (fcc == mmioFOURCC('D' as u8, 'I' as u8, 'B' as u8, ' ' as u8))
-                || (fcc == mmioFOURCC('R' as u8, 'L' as u8, 'E' as u8, ' ' as u8))
+            if (fcc == mmioFOURCC!('D' as u8, 'I' as u8, 'B' as u8, ' ' as u8))
+                || (fcc == mmioFOURCC!('R' as u8, 'L' as u8, 'E' as u8, ' ' as u8))
                 || (fcc == BI_RGB)
                 || (fcc == BI_RLE8)
                 || (fcc == BI_RLE4)
@@ -575,7 +572,7 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
             }
 
             WARN!(b"Can't locate codec for the file\n\0".as_ptr() as *const i8);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         outSize = (core::mem::size_of::<BITMAPINFOHEADER>() as usize)
@@ -587,7 +584,7 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
         (*wma).outbih = malloc(outSize as size_t) as LPBITMAPINFOHEADER;
         if (*wma).outbih.is_null() {
             WARN!(b"Can't alloc output BIH\n\0".as_ptr() as *const i8);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         if ICGetDisplayFormat(
             (*wma).hic,
@@ -600,13 +597,13 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
         .is_null()
         {
             WARN!(b"Can't open decompressor\n\0".as_ptr() as *const i8);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         (*wma).outdata = malloc((*(*wma).outbih).biSizeImage as size_t) as LPVOID;
         if (*wma).outdata.is_null() {
             WARN!(b"Can't alloc output buffer\n\0".as_ptr() as *const i8);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
 
         if ICSendMessage(
@@ -617,7 +614,7 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
         ) != ICERR_OK as LRESULT
         {
             WARN!(b"Can't begin decompression\n\0".as_ptr() as *const i8);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 
@@ -627,19 +624,19 @@ pub unsafe extern "C" fn MCIAVI_OpenVideo(wma: *mut WINE_MCIAVI) -> BOOL {
         ERR!(b"DrawDibOpen() failed.\n\0".as_ptr() as *const i8);
         free((*wma).outdata as *mut core::ffi::c_void);
         (*wma).outdata = core::ptr::null_mut();
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     hDC = if !(*wma).hWndPaint.is_null() {
         GetDC((*wma).hWndPaint)
     } else {
-        0
+        core::ptr::null_mut()
     };
     if !hDC.is_null() {
         MCIAVI_PaintFrame(wma, hDC);
         ReleaseDC((*wma).hWndPaint, hDC);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "system" fn MCIAVI_waveCallback(hwo: HWAVEOUT, uMsg: UINT, dwInstance: DWORD_PTR, dwParam1: DWORD_PTR, dwParam2: DWORD_PTR) {
@@ -715,7 +712,7 @@ pub unsafe extern "C" fn MCIAVI_OpenAudio(
                 ) as LPSTR;
             (*waveHdr.add(i as usize)).dwBufferLength = (*wma).ash_audio.dwSuggestedBufferSize;
             if waveOutPrepareHeader(
-                (*wma).hWave,
+                ((*wma).hWave).cast(),
                 waveHdr.add(i as usize) as LPWAVEHDR,
                 core::mem::size_of::<WAVEHDR>() as UINT,
             ) != 0
@@ -733,8 +730,8 @@ pub unsafe extern "C" fn MCIAVI_OpenAudio(
 
         (*wma).hEvent = CreateEventW(
             core::ptr::null_mut(),
-            FALSE,
-            FALSE,
+            (FALSE) as BOOL,
+            (FALSE) as BOOL,
             core::ptr::null(),
         );
         (*wma).dwEventCount = (*nHdr).wrapping_sub(1) as LONG;
@@ -772,7 +769,7 @@ pub unsafe extern "C" fn MCIAVI_PlayAudioBlocks(
             mmioSeek(
                 (*wma).hFile,
                 (*(*wma).lpAudioIndex.offset((*wma).dwCurrAudioBlock as isize)).dwOffset as LONG,
-                SEEK_SET,
+                (SEEK_SET as i32),
             );
             mmioRead(
                 (*wma).hFile,
@@ -798,7 +795,7 @@ pub unsafe extern "C" fn MCIAVI_PaintFrame(wma: *mut WINE_MCIAVI, hDC: HDC) -> :
     let mut frame: DWORD = 0;
 
     if hDC.is_null() || (*wma).inbih.is_null() {
-        return 0;
+        return 0.0;
     }
 
     if (*wma).dwCurrVideoFrame >= (*wma).dwPlayableVideoFrames {
@@ -821,18 +818,18 @@ pub unsafe extern "C" fn MCIAVI_PaintFrame(wma: *mut WINE_MCIAVI, hDC: HDC) -> :
                     (*wma).dwCurrVideoFrame,
                     (*wma).dwPlayableVideoFrames
                 );
-                return 0;
+                return 0.0;
             }
         }
         if (*(*wma).lpVideoIndex.offset(frame as isize)).dwOffset == 0 {
-            return 0;
+            return 0.0;
         }
 
         if (*(*wma).lpVideoIndex.offset(frame as isize)).dwSize != 0 {
             mmioSeek(
                 (*wma).hFile,
                 (*(*wma).lpVideoIndex.offset(frame as isize)).dwOffset as LONG,
-                SEEK_SET,
+                (SEEK_SET as i32),
             );
             mmioRead(
                 (*wma).hFile,
@@ -853,7 +850,7 @@ pub unsafe extern "C" fn MCIAVI_PaintFrame(wma: *mut WINE_MCIAVI, hDC: HDC) -> :
                 ) != ICERR_OK
             {
                 WARN!("Decompression error\n");
-                return 0;
+                return 0.0;
             }
         }
 
@@ -886,5 +883,5 @@ pub unsafe extern "C" fn MCIAVI_PaintFrame(wma: *mut WINE_MCIAVI, hDC: HDC) -> :
 
     return ((*wma).ash_video.dwScale as ::core::ffi::c_double
         / (*wma).ash_video.dwRate as ::core::ffi::c_double)
-        * 1000000;
+        * 1000000.0;
 }

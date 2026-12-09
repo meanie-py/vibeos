@@ -14,7 +14,7 @@ use core::ffi::c_void;
 unsafe extern "system" fn MCIAVI_WindowProc(hWnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     match uMsg {
         WM_CREATE => {
-            SetWindowLongW(hWnd, 0, (*(lParam as *mut CREATESTRUCTW)).lpCreateParams as LPARAM);
+            SetWindowLongW(hWnd, 0, ((*(lParam as *mut CREATESTRUCTW)).lpCreateParams as LPARAM) as LONG);
             return DefWindowProcW(hWnd, uMsg, wParam, lParam);
         }
 
@@ -27,7 +27,7 @@ unsafe extern "system" fn MCIAVI_WindowProc(hWnd: HWND, uMsg: UINT, wParam: WPAR
         WM_ERASEBKGND => {
             let mut rect: RECT = core::mem::zeroed();
             GetClientRect(hWnd, core::ptr::addr_of_mut!(rect));
-            FillRect(wParam as HDC, core::ptr::addr_of_mut!(rect) as LPCRECT, GetStockObject(BLACK_BRUSH) as HBRUSH);
+            FillRect(wParam as HDC, core::ptr::addr_of_mut!(rect) as LPCRECT, GetStockObject((BLACK_BRUSH as i32)) as HBRUSH);
             return 1;
         }
 
@@ -93,8 +93,7 @@ pub unsafe extern "C" fn MCIAVI_RegisterClass() -> BOOL {
     );
     wndClass.style = CS_DBLCLKS as UINT;
     wndClass.lpfnWndProc =
-        Some(MCIAVI_WindowProc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT)
-            as WNDPROC;
+        Some(MCIAVI_WindowProc);
     wndClass.cbWndExtra = core::mem::size_of::<MCIDEVICEID>() as core::ffi::c_int;
     wndClass.hInstance = MCIAVI_hInstance;
     wndClass.hCursor = LoadCursorW(
@@ -106,13 +105,13 @@ pub unsafe extern "C" fn MCIAVI_RegisterClass() -> BOOL {
     wndClass.lpszClassName = RUSTCONV_WSTR_9F162BF901B0.as_ptr();
 
     if RegisterClassW(&raw mut wndClass) != 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     if GetLastError() == ERROR_CLASS_ALREADY_EXISTS as DWORD {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MCIAVI_CreateWindow(
@@ -120,7 +119,7 @@ pub unsafe extern "C" fn MCIAVI_CreateWindow(
     mut dwFlags: DWORD,
     mut lpParms: LPMCI_DGV_OPEN_PARMSW,
 ) -> BOOL {
-    let mut hParent: HWND = 0;
+    let mut hParent: HWND = core::ptr::null_mut();
     let mut dwStyle: DWORD = WS_OVERLAPPEDWINDOW;
     let mut rc: RECT = RECT {
         left: 0,
@@ -131,7 +130,7 @@ pub unsafe extern "C" fn MCIAVI_CreateWindow(
 
     /* what should be done ? */
     if !(*wma).hWnd.is_null() {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     if (dwFlags & MCI_DGV_OPEN_PARENT) != 0 {
@@ -159,7 +158,7 @@ pub unsafe extern "C" fn MCIAVI_CreateWindow(
         );
     }
 
-    AdjustWindowRect(&raw mut rc, dwStyle, FALSE);
+    AdjustWindowRect(&raw mut rc, dwStyle, (FALSE) as BOOL);
     if (dwStyle & (WS_CHILD | WS_POPUP)) == 0 {
         /* overlapped window ? */
         rc.right -= rc.left;
@@ -168,7 +167,7 @@ pub unsafe extern "C" fn MCIAVI_CreateWindow(
         rc.left = rc.top;
     }
 
-    (*wma).hWnd = CreateWindowW(
+    (*wma).hWnd = CreateWindowW!(
         RUSTCONV_WSTR_9F162BF901B0.as_ptr(),
         RUSTCONV_WSTR_50F427EB7D65.as_ptr(),
         dwStyle,
@@ -183,7 +182,7 @@ pub unsafe extern "C" fn MCIAVI_CreateWindow(
     );
     (*wma).hWndPaint = (*wma).hWnd;
 
-    return ((*wma).hWnd != 0) as BOOL;
+    return ((*wma).hWnd != core::ptr::null_mut()) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn MCIAVI_mciPut(
@@ -353,7 +352,7 @@ pub unsafe extern "C" fn MCIAVI_mciWindow(wDevID: UINT, dwFlags: DWORD, lpParms:
             if !(*wma).hWnd.is_null() {
                 ShowWindow((*wma).hWnd, SW_HIDE as i32);
             }
-            (*wma).hWndPaint = if (*lpParms).hWnd == MCI_DGV_WINDOW_DEFAULT {
+            (*wma).hWndPaint = if (*lpParms).hWnd == core::ptr::null_mut() {
                 (*wma).hWnd
             } else {
                 (*lpParms).hWnd
