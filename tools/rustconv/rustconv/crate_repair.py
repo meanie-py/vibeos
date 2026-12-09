@@ -9242,7 +9242,10 @@ def assert_faithful(edit: Edit) -> None:
     into a running service (also a ``tools/scan_silent_failures.py`` violation).
     """
     for token in PANICKING_SUGGESTIONS:
-        if token in edit.replacement:
+        # Only a panic the edit ADDS: option_fn_call wraps the callee it was given, and
+        # wininet's callee was the model's own `vtbl.as_ref().unwrap().drain_content` -- the
+        # guard aborted the whole repair over text the rule had copied, not written.
+        if edit.replacement.count(token) > edit.original.count(token):
             raise RepairError(
                 f"crate_repair: rule {edit.rule} tried to write `{token}` at "
                 f"{edit.file_name}:{edit.line} — a panicking conversion is never a faithful "
