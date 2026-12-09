@@ -260,6 +260,10 @@ fn undecorate(s: &str) -> String {
 /// from it graded nothing.
 fn metadata(root: &Path, arch: &str) -> Result<(HashSet<String>, HashMap<String, String>)> {
     let path = root.join(format!("build-{arch}/libucrt_ref.exports"));
+    // Through the same checkout check as the archives: a manifest symlinked out of the
+    // tree would select another lane's exports.
+    let path = crate::probe::local(root, &path)
+        .map_err(|e| format!("{e} -- run tools/codegen ucrt-refset --arch {arch} first"))?;
     let text = fs::read_to_string(&path).map_err(|e| {
         format!("{}: {e} -- run tools/codegen ucrt-refset --arch {arch} first", path.display())
     })?;
