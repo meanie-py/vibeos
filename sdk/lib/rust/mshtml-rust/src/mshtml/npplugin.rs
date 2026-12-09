@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -12,6 +12,7 @@ pub type NPReason = INT16;
 pub type NPMIMEType = *mut i8;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPP {
     pub pdata: *mut core::ffi::c_void,
     pub ndata: *mut core::ffi::c_void,
@@ -109,6 +110,7 @@ pub struct _NPWindow {
 pub type NPWindow = _NPWindow;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPFullPrint {
     pub pluginPrinted: NPBool,
     pub printOne: NPBool,
@@ -225,14 +227,14 @@ unsafe extern "C" fn get_dom_element(instance: NPP) -> *mut nsIDOMHTMLElement {
         &raw const IID_nsIPluginInstance,
         &raw mut plugin_instance as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIPluginInstance interface: %08x\n\0".as_ptr() as PCHAR, nsres);
         return core::ptr::null_mut();
     }
 
     nsres = nsIPluginInstance_GetDOMElement(plugin_instance, &raw mut elem);
     nsIPluginInstance_Release(plugin_instance);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"GetDOMElement failed: %08x\n\0".as_ptr() as PCHAR, nsres);
         return core::ptr::null_mut();
     }
@@ -243,7 +245,7 @@ unsafe extern "C" fn get_dom_element(instance: NPP) -> *mut nsIDOMHTMLElement {
         &raw mut html_elem as *mut *mut core::ffi::c_void,
     );
     nsIDOMElement_Release(elem);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIDOMHTMLElement iface: %08x\n\0".as_ptr() as PCHAR, nsres);
         return core::ptr::null_mut();
     }
@@ -257,13 +259,13 @@ unsafe extern "C" fn get_elem_window(elem: *mut nsIDOMHTMLElement) -> *mut HTMLI
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLElement_GetOwnerDocument(elem, core::ptr::addr_of_mut!(nsdoc));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return core::ptr::null_mut();
     }
 
     nsres = nsIDOMDocument_GetDefaultView(nsdoc, core::ptr::addr_of_mut!(nswindow));
     nsIDOMDocument_Release(nsdoc);
-    if NS_FAILED(nsres) || nswindow.is_null() {
+    if NS_FAILED!(nsres) || nswindow.is_null() {
         return core::ptr::null_mut();
     }
 
@@ -278,7 +280,7 @@ unsafe extern "C" fn NPP_New(pluginType: NPMIMEType, instance: NPP, mode: UINT16
     let mut nselem: *mut nsIDOMHTMLElement;
     let mut window: *mut HTMLInnerWindow;
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
-    let mut err: NPError = NPERR_NO_ERROR;
+    let mut err: NPError = (NPERR_NO_ERROR) as NPError;
     let mut hres: HRESULT;
 
     TRACE!(b"(%s %p %x %d %p %p %p)\n\0".as_ptr() as PCHAR, debugstr_a(pluginType as *const core::ffi::c_char), instance, mode as core::ffi::c_int, argc as core::ffi::c_int, argn, argv, saved);
@@ -286,33 +288,33 @@ unsafe extern "C" fn NPP_New(pluginType: NPMIMEType, instance: NPP, mode: UINT16
     nselem = get_dom_element(instance);
     if nselem.is_null() {
         ERR!(b"Could not get DOM element\n\0".as_ptr() as PCHAR);
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
 
     window = get_elem_window(nselem);
     if window.is_null() {
         ERR!(b"Could not get element's window object\n\0".as_ptr() as PCHAR);
         nsIDOMHTMLElement_Release(nselem);
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
 
-    hres = get_node((*window).doc, nselem as *mut nsIDOMNode, TRUE, &raw mut node);
+    hres = get_node((*window).doc, nselem as *mut nsIDOMNode, (TRUE) as BOOL, &raw mut node);
     nsIDOMHTMLElement_Release(nselem);
     if hres < 0 {
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
 
     hres = IHTMLDOMNode_QueryInterface(core::ptr::addr_of_mut!((*node).IHTMLDOMNode_iface), &raw const IID_HTMLPluginContainer, &raw mut container as *mut *mut core::ffi::c_void);
     node_release(node);
     if hres < 0 {
         ERR!(b"Not an object element\n\0".as_ptr() as PCHAR);
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
 
     if (*container).plugin_host.is_null() {
         hres = create_plugin_host((*window).doc, container);
         if hres < 0 {
-            err = NPERR_GENERIC_ERROR;
+            err = (NPERR_GENERIC_ERROR) as NPError;
         }
     } else {
         TRACE!(b"plugin host already associated.\n\0".as_ptr() as PCHAR);
@@ -328,13 +330,13 @@ unsafe extern "C" fn NPP_Destroy(instance: NPP, save: *mut *mut NPSavedData) -> 
     let mut host: *mut PluginHost = (*instance).pdata as *mut PluginHost;
 
     if host.is_null() {
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
 
     detach_plugin_host(host);
     IOleClientSite_Release(core::ptr::addr_of_mut!((*host).IOleClientSite_iface));
     (*instance).pdata = core::ptr::null_mut();
-    return NPERR_NO_ERROR;
+    return (NPERR_NO_ERROR) as NPError;
 }
 
 unsafe extern "C" fn NPP_SetWindow(instance: NPP, window: *mut NPWindow) -> NPError {
@@ -346,10 +348,10 @@ unsafe extern "C" fn NPP_SetWindow(instance: NPP, window: *mut NPWindow) -> NPEr
         bottom: (*window).height as LONG,
     };
     if host.is_null() {
-        return NPERR_GENERIC_ERROR;
+        return (NPERR_GENERIC_ERROR) as NPError;
     }
     update_plugin_window(host, (*window).window as HWND, &mut pos_rect);
-    return NPERR_NO_ERROR;
+    return (NPERR_NO_ERROR) as NPError;
 }
 
 unsafe extern "C" fn NPP_NewStream(
@@ -360,7 +362,7 @@ unsafe extern "C" fn NPP_NewStream(
     stype: *mut UINT16,
 ) -> NPError {
     // TRACE("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as i16
 }
 
 unsafe extern "C" fn NPP_DestroyStream(
@@ -369,7 +371,7 @@ unsafe extern "C" fn NPP_DestroyStream(
     reason: NPReason,
 ) -> NPError {
     // TRACE("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as i16
 }
 
 unsafe extern "C" fn NPP_WriteReady(instance: NPP, stream: *mut NPStream) -> INT32 {
@@ -398,7 +400,7 @@ unsafe extern "C" fn NPP_Print(instance: NPP, platformPrint: *mut NPPrint) {
 
 unsafe extern "C" fn NPP_HandleEvent(instance: NPP, event: *mut core::ffi::c_void) -> INT16 {
     // TRACE("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as i16
 }
 
 unsafe extern "C" fn NPP_URLNotify(
@@ -416,7 +418,7 @@ unsafe extern "C" fn NPP_GetValue(
     ret_value: *mut core::ffi::c_void,
 ) -> NPError {
     // TRACE("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as i16
 }
 
 unsafe extern "C" fn NPP_SetValue(
@@ -425,12 +427,12 @@ unsafe extern "C" fn NPP_SetValue(
     value: *mut core::ffi::c_void,
 ) -> NPError {
     // TRACE("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as i16
 }
 
 unsafe extern "C" fn NPP_GotFocus(instance: NPP, direction: NPFocusDirection) -> NPBool {
     // FIXME("\n");
-    NPERR_GENERIC_ERROR
+    (NPERR_GENERIC_ERROR) as u8
 }
 
 unsafe extern "C" fn NPP_LostFocus(instance: NPP) {

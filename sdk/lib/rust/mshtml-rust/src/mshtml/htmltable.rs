@@ -8,12 +8,10 @@ use crate::mshtml::htmlelemcol::create_collection_from_htmlcol;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlbody::nscolor_to_str;
 use crate::mshtml::htmlbody::variant_to_nscolor;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
-    static __wine_dbch___default: *mut __wine_debug_channel;
     fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
     fn debugstr_variant(v: *const VARIANT) -> *const i8;
 }
@@ -61,6 +59,7 @@ static mut HTMLTable_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLTable {
     pub element: HTMLElement,
     pub IHTMLTable_iface: IHTMLTable,
@@ -71,7 +70,6 @@ pub struct HTMLTable {
 
 pub type PHTMLTable = *mut HTMLTable;
 
-const __WINE_DBCL_FIXME: u32 = 0;
 
 unsafe extern "C" fn impl_from_IHTMLTable2(
     iface: *mut IHTMLTable2,
@@ -89,9 +87,9 @@ unsafe extern "C" fn var2str(p: *const VARIANT, nsstr: *mut nsAString) -> HRESUL
     let mut str: BSTR = core::ptr::null_mut::<OLECHAR>();
     let mut ret: BOOL = 0;
     let mut hres: HRESULT = 0;
-    match V_VT(p) {
+    match (V_VT!(p)) as i32 {
         VT_BSTR => {
-            return if nsAString_Init(nsstr, V_BSTR(p)) != 0 {
+            return if nsAString_Init(nsstr, V_BSTR!(p)) != 0 {
                 S_OK
             } else {
                 E_OUTOFMEMORY
@@ -212,7 +210,7 @@ unsafe extern "system" fn HTMLTable_Invoke(iface: *mut IHTMLTable, dispIdMember:
 }
 unsafe extern "system" fn HTMLTable_put_cols(iface: *mut IHTMLTable, v: LONG) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    DPRINT1!("(%p)->(%d)\n", This, v);
+    FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -222,20 +220,7 @@ unsafe extern "system" fn HTMLTable_get_cols(iface: *mut IHTMLTable, p: *mut LON
 }
 unsafe extern "system" fn HTMLTable_put_border(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_put_border\0".as_ptr() as *const i8,
-            168i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -253,7 +238,7 @@ unsafe extern "system" fn HTMLTable_put_frame(iface: *mut IHTMLTable, v: BSTR) -
     nsres = nsIDOMHTMLTableElement_SetFrame((*This).nstable, core::ptr::addr_of_mut!(str));
     nsAString_Finish(core::ptr::addr_of_mut!(str));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetFrame(%s) failed: %08x\n", debugstr_w(v), nsres);
         return E_FAIL;
     }
@@ -273,24 +258,7 @@ unsafe extern "system" fn HTMLTable_get_frame(iface: *mut IHTMLTable, p: *mut BS
 
 unsafe extern "system" fn HTMLTable_put_rules(iface: *mut IHTMLTable, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_put_rules\0" as *const u8 as *const ::core::ffi::c_char,
-            215 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -306,9 +274,9 @@ unsafe extern "system" fn HTMLTable_put_cellSpacing(mut iface: *mut IHTMLTable, 
     let mut buf: [WCHAR; 64] = [0; 64];
     let mut nsres: nsresult = 0;
 
-    match V_VT(&raw mut v) {
+    match (V_VT!(&raw mut v)) as i32 {
         VT_BSTR => {
-            nsAString_InitDepend(&raw mut nsstr, V_BSTR(&raw mut v));
+            nsAString_InitDepend(&raw mut nsstr, V_BSTR!(&raw mut v));
         }
         VT_I4 => {
             static formatW: [u16; 3] = [0x0025u16, 0x0064, 0x0000];
@@ -327,7 +295,7 @@ unsafe extern "system" fn HTMLTable_put_cellSpacing(mut iface: *mut IHTMLTable, 
 
     nsres = nsIDOMHTMLTableElement_SetCellSpacing((*This).nstable, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetCellSpacing failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -339,28 +307,11 @@ unsafe extern "system" fn HTMLTable_get_cellSpacing(iface: *mut IHTMLTable, p: *
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_get_cellSpacing\0" as *const u8 as *const ::core::ffi::c_char,
-            266 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTableElement_GetCellSpacing((*This).nstable, core::ptr::addr_of_mut!(nsstr));
-    *V_VT(p) = VT_BSTR as VARTYPE;
-    return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), V_BSTR(p));
+    V_VT!(p) = VT_BSTR as VARTYPE;
+    return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), V_BSTR!(p));
 }
 
 unsafe extern "system" fn HTMLTable_put_cellPadding(iface: *mut IHTMLTable, v: VARIANT) -> HRESULT {
@@ -376,7 +327,7 @@ unsafe extern "system" fn HTMLTable_put_cellPadding(iface: *mut IHTMLTable, v: V
 
     nsres = nsIDOMHTMLTableElement_SetCellPadding((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set Width(%s) failed, err = %08x\n", debugstr_variant(core::ptr::addr_of_mut!(v)), nsres);
         return E_FAIL;
     }
@@ -396,47 +347,13 @@ unsafe extern "system" fn HTMLTable_get_cellPadding(iface: *mut IHTMLTable, p: *
 
 unsafe extern "system" fn HTMLTable_put_background(mut iface: *mut IHTMLTable, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_put_background\0" as *const u8 as *const ::core::ffi::c_char,
-            313 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_get_background(iface: *mut IHTMLTable, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_get_background\0" as *const u8 as *const ::core::ffi::c_char,
-            320 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -451,7 +368,7 @@ unsafe extern "system" fn HTMLTable_put_bgColor(iface: *mut IHTMLTable, v: VARIA
 
     nsres = nsIDOMHTMLTableElement_SetBgColor((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("Set BgColor(%s) failed!\n", debugstr_variant(core::ptr::addr_of_mut!(v)));
         return E_FAIL;
     }
@@ -471,10 +388,10 @@ unsafe extern "system" fn HTMLTable_get_bgColor(iface: *mut IHTMLTable, p: *mut 
     nsAString_Init(core::ptr::addr_of_mut!(strColor), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTableElement_GetBgColor((*This).nstable, core::ptr::addr_of_mut!(strColor));
 
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         nsAString_GetData(core::ptr::addr_of_mut!(strColor), core::ptr::addr_of_mut!(color));
-        *V_VT(p) = VT_BSTR as VARTYPE;
-        hres = nscolor_to_str(color as LPCWSTR, V_BSTR(p));
+        V_VT!(p) = VT_BSTR as VARTYPE;
+        hres = nscolor_to_str(color as LPCWSTR, V_BSTR!(p));
     } else {
         ERR!("SetBgColor failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -488,24 +405,7 @@ unsafe extern "system" fn HTMLTable_put_borderColor(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_put_borderColor\0" as *const u8 as *const ::core::ffi::c_char,
-            374 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -515,30 +415,13 @@ unsafe extern "system" fn HTMLTable_get_borderColor(iface: *mut IHTMLTable, p: *
 }
 unsafe extern "system" fn HTMLTable_put_borderColorLight(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_put_borderColorLight\0" as *const u8 as *const ::core::ffi::c_char,
-            388 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_get_borderColorLight(iface: *mut IHTMLTable, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*core::ptr::addr_of_mut!(__wine_dbch___default)).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
+    if (*(*core::ptr::addr_of_mut!(__wine_dbch___default))).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
         let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME as __wine_debug_class;
         ros_dbg_log(
@@ -557,24 +440,7 @@ unsafe extern "system" fn HTMLTable_get_borderColorLight(iface: *mut IHTMLTable,
 
 unsafe extern "system" fn HTMLTable_put_borderColorDark(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_put_borderColorDark\0" as *const u8 as *const ::core::ffi::c_char,
-            402 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -593,7 +459,7 @@ unsafe extern "system" fn HTMLTable_put_align(mut iface: *mut IHTMLTable, mut v:
 
     nsres = nsIDOMHTMLTableElement_SetAlign((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set Align(%s) failed!\n", debugstr_w(v as *const WCHAR));
         return E_FAIL;
     }
@@ -608,24 +474,7 @@ unsafe extern "system" fn HTMLTable_get_align(mut iface: *mut IHTMLTable, mut p:
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTable_get_align\0" as *const u8 as *const core::ffi::c_char,
-            438 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(val), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTableElement_GetAlign((*This).nstable, core::ptr::addr_of_mut!(val));
 
@@ -634,19 +483,7 @@ unsafe extern "system" fn HTMLTable_get_align(mut iface: *mut IHTMLTable, mut p:
 
 unsafe extern "system" fn HTMLTable_refresh(iface: *mut IHTMLTable) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_refresh\0".as_ptr() as *const i8,
-            449i32,
-            b"(%p)\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -656,7 +493,7 @@ unsafe extern "system" fn HTMLTable_get_rows(iface: *mut IHTMLTable, p: *mut *mu
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLTableElement_GetRows((*This).nstable, &mut nscol);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetRows failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -687,7 +524,7 @@ unsafe extern "system" fn HTMLTable_put_width(iface: *mut IHTMLTable, mut v: VAR
     nsres = nsIDOMHTMLTableElement_SetWidth((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
 
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!(
             "Set Width(%s) failed, err = %08x\n",
             debugstr_variant(core::ptr::addr_of_mut!(v)),
@@ -707,7 +544,7 @@ unsafe extern "system" fn HTMLTable_get_width(iface: *mut IHTMLTable, p: *mut VA
 
     nsAString_Init(core::ptr::addr_of_mut!(val), core::ptr::null_mut());
     nsres = nsIDOMHTMLTableElement_GetWidth((*This).nstable, core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("Get Width failed!\n");
         nsAString_Finish(core::ptr::addr_of_mut!(val));
         return E_FAIL;
@@ -716,63 +553,32 @@ unsafe extern "system" fn HTMLTable_get_width(iface: *mut IHTMLTable, p: *mut VA
     hres = nsstr_to_truncated_bstr(core::ptr::addr_of_mut!(val), core::ptr::addr_of_mut!(bstr));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
 
-    *V_VT(p) = VT_BSTR;
-    *V_BSTR(p) = bstr;
+    V_VT!(p) = (VT_BSTR as u16);
+    *V_BSTR!(p) = bstr;
     return hres;
 }
 
 unsafe extern "system" fn HTMLTable_put_height(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTable_put_height\0" as *const u8 as *const core::ffi::c_char,
-            527 as core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_get_height(mut iface: *mut IHTMLTable, mut p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_get_height\0" as *const u8 as *const ::core::ffi::c_char,
-            534 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_put_dataPageSize(iface: *mut IHTMLTable, v: LONG) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    DPRINT1!("(%p)->(%d)\n", This, v);
+    FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_get_dataPageSize(iface: *mut IHTMLTable, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -791,24 +597,7 @@ unsafe extern "system" fn HTMLTable_get_tHead(
     p: *mut *mut IHTMLTableSection,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable_get_tHead\0" as *const u8 as *const ::core::ffi::c_char,
-            569 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -824,7 +613,7 @@ unsafe extern "system" fn HTMLTable_get_tBodies(iface: *mut IHTMLTable, p: *mut 
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLTableElement_GetTBodies((*This).nstable, core::ptr::addr_of_mut!(nscol));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetTBodies failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -840,24 +629,7 @@ unsafe extern "system" fn HTMLTable_get_caption(
     p: *mut *mut IHTMLTableCaption,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTable_get_caption\0" as *const u8 as *const core::ffi::c_char,
-            603 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTable_createTHead(
@@ -865,26 +637,13 @@ unsafe extern "system" fn HTMLTable_createTHead(
     mut head: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_createTHead\0".as_ptr() as *const i8,
-            610 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            head,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, head);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTable_deleteTHead(iface: *mut IHTMLTable) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    DPRINT1!("(%p)\n", This);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -895,19 +654,7 @@ unsafe extern "system" fn HTMLTable_createTFoot(iface: *mut IHTMLTable, foot: *m
 
 unsafe extern "system" fn HTMLTable_deleteTFoot(mut iface: *mut IHTMLTable) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_deleteTFoot\0".as_ptr() as *const i8,
-            631,
-            b"(%p)\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -916,24 +663,7 @@ unsafe extern "system" fn HTMLTable_createCaption(
     caption: *mut *mut IHTMLTableCaption,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int)
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTable_createCaption\0" as *const u8 as *const core::ffi::c_char,
-            638 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            caption,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, caption);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTable_deleteCaption(iface: *mut IHTMLTable) -> HRESULT {
@@ -969,7 +699,7 @@ unsafe extern "system" fn HTMLTable_deleteRow(iface: *mut IHTMLTable, index: LON
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
     let mut nsres: nsresult = 0;
     nsres = nsIDOMHTMLTableElement_DeleteRow((*This).nstable, index);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Delete Row failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -987,20 +717,7 @@ unsafe extern "system" fn HTMLTable_put_onreadystatechange(iface: *mut IHTMLTabl
 
 unsafe extern "system" fn HTMLTable_get_onreadystatechange(iface: *mut IHTMLTable, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_get_onreadystatechange\0".as_ptr() as *const i8,
-            706,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1105,21 +822,7 @@ unsafe extern "system" fn HTMLTable2_cells(
     mut p: *mut *mut IHTMLElementCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const i8,
-            b"HTMLTable2_cells\0" as *const u8 as *const i8,
-            841 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTable2_moveRow(
@@ -1129,26 +832,7 @@ unsafe extern "system" fn HTMLTable2_moveRow(
     mut row: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTable2_moveRow\0" as *const u8 as *const ::core::ffi::c_char,
-            848 as ::core::ffi::c_int,
-            b"(%p)->(%d %d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            indexFrom,
-            indexTo,
-            row,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d %p)\n", This, indexFrom, indexTo, row);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTable3_QueryInterface(
@@ -1214,7 +898,7 @@ unsafe extern "system" fn HTMLTable3_put_summary(iface: *mut IHTMLTable3, v: BST
     nsres = nsIDOMHTMLTableElement_SetSummary((*This).nstable, &mut str);
 
     nsAString_Finish(&mut str);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set summary(%s) failed: %08x\n", debugstr_w(v as *const WCHAR), nsres);
         return E_FAIL;
     }
@@ -1232,24 +916,7 @@ unsafe extern "system" fn HTMLTable3_get_summary(
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTable3_get_summary\0" as *const u8 as *const core::ffi::c_char,
-            948 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTableElement_GetSummary((*This).nstable, core::ptr::addr_of_mut!(str));
 
@@ -1265,15 +932,15 @@ unsafe extern "C" fn HTMLTable_QI(iface: *mut HTMLDOMNode, riid: *const IID, ppv
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLTable_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLTable_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLTable), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLTable), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLTable_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLTable2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLTable2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLTable2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLTable3), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLTable3), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLTable3_iface) as *mut core::ffi::c_void;
     }
 
@@ -1289,7 +956,7 @@ unsafe extern "C" fn HTMLTable_traverse(iface: *mut HTMLDOMNode, cb: *mut nsCycl
     let This: *mut HTMLTable = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nstable.is_null() {
-        note_cc_edge((*This).nstable as *mut nsISupports, b"This->nstable\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nstable as *mut nsISupports, b"This->nstable\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -1417,10 +1084,10 @@ pub static HTMLTable3Vtbl: IHTMLTable3Vtbl = IHTMLTable3Vtbl {
 };
 
 /// htmltable.c:1030 `static const NodeImplVtbl HTMLTableImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLTableImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLTableImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLTable_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLTable_cpc,
+    cpc_entries: (HTMLTable_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -1437,3 +1104,7 @@ pub static HTMLTableImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLTable_unlink),
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLTable(iface: *mut IHTMLTable) -> *mut HTMLTable {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLTable, IHTMLTable_iface)) as *mut HTMLTable
+}

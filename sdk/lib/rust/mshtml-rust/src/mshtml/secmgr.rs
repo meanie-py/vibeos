@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -241,11 +240,11 @@ unsafe extern "system" fn InternetHostSecurityManager_QueryCustomPolicy(
         cbContext,
         dwReserved,
     );
-    if hres != HRESULT_FROM_WIN32(ERROR_NOT_FOUND) {
+    if hres != HRESULT_FROM_WIN32!(ERROR_NOT_FOUND) {
         return hres;
     }
 
-    if IsEqualGUID(&GUID_CUSTOM_CONFIRMOBJECTSAFETY, guidKey) {
+    if IsEqualGUID!(&GUID_CUSTOM_CONFIRMOBJECTSAFETY, guidKey) {
         let mut active_script: *mut IActiveScript = core::ptr::null_mut();
         let mut cs: *mut CONFIRMSAFETY;
         let mut policy: DWORD = 0;

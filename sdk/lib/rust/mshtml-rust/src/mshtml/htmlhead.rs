@@ -5,8 +5,7 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -53,6 +52,7 @@ static mut HTMLHeadElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLTitleElement {
     pub element: HTMLElement,
     pub IHTMLTitleElement_iface: IHTMLTitleElement,
@@ -60,13 +60,13 @@ pub struct HTMLTitleElement {
 pub type PHTMLTitleElement = *mut HTMLTitleElement;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLHeadElement {
     pub element: HTMLElement,
     pub IHTMLHeadElement_iface: IHTMLHeadElement,
 }
 pub type PHTMLHeadElement = *mut HTMLHeadElement;
 
-static HTMLHeadElement_put_profile_NOTE: () = ();
 
 unsafe extern "system" fn HTMLTitleElement_QueryInterface(iface: *mut IHTMLTitleElement, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLTitleElement = impl_from_IHTMLTitleElement(iface);
@@ -112,20 +112,7 @@ unsafe extern "system" fn HTMLTitleElement_Invoke(iface: *mut IHTMLTitleElement,
 
 unsafe extern "system" fn HTMLTitleElement_put_text(iface: *mut IHTMLTitleElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLTitleElement = impl_from_IHTMLTitleElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlhead.c\0".as_ptr() as *const i8,
-            b"HTMLTitleElement_put_text\0".as_ptr() as *const i8,
-            92i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -147,7 +134,7 @@ unsafe extern "C" fn HTMLTitleElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLTitleElement = HTMLTitleElement_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(&raw const IID_IHTMLTitleElement, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IHTMLTitleElement, riid) != false {
         *ppv = &raw mut (*This).IHTMLTitleElement_iface as *mut ::core::ffi::c_void;
     } else {
         return HTMLElement_QI(&raw mut (*This).element.node, riid, ppv);
@@ -270,24 +257,7 @@ unsafe extern "system" fn HTMLHeadElement_Invoke(
 
 unsafe extern "system" fn HTMLHeadElement_put_profile(iface: *mut IHTMLHeadElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLHeadElement = impl_from_IHTMLHeadElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlhead.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLHeadElement_put_profile\0" as *const u8 as *const ::core::ffi::c_char,
-            252 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -296,21 +266,7 @@ unsafe extern "system" fn HTMLHeadElement_get_profile(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLHeadElement = impl_from_IHTMLHeadElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlhead.c\0"
-                as *const u8 as *const i8,
-            b"HTMLHeadElement_get_profile\0" as *const u8 as *const i8,
-            259 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -323,7 +279,7 @@ unsafe extern "C" fn impl_from_HTMLDOMNode(
 unsafe extern "C" fn HTMLHeadElement_QI(iface: *mut HTMLDOMNode, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLHeadElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLHeadElement), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLHeadElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLHeadElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -339,11 +295,7 @@ unsafe extern "C" fn HTMLHeadElement_destructor(iface: *mut HTMLDOMNode) {
     HTMLElement_destructor(core::ptr::addr_of_mut!((*This).element.node));
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLHeadElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLHeadElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLHeadElement = core::ptr::null_mut();
 
     ret = heap_alloc_zero(core::mem::size_of::<HTMLHeadElement>()) as *mut HTMLHeadElement;
@@ -380,10 +332,10 @@ pub static HTMLTitleElementVtbl: IHTMLTitleElementVtbl = IHTMLTitleElementVtbl {
 };
 
 /// htmlhead.c:142 `static const NodeImplVtbl HTMLTitleElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLTitleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLTitleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLTitleElement_QI),
     destructor: Some(HTMLTitleElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -415,10 +367,10 @@ pub static HTMLHeadElementVtbl: IHTMLHeadElementVtbl = IHTMLHeadElementVtbl {
 };
 
 /// htmlhead.c:302 `static const NodeImplVtbl HTMLHeadElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLHeadElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLHeadElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLHeadElement_QI),
     destructor: Some(HTMLHeadElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -435,3 +387,7 @@ pub static HTMLHeadElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLTitleElement(iface: *mut IHTMLTitleElement) -> *mut HTMLTitleElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLTitleElement, IHTMLTitleElement_iface)) as *mut HTMLTitleElement
+}

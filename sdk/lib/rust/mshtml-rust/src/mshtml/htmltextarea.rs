@@ -6,13 +6,9 @@ use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlnode::get_node;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -38,6 +34,7 @@ static mut HTMLTextAreaElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLTextAreaElement {
     pub element: HTMLElement,
     pub IHTMLTextAreaElement_iface: IHTMLTextAreaElement,
@@ -126,7 +123,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_value(
     nsAString_InitDepend(&raw mut value_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLTextAreaElement_SetValue((*This).nstextarea, &raw mut value_str);
     nsAString_Finish(&raw mut value_str);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetValue failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -153,7 +150,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_value(
 
 unsafe extern "system" fn HTMLTextAreaElement_put_name(iface: *mut IHTMLTextAreaElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    DPRINT1!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
+    FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTextAreaElement_get_name(
@@ -168,24 +165,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_name(
         d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextAreaElement_get_name\0" as *const u8 as *const ::core::ffi::c_char,
-            147 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(name_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTextAreaElement_GetName((*This).nstextarea, core::ptr::addr_of_mut!(name_str));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(name_str), p);
@@ -196,20 +176,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_status(
     v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLTextAreaElement_put_status\0" as *const u8 as *const i8,
-            157 as i32,
-            b"(%p)->()\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -227,25 +194,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_disabled(
     p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextAreaElement_get_disabled\0" as *const u8
-                as *const ::core::ffi::c_char,
-            178 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -260,24 +209,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_form(
     let mut nsres: nsresult = 0;
     let mut hres: HRESULT = 0;
 
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLTextAreaElement_get_form\0" as *const u8 as *const i8,
-            191 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsres = nsIDOMHTMLTextAreaElement_GetForm((*This).nstextarea, core::ptr::addr_of_mut!(nsform));
     assert(nsres == NS_OK);
@@ -298,7 +230,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_form(
     hres = get_node(
         (*This).element.node.doc,
         nsnode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMNode_Release(nsnode);
@@ -322,29 +254,11 @@ unsafe extern "system" fn HTMLTextAreaElement_put_defaultValue(
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTextAreaElement_put_defaultValue\0" as *const u8
-                as *const core::ffi::c_char,
-            221 as core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLTextAreaElement_SetDefaultValue((*This).nstextarea, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    return if NS_SUCCEEDED(nsres) {
+    return if NS_SUCCEEDED!(nsres) {
         S_OK
     } else {
         E_FAIL
@@ -362,19 +276,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_defaultValue(iface: *mut IHTML
 
 unsafe extern "system" fn HTMLTextAreaElement_select(iface: *mut IHTMLTextAreaElement) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0".as_ptr() as *const i8,
-            b"HTMLTextAreaElement_select\0".as_ptr() as *const i8,
-            245 as i32,
-            b"(%p)\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTextAreaElement_put_onchange(
@@ -382,24 +284,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_onchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextAreaElement_put_onchange\0" as *const u8
-                as *const ::core::ffi::c_char,
-            252 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -408,20 +293,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_onchange(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0".as_ptr() as *const i8,
-            b"HTMLTextAreaElement_get_onchange\0".as_ptr() as *const i8,
-            259i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -434,20 +306,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_onselect(
     p: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0".as_ptr() as *const i8,
-            b"HTMLTextAreaElement_get_onselect\0".as_ptr() as *const i8,
-            273i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -456,7 +315,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_readOnly(iface: *mut IHTMLText
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLTextAreaElement_SetReadOnly((*This).nstextarea, (v as i32 != VARIANT_FALSE) as i32 as cpp_bool);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetReadOnly failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -470,7 +329,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_readOnly(iface: *mut IHTMLText
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLTextAreaElement_GetReadOnly((*This).nstextarea, core::ptr::addr_of_mut!(b));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetReadOnly failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -481,43 +340,13 @@ unsafe extern "system" fn HTMLTextAreaElement_get_readOnly(iface: *mut IHTMLText
 
 unsafe extern "system" fn HTMLTextAreaElement_put_rows(iface: *mut IHTMLTextAreaElement, v: LONG) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0".as_ptr() as *const i8,
-            b"HTMLTextAreaElement_put_rows\0".as_ptr() as *const i8,
-            314i32,
-            b"(%p)->(%d)\n\0".as_ptr() as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTextAreaElement_get_rows(iface: *mut IHTMLTextAreaElement, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLTextAreaElement_get_rows\0" as *const u8 as *const core::ffi::c_char,
-            321 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -526,24 +355,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_cols(
     mut v: LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextAreaElement_put_cols\0" as *const u8 as *const ::core::ffi::c_char,
-            328 as ::core::ffi::c_int,
-            b"(%p)->(%d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTextAreaElement_get_cols(iface: *mut IHTMLTextAreaElement, p: *mut LONG) -> HRESULT {
@@ -555,24 +367,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_wrap(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextAreaElement_put_wrap\0" as *const u8 as *const ::core::ffi::c_char,
-            342 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLTextAreaElement_get_wrap(
@@ -580,21 +375,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_wrap(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLTextAreaElement_get_wrap\0" as *const u8 as *const i8,
-            349 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -618,65 +399,14 @@ unsafe extern "C" fn HTMLTextAreaElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmltextarea.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLTextAreaElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                409 as core::ffi::c_int,
-                b"(%p)->(IID_IUnknown %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
+        WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLTextAreaElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmltextarea.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLTextAreaElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                412 as core::ffi::c_int,
-                b"(%p)->(IID_IDispatch %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
+        WINE_TRACE!("(%p)->(IID_IDispatch %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLTextAreaElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLTextAreaElement, riid) {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/htmltextarea.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLTextAreaElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                415 as core::ffi::c_int,
-                b"(%p)->(IID_IHTMLTextAreaElement %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IHTMLTextAreaElement, riid) {
+        WINE_TRACE!("(%p)->(IID_IHTMLTextAreaElement %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLTextAreaElement_iface as *mut core::ffi::c_void;
     }
 
@@ -699,7 +429,7 @@ unsafe extern "C" fn HTMLTextAreaElementImpl_get_disabled(iface: *mut HTMLDOMNod
 }
 
 unsafe extern "C" fn HTMLTextAreaElement_is_text_edit(iface: *mut HTMLDOMNode) -> BOOL {
-    TRUE
+    (TRUE as i32)
 }
 
 unsafe extern "C" fn HTMLTextAreaElement_traverse(
@@ -709,7 +439,7 @@ unsafe extern "C" fn HTMLTextAreaElement_traverse(
     let This: *mut HTMLTextAreaElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nstextarea.is_null() {
-        note_cc_edge((*This).nstextarea as *mut nsISupports, b"This->nstextarea\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nstextarea as *mut nsISupports, b"This->nstextarea\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -724,11 +454,7 @@ unsafe extern "C" fn HTMLTextAreaElement_unlink(iface: *mut HTMLDOMNode) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLTextAreaElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLTextAreaElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLTextAreaElement = core::ptr::null_mut();
     let mut nsres: nsresult = 0;
 
@@ -798,10 +524,10 @@ pub static HTMLTextAreaElementVtbl: IHTMLTextAreaElementVtbl = IHTMLTextAreaElem
 };
 
 /// htmltextarea.c:464 `static const NodeImplVtbl HTMLTextAreaElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLTextAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLTextAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLTextAreaElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -818,3 +544,7 @@ pub static HTMLTextAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLTextAreaElement_unlink),
     is_text_edit: Some(HTMLTextAreaElement_is_text_edit),
 };
+
+unsafe fn impl_from_IHTMLTextAreaElement(iface: *mut IHTMLTextAreaElement) -> *mut HTMLTextAreaElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLTextAreaElement, IHTMLTextAreaElement_iface)) as *mut HTMLTextAreaElement
+}

@@ -1,8 +1,7 @@
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -55,24 +54,7 @@ unsafe extern "C" fn get_url_components(This: *mut HTMLLocation, url: *mut URL_C
         url as LPURL_COMPONENTSW,
     ) == 0
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmllocation.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"get_url_components\0" as *const u8 as *const ::core::ffi::c_char,
-                49 as ::core::ffi::c_int,
-                b"InternetCrackUrlW failed: 0x%08x\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                GetLastError(),
-            );
-        }
+        WINE_FIXME!("InternetCrackUrlW failed: 0x%08x\n", GetLastError());
         SetLastError(0 as DWORD);
         return E_FAIL;
     }
@@ -88,9 +70,9 @@ unsafe extern "C" fn impl_from_IHTMLLocation(
 unsafe extern "system" fn HTMLLocation_QueryInterface(iface: *mut IHTMLLocation, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLLocation_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLLocation), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLLocation), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLLocation_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -345,20 +327,7 @@ unsafe extern "system" fn HTMLLocation_get_href(iface: *mut IHTMLLocation, p: *m
 
 unsafe extern "system" fn HTMLLocation_put_protocol(iface: *mut IHTMLLocation, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0".as_ptr() as *const i8,
-            b"HTMLLocation_put_protocol\0".as_ptr() as *const i8,
-            259i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -403,24 +372,7 @@ unsafe extern "system" fn HTMLLocation_get_protocol(iface: *mut IHTMLLocation, p
 
 unsafe extern "system" fn HTMLLocation_put_host(iface: *mut IHTMLLocation, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_put_host\0" as *const u8 as *const ::core::ffi::c_char,
-            304 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -445,24 +397,7 @@ unsafe extern "system" fn HTMLLocation_get_host(iface: *mut IHTMLLocation, p: *m
     };
     let mut hres: HRESULT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_get_host\0" as *const u8 as *const ::core::ffi::c_char,
-            314 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     if p.is_null() {
         return E_POINTER;
@@ -514,21 +449,7 @@ unsafe extern "system" fn HTMLLocation_put_hostname(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const i8,
-            b"HTMLLocation_put_hostname\0" as *const u8 as *const i8,
-            350 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -540,46 +461,13 @@ unsafe extern "system" fn HTMLLocation_get_hostname(
     let mut hostname: BSTR = core::ptr::null_mut::<OLECHAR>();
     let mut uri: *mut IUri = core::ptr::null_mut::<IUri>();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_get_hostname\0" as *const u8 as *const ::core::ffi::c_char,
-            361 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if p.is_null() {
         return E_POINTER;
     }
     uri = get_uri(This);
     if uri.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmllocation.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLLocation_get_hostname\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                367 as ::core::ffi::c_int,
-                b"No current URI\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("No current URI\n");
         return E_NOTIMPL;
     }
     hres = IUri_GetHost(uri, core::ptr::addr_of_mut!(hostname));
@@ -596,20 +484,7 @@ unsafe extern "system" fn HTMLLocation_get_hostname(
 
 unsafe extern "system" fn HTMLLocation_put_port(iface: *mut IHTMLLocation, v: BSTR) -> HRESULT {
     let This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0".as_ptr() as *const i8,
-            b"HTMLLocation_put_port\0".as_ptr() as *const i8,
-            387i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -653,24 +528,7 @@ unsafe extern "system" fn HTMLLocation_put_pathname(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const i8,
-            b"HTMLLocation_put_pathname\0" as *const u8 as *const i8,
-            430 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -680,21 +538,7 @@ unsafe extern "system" fn HTMLLocation_get_pathname(iface: *mut IHTMLLocation, p
     url.dwStructSize = core::mem::size_of::<URL_COMPONENTSW>() as DWORD;
     let mut hres: HRESULT;
 
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const i8,
-            b"HTMLLocation_get_pathname\0" as *const u8 as *const i8,
-            440 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     if p.is_null() {
         return E_POINTER;
@@ -732,24 +576,7 @@ unsafe extern "system" fn HTMLLocation_put_search(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_put_search\0" as *const u8 as *const ::core::ffi::c_char,
-            464 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -761,45 +588,13 @@ unsafe extern "system" fn HTMLLocation_get_search(
     let mut query: BSTR = core::ptr::null_mut::<OLECHAR>();
     let mut uri: *mut IUri = core::ptr::null_mut::<IUri>();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_get_search\0" as *const u8 as *const ::core::ffi::c_char,
-            475 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if p.is_null() {
         return E_POINTER;
     }
     uri = get_uri(This);
     if uri.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmllocation.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLLocation_get_search\0" as *const u8 as *const ::core::ffi::c_char,
-                481 as ::core::ffi::c_int,
-                b"No current URI\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("No current URI\n");
         return E_NOTIMPL;
     }
     hres = IUri_GetQuery(uri, &raw mut query);
@@ -838,39 +633,13 @@ unsafe extern "system" fn HTMLLocation_get_hash(
     let mut hash: BSTR = core::ptr::null_mut::<OLECHAR>();
     let mut uri: *mut IUri = core::ptr::null_mut::<IUri>();
     let mut hres: HRESULT = 0;
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const i8,
-            b"HTMLLocation_get_hash\0" as *const u8 as *const i8,
-            519 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if p.is_null() {
         return E_POINTER;
     }
     uri = get_uri(This);
     if uri.is_null() {
-        if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmllocation.c\0"
-                    as *const u8 as *const i8,
-                b"HTMLLocation_get_hash\0" as *const u8 as *const i8,
-                525 as i32,
-                b"No current URI\n\0" as *const u8 as *const i8,
-            );
-        }
+        WINE_FIXME!("No current URI\n");
         return E_NOTIMPL;
     }
     hres = IUri_GetFragment(uri, core::ptr::addr_of_mut!(hash));
@@ -889,24 +658,7 @@ unsafe extern "system" fn HTMLLocation_reload(
     mut flag: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_reload\0" as *const u8 as *const ::core::ffi::c_char,
-            545 as ::core::ffi::c_int,
-            b"(%p)->(%x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            flag as ::core::ffi::c_int,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, flag as ::core::ffi::c_int);
     return E_NOTIMPL;
 }
 
@@ -926,24 +678,7 @@ unsafe extern "system" fn HTMLLocation_replace(iface: *mut IHTMLLocation, bstr: 
 }
 unsafe extern "system" fn HTMLLocation_assign(mut iface: *mut IHTMLLocation, mut bstr: BSTR) -> HRESULT {
     let mut This: *mut HTMLLocation = impl_from_IHTMLLocation(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllocation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLocation_assign\0" as *const u8 as *const ::core::ffi::c_char,
-            567 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstr as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(bstr as *const WCHAR));
     return IHTMLLocation_put_href(iface, bstr);
 }
 

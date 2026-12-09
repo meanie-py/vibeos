@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -20,7 +19,7 @@ pub union C2RustUnnamed_3 {
     pub c2rust_unnamed: C2RustUnnamed_4,
 }
 
-static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_DEBUG {
+static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
         CreatorBackTraceIndex: 0 as WORD,
         CriticalSection: &raw mut cs_dispex_static_data,
@@ -30,11 +29,8 @@ static mut cs_dispex_static_data_dbg: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SEC
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_3 {
-            WineDebugString: b"dll/win32/mshtml/dispex.c: dispex_static_data\0"
-                as *const u8 as *const ::core::ffi::c_char as DWORD_PTR,
-        },
-    };
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
+    }};
 
 static mut cs_dispex_static_data: CRITICAL_SECTION = unsafe {
     _RTL_CRITICAL_SECTION {
@@ -244,7 +240,7 @@ static mut function_dispex: dispex_static_data_t = unsafe {
     dispex_static_data_t {
         vtbl: &raw const function_dispex_vtbl,
         disp_tid: NULL_tid,
-        data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
+        data: (::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t).cast(),
         iface_tids: &raw const function_iface_tids as *const tid_t,
     }
 };
@@ -271,7 +267,7 @@ pub struct dispex_data_t {
     pub funcs: *mut func_info_t,
     pub name_table: *mut *mut func_info_t,
     pub func_disp_cnt: DWORD,
-    pub entry: _LIST_ENTRY,
+    pub entry: list,
 }
 
 #[repr(C)]
@@ -293,6 +289,7 @@ pub struct func_disp_t {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct func_obj_entry_t {
     pub func_obj: *mut func_disp_t,
     pub val: VARIANT,
@@ -418,10 +415,10 @@ pub unsafe extern "C" fn get_htmldoc_classinfo(typeinfo: *mut *mut ITypeInfo) ->
 }
 unsafe extern "C" fn is_arg_type_supported(vt: VARTYPE) -> BOOL {
     match vt as ::core::ffi::c_int {
-        BUILTIN_ARG_TYPES_SWITCH => return TRUE,
+        BUILTIN_ARG_TYPES_SWITCH => return (TRUE as i32),
         _ => {}
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn add_func_info(
     data: *mut dispex_data_t,
@@ -477,7 +474,7 @@ unsafe extern "C" fn add_func_info(
         info_set_func_disp(data, info);
         (*info).argc = (*desc).cParams as USHORT;
 
-        assert(((*info).argc as u32) < MAX_ARGS);
+        assert(((*info).argc as u32) < (MAX_ARGS as u32));
         assert((*desc).funckind as u32 == FUNC_DISPATCH);
 
         (*info).arg_types = heap_alloc(
@@ -523,7 +520,7 @@ unsafe extern "C" fn add_func_info(
             i += 1;
         }
 
-        assert(((*info).argc as u32) <= MAX_ARGS);
+        assert(((*info).argc as u32) <= (MAX_ARGS as u32));
         assert((*desc).callconv as u32 == CC_STDCALL);
 
         (*info).call_vtbl_off =
@@ -719,21 +716,21 @@ pub unsafe extern "C" fn get_dispids(tid: tid_t, ret_size: *mut DWORD, ret: *mut
 }
 unsafe extern "C" fn get_dispex_data(This: *mut DispatchEx) -> *mut dispex_data_t {
     if !(*(*This).data).data.is_null() {
-        return (*(*This).data).data;
+        return ((*(*This).data).data).cast();
     }
 
     EnterCriticalSection(&raw mut cs_dispex_static_data);
 
     if (*(*This).data).data.is_null() {
-        (*(*This).data).data = preprocess_dispex_data(This);
+        (*(*This).data).data = (preprocess_dispex_data(This)).cast();
     }
 
     LeaveCriticalSection(&raw mut cs_dispex_static_data);
 
-    (*(*This).data).data
+    ((*(*This).data).data).cast()
 }
 unsafe extern "C" fn is_custom_dispid(id: DISPID) -> BOOL {
-    (MSHTML_DISPID_CUSTOM_MIN <= id && id <= MSHTML_DISPID_CUSTOM_MAX) as BOOL
+    (MSHTML_DISPID_CUSTOM_MIN <= (id) as u32 && id <= (MSHTML_DISPID_CUSTOM_MAX as DISPID)) as BOOL
 }
 unsafe extern "C" fn is_dynamic_dispid(id: DISPID) -> BOOL {
     (DISPID_DYNPROP_0 <= id && id <= DISPID_DYNPROP_MAX) as BOOL
@@ -749,7 +746,7 @@ pub unsafe extern "C" fn get_dispid_type(id: DISPID) -> dispex_prop_type_t {
     return DISPEXPROP_BUILTIN;
 }
 unsafe extern "C" fn variant_copy(dest: *mut VARIANT, src: *mut VARIANT) -> HRESULT {
-    if V_VT(src) == VT_BSTR && V_BSTR(src).is_null() {
+    if V_VT!(src) == (VT_BSTR as u16) && V_BSTR!(src).is_null() {
         (*dest).n1.n2.vt = VT_BSTR as VARTYPE;
         (*dest).n1.n2.n3.bstrVal = core::ptr::null_mut();
         return S_OK;
@@ -759,17 +756,17 @@ unsafe extern "C" fn variant_copy(dest: *mut VARIANT, src: *mut VARIANT) -> HRES
 }
 unsafe extern "C" fn get_dynamic_data(This: *mut DispatchEx) -> *mut dispex_dynamic_data_t {
     if !(*This).dynamic_data.is_null() {
-        return (*This).dynamic_data;
+        return ((*This).dynamic_data).cast();
     }
-    (*This).dynamic_data = heap_alloc_zero(::core::mem::size_of::<dispex_dynamic_data_t>() as size_t)
-        as *mut dispex_dynamic_data_t;
+    (*This).dynamic_data = (heap_alloc_zero(::core::mem::size_of::<dispex_dynamic_data_t>() as size_t)
+        as *mut dispex_dynamic_data_t).cast();
     if (*This).dynamic_data.is_null() {
         return core::ptr::null_mut();
     }
     if !(*(*This).data).vtbl.is_null() && (*(*(*This).data).vtbl).populate_props.is_some() {
-        (*(*(*This).data).vtbl).populate_props.expect("non-null function pointer")(This);
+        (*(*(*This).data).vtbl).populate_props.unwrap_unchecked()(This);
     }
-    (*This).dynamic_data
+    ((*This).dynamic_data).cast()
 }
 unsafe extern "C" fn get_dynamic_prop(This: *mut DispatchEx, name: *const WCHAR, flags: DWORD, ret: *mut *mut dynamic_prop_t) -> HRESULT {
     let alloc: bool = (flags & fdexNameEnsure) != 0;
@@ -860,7 +857,7 @@ pub unsafe extern "C" fn dispex_get_dynid(This: *mut DispatchEx, name: *const WC
         return hres;
     }
 
-    *id = DISPID_DYNPROP_0 as DISPID + ((prop.offset_from((*This).dynamic_data.props)) as DISPID);
+    *id = DISPID_DYNPROP_0 as DISPID + ((prop.offset_from((*(*This).dynamic_data).props)) as DISPID);
     return S_OK;
 }
 unsafe extern "C" fn dispex_value(
@@ -875,36 +872,20 @@ unsafe extern "C" fn dispex_value(
     if !(*(*This).data).vtbl.is_null() && (*(*(*This).data).vtbl).value.is_some() {
         return (*(*(*This).data).vtbl)
             .value
-            .expect("non-null function pointer")(
+            .unwrap_unchecked()(
             This, lcid, flags, params, res, ei, caller
         );
     }
-    match flags as core::ffi::c_int {
+    match (flags as core::ffi::c_int) as u32 {
         DISPATCH_PROPERTYGET => {
-            *V_VT(res) = VT_BSTR as VARTYPE;
-            *V_BSTR(res) = SysAllocString(&raw const objectW as *const OLECHAR);
-            if (*V_BSTR(res)).is_null() {
+            V_VT!(res) = VT_BSTR as VARTYPE;
+            *V_BSTR!(res) = SysAllocString(&raw const objectW as *const OLECHAR);
+            if ((*V_BSTR!(res)) == 0) {
                 return E_OUTOFMEMORY;
             }
         }
         _ => {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/dispex.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"dispex_value\0" as *const u8 as *const core::ffi::c_char,
-                    595 as core::ffi::c_int,
-                    b"Unimplemented flags %x\n\0" as *const u8 as *const core::ffi::c_char,
-                    flags as core::ffi::c_int,
-                );
-            }
+            WINE_FIXME!("Unimplemented flags %x\n", flags as core::ffi::c_int);
             return E_NOTIMPL;
         }
     }
@@ -935,13 +916,13 @@ unsafe extern "C" fn typeinfo_invoke(This: *mut DispatchEx, func: *mut func_info
 }
 unsafe extern "C" fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut func_disp_t {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<func_disp_t>()).IUnknown_iface) as usize,
+        core::mem::offset_of!(func_disp_t, IUnknown_iface) as usize,
     ) as *mut func_disp_t
 }
 unsafe extern "system" fn Function_QueryInterface(iface: *mut IUnknown, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut func_disp_t = impl_from_IUnknown(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IUnknown_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -984,17 +965,17 @@ unsafe extern "C" fn function_value(dispex: *mut DispatchEx, lcid: LCID, flags: 
     let This: *mut func_disp_t = impl_from_DispatchEx(dispex);
     let mut hres: HRESULT = 0;
     let mut fall_to_invoke = false;
-    match flags as ::core::ffi::c_int {
-        v if v == (DISPATCH_METHOD | DISPATCH_PROPERTYGET) => {
+    match (flags as ::core::ffi::c_int) as u32 {
+        v if (v) as u32 == (DISPATCH_METHOD | DISPATCH_PROPERTYGET) => {
             if res.is_null() {
                 return E_INVALIDARG;
             }
             fall_to_invoke = true;
         }
-        v if v == DISPATCH_METHOD => {
+        v if (v) as u32 == DISPATCH_METHOD => {
             fall_to_invoke = true;
         }
-        v if v == DISPATCH_PROPERTYGET => {
+        v if (v) as u32 == DISPATCH_PROPERTYGET => {
             let mut name_len: ::core::ffi::c_uint = 0;
             let mut ptr: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
             let mut str: BSTR = ::core::ptr::null_mut::<OLECHAR>();
@@ -1196,7 +1177,7 @@ unsafe extern "C" fn get_func_obj_entry(This: *mut DispatchEx, func: *mut func_i
         }
 
         IDispatchEx_AddRef(&raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface);
-        V_VT(&raw mut (*entry).val) = VT_DISPATCH;
+        V_VT!(&raw mut (*entry).val) = (VT_DISPATCH as u16);
         V_DISPATCH(&raw mut (*entry).val) = &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch;
     }
 
@@ -1221,23 +1202,7 @@ unsafe extern "C" fn get_builtin_func(data: *mut dispex_data_t, id: DISPID, ret:
             max = n - 1 as ::core::ffi::c_int;
         }
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/dispex.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"get_builtin_func\0" as *const u8 as *const ::core::ffi::c_char,
-            869 as ::core::ffi::c_int,
-            b"invalid id %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-            id,
-        );
-    }
+    WINE_WARN!("invalid id %x\n", id);
     return DISP_E_UNKNOWNNAME;
 }
 unsafe extern "C" fn get_builtin_id(This: *mut DispatchEx, name: BSTR, grfdex: DWORD, ret: *mut DISPID) -> HRESULT {
@@ -1282,7 +1247,7 @@ unsafe extern "C" fn get_builtin_id(This: *mut DispatchEx, name: BSTR, grfdex: D
 
         hres = (*(*(*This).data).vtbl)
             .get_dispid
-            .expect("non-null function pointer")(This, name, grfdex, ret);
+            .unwrap_unchecked()(This, name, grfdex, ret);
         if hres != DISP_E_UNKNOWNNAME {
             return hres;
         }
@@ -1352,23 +1317,7 @@ unsafe extern "C" fn builtin_propget(
     let mut hres: HRESULT = 0;
 
     if !dp.is_null() && (*dp).cArgs != 0 {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/dispex.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"builtin_propget\0" as *const u8 as *const core::ffi::c_char,
-                949 as core::ffi::c_int,
-                b"cArgs %d\n\0" as *const u8 as *const core::ffi::c_char,
-                (*dp).cArgs,
-            );
-        }
+        WINE_FIXME!("cArgs %d\n", (*dp).cArgs);
         return E_NOTIMPL;
     }
 
@@ -1392,7 +1341,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val);
+                .unwrap_unchecked()(iface, &raw mut val);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.iVal = val as SHORT;
                 }
@@ -1406,7 +1355,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_0);
+                .unwrap_unchecked()(iface, &raw mut val_0);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.lVal = val_0 as LONG;
                 }
@@ -1422,7 +1371,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_1);
+                .unwrap_unchecked()(iface, &raw mut val_1);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.fltVal = val_1 as FLOAT;
                 }
@@ -1436,7 +1385,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_2);
+                .unwrap_unchecked()(iface, &raw mut val_2);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.bstrVal = val_2;
                 }
@@ -1450,20 +1399,19 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_3);
+                .unwrap_unchecked()(iface, &raw mut val_3);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.boolVal = val_3;
                 }
             }
             12 => {
                 let mut val_4: VARIANT = tagVARIANT {
-                    n1: C2RustUnnamed_13 {
-                        n2: __tagVARIANT {
+                    n1: tagVARIANT__bindgen_ty_1 { n2: __tagVARIANT {
                             vt: 0,
                             wReserved1: 0,
                             wReserved2: 0,
                             wReserved3: 0,
-                            n3: C2RustUnnamed_14 { cVal: 0 },
+                            n3: tagVARIANT__bindgen_ty_1___tagVARIANT__bindgen_ty_1 { cVal: 0 },
                         },
                     },
                 };
@@ -1474,7 +1422,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_4);
+                .unwrap_unchecked()(iface, &raw mut val_4);
                 if hres >= 0 as core::ffi::c_int {
                     *res = val_4;
                 }
@@ -1494,7 +1442,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_5);
+                .unwrap_unchecked()(iface, &raw mut val_5);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.byref = val_5 as PVOID;
                 }
@@ -1508,7 +1456,7 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_6);
+                .unwrap_unchecked()(iface, &raw mut val_6);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.punkVal = val_6;
                 }
@@ -1522,29 +1470,13 @@ unsafe extern "C" fn builtin_propget(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, &raw mut val_7);
+                .unwrap_unchecked()(iface, &raw mut val_7);
                 if hres >= 0 as core::ffi::c_int {
                     (*res).n1.n2.n3.pdispVal = val_7;
                 }
             }
             _ => {
-                if (*__wine_dbch___default).flags as core::ffi::c_int
-                    & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_0,
-                        __dbch_0,
-                        b"dll/win32/mshtml/dispex.c\0"
-                            as *const u8 as *const core::ffi::c_char,
-                        b"builtin_propget\0" as *const u8 as *const core::ffi::c_char,
-                        969 as core::ffi::c_int,
-                        b"Unhandled vt %d\n\0" as *const u8 as *const core::ffi::c_char,
-                        (*func).prop_vt as core::ffi::c_int,
-                    );
-                }
+                WINE_FIXME!("Unhandled vt %d\n", (*func).prop_vt as core::ffi::c_int);
                 hres = E_NOTIMPL;
             }
         }
@@ -1581,47 +1513,17 @@ unsafe extern "C" fn builtin_propput(
         || ((*dp).cNamedArgs == 1 && *(*dp).rgdispidNamedArgs != DISPID_PROPERTYPUT)
         || (*dp).cNamedArgs > 1
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/dispex.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"builtin_propput\0" as *const u8 as *const ::core::ffi::c_char,
-                991 as ::core::ffi::c_int,
-                b"invalid args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("invalid args\n");
         return E_INVALIDARG;
     }
 
     if (*func).put_vtbl_off == 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/dispex.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"builtin_propput\0" as *const u8 as *const ::core::ffi::c_char,
-                996 as ::core::ffi::c_int,
-                b"No setter\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("No setter\n");
         return E_FAIL;
     }
 
     v = (*dp).rgvarg as *mut VARIANT;
-    if (*func).prop_vt != VT_VARIANT && V_VT(v) != (*func).prop_vt {
+    if (*func).prop_vt != VT_VARIANT && V_VT!(v) != (*func).prop_vt {
         hres = change_type(core::ptr::addr_of_mut!(tmpv), v, (*func).prop_vt, caller);
         if hres < 0 {
             return hres;
@@ -1645,7 +1547,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.iVal as INT16);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.iVal as INT16);
             }
             3 => {
                 hres = ::core::mem::transmute::<
@@ -1655,7 +1557,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.lVal as INT32);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.lVal as INT32);
             }
             4 => {
                 hres = ::core::mem::transmute::<
@@ -1665,7 +1567,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(
+                .unwrap_unchecked()(
                     iface,
                     (*v).n1.n2.n3.fltVal as ::core::ffi::c_float,
                 );
@@ -1678,7 +1580,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.bstrVal);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.bstrVal);
             }
             11 => {
                 hres = ::core::mem::transmute::<
@@ -1688,7 +1590,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.boolVal);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.boolVal);
             }
             12 => {
                 hres = ::core::mem::transmute::<
@@ -1698,7 +1600,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, *v);
+                .unwrap_unchecked()(iface, *v);
             }
             26 => {
                 hres = ::core::mem::transmute::<
@@ -1710,7 +1612,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(
+                .unwrap_unchecked()(
                     iface,
                     (*v).n1.n2.n3.byref as *mut ::core::ffi::c_void,
                 );
@@ -1723,7 +1625,7 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.punkVal);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.punkVal);
             }
             9 => {
                 hres = ::core::mem::transmute::<
@@ -1733,26 +1635,10 @@ unsafe extern "C" fn builtin_propput(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
                 )
-                .expect("non-null function pointer")(iface, (*v).n1.n2.n3.pdispVal);
+                .unwrap_unchecked()(iface, (*v).n1.n2.n3.pdispVal);
             }
             _ => {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_1,
-                        __dbch_1,
-                        b"dll/win32/mshtml/dispex.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"builtin_propput\0" as *const u8 as *const ::core::ffi::c_char,
-                        1018 as ::core::ffi::c_int,
-                        b"Unimplemented vt %d\n\0" as *const u8 as *const ::core::ffi::c_char,
-                        (*func).prop_vt as ::core::ffi::c_int,
-                    );
-                }
+                WINE_FIXME!("Unimplemented vt %d\n", (*func).prop_vt as ::core::ffi::c_int);
                 hres = E_NOTIMPL;
             }
         }
@@ -1772,8 +1658,8 @@ unsafe extern "C" fn invoke_builtin_function(
     res: *mut VARIANT,
     caller: *mut IServiceProvider,
 ) -> HRESULT {
-    let mut arg_buf: [VARIANT; MAX_ARGS] = core::mem::zeroed();
-    let mut arg_ptrs: [*mut VARIANT; MAX_ARGS] = [core::ptr::null_mut::<VARIANT>(); MAX_ARGS];
+    let mut arg_buf: [VARIANT; (MAX_ARGS as _)] = core::mem::zeroed();
+    let mut arg_ptrs: [*mut VARIANT; (MAX_ARGS as _)] = [core::ptr::null_mut::<VARIANT>(); (MAX_ARGS as _)];
     let mut arg: *mut VARIANT = core::ptr::null_mut::<VARIANT>();
     let mut retv: VARIANT = core::mem::zeroed();
     let mut ret_ref: VARIANT = core::mem::zeroed();
@@ -1805,7 +1691,7 @@ unsafe extern "C" fn invoke_builtin_function(
         arg = (*dp)
             .rgvarg
             .offset((*dp).cArgs as isize - i as isize - 1 as isize);
-        if *(*func).arg_types.add(i as usize) == V_VT(arg) {
+        if *(*func).arg_types.add(i as usize) == V_VT!(arg) {
             arg_ptrs[i as usize] = arg;
         } else {
             hres = change_type(
@@ -1874,7 +1760,7 @@ unsafe extern "C" fn invoke_builtin_function(
             ((*func).call_vtbl_off as ULONG_PTR)
                 .wrapping_mul(core::mem::size_of::<*mut core::ffi::c_void>() as ULONG_PTR),
             CC_STDCALL,
-            VT_ERROR,
+            (VT_ERROR as u16),
             (*func).argc as UINT
                 + if (*func).prop_vt == VT_VOID {
                     0
@@ -1917,19 +1803,19 @@ unsafe extern "C" fn function_invoke(
 ) -> HRESULT {
     let mut hres: HRESULT = 0;
     let mut block: u8 = 0;
-    match flags as ::core::ffi::c_int {
-        x if x == DISPATCH_METHOD | DISPATCH_PROPERTYGET => {
+    match (flags as ::core::ffi::c_int) as u32 {
+        x if (x) as u32 == DISPATCH_METHOD | DISPATCH_PROPERTYGET => {
             if res.is_null() {
                 return E_INVALIDARG;
             }
             block = 1;
         }
-        x if x == DISPATCH_METHOD => {
+        x if (x) as u32 == DISPATCH_METHOD => {
             block = 1;
         }
-        x if x == DISPATCH_PROPERTYGET => {
+        x if (x) as u32 == DISPATCH_PROPERTYGET => {
             let mut entry_0: *mut func_obj_entry_t = ::core::ptr::null_mut::<func_obj_entry_t>();
-            if (*func).id == DISPID_VALUE {
+            if (*func).id == (DISPID_VALUE as DISPID) {
                 let mut ret: BSTR = ::core::ptr::null_mut::<OLECHAR>();
                 ret = SysAllocString(&raw const objectW as *const OLECHAR);
                 if ret.is_null() {
@@ -1946,29 +1832,14 @@ unsafe extern "C" fn function_invoke(
             (*res).n1.n2.vt = VT_EMPTY as VARTYPE;
             return VariantCopy(res as *mut VARIANTARG, &raw mut (*entry_0).val);
         }
-        x if x == DISPATCH_PROPERTYPUT => {
+        x if (x) as u32 == DISPATCH_PROPERTYPUT => {
             let mut entry_1: *mut func_obj_entry_t = ::core::ptr::null_mut::<func_obj_entry_t>();
             if (*dp).cArgs != 1 as UINT
                 || (*dp).cNamedArgs == 1 as UINT
                     && *(*dp).rgdispidNamedArgs != DISPID_PROPERTYPUT
                 || (*dp).cNamedArgs > 1 as UINT
             {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_1,
-                        __dbch_1,
-                        b"dll/win32/mshtml/dispex.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"function_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                        1166 as ::core::ffi::c_int,
-                        b"invalid args\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("invalid args\n");
                 return E_INVALIDARG;
             }
             hres = get_func_obj_entry(This, func, &raw mut entry_1);
@@ -1978,23 +1849,7 @@ unsafe extern "C" fn function_invoke(
             return VariantCopy(&raw mut (*entry_1).val, (*dp).rgvarg);
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_2: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_2,
-                    __dbch_2,
-                    b"dll/win32/mshtml/dispex.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"function_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                    1183 as ::core::ffi::c_int,
-                    b"Unimplemented flags %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    flags as ::core::ffi::c_int,
-                );
-            }
+            WINE_FIXME!("Unimplemented flags %x\n", flags as ::core::ffi::c_int);
             hres = E_NOTIMPL;
             block = 2;
         }
@@ -2013,45 +1868,14 @@ unsafe extern "C" fn function_invoke(
                 .func_disps
                 .offset((*func).func_disp_idx as ::core::ffi::c_int as isize);
             if (*entry).val.n1.n2.vt as ::core::ffi::c_int != VT_DISPATCH {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/win32/mshtml/dispex.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"function_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                        1119 as ::core::ffi::c_int,
-                        b"calling %s not supported\n\0" as *const u8 as *const ::core::ffi::c_char,
-                        debugstr_variant(&raw mut (*entry).val),
-                    );
-                }
+                WINE_FIXME!("calling %s not supported\n", debugstr_variant(&raw mut (*entry).val));
                 return E_NOTIMPL;
             }
             if &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch
                 != (*entry).val.n1.n2.n3.pdispVal
             {
                 if (*entry).val.n1.n2.n3.pdispVal.is_null() {
-                    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                        != 0
-                    {
-                        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                        let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                        ros_dbg_log(
-                            __dbcl_0,
-                            __dbch_0,
-                            b"dll/win32/mshtml/dispex.c\0"
-                                as *const u8 as *const ::core::ffi::c_char,
-                            b"function_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                            1125 as ::core::ffi::c_int,
-                            b"Calling null\n\0" as *const u8 as *const ::core::ffi::c_char,
-                        );
-                    }
+                    WINE_FIXME!("Calling null\n");
                     return E_FAIL;
                 }
                 hres = invoke_disp_value(
@@ -2097,7 +1921,7 @@ unsafe extern "C" fn invoke_builtin_prop(
     }
 
     hres = get_builtin_func(data, id, &raw mut func);
-    if id == DISPID_VALUE && hres == DISP_E_UNKNOWNNAME {
+    if id == (DISPID_VALUE as DISPID) && hres == DISP_E_UNKNOWNNAME {
         return dispex_value(This, lcid, flags, dp, res, ei, caller);
     }
     if hres < 0 {
@@ -2108,7 +1932,7 @@ unsafe extern "C" fn invoke_builtin_prop(
         return function_invoke(This, func, flags, dp, res, ei, caller);
     }
 
-    match flags as core::ffi::c_int {
+    match (flags as core::ffi::c_int) as u32 {
         DISPATCH_PROPERTYPUT => {
             if !res.is_null() {
                 (*res).n1.n2.vt = VT_EMPTY as VARTYPE;
@@ -2129,7 +1953,7 @@ unsafe extern "C" fn invoke_builtin_prop(
                     return hres;
                 }
 
-                if flags as core::ffi::c_int != (DISPATCH_PROPERTYGET | DISPATCH_METHOD)
+                if (flags as core::ffi::c_int) as u32 != (DISPATCH_PROPERTYGET | DISPATCH_METHOD)
                     || (*dp).cArgs != 0
                 {
                     if v.n1.n2.vt as core::ffi::c_int != VT_DISPATCH {
@@ -2217,7 +2041,7 @@ pub unsafe extern "C" fn remove_attribute(This: *mut DispatchEx, id: DISPID, suc
                 entry = (*(*This).dynamic_data)
                     .func_disps
                     .offset((*func).func_disp_idx as isize);
-                if V_VT(&raw mut (*entry).val) as core::ffi::c_int == VT_DISPATCH
+                if V_VT!(&raw mut (*entry).val) as core::ffi::c_int == VT_DISPATCH
                     && V_DISPATCH(&raw mut (*entry).val)
                         == &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch
                 {
@@ -2320,20 +2144,7 @@ unsafe extern "system" fn DispatchEx_GetDispID(iface: *mut IDispatchEx, bstrName
     let mut hres: HRESULT;
 
     if grfdex & !((fdexNameCaseSensitive | fdexNameCaseInsensitive | fdexNameEnsure | fdexNameImplicit) | FDEX_VERSION_MASK) != 0 {
-        if (*__wine_dbch___default).flags & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME) as _ != 0 {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/dispex.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"DispatchEx_GetDispID\0" as *const u8 as *const ::core::ffi::c_char,
-                1414 as ::core::ffi::c_int,
-                b"Unsupported grfdex %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-                grfdex,
-            );
-        }
+        WINE_FIXME!("Unsupported grfdex %x\n", grfdex);
     }
 
     hres = get_builtin_id(This, bstrName, grfdex, pid);
@@ -2364,7 +2175,7 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
     let This: *mut DispatchEx = impl_from_IDispatchEx(iface);
     let mut hres: HRESULT = 0;
 
-    if wFlags as ::core::ffi::c_int == (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF) {
+    if (wFlags as ::core::ffi::c_int) as u32 == (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF) {
         wFlags = DISPATCH_PROPERTYPUT as WORD;
     }
 
@@ -2375,7 +2186,7 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
             }
             return (*(*(*This).data).vtbl)
                 .invoke
-                .expect("non-null function pointer")(
+                .unwrap_unchecked()(
                 This, id, lcid, wFlags, pdp, pvarRes, pei, pspCaller,
             );
         }
@@ -2391,21 +2202,21 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
 
             prop = (*(*This).dynamic_data).props.offset(idx as isize);
 
-            match wFlags as ::core::ffi::c_int {
-                x if x == (DISPATCH_METHOD | DISPATCH_PROPERTYGET) => {
+            match (wFlags as ::core::ffi::c_int) as u32 {
+                x if (x) as u32 == (DISPATCH_METHOD | DISPATCH_PROPERTYGET) => {
                     if pvarRes.is_null() {
                         return E_INVALIDARG;
                     }
                 }
-                x if x == DISPATCH_METHOD => {}
-                x if x == DISPATCH_PROPERTYGET => {
+                x if (x) as u32 == DISPATCH_METHOD => {}
+                x if (x) as u32 == DISPATCH_PROPERTYGET => {
                     if ((*prop).flags & DYNPROP_DELETED) != 0 {
                         return DISP_E_UNKNOWNNAME;
                     }
                     (*pvarRes).n1.n2.vt = VT_EMPTY as VARTYPE;
                     return variant_copy(pvarRes, &raw mut (*prop).var);
                 }
-                x if x == DISPATCH_PROPERTYPUT => {
+                x if (x) as u32 == DISPATCH_PROPERTYPUT => {
                     if (*pdp).cArgs != 1
                         || ((*pdp).cNamedArgs == 1
                             && *(*pdp).rgdispidNamedArgs != DISPID_PROPERTYPUT)
@@ -2431,7 +2242,7 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
                 }
             }
 
-            if V_VT(&raw mut (*prop).var) != VT_DISPATCH as VARTYPE {
+            if V_VT!(&raw mut (*prop).var) != VT_DISPATCH as VARTYPE {
                 return E_NOTIMPL;
             }
 
@@ -2447,12 +2258,12 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
             );
         }
         DISPEXPROP_BUILTIN => {
-            if wFlags as ::core::ffi::c_int == DISPATCH_CONSTRUCT {
-                if id == DISPID_VALUE {
+            if wFlags as ::core::ffi::c_int == (DISPATCH_CONSTRUCT as i32) {
+                if id == (DISPID_VALUE as DISPID) {
                     if !(*(*This).data).vtbl.is_null() && (*(*(*This).data).vtbl).value.is_some() {
                         return (*(*(*This).data).vtbl)
                             .value
-                            .expect("non-null function pointer")(
+                            .unwrap_unchecked()(
                             This, lcid, wFlags, pdp, pvarRes, pei, pspCaller,
                         );
                     }
@@ -2600,23 +2411,23 @@ unsafe extern "system" fn DispatchEx_GetNameSpaceParent(iface: *mut IDispatchEx,
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "C" fn dispex_query_interface(This: *mut DispatchEx, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> BOOL {
-    if IsEqualGUID(&IID_IDispatch, riid) != 0 {
+pub unsafe extern "C" fn dispex_query_interface(This: *mut DispatchEx, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> BOOL {
+    if IsEqualGUID!(&IID_IDispatch, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IDispatchEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IDispatchEx, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IDispatchEx, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IDispatchEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IDispatchJS, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IDispatchJS, riid) != false {
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&IID_UndocumentedScriptIface, riid) != 0 {
+    } else if IsEqualGUID!(&IID_UndocumentedScriptIface, riid) != false {
         *ppv = core::ptr::null_mut();
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if !(*ppv).is_null() {
         IUnknown_AddRef(*ppv as *mut IUnknown);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn dispex_traverse(This: *mut DispatchEx, cb: *mut nsCycleCollectionTraversalCallback) {
@@ -2626,8 +2437,8 @@ pub unsafe extern "C" fn dispex_traverse(This: *mut DispatchEx, cb: *mut nsCycle
     }
     prop = (*(*This).dynamic_data).props;
     while prop < (*(*This).dynamic_data).props.add((*(*This).dynamic_data).prop_cnt as usize) {
-        if V_VT(core::ptr::addr_of_mut!((*prop).var)) == VT_DISPATCH {
-            note_cc_edge(
+        if V_VT!(core::ptr::addr_of_mut!((*prop).var)) == (VT_DISPATCH as u16) {
+            (note_cc_edge.unwrap_unchecked())(
                 V_DISPATCH(core::ptr::addr_of_mut!((*prop).var)) as *mut nsISupports,
                 b"dispex_data\0".as_ptr() as *const core::ffi::c_char,
                 cb,
@@ -2644,7 +2455,7 @@ pub unsafe extern "C" fn dispex_unlink(This: *mut DispatchEx) {
     }
     prop = (*(*This).dynamic_data).props;
     while prop < (*(*This).dynamic_data).props.offset((*(*This).dynamic_data).prop_cnt as isize) {
-        if V_VT(core::ptr::addr_of_mut!((*prop).var)) == VT_DISPATCH as VARTYPE {
+        if V_VT!(core::ptr::addr_of_mut!((*prop).var)) == VT_DISPATCH as VARTYPE {
             (*prop).var.n1.n2.vt = VT_EMPTY as VARTYPE;
             IDispatch_Release(V_DISPATCH(core::ptr::addr_of_mut!((*prop).var)));
         } else {
@@ -2690,7 +2501,7 @@ pub unsafe extern "C" fn release_dispex(This: *mut DispatchEx) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn init_dispex(dispex: *mut DispatchEx, outer: *mut IUnknown, data: *mut dispex_static_data_t) {
-    (*dispex).IDispatchEx_iface.lpVtbl = &raw mut DispatchExVtbl;
+    (*dispex).IDispatchEx_iface.lpVtbl = core::ptr::addr_of!(DispatchExVtbl) as _;
     (*dispex).outer = outer;
     (*dispex).data = data;
     (*dispex).dynamic_data = core::ptr::null_mut();

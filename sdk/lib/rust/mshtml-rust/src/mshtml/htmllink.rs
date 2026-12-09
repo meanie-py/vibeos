@@ -5,8 +5,7 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -33,6 +32,7 @@ static mut HTMLLinkElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLLinkElement {
     pub element: HTMLElement,
     pub IHTMLLinkElement_iface: IHTMLLinkElement,
@@ -100,7 +100,7 @@ unsafe extern "system" fn HTMLLinkElement_put_href(iface: *mut IHTMLLinkElement,
     nsres = nsIDOMHTMLLinkElement_SetHref((*This).nslink, core::ptr::addr_of_mut!(href_str));
     nsAString_Finish(core::ptr::addr_of_mut!(href_str));
 
-    return if NS_SUCCEEDED(nsres) {
+    return if NS_SUCCEEDED!(nsres) {
         S_OK
     } else {
         E_FAIL
@@ -119,24 +119,7 @@ unsafe extern "system" fn HTMLLinkElement_get_href(
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLLinkElement_get_href\0" as *const u8 as *const core::ffi::c_char,
-            112 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut href_str, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLLinkElement_GetHref((*This).nslink, &raw mut href_str);
     return return_nsstr(nsres, &raw mut href_str, p);
@@ -151,7 +134,7 @@ unsafe extern "system" fn HTMLLinkElement_put_rel(iface: *mut IHTMLLinkElement, 
     nsres = nsIDOMHTMLLinkElement_SetRel((*This).nslink, &mut rel_str as *mut nsAString);
     nsAString_Finish(&mut rel_str as *mut nsAString);
 
-    return if NS_SUCCEEDED(nsres) { S_OK } else { E_FAIL };
+    return if NS_SUCCEEDED!(nsres) { S_OK } else { E_FAIL };
 }
 
 unsafe extern "system" fn HTMLLinkElement_get_rel(iface: *mut IHTMLLinkElement, p: *mut BSTR) -> HRESULT {
@@ -159,7 +142,7 @@ unsafe extern "system" fn HTMLLinkElement_get_rel(iface: *mut IHTMLLinkElement, 
     let mut rel_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(&raw mut rel_str, core::ptr::null_mut());
     nsres = nsIDOMHTMLLinkElement_GetRel((*This).nslink, &raw mut rel_str);
@@ -174,7 +157,7 @@ unsafe extern "system" fn HTMLLinkElement_put_rev(iface: *mut IHTMLLinkElement, 
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLLinkElement_SetRev((*This).nslink, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetRev failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -188,24 +171,7 @@ unsafe extern "system" fn HTMLLinkElement_get_rev(
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLinkElement_get_rev\0" as *const u8 as *const ::core::ffi::c_char,
-            172 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLLinkElement_GetRev((*This).nslink, core::ptr::addr_of_mut!(nsstr));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), p);
@@ -220,7 +186,7 @@ unsafe extern "system" fn HTMLLinkElement_put_type(iface: *mut IHTMLLinkElement,
     nsres = nsIDOMHTMLLinkElement_SetType((*This).nslink, core::ptr::addr_of_mut!(type_str));
     nsAString_Finish(core::ptr::addr_of_mut!(type_str));
 
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         S_OK
     } else {
         E_FAIL
@@ -232,24 +198,7 @@ unsafe extern "system" fn HTMLLinkElement_get_type(iface: *mut IHTMLLinkElement,
     let mut type_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLLinkElement_get_type\0" as *const u8 as *const core::ffi::c_char,
-            200 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(core::ptr::addr_of_mut!(type_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLLinkElement_GetType((*This).nslink, core::ptr::addr_of_mut!(type_str));
@@ -263,63 +212,20 @@ unsafe extern "system" fn HTMLLinkElement_get_readyState(iface: *mut IHTMLLinkEl
 }
 unsafe extern "system" fn HTMLLinkElement_put_onreadystatechange(iface: *mut IHTMLLinkElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0" as *const u8 as *const i8,
-            b"HTMLLinkElement_put_onreadystatechange\0" as *const u8 as *const i8,
-            217i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLLinkElement_get_onreadystatechange(iface: *mut IHTMLLinkElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLinkElement_get_onreadystatechange\0" as *const u8 as *const ::core::ffi::c_char,
-            224 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLLinkElement_put_onload(iface: *mut IHTMLLinkElement, v: VARIANT) -> HRESULT {
     let mut v = v;
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLinkElement_put_onload\0" as *const u8 as *const ::core::ffi::c_char,
-            231 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -330,43 +236,13 @@ unsafe extern "system" fn HTMLLinkElement_get_onload(iface: *mut IHTMLLinkElemen
 
 unsafe extern "system" fn HTMLLinkElement_put_onerror(iface: *mut IHTMLLinkElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0".as_ptr() as *const i8,
-            b"HTMLLinkElement_put_onerror\0".as_ptr() as *const i8,
-            245i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLLinkElement_get_onerror(iface: *mut IHTMLLinkElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLinkElement_get_onerror\0" as *const u8 as *const ::core::ffi::c_char,
-            252 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -399,7 +275,7 @@ unsafe extern "system" fn HTMLLinkElement_get_disabled(iface: *mut IHTMLLinkElem
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLLinkElement_GetDisabled((*This).nslink, core::ptr::addr_of_mut!(ret));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -417,7 +293,7 @@ unsafe extern "system" fn HTMLLinkElement_put_media(iface: *mut IHTMLLinkElement
     nsres = nsIDOMHTMLLinkElement_SetMedia((*This).nslink, core::ptr::addr_of_mut!(str));
     nsAString_Finish(core::ptr::addr_of_mut!(str));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set Media(%s) failed: %08x\n", debugstr_w(v as *const WCHAR), nsres);
         return E_FAIL;
     }
@@ -428,24 +304,7 @@ unsafe extern "system" fn HTMLLinkElement_get_media(iface: *mut IHTMLLinkElement
     let This: *mut HTMLLinkElement = impl_from_IHTMLLinkElement(iface);
     let mut nsres: nsresult = 0;
     let mut str: nsAString = core::mem::zeroed::<nsAString>();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmllink.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLLinkElement_get_media\0" as *const u8 as *const ::core::ffi::c_char,
-            316 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLLinkElement_GetMedia((*This).nslink, core::ptr::addr_of_mut!(str));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(str), p);
@@ -460,7 +319,7 @@ unsafe extern "C" fn impl_from_HTMLDOMNode(
 unsafe extern "C" fn HTMLLinkElement_QI(iface: *mut HTMLDOMNode, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLLinkElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLLinkElement), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLLinkElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLLinkElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -487,7 +346,7 @@ unsafe extern "C" fn HTMLLinkElement_traverse(iface: *mut HTMLDOMNode, cb: *mut 
     let This: *mut HTMLLinkElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nslink.is_null() {
-        note_cc_edge((*This).nslink as *mut nsISupports, b"This->nslink\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nslink as *mut nsISupports, b"This->nslink\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -502,11 +361,7 @@ unsafe extern "C" fn HTMLLinkElement_unlink(iface: *mut HTMLDOMNode) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLLinkElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLLinkElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLLinkElement = core::ptr::null_mut();
     let mut nsres: nsresult;
 
@@ -569,10 +424,10 @@ pub static HTMLLinkElementVtbl: IHTMLLinkElementVtbl = IHTMLLinkElementVtbl {
 };
 
 /// htmllink.c:405 `static const NodeImplVtbl HTMLLinkElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLLinkElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLLinkElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLLinkElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -589,3 +444,7 @@ pub static HTMLLinkElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLLinkElement_unlink),
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLLinkElement(iface: *mut IHTMLLinkElement) -> *mut HTMLLinkElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLLinkElement, IHTMLLinkElement_iface)) as *mut HTMLLinkElement
+}

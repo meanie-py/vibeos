@@ -3,13 +3,9 @@ use crate::mshtml::htmlelem::HTMLElement_QI;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlwindow::HTMLOuterWindow_Create;
 use crate::mshtml::htmlwindow::nswindow_to_window;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -51,7 +47,7 @@ pub unsafe extern "C" fn set_frame_doc(frame: *mut HTMLFrameBase, nsdoc: *mut ns
     }
 
     nsres = nsIDOMDocument_GetDefaultView(nsdoc, core::ptr::addr_of_mut!(nswindow));
-    if NS_FAILED(nsres) || nswindow.is_null() {
+    if NS_FAILED!(nsres) || nswindow.is_null() {
         return E_FAIL;
     }
 
@@ -174,7 +170,7 @@ unsafe extern "system" fn HTMLFrameBase_put_src(iface: *mut IHTMLFrameBase, v: B
             nsres = nsIDOMHTMLIFrameElement_SetSrc((*This).nsiframe, core::ptr::addr_of_mut!(nsstr));
         }
         nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("SetSrc failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -225,7 +221,7 @@ unsafe extern "system" fn HTMLFrameBase_put_name(iface: *mut IHTMLFrameBase, v: 
         nsres = nsIDOMHTMLIFrameElement_SetName((*This).nsiframe, core::ptr::addr_of_mut!(name_str));
     }
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("SetName failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -256,24 +252,7 @@ unsafe extern "system" fn HTMLFrameBase_put_border(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFrameBase_put_border\0" as *const u8 as *const ::core::ffi::c_char,
-            213 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFrameBase_get_border(
@@ -281,24 +260,7 @@ unsafe extern "system" fn HTMLFrameBase_get_border(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFrameBase_get_border\0" as *const u8 as *const ::core::ffi::c_char,
-            220 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -319,7 +281,7 @@ unsafe extern "system" fn HTMLFrameBase_put_frameBorder(iface: *mut IHTMLFrameBa
         nsres = nsIDOMHTMLIFrameElement_SetFrameBorder((*This).nsiframe, &raw mut nsstr);
     }
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetFrameBorder failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -350,25 +312,7 @@ unsafe extern "system" fn HTMLFrameBase_put_frameSpacing(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFrameBase_put_frameSpacing\0" as *const u8
-                as *const ::core::ffi::c_char,
-            275 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -377,24 +321,7 @@ unsafe extern "system" fn HTMLFrameBase_get_frameSpacing(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLFrameBase_get_frameSpacing\0" as *const u8 as *const core::ffi::c_char,
-            282 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -403,18 +330,18 @@ unsafe extern "system" fn HTMLFrameBase_put_marginWidth(iface: *mut IHTMLFrameBa
     let mut nsstr: nsAString = core::mem::zeroed();
     let nsres: nsresult;
 
-    if V_VT(&raw mut v) != VT_BSTR {
+    if V_VT!(&raw mut v) != (VT_BSTR as u16) {
         return E_NOTIMPL;
     }
 
-    nsAString_InitDepend(&raw mut nsstr, V_BSTR(&raw mut v));
+    nsAString_InitDepend(&raw mut nsstr, V_BSTR!(&raw mut v));
     if !(*This).nsframe.is_null() {
         nsres = nsIDOMHTMLFrameElement_SetMarginWidth((*This).nsframe, &raw mut nsstr);
     } else {
         nsres = nsIDOMHTMLIFrameElement_SetMarginWidth((*This).nsiframe, &raw mut nsstr);
     }
     nsAString_Finish(&raw mut nsstr);
-    return if NS_SUCCEEDED(nsres) { S_OK } else { E_FAIL };
+    return if NS_SUCCEEDED!(nsres) { S_OK } else { E_FAIL };
 }
 unsafe extern "system" fn HTMLFrameBase_get_marginWidth(iface: *mut IHTMLFrameBase, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
@@ -428,7 +355,7 @@ unsafe extern "system" fn HTMLFrameBase_get_marginWidth(iface: *mut IHTMLFrameBa
     } else {
         nsres = nsIDOMHTMLIFrameElement_GetMarginWidth((*This).nsiframe, &raw mut nsstr);
     }
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         let mut str: *const PRUnichar = core::ptr::null();
         let mut end: *const PRUnichar = core::ptr::null();
 
@@ -466,18 +393,18 @@ unsafe extern "system" fn HTMLFrameBase_put_marginHeight(iface: *mut IHTMLFrameB
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult;
 
-    if V_VT(core::ptr::addr_of_mut!(v)) != VT_BSTR {
+    if V_VT!(core::ptr::addr_of_mut!(v)) != (VT_BSTR as u16) {
         return E_NOTIMPL;
     }
 
-    nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), V_BSTR(core::ptr::addr_of_mut!(v)));
+    nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), V_BSTR!(core::ptr::addr_of_mut!(v)));
     if !(*This).nsframe.is_null() {
         nsres = nsIDOMHTMLFrameElement_SetMarginHeight((*This).nsframe, core::ptr::addr_of_mut!(nsstr));
     } else {
         nsres = nsIDOMHTMLIFrameElement_SetMarginHeight((*This).nsiframe, core::ptr::addr_of_mut!(nsstr));
     }
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    return if NS_SUCCEEDED(nsres) != 0 {
+    return if NS_SUCCEEDED!(nsres) != false {
         S_OK
     } else {
         E_FAIL
@@ -498,7 +425,7 @@ unsafe extern "system" fn HTMLFrameBase_get_marginHeight(
     } else {
         nsres = nsIDOMHTMLIFrameElement_GetMarginHeight((*This).nsiframe, &raw mut nsstr);
     }
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         let mut str: *const PRUnichar = core::ptr::null();
         let mut end: *const PRUnichar = core::ptr::null();
         nsAString_GetData(&raw mut nsstr, &raw mut str);
@@ -536,24 +463,7 @@ unsafe extern "system" fn HTMLFrameBase_get_noResize(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFrameBase_get_noResize\0" as *const u8 as *const ::core::ffi::c_char,
-            430 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFrameBase_put_scrolling(
@@ -583,7 +493,7 @@ unsafe extern "system" fn HTMLFrameBase_put_scrolling(
     }
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetScrolling failed: 0x%08x\n", nsres);
         return E_FAIL;
     }
@@ -611,7 +521,7 @@ unsafe extern "system" fn HTMLFrameBase_get_scrolling(
         return E_UNEXPECTED;
     }
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetScrolling failed: 0x%08x\n", nsres);
         nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
         return E_FAIL;
@@ -695,20 +605,7 @@ unsafe extern "system" fn HTMLFrameBase2_Invoke(
     puArgErr: *mut UINT,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const i8,
-            b"HTMLFrameBase2_Invoke\0" as *const u8 as *const i8,
-            585 as i32,
-            b"(%p)\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFrameBase2_get_contentWindow(iface: *mut IHTMLFrameBase2, p: *mut *mut IHTMLWindow2) -> HRESULT {
@@ -739,43 +636,12 @@ unsafe extern "system" fn HTMLFrameBase2_put_onreadystatechange(
 ) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFrameBase2_put_onreadystatechange\0" as *const u8
-                as *const ::core::ffi::c_char,
-            626 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFrameBase2_get_onreadystatechange(iface: *mut IHTMLFrameBase2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0" as *const u8 as *const i8,
-            b"HTMLFrameBase2_get_onreadystatechange\0" as *const u8 as *const i8,
-            633 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFrameBase2_get_readyState(iface: *mut IHTMLFrameBase2, p: *mut BSTR) -> HRESULT {
@@ -793,21 +659,7 @@ unsafe extern "system" fn HTMLFrameBase2_put_allowTransparency(
     v: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const i8,
-            b"HTMLFrameBase2_put_allowTransparency\0" as *const u8 as *const i8,
-            655 as i32,
-            b"(%p)->(%x) semi-stub\n\0" as *const u8 as *const i8,
-            This,
-            v as i32,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x) semi-stub\n", This, v as i32);
     return S_OK;
 }
 unsafe extern "system" fn HTMLFrameBase2_get_allowTransparency(
@@ -815,33 +667,15 @@ unsafe extern "system" fn HTMLFrameBase2_get_allowTransparency(
     p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlframebase.c\0"
-                as *const u8 as *const i8,
-            b"HTMLFrameBase2_get_allowTransparency\0" as *const u8 as *const i8,
-            664 as i32,
-            b"(%p)->(%p) semi-stub\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p) semi-stub\n", This, p);
     *p = VARIANT_TRUE;
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLFrameBase_QI(
-    This: *mut HTMLFrameBase,
-    riid: REFIID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLFrameBase), riid) != 0 {
+pub unsafe extern "C" fn HTMLFrameBase_QI(This: *mut HTMLFrameBase, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLFrameBase), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFrameBase_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLFrameBase2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLFrameBase2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFrameBase2_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -858,12 +692,7 @@ pub unsafe extern "C" fn HTMLFrameBase_destructor(This: *mut HTMLFrameBase) {
     HTMLElement_destructor(core::ptr::addr_of_mut!((*This).element.node));
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLFrameBase_Init(
-    This: *mut HTMLFrameBase,
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    dispex_data: *mut dispex_static_data_t,
-) {
+pub unsafe extern "C" fn HTMLFrameBase_Init(This: *mut HTMLFrameBase, doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, dispex_data: *mut dispex_static_data_t) {
     let mut nsres: nsresult = 0;
 
     (*This).IHTMLFrameBase_iface.lpVtbl = core::ptr::addr_of!(HTMLFrameBaseVtbl);
@@ -876,7 +705,7 @@ pub unsafe extern "C" fn HTMLFrameBase_Init(
         core::ptr::addr_of!(IID_nsIDOMHTMLFrameElement),
         core::ptr::addr_of_mut!((*This).nsframe) as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         (*This).nsframe = core::ptr::null_mut();
         nsres = nsIDOMHTMLElement_QueryInterface(
             nselem,

@@ -1,7 +1,6 @@
 use crate::mshtml::ipwindow::create_ip_frame;
 use crate::mshtml::ipwindow::create_ip_window;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -29,7 +28,7 @@ static mut install_list: list = unsafe {
     }
 };
 
-static mut cs_install_list_dbg: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_DEBUG {
+static mut cs_install_list_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
         CreatorBackTraceIndex: 0 as WORD,
         CriticalSection: &raw mut cs_install_list,
@@ -39,11 +38,8 @@ static mut cs_install_list_dbg: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_D
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_3 {
-            WineDebugString: b"dll/win32/mshtml/pluginhost.c: install_list\0"
-                as *const u8 as *const ::core::ffi::c_char as DWORD_PTR,
-        },
-    };
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
+    }};
 
 static mut cs_install_list: CRITICAL_SECTION = unsafe {
     _RTL_CRITICAL_SECTION {
@@ -77,6 +73,7 @@ pub struct PHEventSink {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct InstallCallback {
     pub IBindStatusCallback_iface: IBindStatusCallback,
     pub IWindowForBindingUI_iface: IWindowForBindingUI,
@@ -85,7 +82,7 @@ pub struct InstallCallback {
 
 #[repr(C)]
 pub struct install_entry_t {
-    pub entry: _LIST_ENTRY,
+    pub entry: list,
     pub uri: *mut IUri,
 }
 unsafe extern "C" fn check_load_safety(host: *mut PluginHost) -> BOOL {
@@ -109,7 +106,7 @@ unsafe extern "C" fn check_load_safety(host: *mut PluginHost) -> BOOL {
         0 as DWORD,
     );
     if hres < 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     policy = *(ppolicy as *const DWORD);
@@ -145,17 +142,17 @@ unsafe extern "C" fn check_script_safety(host: *mut PluginHost) -> BOOL {
         0 as DWORD,
     );
     if hres < 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     policy = *(ppolicy as *mut DWORD);
     CoTaskMemFree(ppolicy as LPVOID);
 
     if policy != URLPOLICY_ALLOW {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    *V_VT(&raw mut v) = VT_EMPTY as VARTYPE;
+    V_VT!(&raw mut v) = VT_EMPTY as VARTYPE;
     hres = IDispatch_Invoke(
         (*host).disp,
         DISPID_SECURITYCTX,
@@ -168,10 +165,10 @@ unsafe extern "C" fn check_script_safety(host: *mut PluginHost) -> BOOL {
         &raw mut err,
     );
     if hres >= 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn update_readystate(host: *mut PluginHost) {
     let mut params: DISPPARAMS = DISPPARAMS {
@@ -439,7 +436,7 @@ unsafe extern "C" fn embed_plugin_object(host: *mut PluginHost) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn update_plugin_window(host: *mut PluginHost, hwnd: HWND, rect: *const RECT) {
-    let mut rect_changed: BOOL = FALSE;
+    let mut rect_changed: BOOL = (FALSE) as BOOL;
 
     if hwnd.is_null() || (!(*host).hwnd.is_null() && (*host).hwnd != hwnd) {
         return;
@@ -452,7 +449,7 @@ pub unsafe extern "C" fn update_plugin_window(host: *mut PluginHost, hwnd: HWND,
     ) != 0
     {
         (*host).rect = *rect;
-        rect_changed = TRUE;
+        rect_changed = (TRUE) as BOOL;
     }
 
     if (*host).hwnd.is_null() {
@@ -489,7 +486,7 @@ unsafe extern "C" fn notif_enabled(plugin_host: *mut PluginHost) {
         return;
     }
 
-    *V_VT(&mut res) = VT_EMPTY as VARTYPE;
+    V_VT!(&mut res) = VT_EMPTY as VARTYPE;
     hres = IDispatch_Invoke(
         disp,
         DISPID_ENABLED as DISPID,
@@ -551,11 +548,7 @@ pub unsafe extern "C" fn get_plugin_disp(plugin_container: *mut HTMLPluginContai
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_plugin_dispid(
-    plugin_container: *mut HTMLPluginContainer,
-    name: *mut WCHAR,
-    ret: *mut DISPID,
-) -> HRESULT {
+pub unsafe extern "C" fn get_plugin_dispid(plugin_container: *mut HTMLPluginContainer, name: *mut WCHAR, ret: *mut DISPID) -> HRESULT {
     let mut disp: *mut IDispatch;
     let mut id: DISPID = 0;
     let mut i: DWORD;
@@ -638,14 +631,14 @@ pub unsafe extern "C" fn invoke_plugin_prop(plugin_container: *mut HTMLPluginCon
         return E_FAIL;
     }
 
-    if id < MSHTML_DISPID_CUSTOM_MIN || id as DWORD > (MSHTML_DISPID_CUSTOM_MIN as DWORD).wrapping_add((*plugin_container).props_len) {
+    if id < (MSHTML_DISPID_CUSTOM_MIN as DISPID) || id as DWORD > (MSHTML_DISPID_CUSTOM_MIN as DWORD).wrapping_add((*plugin_container).props_len) {
         ERR!(b"Invalid id\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
     return IDispatch_Invoke(
         (*host).disp,
-        *(*plugin_container).props.offset((id - MSHTML_DISPID_CUSTOM_MIN) as isize),
+        *(*plugin_container).props.offset((id - (MSHTML_DISPID_CUSTOM_MIN as DISPID)) as isize),
         &raw const IID_NULL,
         lcid,
         flags,
@@ -713,11 +706,11 @@ unsafe extern "C" fn PHEventSink_from_IDispatch(iface: *mut IDispatch) -> *mut P
 unsafe extern "system" fn PHEventSink_QueryInterface(iface: *mut IDispatch, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut PHEventSink = PHEventSink_from_IDispatch(iface);
 
-    if IsEqualGUID(riid, &IID_IUnknown) != 0 {
+    if IsEqualGUID!(riid, &IID_IUnknown) != false {
         *ppv = &raw mut (*This).IDispatch_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(riid, &IID_IDispatch) != 0 {
+    } else if IsEqualGUID!(riid, &IID_IDispatch) != false {
         *ppv = &raw mut (*This).IDispatch_iface as *mut core::ffi::c_void;
-    } else if (*This).is_dispiface != 0 && IsEqualGUID(riid, &(*This).iid) != 0 {
+    } else if (*This).is_dispiface != 0 && IsEqualGUID!(riid, &(*This).iid) != false {
         *ppv = &raw mut (*This).IDispatch_iface as *mut core::ffi::c_void;
     } else {
         WARN!(
@@ -775,24 +768,7 @@ unsafe extern "system" fn PHEventSink_GetTypeInfo(iface: *mut IDispatch, iTInfo:
 
 unsafe extern "system" fn PHEventSink_GetIDsOfNames(iface: *mut IDispatch, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
     let This: *mut PHEventSink = PHEventSink_from_IDispatch(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/pluginhost.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"PHEventSink_GetIDsOfNames\0" as *const u8 as *const ::core::ffi::c_char,
-            596 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %u %d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_guid(riid as *const _GUID),
-            rgszNames,
-            cNames,
-            lcid,
-            rgDispId,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p %u %d %p)\n", This, debugstr_guid(riid as *const _GUID), rgszNames, cNames, lcid, rgDispId);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn PHEventSink_Invoke(iface: *mut IDispatch, dispIdMember: DISPID, riid: REFIID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
@@ -873,7 +849,7 @@ unsafe extern "C" fn create_event_sink(plugin_host: PluginHost_ptr_placeholder, 
         return core::ptr::null_mut();
     }
 
-    ret = heap_alloc_zero(core::mem::size_of::<PHEventSink>() as SIZE_T) as *mut PHEventSink;
+    ret = heap_alloc_zero((core::mem::size_of::<PHEventSink>() as SIZE_T) as _) as *mut PHEventSink;
     if !ret.is_null() {
         (*ret).IDispatch_iface.lpVtbl = &raw const PHCPDispatchVtbl;
         (*ret).ref_ = 1 as LONG;
@@ -935,8 +911,8 @@ unsafe extern "C" fn get_eventiface_info(
                 break 'body;
             }
 
-            if (impl_flags & IMPLTYPEFLAG_FSOURCE) != 0 {
-                if (impl_flags & IMPLTYPEFLAG_FDEFAULT) == 0 {
+            if (impl_flags & (IMPLTYPEFLAG_FSOURCE as i32)) != 0 {
+                if (impl_flags & (IMPLTYPEFLAG_FDEFAULT as i32)) == 0 {
                     break 'body;
                 }
 
@@ -1002,7 +978,7 @@ pub unsafe extern "C" fn bind_activex_event(mut doc: *mut HTMLDocumentNode, plug
     if hres < 0 {
         WARN!("Could not get disp id: %08x\n", hres);
     } else if (*plugin_host).sink.is_null() {
-        (*plugin_host).sink = create_event_sink(plugin_host, source_info);
+        (*plugin_host).sink = (create_event_sink(plugin_host, source_info)).cast();
     }
 
     ITypeInfo_Release(source_info);
@@ -1010,7 +986,7 @@ pub unsafe extern "C" fn bind_activex_event(mut doc: *mut HTMLDocumentNode, plug
         return;
     }
 
-    add_sink_handler((*plugin_host).sink, id, disp);
+    add_sink_handler(((*plugin_host).sink).cast(), id, disp);
 }
 unsafe extern "C" fn impl_from_IOleClientSite(iface: *mut IOleClientSite) -> *mut PluginHost {
     (iface as *mut u8).sub(core::mem::offset_of!(PluginHost, IOleClientSite_iface)) as *mut PluginHost
@@ -1019,29 +995,29 @@ unsafe extern "C" fn impl_from_IOleClientSite(iface: *mut IOleClientSite) -> *mu
 unsafe extern "system" fn PHClientSite_QueryInterface(iface: *mut IOleClientSite, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut PluginHost = impl_from_IOleClientSite(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleClientSite_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleClientSite, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleClientSite, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleClientSite_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IAdviseSink, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IAdviseSink, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IAdviseSinkEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IAdviseSinkEx, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IAdviseSinkEx, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IAdviseSinkEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPropertyNotifySink, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPropertyNotifySink, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IPropertyNotifySink_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IDispatch_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleWindow, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleWindow, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceSiteEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceSite, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceSite, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceSiteEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceSiteEx, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceSiteEx, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceSiteEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleControlSite, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleControlSite, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOleControlSite_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IBindHost, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IBindHost, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IBindHost_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IServiceProvider_iface) as *mut core::ffi::c_void;
     } else {
         WARN!("Unsupported interface %s\n", debugstr_guid(riid as *const _GUID));
@@ -1196,20 +1172,7 @@ unsafe extern "system" fn PHAdviseSinkEx_OnClose(iface: *mut IAdviseSinkEx) {
 }
 unsafe extern "system" fn PHAdviseSinkEx_OnViewStatusChange(iface: *mut IAdviseSinkEx, dwViewStatus: DWORD) {
     let This: *mut PluginHost = impl_from_IAdviseSinkEx(iface);
-    if (*__wine_dbch___default).flags as u32 & (1u32 << __WINE_DBCL_FIXME as u32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/pluginhost.c\0".as_ptr() as *const core::ffi::c_char,
-            b"PHAdviseSinkEx_OnViewStatusChange\0".as_ptr() as *const core::ffi::c_char,
-            1060 as core::ffi::c_int,
-            b"(%p)->(%d)\n\0".as_ptr() as *const core::ffi::c_char,
-            This,
-            dwViewStatus,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, dwViewStatus);
 }
 unsafe extern "C" fn impl_from_IPropertyNotifySink(iface: *mut IPropertyNotifySink) -> *mut PluginHost {
     (iface as *mut u8).sub(core::mem::offset_of!(PluginHost, IPropertyNotifySink_iface)) as *mut PluginHost
@@ -1232,48 +1195,13 @@ unsafe extern "system" fn PHPropertyNotifySink_Release(iface: *mut IPropertyNoti
 
 unsafe extern "system" fn PHPropertyNotifySink_OnChanged(iface: *mut IPropertyNotifySink, dispID: DISPID) -> HRESULT {
     let This: *mut PluginHost = impl_from_IPropertyNotifySink(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/pluginhost.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"PHPropertyNotifySink_OnChanged\0" as *const u8 as *const ::core::ffi::c_char,
-            1102 as ::core::ffi::c_int,
-            b"(%p)->(%d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            dispID,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d)\n", This, dispID);
     match dispID {
         DISPID_READYSTATE => {
             update_readystate(This);
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/pluginhost.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"PHPropertyNotifySink_OnChanged\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    1109 as ::core::ffi::c_int,
-                    b"Unimplemented dispID %d\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    dispID,
-                );
-            }
+            WINE_FIXME!("Unimplemented dispID %d\n", dispID);
             return E_NOTIMPL;
         }
     }
@@ -1315,26 +1243,7 @@ unsafe extern "system" fn PHDispatch_GetTypeInfo(
     ppTInfo: *mut *mut ITypeInfo,
 ) -> HRESULT {
     let This: *mut PluginHost = impl_from_IDispatch(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/pluginhost.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"PHDispatch_GetTypeInfo\0" as *const u8 as *const ::core::ffi::c_char,
-            1165 as ::core::ffi::c_int,
-            b"(%p)->(%d %d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            iTInfo,
-            lcid,
-            ppTInfo,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d %p)\n", This, iTInfo, lcid, ppTInfo);
     return E_NOTIMPL;
 }
 
@@ -1399,7 +1308,7 @@ unsafe extern "system" fn PHInPlaceSite_OnUIActivate(iface: *mut IOleInPlaceSite
         return E_UNEXPECTED;
     }
 
-    (*This).ui_active = TRUE;
+    (*This).ui_active = (TRUE as i32);
 
     notif_enabled(This);
     S_OK
@@ -1503,7 +1412,7 @@ unsafe extern "system" fn PHInPlaceSiteEx_OnInPlaceActivateEx(iface: *mut IOleIn
         FIXME!(b"Use hwnd %p\n\0" as *const u8 as *const core::ffi::c_char, hwnd);
     }
 
-    *pfNoRedraw = FALSE;
+    *pfNoRedraw = (FALSE as i32);
     return S_OK;
 }
 
@@ -1611,7 +1520,7 @@ unsafe extern "system" fn PHBindHost_MonikerBindToObject(iface: *mut IBindHost, 
     E_NOTIMPL
 }
 unsafe extern "C" fn impl_from_IServiceProvider(iface: *mut IServiceProvider) -> *mut PluginHost {
-    CONTAINING_RECORD(iface, PluginHost, IServiceProvider_iface)
+    CONTAINING_RECORD!(iface, PluginHost, IServiceProvider_iface)
 }
 
 unsafe extern "system" fn PHServiceProvider_QueryInterface(iface: *mut IServiceProvider, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -1631,7 +1540,7 @@ unsafe extern "system" fn PHServiceProvider_Release(iface: *mut IServiceProvider
 unsafe extern "system" fn PHServiceProvider_QueryService(iface: *mut IServiceProvider, guidService: *const GUID, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut PluginHost = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID(guidService, &SID_SBindHost) != 0 {
+    if IsEqualGUID!(guidService, &SID_SBindHost) != false {
         return IOleClientSite_QueryInterface(core::ptr::addr_of_mut!((*This).IOleClientSite_iface), riid, ppv);
     }
 
@@ -1662,7 +1571,7 @@ unsafe extern "C" fn parse_classid(classid: *const PRUnichar, clsid: *mut CLSID)
     ];
 
     if strncmpiW(classid, clsidW.as_ptr(), clsidW.len()) != 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ptr = classid.add(clsidW.len()) as *const WCHAR;
@@ -1683,7 +1592,7 @@ unsafe extern "C" fn parse_classid(classid: *const PRUnichar, clsid: *mut CLSID)
         buf[38] = 0;
         hres = CLSIDFromString(buf.as_ptr(), clsid);
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ((hres) >= 0) as BOOL
@@ -1692,7 +1601,7 @@ unsafe extern "C" fn get_elem_clsid(elem: *mut nsIDOMHTMLElement, clsid: *mut CL
     let mut val: *const PRUnichar = core::ptr::null();
     let mut val_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult;
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
 
     static mut classidW: [PRUnichar; 8] = [
         'c' as PRUnichar,
@@ -1711,7 +1620,7 @@ unsafe extern "C" fn get_elem_clsid(elem: *mut nsIDOMHTMLElement, clsid: *mut CL
         &mut val_str,
         &mut val,
     );
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         if *val != 0 {
             ret = parse_classid(val, clsid);
         }
@@ -1721,18 +1630,18 @@ unsafe extern "C" fn get_elem_clsid(elem: *mut nsIDOMHTMLElement, clsid: *mut CL
     return ret;
 }
 unsafe extern "C" fn impl_from_IBindStatusCallback(iface: *mut IBindStatusCallback) -> *mut InstallCallback {
-    let offset = core::ptr::addr_of!((*core::ptr::null_mut::<InstallCallback>()).IBindStatusCallback_iface) as usize;
+    let offset = core::mem::offset_of!(InstallCallback, IBindStatusCallback_iface) as usize;
     (iface as usize).wrapping_sub(offset) as *mut InstallCallback
 }
 
 unsafe extern "system" fn InstallCallback_QueryInterface(iface: *mut IBindStatusCallback, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut InstallCallback = impl_from_IBindStatusCallback(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IBindStatusCallback, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IBindStatusCallback, riid) != false {
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IWindowForBindingUI, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IWindowForBindingUI, riid) != false {
         *ppv = &raw mut (*This).IWindowForBindingUI_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -1865,7 +1774,7 @@ unsafe extern "C" fn install_codebase(url: *const WCHAR) {
     }
 }
 unsafe extern "C" fn check_codebase(window: *mut HTMLInnerWindow, nselem: *mut nsIDOMHTMLElement) {
-    let mut is_on_list: BOOL = FALSE;
+    let mut is_on_list: BOOL = (FALSE) as BOOL;
     let mut iter: *mut install_entry_t = core::ptr::null_mut::<install_entry_t>();
     let mut val: *const PRUnichar = core::ptr::null::<PRUnichar>();
     let mut val_str: nsAString = core::mem::zeroed();
@@ -1886,7 +1795,7 @@ unsafe extern "C" fn check_codebase(window: *mut HTMLInnerWindow, nselem: *mut n
     ];
 
     nsres = get_elem_attr_value(nselem, codebaseW.as_ptr(), &raw mut val_str, &raw mut val);
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         if *val != 0 {
             hres = CoInternetCombineUrlEx(
                 (*(*window).base.outer_window).uri,
@@ -1915,7 +1824,7 @@ unsafe extern "C" fn check_codebase(window: *mut HTMLInnerWindow, nselem: *mut n
 
         hres = IUri_IsEqual(uri, (*iter).uri, &raw mut eq);
         if hres >= 0 && eq != 0 {
-            is_on_list = TRUE;
+            is_on_list = (TRUE) as BOOL;
             break;
         } else {
             iter = ((*iter).entry.next as *mut u8)

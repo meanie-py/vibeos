@@ -1,15 +1,15 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const NSCMD_ALIGN: [::core::ffi::c_char; 10] =
+pub static NSCMD_ALIGN: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"cmd_align\0") };
 
 pub const NSCMD_BEGINLINE: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_beginLine\0") };
 
-pub const NSCMD_BOLD: [::core::ffi::c_char; 9] =
+pub static NSCMD_BOLD: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"cmd_bold\0") };
 
 pub const NSCMD_CHARNEXT: [::core::ffi::c_char; 13] =
@@ -25,7 +25,7 @@ pub const NSCMD_COPY: [::core::ffi::c_char; 9] =
 pub const NSCMD_CUT: [::core::ffi::c_char; 8] =
     unsafe { ::core::mem::transmute::<[u8; 8], [::core::ffi::c_char; 8]>(*b"cmd_cut\0") };
 
-pub const NSCMD_DELETECHARFORWARD: [::core::ffi::c_char; 22] = unsafe {
+pub static NSCMD_DELETECHARFORWARD: [::core::ffi::c_char; 22] = unsafe {
     ::core::mem::transmute::<[u8; 22], [::core::ffi::c_char; 22]>(*b"cmd_deleteCharForward\0")
 };
 
@@ -45,7 +45,7 @@ pub const NSCMD_FONTFACE: [::core::ffi::c_char; 13] =
 pub const NSCMD_INDENT: [::core::ffi::c_char; 11] =
     unsafe { ::core::mem::transmute::<[u8; 11], [::core::ffi::c_char; 11]>(*b"cmd_indent\0") };
 
-pub const NSCMD_INSERTHR: [::core::ffi::c_char; 13] =
+pub static NSCMD_INSERTHR: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_insertHR\0") };
 
 pub const NSCMD_ITALIC: [::core::ffi::c_char; 11] =
@@ -140,10 +140,10 @@ pub const NSCMD_WORDPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_wordPrevious\0")
 };
 
-pub const NSSTATE_ATTRIBUTE: [::core::ffi::c_char; 16] =
+pub static NSSTATE_ATTRIBUTE: [::core::ffi::c_char; 16] =
     unsafe { ::core::mem::transmute::<[u8; 16], [::core::ffi::c_char; 16]>(*b"state_attribute\0") };
 
-pub const NSSTATE_ALL: [::core::ffi::c_char; 10] =
+pub static NSSTATE_ALL: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"state_all\0") };
 
 pub const NSALIGN_CENTER: [::core::ffi::c_char; 7] =
@@ -496,12 +496,12 @@ pub unsafe extern "C" fn set_dirty(This: *mut HTMLDocument, dirty: VARIANT_BOOL)
 
     if dirty != 0 {
         nsres = nsIEditor_IncrementModificationCount((*(*(*This).doc_obj).nscontainer).editor, 1);
-        if NS_FAILED(nsres) {
+        if ((NS_FAILED!(nsres)) != 0) {
             ERR!(b"IncrementModificationCount failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         }
     } else {
         nsres = nsIEditor_ResetModificationCount((*(*(*This).doc_obj).nscontainer).editor);
-        if NS_FAILED(nsres) {
+        if ((NS_FAILED!(nsres)) != 0) {
             ERR!(b"ResetModificationCount failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         }
     }
@@ -512,7 +512,7 @@ unsafe extern "C" fn do_ns_editor_command(This: *mut NSContainer, cmd: *const co
         return;
     }
     nsres = nsIController_DoCommand((*This).editor_controller, cmd);
-    if NS_FAILED(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         ERR!(
             b"DoCommand(%s) failed: %08x\n\0".as_ptr() as *const core::ffi::c_char,
             debugstr_a(cmd),
@@ -525,13 +525,13 @@ unsafe extern "C" fn get_ns_command_state(This: *mut NSContainer, cmd: *const co
     let mut nsres: nsresult;
 
     nsres = get_nsinterface((*This).webbrowser as *mut nsISupports, &IID_nsICommandManager, core::ptr::addr_of_mut!(cmdmgr) as *mut *mut core::ffi::c_void);
-    if NS_FAILED(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         ERR!(b"Could not get nsICommandManager: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         return nsres;
     }
 
     nsres = nsICommandManager_GetCommandState(cmdmgr, cmd, (*(*(*This).doc).basedoc.window).nswindow, nsparam);
-    if NS_FAILED(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         ERR!(b"GetCommandState(%s) failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, debugstr_a(cmd), nsres);
     }
 
@@ -585,7 +585,7 @@ unsafe extern "C" fn query_align_status(This: *mut HTMLDocument, align: *const W
     nsAString_Init(&raw mut justify_str, align as *const PRUnichar);
     nsres = nsIDOMHTMLDocument_QueryCommandState((*(*This).doc_node).nsdoc, &raw mut justify_str, &raw mut b);
     nsAString_Finish(&raw mut justify_str);
-    if NS_SUCCEEDED(nsres) && b != 0 {
+    if NS_SUCCEEDED!(nsres) && b != 0 {
         ret |= OLECMDF_LATCHED;
     }
 
@@ -595,7 +595,7 @@ unsafe extern "C" fn get_ns_selection(This: *mut HTMLDocument) -> *mut nsISelect
     let mut nsselection: *mut nsISelection = core::ptr::null_mut();
     let mut nsres: nsresult;
     nsres = nsIDOMWindow_GetSelection((*(*This).window).nswindow, &mut nsselection);
-    if NS_FAILED(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         ERR!("GetSelection failed %08x\n", nsres);
     }
     nsselection
@@ -621,7 +621,7 @@ unsafe extern "C" fn remove_child_attr(elem: *mut nsIDOMElement, tag: LPCWSTR, a
         nsIDOMNodeList_Item(node_list, i, &raw mut child_node);
 
         nsIDOMNode_GetNodeType(child_node, &raw mut node_type);
-        if node_type as ::core::ffi::c_int == ELEMENT_NODE {
+        if (node_type as ::core::ffi::c_int) as u32 == ELEMENT_NODE {
             let mut child_elem: *mut nsIDOMElement = core::ptr::null_mut();
             let mut tag_str: nsAString = core::mem::zeroed();
             let mut ctag: *const PRUnichar = core::ptr::null();
@@ -675,11 +675,11 @@ unsafe extern "C" fn get_font_size(This: *mut HTMLDocument, ret: *mut WCHAR) {
 
     while !node.is_null() {
         nsres = nsIDOMNode_GetNodeType(node, &mut node_type);
-        if NS_FAILED(nsres) || node_type == DOCUMENT_NODE {
+        if NS_FAILED!(nsres) || (node_type) as u32 == DOCUMENT_NODE {
             break;
         }
 
-        if node_type == ELEMENT_NODE {
+        if (node_type) as u32 == ELEMENT_NODE {
             nsIDOMNode_QueryInterface(
                 node,
                 &IID_nsIDOMHTMLElement,
@@ -806,180 +806,75 @@ pub unsafe extern "C" fn handle_edit_event(mut This: *mut HTMLDocument, mut even
         &raw mut key_event as *mut *mut ::core::ffi::c_void,
     );
     nsIDOMKeyEvent_GetKeyCode(key_event, &raw mut code);
-    match code {
+    match (code) as i32 {
         DOM_VK_LEFT => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_CHARPREVIOUS,
-                NSCMD_WORDPREVIOUS,
-                NSCMD_SELECTCHARPREVIOUS,
-                NSCMD_SELECTWORDPREVIOUS,
+                (NSCMD_CHARPREVIOUS).as_ptr(),
+                (NSCMD_WORDPREVIOUS).as_ptr(),
+                (NSCMD_SELECTCHARPREVIOUS).as_ptr(),
+                (NSCMD_SELECTWORDPREVIOUS).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    402 as ::core::ffi::c_int,
-                    b"left\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("left\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_RIGHT => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_CHARNEXT,
-                NSCMD_WORDNEXT,
-                NSCMD_SELECTCHARNEXT,
-                NSCMD_SELECTWORDNEXT,
+                (NSCMD_CHARNEXT).as_ptr(),
+                (NSCMD_WORDNEXT).as_ptr(),
+                (NSCMD_SELECTCHARNEXT).as_ptr(),
+                (NSCMD_SELECTWORDNEXT).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    414 as ::core::ffi::c_int,
-                    b"right\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("right\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_UP => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_LINEPREVIOUS,
-                NSCMD_MOVEPAGEUP,
-                NSCMD_SELECTLINEPREVIOUS,
-                NSCMD_SELECTPAGEUP,
+                (NSCMD_LINEPREVIOUS).as_ptr(),
+                (NSCMD_MOVEPAGEUP).as_ptr(),
+                (NSCMD_SELECTLINEPREVIOUS).as_ptr(),
+                (NSCMD_SELECTPAGEUP).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    426 as ::core::ffi::c_int,
-                    b"up\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("up\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_DOWN => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_LINENEXT,
-                NSCMD_MOVEPAGEDOWN,
-                NSCMD_SELECTLINENEXT,
-                NSCMD_SELECTPAGEDOWN,
+                (NSCMD_LINENEXT).as_ptr(),
+                (NSCMD_MOVEPAGEDOWN).as_ptr(),
+                (NSCMD_SELECTLINENEXT).as_ptr(),
+                (NSCMD_SELECTPAGEDOWN).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    438 as ::core::ffi::c_int,
-                    b"down\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("down\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_DELETE => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_DELETECHARFORWARD,
-                NSCMD_DELETEWORDFORWARD,
+                (NSCMD_DELETECHARFORWARD).as_ptr(),
+                (NSCMD_DELETEWORDFORWARD).as_ptr(),
                 ::core::ptr::null::<::core::ffi::c_char>(),
                 ::core::ptr::null::<::core::ffi::c_char>(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    449 as ::core::ffi::c_int,
-                    b"delete\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("delete\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_HOME => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_BEGINLINE,
-                NSCMD_MOVETOP,
-                NSCMD_SELECTBEGINLINE,
-                NSCMD_SELECTTOP,
+                (NSCMD_BEGINLINE).as_ptr(),
+                (NSCMD_MOVETOP).as_ptr(),
+                (NSCMD_SELECTBEGINLINE).as_ptr(),
+                (NSCMD_SELECTTOP).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    461 as ::core::ffi::c_int,
-                    b"home\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("home\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         DOM_VK_END => {
             static mut cmds: [*const ::core::ffi::c_char; 4] = [
-                NSCMD_ENDLINE,
-                NSCMD_MOVEBOTTOM,
-                NSCMD_SELECTENDLINE,
-                NSCMD_SELECTBOTTOM,
+                (NSCMD_ENDLINE).as_ptr(),
+                (NSCMD_MOVEBOTTOM).as_ptr(),
+                (NSCMD_SELECTENDLINE).as_ptr(),
+                (NSCMD_SELECTBOTTOM).as_ptr(),
             ];
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"handle_edit_event\0" as *const u8 as *const ::core::ffi::c_char,
-                    473 as ::core::ffi::c_int,
-                    b"end\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("end\n");
             handle_arrow_key(This, key_event, &raw const cmds as *const *const ::core::ffi::c_char);
         }
         _ => {}
@@ -994,7 +889,7 @@ unsafe extern "C" fn set_ns_fontname(This: *mut HTMLDocument, fontname: *const :
     let nsparam: *mut nsICommandParams = create_nscommand_params();
 
     nsICommandParams_SetCStringValue(nsparam, NSSTATE_ATTRIBUTE, fontname);
-    do_ns_command(This, NSCMD_FONTFACE, nsparam);
+    do_ns_command(This, (NSCMD_FONTFACE).as_ptr(), nsparam);
     nsICommandParams_Release(nsparam);
 }
 unsafe extern "C" fn exec_delete(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
@@ -1013,11 +908,11 @@ unsafe extern "C" fn exec_fontname(This: *mut HTMLDocument, cmdexecopt: DWORD, i
     if !in_0.is_null() {
         let mut stra: *mut core::ffi::c_char = core::ptr::null_mut();
 
-        if V_VT(in_0) != VT_BSTR {
+        if V_VT!(in_0) != (VT_BSTR as u16) {
             return E_INVALIDARG;
         }
 
-        stra = heap_strdupWtoA(V_BSTR(in_0));
+        stra = heap_strdupWtoA(V_BSTR!(in_0));
         set_ns_fontname(This, stra);
         heap_free(stra as *mut core::ffi::c_void);
 
@@ -1036,22 +931,22 @@ unsafe extern "C" fn exec_fontname(This: *mut HTMLDocument, cmdexecopt: DWORD, i
 
         nsparam = create_nscommand_params();
 
-        nsres = get_ns_command_state((*(*This).doc_obj).nscontainer, NSCMD_FONTFACE, nsparam);
-        if NS_FAILED(nsres) {
+        nsres = get_ns_command_state((*(*This).doc_obj).nscontainer, (NSCMD_FONTFACE).as_ptr(), nsparam);
+        if NS_FAILED!(nsres) {
             return S_OK;
         }
 
         nsICommandParams_GetCStringValue(nsparam, NSSTATE_ATTRIBUTE, core::ptr::addr_of_mut!(stra));
         nsICommandParams_Release(nsparam);
 
-        len = MultiByteToWideChar(
+        len = (MultiByteToWideChar(
             CP_ACP,
             0,
             stra,
             -1,
             core::ptr::null_mut(),
             0,
-        );
+        )) as DWORD;
         strw = heap_alloc((len as usize) * core::mem::size_of::<WCHAR>()) as LPWSTR;
         MultiByteToWideChar(
             CP_ACP,
@@ -1076,7 +971,7 @@ unsafe extern "C" fn exec_forecolor(
     out: *mut VARIANT,
 ) -> HRESULT {
     if !in_0.is_null() {
-        if V_VT(in_0) == VT_I4 {
+        if V_VT!(in_0) == (VT_I4 as u16) {
             let nsparam: *mut nsICommandParams = create_nscommand_params();
             let mut color_str: [core::ffi::c_char; 10] = [0; 10];
 
@@ -1089,7 +984,7 @@ unsafe extern "C" fn exec_forecolor(
             );
 
             nsICommandParams_SetCStringValue(nsparam, NSSTATE_ATTRIBUTE, color_str.as_mut_ptr());
-            do_ns_command(This, NSCMD_FONTCOLOR, nsparam);
+            do_ns_command(This, (NSCMD_FONTCOLOR).as_ptr(), nsparam);
 
             nsICommandParams_Release(nsparam);
         } else {
@@ -1109,12 +1004,12 @@ unsafe extern "C" fn exec_fontsize(This: *mut HTMLDocument, cmdexecopt: DWORD, i
         let mut val: [WCHAR; 10] = [0; 10];
 
         get_font_size(This, val.as_mut_ptr());
-        *V_VT(out) = VT_I4;
+        V_VT!(out) = (VT_I4 as u16);
         *V_I4(out) = strtolW(val.as_ptr(), core::ptr::null_mut(), 10);
     }
 
     if !in_0.is_null() {
-        match *V_VT(in_0) {
+        match (V_VT!(in_0)) as i32 {
             VT_I4 => {
                 let mut size: [WCHAR; 10] = [0; 10];
                 static format: [u16; 3] = [0x0025u16, 0x0064, 0x0000];
@@ -1122,7 +1017,7 @@ unsafe extern "C" fn exec_fontsize(This: *mut HTMLDocument, cmdexecopt: DWORD, i
                 set_font_size(This, size.as_ptr());
             }
             VT_BSTR => {
-                set_font_size(This, V_BSTR(in_0));
+                set_font_size(This, V_BSTR!(in_0));
             }
             _ => {
                 FIXME!("unsupported fontsize %s\n", debugstr_variant(in_0));
@@ -1158,7 +1053,7 @@ unsafe extern "C" fn exec_italic(This: *mut HTMLDocument, cmdexecopt: DWORD, in_
     if !in_.is_null() || !out.is_null() {
     }
     if !(*(*This).doc_obj).nscontainer.is_null() {
-        do_ns_command(This, NSCMD_ITALIC, core::ptr::null_mut());
+        do_ns_command(This, (NSCMD_ITALIC).as_ptr(), core::ptr::null_mut());
     }
     update_doc(This, UPDATE_UI);
     return S_OK;
@@ -1177,45 +1072,11 @@ unsafe extern "C" fn query_justify(This: *mut HTMLDocument, cmd: *mut OLECMD) ->
 
     match (*cmd).cmdID {
         IDM_JUSTIFYCENTER => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"query_justify\0" as *const u8 as *const ::core::ffi::c_char,
-                    671 as ::core::ffi::c_int,
-                    b"(%p) IDM_JUSTIFYCENTER\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    This,
-                );
-            }
+            WINE_TRACE!("(%p) IDM_JUSTIFYCENTER\n", This);
             (*cmd).cmdf = query_align_status(This, &raw const justifycenterW as *const WCHAR);
         }
         IDM_JUSTIFYLEFT => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"query_justify\0" as *const u8 as *const ::core::ffi::c_char,
-                    675 as ::core::ffi::c_int,
-                    b"(%p) IDM_JUSTIFYLEFT\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    This,
-                );
-            }
+            WINE_TRACE!("(%p) IDM_JUSTIFYLEFT\n", This);
             if (*(*This).doc_obj).usermode as ::core::ffi::c_uint
                 != EDITMODE as ::core::ffi::c_uint
                 || ((*(*This).window).readystate as ::core::ffi::c_uint)
@@ -1228,24 +1089,7 @@ unsafe extern "C" fn query_justify(This: *mut HTMLDocument, cmd: *mut OLECMD) ->
             }
         }
         IDM_JUSTIFYRIGHT => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"query_justify\0" as *const u8 as *const ::core::ffi::c_char,
-                    683 as ::core::ffi::c_int,
-                    b"(%p) IDM_JUSTIFYRIGHT\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    This,
-                );
-            }
+            WINE_TRACE!("(%p) IDM_JUSTIFYRIGHT\n", This);
             (*cmd).cmdf = query_align_status(This, &raw const justifyrightW as *const WCHAR);
         }
         _ => {}
@@ -1254,89 +1098,27 @@ unsafe extern "C" fn query_justify(This: *mut HTMLDocument, cmd: *mut OLECMD) ->
     return S_OK;
 }
 unsafe extern "C" fn exec_justifycenter(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"exec_justifycenter\0" as *const u8 as *const ::core::ffi::c_char,
-            693 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)\n", This);
     if !in_0.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_justifycenter\0" as *const u8 as *const ::core::ffi::c_char,
-                696 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
-    set_ns_align(This, NSALIGN_CENTER);
+    set_ns_align(This, (NSALIGN_CENTER).as_ptr());
     update_doc(This, UPDATE_UI as DWORD);
     return S_OK;
 }
 unsafe extern "C" fn exec_justifyleft(This: *mut HTMLDocument, cmdexecopt: DWORD, in_: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
     if !in_.is_null() || !out.is_null() {
     }
-    set_ns_align(This, NSALIGN_LEFT);
+    set_ns_align(This, (NSALIGN_LEFT).as_ptr());
     update_doc(This, UPDATE_UI);
     return S_OK;
 }
 unsafe extern "C" fn exec_justifyright(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"exec_justifyright\0" as *const u8 as *const ::core::ffi::c_char,
-            717 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)\n", This);
     if !in_0.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_justifyright\0" as *const u8 as *const ::core::ffi::c_char,
-                720 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
-    set_ns_align(This, NSALIGN_RIGHT);
+    set_ns_align(This, (NSALIGN_RIGHT).as_ptr());
     update_doc(This, UPDATE_UI);
     return S_OK;
 }
@@ -1345,7 +1127,7 @@ unsafe extern "C" fn exec_underline(This: *mut HTMLDocument, cmdexecopt: DWORD, 
         FIXME!(b"unsupported args\n\0".as_ptr() as *const core::ffi::c_char);
     }
 
-    do_ns_command(This, NSCMD_UNDERLINE, core::ptr::null_mut());
+    do_ns_command(This, (NSCMD_UNDERLINE).as_ptr(), core::ptr::null_mut());
     update_doc(This, UPDATE_UI);
     return S_OK;
 }
@@ -1356,22 +1138,7 @@ unsafe extern "C" fn exec_horizontalline(
     out: *mut VARIANT,
 ) -> HRESULT {
     if !in_0.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_horizontalline\0" as *const u8 as *const ::core::ffi::c_char,
-                744 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
     do_ns_command(
         This,
@@ -1387,44 +1154,13 @@ unsafe extern "C" fn exec_orderlist(
     in_0: *mut VARIANT,
     out: *mut VARIANT,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"exec_orderlist\0" as *const u8 as *const ::core::ffi::c_char,
-            753 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)\n", This);
     if !in_0.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_orderlist\0" as *const u8 as *const ::core::ffi::c_char,
-                756 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
     do_ns_command(
         This,
-        NSCMD_OL,
+        (NSCMD_OL).as_ptr(),
         ::core::ptr::null_mut::<nsICommandParams>(),
     );
     update_doc(This, UPDATE_UI);
@@ -1436,44 +1172,13 @@ unsafe extern "C" fn exec_unorderlist(
     in_0: *mut VARIANT,
     out: *mut VARIANT,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"exec_unorderlist\0" as *const u8 as *const ::core::ffi::c_char,
-            765 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)\n", This);
     if !in_0.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_unorderlist\0" as *const u8 as *const ::core::ffi::c_char,
-                768 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
     do_ns_command(
         This,
-        NSCMD_UL,
+        (NSCMD_UL).as_ptr(),
         core::ptr::null_mut(),
     );
     update_doc(This, UPDATE_UI as DWORD);
@@ -1483,7 +1188,7 @@ unsafe extern "C" fn exec_indent(This: *mut HTMLDocument, cmdexecopt: DWORD, in_
     if !in_.is_null() || !out.is_null() {
     }
 
-    do_ns_command(This, NSCMD_INDENT, core::ptr::null_mut());
+    do_ns_command(This, (NSCMD_INDENT).as_ptr(), core::ptr::null_mut());
     update_doc(This, UPDATE_UI);
     return S_OK;
 }
@@ -1493,44 +1198,13 @@ unsafe extern "C" fn exec_outdent(
     in_: *mut VARIANT,
     out: *mut VARIANT,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"exec_outdent\0" as *const u8 as *const ::core::ffi::c_char,
-            789 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)\n", This);
     if !in_.is_null() || !out.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/editor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"exec_outdent\0" as *const u8 as *const ::core::ffi::c_char,
-                792 as ::core::ffi::c_int,
-                b"unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("unsupported args\n");
     }
     do_ns_command(
         This,
-        NSCMD_OUTDENT,
+        (NSCMD_OUTDENT).as_ptr(),
         core::ptr::null_mut::<nsICommandParams>(),
     );
     update_doc(This, UPDATE_UI);
@@ -1629,23 +1303,18 @@ pub unsafe extern "C" fn editor_exec_copy(This: *mut HTMLDocument, cmdexecopt: D
         return E_FAIL;
     }
 
-    do_ns_editor_command((*(*This).doc_obj).nscontainer, NSCMD_COPY);
+    do_ns_editor_command((*(*This).doc_obj).nscontainer, (NSCMD_COPY).as_ptr());
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn editor_exec_cut(
-    This: *mut HTMLDocument,
-    cmdexecopt: DWORD,
-    in_0: *mut VARIANT,
-    out: *mut VARIANT,
-) -> HRESULT {
+pub unsafe extern "C" fn editor_exec_cut(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
     update_doc(This, UPDATE_UI);
 
     if (*(*This).doc_obj).nscontainer.is_null() {
         return E_FAIL;
     }
 
-    do_ns_editor_command((*(*This).doc_obj).nscontainer, NSCMD_CUT);
+    do_ns_editor_command((*(*This).doc_obj).nscontainer, (NSCMD_CUT).as_ptr());
     return S_OK;
 }
 #[no_mangle]
@@ -1654,52 +1323,19 @@ pub unsafe extern "C" fn editor_exec_paste(This: *mut HTMLDocument, cmdexecopt: 
     if (*(*This).doc_obj).nscontainer.is_null() {
         return E_FAIL;
     }
-    do_ns_editor_command((*(*This).doc_obj).nscontainer, NSCMD_PASTE);
+    do_ns_editor_command((*(*This).doc_obj).nscontainer, (NSCMD_PASTE).as_ptr());
     return S_OK;
 }
 unsafe extern "C" fn exec_setdirty(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/editor.c\0".as_ptr() as *const ::core::ffi::c_char,
-            b"exec_setdirty\0".as_ptr() as *const ::core::ffi::c_char,
-            905 as ::core::ffi::c_int,
-            b"(%p)->(%08x %p %p)\n\0".as_ptr() as *const ::core::ffi::c_char,
-            This,
-            cmdexecopt,
-            in_0,
-            out,
-        );
-    }
+    WINE_TRACE!("(%p)->(%08x %p %p)\n", This, cmdexecopt, in_0, out);
 
     if in_0.is_null() {
         return S_OK;
     }
 
-    if V_VT(in_0) == VT_BOOL {
+    if V_VT!(in_0) == (VT_BOOL as u16) {
         set_dirty(This, V_BOOL(in_0));
-    } else if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/win32/mshtml/editor.c\0".as_ptr() as *const ::core::ffi::c_char,
-            b"exec_setdirty\0".as_ptr() as *const ::core::ffi::c_char,
-            913 as ::core::ffi::c_int,
-            b"unsupported arg %s\n\0".as_ptr() as *const ::core::ffi::c_char,
-            debugstr_variant(in_0),
-        );
-    }
+    } else { WINE_FIXME!("unsupported arg %s\n", debugstr_variant(in_0)); }
 
     return S_OK;
 }
@@ -1708,7 +1344,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_DELETE => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1721,7 +1357,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_FONTNAME => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1734,7 +1370,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_FONTSIZE => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1747,7 +1383,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_BOLD => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1755,12 +1391,12 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
                     b"CGID_MSHTML: IDM_BOLD\n\0".as_ptr() as *const core::ffi::c_char,
                 );
             }
-            (*cmd).cmdf = query_ns_edit_status(This, NSCMD_BOLD);
+            (*cmd).cmdf = query_ns_edit_status(This, (NSCMD_BOLD).as_ptr());
         }
         IDM_FORECOLOR => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1773,7 +1409,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_ITALIC => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1781,12 +1417,12 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
                     b"CGID_MSHTML: IDM_ITALIC\n\0".as_ptr() as *const core::ffi::c_char,
                 );
             }
-            (*cmd).cmdf = query_ns_edit_status(This, NSCMD_ITALIC);
+            (*cmd).cmdf = query_ns_edit_status(This, (NSCMD_ITALIC).as_ptr());
         }
         IDM_UNDERLINE => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1794,12 +1430,12 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
                     b"CGID_MSHTML: IDM_UNDERLINE\n\0".as_ptr() as *const core::ffi::c_char,
                 );
             }
-            (*cmd).cmdf = query_ns_edit_status(This, NSCMD_UNDERLINE);
+            (*cmd).cmdf = query_ns_edit_status(This, (NSCMD_UNDERLINE).as_ptr());
         }
         IDM_HORIZONTALLINE => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1812,7 +1448,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_ORDERLIST => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1820,12 +1456,12 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
                     b"CGID_MSHTML: IDM_ORDERLIST\n\0".as_ptr() as *const core::ffi::c_char,
                 );
             }
-            (*cmd).cmdf = query_ns_edit_status(This, NSCMD_OL);
+            (*cmd).cmdf = query_ns_edit_status(This, (NSCMD_OL).as_ptr());
         }
         IDM_UNORDERLIST => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1833,12 +1469,12 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
                     b"CGID_MSHTML: IDM_HORIZONTALLINE\n\0".as_ptr() as *const core::ffi::c_char,
                 );
             }
-            (*cmd).cmdf = query_ns_edit_status(This, NSCMD_UL);
+            (*cmd).cmdf = query_ns_edit_status(This, (NSCMD_UL).as_ptr());
         }
         IDM_INDENT => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1851,7 +1487,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_OUTDENT => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -1864,7 +1500,7 @@ unsafe extern "C" fn query_edit_status(This: *mut HTMLDocument, cmd: *mut OLECMD
         IDM_HYPERLINK => {
             if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
                 ros_dbg_log(
-                    __WINE_DBCL_TRACE,
+                    (__WINE_DBCL_TRACE as u32),
                     __wine_dbch___default,
                     b"dll/win32/mshtml/editor.c\0".as_ptr() as *const core::ffi::c_char,
                     b"query_edit_status\0".as_ptr() as *const core::ffi::c_char,
@@ -2066,8 +1702,8 @@ unsafe extern "system" fn hyperlink_dlgproc(
                         0 as isize
                     }) as *mut core::ffi::c_void,
                     p as *const core::ffi::c_void,
-                    (((len + 1 as INT) as isize - p.offset_from(url)) as SIZE_T)
-                        .wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T),
+                    ((((len + 1 as INT) as isize - p.offset_from(url)) as SIZE_T)
+                        .wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
                 );
 
                 /* add new protocol */
@@ -2075,8 +1711,8 @@ unsafe extern "system" fn hyperlink_dlgproc(
                     memcpy(
                         url as *mut core::ffi::c_void,
                         type_ as *const core::ffi::c_void,
-                        ((strlenW(type_) + 1 as INT) as SIZE_T)
-                            .wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T),
+                        (((strlenW(type_) + (1 as INT) as usize) as SIZE_T)
+                            .wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
                     );
                     if strcmpW(type_, &raw const wszMailto as *const WCHAR) != 0
                         && strcmpW(type_, &raw const wszNews as *const WCHAR) != 0
@@ -2084,7 +1720,7 @@ unsafe extern "system" fn hyperlink_dlgproc(
                         memcpy(
                             url.offset(strlenW(type_) as isize) as *mut core::ffi::c_void,
                             &raw const wszSlashSlash as *const WCHAR as *const core::ffi::c_void,
-                            core::mem::size_of::<[WCHAR; 2]>() as SIZE_T,
+                            (core::mem::size_of::<[WCHAR; 2]>() as SIZE_T) as _,
                         );
                     }
                 }
@@ -2132,20 +1768,20 @@ unsafe extern "C" fn exec_hyperlink(
     static mut hrefW: [u16; 5] = [0x0068u16, 0x0072, 0x0065, 0x0066, 0x0000];
 
     if cmdexecopt == OLECMDEXECOPT_DONTPROMPTUSER {
-        if in_0.is_null() || V_VT(in_0) != VT_BSTR {
+        if in_0.is_null() || V_VT!(in_0) != (VT_BSTR as u16) {
             WARN!(b"invalid arg\n\0".as_ptr() as PCHAR);
             return E_INVALIDARG;
         }
-        url = V_BSTR(in_0);
+        url = V_BSTR!(in_0);
     } else {
         ret = DialogBoxParamW(
             hInst,
-            MAKEINTRESOURCEW(IDD_HYPERLINK),
+            MAKEINTRESOURCEW!(IDD_HYPERLINK),
             core::ptr::null_mut(),
             Some(hyperlink_dlgproc),
             core::ptr::addr_of_mut!(url) as LPARAM,
         ) as INT;
-        if ret != IDOK {
+        if ret != (IDOK as INT) {
             return OLECMDERR_E_CANCELED;
         }
     }
@@ -2203,7 +1839,7 @@ unsafe extern "C" fn exec_hyperlink(
         }
 
         nsIHTMLEditor_Release(html_editor);
-        hres = if NS_SUCCEEDED(nsres) { S_OK } else { E_FAIL };
+        hres = if NS_SUCCEEDED!(nsres) { S_OK } else { E_FAIL };
     }
 
     nsISelection_Release(nsselection);
@@ -2283,28 +1919,7 @@ pub unsafe extern "C" fn setup_edit_mode(doc: *mut HTMLDocumentObj) -> HRESULT {
         hostinfo.cbSize = core::mem::size_of::<DOCHOSTUIINFO>() as ULONG;
         hres = IDocHostUIHandler_GetHostInfo((*doc).hostui, &raw mut hostinfo);
         if hres >= 0 {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/editor.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"setup_edit_mode\0" as *const u8 as *const core::ffi::c_char,
-                    1270 as core::ffi::c_int,
-                    b"hostinfo = {%u %08x %08x %s %s}\n\0" as *const u8
-                        as *const core::ffi::c_char,
-                    hostinfo.cbSize,
-                    hostinfo.dwFlags,
-                    hostinfo.dwDoubleClick,
-                    debugstr_w(hostinfo.pchHostCss),
-                    debugstr_w(hostinfo.pchHostNS),
-                );
-            }
+            WINE_TRACE!("hostinfo = {%u %08x %08x %s %s}\n", hostinfo.cbSize, hostinfo.dwFlags, hostinfo.dwDoubleClick, debugstr_w(hostinfo.pchHostCss), debugstr_w(hostinfo.pchHostNS));
         }
     }
     update_doc(&raw mut (*doc).basedoc, UPDATE_UI as DWORD);

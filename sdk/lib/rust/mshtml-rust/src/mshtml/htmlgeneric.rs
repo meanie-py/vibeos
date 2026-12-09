@@ -5,8 +5,7 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -33,6 +32,7 @@ static mut HTMLGenericElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLGenericElement {
     pub element: HTMLElement,
     pub IHTMLGenericElement_iface: IHTMLGenericElement,
@@ -109,26 +109,7 @@ unsafe extern "system" fn HTMLGenericElement_namedRecordset(
     ppRecordset: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLGenericElement = impl_from_IHTMLGenericElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlgeneric.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLGenericElement_namedRecordset\0" as *const u8 as *const ::core::ffi::c_char,
-            95 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(dataMember as *const WCHAR),
-            hierarchy,
-            ppRecordset,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p %p)\n", This, debugstr_w(dataMember as *const WCHAR), hierarchy, ppRecordset);
     return E_NOTIMPL;
 }
 
@@ -143,7 +124,7 @@ unsafe extern "C" fn HTMLGenericElement_QI(iface: *mut HTMLDOMNode, riid: REFIID
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLGenericElement), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLGenericElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLGenericElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -200,10 +181,10 @@ pub static HTMLGenericElementVtbl: IHTMLGenericElementVtbl = IHTMLGenericElement
 };
 
 /// htmlgeneric.c:140 `static const NodeImplVtbl HTMLGenericElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLGenericElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLGenericElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLGenericElement_QI),
     destructor: Some(HTMLGenericElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -220,3 +201,7 @@ pub static HTMLGenericElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLGenericElement(iface: *mut IHTMLGenericElement) -> *mut HTMLGenericElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLGenericElement, IHTMLGenericElement_iface)) as *mut HTMLGenericElement
+}

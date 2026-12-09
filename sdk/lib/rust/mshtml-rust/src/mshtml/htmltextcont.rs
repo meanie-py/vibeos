@@ -1,11 +1,7 @@
 use crate::mshtml::htmlelem::HTMLElement_Init;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const i8, function: *const i8, line: i32, fmt: *const i8, ... ) -> i32;
-}
 
 unsafe extern "system" fn HTMLTextContainer_QueryInterface(
     iface: *mut IHTMLTextContainer,
@@ -57,100 +53,29 @@ unsafe extern "system" fn HTMLTextContainer_createControlRange(
 
 unsafe extern "system" fn HTMLTextContainer_get_scrollHeight(iface: *mut IHTMLTextContainer, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0".as_ptr() as *const i8,
-            b"HTMLTextContainer_get_scrollHeight\0".as_ptr() as *const i8,
-            89i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_scrollHeight(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 
 unsafe extern "system" fn HTMLTextContainer_get_scrollWidth(iface: *mut IHTMLTextContainer, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0".as_ptr() as *const i8,
-            b"HTMLTextContainer_get_scrollWidth\0".as_ptr() as *const i8,
-            98i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_scrollWidth(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 unsafe extern "system" fn HTMLTextContainer_put_scrollTop(iface: *mut IHTMLTextContainer, v: LONG) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0"
-                as *const u8 as *const i8,
-            b"HTMLTextContainer_put_scrollTop\0" as *const u8 as *const i8,
-            107i32,
-            b"(%p)->(%d)\n\0" as *const u8 as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d)\n", This, v);
     return IHTMLElement2_put_scrollTop(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), v);
 }
 
 unsafe extern "system" fn HTMLTextContainer_get_scrollTop(iface: *mut IHTMLTextContainer, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextContainer_get_scrollTop\0" as *const u8
-                as *const ::core::ffi::c_char,
-            116 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_scrollTop(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 unsafe extern "system" fn HTMLTextContainer_put_scrollLeft(iface: *mut IHTMLTextContainer, v: LONG) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0" as *const u8 as *const i8,
-            b"HTMLTextContainer_put_scrollLeft\0" as *const u8 as *const i8,
-            125i32,
-            b"(%p)->(%d)\n\0" as *const u8 as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d)\n", This, v);
     return IHTMLElement2_put_scrollLeft(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), v);
 }
 
@@ -162,31 +87,13 @@ unsafe extern "system" fn HTMLTextContainer_get_scrollLeft(iface: *mut IHTMLText
 
 unsafe extern "system" fn HTMLTextContainer_put_onscroll(iface: *mut IHTMLTextContainer, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    DPRINT1!("(%p)->()\n", This);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLTextContainer_get_onscroll(iface: *mut IHTMLTextContainer, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLTextContainer = impl_from_IHTMLTextContainer(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextcont.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLTextContainer_get_onscroll\0" as *const u8
-                as *const ::core::ffi::c_char,
-            149 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 #[no_mangle]
@@ -221,3 +128,7 @@ pub static HTMLTextContainerVtbl: IHTMLTextContainerVtbl = IHTMLTextContainerVtb
     put_onscroll: Some(HTMLTextContainer_put_onscroll),
     get_onscroll: Some(HTMLTextContainer_get_onscroll),
 };
+
+unsafe fn impl_from_IHTMLTextContainer(iface: *mut IHTMLTextContainer) -> *mut HTMLTextContainer {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLTextContainer, IHTMLTextContainer_iface)) as *mut HTMLTextContainer
+}

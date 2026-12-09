@@ -7,13 +7,9 @@ use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlelem::elem_string_attr_getter;
 use crate::mshtml::htmlelem::elem_string_attr_setter;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 extern "system" {
     fn debugstr_w(s: *const WCHAR) -> *const ::core::ffi::c_char;
 }
@@ -52,6 +48,7 @@ static mut HTMLMetaElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLMetaElement {
     pub element: HTMLElement,
     pub IHTMLMetaElement_iface: IHTMLMetaElement,
@@ -120,7 +117,7 @@ unsafe extern "system" fn HTMLMetaElement_get_httpEquiv(iface: *mut IHTMLMetaEle
     return elem_string_attr_getter(
         core::ptr::addr_of_mut!((*This).element),
         core::ptr::addr_of!(httpEquivW) as *const WCHAR,
-        TRUE,
+        (TRUE) as BOOL,
         p,
     );
 }
@@ -130,21 +127,7 @@ unsafe extern "system" fn HTMLMetaElement_put_content(
     v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlmeta.c\0"
-                as *const u8 as *const i8,
-            b"HTMLMetaElement_put_content\0" as *const u8 as *const i8,
-            104i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLMetaElement_get_content(
@@ -162,48 +145,17 @@ unsafe extern "system" fn HTMLMetaElement_get_content(
         't' as u16,
         0 as PRUnichar,
     ];
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlmeta.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLMetaElement_get_content\0" as *const u8 as *const ::core::ffi::c_char,
-            113 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return elem_string_attr_getter(
         core::ptr::addr_of_mut!((*This).element),
         core::ptr::addr_of!(contentW) as *const WCHAR,
-        TRUE,
+        (TRUE) as BOOL,
         p,
     );
 }
 unsafe extern "system" fn HTMLMetaElement_put_name(iface: *mut IHTMLMetaElement, v: BSTR) -> HRESULT {
     let This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlmeta.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLMetaElement_put_name\0" as *const u8 as *const ::core::ffi::c_char,
-            121 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -211,28 +163,11 @@ unsafe extern "system" fn HTMLMetaElement_get_name(iface: *mut IHTMLMetaElement,
     let mut This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
     static nameW: [PRUnichar; 5] = ['n' as u16, 'a' as u16, 'm' as u16, 'e' as u16, 0];
 
-    return elem_string_attr_getter(core::ptr::addr_of_mut!((*This).element), core::ptr::addr_of!(nameW) as *const WCHAR, TRUE, p);
+    return elem_string_attr_getter(core::ptr::addr_of_mut!((*This).element), core::ptr::addr_of!(nameW) as *const WCHAR, (TRUE) as BOOL, p);
 }
 unsafe extern "system" fn HTMLMetaElement_put_url(iface: *mut IHTMLMetaElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlmeta.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLMetaElement_put_url\0" as *const u8 as *const ::core::ffi::c_char,
-            138 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLMetaElement_get_url(iface: *mut IHTMLMetaElement, p: *mut BSTR) -> HRESULT {
@@ -243,21 +178,7 @@ unsafe extern "system" fn HTMLMetaElement_get_url(iface: *mut IHTMLMetaElement, 
 
 unsafe extern "system" fn HTMLMetaElement_put_charset(iface: *mut IHTMLMetaElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlmeta.c\0"
-                as *const u8 as *const i8,
-            b"HTMLMetaElement_put_charset\0" as *const u8 as *const i8,
-            155i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return elem_string_attr_setter(
         core::ptr::addr_of_mut!((*This).element),
         core::ptr::addr_of!(charsetW) as *const WCHAR,
@@ -268,7 +189,7 @@ unsafe extern "system" fn HTMLMetaElement_put_charset(iface: *mut IHTMLMetaEleme
 unsafe extern "system" fn HTMLMetaElement_get_charset(iface: *mut IHTMLMetaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLMetaElement = impl_from_IHTMLMetaElement(iface);
 
-    return elem_string_attr_getter(&raw mut (*This).element, &raw const charsetW as *const WCHAR, TRUE, p);
+    return elem_string_attr_getter(&raw mut (*This).element, &raw const charsetW as *const WCHAR, (TRUE) as BOOL, p);
 }
 
 unsafe extern "C" fn impl_from_HTMLDOMNode(
@@ -284,11 +205,11 @@ unsafe extern "C" fn HTMLMetaElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLMetaElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLMetaElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLMetaElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLMetaElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLMetaElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLMetaElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -304,11 +225,7 @@ unsafe extern "C" fn HTMLMetaElement_destructor(iface: *mut HTMLDOMNode) {
     HTMLElement_destructor(core::ptr::addr_of_mut!((*This).element.node));
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLMetaElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLMetaElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLMetaElement = core::ptr::null_mut();
 
     ret = heap_alloc_zero(core::mem::size_of::<HTMLMetaElement>()) as *mut HTMLMetaElement;
@@ -353,10 +270,10 @@ pub static HTMLMetaElementVtbl: IHTMLMetaElementVtbl = IHTMLMetaElementVtbl {
 };
 
 /// htmlmeta.c:222 `static const NodeImplVtbl HTMLMetaElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLMetaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLMetaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLMetaElement_QI),
     destructor: Some(HTMLMetaElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -373,3 +290,7 @@ pub static HTMLMetaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLMetaElement(iface: *mut IHTMLMetaElement) -> *mut HTMLMetaElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLMetaElement, IHTMLMetaElement_iface)) as *mut HTMLMetaElement
+}

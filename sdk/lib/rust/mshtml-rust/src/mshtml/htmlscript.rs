@@ -7,13 +7,9 @@ use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::htmlelem::get_readystate_string;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -94,7 +90,7 @@ unsafe extern "system" fn HTMLScriptElement_put_src(iface: *mut IHTMLScriptEleme
     nsAString_InitDepend(core::ptr::addr_of_mut!(src_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLScriptElement_SetSrc((*This).nsscript, core::ptr::addr_of_mut!(src_str));
     nsAString_Finish(core::ptr::addr_of_mut!(src_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetSrc failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -124,8 +120,8 @@ unsafe extern "system" fn HTMLScriptElement_put_src(iface: *mut IHTMLScriptEleme
     }
 
     nsres = nsIDOMHTMLElement_GetParentNode((*This).element.nselem, core::ptr::addr_of_mut!(parent));
-    if NS_FAILED(nsres) || parent.is_null() {
-        (*This).parse_on_bind = TRUE;
+    if NS_FAILED!(nsres) || parent.is_null() {
+        (*This).parse_on_bind = (TRUE as i32);
         return S_OK;
     }
 
@@ -141,24 +137,7 @@ unsafe extern "system" fn HTMLScriptElement_get_src(
     let This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
     let mut src_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLScriptElement_get_src\0" as *const u8 as *const core::ffi::c_char,
-            142 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut src_str, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLScriptElement_GetSrc((*This).nsscript, &raw mut src_str);
     return return_nsstr(nsres, &raw mut src_str, p);
@@ -166,70 +145,19 @@ unsafe extern "system" fn HTMLScriptElement_get_src(
 
 unsafe extern "system" fn HTMLScriptElement_put_htmlFor(iface: *mut IHTMLScriptElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLScriptElement_put_htmlFor\0" as *const u8 as *const ::core::ffi::c_char,
-            152 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLScriptElement_get_htmlFor(iface: *mut IHTMLScriptElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLScriptElement_get_htmlFor\0" as *const u8 as *const ::core::ffi::c_char,
-            159 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLScriptElement_put_event(iface: *mut IHTMLScriptElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLScriptElement_put_event\0" as *const u8 as *const ::core::ffi::c_char,
-            166 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLScriptElement_get_event(
@@ -237,24 +165,7 @@ unsafe extern "system" fn HTMLScriptElement_get_event(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLScriptElement_get_event\0" as *const u8 as *const ::core::ffi::c_char,
-            173 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -275,14 +186,14 @@ unsafe extern "system" fn HTMLScriptElement_put_text(iface: *mut IHTMLScriptElem
     nsAString_InitDepend(&mut text_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLScriptElement_SetText((*This).nsscript, &mut text_str);
     nsAString_Finish(&mut text_str);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("SetSrc failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLElement_GetParentNode((*This).element.nselem, &mut parent);
-    if NS_FAILED(nsres) != 0 || parent.is_null() {
-        (*This).parse_on_bind = TRUE;
+    if NS_FAILED!(nsres) != 0 || parent.is_null() {
+        (*This).parse_on_bind = (TRUE as i32);
         return S_OK;
     }
 
@@ -302,24 +213,7 @@ unsafe extern "system" fn HTMLScriptElement_get_text(
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_TRACE as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLScriptElement_get_text\0" as *const u8 as *const core::ffi::c_char,
-            220 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLScriptElement_GetText((*This).nsscript, core::ptr::addr_of_mut!(nsstr));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), p);
@@ -331,7 +225,7 @@ unsafe extern "system" fn HTMLScriptElement_put_defer(iface: *mut IHTMLScriptEle
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLScriptElement_SetDefer((*This).nsscript, (v != VARIANT_FALSE) as cpp_bool);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         hr = E_FAIL;
     }
 
@@ -343,7 +237,7 @@ unsafe extern "system" fn HTMLScriptElement_get_defer(
     p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    let mut defer: cpp_bool = FALSE;
+    let mut defer: cpp_bool = (FALSE) as cpp_bool;
     let mut nsres: nsresult;
 
     if p.is_null() {
@@ -351,7 +245,7 @@ unsafe extern "system" fn HTMLScriptElement_get_defer(
     }
 
     nsres = nsIDOMHTMLScriptElement_GetDefer((*This).nsscript, core::ptr::addr_of_mut!(defer));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetSrc failed: %08x\n", nsres);
     }
 
@@ -368,7 +262,7 @@ unsafe extern "system" fn HTMLScriptElement_get_readyState(iface: *mut IHTMLScri
 
 unsafe extern "system" fn HTMLScriptElement_put_onerror(iface: *mut IHTMLScriptElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
-    DPRINT1!(
+    FIXME!(
         "(%p)->(%s) semi-stub\n",
         This,
         debugstr_variant(core::ptr::addr_of_mut!(v))
@@ -392,7 +286,7 @@ unsafe extern "system" fn HTMLScriptElement_put_type(iface: *mut IHTMLScriptElem
 
     nsAString_Init(core::ptr::addr_of_mut!(nstype_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLScriptElement_SetType((*This).nsscript, core::ptr::addr_of_mut!(nstype_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetType failed: %08x\n", nsres);
     }
     nsAString_Finish(core::ptr::addr_of_mut!(nstype_str));
@@ -406,24 +300,7 @@ unsafe extern "system" fn HTMLScriptElement_get_type(
     let mut This: *mut HTMLScriptElement = impl_from_IHTMLScriptElement(iface);
     let mut nstype_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscript.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLScriptElement_get_type\0" as *const u8 as *const core::ffi::c_char,
-            316 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut nstype_str, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLScriptElement_GetType((*This).nsscript, &raw mut nstype_str);
     return return_nsstr(nsres, &raw mut nstype_str, p);
@@ -444,11 +321,11 @@ unsafe extern "C" fn HTMLScriptElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLScriptElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLScriptElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLScriptElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLScriptElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLScriptElement_iface) as *mut core::ffi::c_void;
     }
 
@@ -470,7 +347,7 @@ unsafe extern "C" fn HTMLScriptElement_traverse(iface: *mut HTMLDOMNode, cb: *mu
     let This: *mut HTMLScriptElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsscript.is_null() {
-        note_cc_edge((*This).nsscript as *mut nsISupports, b"This->nsscript\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nsscript as *mut nsISupports, b"This->nsscript\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -485,11 +362,7 @@ unsafe extern "C" fn HTMLScriptElement_unlink(iface: *mut HTMLDOMNode) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn script_elem_from_nsscript(
-    doc: *mut HTMLDocumentNode,
-    nsscript: *mut nsIDOMHTMLScriptElement,
-    ret: *mut *mut HTMLScriptElement,
-) -> HRESULT {
+pub unsafe extern "C" fn script_elem_from_nsscript(doc: *mut HTMLDocumentNode, nsscript: *mut nsIDOMHTMLScriptElement, ret: *mut *mut HTMLScriptElement) -> HRESULT {
     let mut nsnode: *mut nsIDOMNode = core::ptr::null_mut();
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
     let mut nsres: nsresult;
@@ -505,7 +378,7 @@ pub unsafe extern "C" fn script_elem_from_nsscript(
     hres = get_node(
         doc,
         nsnode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMNode_Release(nsnode);
@@ -567,10 +440,10 @@ pub static HTMLScriptElementVtbl: IHTMLScriptElementVtbl = IHTMLScriptElementVtb
 };
 
 /// htmlscript.c:405 `static const NodeImplVtbl HTMLScriptElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLScriptElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLScriptElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLScriptElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -587,3 +460,7 @@ pub static HTMLScriptElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLScriptElement_unlink),
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLScriptElement(iface: *mut IHTMLScriptElement) -> *mut HTMLScriptElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLScriptElement, IHTMLScriptElement_iface)) as *mut HTMLScriptElement
+}

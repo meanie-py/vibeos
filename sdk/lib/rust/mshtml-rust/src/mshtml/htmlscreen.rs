@@ -1,8 +1,7 @@
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -29,9 +28,9 @@ pub struct HTMLScreen {
 unsafe extern "system" fn HTMLScreen_QueryInterface(iface: *mut IHTMLScreen, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLScreen_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLScreen), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLScreen), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLScreen_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -53,24 +52,7 @@ unsafe extern "system" fn HTMLScreen_AddRef(iface: *mut IHTMLScreen) -> ULONG {
     let This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
     let ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_));
 
-    if (*__wine_dbch___default).flags as i32
-        & (1i32 << __WINE_DBCL_TRACE as i32)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscreen.c\0"
-                as *const u8 as *const i8,
-            b"HTMLScreen_AddRef\0" as *const u8 as *const i8,
-            60i32,
-            b"(%p) ref=%d\n\0" as *const u8 as *const i8,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
 
     return ref_0 as ULONG;
 }
@@ -81,7 +63,7 @@ unsafe extern "system" fn HTMLScreen_Release(iface: *mut IHTMLScreen) -> ULONG {
 
     if ref_ == 0 {
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
-        heap_free(This);
+        heap_free((This).cast());
     }
 
     return ref_ as ULONG;
@@ -109,25 +91,8 @@ unsafe extern "system" fn HTMLScreen_get_colorDepth(
     mut p: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscreen.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLScreen_get_colorDepth\0" as *const u8 as *const ::core::ffi::c_char,
-            114 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
-    *p = GetDeviceCaps(get_display_dc(), BITSPIXEL) as LONG;
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
+    *p = GetDeviceCaps(get_display_dc(), (BITSPIXEL as i32)) as LONG;
     return S_OK;
 }
 
@@ -144,14 +109,14 @@ unsafe extern "system" fn HTMLScreen_get_bufferDepth(iface: *mut IHTMLScreen, p:
 unsafe extern "system" fn HTMLScreen_get_width(iface: *mut IHTMLScreen, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
 
-    *p = GetDeviceCaps(get_display_dc(), HORZRES) as LONG;
+    *p = GetDeviceCaps(get_display_dc(), (HORZRES as i32)) as LONG;
     return S_OK;
 }
 
 unsafe extern "system" fn HTMLScreen_get_height(iface: *mut IHTMLScreen, p: *mut LONG) -> HRESULT {
     let This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
 
-    *p = GetDeviceCaps(get_display_dc(), VERTRES) as LONG;
+    *p = GetDeviceCaps(get_display_dc(), (VERTRES as i32)) as LONG;
     return S_OK;
 }
 
@@ -163,21 +128,7 @@ unsafe extern "system" fn HTMLScreen_put_updateInterval(iface: *mut IHTMLScreen,
 
 unsafe extern "system" fn HTMLScreen_get_updateInterval(iface: *mut IHTMLScreen, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscreen.c\0"
-                as *const u8 as *const i8,
-            b"HTMLScreen_get_updateInterval\0" as *const u8 as *const i8,
-            164i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -213,21 +164,7 @@ unsafe extern "system" fn HTMLScreen_get_fontSmoothingEnabled(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLScreen = impl_from_IHTMLScreen(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlscreen.c\0"
-                as *const u8 as *const i8,
-            b"HTMLScreen_get_fontSmoothingEnabled\0" as *const u8 as *const i8,
-            199 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 #[no_mangle]
@@ -273,3 +210,7 @@ pub static HTMLSreenVtbl: IHTMLScreenVtbl = IHTMLScreenVtbl {
     get_availWidth: Some(HTMLScreen_get_availWidth),
     get_fontSmoothingEnabled: Some(HTMLScreen_get_fontSmoothingEnabled),
 };
+
+unsafe fn impl_from_IHTMLScreen(iface: *mut IHTMLScreen) -> *mut HTMLScreen {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLScreen, IHTMLScreen_iface)) as *mut HTMLScreen
+}

@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -39,6 +38,7 @@ static mut JSProtocolFactory: ProtocolFactory = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ProtocolFactory {
     pub IInternetProtocolInfo_iface: IInternetProtocolInfo,
     pub IClassFactory_iface: IClassFactory,
@@ -77,11 +77,11 @@ unsafe extern "system" fn InternetProtocolInfo_QueryInterface(iface: *mut IInter
     let This: *mut ProtocolFactory = impl_from_IInternetProtocolInfo(iface);
 
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IInternetProtocolInfo_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IInternetProtocolInfo, riid) {
+    } else if IsEqualGUID!(&raw const IID_IInternetProtocolInfo, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IInternetProtocolInfo_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IClassFactory, riid) {
+    } else if IsEqualGUID!(&raw const IID_IClassFactory, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IClassFactory_iface) as *mut core::ffi::c_void;
     }
 
@@ -152,7 +152,7 @@ unsafe extern "system" fn ClassFactory_LockServer(
     S_OK
 }
 unsafe extern "C" fn AboutProtocol_from_IInternetProtocol(iface: *mut IInternetProtocol) -> *mut AboutProtocol {
-    let offset = core::ptr::addr_of_mut!((*core::ptr::null_mut::<AboutProtocol>()).IInternetProtocol_iface) as usize;
+    let offset = core::mem::offset_of!(AboutProtocol, IInternetProtocol_iface) as usize;
     (iface as usize).wrapping_sub(offset) as *mut AboutProtocol
 }
 
@@ -161,87 +161,25 @@ unsafe extern "system" fn AboutProtocol_QueryInterface(iface: *mut IInternetProt
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/protocol.c\0" as *const u8 as *const ::core::ffi::c_char,
-                b"AboutProtocol_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                147 as ::core::ffi::c_int,
-                b"(%p)->(IID_IUnknown %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                iface,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
+        WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", iface, ppv);
         if !(*This).pUnkOuter.is_null() {
             return IUnknown_QueryInterface((*This).pUnkOuter, riid, ppv);
         }
         *ppv = &raw mut (*This).IInternetProtocol_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IInternetProtocolRoot, riid) {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/protocol.c\0" as *const u8 as *const ::core::ffi::c_char,
-                b"AboutProtocol_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                152 as ::core::ffi::c_int,
-                b"(%p)->(IID_IInternetProtocolRoot %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                iface,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IInternetProtocolRoot, riid) {
+        WINE_TRACE!("(%p)->(IID_IInternetProtocolRoot %p)\n", iface, ppv);
         *ppv = &raw mut (*This).IInternetProtocol_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IInternetProtocol, riid) {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/protocol.c\0" as *const u8 as *const ::core::ffi::c_char,
-                b"AboutProtocol_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                155 as ::core::ffi::c_int,
-                b"(%p)->(IID_IInternetProtocol %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                iface,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IInternetProtocol, riid) {
+        WINE_TRACE!("(%p)->(IID_IInternetProtocol %p)\n", iface, ppv);
         *ppv = &raw mut (*This).IInternetProtocol_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-            let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_2: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_2,
-                __dbch_2,
-                b"dll/win32/mshtml/protocol.c\0" as *const u8 as *const ::core::ffi::c_char,
-                b"AboutProtocol_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                158 as ::core::ffi::c_int,
-                b"IServiceProvider is not implemented\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) {
+        WINE_FIXME!("IServiceProvider is not implemented\n");
         return E_NOINTERFACE;
     }
 
     if (*ppv).is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_3: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_3,
-                __dbch_3,
-                b"dll/win32/mshtml/protocol.c\0" as *const u8 as *const ::core::ffi::c_char,
-                b"AboutProtocol_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                163 as ::core::ffi::c_int,
-                b"unknown interface %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debugstr_guid(riid as *const _GUID),
-            );
-        }
+        WINE_TRACE!("unknown interface %s\n", debugstr_guid(riid as *const _GUID));
         return E_NOINTERFACE;
     }
 
@@ -424,7 +362,7 @@ unsafe extern "system" fn AboutProtocolFactory_CreateInstance(iface: *mut IClass
 
     if !pUnkOuter.is_null() {
         (*ret).ref_ = 1;
-        if IsEqualGUID(&IID_IUnknown, riid) != 0 {
+        if IsEqualGUID!(&IID_IUnknown, riid) != false {
             *ppv = core::ptr::addr_of_mut!((*ret).IInternetProtocol_iface) as *mut core::ffi::c_void;
         } else {
             hres = E_INVALIDARG;
@@ -492,30 +430,7 @@ unsafe extern "system" fn AboutProtocolInfo_QueryInfo(
     pcbBuf: *mut DWORD,
     dwReserved: DWORD,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/protocol.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"AboutProtocolInfo_QueryInfo\0" as *const u8 as *const ::core::ffi::c_char,
-            434 as ::core::ffi::c_int,
-            b"%p)->(%s %08x %08x %p %d %p %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            debugstr_w(pwzUrl as *const WCHAR),
-            QueryOption as ::core::ffi::c_uint,
-            dwQueryFlags,
-            pBuffer,
-            cbBuffer,
-            pcbBuf,
-            dwReserved,
-        );
-    }
+    WINE_TRACE!("%p)->(%s %08x %08x %p %d %p %d)\n", iface, debugstr_w(pwzUrl as *const WCHAR), QueryOption as ::core::ffi::c_uint, dwQueryFlags, pBuffer, cbBuffer, pcbBuf, dwReserved);
 
     match QueryOption {
         QUERY_CAN_NAVIGATE => return INET_E_USE_DEFAULT_PROTOCOLHANDLER,
@@ -529,150 +444,31 @@ unsafe extern "system" fn AboutProtocolInfo_QueryInfo(
             }
         }
         QUERY_IS_CACHED => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    451 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_CACHED\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_CACHED\n");
             return E_NOTIMPL;
         }
         QUERY_IS_INSTALLEDENTRY => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    454 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_INSTALLEDENTRY\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_INSTALLEDENTRY\n");
             return E_NOTIMPL;
         }
         QUERY_IS_CACHED_OR_MAPPED => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_2: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_2,
-                    __dbch_2,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    457 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_CACHED_OR_MAPPED\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_CACHED_OR_MAPPED\n");
             return E_NOTIMPL;
         }
         QUERY_IS_SECURE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_3: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_3,
-                    __dbch_3,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    460 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_SECURE\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_SECURE\n");
             return E_NOTIMPL;
         }
         QUERY_IS_SAFE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_4: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_4: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_4,
-                    __dbch_4,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    463 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_SAFE\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_SAFE\n");
             return E_NOTIMPL;
         }
         QUERY_USES_HISTORYFOLDER => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_5: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_5: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_5,
-                    __dbch_5,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    466 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_USES_HISTORYFOLDER\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_USES_HISTORYFOLDER\n");
             return E_FAIL;
         }
         QUERY_IS_CACHED_AND_USABLE_OFFLINE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_6: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_6: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_6,
-                    __dbch_6,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"AboutProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    469 as ::core::ffi::c_int,
-                    b"Unsupported option QUERY_IS_CACHED_AND_USABLE_OFFLINE\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("Unsupported option QUERY_IS_CACHED_AND_USABLE_OFFLINE\n");
             return E_NOTIMPL;
         }
         _ => return E_FAIL,
@@ -688,16 +484,16 @@ unsafe extern "system" fn ResProtocol_QueryInterface(iface: *mut IInternetProtoc
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         if !(*This).pUnkOuter.is_null() {
             return IUnknown_QueryInterface((*This).pUnkOuter, &raw const IID_IUnknown, ppv);
         }
         *ppv = core::ptr::addr_of_mut!((*This).IInternetProtocol_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IInternetProtocolRoot, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IInternetProtocolRoot, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInternetProtocol_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IInternetProtocol, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IInternetProtocol, riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInternetProtocol_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) != false {
         return E_NOINTERFACE;
     }
 
@@ -768,7 +564,7 @@ unsafe extern "system" fn ResProtocol_Start(
     }
     ReleaseBindInfo(&raw mut bindinfo);
 
-    len = strlenW(szUrl) + 16;
+    len = (strlenW(szUrl) + 16) as DWORD;
     url = heap_alloc((len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
     hres = CoInternetParseUrl(
         szUrl,
@@ -841,12 +637,12 @@ unsafe extern "system" fn ResProtocol_Start(
         WARN!(b"Could not open dll: %s\n\0".as_ptr() as PCHAR, debugstr_w(url_dll));
         IInternetProtocolSink_ReportResult(
             pOIProtSink,
-            HRESULT_FROM_WIN32(GetLastError()),
+            HRESULT_FROM_WIN32!(GetLastError()),
             0,
             core::ptr::null_mut(),
         );
         heap_free(url as *mut core::ffi::c_void);
-        return HRESULT_FROM_WIN32(GetLastError());
+        return HRESULT_FROM_WIN32!(GetLastError());
     }
 
     src = FindResourceW(hdll, url_file, res_type);
@@ -854,19 +650,19 @@ unsafe extern "system" fn ResProtocol_Start(
         let mut endpoint: LPWSTR = core::ptr::null_mut();
         let file_id: DWORD = strtolW(url_file, &raw mut endpoint, 10);
         if endpoint == url_file.offset(strlenW(url_file) as isize) {
-            src = FindResourceW(hdll, MAKEINTRESOURCEW(file_id), res_type);
+            src = FindResourceW(hdll, MAKEINTRESOURCEW!(file_id), res_type);
         }
 
         if src.is_null() {
             WARN!(b"Could not find resource\n\0".as_ptr() as PCHAR);
             IInternetProtocolSink_ReportResult(
                 pOIProtSink,
-                HRESULT_FROM_WIN32(GetLastError()),
+                HRESULT_FROM_WIN32!(GetLastError()),
                 0,
                 core::ptr::null_mut(),
             );
             heap_free(url as *mut core::ffi::c_void);
-            return HRESULT_FROM_WIN32(GetLastError());
+            return HRESULT_FROM_WIN32!(GetLastError());
         }
     }
 
@@ -1002,7 +798,7 @@ unsafe extern "system" fn ResProtocolFactory_CreateInstance(iface: *mut IClassFa
 
     if !pUnkOuter.is_null() {
         (*ret).ref_ = 1;
-        if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+        if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
             *ppv = core::ptr::addr_of_mut!((*ret).IInternetProtocol_iface) as *mut core::ffi::c_void;
         } else {
             hres = E_FAIL;
@@ -1029,8 +825,8 @@ unsafe extern "system" fn ResProtocolInfo_ParseUrl(
     dwReserved: DWORD,
 ) -> HRESULT {
     if ParseAction == PARSE_SECURITY_URL {
-        let mut file_part: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-        let mut full_path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+        let mut file_part: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+        let mut full_path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
         let mut ptr: *mut WCHAR;
         let mut size: DWORD;
         let mut len: DWORD;
@@ -1143,30 +939,7 @@ unsafe extern "system" fn ResProtocolInfo_QueryInfo(
     mut pcbBuf: *mut DWORD,
     mut dwReserved: DWORD,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/protocol.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"ResProtocolInfo_QueryInfo\0" as *const u8 as *const ::core::ffi::c_char,
-            907 as ::core::ffi::c_int,
-            b"%p)->(%s %08x %08x %p %d %p %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            debugstr_w(pwzUrl as *const WCHAR),
-            QueryOption as ::core::ffi::c_uint,
-            dwQueryFlags,
-            pBuffer,
-            cbBuffer,
-            pcbBuf,
-            dwReserved,
-        );
-    }
+    WINE_TRACE!("%p)->(%s %08x %08x %p %d %p %d)\n", iface, debugstr_w(pwzUrl as *const WCHAR), QueryOption as ::core::ffi::c_uint, dwQueryFlags, pBuffer, cbBuffer, pcbBuf, dwReserved);
     match QueryOption as ::core::ffi::c_uint {
         QUERY_USES_NETWORK => {
             if pBuffer.is_null() || (cbBuffer as usize) < ::core::mem::size_of::<DWORD>() as usize {
@@ -1178,45 +951,11 @@ unsafe extern "system" fn ResProtocolInfo_QueryInfo(
             }
         }
         QUERY_IS_SECURE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"ResProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    920 as ::core::ffi::c_int,
-                    b"QUERY_IS_SECURE not supported\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("QUERY_IS_SECURE not supported\n");
             return E_NOTIMPL;
         }
         QUERY_IS_SAFE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"ResProtocolInfo_QueryInfo\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    923 as ::core::ffi::c_int,
-                    b"QUERY_IS_SAFE not supported\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("QUERY_IS_SAFE not supported\n");
             return E_NOTIMPL;
         }
         _ => return INET_E_USE_DEFAULT_PROTOCOLHANDLER,
@@ -1243,67 +982,14 @@ unsafe extern "system" fn JSProtocolInfo_ParseUrl(
     pcchResult: *mut DWORD,
     dwReserved: DWORD,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/protocol.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"JSProtocolInfo_ParseUrl\0" as *const u8 as *const ::core::ffi::c_char,
-            971 as ::core::ffi::c_int,
-            b"%p)->(%s %d %x %p %d %p %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            debugstr_w(pwzUrl as *const WCHAR),
-            ParseAction as ::core::ffi::c_uint,
-            dwParseFlags,
-            pwzResult,
-            cchResult,
-            pcchResult,
-            dwReserved,
-        );
-    }
+    WINE_TRACE!("%p)->(%s %d %x %p %d %p %d)\n", iface, debugstr_w(pwzUrl as *const WCHAR), ParseAction as ::core::ffi::c_uint, dwParseFlags, pwzResult, cchResult, pcchResult, dwReserved);
     match ParseAction as ::core::ffi::c_uint {
         PARSE_SECURITY_URL => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"JSProtocolInfo_ParseUrl\0" as *const u8 as *const ::core::ffi::c_char,
-                    975 as ::core::ffi::c_int,
-                    b"PARSE_SECURITY_URL\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("PARSE_SECURITY_URL\n");
             return E_NOTIMPL;
         }
         PARSE_DOMAIN => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"JSProtocolInfo_ParseUrl\0" as *const u8 as *const ::core::ffi::c_char,
-                    978 as ::core::ffi::c_int,
-                    b"PARSE_DOMAIN\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("PARSE_DOMAIN\n");
             return E_NOTIMPL;
         }
         _ => return INET_E_DEFAULT_ACTION,
@@ -1321,30 +1007,7 @@ unsafe extern "system" fn JSProtocolInfo_QueryInfo(
     pcbBuf: *mut DWORD,
     dwReserved: DWORD,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/protocol.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"JSProtocolInfo_QueryInfo\0" as *const u8 as *const ::core::ffi::c_char,
-            992 as ::core::ffi::c_int,
-            b"%p)->(%s %08x %08x %p %d %p %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            debugstr_w(pwzUrl as *const WCHAR),
-            QueryOption as ::core::ffi::c_uint,
-            dwQueryFlags,
-            pBuffer,
-            cbBuffer,
-            pcbBuf,
-            dwReserved,
-        );
-    }
+    WINE_TRACE!("%p)->(%s %08x %08x %p %d %p %d)\n", iface, debugstr_w(pwzUrl as *const WCHAR), QueryOption as ::core::ffi::c_uint, dwQueryFlags, pBuffer, cbBuffer, pcbBuf, dwReserved);
     match QueryOption as ::core::ffi::c_uint {
         QUERY_USES_NETWORK => {
             if pBuffer.is_null() || (cbBuffer as usize) < ::core::mem::size_of::<DWORD>() as usize {
@@ -1356,22 +1019,7 @@ unsafe extern "system" fn JSProtocolInfo_QueryInfo(
             }
         }
         QUERY_IS_SECURE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/protocol.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"JSProtocolInfo_QueryInfo\0" as *const u8 as *const ::core::ffi::c_char,
-                    1005 as ::core::ffi::c_int,
-                    b"QUERY_IS_SECURE not supported\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_FIXME!("QUERY_IS_SECURE not supported\n");
             return E_NOTIMPL;
         }
         _ => return INET_E_USE_DEFAULT_PROTOCOLHANDLER,
@@ -1379,14 +1027,14 @@ unsafe extern "system" fn JSProtocolInfo_QueryInfo(
     S_OK
 }
 #[no_mangle]
-pub unsafe extern "C" fn ProtocolFactory_Create(rclsid: *const CLSID, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn ProtocolFactory_Create(rclsid: *const CLSID, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     let mut cf: *mut ProtocolFactory = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(CLSID_AboutProtocol), rclsid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(CLSID_AboutProtocol), rclsid) != false {
         cf = core::ptr::addr_of_mut!(AboutProtocolFactory);
-    } else if IsEqualGUID(core::ptr::addr_of!(CLSID_ResProtocol), rclsid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(CLSID_ResProtocol), rclsid) != false {
         cf = core::ptr::addr_of_mut!(ResProtocolFactory);
-    } else if IsEqualGUID(core::ptr::addr_of!(CLSID_JSProtocol), rclsid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(CLSID_JSProtocol), rclsid) != false {
         cf = core::ptr::addr_of_mut!(JSProtocolFactory);
     }
 

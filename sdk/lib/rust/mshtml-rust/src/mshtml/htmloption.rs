@@ -10,8 +10,7 @@ use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -50,6 +49,7 @@ static mut HTMLOptionElementFactory_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLOptionElement {
     pub element: HTMLElement,
     pub IHTMLOptionElement_iface: IHTMLOptionElement,
@@ -134,7 +134,7 @@ unsafe extern "system" fn HTMLOptionElement_put_selected(iface: *mut IHTMLOption
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLOptionElement_SetSelected((*This).nsoption, (v != VARIANT_FALSE) as cpp_bool);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetSelected failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -148,7 +148,7 @@ unsafe extern "system" fn HTMLOptionElement_get_selected(iface: *mut IHTMLOption
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLOptionElement_GetSelected((*This).nsoption, core::ptr::addr_of_mut!(selected));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetSelected failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -167,7 +167,7 @@ unsafe extern "system" fn HTMLOptionElement_put_value(iface: *mut IHTMLOptionEle
     nsAString_InitDepend(core::ptr::addr_of_mut!(value_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLOptionElement_SetValue((*This).nsoption, core::ptr::addr_of_mut!(value_str));
     nsAString_Finish(core::ptr::addr_of_mut!(value_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("SetValue failed: %08x\n", nsres);
     }
 
@@ -179,7 +179,7 @@ unsafe extern "system" fn HTMLOptionElement_get_value(iface: *mut IHTMLOptionEle
     let mut value_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult;
 
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(core::ptr::addr_of_mut!(value_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLOptionElement_GetValue((*This).nsoption, core::ptr::addr_of_mut!(value_str));
@@ -195,20 +195,20 @@ unsafe extern "system" fn HTMLOptionElement_put_defaultSelected(iface: *mut IHTM
     val = (v == VARIANT_TRUE) as cpp_bool;
 
     nsres = nsIDOMHTMLOptionElement_GetSelected((*This).nsoption, core::ptr::addr_of_mut!(selected));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetSelected failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLOptionElement_SetDefaultSelected((*This).nsoption, val);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetDefaultSelected failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     if val != selected {
         nsres = nsIDOMHTMLOptionElement_SetSelected((*This).nsoption, selected); /* WinAPI will reserve selected property */
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("SetSelected failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -226,7 +226,7 @@ unsafe extern "system" fn HTMLOptionElement_get_defaultSelected(iface: *mut IHTM
         return E_POINTER;
     }
     nsres = nsIDOMHTMLOptionElement_GetDefaultSelected((*This).nsoption, core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetDefaultSelected failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -237,20 +237,7 @@ unsafe extern "system" fn HTMLOptionElement_get_defaultSelected(iface: *mut IHTM
 
 unsafe extern "system" fn HTMLOptionElement_put_index(iface: *mut IHTMLOptionElement, v: LONG) -> HRESULT {
     let mut This: *mut HTMLOptionElement = impl_from_IHTMLOptionElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmloption.c\0".as_ptr() as *const i8,
-            b"HTMLOptionElement_put_index\0".as_ptr() as *const i8,
-            207i32,
-            b"(%p)->(%d)\n\0".as_ptr() as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -264,7 +251,7 @@ unsafe extern "system" fn HTMLOptionElement_get_index(iface: *mut IHTMLOptionEle
     }
 
     nsres = nsIDOMHTMLOptionElement_GetIndex((*This).nsoption, core::ptr::addr_of_mut!(val));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetIndex failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -288,13 +275,13 @@ unsafe extern "system" fn HTMLOptionElement_put_text(iface: *mut IHTMLOptionElem
         let mut child: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMHTMLElement_GetFirstChild((*This).element.nselem, core::ptr::addr_of_mut!(child));
-        if NS_FAILED(nsres) || child.is_null() {
+        if NS_FAILED!(nsres) || child.is_null() {
             break;
         }
 
         nsres = nsIDOMHTMLElement_RemoveChild((*This).element.nselem, child, core::ptr::addr_of_mut!(tmp));
         nsIDOMNode_Release(child);
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMNode_Release(tmp);
         } else {
             ERR!("RemoveChild failed: %08x\n", nsres);
@@ -309,7 +296,7 @@ unsafe extern "system" fn HTMLOptionElement_put_text(iface: *mut IHTMLOptionElem
         core::ptr::addr_of_mut!(text_node),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(text_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -319,7 +306,7 @@ unsafe extern "system" fn HTMLOptionElement_put_text(iface: *mut IHTMLOptionElem
         text_node as *mut nsIDOMNode,
         core::ptr::addr_of_mut!(tmp),
     );
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         nsIDOMNode_Release(tmp);
     } else {
         ERR!("AppendChild failed: %08x\n", nsres);
@@ -332,24 +319,7 @@ unsafe extern "system" fn HTMLOptionElement_get_text(iface: *mut IHTMLOptionElem
     let This: *mut HTMLOptionElement = impl_from_IHTMLOptionElement(iface);
     let mut text_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmloption.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLOptionElement_get_text\0" as *const u8 as *const ::core::ffi::c_char,
-            286 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(text_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLOptionElement_GetText((*This).nsoption, core::ptr::addr_of_mut!(text_str));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(text_str), p);
@@ -368,7 +338,7 @@ unsafe extern "system" fn HTMLOptionElement_get_form(iface: *mut IHTMLOptionElem
     }
 
     nsres = nsIDOMHTMLOptionElement_GetForm((*This).nsoption, core::ptr::addr_of_mut!(nsform));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("GetForm failed: %08x, nsform: %p\n", nsres, nsform);
         *p = core::ptr::null_mut();
         return E_FAIL;
@@ -389,7 +359,7 @@ unsafe extern "system" fn HTMLOptionElement_get_form(iface: *mut IHTMLOptionElem
     hres = get_node(
         (*This).element.node.doc,
         form_node,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMNode_Release(form_node);
@@ -420,65 +390,14 @@ unsafe extern "C" fn HTMLOptionElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLOptionElement = impl_from_HTMLDOMNode(iface);
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
-        if ((*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int)
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmloption.c\0"
-                    .as_ptr() as *const core::ffi::c_char,
-                b"HTMLOptionElement_QI\0".as_ptr() as *const core::ffi::c_char,
-                367 as core::ffi::c_int,
-                b"(%p)->(IID_IUnknown %p)\n\0".as_ptr() as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLOptionElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) != 0 {
-        if ((*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int)
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmloption.c\0"
-                    .as_ptr() as *const core::ffi::c_char,
-                b"HTMLOptionElement_QI\0".as_ptr() as *const core::ffi::c_char,
-                370 as core::ffi::c_int,
-                b"(%p)->(IID_IDispatch %p)\n\0".as_ptr() as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IDispatch %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLOptionElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLOptionElement, riid) != 0 {
-        if ((*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int)
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/htmloption.c\0"
-                    .as_ptr() as *const core::ffi::c_char,
-                b"HTMLOptionElement_QI\0".as_ptr() as *const core::ffi::c_char,
-                373 as core::ffi::c_int,
-                b"(%p)->(IID_IHTMLOptionElement %p)\n\0".as_ptr() as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IHTMLOptionElement, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IHTMLOptionElement %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLOptionElement_iface) as *mut core::ffi::c_void;
     }
     if !(*ppv).is_null() {
@@ -492,7 +411,7 @@ unsafe extern "C" fn HTMLOptionElement_traverse(iface: *mut HTMLDOMNode, cb: *mu
     let mut This: *mut HTMLOptionElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsoption.is_null() {
-        note_cc_edge((*This).nsoption as *mut nsISupports, b"This->nsoption\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nsoption as *mut nsISupports, b"This->nsoption\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -535,11 +454,11 @@ unsafe extern "system" fn HTMLOptionElementFactory_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut HTMLOptionElementFactory = impl_from_IHTMLOptionElementFactory(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLOptionElementFactory_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) != false {
         *ppv = &raw mut (*This).IHTMLOptionElementFactory_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLOptionElementFactory, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLOptionElementFactory, riid) != false {
         *ppv = &raw mut (*This).IHTMLOptionElementFactory_iface as *mut ::core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -566,24 +485,7 @@ unsafe extern "system" fn HTMLOptionElementFactory_AddRef(
 ) -> ULONG {
     let mut This: *mut HTMLOptionElementFactory = impl_from_IHTMLOptionElementFactory(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmloption.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLOptionElementFactory_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            493 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 unsafe extern "system" fn HTMLOptionElementFactory_Release(
@@ -591,24 +493,7 @@ unsafe extern "system" fn HTMLOptionElementFactory_Release(
 ) -> ULONG {
     let mut This: *mut HTMLOptionElementFactory = impl_from_IHTMLOptionElementFactory(iface);
     let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmloption.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLOptionElementFactory_Release\0" as *const u8 as *const ::core::ffi::c_char,
-            503 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     if ref_0 == 0 {
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
         heap_free(This as *mut ::core::ffi::c_void);
@@ -687,7 +572,7 @@ unsafe extern "system" fn HTMLOptionElementFactory_create(
     hres = get_node(
         (*(*This).window).doc,
         nselem as *mut nsIDOMNode,
-        TRUE,
+        (TRUE) as BOOL,
         &raw mut node,
     );
     nsIDOMHTMLElement_Release(nselem);
@@ -702,25 +587,25 @@ unsafe extern "system" fn HTMLOptionElementFactory_create(
     );
     node_release(node);
 
-    if V_VT(&raw mut text) == VT_BSTR {
-        IHTMLOptionElement_put_text(*optelem, V_BSTR(&raw mut text));
-    } else if V_VT(&raw mut text) != VT_EMPTY {
+    if V_VT!(&raw mut text) == (VT_BSTR as u16) {
+        IHTMLOptionElement_put_text(*optelem, V_BSTR!(&raw mut text));
+    } else if V_VT!(&raw mut text) != (VT_EMPTY as u16) {
         FIXME!("Unsupported text %s\n", debugstr_variant(&raw mut text));
     }
 
-    if V_VT(&raw mut value) == VT_BSTR {
-        IHTMLOptionElement_put_value(*optelem, V_BSTR(&raw mut value));
-    } else if V_VT(&raw mut value) != VT_EMPTY {
+    if V_VT!(&raw mut value) == (VT_BSTR as u16) {
+        IHTMLOptionElement_put_value(*optelem, V_BSTR!(&raw mut value));
+    } else if V_VT!(&raw mut value) != (VT_EMPTY as u16) {
         FIXME!("Unsupported value %s\n", debugstr_variant(&raw mut value));
     }
 
-    if V_VT(&raw mut defaultselected) != VT_EMPTY {
+    if V_VT!(&raw mut defaultselected) != (VT_EMPTY as u16) {
         FIXME!(
             "Unsupported defaultselected %s\n",
             debugstr_variant(&raw mut defaultselected)
         );
     }
-    if V_VT(&raw mut selected) != VT_EMPTY {
+    if V_VT!(&raw mut selected) != (VT_EMPTY as u16) {
         FIXME!("Unsupported selected %s\n", debugstr_variant(&raw mut selected));
     }
 
@@ -774,10 +659,10 @@ pub static HTMLOptionElementVtbl: IHTMLOptionElementVtbl = IHTMLOptionElementVtb
 };
 
 /// htmloption.c:405 `static const NodeImplVtbl HTMLOptionElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLOptionElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLOptionElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLOptionElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -806,3 +691,7 @@ pub static HTMLOptionElementFactoryVtbl: IHTMLOptionElementFactoryVtbl = IHTMLOp
     Invoke: Some(HTMLOptionElementFactory_Invoke),
     create: Some(HTMLOptionElementFactory_create),
 };
+
+unsafe fn impl_from_IHTMLOptionElement(iface: *mut IHTMLOptionElement) -> *mut HTMLOptionElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLOptionElement, IHTMLOptionElement_iface)) as *mut HTMLOptionElement
+}

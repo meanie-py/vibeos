@@ -1,10 +1,10 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 pub const WM_PROCESSTASK: u32 = 0x8008;
 
-pub const TIMER_ID: u32 = 0x3000;
+const TIMER_ID: u32 = 0x3000; // task.c: file-local
 
 #[repr(C)]
 pub struct task_timer_t {
@@ -13,22 +13,22 @@ pub struct task_timer_t {
     pub time: u32,
     pub interval: u32,
     pub disp: *mut IDispatch,
-    pub entry: _LIST_ENTRY,
+    pub entry: list,
 }
 
 pub type Ptask_timer_t = *mut task_timer_t;
 
 unsafe extern "C" fn default_task_destr(task: *mut task_t) {
-    heap_free(task);
+    heap_free((task).cast());
 }
 #[no_mangle]
 pub unsafe extern "C" fn push_task(task: *mut task_t, proc_: task_proc_t, destr: task_proc_t, magic: LONG) -> HRESULT {
     let mut thread_data: *mut thread_data_t;
 
-    thread_data = get_thread_data(TRUE);
+    thread_data = get_thread_data((TRUE) as BOOL);
     if thread_data.is_null() {
         if destr.is_some() {
-            destr(task);
+            (destr.unwrap_unchecked())(task);
         } else {
             heap_free(task as *mut core::ffi::c_void);
         }
@@ -53,7 +53,7 @@ unsafe extern "C" fn pop_task() -> *mut task_t {
     let mut thread_data: *mut thread_data_t;
     let mut task: *mut task_t;
 
-    thread_data = get_thread_data(FALSE);
+    thread_data = get_thread_data((FALSE) as BOOL);
     if thread_data.is_null() {
         return core::ptr::null_mut();
     }
@@ -62,7 +62,7 @@ unsafe extern "C" fn pop_task() -> *mut task_t {
         return core::ptr::null_mut();
     }
 
-    task = LIST_ENTRY((*thread_data).task_list.next, task_t, entry);
+    task = LIST_ENTRY!((*thread_data).task_list.next, task_t, entry);
     list_remove(core::ptr::addr_of_mut!((*task).entry));
     task
 }
@@ -75,7 +75,7 @@ unsafe extern "C" fn release_task_timer(thread_hwnd: HWND, timer: *mut task_time
 }
 #[no_mangle]
 pub unsafe extern "C" fn flush_pending_tasks(target: LONG) {
-    let thread_data: *mut thread_data_t = get_thread_data(FALSE);
+    let thread_data: *mut thread_data_t = get_thread_data((FALSE) as BOOL);
     let mut liter: *mut list;
     let mut ltmp: *mut list;
     let mut task: *mut task_t;
@@ -87,11 +87,11 @@ pub unsafe extern "C" fn flush_pending_tasks(target: LONG) {
     liter = (*thread_data).task_list.next;
     ltmp = (*liter).next;
     while liter != core::ptr::addr_of_mut!((*thread_data).task_list) {
-        task = LIST_ENTRY(liter, task_t, entry);
+        task = LIST_ENTRY!(liter, task_t, entry);
         if (*task).target_magic == target {
             list_remove(core::ptr::addr_of_mut!((*task).entry));
-            ((*task).proc_0.expect("non-null function pointer"))(task);
-            ((*task).destr.expect("non-null function pointer"))(task);
+            ((*task).proc_0.unwrap_unchecked())(task);
+            ((*task).destr.unwrap_unchecked())(task);
         }
         liter = ltmp;
         ltmp = (*liter).next;
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn flush_pending_tasks(target: LONG) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn remove_target_tasks(target: LONG) {
-    let thread_data: *mut thread_data_t = get_thread_data(FALSE);
+    let thread_data: *mut thread_data_t = get_thread_data((FALSE) as BOOL);
     let mut liter: *mut list = core::ptr::null_mut();
     let mut ltmp: *mut list = core::ptr::null_mut();
     let mut timer: *mut task_timer_t = core::ptr::null_mut();
@@ -148,7 +148,7 @@ pub unsafe extern "C" fn remove_target_tasks(target: LONG) {
             as *mut task_t;
         if (*task).target_magic == target {
             list_remove(core::ptr::addr_of_mut!((*task).entry));
-            ((*task).destr)(task);
+            (((*task).destr).unwrap_unchecked())(task);
         }
         liter = ltmp;
         ltmp = (*liter).next;
@@ -172,7 +172,7 @@ unsafe extern "C" fn queue_timer(thread_data: *mut thread_data_t, timer: *mut ta
             > (*timer).time
     {
         list_add_head(&raw mut (*thread_data).timer_list, &raw mut (*timer).entry);
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     iter = ((*thread_data).timer_list.next as *mut u8)
@@ -180,14 +180,14 @@ unsafe extern "C" fn queue_timer(thread_data: *mut thread_data_t, timer: *mut ta
     while &raw mut (*iter).entry != &raw mut (*thread_data).timer_list {
         if (*iter).time > (*timer).time {
             list_add_tail(&raw mut (*iter).entry, &raw mut (*timer).entry);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         iter = ((*iter).entry.next as *mut u8)
             .sub(core::mem::offset_of!(task_timer_t, entry)) as *mut task_timer_t;
     }
 
     list_add_tail(&raw mut (*thread_data).timer_list, &raw mut (*timer).entry);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn set_task_timer(window: *mut HTMLInnerWindow, msec: DWORD, interval: BOOL, disp: *mut IDispatch, id: *mut LONG) -> HRESULT {
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn set_task_timer(window: *mut HTMLInnerWindow, msec: DWOR
 
     static mut id_cnt: DWORD = 0x20000000;
 
-    thread_data = get_thread_data(TRUE);
+    thread_data = get_thread_data((TRUE) as BOOL);
     if thread_data.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -218,7 +218,7 @@ pub unsafe extern "C" fn set_task_timer(window: *mut HTMLInnerWindow, msec: DWOR
     (*timer).disp = disp;
 
     if queue_timer(thread_data, timer) != 0 {
-        SetTimer((*thread_data).thread_hwnd, TIMER_ID as UINT_PTR, msec as UINT, core::ptr::null_mut());
+        SetTimer((*thread_data).thread_hwnd, TIMER_ID as UINT_PTR, msec as UINT, None);
     }
 
     *id = (*timer).id as LONG;
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn set_task_timer(window: *mut HTMLInnerWindow, msec: DWOR
 }
 #[no_mangle]
 pub unsafe extern "C" fn clear_task_timer(window: *mut HTMLInnerWindow, interval: BOOL, id: DWORD) -> HRESULT {
-    let thread_data: *mut thread_data_t = get_thread_data(FALSE);
+    let thread_data: *mut thread_data_t = get_thread_data((FALSE) as BOOL);
     if thread_data.is_null() {
         return S_OK;
     }
@@ -277,11 +277,11 @@ unsafe extern "C" fn process_timer() -> LRESULT {
     let mut timer: *mut task_timer_t = core::ptr::null_mut();
     let mut last_timer: *mut task_timer_t;
 
-    thread_data = get_thread_data(FALSE);
+    thread_data = get_thread_data((FALSE) as BOOL);
     assert(!thread_data.is_null());
 
     if list_empty(&raw mut (*thread_data).timer_list) != 0 {
-        KillTimer((*thread_data).thread_hwnd, TIMER_ID);
+        KillTimer((*thread_data).thread_hwnd, (TIMER_ID) as UINT_PTR);
         return 0;
     }
 
@@ -294,13 +294,13 @@ unsafe extern "C" fn process_timer() -> LRESULT {
                 .sub(core::mem::offset_of!(task_timer_t, entry)) as *mut task_timer_t;
             SetTimer(
                 (*thread_data).thread_hwnd,
-                TIMER_ID,
+                (TIMER_ID) as UINT_PTR,
                 if (*timer).time > tc {
                     (*timer).time.wrapping_sub(tc)
                 } else {
                     0
                 },
-                core::ptr::null_mut(),
+                None,
             );
             return 0;
         }
@@ -311,9 +311,9 @@ unsafe extern "C" fn process_timer() -> LRESULT {
         if (*timer).time > tc {
             SetTimer(
                 (*thread_data).thread_hwnd,
-                TIMER_ID,
+                (TIMER_ID) as UINT_PTR,
                 (*timer).time.wrapping_sub(tc),
-                core::ptr::null_mut(),
+                None,
             );
             return 0;
         }
@@ -337,20 +337,20 @@ unsafe extern "C" fn process_timer() -> LRESULT {
         }
     }
 
-    KillTimer((*thread_data).thread_hwnd, TIMER_ID);
+    KillTimer((*thread_data).thread_hwnd, (TIMER_ID) as UINT_PTR);
     return 0;
 }
 
 unsafe extern "system" fn hidden_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     match msg {
         WM_PROCESSTASK => {
-            while 1 {
+            while true {
                 let task: *mut task_t = pop_task();
                 if task.is_null() {
                     break;
                 }
-                (*task).proc_0.expect("non-null function pointer")(task);
-                (*task).destr.expect("non-null function pointer")(task);
+                (*task).proc_0.unwrap_unchecked()(task);
+                (*task).destr.unwrap_unchecked()(task);
             }
             return 0 as LRESULT;
         }
@@ -360,26 +360,7 @@ unsafe extern "system" fn hidden_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lPa
         _ => {}
     }
     if msg > (WM_USER) as UINT {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/task.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"hidden_proc\0" as *const u8 as *const ::core::ffi::c_char,
-                311 as ::core::ffi::c_int,
-                b"(%p %d %lx %lx)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                hwnd,
-                msg,
-                wParam,
-                lParam,
-            );
-        }
+        WINE_FIXME!("(%p %d %lx %lx)\n", hwnd, msg, wParam, lParam);
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -426,7 +407,7 @@ unsafe extern "C" fn create_thread_hwnd() -> HWND {
 }
 #[no_mangle]
 pub unsafe extern "C" fn get_thread_hwnd() -> HWND {
-    let thread_data: *mut thread_data_t = get_thread_data(TRUE);
+    let thread_data: *mut thread_data_t = get_thread_data((TRUE) as BOOL);
     if thread_data.is_null() {
         return core::ptr::null_mut();
     }

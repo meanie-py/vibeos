@@ -5,13 +5,9 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -37,6 +33,7 @@ static mut HTMLEmbedElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLEmbedElement {
     pub element: HTMLElement,
     pub IHTMLEmbedElement_iface: IHTMLEmbedElement,
@@ -116,24 +113,7 @@ unsafe extern "system" fn HTMLEmbedElement_get_palete(
     p: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_get_palete\0" as *const u8 as *const i8,
-            102i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -142,47 +122,13 @@ unsafe extern "system" fn HTMLEmbedElement_get_pluginspage(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEmbedElement_get_pluginspage\0" as *const u8 as *const ::core::ffi::c_char,
-            109 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLEmbedElement_put_src(iface: *mut IHTMLEmbedElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEmbedElement_put_src\0" as *const u8 as *const ::core::ffi::c_char,
-            116 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const u16),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const u16));
     return E_NOTIMPL;
 }
 
@@ -196,21 +142,7 @@ unsafe extern "system" fn HTMLEmbedElement_put_units(
     v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_put_units\0" as *const u8 as *const i8,
-            130 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -219,21 +151,7 @@ unsafe extern "system" fn HTMLEmbedElement_get_units(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_get_units\0" as *const u8 as *const i8,
-            137i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -250,20 +168,7 @@ unsafe extern "system" fn HTMLEmbedElement_get_name(iface: *mut IHTMLEmbedElemen
 
 unsafe extern "system" fn HTMLEmbedElement_put_width(iface: *mut IHTMLEmbedElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0".as_ptr() as *const i8,
-            b"HTMLEmbedElement_put_width\0".as_ptr() as *const i8,
-            158 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -272,47 +177,13 @@ unsafe extern "system" fn HTMLEmbedElement_get_width(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_get_width\0" as *const u8 as *const i8,
-            165i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLEmbedElement_put_height(iface: *mut IHTMLEmbedElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_put_height\0" as *const u8 as *const i8,
-            172i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -321,21 +192,7 @@ unsafe extern "system" fn HTMLEmbedElement_get_height(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLEmbedElement = impl_from_IHTMLEmbedElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlembed.c\0"
-                as *const u8 as *const i8,
-            b"HTMLEmbedElement_get_height\0" as *const u8 as *const i8,
-            179i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -352,11 +209,11 @@ unsafe extern "C" fn HTMLEmbedElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLEmbedElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IHTMLEmbedElement_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
         *ppv = &raw mut (*This).IHTMLEmbedElement_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLEmbedElement, riid) {
+    } else if IsEqualGUID!(&raw const IID_IHTMLEmbedElement, riid) {
         *ppv = &raw mut (*This).IHTMLEmbedElement_iface as *mut ::core::ffi::c_void;
     } else {
         return HTMLElement_QI(&raw mut (*This).element.node, riid, ppv);
@@ -372,11 +229,7 @@ unsafe extern "C" fn HTMLEmbedElement_destructor(iface: *mut HTMLDOMNode) {
     HTMLElement_destructor(core::ptr::addr_of_mut!((*This).element.node));
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLEmbedElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLEmbedElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLEmbedElement = core::ptr::null_mut::<HTMLEmbedElement>();
     ret = heap_alloc_zero(core::mem::size_of::<HTMLEmbedElement>() as size_t)
         as *mut HTMLEmbedElement;
@@ -422,10 +275,10 @@ pub static HTMLEmbedElementVtbl: IHTMLEmbedElementVtbl = IHTMLEmbedElementVtbl {
 };
 
 /// htmlembed.c:239 `static const NodeImplVtbl HTMLEmbedElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLEmbedElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLEmbedElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLEmbedElement_QI),
     destructor: Some(HTMLEmbedElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -442,3 +295,7 @@ pub static HTMLEmbedElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLEmbedElement(iface: *mut IHTMLEmbedElement) -> *mut HTMLEmbedElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLEmbedElement, IHTMLEmbedElement_iface)) as *mut HTMLEmbedElement
+}

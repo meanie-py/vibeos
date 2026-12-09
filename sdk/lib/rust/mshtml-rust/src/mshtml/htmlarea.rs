@@ -6,13 +6,11 @@ use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlanchor::handle_link_click_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
     fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-    static __wine_dbch___default: *mut __wine_debug_channel;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -39,6 +37,7 @@ static mut HTMLAreaElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLAreaElement {
     pub element: HTMLElement,
     pub IHTMLAreaElement_iface: IHTMLAreaElement,
@@ -47,7 +46,6 @@ pub struct HTMLAreaElement {
 
 pub type PHTMLAreaElement = *mut HTMLAreaElement;
 
-const __WINE_DBCL_FIXME: u32 = 2; // wine debug class index for FIXME
 
 unsafe extern "system" fn HTMLAreaElement_QueryInterface(iface: *mut IHTMLAreaElement, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
@@ -129,20 +127,7 @@ unsafe extern "system" fn HTMLAreaElement_put_shape(iface: *mut IHTMLAreaElement
 
 unsafe extern "system" fn HTMLAreaElement_get_shape(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
-            b"HTMLAreaElement_get_shape\0".as_ptr() as *const i8,
-            97i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -151,21 +136,7 @@ unsafe extern "system" fn HTMLAreaElement_put_coords(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAreaElement_put_coords\0" as *const u8 as *const i8,
-            104 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -185,46 +156,12 @@ unsafe extern "system" fn HTMLAreaElement_get_href(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_get_href\0" as *const u8 as *const ::core::ffi::c_char,
-            125 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_put_target(iface: *mut IHTMLAreaElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_target\0" as *const u8 as *const ::core::ffi::c_char,
-            132 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -238,50 +175,20 @@ unsafe extern "system" fn HTMLAreaElement_put_alt(
     v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_alt\0" as *const u8 as *const ::core::ffi::c_char,
-            146 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_get_alt(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 static HTMLAreaElement_put_noHref: unsafe extern "system" fn(*mut IHTMLAreaElement, VARIANT_BOOL) -> HRESULT = {
     unsafe extern "system" fn HTMLAreaElement_put_noHref(iface: *mut IHTMLAreaElement, v: VARIANT_BOOL) -> HRESULT {
         let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-        if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
-                b"HTMLAreaElement_put_noHref\0".as_ptr() as *const i8,
-                160i32,
-                b"(%p)->(%i)\n\0".as_ptr() as *const i8,
-                This,
-                v as i32,
-            );
-        }
+        WINE_FIXME!("(%p)->(%i)\n", This, v as i32);
         return E_NOTIMPL;
     }
     HTMLAreaElement_put_noHref
@@ -291,24 +198,7 @@ unsafe extern "system" fn HTMLAreaElement_get_noHref(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_get_noHref\0" as *const u8 as *const ::core::ffi::c_char,
-            167 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -317,104 +207,30 @@ unsafe extern "system" fn HTMLAreaElement_put_host(
     v: BSTR,
 ) -> HRESULT {
     let This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAreaElement_put_host\0" as *const u8 as *const i8,
-            174i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const u16),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const u16));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_get_host(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
-            b"HTMLAreaElement_get_host\0".as_ptr() as *const i8,
-            181 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_put_hostname(mut iface: *mut IHTMLAreaElement, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_hostname\0" as *const u8 as *const ::core::ffi::c_char,
-            188 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_get_hostname(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << (__WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
-            b"HTMLAreaElement_get_hostname\0".as_ptr() as *const i8,
-            195,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_put_pathname(mut iface: *mut IHTMLAreaElement, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_pathname\0" as *const u8 as *const ::core::ffi::c_char,
-            202 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -423,43 +239,12 @@ unsafe extern "system" fn HTMLAreaElement_get_pathname(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAreaElement_get_pathname\0" as *const u8 as *const i8,
-            209 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_put_port(mut iface: *mut IHTMLAreaElement, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_port\0" as *const u8 as *const ::core::ffi::c_char,
-            216 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -483,7 +268,7 @@ unsafe extern "system" fn HTMLAreaElement_get_port(iface: *mut IHTMLAreaElement,
 }
 unsafe extern "system" fn HTMLAreaElement_put_protocol(iface: *mut IHTMLAreaElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    DPRINT1!(
+    FIXME!(
         "(%p)->(%s)\n",
         This,
         debugstr_w(v as *const WCHAR)
@@ -496,24 +281,7 @@ unsafe extern "system" fn HTMLAreaElement_get_protocol(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_get_protocol\0" as *const u8 as *const ::core::ffi::c_char,
-            237 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -522,88 +290,24 @@ unsafe extern "system" fn HTMLAreaElement_put_search(
     v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_search\0" as *const u8 as *const ::core::ffi::c_char,
-            244 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_get_search(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_get_search\0" as *const u8 as *const ::core::ffi::c_char,
-            251 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_put_hash(mut iface: *mut IHTMLAreaElement, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_hash\0" as *const u8 as *const ::core::ffi::c_char,
-            258 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAreaElement_get_hash(iface: *mut IHTMLAreaElement, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
-            b"HTMLAreaElement_get_hash\0".as_ptr() as *const i8,
-            265 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -614,7 +318,7 @@ unsafe extern "system" fn HTMLAreaElement_put_onblur(iface: *mut IHTMLAreaElemen
 
 unsafe extern "system" fn HTMLAreaElement_get_onblur(iface: *mut IHTMLAreaElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_put_onfocus(
@@ -622,24 +326,7 @@ unsafe extern "system" fn HTMLAreaElement_put_onfocus(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_onfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            286 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            &raw mut v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, &raw mut v);
     return E_NOTIMPL;
 }
 
@@ -650,24 +337,7 @@ unsafe extern "system" fn HTMLAreaElement_get_onfocus(iface: *mut IHTMLAreaEleme
 
 unsafe extern "system" fn HTMLAreaElement_put_tabIndex(iface: *mut IHTMLAreaElement, v: ::core::ffi::c_short) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_put_tabIndex\0" as *const u8 as *const ::core::ffi::c_char,
-            300 as ::core::ffi::c_int,
-            b"(%p)->(%i)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v as ::core::ffi::c_int,
-        );
-    }
+    WINE_FIXME!("(%p)->(%i)\n", This, v as ::core::ffi::c_int);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAreaElement_get_tabIndex(
@@ -680,23 +350,7 @@ unsafe extern "system" fn HTMLAreaElement_get_tabIndex(
 }
 unsafe extern "system" fn HTMLAreaElement_focus(mut iface: *mut IHTMLAreaElement) -> HRESULT {
     let mut This: *mut HTMLAreaElement = impl_from_IHTMLAreaElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlarea.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAreaElement_focus\0" as *const u8 as *const ::core::ffi::c_char,
-            314 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -720,26 +374,8 @@ unsafe extern "C" fn HTMLAreaElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLAreaElement), riid) != 0 {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlarea.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLAreaElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                381 as core::ffi::c_int,
-                b"(%p)->(IID_IHTMLAreaElement %p)\n\0" as *const u8
-                    as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLAreaElement), riid) != false {
+        WINE_TRACE!("(%p)->(IID_IHTMLAreaElement %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAreaElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(
@@ -768,14 +404,14 @@ unsafe extern "C" fn HTMLAreaElement_handle_event(
         'fallback: {
             nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null_mut());
             nsres = nsIDOMHTMLAreaElement_GetHref((*This).nsarea, core::ptr::addr_of_mut!(href_str));
-            if NS_FAILED(nsres) != 0 {
+            if NS_FAILED!(nsres) != 0 {
                 ERR!("Could not get area href: %08x\n", nsres);
                 break 'fallback;
             }
 
             nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null_mut());
             nsres = nsIDOMHTMLAreaElement_GetTarget((*This).nsarea, core::ptr::addr_of_mut!(target_str));
-            if NS_FAILED(nsres) != 0 {
+            if NS_FAILED!(nsres) != 0 {
                 ERR!("Could not get area target: %08x\n", nsres);
                 break 'fallback;
             }
@@ -801,11 +437,7 @@ unsafe extern "C" fn HTMLAreaElement_handle_event(
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLAreaElement_Create(
-    mut doc: *mut HTMLDocumentNode,
-    mut nselem: *mut nsIDOMHTMLElement,
-    mut elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLAreaElement_Create(mut doc: *mut HTMLDocumentNode, mut nselem: *mut nsIDOMHTMLElement, mut elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLAreaElement = core::ptr::null_mut::<HTMLAreaElement>();
     let mut nsres: nsresult = 0;
     ret = heap_alloc_zero(core::mem::size_of::<HTMLAreaElement>() as size_t) as *mut HTMLAreaElement;
@@ -877,10 +509,10 @@ pub static HTMLAreaElementVtbl: IHTMLAreaElementVtbl = IHTMLAreaElementVtbl {
 };
 
 /// htmlarea.c:422 `static const NodeImplVtbl HTMLAreaElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLAreaElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLAreaElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -897,3 +529,7 @@ pub static HTMLAreaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLAreaElement(iface: *mut IHTMLAreaElement) -> *mut HTMLAreaElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLAreaElement, IHTMLAreaElement_iface)) as *mut HTMLAreaElement
+}

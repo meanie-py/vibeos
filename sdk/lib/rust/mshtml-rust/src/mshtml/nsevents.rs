@@ -1,7 +1,6 @@
 use crate::mshtml::editor::handle_edit_event;
 use crate::mshtml::editor::handle_edit_load;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -44,6 +43,7 @@ static mut loadW: [PRUnichar; 5] = [
 ];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsEventListener {
     pub nsIDOMEventListener_iface: nsIDOMEventListener,
     pub This: *mut nsDocumentEventListener,
@@ -70,11 +70,11 @@ unsafe extern "C" fn release_listener(This: *mut nsDocumentEventListener) -> LON
 }
 unsafe extern "C" fn impl_from_nsIDOMEventListener(iface: *mut nsIDOMEventListener) -> *mut nsEventListener {
     (iface as ULONG_PTR).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<nsEventListener>()).nsIDOMEventListener_iface)
+        core::mem::offset_of!(nsEventListener, nsIDOMEventListener_iface)
             as ULONG_PTR,
     ) as *mut nsEventListener
 }
-unsafe extern "C" fn nsDOMEventListener_QueryInterface(
+unsafe extern "system" fn nsDOMEventListener_QueryInterface(
     iface: *mut nsIDOMEventListener,
     riid: nsIIDRef,
     result: *mut *mut core::ffi::c_void,
@@ -83,9 +83,9 @@ unsafe extern "C" fn nsDOMEventListener_QueryInterface(
 
     *result = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_nsISupports, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_nsISupports, riid) != false {
         *result = &raw mut (*This).nsIDOMEventListener_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_nsIDOMEventListener, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_nsIDOMEventListener, riid) != false {
         *result = &raw mut (*This).nsIDOMEventListener_iface as *mut core::ffi::c_void;
     }
 
@@ -96,13 +96,13 @@ unsafe extern "C" fn nsDOMEventListener_QueryInterface(
 
     return NS_NOINTERFACE;
 }
-unsafe extern "C" fn nsDOMEventListener_AddRef(iface: *mut nsIDOMEventListener) -> nsrefcnt {
+unsafe extern "system" fn nsDOMEventListener_AddRef(iface: *mut nsIDOMEventListener) -> nsrefcnt {
     let mut This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*(*This).This).ref_));
 
     return ref_0 as nsrefcnt;
 }
-unsafe extern "C" fn nsDOMEventListener_Release(iface: *mut nsIDOMEventListener) -> nsrefcnt {
+unsafe extern "system" fn nsDOMEventListener_Release(iface: *mut nsIDOMEventListener) -> nsrefcnt {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
 
     return release_listener((*This).This) as nsrefcnt;
@@ -114,7 +114,7 @@ unsafe extern "C" fn is_doc_child_focus(nscontainer: *mut NSContainer) -> BOOL {
     }
     (hwnd != core::ptr::null_mut()) as BOOL
 }
-unsafe extern "C" fn handle_blur(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
+unsafe extern "system" fn handle_blur(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let doc: *mut HTMLDocumentNode = (*(*This).This).doc;
     let mut doc_obj: *mut HTMLDocumentObj = core::ptr::null_mut();
@@ -125,13 +125,13 @@ unsafe extern "C" fn handle_blur(iface: *mut nsIDOMEventListener, event: *mut ns
     doc_obj = (*doc).basedoc.doc_obj;
 
     if (*doc_obj).focus != 0 && is_doc_child_focus((*doc_obj).nscontainer) == 0 {
-        (*doc_obj).focus = FALSE;
+        (*doc_obj).focus = (FALSE as i32);
         notif_focus(doc_obj);
     }
 
     return NS_OK;
 }
-unsafe extern "C" fn handle_focus(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
+unsafe extern "system" fn handle_focus(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let doc: *mut HTMLDocumentNode = (*(*This).This).doc;
     let mut doc_obj: *mut HTMLDocumentObj;
@@ -140,12 +140,12 @@ unsafe extern "C" fn handle_focus(iface: *mut nsIDOMEventListener, event: *mut n
     }
     doc_obj = (*doc).basedoc.doc_obj;
     if (*doc_obj).focus == 0 {
-        (*doc_obj).focus = TRUE;
+        (*doc_obj).focus = (TRUE as i32);
         notif_focus(doc_obj);
     }
     return NS_OK;
 }
-unsafe extern "C" fn handle_keypress(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
+unsafe extern "system" fn handle_keypress(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let doc: *mut HTMLDocumentNode = (*(*This).This).doc;
     let mut doc_obj: *mut HTMLDocumentObj = core::ptr::null_mut();
@@ -190,7 +190,7 @@ unsafe extern "C" fn handle_docobj_load(doc: *mut HTMLDocumentObj) {
         if !olecmd.is_null() {
             let mut progress: VARIANT = core::mem::zeroed();
 
-            V_VT(core::ptr::addr_of_mut!(progress)) = VT_I4 as VARTYPE;
+            V_VT!(core::ptr::addr_of_mut!(progress)) = VT_I4 as VARTYPE;
             V_I4(core::ptr::addr_of_mut!(progress)) = 0 as LONG;
             IOleCommandTarget_Exec(
                 olecmd,
@@ -234,7 +234,7 @@ unsafe extern "C" fn handle_docobj_load(doc: *mut HTMLDocumentObj) {
         IOleCommandTarget_Release(olecmd);
     }
 }
-unsafe extern "C" fn handle_load(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
+unsafe extern "system" fn handle_load(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let doc: *mut HTMLDocumentNode = (*(*This).This).doc;
     let mut doc_obj: *mut HTMLDocumentObj = core::ptr::null_mut();
@@ -262,7 +262,7 @@ unsafe extern "C" fn handle_load(iface: *mut nsIDOMEventListener, event: *mut ns
             IAdviseSink_OnViewChange((*doc_obj).view_sink, DVASPECT_CONTENT, -1);
         }
 
-        set_statustext(doc_obj, IDS_STATUS_DONE, core::ptr::null_mut());
+        set_statustext(doc_obj, (IDS_STATUS_DONE) as INT, core::ptr::null_mut());
 
         update_title(doc_obj);
     }
@@ -285,11 +285,11 @@ unsafe extern "C" fn handle_load(iface: *mut nsIDOMEventListener, event: *mut ns
         flush_pending_tasks((*doc).basedoc.task_magic);
 
         nsres = nsIDOMHTMLDocument_GetBody((*doc).nsdoc, core::ptr::addr_of_mut!(nsbody));
-        if NS_SUCCEEDED(nsres) && !nsbody.is_null() {
+        if NS_SUCCEEDED!(nsres) && !nsbody.is_null() {
             fire_event(
                 doc,
                 EVENTID_LOAD,
-                TRUE,
+                (TRUE) as BOOL,
                 nsbody as *mut nsIDOMNode,
                 event,
                 core::ptr::addr_of_mut!((*(*doc).window).base.IDispatchEx_iface) as *mut IDispatch,
@@ -304,7 +304,7 @@ unsafe extern "C" fn handle_load(iface: *mut nsIDOMEventListener, event: *mut ns
     htmldoc_release(core::ptr::addr_of_mut!((*doc).basedoc));
     return nsres;
 }
-unsafe extern "C" fn handle_htmlevent(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
+unsafe extern "system" fn handle_htmlevent(iface: *mut nsIDOMEventListener, event: *mut nsIDOMEvent) -> nsresult {
     let This: *mut nsEventListener = impl_from_nsIDOMEventListener(iface);
     let doc: *mut HTMLDocumentNode = (*(*This).This).doc;
     let mut type_: *const PRUnichar = core::ptr::null();
@@ -326,7 +326,7 @@ unsafe extern "C" fn handle_htmlevent(iface: *mut nsIDOMEventListener, event: *m
     nsAString_Finish(core::ptr::addr_of_mut!(type_str));
 
     nsres = nsIDOMEvent_GetTarget(event, core::ptr::addr_of_mut!(event_target));
-    if NS_FAILED(nsres) || event_target.is_null() {
+    if NS_FAILED!(nsres) || event_target.is_null() {
         ERR!(b"GetEventTarget failed: %08x\n\0".as_ptr() as PCHAR, nsres);
         return NS_OK;
     }
@@ -337,7 +337,7 @@ unsafe extern "C" fn handle_htmlevent(iface: *mut nsIDOMEventListener, event: *m
         core::ptr::addr_of_mut!(nsnode) as *mut *mut core::ffi::c_void,
     );
     nsIDOMEventTarget_Release(event_target);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIDOMNode: %08x\n\0".as_ptr() as PCHAR, nsres);
         return NS_OK;
     }
@@ -345,7 +345,7 @@ unsafe extern "C" fn handle_htmlevent(iface: *mut nsIDOMEventListener, event: *m
     fire_event(
         doc,
         eid,
-        TRUE,
+        (TRUE) as BOOL,
         nsnode,
         event,
         core::ptr::null_mut(),
@@ -366,7 +366,7 @@ unsafe extern "C" fn init_event(
     nsAString_InitDepend(&mut type_str, type_);
     nsres = nsIDOMEventTarget_AddEventListener(target, &mut type_str, listener, capture, FALSE, 1);
     nsAString_Finish(&mut type_str);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"AddEventTarget failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
     }
 }
@@ -391,7 +391,7 @@ pub unsafe extern "C" fn add_nsevent_listener(doc: *mut HTMLDocumentNode, nsnode
             &raw mut target as *mut *mut core::ffi::c_void,
         );
     }
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIDOMEventTarget interface: %08x\n\0".as_ptr() as PCHAR, nsres);
         return;
     }
@@ -399,7 +399,7 @@ pub unsafe extern "C" fn add_nsevent_listener(doc: *mut HTMLDocumentNode, nsnode
         target,
         type_ as *const PRUnichar,
         &raw mut (*(*doc).nsevent_listener).htmlevent_listener.nsIDOMEventListener_iface,
-        TRUE,
+        (TRUE) as BOOL,
     );
     nsIDOMEventTarget_Release(target);
 }
@@ -417,7 +417,7 @@ unsafe extern "C" fn detach_nslistener(doc: *mut HTMLDocumentNode, type_: *const
         &raw const IID_nsIDOMEventTarget,
         &raw mut target as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIDOMEventTarget interface: %08x\n\0".as_ptr() as PCHAR, nsres);
         return;
     }
@@ -431,7 +431,7 @@ unsafe extern "C" fn detach_nslistener(doc: *mut HTMLDocumentNode, type_: *const
     );
     nsAString_Finish(&raw mut type_str);
     nsIDOMEventTarget_Release(target);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"RemoveEventTarget failed: %08x\n\0".as_ptr() as PCHAR, nsres);
     }
 }
@@ -441,7 +441,7 @@ pub unsafe extern "C" fn detach_nsevent(doc: *mut HTMLDocumentNode, type_: *cons
 }
 #[no_mangle]
 pub unsafe extern "C" fn release_nsevents(doc: *mut HTMLDocumentNode) {
-    let listener: *mut nsDocumentEventListener = (*doc).nsevent_listener;
+    let listener: *mut nsDocumentEventListener = ((*doc).nsevent_listener).cast();
 
     if listener.is_null() {
         return;
@@ -451,30 +451,30 @@ pub unsafe extern "C" fn release_nsevents(doc: *mut HTMLDocumentNode) {
         doc,
         &raw const blurW as *const WCHAR,
         &raw mut (*listener).blur_listener,
-        TRUE,
+        (TRUE) as cpp_bool,
     );
     detach_nslistener(
         doc,
         &raw const focusW as *const WCHAR,
         &raw mut (*listener).focus_listener,
-        TRUE,
+        (TRUE) as cpp_bool,
     );
     detach_nslistener(
         doc,
         &raw const keypressW as *const WCHAR,
         &raw mut (*listener).keypress_listener,
-        FALSE,
+        (FALSE) as cpp_bool,
     );
     detach_nslistener(
         doc,
         &raw const loadW as *const WCHAR,
         &raw mut (*listener).load_listener,
-        TRUE,
+        (TRUE) as cpp_bool,
     );
 
     (*listener).doc = core::ptr::null_mut::<HTMLDocumentNode>();
     release_listener(listener);
-    (*doc).nsevent_listener = core::ptr::null_mut::<nsDocumentEventListener>();
+    (*doc).nsevent_listener = (core::ptr::null_mut::<nsDocumentEventListener>()).cast();
 }
 #[no_mangle]
 pub unsafe extern "C" fn init_nsevents(doc: *mut HTMLDocumentNode) {
@@ -496,14 +496,14 @@ pub unsafe extern "C" fn init_nsevents(doc: *mut HTMLDocumentNode) {
     init_listener(&raw mut (*listener).load_listener, listener, &raw const load_vtbl);
     init_listener(&raw mut (*listener).htmlevent_listener, listener, &raw const htmlevent_vtbl);
 
-    (*doc).nsevent_listener = listener;
+    (*doc).nsevent_listener = (listener).cast();
 
     nsres = nsIDOMWindow_QueryInterface(
         (*(*doc).basedoc.window).nswindow,
         &raw const IID_nsIDOMEventTarget,
         &raw mut target as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!(b"Could not get nsIDOMEventTarget interface: %08x\n\0".as_ptr() as PCHAR, nsres);
         return;
     }
@@ -512,25 +512,25 @@ pub unsafe extern "C" fn init_nsevents(doc: *mut HTMLDocumentNode) {
         target,
         &raw const blurW as *const PRUnichar,
         &raw mut (*listener).blur_listener.nsIDOMEventListener_iface,
-        TRUE,
+        (TRUE) as BOOL,
     );
     init_event(
         target,
         &raw const focusW as *const PRUnichar,
         &raw mut (*listener).focus_listener.nsIDOMEventListener_iface,
-        TRUE,
+        (TRUE) as BOOL,
     );
     init_event(
         target,
         &raw const keypressW as *const PRUnichar,
         &raw mut (*listener).keypress_listener.nsIDOMEventListener_iface,
-        FALSE,
+        (FALSE) as BOOL,
     );
     init_event(
         target,
         &raw const loadW as *const PRUnichar,
         &raw mut (*listener).load_listener.nsIDOMEventListener_iface,
-        TRUE,
+        (TRUE) as BOOL,
     );
 
     nsIDOMEventTarget_Release(target);

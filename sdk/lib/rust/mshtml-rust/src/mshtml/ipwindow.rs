@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -23,13 +22,13 @@ unsafe extern "C" fn impl_from_IOleInPlaceFrame(iface: *mut IOleInPlaceFrame) ->
 unsafe extern "system" fn InPlaceFrame_QueryInterface(iface: *mut IOleInPlaceFrame, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut InPlaceFrame = impl_from_IOleInPlaceFrame(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceFrame_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleWindow, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleWindow, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceFrame_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceUIWindow, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceUIWindow, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceFrame_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceFrame, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceFrame, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceFrame_iface as *mut core::ffi::c_void;
     } else {
         WARN!(
@@ -150,11 +149,11 @@ unsafe extern "C" fn impl_from_IOleInPlaceUIWindow(iface: *mut IOleInPlaceUIWind
 unsafe extern "system" fn InPlaceUIWindow_QueryInterface(iface: *mut IOleInPlaceUIWindow, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut InPlaceUIWindow = impl_from_IOleInPlaceUIWindow(iface);
 
-    if IsEqualGUID(&IID_IUnknown, riid) {
+    if IsEqualGUID!(&IID_IUnknown, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceUIWindow_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IOleWindow, riid) {
+    } else if IsEqualGUID!(&IID_IOleWindow, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceUIWindow_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IOleInPlaceUIWindow, riid) {
+    } else if IsEqualGUID!(&IID_IOleInPlaceUIWindow, riid) {
         *ppv = core::ptr::addr_of_mut!((*This).IOleInPlaceUIWindow_iface) as *mut core::ffi::c_void;
     } else {
         WARN!(b"Unsopported interface %s\n\0".as_ptr() as PCHAR, debugstr_mshtml_guid(riid));

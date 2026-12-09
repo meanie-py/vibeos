@@ -4,8 +4,7 @@ use crate::mshtml::htmlnode::HTMLDOMNode_destructor;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::dispex::init_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -34,6 +33,7 @@ static mut HTMLDOMTextNode_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLDOMTextNode {
     pub node: HTMLDOMNode,
     pub IHTMLDOMTextNode_iface: IHTMLDOMTextNode,
@@ -118,25 +118,11 @@ unsafe extern "system" fn HTMLDOMTextNode_put_data(iface: *mut IHTMLDOMTextNode,
     let mut This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDOMTextNode_put_data\0" as *const u8 as *const i8,
-            93 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMText_SetData((*This).nstext, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    return if NS_SUCCEEDED(nsres) {
+    return if NS_SUCCEEDED!(nsres) {
         S_OK
     } else {
         E_FAIL
@@ -150,21 +136,7 @@ unsafe extern "system" fn HTMLDOMTextNode_get_data(
     let This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode_get_data\0" as *const u8 as *const ::core::ffi::c_char,
-            107 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut nsstr, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMText_GetData((*This).nstext, &raw mut nsstr);
     return return_nsstr(nsres, &raw mut nsstr, p);
@@ -181,7 +153,7 @@ unsafe extern "system" fn HTMLDOMTextNode_get_length(iface: *mut IHTMLDOMTextNod
     let mut nsres: nsresult;
 
     nsres = nsIDOMText_GetLength((*This).nstext, core::ptr::addr_of_mut!(length));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLength failed: %08x\n", nsres);
     }
 
@@ -197,7 +169,7 @@ unsafe extern "system" fn HTMLDOMTextNode_splitText(iface: *mut IHTMLDOMTextNode
     let mut hres: HRESULT;
 
     nsres = nsIDOMText_SplitText((*This).nstext, offset as UINT32, core::ptr::addr_of_mut!(text));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SplitText failed: %x08x\n", nsres);
         return E_FAIL;
     }
@@ -207,7 +179,7 @@ unsafe extern "system" fn HTMLDOMTextNode_splitText(iface: *mut IHTMLDOMTextNode
         return S_OK;
     }
 
-    hres = get_node((*This).node.doc, text as *mut nsIDOMNode, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).node.doc, text as *mut nsIDOMNode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     nsIDOMText_Release(text);
     if hres < 0 {
         return hres;
@@ -270,25 +242,7 @@ unsafe extern "system" fn HTMLDOMTextNode2_Invoke(iface: *mut IHTMLDOMTextNode2,
 }
 unsafe extern "system" fn HTMLDOMTextNode2_substringData(iface: *mut IHTMLDOMTextNode2, offset: LONG, count: LONG, string: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode2_substringData\0" as *const u8 as *const ::core::ffi::c_char,
-            241 as ::core::ffi::c_int,
-            b"(%p)->(%d %d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            offset,
-            count,
-            string,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d %p)\n", This, offset, count, string);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMTextNode2_appendData(iface: *mut IHTMLDOMTextNode2, string: BSTR) -> HRESULT {
@@ -299,7 +253,7 @@ unsafe extern "system" fn HTMLDOMTextNode2_appendData(iface: *mut IHTMLDOMTextNo
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), string as *const PRUnichar);
     nsres = nsIDOMText_AppendData((*This).nstext, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("AppendData failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -313,25 +267,7 @@ unsafe extern "system" fn HTMLDOMTextNode2_insertData(
     string: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode2_insertData\0" as *const u8 as *const ::core::ffi::c_char,
-            267 as ::core::ffi::c_int,
-            b"(%p)->(%d %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            offset,
-            debugstr_w(string as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %s)\n", This, offset, debugstr_w(string as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -341,25 +277,7 @@ unsafe extern "system" fn HTMLDOMTextNode2_deleteData(
     count: LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode2_deleteData\0" as *const u8 as *const ::core::ffi::c_char,
-            274 as ::core::ffi::c_int,
-            b"(%p)->(%d %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            offset,
-            count,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d)\n", This, offset, count);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMTextNode2_replaceData(
@@ -369,26 +287,7 @@ unsafe extern "system" fn HTMLDOMTextNode2_replaceData(
     string: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMTextNode = impl_from_IHTMLDOMTextNode2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode2_replaceData\0" as *const u8 as *const ::core::ffi::c_char,
-            281 as ::core::ffi::c_int,
-            b"(%p)->(%d %d %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            offset,
-            count,
-            debugstr_w(string as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d %s)\n", This, offset, count, debugstr_w(string as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -402,28 +301,10 @@ unsafe extern "C" fn HTMLDOMTextNode_QI(
     ppv: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
     let This: *mut HTMLDOMTextNode = impl_from_HTMLDOMNode(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmltextnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMTextNode_QI\0" as *const u8 as *const ::core::ffi::c_char,
-            309 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_mshtml_guid(riid as *const GUID),
-            ppv,
-        );
-    }
-    if IsEqualGUID(&raw const IID_IHTMLDOMTextNode, riid) != 0 {
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid as *const GUID), ppv);
+    if IsEqualGUID!(&raw const IID_IHTMLDOMTextNode, riid) != false {
         *ppv = &raw mut (*This).IHTMLDOMTextNode_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDOMTextNode2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDOMTextNode2, riid) != false {
         *ppv = &raw mut (*This).IHTMLDOMTextNode2_iface as *mut ::core::ffi::c_void;
     } else {
         return HTMLDOMNode_QI(&raw mut (*This).node, riid, ppv);
@@ -514,10 +395,10 @@ pub static HTMLDOMTextNode2Vtbl: IHTMLDOMTextNode2Vtbl = IHTMLDOMTextNode2Vtbl {
 };
 
 /// htmltextnode.c:331 `static const NodeImplVtbl HTMLDOMTextNodeImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLDOMTextNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLDOMTextNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDOMTextNode_QI),
     destructor: Some(HTMLDOMNode_destructor),
-    cpc_entries: HTMLDOMTextNode_cpc,
+    cpc_entries: (HTMLDOMTextNode_cpc).as_ptr(),
     clone: Some(HTMLDOMTextNode_clone),
     handle_event: None,
     get_attr_col: None,
@@ -534,3 +415,7 @@ pub static HTMLDOMTextNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLDOMTextNode(iface: *mut IHTMLDOMTextNode) -> *mut HTMLDOMTextNode {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLDOMTextNode, IHTMLDOMTextNode_iface)) as *mut HTMLDOMTextNode
+}

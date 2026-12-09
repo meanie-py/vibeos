@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -7,13 +6,13 @@ use core::ffi::c_void;
 pub struct PropertyBag {
     pub IPropertyBag_iface: IPropertyBag,
     pub IPropertyBag2_iface: IPropertyBag2,
-    pub r#ref: LONG,
-    pub props: _LIST_ENTRY,
+    pub ref_: LONG,
+    pub props: list,
 }
 
 #[repr(C)]
 pub struct param_prop_t {
-    pub entry: _LIST_ENTRY,
+    pub entry: list,
     pub name: *mut WCHAR,
     pub value: *mut WCHAR,
 }
@@ -61,17 +60,17 @@ unsafe extern "C" fn add_prop(prop_bag: *mut PropertyBag, name: *const WCHAR, va
 }
 unsafe extern "C" fn impl_from_IPropertyBag(iface: *mut IPropertyBag) -> *mut PropertyBag {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<PropertyBag>()).IPropertyBag_iface) as usize,
+        core::mem::offset_of!(PropertyBag, IPropertyBag_iface) as usize,
     ) as *mut PropertyBag
 }
 unsafe extern "system" fn PropertyBag_QueryInterface(iface: *mut IPropertyBag, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut PropertyBag = impl_from_IPropertyBag(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IPropertyBag_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPropertyBag, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPropertyBag, riid) {
         *ppv = &raw mut (*This).IPropertyBag_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPropertyBag2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPropertyBag2, riid) {
         *ppv = &raw mut (*This).IPropertyBag2_iface as *mut core::ffi::c_void;
     } else {
         WARN!(
@@ -124,10 +123,10 @@ unsafe extern "system" fn PropertyBag_Read(iface: *mut IPropertyBag, pszPropName
         return E_OUTOFMEMORY;
     }
 
-    if (*pVar).n1.n2.vt != VT_BSTR {
+    if (*pVar).n1.n2.vt != (VT_BSTR as u16) {
         let mut hres: HRESULT = 0;
 
-        v.n1.n2.vt = VT_BSTR;
+        v.n1.n2.vt = (VT_BSTR as u16);
         hres = VariantChangeType(pVar as *mut VARIANTARG, &raw mut v, 0, (*pVar).n1.n2.vt);
         SysFreeString(v.n1.n2.n3.bstrVal);
         return hres;
@@ -165,22 +164,7 @@ unsafe extern "system" fn PropertyBag2_Read(iface: *mut IPropertyBag2, cProperti
 
 unsafe extern "system" fn PropertyBag2_Write(iface: *mut IPropertyBag2, cProperties: ULONG, pPropBag: *mut PROPBAG2, pvarValue: *mut VARIANT) -> HRESULT {
     let This: *mut PropertyBag = impl_from_IPropertyBag2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/propbag.c\0".as_ptr() as *const ::core::ffi::c_char,
-            b"PropertyBag2_Write\0".as_ptr() as *const ::core::ffi::c_char,
-            216 as ::core::ffi::c_int,
-            b"(%p)->(%d %p %s)\n\0".as_ptr() as *const ::core::ffi::c_char,
-            This,
-            cProperties,
-            pPropBag,
-            debugstr_variant(pvarValue),
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %p %s)\n", This, cProperties, pPropBag, debugstr_variant(pvarValue));
     return E_NOTIMPL;
 }
 
@@ -240,19 +224,19 @@ unsafe extern "C" fn fill_props(nselem: *mut nsIDOMHTMLElement, prop_bag: *mut P
     nsAString_InitDepend(&raw mut name_str, &raw const paramW as *const PRUnichar);
     nsres = nsIDOMHTMLElement_GetElementsByTagName(nselem, &raw mut name_str, &raw mut params);
     nsAString_Finish(&raw mut name_str);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLCollection_GetLength(params, &raw mut length);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         length = 0;
     }
 
     i = 0;
     while i < length {
         nsres = nsIDOMHTMLCollection_Item(params, i, &raw mut nsnode);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break;
         }
@@ -263,7 +247,7 @@ unsafe extern "C" fn fill_props(nselem: *mut nsIDOMHTMLElement, prop_bag: *mut P
             &raw mut param_elem as *mut *mut core::ffi::c_void,
         );
         nsIDOMNode_Release(nsnode);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break;
         }
@@ -274,14 +258,14 @@ unsafe extern "C" fn fill_props(nselem: *mut nsIDOMHTMLElement, prop_bag: *mut P
             &raw mut name_str,
             &raw mut name,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsres = get_elem_attr_value(
                 param_elem,
                 &raw const valueW as *const WCHAR,
                 &raw mut value_str,
                 &raw mut value,
             );
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 hres = add_prop(prop_bag, name as *const WCHAR, value as *const WCHAR);
                 nsAString_Finish(&raw mut value_str);
             }
@@ -293,7 +277,7 @@ unsafe extern "C" fn fill_props(nselem: *mut nsIDOMHTMLElement, prop_bag: *mut P
         if hres < 0 {
             break;
         }
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break;
         }

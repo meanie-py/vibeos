@@ -7,13 +7,9 @@ use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::htmlelem::unsafe_impl_from_IHTMLElement;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -39,6 +35,7 @@ static mut HTMLSelectElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLSelectElement {
     pub element: HTMLElement,
     pub IHTMLSelectElement_iface: IHTMLSelectElement,
@@ -46,8 +43,7 @@ pub struct HTMLSelectElement {
 }
 pub type PHTMLSelectElement = *mut HTMLSelectElement;
 
-pub const MSHTML_DISPID_CUSTOM_MIN: i32 = 0x60000000; // from mshtml dispex headers
-pub const DISPID_OPTIONCOL_0: i32 = MSHTML_DISPID_CUSTOM_MIN;
+pub const DISPID_OPTIONCOL_0: i32 = (MSHTML_DISPID_CUSTOM_MIN as i32);
 
 unsafe extern "C" fn htmlselect_item(This: *mut HTMLSelectElement, i: i32, ret: *mut *mut IDispatch) -> HRESULT {
     let mut nscol: *mut nsIDOMHTMLOptionsCollection = core::ptr::null_mut();
@@ -56,14 +52,14 @@ unsafe extern "C" fn htmlselect_item(This: *mut HTMLSelectElement, i: i32, ret: 
     let mut hres: HRESULT = 0;
 
     nsres = nsIDOMHTMLSelectElement_GetOptions((*This).nsselect, core::ptr::addr_of_mut!(nscol));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOptions failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLOptionsCollection_Item(nscol, i as UINT32, core::ptr::addr_of_mut!(nsnode));
     nsIDOMHTMLOptionsCollection_Release(nscol);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Item failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -74,7 +70,7 @@ unsafe extern "C" fn htmlselect_item(This: *mut HTMLSelectElement, i: i32, ret: 
         hres = get_node(
             (*This).element.node.doc,
             nsnode,
-            TRUE,
+            (TRUE) as BOOL,
             core::ptr::addr_of_mut!(node),
         );
         nsIDOMNode_Release(nsnode);
@@ -139,7 +135,7 @@ unsafe extern "system" fn HTMLSelectElement_put_size(iface: *mut IHTMLSelectElem
     }
 
     nsres = nsIDOMHTMLSelectElement_SetSize((*This).nsselect, v as UINT32);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetSize failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -199,7 +195,7 @@ unsafe extern "system" fn HTMLSelectElement_put_name(iface: *mut IHTMLSelectElem
     nsres = nsIDOMHTMLSelectElement_SetName((*This).nsselect, core::ptr::addr_of_mut!(str));
     nsAString_Finish(core::ptr::addr_of_mut!(str));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetName failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -227,21 +223,7 @@ unsafe extern "system" fn HTMLSelectElement_get_options(
     p: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const i8,
-            b"HTMLSelectElement_get_options\0" as *const u8 as *const i8,
-            226 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     *p = core::ptr::addr_of_mut!((*This).IHTMLSelectElement_iface) as *mut IDispatch;
     IDispatch_AddRef(*p);
@@ -252,23 +234,7 @@ unsafe extern "system" fn HTMLSelectElement_put_onchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLSelectElement_put_onchange\0".as_ptr() as *const i8,
-            237 as i32,
-            b"(%p)->()\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)->()\n", This);
     return set_node_event(
         core::ptr::addr_of_mut!((*This).element.node),
         EVENTID_CHANGE,
@@ -281,21 +247,7 @@ unsafe extern "system" fn HTMLSelectElement_get_onchange(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const i8,
-            b"HTMLSelectElement_get_onchange\0" as *const u8 as *const i8,
-            245i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -304,7 +256,7 @@ unsafe extern "system" fn HTMLSelectElement_put_selectedIndex(iface: *mut IHTMLS
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLSelectElement_SetSelectedIndex((*This).nsselect, v);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("SetSelectedIndex failed: %08x\n", nsres);
     }
 
@@ -317,7 +269,7 @@ unsafe extern "system" fn HTMLSelectElement_get_selectedIndex(iface: *mut IHTMLS
 
     TRACE!("(%p)->(%p)\n", This, p);
     nsres = nsIDOMHTMLSelectElement_GetSelectedIndex((*This).nsselect, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetSelectedIndex failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -333,24 +285,7 @@ unsafe extern "system" fn HTMLSelectElement_get_type(iface: *mut IHTMLSelectElem
         d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLSelectElement_get_type\0" as *const u8 as *const ::core::ffi::c_char,
-            285 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut type_str, ::core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLSelectElement_GetType((*This).nsselect, &raw mut type_str);
     return return_nsstr(nsres, &raw mut type_str, p);
@@ -364,7 +299,7 @@ unsafe extern "system" fn HTMLSelectElement_put_value(iface: *mut IHTMLSelectEle
     nsAString_InitDepend(core::ptr::addr_of_mut!(value_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLSelectElement_SetValue((*This).nsselect, core::ptr::addr_of_mut!(value_str));
     nsAString_Finish(core::ptr::addr_of_mut!(value_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("SetValue failed: %08x\n", nsres);
     }
 
@@ -383,24 +318,7 @@ unsafe extern "system" fn HTMLSelectElement_get_value(
         d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLSelectElement_get_value\0" as *const u8 as *const ::core::ffi::c_char,
-            315 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(
         core::ptr::addr_of_mut!(value_str),
         core::ptr::null::<PRUnichar>(),
@@ -417,7 +335,7 @@ unsafe extern "system" fn HTMLSelectElement_put_disabled(iface: *mut IHTMLSelect
         (*This).nsselect,
         ((v as i32 != VARIANT_FALSE) as i32) as cpp_bool,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetDisabled failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -430,16 +348,16 @@ unsafe extern "system" fn HTMLSelectElement_get_disabled(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    let mut disabled: cpp_bool = FALSE;
+    let mut disabled: cpp_bool = (FALSE) as cpp_bool;
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLSelectElement_GetDisabled((*This).nsselect, core::ptr::addr_of_mut!(disabled));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetDisabled failed: %08x\n", nsres);
         return E_FAIL;
     }
 
-    *p = if disabled {
+    *p = if ((disabled) != 0) {
         VARIANT_TRUE
     } else {
         VARIANT_FALSE
@@ -460,7 +378,7 @@ unsafe extern "system" fn HTMLSelectElement_get_form(iface: *mut IHTMLSelectElem
     }
 
     nsres = nsIDOMHTMLSelectElement_GetForm((*This).nsselect, core::ptr::addr_of_mut!(nsform));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetForm failed: %08x, nsform: %p\n", nsres, nsform);
         *p = core::ptr::null_mut();
         return E_FAIL;
@@ -481,7 +399,7 @@ unsafe extern "system" fn HTMLSelectElement_get_form(iface: *mut IHTMLSelectElem
     hres = get_node(
         (*This).element.node.doc,
         form_node,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMNode_Release(form_node);
@@ -515,7 +433,7 @@ unsafe extern "system" fn HTMLSelectElement_add(iface: *mut IHTMLSelectElement, 
         return E_FAIL;
     }
 
-    match V_VT(core::ptr::addr_of_mut!(before)) as i32 {
+    match V_VT!(core::ptr::addr_of_mut!(before)) as i32 {
         VT_EMPTY | VT_ERROR => {
             nsres = nsIWritableVariant_SetAsEmpty(nsvariant);
         }
@@ -529,11 +447,11 @@ unsafe extern "system" fn HTMLSelectElement_add(iface: *mut IHTMLSelectElement, 
         }
     }
 
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         nsres = nsIDOMHTMLSelectElement_Add((*This).nsselect, (*element_obj).nselem, nsvariant as *mut nsIVariant);
     }
     nsIWritableVariant_Release(nsvariant);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Add failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -549,7 +467,7 @@ unsafe extern "system" fn HTMLSelectElement_remove(iface: *mut IHTMLSelectElemen
     }
 
     nsres = nsIDOMHTMLSelectElement_select_Remove((*This).nsselect, index);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Remove failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -560,7 +478,7 @@ unsafe extern "system" fn HTMLSelectElement_put_length(iface: *mut IHTMLSelectEl
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLSelectElement_SetLength((*This).nsselect, v as UINT32);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetLength failed: %08x\n", nsres);
     }
 
@@ -573,7 +491,7 @@ unsafe extern "system" fn HTMLSelectElement_get_length(iface: *mut IHTMLSelectEl
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLSelectElement_GetLength((*This).nsselect, core::ptr::addr_of_mut!(length));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLength failed: %08x\n", nsres);
     }
 
@@ -594,33 +512,14 @@ unsafe extern "system" fn HTMLSelectElement_item(
     pdisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLSelectElement_item\0" as *const u8 as *const ::core::ffi::c_char,
-            502 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(name)),
-            debugstr_variant(core::ptr::addr_of_mut!(index)),
-            pdisp,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %s %p)\n", This, debugstr_variant(core::ptr::addr_of_mut!(name)), debugstr_variant(core::ptr::addr_of_mut!(index)), pdisp);
 
     if pdisp.is_null() {
         return E_POINTER;
     }
     *pdisp = core::ptr::null_mut::<IDispatch>();
 
-    if V_VT(core::ptr::addr_of_mut!(name)) == VT_I4 {
+    if V_VT!(core::ptr::addr_of_mut!(name)) == (VT_I4 as u16) {
         if V_I4(core::ptr::addr_of_mut!(name)) < 0 {
             return E_INVALIDARG;
         }
@@ -631,22 +530,7 @@ unsafe extern "system" fn HTMLSelectElement_item(
         );
     }
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/win32/mshtml/htmlselect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLSelectElement_item\0" as *const u8 as *const ::core::ffi::c_char,
-            514 as ::core::ffi::c_int,
-            b"Unsupported args\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_FIXME!("Unsupported args\n");
     return E_NOTIMPL;
 }
 
@@ -656,7 +540,7 @@ unsafe extern "system" fn HTMLSelectElement_tags(
     mut pdisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
-    DPRINT1!("(%p)->(v %p)\n", This, pdisp);
+    FIXME!("(%p)->(v %p)\n", This, pdisp);
     return E_NOTIMPL;
 }
 
@@ -675,11 +559,11 @@ unsafe extern "C" fn HTMLSelectElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IHTMLSelectElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
         *ppv = &raw mut (*This).IHTMLSelectElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLSelectElement, riid) {
+    } else if IsEqualGUID!(&raw const IID_IHTMLSelectElement, riid) {
         *ppv = &raw mut (*This).IHTMLSelectElement_iface as *mut core::ffi::c_void;
     }
 
@@ -740,7 +624,7 @@ unsafe extern "C" fn HTMLSelectElement_invoke(
 ) -> HRESULT {
     let This: *mut HTMLSelectElement = impl_from_HTMLDOMNode(iface);
 
-    match flags {
+    match (flags) as u32 {
         DISPATCH_PROPERTYGET => {
             let mut ret: *mut IDispatch = core::ptr::null_mut();
             let mut hres: HRESULT;
@@ -751,15 +635,15 @@ unsafe extern "C" fn HTMLSelectElement_invoke(
             }
 
             if !ret.is_null() {
-                *V_VT(res) = VT_DISPATCH as VARTYPE;
+                V_VT!(res) = VT_DISPATCH as VARTYPE;
                 *V_DISPATCH(res) = ret;
             } else {
-                *V_VT(res) = VT_NULL as VARTYPE;
+                V_VT!(res) = VT_NULL as VARTYPE;
             }
         }
 
         _ => {
-            FIXME!("unimplemented flags %x\n", flags);
+            FIXME!("unimplemented flags %x\n", flags as core::ffi::c_uint);
             return E_NOTIMPL;
         }
     }
@@ -771,7 +655,7 @@ unsafe extern "C" fn HTMLSelectElement_traverse(iface: *mut HTMLDOMNode, cb: *mu
     let This: *mut HTMLSelectElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsselect.is_null() {
-        note_cc_edge((*This).nsselect as *mut nsISupports, b"This->nsselect\0".as_ptr() as *const ::core::ffi::c_char, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nsselect as *mut nsISupports, b"This->nsselect\0".as_ptr() as *const ::core::ffi::c_char, cb);
     }
 }
 
@@ -786,11 +670,7 @@ unsafe extern "C" fn HTMLSelectElement_unlink(iface: *mut HTMLDOMNode) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLSelectElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nselem: *mut nsIDOMHTMLElement,
-    elem: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLSelectElement_Create(doc: *mut HTMLDocumentNode, nselem: *mut nsIDOMHTMLElement, elem: *mut *mut HTMLElement) -> HRESULT {
     let mut ret: *mut HTMLSelectElement = core::ptr::null_mut();
     let mut nsres: nsresult;
 
@@ -857,10 +737,10 @@ pub static HTMLSelectElementVtbl: IHTMLSelectElementVtbl = IHTMLSelectElementVtb
 };
 
 /// htmlselect.c:676 `static const NodeImplVtbl HTMLSelectElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLSelectElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLSelectElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLSelectElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -877,3 +757,7 @@ pub static HTMLSelectElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLSelectElement_unlink),
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLSelectElement(iface: *mut IHTMLSelectElement) -> *mut HTMLSelectElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLSelectElement, IHTMLSelectElement_iface)) as *mut HTMLSelectElement
+}

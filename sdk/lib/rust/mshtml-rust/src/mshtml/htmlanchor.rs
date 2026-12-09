@@ -7,12 +7,10 @@ use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlwindow::get_frame_by_name;
 use crate::mshtml::htmlwindow::get_top_window;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
-    static mut __wine_dbch___default: *mut __wine_debug_channel;
     fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
 }
 
@@ -41,6 +39,7 @@ static mut HTMLAnchorElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLAnchorElement {
     pub element: HTMLElement,
     pub IHTMLAnchorElement_iface: IHTMLAnchorElement,
@@ -49,9 +48,7 @@ pub struct HTMLAnchorElement {
 
 pub type PHTMLAnchorElement = *mut HTMLAnchorElement;
 
-const __WINE_DBCL_FIXME: u32 = 1;
 
-static HTMLAnchorElement_focus_unused_marker: () = ();
 
 unsafe extern "C" fn navigate_href_new_window(mut element: *mut HTMLElement, mut href_str: *mut nsAString, mut target: *const WCHAR) -> HRESULT {
     let mut href: *const PRUnichar = core::ptr::null::<PRUnichar>();
@@ -77,11 +74,7 @@ unsafe extern "C" fn navigate_href_new_window(mut element: *mut HTMLElement, mut
     return hres;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_target_window(
-    window: *mut HTMLOuterWindow,
-    target_str: *mut nsAString,
-    use_new_window: *mut BOOL,
-) -> *mut HTMLOuterWindow {
+pub unsafe extern "C" fn get_target_window(window: *mut HTMLOuterWindow, target_str: *mut nsAString, use_new_window: *mut BOOL) -> *mut HTMLOuterWindow {
     let mut top_window: *mut HTMLOuterWindow = core::ptr::null_mut();
     let mut ret_window: *mut HTMLOuterWindow = core::ptr::null_mut();
     let mut target: *const PRUnichar = core::ptr::null();
@@ -91,7 +84,7 @@ pub unsafe extern "C" fn get_target_window(
     static mut _selfW: [WCHAR; 6] = [0x005Fu16, 0x0073, 0x0065, 0x006C, 0x0066, 0x0000];
     static mut _topW: [WCHAR; 5] = [0x005Fu16, 0x0074, 0x006F, 0x0070, 0x0000];
 
-    *use_new_window = FALSE;
+    *use_new_window = (FALSE as i32);
 
     nsAString_GetData(target_str, core::ptr::addr_of_mut!(target));
 
@@ -122,11 +115,11 @@ pub unsafe extern "C" fn get_target_window(
     hres = get_frame_by_name(
         top_window,
         target,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(ret_window),
     );
     if (hres < 0) || ret_window.is_null() {
-        *use_new_window = TRUE;
+        *use_new_window = (TRUE as i32);
         return core::ptr::null_mut();
     }
 
@@ -162,35 +155,14 @@ unsafe extern "C" fn navigate_href(mut element: *mut HTMLElement, mut href_str: 
             BINDING_NAVIGATED as DWORD,
         );
     } else {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlanchor.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"navigate_href\0" as *const u8 as *const ::core::ffi::c_char,
-                116 as ::core::ffi::c_int,
-                b"empty href\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("empty href\n");
         hres = S_OK;
     }
     IHTMLWindow2_Release(core::ptr::addr_of_mut!((*window).base.IHTMLWindow2_iface));
     return hres;
 }
 #[no_mangle]
-pub unsafe extern "C" fn handle_link_click_event(
-    mut element: *mut HTMLElement,
-    mut href_str: *mut nsAString,
-    mut target_str: *mut nsAString,
-    mut event: *mut nsIDOMEvent,
-    mut prevent_default: *mut BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn handle_link_click_event(mut element: *mut HTMLElement, mut href_str: *mut nsAString, mut target_str: *mut nsAString, mut event: *mut nsIDOMEvent, mut prevent_default: *mut BOOL) -> HRESULT {
     let mut mouse_event: *mut nsIDOMMouseEvent = core::ptr::null_mut();
     let mut button: INT16 = 0;
     let mut nsres: nsresult = 0;
@@ -212,15 +184,15 @@ pub unsafe extern "C" fn handle_link_click_event(
 
     match button {
         0 => {
-            *prevent_default = TRUE;
+            *prevent_default = (TRUE as i32);
             hres = navigate_href(element, href_str, target_str);
         }
         1 => {
-            *prevent_default = TRUE;
+            *prevent_default = (TRUE as i32);
             hres = navigate_href_new_window(element, href_str, core::ptr::null::<WCHAR>());
         }
         _ => {
-            *prevent_default = FALSE;
+            *prevent_default = (FALSE as i32);
             hres = S_OK;
         }
     }
@@ -315,7 +287,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_href(
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetHref((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -332,11 +304,11 @@ unsafe extern "system" fn HTMLAnchorElement_get_href(
 
     nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null_mut());
     nsres = nsIDOMHTMLAnchorElement_GetHref((*This).nsanchor, core::ptr::addr_of_mut!(href_str));
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         let mut href: *const PRUnichar = core::ptr::null();
 
         nsAString_GetData(core::ptr::addr_of_mut!(href_str), core::ptr::addr_of_mut!(href));
-        hres = nsuri_to_url(href as LPCWSTR, TRUE, p);
+        hres = nsuri_to_url(href as LPCWSTR, (TRUE) as BOOL, p);
     } else {
         ERR!("GetHref failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -349,24 +321,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_target(iface: *mut IHTMLAnchorEl
     let This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
     let mut nsstr: nsAString = core::mem::zeroed::<nsAString>();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_target\0" as *const u8 as *const ::core::ffi::c_char,
-            267 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetTarget((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
@@ -385,24 +340,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_target(
     let mut target_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_get_target\0" as *const u8 as *const i8,
-            284 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLAnchorElement_GetTarget((*This).nsanchor, core::ptr::addr_of_mut!(target_str));
@@ -418,7 +356,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_rel(iface: *mut IHTMLAnchorEleme
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetRel((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -446,43 +384,13 @@ unsafe extern "system" fn HTMLAnchorElement_put_rev(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_rev\0" as *const u8 as *const ::core::ffi::c_char,
-            325 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAnchorElement_get_rev(iface: *mut IHTMLAnchorElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0".as_ptr() as *const i8,
-            b"HTMLAnchorElement_get_rev\0".as_ptr() as *const i8,
-            332 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_put_urn(
@@ -490,24 +398,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_urn(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_urn\0" as *const u8 as *const ::core::ffi::c_char,
-            339 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -520,24 +411,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_Methods(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_put_Methods\0" as *const u8 as *const i8,
-            353 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const u16),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const u16));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_get_Methods(
@@ -545,24 +419,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_Methods(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_Methods\0" as *const u8 as *const ::core::ffi::c_char,
-            360 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_put_name(
@@ -572,28 +429,11 @@ unsafe extern "system" fn HTMLAnchorElement_put_name(
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_name\0" as *const u8 as *const ::core::ffi::c_char,
-            370 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetName((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL;
     }
 
@@ -619,43 +459,13 @@ unsafe extern "system" fn HTMLAnchorElement_put_host(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_host\0" as *const u8 as *const ::core::ffi::c_char,
-            398 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAnchorElement_get_host(iface: *mut IHTMLAnchorElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_host\0" as *const u8 as *const ::core::ffi::c_char,
-            405 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_put_hostname(
@@ -663,24 +473,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_hostname(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_hostname\0" as *const u8 as *const ::core::ffi::c_char,
-            412 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_get_hostname(
@@ -695,24 +488,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_hostname(
         d3: core::ptr::null_mut(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_get_hostname\0" as *const u8 as *const i8,
-            422 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut hostname_str, core::ptr::null::<u16>());
     nsres = nsIDOMHTMLAnchorElement_GetHostname((*This).nsanchor, &raw mut hostname_str);
     return return_nsstr(nsres, &raw mut hostname_str, p);
@@ -723,24 +499,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_pathname(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_pathname\0" as *const u8 as *const ::core::ffi::c_char,
-            432 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -776,64 +535,19 @@ unsafe extern "system" fn HTMLAnchorElement_get_port(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_port\0" as *const u8 as *const ::core::ffi::c_char,
-            453 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAnchorElement_put_protocol(iface: *mut IHTMLAnchorElement, v: BSTR) -> HRESULT {
     let This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_put_protocol\0" as *const u8 as *const i8,
-            460i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLAnchorElement_get_protocol(iface: *mut IHTMLAnchorElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_get_protocol\0" as *const u8 as *const i8,
-            467 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -845,7 +559,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_search(iface: *mut IHTMLAnchorEl
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetSearch((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -870,24 +584,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_hash(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_put_hash\0" as *const u8 as *const ::core::ffi::c_char,
-            504 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -911,24 +608,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_onblur(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_onblur\0" as *const u8 as *const ::core::ffi::c_char,
-            534 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_onblur(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 
@@ -944,24 +624,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_onfocus(
 ) -> HRESULT {
     let This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
 
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_TRACE as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_onfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            552 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_onfocus(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 
@@ -976,24 +639,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_accessKey(
     p: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_accessKey\0" as *const u8 as *const ::core::ffi::c_char,
-            570 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLElement2_get_accessKey(core::ptr::addr_of_mut!((*This).element.IHTMLElement2_iface), p);
 }
 
@@ -1002,21 +648,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_protocolLong(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const i8,
-            b"HTMLAnchorElement_get_protocolLong\0" as *const u8 as *const i8,
-            578i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLAnchorElement_get_mimeType(
@@ -1024,7 +656,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_mimeType(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1033,24 +665,7 @@ unsafe extern "system" fn HTMLAnchorElement_get_nameProp(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLAnchorElement = impl_from_IHTMLAnchorElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlanchor.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAnchorElement_get_nameProp\0" as *const u8 as *const ::core::ffi::c_char,
-            592 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1092,11 +707,11 @@ unsafe extern "C" fn HTMLAnchorElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAnchorElement_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAnchorElement_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLAnchorElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLAnchorElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAnchorElement_iface) as *mut ::core::ffi::c_void;
     }
 
@@ -1118,14 +733,14 @@ unsafe extern "C" fn HTMLAnchorElement_handle_event(iface: *mut HTMLDOMNode, eid
         nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null());
         nsres = nsIDOMHTMLAnchorElement_GetHref((*This).nsanchor, core::ptr::addr_of_mut!(href_str));
         'fallback: {
-            if NS_FAILED(nsres) != 0 {
+            if NS_FAILED!(nsres) != 0 {
                 ERR!("Could not get anchor href: %08x\n", nsres);
                 break 'fallback;
             }
 
             nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null());
             nsres = nsIDOMHTMLAnchorElement_GetTarget((*This).nsanchor, core::ptr::addr_of_mut!(target_str));
-            if NS_FAILED(nsres) != 0 {
+            if NS_FAILED!(nsres) != 0 {
                 ERR!("Could not get anchor target: %08x\n", nsres);
                 break 'fallback;
             }
@@ -1152,7 +767,7 @@ unsafe extern "C" fn HTMLAnchorElement_traverse(
     let mut This: *mut HTMLAnchorElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsanchor.is_null() {
-        note_cc_edge(
+        (note_cc_edge.unwrap_unchecked())(
             (*This).nsanchor as *mut nsISupports,
             b"This->nsanchor\0" as *const u8 as *const ::core::ffi::c_char,
             cb,
@@ -1241,10 +856,10 @@ pub static HTMLAnchorElementVtbl: IHTMLAnchorElementVtbl = IHTMLAnchorElementVtb
 };
 
 /// htmlanchor.c:764 `static const NodeImplVtbl HTMLAnchorElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLAnchorElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLAnchorElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLAnchorElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLAnchorElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

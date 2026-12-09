@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -114,7 +113,7 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_InPlaceDeactivate(iface: *m
     if (*(*This).doc_obj).ui_active != 0 {
         IOleDocumentView_UIActivate(&raw mut (*This).IOleDocumentView_iface, FALSE);
     }
-    (*(*This).doc_obj).window_active = FALSE;
+    (*(*This).doc_obj).window_active = (FALSE as i32);
     if (*(*This).doc_obj).in_place_active == 0 {
         return S_OK;
     }
@@ -123,7 +122,7 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_InPlaceDeactivate(iface: *m
         (*(*This).doc_obj).frame = core::ptr::null_mut();
     }
     if !(*(*This).doc_obj).hwnd.is_null() {
-        ShowWindow((*(*This).doc_obj).hwnd, SW_HIDE);
+        ShowWindow((*(*This).doc_obj).hwnd, (SW_HIDE as i32));
         SetWindowPos(
             (*(*This).doc_obj).hwnd,
             HWND_TOPMOST,
@@ -134,9 +133,9 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_InPlaceDeactivate(iface: *m
             SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
         );
     }
-    (*(*This).doc_obj).focus = FALSE;
+    (*(*This).doc_obj).focus = (FALSE as i32);
     notif_focus((*This).doc_obj);
-    (*(*This).doc_obj).in_place_active = FALSE;
+    (*(*This).doc_obj).in_place_active = (FALSE as i32);
     if !(*(*This).doc_obj).ipsite.is_null() {
         let mut ipsiteex: *mut IOleInPlaceSiteEx = core::ptr::null_mut();
         let mut hres: HRESULT = 0;
@@ -174,23 +173,7 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_ReactivateAndUndo(iface: *m
 
 unsafe extern "system" fn OleInPlaceObjectWindowless_OnWindowMessage(iface: *mut IOleInPlaceObjectWindowless, msg: UINT, wParam: WPARAM, lParam: LPARAM, lpResult: *mut LRESULT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IOleInPlaceObjectWindowless(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/olewnd.c\0".as_ptr() as *const ::core::ffi::c_char,
-            b"OleInPlaceObjectWindowless_OnWindowMessage\0".as_ptr() as *const ::core::ffi::c_char,
-            239 as ::core::ffi::c_int,
-            b"(%p)->(%u %lu %lu %p)\n\0".as_ptr() as *const ::core::ffi::c_char,
-            This,
-            msg,
-            wParam,
-            lParam,
-            lpResult,
-        );
-    }
+    WINE_FIXME!("(%p)->(%u %lu %lu %p)\n", This, msg, wParam, lParam, lpResult);
     return E_NOTIMPL;
 }
 

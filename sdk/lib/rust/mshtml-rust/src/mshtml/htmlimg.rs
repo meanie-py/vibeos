@@ -9,13 +9,11 @@ use crate::mshtml::htmlelem::create_nselem;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::dispex::init_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
     fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-    static mut __wine_dbch___default: __wine_debug_channel;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -76,6 +74,7 @@ static mut HTMLImageElementFactory_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLImgElement {
     pub element: HTMLElement,
     pub IHTMLImgElement_iface: IHTMLImgElement,
@@ -125,10 +124,10 @@ unsafe extern "system" fn HTMLImgElement_put_isMap(iface: *mut IHTMLImgElement, 
     let This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
     let mut nsres: nsresult;
 
-    TRACE!("(%p)->(%x)\n", This, v);
+    TRACE!("(%p)->(%x)\n", This, v as core::ffi::c_int);
 
     nsres = nsIDOMHTMLImageElement_SetIsMap((*This).nsimg, (v != VARIANT_FALSE) as cpp_bool);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set IsMap failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -150,7 +149,7 @@ unsafe extern "system" fn HTMLImgElement_get_isMap(
     }
 
     nsres = nsIDOMHTMLImageElement_GetIsMap((*This).nsimg, &raw mut b);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("Get IsMap failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -160,20 +159,7 @@ unsafe extern "system" fn HTMLImgElement_get_isMap(
 
 unsafe extern "system" fn HTMLImgElement_put_useMap(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0" as *const u8 as *const i8,
-            b"HTMLImgElement_put_useMap\0" as *const u8 as *const i8,
-            126i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLImgElement_get_useMap(
@@ -181,51 +167,24 @@ unsafe extern "system" fn HTMLImgElement_get_useMap(
     p: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLImgElement_get_useMap\0".as_ptr() as *const i8,
-            133i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_get_mimeType(mut iface: *mut IHTMLImgElement, mut p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLImgElement_get_fileSize(iface: *mut IHTMLImgElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0" as *const u8 as *const i8,
-            b"HTMLImgElement_get_fileSize\0" as *const u8 as *const i8,
-            147i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_get_fileCreatedDate(iface: *mut IHTMLImgElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLImgElement_get_fileModifiedDate(
@@ -233,24 +192,7 @@ unsafe extern "system" fn HTMLImgElement_get_fileModifiedDate(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImgElement_get_fileModifiedDate\0" as *const u8 as *const ::core::ffi::c_char,
-            161 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLImgElement_get_fileUpdatedDate(
@@ -258,43 +200,13 @@ unsafe extern "system" fn HTMLImgElement_get_fileUpdatedDate(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLImgElement_get_fileUpdatedDate\0" as *const u8 as *const core::ffi::c_char,
-            168 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_get_protocol(iface: *mut IHTMLImgElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0" as *const u8 as *const i8,
-            b"HTMLImgElement_get_protocol\0" as *const u8 as *const i8,
-            175i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -316,7 +228,7 @@ unsafe extern "system" fn HTMLImgElement_get_nameProp(
         let __dbcl: ::core::ffi::c_int = __WINE_DBCL_FIXME as ::core::ffi::c_int;
         ros_dbg_log(
             __dbcl,
-            __dbch,
+            (__dbch).cast(),
             b"dll/win32/mshtml/htmlimg.c\0"
                 as *const u8 as *const ::core::ffi::c_char,
             b"HTMLImgElement_get_nameProp\0" as *const u8 as *const ::core::ffi::c_char,
@@ -341,66 +253,19 @@ unsafe extern "system" fn HTMLImgElement_get_border(iface: *mut IHTMLImgElement,
 }
 unsafe extern "system" fn HTMLImgElement_put_vspace(iface: *mut IHTMLImgElement, v: LONG) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLImgElement_put_vspace\0" as *const u8 as *const core::ffi::c_char,
-            210 as core::ffi::c_int,
-            b"(%p)->(%d)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_get_vspace(iface: *mut IHTMLImgElement, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0" as *const u8 as *const i8,
-            b"HTMLImgElement_get_vspace\0" as *const u8 as *const i8,
-            217i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_put_hspace(iface: *mut IHTMLImgElement, v: LONG) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*core::ptr::addr_of_mut!(__wine_dbch___default)).flags as i32
-        & ((1 as i32) << __WINE_DBCL_FIXME as i32))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLImgElement_put_hspace\0".as_ptr() as *const i8,
-            224 as i32,
-            b"(%p)->(%d)\n\0".as_ptr() as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -418,7 +283,7 @@ unsafe extern "system" fn HTMLImgElement_put_alt(iface: *mut IHTMLImgElement, v:
     nsAString_InitDepend(core::ptr::addr_of_mut!(alt_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLImageElement_SetAlt((*This).nsimg, core::ptr::addr_of_mut!(alt_str));
     nsAString_Finish(core::ptr::addr_of_mut!(alt_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetAlt failed: %08x\n", nsres);
     }
 
@@ -429,24 +294,7 @@ unsafe extern "system" fn HTMLImgElement_get_alt(iface: *mut IHTMLImgElement, p:
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
     let mut alt_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImgElement_get_alt\0" as *const u8 as *const ::core::ffi::c_char,
-            258 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(alt_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLImageElement_GetAlt((*This).nsimg, core::ptr::addr_of_mut!(alt_str));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(alt_str), p);
@@ -460,7 +308,7 @@ unsafe extern "system" fn HTMLImgElement_put_src(iface: *mut IHTMLImgElement, v:
     nsAString_InitDepend(core::ptr::addr_of_mut!(src_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLImageElement_SetSrc((*This).nsimg, core::ptr::addr_of_mut!(src_str));
     nsAString_Finish(core::ptr::addr_of_mut!(src_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetSrc failed: %08x\n", nsres);
     }
 
@@ -480,7 +328,7 @@ unsafe extern "system" fn HTMLImgElement_get_src(iface: *mut IHTMLImgElement, p:
 
     nsAString_Init(core::ptr::addr_of_mut!(src_str), core::ptr::null());
     nsres = nsIDOMHTMLImageElement_GetSrc((*This).nsimg, core::ptr::addr_of_mut!(src_str));
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         nsAString_GetData(core::ptr::addr_of_mut!(src_str), core::ptr::addr_of_mut!(src));
 
         if strncmpiW(
@@ -495,7 +343,7 @@ unsafe extern "system" fn HTMLImgElement_get_src(iface: *mut IHTMLImgElement, p:
                 hres = E_OUTOFMEMORY;
             }
         } else {
-            hres = nsuri_to_url(src, TRUE, p);
+            hres = nsuri_to_url(src, (TRUE) as BOOL, p);
         }
     } else {
         ERR!("GetSrc failed: %08x\n", nsres);
@@ -508,20 +356,7 @@ unsafe extern "system" fn HTMLImgElement_get_src(iface: *mut IHTMLImgElement, p:
 
 unsafe extern "system" fn HTMLImgElement_put_lowsrc(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0".as_ptr() as *const i8,
-            b"HTMLImgElement_put_lowsrc\0".as_ptr() as *const i8,
-            319 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -532,24 +367,7 @@ unsafe extern "system" fn HTMLImgElement_get_lowsrc(iface: *mut IHTMLImgElement,
 }
 unsafe extern "system" fn HTMLImgElement_put_vrml(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImgElement_put_vrml\0" as *const u8 as *const ::core::ffi::c_char,
-            333 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -561,20 +379,7 @@ unsafe extern "system" fn HTMLImgElement_get_vrml(iface: *mut IHTMLImgElement, p
 
 unsafe extern "system" fn HTMLImgElement_put_dynsrc(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0" as *const u8 as *const i8,
-            b"HTMLImgElement_put_dynsrc\0" as *const u8 as *const i8,
-            347i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const u16),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const u16));
     return E_NOTIMPL;
 }
 
@@ -583,20 +388,7 @@ unsafe extern "system" fn HTMLImgElement_get_dynsrc(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0".as_ptr() as *const i8,
-            b"HTMLImgElement_get_dynsrc\0".as_ptr() as *const i8,
-            354 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -613,7 +405,7 @@ unsafe extern "system" fn HTMLImgElement_get_complete(iface: *mut IHTMLImgElemen
     TRACE!("(%p)->(%p)\n", iface, p);
 
     nsres = nsIDOMHTMLImageElement_GetComplete((*This).nsimg, &raw mut complete);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetComplete failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -642,7 +434,7 @@ unsafe extern "system" fn HTMLImgElement_put_align(iface: *mut IHTMLImgElement, 
 
     nsres = nsIDOMHTMLImageElement_SetAlign((*This).nsimg, core::ptr::addr_of_mut!(str));
     nsAString_Finish(core::ptr::addr_of_mut!(str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set Align(%s) failed: %08x\n", debugstr_w(v as *const WCHAR), nsres);
         return E_FAIL;
     }
@@ -658,24 +450,7 @@ unsafe extern "system" fn HTMLImgElement_get_align(iface: *mut IHTMLImgElement, 
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_TRACE as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLImgElement_get_align\0" as *const u8 as *const core::ffi::c_char,
-            423 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLImageElement_GetAlign((*This).nsimg, core::ptr::addr_of_mut!(str));
 
@@ -684,24 +459,7 @@ unsafe extern "system" fn HTMLImgElement_get_align(iface: *mut IHTMLImgElement, 
 
 unsafe extern "system" fn HTMLImgElement_put_onload(mut iface: *mut IHTMLImgElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImgElement_put_onload\0" as *const u8 as *const ::core::ffi::c_char,
-            435 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).element.node, EVENTID_LOAD, &raw mut v);
 }
 unsafe extern "system" fn HTMLImgElement_get_onload(iface: *mut IHTMLImgElement, p: *mut VARIANT) -> HRESULT {
@@ -723,19 +481,7 @@ unsafe extern "system" fn HTMLImgElement_get_onerror(iface: *mut IHTMLImgElement
 
 unsafe extern "system" fn HTMLImgElement_put_onabort(iface: *mut IHTMLImgElement, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0".as_ptr() as *const i8,
-            b"HTMLImgElement_put_onabort\0".as_ptr() as *const i8,
-            471i32,
-            b"(%p)->()\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)->()\n", This);
     return set_node_event(core::ptr::addr_of_mut!((*This).element.node), EVENTID_ABORT, core::ptr::addr_of_mut!(v));
 }
 
@@ -747,7 +493,7 @@ unsafe extern "system" fn HTMLImgElement_get_onabort(iface: *mut IHTMLImgElement
 
 unsafe extern "system" fn HTMLImgElement_put_name(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    DPRINT1!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
+    FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -766,7 +512,7 @@ unsafe extern "system" fn HTMLImgElement_put_width(mut iface: *mut IHTMLImgEleme
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLImageElement_SetWidth((*This).nsimg, v as UINT32);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetWidth failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -780,7 +526,7 @@ unsafe extern "system" fn HTMLImgElement_get_width(iface: *mut IHTMLImgElement, 
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLImageElement_GetWidth((*This).nsimg, core::ptr::addr_of_mut!(width));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetWidth failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -794,7 +540,7 @@ unsafe extern "system" fn HTMLImgElement_put_height(iface: *mut IHTMLImgElement,
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLImageElement_SetHeight((*This).nsimg, v as UINT32);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetHeight failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -808,7 +554,7 @@ unsafe extern "system" fn HTMLImgElement_get_height(iface: *mut IHTMLImgElement,
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLImageElement_GetHeight((*This).nsimg, core::ptr::addr_of_mut!(height));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetHeight failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -818,43 +564,13 @@ unsafe extern "system" fn HTMLImgElement_get_height(iface: *mut IHTMLImgElement,
 }
 unsafe extern "system" fn HTMLImgElement_put_start(iface: *mut IHTMLImgElement, v: BSTR) -> HRESULT {
     let This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const i8,
-            b"HTMLImgElement_put_start\0" as *const u8 as *const i8,
-            576i32,
-            b"(%p)->()\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLImgElement_get_start(iface: *mut IHTMLImgElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImgElement_get_start\0" as *const u8 as *const ::core::ffi::c_char,
-            583 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -871,25 +587,8 @@ unsafe extern "C" fn HTMLImgElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLImgElement = impl_from_HTMLDOMNode(iface);
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IHTMLImgElement, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlimg.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLImgElement_QI\0" as *const u8 as *const ::core::ffi::c_char,
-                657 as ::core::ffi::c_int,
-                b"(%p)->(IID_IHTMLImgElement %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IHTMLImgElement, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IHTMLImgElement %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLImgElement_iface as *mut ::core::ffi::c_void;
     } else {
         return HTMLElement_QI(&raw mut (*This).element.node, riid, ppv);
@@ -914,7 +613,7 @@ unsafe extern "C" fn HTMLImgElement_traverse(
     let mut This: *mut HTMLImgElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsimg.is_null() {
-        note_cc_edge(
+        (note_cc_edge.unwrap_unchecked())(
             (*This).nsimg as *mut nsISupports,
             b"This->nsimg\0" as *const u8 as *const ::core::ffi::c_char,
             cb,
@@ -967,9 +666,9 @@ unsafe extern "system" fn HTMLImageElementFactory_QueryInterface(
 ) -> HRESULT {
     let This: *mut HTMLImageElementFactory = impl_from_IHTMLImageElementFactory(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLImageElementFactory_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLImageElementFactory), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLImageElementFactory), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLImageElementFactory_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -991,24 +690,7 @@ unsafe extern "system" fn HTMLImageElementFactory_AddRef(
 ) -> ULONG {
     let mut This: *mut HTMLImageElementFactory = impl_from_IHTMLImageElementFactory(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLImageElementFactory_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            780 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -1017,24 +699,7 @@ unsafe extern "system" fn HTMLImageElementFactory_Release(
 ) -> ULONG {
     let This: *mut HTMLImageElementFactory = impl_from_IHTMLImageElementFactory(iface);
     let ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlimg.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLImageElementFactory_Release\0" as *const u8 as *const core::ffi::c_char,
-            790 as core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     if ref_0 == 0 {
         heap_free(This as *mut core::ffi::c_void);
     }
@@ -1107,7 +772,7 @@ unsafe extern "system" fn HTMLImageElementFactory_Invoke(
 }
 
 unsafe extern "C" fn var_to_size(v: *const VARIANT) -> LONG {
-    match V_VT(v) {
+    match (V_VT!(v)) as i32 {
         VT_EMPTY => {
             return 0;
         }
@@ -1118,53 +783,19 @@ unsafe extern "C" fn var_to_size(v: *const VARIANT) -> LONG {
             let mut ret: LONG = 0;
             let mut hres: HRESULT = 0;
             hres = VarI4FromStr(
-                V_BSTR(v),
+                V_BSTR!(v),
                 0,
                 0,
                 core::ptr::addr_of_mut!(ret),
             );
             if hres < 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/win32/mshtml/htmlimg.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"var_to_size\0" as *const u8 as *const ::core::ffi::c_char,
-                        843 as ::core::ffi::c_int,
-                        b"VarI4FromStr failed: %08x\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        hres,
-                    );
-                }
+                WINE_FIXME!("VarI4FromStr failed: %08x\n", hres);
                 return 0;
             }
             return ret;
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/htmlimg.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"var_to_size\0" as *const u8 as *const ::core::ffi::c_char,
-                    849 as ::core::ffi::c_int,
-                    b"unsupported size %s\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    debugstr_variant(v),
-                );
-            }
+            WINE_FIXME!("unsupported size %s\n", debugstr_variant(v));
         }
     }
     return 0;
@@ -1212,7 +843,7 @@ unsafe extern "system" fn HTMLImageElementFactory_create(
     hres = HTMLElement_Create(
         doc,
         nselem as *mut nsIDOMNode,
-        FALSE,
+        (FALSE) as BOOL,
         core::ptr::addr_of_mut!(elem),
     );
     nsIDOMHTMLElement_Release(nselem);
@@ -1268,9 +899,9 @@ unsafe extern "C" fn HTMLImageElementFactory_value(
     let mut hres: HRESULT = 0;
     let mut argc: i32 = (*params).cArgs.wrapping_sub((*params).cNamedArgs) as i32;
 
-    *V_VT(res) = VT_NULL as u16;
+    V_VT!(res) = VT_NULL as u16;
 
-    *V_VT(core::ptr::addr_of_mut!(empty)) = VT_EMPTY as u16;
+    V_VT!(core::ptr::addr_of_mut!(empty)) = VT_EMPTY as u16;
 
     width = if argc >= 1 as i32 {
         (*params)
@@ -1297,7 +928,7 @@ unsafe extern "C" fn HTMLImageElementFactory_value(
         return hres;
     }
 
-    *V_VT(res) = VT_DISPATCH as u16;
+    V_VT!(res) = VT_DISPATCH as u16;
     *V_DISPATCH(res) = img as *mut IDispatch;
 
     return S_OK as HRESULT;
@@ -1386,10 +1017,10 @@ pub static HTMLImgElementVtbl: IHTMLImgElementVtbl = IHTMLImgElementVtbl {
 };
 
 /// htmlimg.c:694 `static const NodeImplVtbl HTMLImgElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLImgElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLImgElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLImgElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -1418,3 +1049,7 @@ pub static HTMLImageElementFactoryVtbl: IHTMLImageElementFactoryVtbl = IHTMLImag
     Invoke: Some(HTMLImageElementFactory_Invoke),
     create: Some(HTMLImageElementFactory_create),
 };
+
+unsafe fn impl_from_IHTMLImgElement(iface: *mut IHTMLImgElement) -> *mut HTMLImgElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLImgElement, IHTMLImgElement_iface)) as *mut HTMLImgElement
+}

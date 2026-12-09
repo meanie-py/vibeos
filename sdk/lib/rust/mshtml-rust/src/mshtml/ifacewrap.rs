@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -8,7 +7,7 @@ static mut wrapper_vtbl: [*const ::core::ffi::c_void; 100] = unsafe {
     [
         ::core::mem::transmute::<
             Option<
-                unsafe extern "C" fn(
+                unsafe extern "system" fn(
                     *mut IUnknown,
                     *const IID,
                     *mut *mut ::core::ffi::c_void,
@@ -16,24 +15,19 @@ static mut wrapper_vtbl: [*const ::core::ffi::c_void; 100] = unsafe {
             >,
             *const ::core::ffi::c_void,
         >(Some(
-            wrapper_QueryInterface
-                as unsafe extern "C" fn(
-                    *mut IUnknown,
-                    *const IID,
-                    *mut *mut ::core::ffi::c_void,
-                ) -> HRESULT,
+            wrapper_QueryInterface,
         )),
         ::core::mem::transmute::<
-            Option<unsafe extern "C" fn(*mut IUnknown) -> HRESULT>,
+            Option<unsafe extern "system" fn(*mut IUnknown) -> HRESULT>,
             *const ::core::ffi::c_void,
         >(Some(
-            wrapper_AddRef as unsafe extern "C" fn(*mut IUnknown) -> HRESULT,
+            wrapper_AddRef,
         )),
         ::core::mem::transmute::<
-            Option<unsafe extern "C" fn(*mut IUnknown) -> HRESULT>,
+            Option<unsafe extern "system" fn(*mut IUnknown) -> HRESULT>,
             *const ::core::ffi::c_void,
         >(Some(
-            wrapper_Release as unsafe extern "C" fn(*mut IUnknown) -> HRESULT,
+            wrapper_Release,
         )),
         ::core::mem::transmute::<
             Option<unsafe extern "C" fn(*mut IUnknown) -> HRESULT>,
@@ -631,7 +625,7 @@ pub struct iface_wrapper_t {
 pub type Piface_wrapper_t = *mut iface_wrapper_t;
 unsafe extern "C" fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut iface_wrapper_t {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<iface_wrapper_t>()).IUnknown_iface) as usize,
+        core::mem::offset_of!(iface_wrapper_t, IUnknown_iface) as usize,
     ) as *mut iface_wrapper_t
 }
 

@@ -13,17 +13,11 @@ use crate::mshtml::dispex::release_dispex;
 use crate::mshtml::task::remove_target_tasks;
 use crate::mshtml::htmlevent::set_event_handler;
 use crate::mshtml::task::set_task_timer;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-    static __wine_dbch___default: *mut __wine_debug_channel;
-}
 extern "system" {
     fn IHTMLEventObj_AddRef(This: *mut IHTMLEventObj) -> u32;
-    fn IsEqualGUID(rguid1: *const GUID, rguid2: *const GUID) -> BOOL;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -82,6 +76,7 @@ static mut HTMLWindow_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct prompt_arg {
     pub message: BSTR,
     pub dststr: BSTR,
@@ -92,7 +87,6 @@ pub type Pprompt_arg = *mut prompt_arg;
 
 pub const MAX_MESSAGE_LEN: i32 = 2000;
 
-static HTMLWindow2_get_onresize: () = ();
 
 static HTMLPrivateWindow_SetPICSTarget_DBG_FILE: &[u8] = b"htmlwindow.c\0";
 
@@ -124,10 +118,7 @@ unsafe extern "C" fn get_location(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_top_window(
-    mut window: *mut HTMLOuterWindow,
-    mut ret: *mut *mut HTMLOuterWindow,
-) {
+pub unsafe extern "C" fn get_top_window(mut window: *mut HTMLOuterWindow, mut ret: *mut *mut HTMLOuterWindow) {
     let mut iter: *mut HTMLOuterWindow = core::ptr::null_mut();
     iter = window;
     while !(*iter).parent.is_null() {
@@ -138,7 +129,7 @@ pub unsafe extern "C" fn get_top_window(
 
 unsafe extern "C" fn set_window_event(window: *mut HTMLWindow, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
     if (*(*window).inner_window).doc.is_null() {
-        DPRINT1!("No document\n");
+        FIXME!("No document\n");
         return E_FAIL;
     }
     return set_event_handler(core::ptr::addr_of_mut!((*(*window).inner_window).event_target), eid, var);
@@ -177,7 +168,7 @@ unsafe extern "C" fn detach_inner_window(window: *mut HTMLInnerWindow) {
                 (list_head(core::ptr::addr_of_mut!((*(*window).doc).plugin_hosts))
                     as *mut ::core::ffi::c_char)
                     .offset(
-                        -(core::ptr::addr_of_mut!((*::core::ptr::null_mut::<PluginHost>()).entry)
+                        -(core::mem::offset_of!(PluginHost, entry)
                             as ::core::ffi::c_ulonglong as isize),
                     ) as *mut PluginHost,
             );
@@ -205,31 +196,31 @@ unsafe extern "system" fn HTMLWindow2_QueryInterface(
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatchEx), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatchEx), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IDispatchEx_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLFramesCollection2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLFramesCollection2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLWindow2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLWindow2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLWindow3), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLWindow3), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow3_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLWindow4), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLWindow4), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow4_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLWindow5), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLWindow5), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow5_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLWindow6), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLWindow6), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLWindow6_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLPrivateWindow), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLPrivateWindow), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLPrivateWindow_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IServiceProvider), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IServiceProvider), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IServiceProvider_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_ITravelLogClient), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_ITravelLogClient), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).ITravelLogClient_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IObjectIdentity), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IObjectIdentity), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IObjectIdentity_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(
         core::ptr::addr_of_mut!((*(*This).inner_window).event_target.dispex),
@@ -392,7 +383,7 @@ unsafe extern "C" fn get_frame_by_index(This: *mut HTMLOuterWindow, index: UINT3
     let mut nsres: nsresult;
 
     nsres = nsIDOMWindow_GetFrames((*This).nswindow, core::ptr::addr_of_mut!(nsframes));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -406,7 +397,7 @@ unsafe extern "C" fn get_frame_by_index(This: *mut HTMLOuterWindow, index: UINT3
 
     nsres = nsIDOMWindowCollection_Item(nsframes, index, core::ptr::addr_of_mut!(nswindow));
     nsIDOMWindowCollection_Release(nsframes);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -416,12 +407,7 @@ unsafe extern "C" fn get_frame_by_index(This: *mut HTMLOuterWindow, index: UINT3
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_frame_by_name(
-    This: *mut HTMLOuterWindow,
-    name: *const WCHAR,
-    deep: BOOL,
-    ret: *mut *mut HTMLOuterWindow,
-) -> HRESULT {
+pub unsafe extern "C" fn get_frame_by_name(This: *mut HTMLOuterWindow, name: *const WCHAR, deep: BOOL, ret: *mut *mut HTMLOuterWindow) -> HRESULT {
     let mut nsframes: *mut nsIDOMWindowCollection = core::ptr::null_mut();
     let mut window: *mut HTMLOuterWindow = core::ptr::null_mut();
     let mut nswindow: *mut nsIDOMWindow = core::ptr::null_mut();
@@ -432,7 +418,7 @@ pub unsafe extern "C" fn get_frame_by_name(
     let mut hres: HRESULT = S_OK;
 
     nsres = nsIDOMWindow_GetFrames((*This).nswindow, core::ptr::addr_of_mut!(nsframes));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -448,7 +434,7 @@ pub unsafe extern "C" fn get_frame_by_name(
         core::ptr::addr_of_mut!(nswindow),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         nsIDOMWindowCollection_Release(nsframes);
         return E_FAIL;
     }
@@ -467,7 +453,7 @@ pub unsafe extern "C" fn get_frame_by_name(
         let mut id: BSTR = core::ptr::null_mut();
 
         nsres = nsIDOMWindowCollection_Item(nsframes, i, core::ptr::addr_of_mut!(nswindow));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break 'frames;
         }
@@ -500,7 +486,7 @@ pub unsafe extern "C" fn get_frame_by_name(
                 get_frame_by_name(
                     window_iter,
                     name,
-                    TRUE,
+                    (TRUE) as BOOL,
                     core::ptr::addr_of_mut!(window),
                 );
             }
@@ -528,7 +514,7 @@ unsafe extern "system" fn HTMLWindow2_item(
 
     TRACE!("(%p)->(%p %p)\n", This, pvarIndex, pvarResult);
 
-    match V_VT(pvarIndex) {
+    match (V_VT!(pvarIndex)) as i32 {
         VT_I4 => {
             let mut index: i32 = V_I4(pvarIndex);
             TRACE!("Getting index %d\n", index);
@@ -543,12 +529,12 @@ unsafe extern "system" fn HTMLWindow2_item(
             hres = get_frame_by_index((*This).outer_window, index_0 as UINT32, core::ptr::addr_of_mut!(window));
         }
         VT_BSTR => {
-            let mut str: BSTR = V_BSTR(pvarIndex);
+            let mut str: BSTR = V_BSTR!(pvarIndex);
             TRACE!("Getting name %s\n", wine_dbgstr_w(str as *const WCHAR));
             hres = get_frame_by_name(
                 (*This).outer_window,
                 str as *const WCHAR,
-                FALSE,
+                (FALSE) as BOOL,
                 core::ptr::addr_of_mut!(window),
             );
         }
@@ -578,14 +564,14 @@ unsafe extern "system" fn HTMLWindow2_get_length(iface: *mut IHTMLWindow2, p: *m
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMWindow_GetFrames((*(*This).outer_window).nswindow, &mut nscollection);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetFrames failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMWindowCollection_GetLength(nscollection, &mut length);
     nsIDOMWindowCollection_Release(nscollection);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLength failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -605,20 +591,7 @@ unsafe extern "system" fn HTMLWindow2_get_frames(iface: *mut IHTMLWindow2, p: *m
 
 unsafe extern "system" fn HTMLWindow2_put_defaultStatus(iface: *mut IHTMLWindow2, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0" as *const u8 as *const i8,
-            b"HTMLWindow2_put_defaultStatus\0" as *const u8 as *const i8,
-            508 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -651,8 +624,8 @@ unsafe extern "system" fn HTMLWindow2_setTimeout(iface: *mut IHTMLWindow2, expre
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
     let mut expr_var: VARIANT = core::mem::zeroed();
 
-    *V_VT(core::ptr::addr_of_mut!(expr_var)) = VT_BSTR;
-    *V_BSTR(core::ptr::addr_of_mut!(expr_var)) = expression;
+    V_VT!(core::ptr::addr_of_mut!(expr_var)) = (VT_BSTR as u16);
+    *V_BSTR!(core::ptr::addr_of_mut!(expr_var)) = expression;
 
     return IHTMLWindow3_setTimeout(core::ptr::addr_of_mut!((*This).IHTMLWindow3_iface), core::ptr::addr_of_mut!(expr_var), msec, language, timerID);
 }
@@ -662,7 +635,7 @@ unsafe extern "system" fn HTMLWindow2_clearTimeout(
     timerID: LONG,
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    return clear_task_timer((*This).inner_window, FALSE, timerID as DWORD);
+    return clear_task_timer((*This).inner_window, (FALSE) as BOOL, timerID as DWORD);
 }
 
 unsafe extern "system" fn HTMLWindow2_alert(iface: *mut IHTMLWindow2, message: BSTR) -> HRESULT {
@@ -743,7 +716,7 @@ unsafe extern "system" fn HTMLWindow2_confirm(
         message as LPCWSTR,
         core::ptr::addr_of_mut!(wszTitle) as LPCWSTR,
         (MB_OKCANCEL | MB_ICONQUESTION) as UINT,
-    ) == IDOK
+    ) == (IDOK as i32)
     {
         *confirmed = VARIANT_TRUE;
     } else {
@@ -780,11 +753,11 @@ unsafe extern "system" fn prompt_dlgproc(
             SetWindowLongPtrW(hwnd, DWLP_USER, lparam as LONG_PTR);
             SetWindowTextW(hwnd, core::ptr::addr_of_mut!(wszTitle) as *mut WCHAR as LPCWSTR);
             SetWindowTextW(
-                GetDlgItem(hwnd, ID_PROMPT_PROMPT),
+                GetDlgItem(hwnd, (ID_PROMPT_PROMPT as i32)),
                 (*arg).message as LPCWSTR,
             );
             SetWindowTextW(
-                GetDlgItem(hwnd, ID_PROMPT_EDIT),
+                GetDlgItem(hwnd, (ID_PROMPT_EDIT as i32)),
                 (*arg).dststr as LPCWSTR,
             );
             return FALSE as INT_PTR;
@@ -798,7 +771,7 @@ unsafe extern "system" fn prompt_dlgproc(
                 x if x == MAKEWPARAM(IDOK, BN_CLICKED) => {
                     let mut arg: *mut prompt_arg =
                         GetWindowLongPtrW(hwnd, DWLP_USER) as *mut prompt_arg;
-                    let mut hwndPrompt: HWND = GetDlgItem(hwnd, ID_PROMPT_EDIT);
+                    let mut hwndPrompt: HWND = GetDlgItem(hwnd, (ID_PROMPT_EDIT as i32));
                     let mut len: INT = GetWindowTextLengthW(hwndPrompt) as INT;
 
                     if (*arg).textdata.is_null() {
@@ -846,26 +819,7 @@ unsafe extern "system" fn HTMLWindow2_prompt(
         dststr: ::core::ptr::null_mut::<OLECHAR>(),
         textdata: ::core::ptr::null_mut::<VARIANT>(),
     };
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_prompt\0" as *const u8 as *const ::core::ffi::c_char,
-            698 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(message as *const WCHAR),
-            debugstr_w(dststr as *const WCHAR),
-            textdata,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %s %p)\n", This, debugstr_w(message as *const WCHAR), debugstr_w(dststr as *const WCHAR), textdata);
     if !textdata.is_null() {
         (*textdata).n1.n2.vt = VT_NULL as VARTYPE;
     }
@@ -874,9 +828,9 @@ unsafe extern "system" fn HTMLWindow2_prompt(
     arg.textdata = textdata;
     DialogBoxParamW(
         hInst,
-        MAKEINTRESOURCEW(ID_PROMPT_DIALOG) as LPCWSTR,
+        MAKEINTRESOURCEW!(ID_PROMPT_DIALOG) as LPCWSTR,
         (*(*(*This).outer_window).doc_obj).hwnd,
-        Some(prompt_dlgproc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+        Some(prompt_dlgproc),
         core::ptr::addr_of_mut!(arg) as LPARAM,
     );
     return S_OK;
@@ -957,7 +911,7 @@ unsafe extern "C" fn notify_webbrowser_close(
     let mut hres: HRESULT = 0;
 
     if (*doc).webbrowser.is_null() {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     hres = IUnknown_QueryInterface(
@@ -966,7 +920,7 @@ unsafe extern "C" fn notify_webbrowser_close(
         &raw mut cp_container as *mut *mut ::core::ffi::c_void,
     );
     if hres < 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     hres = IConnectionPointContainer_FindConnectionPoint(
@@ -976,13 +930,13 @@ unsafe extern "C" fn notify_webbrowser_close(
     );
     IConnectionPointContainer_Release(cp_container);
     if hres < 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     hres = IConnectionPoint_EnumConnections(cp, &raw mut enum_conn);
     IConnectionPoint_Release(cp);
     if hres < 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     while cancel == 0 {
@@ -1072,25 +1026,8 @@ unsafe extern "system" fn HTMLWindow2_put_opener(iface: *mut IHTMLWindow2, v: VA
 }
 unsafe extern "system" fn HTMLWindow2_get_opener(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_opener\0" as *const u8 as *const ::core::ffi::c_char,
-            855 as ::core::ffi::c_int,
-            b"(%p)->(%p) returning empty\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
-    *V_VT(p) = VT_EMPTY as VARTYPE;
+    WINE_FIXME!("(%p)->(%p) returning empty\n", This, p);
+    V_VT!(p) = VT_EMPTY as VARTYPE;
     return S_OK;
 }
 
@@ -1109,7 +1046,7 @@ unsafe extern "system" fn HTMLWindow2_put_name(iface: *mut IHTMLWindow2, v: BSTR
     nsAString_InitDepend(core::ptr::addr_of_mut!(name_str), v as *const PRUnichar);
     nsres = nsIDOMWindow_SetName((*(*This).outer_window).nswindow, core::ptr::addr_of_mut!(name_str));
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetName failed: %08x\n", nsres);
     }
 
@@ -1119,24 +1056,7 @@ unsafe extern "system" fn HTMLWindow2_get_name(mut iface: *mut IHTMLWindow2, mut
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
     let mut name_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_name\0" as *const u8 as *const ::core::ffi::c_char,
-            894 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut name_str, ::core::ptr::null::<PRUnichar>());
     nsres = nsIDOMWindow_GetName((*(*This).outer_window).nswindow, &raw mut name_str);
     return return_nsstr(nsres, &raw mut name_str, p);
@@ -1147,24 +1067,7 @@ unsafe extern "system" fn HTMLWindow2_get_parent(
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
     let mut window: *mut HTMLOuterWindow = (*This).outer_window;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_parent\0" as *const u8 as *const ::core::ffi::c_char,
-            906 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if (*window).parent.is_null() {
         return IHTMLWindow2_get_self(core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface), p);
     }
@@ -1245,7 +1148,7 @@ unsafe extern "system" fn HTMLWindow2_open(
             }) as DWORD,
             0,
         );
-        (*(*window).doc_obj).has_popup = TRUE;
+        (*(*window).doc_obj).has_popup = (TRUE as i32);
         SysFreeString(uri_str);
     }
     INewWindowManager_Release(new_window_mgr);
@@ -1277,24 +1180,7 @@ unsafe extern "system" fn HTMLWindow2_get_top(
     iface: *mut IHTMLWindow2,
     p: *mut *mut IHTMLWindow2,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_top\0" as *const u8 as *const ::core::ffi::c_char,
-            1002 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
     let mut top: *mut HTMLOuterWindow = core::ptr::null_mut();
 
@@ -1339,21 +1225,7 @@ unsafe extern "system" fn HTMLWindow2_get_onfocus(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_get_onfocus\0" as *const u8 as *const i8,
-            1045 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_FOCUS, p);
 }
 unsafe extern "system" fn HTMLWindow2_put_onblur(
@@ -1361,24 +1233,7 @@ unsafe extern "system" fn HTMLWindow2_put_onblur(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onblur\0" as *const u8 as *const ::core::ffi::c_char,
-            1054 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_window_event(This, EVENTID_BLUR, &raw mut v);
 }
 
@@ -1387,48 +1242,14 @@ unsafe extern "system" fn HTMLWindow2_get_onblur(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_onblur\0" as *const u8 as *const ::core::ffi::c_char,
-            1063 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_BLUR, p);
 }
 
 unsafe extern "system" fn HTMLWindow2_put_onload(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onload\0" as *const u8 as *const ::core::ffi::c_char,
-            1072 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_window_event(This, EVENTID_LOAD, core::ptr::addr_of_mut!(v));
 }
 
@@ -1437,21 +1258,7 @@ unsafe extern "system" fn HTMLWindow2_get_onload(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_get_onload\0" as *const u8 as *const i8,
-            1081 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_LOAD, p);
 }
 
@@ -1460,24 +1267,7 @@ unsafe extern "system" fn HTMLWindow2_put_onbeforeunload(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onbeforeunload\0" as *const u8 as *const ::core::ffi::c_char,
-            1090 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_window_event(This, EVENTID_BEFOREUNLOAD, core::ptr::addr_of_mut!(v));
 }
 
@@ -1489,24 +1279,7 @@ unsafe extern "system" fn HTMLWindow2_get_onbeforeunload(iface: *mut IHTMLWindow
 
 unsafe extern "system" fn HTMLWindow2_put_onunload(iface: *mut IHTMLWindow2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onunload\0" as *const u8 as *const ::core::ffi::c_char,
-            1107 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -1515,50 +1288,19 @@ unsafe extern "system" fn HTMLWindow2_get_onunload(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLWindow2_put_onhelp(iface: *mut IHTMLWindow2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onhelp\0" as *const u8 as *const ::core::ffi::c_char,
-            1122 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_window_event(This, EVENTID_HELP, &raw mut v);
 }
 
 unsafe extern "system" fn HTMLWindow2_get_onhelp(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_get_onhelp\0" as *const u8 as *const i8,
-            1131 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_HELP, p);
 }
 unsafe extern "system" fn HTMLWindow2_put_onerror(
@@ -1566,21 +1308,7 @@ unsafe extern "system" fn HTMLWindow2_put_onerror(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_put_onerror\0" as *const u8 as *const i8,
-            1140 as i32,
-            b"(%p)->(%s) semi-stub\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s) semi-stub\n", This, debugstr_variant(&raw mut v));
     return set_window_event(This, EVENTID_ERROR, &raw mut v);
 }
 
@@ -1589,24 +1317,7 @@ unsafe extern "system" fn HTMLWindow2_get_onerror(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_onerror\0" as *const u8 as *const ::core::ffi::c_char,
-            1149 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_ERROR, p);
 }
 
@@ -1615,47 +1326,13 @@ unsafe extern "system" fn HTMLWindow2_put_onresize(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onresize\0" as *const u8 as *const ::core::ffi::c_char,
-            1158 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_window_event(This, EVENTID_RESIZE, core::ptr::addr_of_mut!(v));
 }
 
 unsafe extern "system" fn HTMLWindow2_get_onresize(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLWindow2_get_onresize\0" as *const u8 as *const core::ffi::c_char,
-            1167 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_RESIZE, p);
 }
 
@@ -1664,43 +1341,13 @@ unsafe extern "system" fn HTMLWindow2_put_onscroll(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_onscroll\0" as *const u8 as *const ::core::ffi::c_char,
-            1176 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_window_event(This, EVENTID_SCROLL, &raw mut v);
 }
 
 unsafe extern "system" fn HTMLWindow2_get_onscroll(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0" as *const u8 as *const i8,
-            b"HTMLWindow2_get_onscroll\0" as *const u8 as *const i8,
-            1185 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_window_event(This, EVENTID_SCROLL, p);
 }
 
@@ -1722,24 +1369,7 @@ unsafe extern "system" fn HTMLWindow2_get_event(
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
     let window: *mut HTMLInnerWindow = (*This).inner_window;
-    if (*core::ptr::addr_of_mut!(__wine_dbch___default)).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_event\0" as *const u8 as *const ::core::ffi::c_char,
-            1212 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if !(*window).event.is_null() {
         IHTMLEventObj_AddRef((*window).event);
     }
@@ -1761,23 +1391,7 @@ unsafe extern "system" fn HTMLWindow2_showModalDialog(
     varArgOut: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0".as_ptr() as *const i8,
-            b"HTMLWindow2_showModalDialog\0".as_ptr() as *const i8,
-            1231i32,
-            b"(%p)->(%s %p %p %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(dialog as *const WCHAR),
-            varArgIn,
-            varOptions,
-            varArgOut,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p %p %p)\n", This, debugstr_w(dialog as *const WCHAR), varArgIn, varOptions, varArgOut);
     return E_NOTIMPL;
 }
 
@@ -1830,23 +1444,7 @@ unsafe extern "system" fn HTMLWindow2_get_Option(iface: *mut IHTMLWindow2, p: *m
 
 unsafe extern "system" fn HTMLWindow2_focus(iface: *mut IHTMLWindow2) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_focus\0" as *const u8 as *const ::core::ffi::c_char,
-            1288 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)->()\n", This);
     if !(*(*This).outer_window).doc_obj.is_null() {
         SetFocus((*(*(*This).outer_window).doc_obj).hwnd);
     }
@@ -1855,46 +1453,13 @@ unsafe extern "system" fn HTMLWindow2_focus(iface: *mut IHTMLWindow2) -> HRESULT
 
 unsafe extern "system" fn HTMLWindow2_get_closed(iface: *mut IHTMLWindow2, p: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_get_closed\0" as *const u8 as *const ::core::ffi::c_char,
-            1298 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLWindow2_blur(iface: *mut IHTMLWindow2) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_blur\0" as *const u8 as *const ::core::ffi::c_char,
-            1305 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow2_scroll(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
@@ -1902,7 +1467,7 @@ unsafe extern "system" fn HTMLWindow2_scroll(iface: *mut IHTMLWindow2, x: LONG, 
     let mut nsres: nsresult;
 
     nsres = nsIDOMWindow_Scroll((*(*This).outer_window).nswindow, x, y);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("ScrollBy failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1939,7 +1504,7 @@ unsafe extern "system" fn HTMLWindow2_setInterval(
 unsafe extern "system" fn HTMLWindow2_clearInterval(iface: *mut IHTMLWindow2, timerID: LONG) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
 
-    return clear_task_timer((*This).inner_window, TRUE, timerID as DWORD);
+    return clear_task_timer((*This).inner_window, (TRUE) as BOOL, timerID as DWORD);
 }
 unsafe extern "system" fn HTMLWindow2_put_offscreenBuffering(
     iface: *mut IHTMLWindow2,
@@ -1947,24 +1512,7 @@ unsafe extern "system" fn HTMLWindow2_put_offscreenBuffering(
 ) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_put_offscreenBuffering\0" as *const u8 as *const ::core::ffi::c_char,
-            1357 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -2002,7 +1550,7 @@ unsafe extern "system" fn HTMLWindow2_scrollBy(iface: *mut IHTMLWindow2, x: LONG
     let mut nsres: nsresult;
 
     nsres = nsIDOMWindow_ScrollBy((*(*This).outer_window).nswindow, x, y);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("ScrollBy failed: %08x\n", nsres);
     }
 
@@ -2014,7 +1562,7 @@ unsafe extern "system" fn HTMLWindow2_scrollTo(iface: *mut IHTMLWindow2, x: LONG
     let mut nsres: nsresult;
 
     nsres = nsIDOMWindow_ScrollTo((*(*This).outer_window).nswindow, x, y);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("ScrollTo failed: %08x\n", nsres);
     }
 
@@ -2023,22 +1571,7 @@ unsafe extern "system" fn HTMLWindow2_scrollTo(iface: *mut IHTMLWindow2, x: LONG
 
 unsafe extern "system" fn HTMLWindow2_moveTo(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_moveTo\0" as *const u8 as *const i8,
-            1424i32,
-            b"(%p)->(%d %d)\n\0" as *const u8 as *const i8,
-            This,
-            x,
-            y,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d)\n", This, x, y);
     return E_NOTIMPL;
 }
 
@@ -2048,51 +1581,18 @@ unsafe extern "system" fn HTMLWindow2_moveBy(
     y: LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow2_moveBy\0" as *const u8 as *const ::core::ffi::c_char,
-            1431 as ::core::ffi::c_int,
-            b"(%p)->(%d %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            x,
-            y,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d)\n", This, x, y);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow2_resizeTo(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow2_resizeTo\0" as *const u8 as *const i8,
-            1438i32,
-            b"(%p)->(%d %d)\n\0" as *const u8 as *const i8,
-            This,
-            x,
-            y,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %d)\n", This, x, y);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLWindow2_resizeBy(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
-    DPRINT1!("(%p)->(%d %d)\n", This, x, y);
+    FIXME!("(%p)->(%d %d)\n", This, x, y);
     return E_NOTIMPL;
 }
 
@@ -2193,7 +1693,7 @@ unsafe extern "system" fn HTMLWindow3_get_screenLeft(
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMWindow_GetScreenX((*(*This).outer_window).nswindow, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetScreenX failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2208,7 +1708,7 @@ unsafe extern "system" fn HTMLWindow3_get_screenTop(iface: *mut IHTMLWindow3, p:
     TRACE!("(%p)->(%p)\n", This, p);
 
     nsres = nsIDOMWindow_GetScreenY((*(*This).outer_window).nswindow, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetScreenY failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2249,14 +1749,14 @@ unsafe extern "C" fn window_set_timer(
     let mut disp: *mut IDispatch = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    match V_VT(expr) {
+    match (V_VT!(expr)) as i32 {
         VT_DISPATCH => {
             disp = V_DISPATCH(expr);
             IDispatch_AddRef(disp);
         }
 
         VT_BSTR => {
-            disp = script_parse_event((*This).base.inner_window, V_BSTR(expr));
+            disp = script_parse_event((*This).base.inner_window, V_BSTR!(expr));
         }
 
         _ => {
@@ -2269,7 +1769,7 @@ unsafe extern "C" fn window_set_timer(
         return E_FAIL;
     }
 
-    hres = set_task_timer(This, msec, interval, disp, timer_id);
+    hres = set_task_timer(This, (msec) as DWORD, interval, disp, timer_id);
     IDispatch_Release(disp);
 
     return hres;
@@ -2283,33 +1783,13 @@ unsafe extern "system" fn HTMLWindow3_setTimeout(
     timerID: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow3_setTimeout\0" as *const u8 as *const ::core::ffi::c_char,
-            1701 as ::core::ffi::c_int,
-            b"(%p)->(%s %d %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(expression),
-            msec,
-            debugstr_variant(language),
-            timerID,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %d %s %p)\n", This, debugstr_variant(expression), msec, debugstr_variant(language), timerID);
     return window_set_timer(
         (*This).inner_window,
         expression,
         msec,
         language,
-        FALSE,
+        (FALSE) as BOOL,
         timerID,
     );
 }
@@ -2317,24 +1797,11 @@ unsafe extern "system" fn HTMLWindow3_setTimeout(
 unsafe extern "system" fn HTMLWindow3_setInterval(iface: *mut IHTMLWindow3, expression: *mut VARIANT, msec: LONG, language: *mut VARIANT, timerID: *mut LONG) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
 
-    return window_set_timer((*This).inner_window, expression, msec, language, TRUE, timerID);
+    return window_set_timer((*This).inner_window, expression, msec, language, (TRUE) as BOOL, timerID);
 }
 unsafe extern "system" fn HTMLWindow3_print(mut iface: *mut IHTMLWindow3) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow3_print\0" as *const u8 as *const i8,
-            1719i32,
-            b"(%p)\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -2343,24 +1810,7 @@ unsafe extern "system" fn HTMLWindow3_put_onbeforeprint(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow3_put_onbeforeprint\0" as *const u8 as *const ::core::ffi::c_char,
-            1726 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -2374,24 +1824,7 @@ unsafe extern "system" fn HTMLWindow3_put_onafterprint(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow3_put_onafterprint\0" as *const u8 as *const ::core::ffi::c_char,
-            1740 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -2400,21 +1833,7 @@ unsafe extern "system" fn HTMLWindow3_get_onafterprint(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if ((*__wine_dbch___default).flags as i32) & (1i32 << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow3_get_onafterprint\0" as *const u8 as *const i8,
-            1747i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow3_get_clipboardData(
@@ -2422,24 +1841,7 @@ unsafe extern "system" fn HTMLWindow3_get_clipboardData(
     mut p: *mut *mut IHTMLDataTransfer,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow3_get_clipboardData\0" as *const u8 as *const ::core::ffi::c_char,
-            1754 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow3_showModelessDialog(
@@ -2450,27 +1852,7 @@ unsafe extern "system" fn HTMLWindow3_showModelessDialog(
     mut pDialog: *mut *mut IHTMLWindow2,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow3_showModelessDialog\0" as *const u8 as *const ::core::ffi::c_char,
-            1762 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(url as *const WCHAR),
-            varArgIn,
-            options,
-            pDialog,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p %p %p)\n", This, debugstr_w(url as *const WCHAR), varArgIn, options, pDialog);
     return E_NOTIMPL;
 }
 
@@ -2665,21 +2047,7 @@ unsafe extern "system" fn HTMLWindow5_put_XMLHttpRequest(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow5_put_XMLHttpRequest\0" as *const u8 as *const i8,
-            1947i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -2774,41 +2142,13 @@ unsafe extern "system" fn HTMLWindow6_put_XDomainRequest(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow6_put_XDomainRequest\0" as *const u8 as *const i8,
-            2050 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLWindow6_get_XDomainRequest(iface: *mut IHTMLWindow6, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow6_get_XDomainRequest\0" as *const u8 as *const i8,
-            2057 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow6_get_sessionStorage(
@@ -2816,24 +2156,7 @@ unsafe extern "system" fn HTMLWindow6_get_sessionStorage(
     mut p: *mut *mut IHTMLStorage,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow6_get_sessionStorage\0" as *const u8 as *const ::core::ffi::c_char,
-            2065 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     if (*(*This).inner_window).session_storage.is_null() {
         let mut hres: HRESULT = 0;
         hres = create_storage(&raw mut (*(*This).inner_window).session_storage);
@@ -2848,7 +2171,7 @@ unsafe extern "system" fn HTMLWindow6_get_sessionStorage(
 
 unsafe extern "system" fn HTMLWindow6_get_localStorage(iface: *mut IHTMLWindow6, p: *mut *mut IHTMLStorage) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2857,24 +2180,7 @@ unsafe extern "system" fn HTMLWindow6_put_onhashchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow6_put_onhashchange\0" as *const u8 as *const ::core::ffi::c_char,
-            2090 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLWindow6_get_onhashchange(
@@ -2882,24 +2188,7 @@ unsafe extern "system" fn HTMLWindow6_get_onhashchange(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLWindow6_get_onhashchange\0" as *const u8 as *const core::ffi::c_char,
-            2097 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2918,45 +2207,13 @@ unsafe extern "system" fn HTMLWindow6_toStaticHTML(
     mut pbstrStaticHTML: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow6_toStaticHTML\0" as *const u8 as *const ::core::ffi::c_char,
-            2118 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrHTML as *const WCHAR),
-            pbstrStaticHTML,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrHTML as *const WCHAR), pbstrStaticHTML);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLWindow6_put_onmessage(iface: *mut IHTMLWindow6, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLWindow6_put_onmessage\0" as *const u8 as *const i8,
-            2125 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -2970,24 +2227,7 @@ unsafe extern "system" fn HTMLWindow6_msWriteProfilerMark(
     bstrProfilerMark: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLWindow6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLWindow6_msWriteProfilerMark\0" as *const u8 as *const ::core::ffi::c_char,
-            2139 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrProfilerMark as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(bstrProfilerMark as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -3036,18 +2276,18 @@ unsafe extern "system" fn HTMLPrivateWindow_SuperNavigate(iface: *mut IHTMLPriva
     }
 
     if !post_data_var.is_null() {
-        if V_VT(post_data_var) == (VT_ARRAY | VT_UI1) {
+        if (V_VT!(post_data_var)) as i32 == (VT_ARRAY | VT_UI1) {
             SafeArrayAccessData(V_ARRAY(post_data_var), core::ptr::addr_of_mut!(post_data) as *mut *mut core::ffi::c_void);
             post_data_size = (*(*V_ARRAY(post_data_var)).rgsabound.as_ptr().offset(0 as isize)).cElements;
         }
     }
 
-    if !headers_var.is_null() && V_VT(headers_var) != VT_EMPTY && V_VT(headers_var) != VT_ERROR {
-        if V_VT(headers_var) != VT_BSTR {
+    if !headers_var.is_null() && V_VT!(headers_var) != (VT_EMPTY as u16) && V_VT!(headers_var) != (VT_ERROR as u16) {
+        if V_VT!(headers_var) != (VT_BSTR as u16) {
             return E_INVALIDARG;
         }
 
-        headers = V_BSTR(headers_var) as *mut WCHAR;
+        headers = V_BSTR!(headers_var) as *mut WCHAR;
     }
 
     hres = super_navigate(window, uri, BINDING_NAVIGATED | BINDING_NOFRAG, headers, post_data, post_data_size);
@@ -3069,40 +2309,13 @@ unsafe extern "system" fn HTMLPrivateWindow_SetPICSTarget(
     mut cmdtrg: *mut IOleCommandTarget,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLPrivateWindow(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLPrivateWindow_SetPICSTarget\0" as *const u8 as *const i8,
-            2249 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            cmdtrg,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, cmdtrg);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLPrivateWindow_PICSComplete(iface: *mut IHTMLPrivateWindow, arg: i32) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLPrivateWindow(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0" as *const u8 as *const core::ffi::c_char,
-            b"HTMLPrivateWindow_PICSComplete\0" as *const u8 as *const core::ffi::c_char,
-            2256i32,
-            b"(%p)->(%x)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            arg,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, arg);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLPrivateWindow_FindWindowByName(
@@ -3111,22 +2324,7 @@ unsafe extern "system" fn HTMLPrivateWindow_FindWindowByName(
     mut ret: *mut *mut IHTMLWindow2,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IHTMLPrivateWindow(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const i8,
-            b"HTMLPrivateWindow_FindWindowByName\0" as *const u8 as *const i8,
-            2263 as i32,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(name as *const WCHAR),
-            ret,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(name as *const WCHAR), ret);
     return E_NOTIMPL;
 }
 
@@ -3179,21 +2377,7 @@ unsafe extern "system" fn TravelLogClient_GetWindowData(
     pWinData: LPWINDOWDATA,
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_ITravelLogClient(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0" as *const u8 as *const i8,
-            b"TravelLogClient_GetWindowData\0" as *const u8 as *const i8,
-            2330i32,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const i8,
-            This,
-            pStream,
-            pWinData,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, pStream, pWinData);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TravelLogClient_LoadHistoryPosition(
@@ -3202,25 +2386,7 @@ unsafe extern "system" fn TravelLogClient_LoadHistoryPosition(
     mut dwPosition: DWORD,
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_ITravelLogClient(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"TravelLogClient_LoadHistoryPosition\0" as *const u8 as *const ::core::ffi::c_char,
-            2337 as ::core::ffi::c_int,
-            b"(%p)->(%s %d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(pszUrlLocation as *const WCHAR),
-            dwPosition,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %d)\n", This, debugstr_w(pszUrlLocation as *const WCHAR), dwPosition);
     return E_NOTIMPL;
 }
 
@@ -3256,24 +2422,7 @@ unsafe extern "system" fn ObjectIdentity_IsEqualObject(
     let mut This: *mut HTMLWindow = impl_from_IObjectIdentity(iface);
     let mut sp: *mut IServiceProvider = ::core::ptr::null_mut::<IServiceProvider>();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"ObjectIdentity_IsEqualObject\0" as *const u8 as *const ::core::ffi::c_char,
-            2382 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            unk,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, unk);
     hres = IUnknown_QueryInterface(
         unk,
         &raw const IID_IServiceProvider,
@@ -3415,12 +2564,7 @@ unsafe extern "C" fn prop_to_dispid(This: *mut HTMLInnerWindow, prop: *mut globa
         + prop.offset_from((*This).global_props) as ::core::ffi::c_longlong) as DWORD;
 }
 #[no_mangle]
-pub unsafe extern "C" fn search_window_props(
-    This: *mut HTMLInnerWindow,
-    bstrName: BSTR,
-    grfdex: DWORD,
-    pid: *mut DISPID,
-) -> HRESULT {
+pub unsafe extern "C" fn search_window_props(This: *mut HTMLInnerWindow, bstrName: BSTR, grfdex: DWORD, pid: *mut DISPID) -> HRESULT {
     let mut i: DWORD;
     let mut script_host: *mut ScriptHost = core::ptr::null_mut();
     let mut id: DISPID;
@@ -3439,7 +2583,7 @@ pub unsafe extern "C" fn search_window_props(
         (*This).base.inner_window,
         bstrName,
         grfdex,
-        core::ptr::addr_of_mut!(script_host),
+        (core::ptr::addr_of_mut!(script_host)).cast(),
         core::ptr::addr_of_mut!(id),
     ) != 0
     {
@@ -3493,7 +2637,7 @@ unsafe extern "system" fn WindowDispEx_GetDispID(
         hres = get_frame_by_name(
             (*This).outer_window,
             bstrName as *const WCHAR,
-            FALSE,
+            (FALSE) as BOOL,
             &raw mut frame,
         );
         if hres >= 0 && !frame.is_null() {
@@ -3550,52 +2694,13 @@ unsafe extern "system" fn WindowDispEx_InvokeEx(
 ) -> HRESULT {
     let This: *mut HTMLWindow = impl_from_IDispatchEx(iface);
     let window: *mut HTMLInnerWindow = (*This).inner_window;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"WindowDispEx_InvokeEx\0" as *const u8 as *const ::core::ffi::c_char,
-            2605 as ::core::ffi::c_int,
-            b"(%p)->(%x %x %x %p %p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            id,
-            lcid,
-            wFlags as ::core::ffi::c_int,
-            pdp,
-            pvarRes,
-            pei,
-            pspCaller,
-        );
-    }
-    if id == DISPID_IHTMLWINDOW2_LOCATION
-        && ((wFlags as ::core::ffi::c_int & DISPATCH_PROPERTYPUT) != 0)
+    WINE_TRACE!("(%p)->(%x %x %x %p %p %p %p)\n", This, id, lcid, wFlags as ::core::ffi::c_int, pdp, pvarRes, pei, pspCaller);
+    if id == (DISPID_IHTMLWINDOW2_LOCATION as DISPID)
+        && ((wFlags as ::core::ffi::c_int & (DISPATCH_PROPERTYPUT as i32)) != 0)
     {
         let mut location: *mut HTMLLocation = ::core::ptr::null_mut::<HTMLLocation>();
         let mut hres: HRESULT = 0;
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlwindow.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"WindowDispEx_InvokeEx\0" as *const u8 as *const ::core::ffi::c_char,
-                2611 as ::core::ffi::c_int,
-                b"forwarding to location.href\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("forwarding to location.href\n");
         hres = get_location(window, &raw mut location);
         if hres < 0 {
             return hres;
@@ -3691,7 +2796,7 @@ unsafe extern "system" fn HTMLWindowSP_QueryService(
 ) -> HRESULT {
     let mut This: *mut HTMLWindow = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID(guidService, core::ptr::addr_of!(IID_IHTMLWindow2)) != 0 {
+    if IsEqualGUID!(guidService, core::ptr::addr_of!(IID_IHTMLWindow2)) != false {
         return IHTMLWindow2_QueryInterface(
             core::ptr::addr_of_mut!((*This).IHTMLWindow2_iface),
             riid,
@@ -3734,7 +2839,7 @@ unsafe extern "C" fn HTMLWindow_invoke(
     let mut idx: DWORD = 0;
     let mut hres: HRESULT = 0;
 
-    idx = (id - MSHTML_DISPID_CUSTOM_MIN) as DWORD;
+    idx = (id - (MSHTML_DISPID_CUSTOM_MIN as DISPID)) as DWORD;
     if idx >= (*This).global_prop_cnt {
         return DISP_E_MEMBERNOTFOUND;
     }
@@ -3746,7 +2851,7 @@ unsafe extern "C" fn HTMLWindow_invoke(
             let mut iface: *mut IDispatchEx = core::ptr::null_mut();
             let mut disp: *mut IDispatch = core::ptr::null_mut();
 
-            disp = get_script_disp((*prop).script_host);
+            disp = get_script_disp(((*prop).script_host).cast());
             if disp.is_null() {
                 return E_UNEXPECTED;
             }
@@ -3778,8 +2883,8 @@ unsafe extern "C" fn HTMLWindow_invoke(
             IDispatch_Release(disp);
             // break
         }
-        GLOBAL_ELEMENTVAR => match flags as i32 {
-            x if x == (DISPATCH_PROPERTYGET | DISPATCH_METHOD) || x == DISPATCH_PROPERTYGET => {
+        GLOBAL_ELEMENTVAR => match (flags as i32) as u32 {
+            x if (x) as u32 == (DISPATCH_PROPERTYGET | DISPATCH_METHOD) || (x) as u32 == DISPATCH_PROPERTYGET => {
                 let mut elem: *mut IHTMLElement = core::ptr::null_mut();
 
                 hres = IHTMLDocument3_getElementById(
@@ -3836,14 +2941,14 @@ unsafe extern "C" fn HTMLWindow_invoke(
                 return E_UNEXPECTED;
             }
 
-            match flags as i32 {
+            match (flags as i32) as u32 {
                 DISPATCH_PROPERTYGET => {
                     let mut frame: *mut HTMLOuterWindow = core::ptr::null_mut();
 
                     hres = get_frame_by_name(
                         (*This).base.outer_window,
                         (*prop).name,
-                        FALSE,
+                        (FALSE) as BOOL,
                         core::ptr::addr_of_mut!(frame),
                     );
                     if hres < 0 {
@@ -3899,7 +3004,7 @@ unsafe extern "C" fn HTMLWindow_bind_event(dispex: *mut DispatchEx, eid: i32) {
     let This: *mut HTMLInnerWindow = impl_from_DispatchEx(dispex);
     (*(*(*(*This).doc).node.event_target.dispex.data).vtbl)
         .bind_event
-        .expect("non-null function pointer")(
+        .unwrap_unchecked()(
         core::ptr::addr_of_mut!((*(*This).doc).node.event_target.dispex), eid
     );
 }
@@ -3960,12 +3065,7 @@ unsafe extern "C" fn create_inner_window(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLOuterWindow_Create(
-    mut doc_obj: *mut HTMLDocumentObj,
-    mut nswindow: *mut nsIDOMWindow,
-    mut parent: *mut HTMLOuterWindow,
-    mut ret: *mut *mut HTMLOuterWindow,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLOuterWindow_Create(mut doc_obj: *mut HTMLDocumentObj, mut nswindow: *mut nsIDOMWindow, mut parent: *mut HTMLOuterWindow, mut ret: *mut *mut HTMLOuterWindow) -> HRESULT {
     let mut window: *mut HTMLOuterWindow = core::ptr::null_mut::<HTMLOuterWindow>();
     let mut hres: HRESULT = 0;
     window = alloc_window(core::mem::size_of::<HTMLOuterWindow>() as size_t) as *mut HTMLOuterWindow;
@@ -4020,24 +3120,7 @@ pub unsafe extern "C" fn HTMLOuterWindow_Create(
             &raw mut (*window).sibling_entry,
         );
     }
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlwindow.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLOuterWindow_Create\0" as *const u8 as *const core::ffi::c_char,
-            3003 as core::ffi::c_int,
-            b"%p inner_window %p\n\0" as *const u8 as *const core::ffi::c_char,
-            window,
-            (*window).base.inner_window,
-        );
-    }
+    WINE_TRACE!("%p inner_window %p\n", window, (*window).base.inner_window);
     *ret = window;
     return S_OK;
 }
@@ -4081,7 +3164,7 @@ pub unsafe extern "C" fn update_window_doc(window: *mut HTMLInnerWindow) -> HRES
     }
 
     nsres = nsIDOMWindow_GetDocument((*outer_window).nswindow, &raw mut nsdoc);
-    if NS_FAILED(nsres) || nsdoc.is_null() {
+    if NS_FAILED!(nsres) || nsdoc.is_null() {
         ERR!("GetDocument failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4092,7 +3175,7 @@ pub unsafe extern "C" fn update_window_doc(window: *mut HTMLInnerWindow) -> HRES
         &raw mut nshtmldoc as *mut *mut core::ffi::c_void,
     );
     nsIDOMDocument_Release(nsdoc);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Could not get nsIDOMHTMLDocument iface: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4121,7 +3204,7 @@ pub unsafe extern "C" fn update_window_doc(window: *mut HTMLInnerWindow) -> HRES
         nsAString_InitDepend(&raw mut mode_str, &raw const onW as *const PRUnichar);
         nsres = nsIDOMHTMLDocument_SetDesignMode((*(*window).doc).nsdoc, &raw mut mode_str);
         nsAString_Finish(&raw mut mode_str);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("SetDesignMode failed: %08x\n", nsres);
         }
     }
@@ -4378,3 +3461,7 @@ pub static ServiceProviderVtbl: IServiceProviderVtbl = IServiceProviderVtbl {
     Release: Some(HTMLWindowSP_Release),
     QueryService: Some(HTMLWindowSP_QueryService),
 };
+
+unsafe fn is_outer_window(window: *mut HTMLWindow) -> BOOL {
+    (core::ptr::addr_of_mut!((*(*window).outer_window).base) == window) as BOOL
+}

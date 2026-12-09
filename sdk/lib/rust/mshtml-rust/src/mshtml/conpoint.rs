@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -18,9 +17,9 @@ unsafe extern "C" fn impl_from_IEnumConnections(iface: *mut IEnumConnections) ->
 
 unsafe extern "system" fn EnumConnections_QueryInterface(iface: *mut IEnumConnections, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
-    if IsEqualGUID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false {
         *ppv = &raw mut (*This).IEnumConnections_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(riid, &raw const IID_IEnumConnections) != 0 {
+    } else if IsEqualGUID!(riid, &raw const IID_IEnumConnections) != false {
         *ppv = &raw mut (*This).IEnumConnections_iface as *mut core::ffi::c_void;
     } else {
         WARN!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid), ppv);
@@ -98,9 +97,9 @@ unsafe extern "C" fn impl_from_IConnectionPoint(iface: *mut IConnectionPoint) ->
 unsafe extern "system" fn ConnectionPoint_QueryInterface(iface: *mut IConnectionPoint, riid: *const IID, ppv: *mut LPVOID) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IConnectionPoint_iface as LPVOID;
-    } else if IsEqualGUID(&raw const IID_IConnectionPoint, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IConnectionPoint, riid) != false {
         *ppv = &raw mut (*This).IConnectionPoint_iface as LPVOID;
     } else {
         *ppv = core::ptr::null_mut();
@@ -150,7 +149,7 @@ unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, p
     let mut hres: HRESULT;
 
     hres = IUnknown_QueryInterface(pUnkSink, (*This).iid, core::ptr::addr_of_mut!(sink) as *mut *mut core::ffi::c_void);
-    if hres < 0 && IsEqualGUID(&IID_IPropertyNotifySink, (*This).iid) == 0 {
+    if hres < 0 && IsEqualGUID!(&IID_IPropertyNotifySink, (*This).iid) == false {
         hres = IUnknown_QueryInterface(pUnkSink, &IID_IDispatch, core::ptr::addr_of_mut!(sink) as *mut *mut core::ffi::c_void);
     }
     if hres < 0 {
@@ -185,7 +184,7 @@ unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, p
     }
 
     if i == 0 && !(*This).data.is_null() && (*(*This).data).on_advise.is_some() {
-        (*(*This).data).on_advise.expect("non-null function pointer")(
+        (*(*This).data).on_advise.unwrap_unchecked()(
             (*(*This).container).outer,
             (*This).data as *mut _,
         );
@@ -263,7 +262,7 @@ unsafe extern "C" fn get_cp(
     let mut i: ::core::ffi::c_uint;
 
     while !(*iter).riid.is_null() {
-        if IsEqualGUID((*iter).riid, riid) != 0 {
+        if IsEqualGUID!((*iter).riid, riid) != false {
             break;
         }
         iter = iter.offset(1);
@@ -307,7 +306,7 @@ unsafe extern "C" fn get_cp(
 pub unsafe extern "C" fn call_property_onchanged(container: *mut ConnectionPointContainer, dispid: DISPID) {
     let mut cp: *mut ConnectionPoint = core::ptr::null_mut();
     let mut i: DWORD = 0;
-    cp = get_cp(container, &raw const IID_IPropertyNotifySink, FALSE);
+    cp = get_cp(container, &raw const IID_IPropertyNotifySink, (FALSE) as BOOL);
     if cp.is_null() {
         return;
     }
@@ -353,26 +352,7 @@ unsafe extern "system" fn ConnectionPointContainer_FindConnectionPoint(
 ) -> HRESULT {
     let This: *mut ConnectionPointContainer = impl_from_IConnectionPointContainer(iface);
     let mut cp: *mut ConnectionPoint = core::ptr::null_mut::<ConnectionPoint>();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/conpoint.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"ConnectionPointContainer_FindConnectionPoint\0" as *const u8
-                as *const ::core::ffi::c_char,
-            395 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_mshtml_guid(riid as *const GUID),
-            ppCP,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid as *const GUID), ppCP);
     if !(*This).forward_container.is_null() {
         return IConnectionPointContainer_FindConnectionPoint(
             core::ptr::addr_of_mut!((*(*This).forward_container).IConnectionPointContainer_iface),
@@ -380,26 +360,9 @@ unsafe extern "system" fn ConnectionPointContainer_FindConnectionPoint(
             ppCP,
         );
     }
-    cp = get_cp(This, riid, TRUE);
+    cp = get_cp(This, riid, (TRUE) as BOOL);
     if cp.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/conpoint.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"ConnectionPointContainer_FindConnectionPoint\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                403 as ::core::ffi::c_int,
-                b"unsupported riid %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debugstr_mshtml_guid(riid as *const GUID),
-            );
-        }
+        WINE_FIXME!("unsupported riid %s\n", debugstr_mshtml_guid(riid as *const GUID));
         *ppCP = core::ptr::null_mut::<IConnectionPoint>();
         return CONNECT_E_NOCONNECTION;
     }

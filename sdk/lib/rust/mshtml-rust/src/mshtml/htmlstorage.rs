@@ -1,13 +1,9 @@
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 extern "system" {
     fn debugstr_w(s: *const WCHAR) -> *const i8;
 }
@@ -30,7 +26,7 @@ static mut HTMLStorage_dispex: dispex_static_data_t = unsafe {
 pub struct HTMLStorage {
     pub dispex: DispatchEx,
     pub IHTMLStorage_iface: IHTMLStorage,
-    pub r#ref: LONG,
+    pub ref_: LONG,
 }
 
 pub type PHTMLStorage = *mut HTMLStorage;
@@ -38,9 +34,9 @@ pub type PHTMLStorage = *mut HTMLStorage;
 unsafe extern "system" fn HTMLStorage_QueryInterface(iface: *mut IHTMLStorage, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLStorage_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLStorage), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLStorage), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLStorage_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -101,24 +97,7 @@ unsafe extern "system" fn HTMLStorage_Invoke(iface: *mut IHTMLStorage, dispIdMem
 }
 unsafe extern "system" fn HTMLStorage_get_length(iface: *mut IHTMLStorage, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstorage.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStorage_get_length\0" as *const u8 as *const ::core::ffi::c_char,
-            114 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -130,87 +109,23 @@ unsafe extern "system" fn HTMLStorage_get_remainingSpace(iface: *mut IHTMLStorag
 
 unsafe extern "system" fn HTMLStorage_key(iface: *mut IHTMLStorage, lIndex: LONG, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstorage.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStorage_key\0" as *const u8 as *const ::core::ffi::c_char,
-            128 as ::core::ffi::c_int,
-            b"(%p)->(%d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            lIndex,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %p)\n", This, lIndex, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStorage_getItem(iface: *mut IHTMLStorage, bstrKey: BSTR, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstorage.c\0".as_ptr() as *const i8,
-            b"HTMLStorage_getItem\0".as_ptr() as *const i8,
-            135i32,
-            b"(%p)->(%s %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(bstrKey as *const WCHAR),
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrKey as *const WCHAR), p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStorage_setItem(iface: *mut IHTMLStorage, bstrKey: BSTR, bstrValue: BSTR) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstorage.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStorage_setItem\0" as *const u8 as *const ::core::ffi::c_char,
-            142 as ::core::ffi::c_int,
-            b"(%p)->(%s %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrKey as *const WCHAR),
-            debugstr_w(bstrValue as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s)\n", This, debugstr_w(bstrKey as *const WCHAR), debugstr_w(bstrValue as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLStorage_removeItem(iface: *mut IHTMLStorage, bstrKey: BSTR) -> HRESULT {
     let mut This: *mut HTMLStorage = impl_from_IHTMLStorage(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstorage.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStorage_removeItem\0" as *const u8 as *const i8,
-            149i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(bstrKey as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(bstrKey as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStorage_clear(iface: *mut IHTMLStorage) -> HRESULT {
@@ -257,3 +172,7 @@ pub static HTMLStorageVtbl: IHTMLStorageVtbl = IHTMLStorageVtbl {
     removeItem: Some(HTMLStorage_removeItem),
     clear: Some(HTMLStorage_clear),
 };
+
+unsafe fn impl_from_IHTMLStorage(iface: *mut IHTMLStorage) -> *mut HTMLStorage {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLStorage, IHTMLStorage_iface)) as *mut HTMLStorage
+}

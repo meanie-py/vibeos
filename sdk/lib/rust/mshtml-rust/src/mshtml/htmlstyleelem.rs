@@ -5,8 +5,7 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -33,6 +32,7 @@ static mut HTMLStyleElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLStyleElement {
     pub element: HTMLElement,
     pub IHTMLStyleElement_iface: IHTMLStyleElement,
@@ -100,7 +100,7 @@ unsafe extern "system" fn HTMLStyleElement_put_type(iface: *mut IHTMLStyleElemen
     nsAString_InitDepend(core::ptr::addr_of_mut!(type_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLStyleElement_SetType((*This).nsstyle, core::ptr::addr_of_mut!(type_str));
     nsAString_Finish(core::ptr::addr_of_mut!(type_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetType failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -116,24 +116,7 @@ unsafe extern "system" fn HTMLStyleElement_get_type(
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleElement_get_type\0" as *const u8 as *const i8,
-            113i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(&mut nsstr, core::ptr::null::<u16>());
     nsres = nsIDOMHTMLStyleElement_GetType((*This).nsstyle, &mut nsstr);
@@ -142,25 +125,7 @@ unsafe extern "system" fn HTMLStyleElement_get_type(
 
 unsafe extern "system" fn HTMLStyleElement_get_readyState(iface: *mut IHTMLStyleElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleElement_get_readyState\0" as *const u8
-                as *const ::core::ffi::c_char,
-            123 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleElement_put_onreadystatechange(
@@ -168,25 +133,7 @@ unsafe extern "system" fn HTMLStyleElement_put_onreadystatechange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleElement_put_onreadystatechange\0" as *const u8
-                as *const ::core::ffi::c_char,
-            130 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -195,21 +142,7 @@ unsafe extern "system" fn HTMLStyleElement_get_onreadystatechange(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleElement_get_onreadystatechange\0" as *const u8 as *const i8,
-            137i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -219,24 +152,7 @@ unsafe extern "system" fn HTMLStyleElement_put_onload(
 ) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleElement_put_onload\0" as *const u8 as *const i8,
-            144i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleElement_get_onload(iface: *mut IHTMLStyleElement, p: *mut VARIANT) -> HRESULT {
@@ -247,67 +163,19 @@ unsafe extern "system" fn HTMLStyleElement_get_onload(iface: *mut IHTMLStyleElem
 
 unsafe extern "system" fn HTMLStyleElement_put_onerror(iface: *mut IHTMLStyleElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleElement_put_onerror\0" as *const u8 as *const ::core::ffi::c_char,
-            158 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLStyleElement_get_onerror(iface: *mut IHTMLStyleElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0".as_ptr() as *const i8,
-            b"HTMLStyleElement_get_onerror\0".as_ptr() as *const i8,
-            165 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLStyleElement_get_styleSheet(iface: *mut IHTMLStyleElement, p: *mut *mut IHTMLStyleSheet) -> HRESULT {
     let mut This: *mut HTMLStyleElement = impl_from_IHTMLStyleElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstyleelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleElement_get_styleSheet\0" as *const u8
-                as *const ::core::ffi::c_char,
-            173 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     if (*This).nsstyle.is_null() {
         return E_FAIL;
@@ -355,7 +223,7 @@ unsafe extern "system" fn HTMLStyleElement_put_media(iface: *mut IHTMLStyleEleme
     nsAString_InitDepend(core::ptr::addr_of_mut!(media_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLStyleElement_SetMedia((*This).nsstyle, core::ptr::addr_of_mut!(media_str));
     nsAString_Finish(core::ptr::addr_of_mut!(media_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetMedia failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -386,65 +254,14 @@ unsafe extern "C" fn HTMLStyleElement_QI(
 ) -> HRESULT {
     let This: *mut HTMLStyleElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
-        if (*__wine_dbch___default).flags as i32
-            & (1 as i32) << __WINE_DBCL_TRACE as i32
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlstyleelem.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLStyleElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                279 as i32,
-                b"(%p)->(IID_IUnknown %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
+        WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLStyleElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
-        if (*__wine_dbch___default).flags as i32
-            & (1 as i32) << __WINE_DBCL_TRACE as i32
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlstyleelem.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLStyleElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                282 as i32,
-                b"(%p)->(IID_IDispatch %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
+        WINE_TRACE!("(%p)->(IID_IDispatch %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLStyleElement_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLStyleElement, riid) {
-        if (*__wine_dbch___default).flags as i32
-            & (1 as i32) << __WINE_DBCL_TRACE as i32
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/htmlstyleelem.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"HTMLStyleElement_QI\0" as *const u8 as *const core::ffi::c_char,
-                285 as i32,
-                b"(%p)->(IID_IHTMLStyleElement %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IHTMLStyleElement, riid) {
+        WINE_TRACE!("(%p)->(IID_IHTMLStyleElement %p)\n", This, ppv);
         *ppv = &raw mut (*This).IHTMLStyleElement_iface as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(&raw mut (*This).element.node, riid, ppv);
@@ -469,7 +286,7 @@ unsafe extern "C" fn HTMLStyleElement_traverse(iface: *mut HTMLDOMNode, cb: *mut
     let mut This: *mut HTMLStyleElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsstyle.is_null() {
-        note_cc_edge((*This).nsstyle as *mut nsISupports, b"This->nsstyle\0".as_ptr() as *const ::core::ffi::c_char, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nsstyle as *mut nsISupports, b"This->nsstyle\0".as_ptr() as *const ::core::ffi::c_char, cb);
     }
 }
 
@@ -530,10 +347,10 @@ pub static HTMLStyleElementVtbl: IHTMLStyleElementVtbl = IHTMLStyleElementVtbl {
 };
 
 /// htmlstyleelem.c:327 `static const NodeImplVtbl HTMLStyleElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLStyleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLStyleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLStyleElement_QI),
     destructor: Some(HTMLStyleElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -550,3 +367,7 @@ pub static HTMLStyleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: Some(HTMLStyleElement_unlink),
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLStyleElement(iface: *mut IHTMLStyleElement) -> *mut HTMLStyleElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLStyleElement, IHTMLStyleElement_iface)) as *mut HTMLStyleElement
+}

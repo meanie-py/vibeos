@@ -6,14 +6,9 @@ use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlevent::fire_event;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    static __wine_dbch___default: *mut __wine_debug_channel;
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -40,6 +35,7 @@ static mut HTMLCommentElement_dispex: dispex_static_data_t = unsafe {
 
 #[repr(C)]
 #[allow(non_snake_case)]
+#[derive(Copy, Clone)]
 pub struct HTMLCommentElement {
     pub element: HTMLElement,
     pub IHTMLCommentElement_iface: IHTMLCommentElement,
@@ -85,24 +81,7 @@ unsafe extern "system" fn HTMLCommentElement_Invoke(iface: *mut IHTMLCommentElem
 
 unsafe extern "system" fn HTMLCommentElement_put_text(iface: *mut IHTMLCommentElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLCommentElement = impl_from_IHTMLCommentElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcomment.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCommentElement_put_text\0" as *const u8 as *const ::core::ffi::c_char,
-            88 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -114,29 +93,12 @@ unsafe extern "system" fn HTMLCommentElement_get_text(iface: *mut IHTMLCommentEl
 
 unsafe extern "system" fn HTMLCommentElement_put_atomic(iface: *mut IHTMLCommentElement, v: LONG) -> HRESULT {
     let mut This: *mut HTMLCommentElement = impl_from_IHTMLCommentElement(iface);
-    DPRINT1!("(%p)->(%d)\n", This, v);
+    FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCommentElement_get_atomic(iface: *mut IHTMLCommentElement, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLCommentElement = impl_from_IHTMLCommentElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcomment.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCommentElement_get_atomic\0" as *const u8 as *const ::core::ffi::c_char,
-            111 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -155,7 +117,7 @@ unsafe extern "C" fn HTMLCommentElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLCommentElement), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLCommentElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLCommentElement_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLElement_QI(core::ptr::addr_of_mut!((*This).element.node), riid, ppv);
@@ -206,10 +168,10 @@ pub static HTMLCommentElementVtbl: IHTMLCommentElementVtbl = IHTMLCommentElement
 };
 
 /// htmlcomment.c:158 `static const NodeImplVtbl HTMLCommentElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLCommentElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLCommentElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLCommentElement_QI),
     destructor: Some(HTMLCommentElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -226,3 +188,7 @@ pub static HTMLCommentElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     unlink: None,
     is_text_edit: None,
 };
+
+unsafe fn impl_from_IHTMLCommentElement(iface: *mut IHTMLCommentElement) -> *mut HTMLCommentElement {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLCommentElement, IHTMLCommentElement_iface)) as *mut HTMLCommentElement
+}

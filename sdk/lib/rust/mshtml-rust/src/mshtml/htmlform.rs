@@ -8,13 +8,9 @@ use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlelem::get_elem_attr_value;
 use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::htmlanchor::get_target_window;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -40,6 +36,7 @@ static mut HTMLFormElement_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLFormElement {
     pub element: HTMLElement,
     pub IHTMLFormElement_iface: IHTMLFormElement,
@@ -56,18 +53,18 @@ unsafe extern "C" fn htmlform_item(This: *mut HTMLFormElement, i: ::core::ffi::c
     let mut hres: HRESULT;
 
     nsres = nsIDOMHTMLFormElement_GetElements((*This).nsform, &raw mut elements);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLCollection_Item(elements, i as UINT32, &raw mut item);
     nsIDOMHTMLCollection_Release(elements);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     if !item.is_null() {
-        hres = get_node((*This).element.node.doc, item, TRUE, &raw mut node);
+        hres = get_node((*This).element.node.doc, item, (TRUE) as BOOL, &raw mut node);
         if hres < 0 {
             return hres;
         }
@@ -145,7 +142,7 @@ unsafe extern "system" fn HTMLFormElement_put_action(iface: *mut IHTMLFormElemen
     nsAString_InitDepend(core::ptr::addr_of_mut!(action_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLFormElement_SetAction((*This).nsform, core::ptr::addr_of_mut!(action_str));
     nsAString_Finish(core::ptr::addr_of_mut!(action_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetAction failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -161,10 +158,10 @@ unsafe extern "system" fn HTMLFormElement_get_action(iface: *mut IHTMLFormElemen
 
     nsAString_Init(core::ptr::addr_of_mut!(action_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLFormElement_GetAction((*This).nsform, core::ptr::addr_of_mut!(action_str));
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         let mut action: *const PRUnichar = core::ptr::null::<PRUnichar>();
         nsAString_GetData(core::ptr::addr_of_mut!(action_str), core::ptr::addr_of_mut!(action));
-        hres = nsuri_to_url(action as LPCWSTR, FALSE, p);
+        hres = nsuri_to_url(action as LPCWSTR, (FALSE) as BOOL, p);
     } else {
         ERR!("GetAction failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -176,21 +173,7 @@ unsafe extern "system" fn HTMLFormElement_get_action(iface: *mut IHTMLFormElemen
 
 unsafe extern "system" fn HTMLFormElement_put_dir(iface: *mut IHTMLFormElement, v: BSTR) -> HRESULT {
     let This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const i8,
-            b"HTMLFormElement_put_dir\0" as *const u8 as *const i8,
-            169i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            wine_dbgstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, wine_dbgstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -199,24 +182,7 @@ unsafe extern "system" fn HTMLFormElement_get_dir(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLFormElement_get_dir\0" as *const u8 as *const core::ffi::c_char,
-            176 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -259,7 +225,7 @@ unsafe extern "system" fn HTMLFormElement_put_encoding(
     nsAString_InitDepend(&raw mut encoding_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLFormElement_SetEnctype((*This).nsform, &raw mut encoding_str);
     nsAString_Finish(&raw mut encoding_str);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -302,7 +268,7 @@ unsafe extern "system" fn HTMLFormElement_put_method(iface: *mut IHTMLFormElemen
     nsAString_InitDepend(core::ptr::addr_of_mut!(method_str), v as *const u16);
     nsres = nsIDOMHTMLFormElement_SetMethod((*This).nsform, core::ptr::addr_of_mut!(method_str));
     nsAString_Finish(core::ptr::addr_of_mut!(method_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL;
     }
 
@@ -322,24 +288,7 @@ unsafe extern "system" fn HTMLFormElement_get_method(
     };
     let mut nsres: nsresult = 0;
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLFormElement_get_method\0" as *const u8 as *const core::ffi::c_char,
-            252 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsAString_Init(core::ptr::addr_of_mut!(method_str), core::ptr::null_mut());
     nsres = nsIDOMHTMLFormElement_GetMethod((*This).nsform, core::ptr::addr_of_mut!(method_str));
@@ -350,24 +299,7 @@ unsafe extern "system" fn HTMLFormElement_get_elements(
     mut p: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_get_elements\0" as *const u8 as *const ::core::ffi::c_char,
-            263 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     *p = &raw mut (*This).IHTMLFormElement_iface as *mut IDispatch;
     IDispatch_AddRef(*p);
     return S_OK;
@@ -383,7 +315,7 @@ unsafe extern "system" fn HTMLFormElement_put_target(iface: *mut IHTMLFormElemen
     nsres = nsIDOMHTMLFormElement_SetTarget((*This).nsform, core::ptr::addr_of_mut!(str));
 
     nsAString_Finish(core::ptr::addr_of_mut!(str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Set Target(%s) failed: %08x\n", wine_dbgstr_w(v as *const WCHAR), nsres);
         return E_FAIL;
     }
@@ -402,24 +334,7 @@ unsafe extern "system" fn HTMLFormElement_get_target(
         d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_get_target\0" as *const u8 as *const ::core::ffi::c_char,
-            297 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut str, ::core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLFormElement_GetTarget((*This).nsform, &raw mut str);
     return return_nsstr(nsres, &raw mut str, p);
@@ -436,28 +351,11 @@ unsafe extern "system" fn HTMLFormElement_put_name(
         d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_put_name\0" as *const u8 as *const ::core::ffi::c_char,
-            311 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            wine_dbgstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, wine_dbgstr_w(v as *const WCHAR));
     nsAString_InitDepend(&raw mut name_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLFormElement_SetName((*This).nsform, &raw mut name_str);
     nsAString_Finish(&raw mut name_str);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL;
     }
 
@@ -467,24 +365,7 @@ unsafe extern "system" fn HTMLFormElement_get_name(iface: *mut IHTMLFormElement,
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
     let mut name_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const i8,
-            b"HTMLFormElement_get_name\0" as *const u8 as *const i8,
-            328 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut name_str, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLFormElement_GetName((*This).nsform, &raw mut name_str);
     return return_nsstr(nsres, &raw mut name_str, p);
@@ -495,24 +376,7 @@ unsafe extern "system" fn HTMLFormElement_put_onsubmit(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_put_onsubmit\0" as *const u8 as *const ::core::ffi::c_char,
-            339 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).element.node,
         EVENTID_SUBMIT,
@@ -525,46 +389,12 @@ unsafe extern "system" fn HTMLFormElement_get_onsubmit(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_get_onsubmit\0" as *const u8 as *const ::core::ffi::c_char,
-            348 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(&raw mut (*This).element.node, EVENTID_SUBMIT, p);
 }
 unsafe extern "system" fn HTMLFormElement_put_onreset(iface: *mut IHTMLFormElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_put_onreset\0" as *const u8 as *const ::core::ffi::c_char,
-            356 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -573,20 +403,7 @@ unsafe extern "system" fn HTMLFormElement_get_onreset(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0".as_ptr() as *const i8,
-            b"HTMLFormElement_get_onreset\0".as_ptr() as *const i8,
-            363i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -598,11 +415,11 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
     let mut target_str: nsAString = core::mem::zeroed();
     let mut method_str: nsAString = core::mem::zeroed();
     let mut post_stream: *mut nsIInputStream = core::ptr::null_mut();
-    let mut is_post_submit: BOOL = FALSE;
+    let mut is_post_submit: BOOL = (FALSE) as BOOL;
     let mut uri: *mut IUri = core::ptr::null_mut();
     let mut nsres: nsresult = 0;
     let mut hres: HRESULT = 0;
-    let mut use_new_window: BOOL = FALSE;
+    let mut use_new_window: BOOL = (FALSE) as BOOL;
 
     if !(*This).element.node.doc.is_null() {
         let doc: *mut HTMLDocumentNode = (*This).element.node.doc;
@@ -616,7 +433,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
 
     nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null());
     nsres = nsIDOMHTMLFormElement_GetTarget((*This).nsform, core::ptr::addr_of_mut!(target_str));
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         window = get_target_window(
             this_window,
             core::ptr::addr_of_mut!(target_str),
@@ -631,7 +448,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
 
     nsAString_Init(core::ptr::addr_of_mut!(method_str), core::ptr::null());
     nsres = nsIDOMHTMLFormElement_GetMethod((*This).nsform, core::ptr::addr_of_mut!(method_str));
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         let mut method: *const PRUnichar = core::ptr::null();
 
         static mut postW: [u16; 5] = [
@@ -657,7 +474,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
         nsres = nsIDOMHTMLFormElement_Submit((*This).nsform);
         nsAString_Finish(core::ptr::addr_of_mut!(target_str));
         IHTMLWindow2_Release(core::ptr::addr_of_mut!((*window).base.IHTMLWindow2_iface));
-        if NS_FAILED(nsres) != 0 {
+        if NS_FAILED!(nsres) != 0 {
             ERR!("Submit failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -672,7 +489,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
         core::ptr::addr_of_mut!(action_uri_str),
         core::ptr::addr_of_mut!(post_stream),
     );
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         let mut action_uri: *const PRUnichar = core::ptr::null();
 
         nsAString_GetData(
@@ -714,7 +531,7 @@ unsafe extern "system" fn HTMLFormElement_reset(mut iface: *mut IHTMLFormElement
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
     let mut nsres: nsresult = 0;
     nsres = nsIDOMHTMLFormElement_Reset((*This).nsform);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("Reset failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -725,24 +542,7 @@ unsafe extern "system" fn HTMLFormElement_put_length(
     mut v: LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_put_length\0" as *const u8 as *const ::core::ffi::c_char,
-            475 as ::core::ffi::c_int,
-            b"(%p)->(%d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLFormElement_get_length(iface: *mut IHTMLFormElement, p: *mut LONG) -> HRESULT {
@@ -750,7 +550,7 @@ unsafe extern "system" fn HTMLFormElement_get_length(iface: *mut IHTMLFormElemen
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLFormElement_GetLength((*This).nsform, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLength failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -762,24 +562,7 @@ unsafe extern "system" fn HTMLFormElement__newEnum(
     p: *mut *mut IUnknown,
 ) -> HRESULT {
     let This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement__newEnum\0" as *const u8 as *const ::core::ffi::c_char,
-            498 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -798,7 +581,7 @@ unsafe extern "system" fn HTMLFormElement_item(
     }
     *pdisp = core::ptr::null_mut::<IDispatch>();
 
-    if V_VT(core::ptr::addr_of_mut!(name)) == VT_I4 {
+    if V_VT!(core::ptr::addr_of_mut!(name)) == (VT_I4 as u16) {
         if V_I4(core::ptr::addr_of_mut!(name)) < 0 {
             return E_INVALIDARG;
         }
@@ -813,24 +596,7 @@ unsafe extern "system" fn HTMLFormElement_tags(
     mut pdisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlform.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFormElement_tags\0" as *const u8 as *const ::core::ffi::c_char,
-            527 as ::core::ffi::c_int,
-            b"(%p)->(v %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pdisp,
-        );
-    }
+    WINE_FIXME!("(%p)->(v %p)\n", This, pdisp);
     return E_NOTIMPL;
 }
 
@@ -849,16 +615,16 @@ unsafe extern "C" fn HTMLFormElement_QI(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFormElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         TRACE!("(%p)->(IID_IDispatch %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFormElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLFormElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLFormElement), riid) != false {
         TRACE!("(%p)->(IID_IHTMLFormElement %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFormElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(DIID_DispHTMLFormElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(DIID_DispHTMLFormElement), riid) != false {
         TRACE!("(%p)->(DIID_DispHTMLFormElement %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLFormElement_iface) as *mut core::ffi::c_void;
     }
@@ -895,12 +661,12 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
     ];
 
     nsres = nsIDOMHTMLFormElement_GetElements((*This).nsform, core::ptr::addr_of_mut!(elements));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLCollection_GetLength(elements, core::ptr::addr_of_mut!(len));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         nsIDOMHTMLCollection_Release(elements);
         return E_FAIL;
     }
@@ -928,7 +694,7 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
         let mut str: *const PRUnichar = core::ptr::null();
 
         nsres = nsIDOMHTMLCollection_Item(elements, i, core::ptr::addr_of_mut!(nsitem));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break;
         }
@@ -939,14 +705,14 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
             core::ptr::addr_of_mut!(nshtml_elem) as *mut *mut ::core::ffi::c_void,
         );
         nsIDOMNode_Release(nsitem);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             hres = E_FAIL;
             break;
         }
 
         /* compare by id attr */
         nsres = nsIDOMHTMLElement_GetId(nshtml_elem, core::ptr::addr_of_mut!(nsstr));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             nsIDOMHTMLElement_Release(nshtml_elem);
             hres = E_FAIL;
             break;
@@ -968,7 +734,7 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
             core::ptr::addr_of_mut!(str),
         );
         nsIDOMHTMLElement_Release(nshtml_elem);
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             if strcmpiW(str, name) == 0 {
                 nsAString_Finish(core::ptr::addr_of_mut!(name_str));
                 /* FIXME: using index for dispid */
@@ -1000,7 +766,7 @@ unsafe extern "C" fn HTMLFormElement_invoke(
     let mut ret: *mut IDispatch = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    hres = htmlform_item(This, id - MSHTML_DISPID_CUSTOM_MIN, core::ptr::addr_of_mut!(ret));
+    hres = htmlform_item(This, id - (MSHTML_DISPID_CUSTOM_MIN as DISPID), core::ptr::addr_of_mut!(ret));
     if hres < 0 {
         return hres;
     }
@@ -1034,7 +800,7 @@ unsafe extern "C" fn HTMLFormElement_traverse(iface: *mut HTMLDOMNode, cb: *mut 
     let This: *mut HTMLFormElement = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsform.is_null() {
-        note_cc_edge((*This).nsform as *mut nsISupports, b"This->nsform\0".as_ptr() as *const i8, cb);
+        (note_cc_edge.unwrap_unchecked())((*This).nsform as *mut nsISupports, b"This->nsform\0".as_ptr() as *const i8, cb);
     }
 }
 
@@ -1116,10 +882,10 @@ pub static HTMLFormElementVtbl: IHTMLFormElementVtbl = IHTMLFormElementVtbl {
 };
 
 /// htmlform.c:752 `static const NodeImplVtbl HTMLFormElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLFormElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLFormElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLFormElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLFormElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

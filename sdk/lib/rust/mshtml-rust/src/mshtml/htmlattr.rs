@@ -4,13 +4,9 @@ use crate::mshtml::dispex::get_dispid_type;
 use crate::mshtml::htmlelem::get_elem_attr_value_by_dispid;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -34,11 +30,11 @@ unsafe extern "system" fn HTMLDOMAttribute_QueryInterface(iface: *mut IHTMLDOMAt
 
     TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid), ppv);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IHTMLDOMAttribute_iface as *mut c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDOMAttribute, riid) {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDOMAttribute, riid) {
         *ppv = &raw mut (*This).IHTMLDOMAttribute_iface as *mut c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDOMAttribute2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDOMAttribute2, riid) {
         *ppv = &raw mut (*This).IHTMLDOMAttribute2_iface as *mut c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -59,24 +55,7 @@ unsafe extern "system" fn HTMLDOMAttribute_QueryInterface(iface: *mut IHTMLDOMAt
 unsafe extern "system" fn HTMLDOMAttribute_AddRef(iface: *mut IHTMLDOMAttribute) -> ULONG {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMAttribute_AddRef\0" as *const u8 as *const core::ffi::c_char,
-            56 as core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -87,8 +66,8 @@ unsafe extern "system" fn HTMLDOMAttribute_Release(iface: *mut IHTMLDOMAttribute
     if ref_ == 0 {
         assert((*This).elem.is_null());
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
-        heap_free((*This).name);
-        heap_free(This);
+        heap_free(((*This).name).cast());
+        heap_free((This).cast());
     }
 
     return ref_ as ULONG;
@@ -149,42 +128,9 @@ unsafe extern "system" fn HTMLDOMAttribute_put_nodeValue(iface: *mut IHTMLDOMAtt
     let mut ei: EXCEPINFO = core::mem::zeroed();
     let mut ret: VARIANT = core::mem::zeroed();
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute_put_nodeValue\0" as *const u8 as *const ::core::ffi::c_char,
-            136 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     if (*This).elem.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlattr.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLDOMAttribute_put_nodeValue\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                139 as ::core::ffi::c_int,
-                b"NULL This->elem\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("NULL This->elem\n");
         return E_UNEXPECTED;
     }
     memset(
@@ -247,7 +193,7 @@ unsafe extern "system" fn HTMLDOMAttribute_get_specified(iface: *mut IHTMLDOMAtt
     );
     nsAString_Finish(core::ptr::addr_of_mut!(nsname));
     SysFreeString(name);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -325,24 +271,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_name(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_name\0" as *const u8 as *const ::core::ffi::c_char,
-            277 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_put_value(
@@ -350,24 +279,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_put_value(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_put_value\0" as *const u8 as *const ::core::ffi::c_char,
-            284 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const u16),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const u16));
     return E_NOTIMPL;
 }
 
@@ -390,8 +302,8 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_value(iface: *mut IHTMLDOMAttrib
         return hres;
     }
 
-    assert(V_VT(core::ptr::addr_of_mut!(val)) == VT_BSTR);
-    *p = V_BSTR(core::ptr::addr_of_mut!(val));
+    assert(V_VT!(core::ptr::addr_of_mut!(val)) == (VT_BSTR as u16));
+    *p = V_BSTR!(core::ptr::addr_of_mut!(val));
     if (*p).is_null() && {
         *p = SysAllocStringLen(core::ptr::null(), 0);
         (*p).is_null()
@@ -417,21 +329,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_nodeType(
     p: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDOMAttribute2_get_nodeType\0" as *const u8 as *const i8,
-            325 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -440,29 +338,12 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_parentNode(
     mut p: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_parentNode\0" as *const u8 as *const ::core::ffi::c_char,
-            332 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_get_childNodes(iface: *mut IHTMLDOMAttribute2, p: *mut *mut IDispatch) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -471,21 +352,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_firstChild(
     mut p: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDOMAttribute2_get_firstChild\0" as *const u8 as *const i8,
-            346 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -494,24 +361,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_lastChild(
     mut p: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_lastChild\0" as *const u8 as *const core::ffi::c_char,
-            353 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -520,24 +370,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_previousSibling(
     p: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_previousSibling\0" as *const u8 as *const ::core::ffi::c_char,
-            360 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_get_nextSibling(
@@ -545,24 +378,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_nextSibling(
     mut p: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_nextSibling\0" as *const u8 as *const ::core::ffi::c_char,
-            367 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_get_attributes(
@@ -570,24 +386,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_attributes(
     p: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_attributes\0" as *const u8 as *const core::ffi::c_char,
-            374 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_get_ownerDocument(
@@ -595,24 +394,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_ownerDocument(
     mut p: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMAttribute2_get_ownerDocument\0" as *const u8 as *const ::core::ffi::c_char,
-            381 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -628,22 +410,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_replaceChild(
     node: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0".as_ptr() as *const i8,
-            b"HTMLDOMAttribute2_replaceChild\0".as_ptr() as *const i8,
-            397 as i32,
-            b"(%p)->(%p %p %p)\n\0".as_ptr() as *const i8,
-            This,
-            newChild,
-            oldChild,
-            node,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p %p)\n", This, newChild, oldChild, node);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_removeChild(
@@ -660,21 +427,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_appendChild(
     node: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let This: *mut HTMLDOMAttribute = impl_from_IHTMLDOMAttribute2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlattr.c\0".as_ptr() as *const i8,
-            b"HTMLDOMAttribute2_appendChild\0".as_ptr() as *const i8,
-            413 as i32,
-            b"(%p)->(%p %p)\n\0".as_ptr() as *const i8,
-            This,
-            newChild,
-            node,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, newChild, node);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMAttribute2_hasChildNodes(
@@ -789,3 +542,7 @@ pub static HTMLDOMAttribute2Vtbl: IHTMLDOMAttribute2Vtbl = IHTMLDOMAttribute2Vtb
     hasChildNodes: Some(HTMLDOMAttribute2_hasChildNodes),
     cloneNode: Some(HTMLDOMAttribute2_cloneNode),
 };
+
+unsafe fn impl_from_IHTMLDOMAttribute(iface: *mut IHTMLDOMAttribute) -> *mut HTMLDOMAttribute {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLDOMAttribute, IHTMLDOMAttribute_iface)) as *mut HTMLDOMAttribute
+}

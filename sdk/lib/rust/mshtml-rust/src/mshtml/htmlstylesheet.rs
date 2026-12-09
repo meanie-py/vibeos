@@ -1,13 +1,9 @@
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -51,7 +47,7 @@ static mut HTMLStyleSheet_dispex: dispex_static_data_t = unsafe {
 pub struct HTMLStyleSheet {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheet_iface: IHTMLStyleSheet,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub nsstylesheet: *mut nsIDOMCSSStyleSheet,
 }
 
@@ -59,7 +55,7 @@ pub struct HTMLStyleSheet {
 pub struct HTMLStyleSheetsCollection {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheetsCollection_iface: IHTMLStyleSheetsCollection,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub nslist: *mut nsIDOMStyleSheetList,
 }
 
@@ -67,7 +63,7 @@ pub struct HTMLStyleSheetsCollection {
 pub struct HTMLStyleSheetRulesCollection {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheetRulesCollection_iface: IHTMLStyleSheetRulesCollection,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub nslist: *mut nsIDOMCSSRuleList,
 }
 unsafe extern "system" fn HTMLStyleSheetRulesCollection_QueryInterface(
@@ -77,9 +73,9 @@ unsafe extern "system" fn HTMLStyleSheetRulesCollection_QueryInterface(
 ) -> HRESULT {
     let This: *mut HTMLStyleSheetRulesCollection = impl_from_IHTMLStyleSheetRulesCollection(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLStyleSheetRulesCollection_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLStyleSheetRulesCollection, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLStyleSheetRulesCollection, riid) != false {
         *ppv = &raw mut (*This).IHTMLStyleSheetRulesCollection_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -173,7 +169,7 @@ unsafe extern "system" fn HTMLStyleSheetRulesCollection_get_length(iface: *mut I
         let mut nsres: nsresult = 0;
 
         nsres = nsIDOMCSSRuleList_GetLength((*This).nslist, core::ptr::addr_of_mut!(len));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("GetLength failed: %08x\n", nsres);
         }
     }
@@ -184,21 +180,7 @@ unsafe extern "system" fn HTMLStyleSheetRulesCollection_get_length(iface: *mut I
 
 unsafe extern "system" fn HTMLStyleSheetRulesCollection_item(iface: *mut IHTMLStyleSheetRulesCollection, index: LONG, ppHTMLStyleSheetRule: *mut *mut IHTMLStyleSheetRule) -> HRESULT {
     let mut This: *mut HTMLStyleSheetRulesCollection = impl_from_IHTMLStyleSheetRulesCollection(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0".as_ptr() as *const i8,
-            b"HTMLStyleSheetRulesCollection_item\0".as_ptr() as *const i8,
-            158 as i32,
-            b"(%p)->(%d %p)\n\0".as_ptr() as *const i8,
-            This,
-            index,
-            ppHTMLStyleSheetRule,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d %p)\n", This, index, ppHTMLStyleSheetRule);
     return E_NOTIMPL;
 }
 
@@ -231,11 +213,11 @@ unsafe extern "C" fn impl_from_IHTMLStyleSheetsCollection(
 unsafe extern "system" fn HTMLStyleSheetsCollection_QueryInterface(iface: *mut IHTMLStyleSheetsCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLStyleSheetsCollection = impl_from_IHTMLStyleSheetsCollection(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLStyleSheetsCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLStyleSheetsCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLStyleSheetsCollection), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLStyleSheetsCollection), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLStyleSheetsCollection_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -254,21 +236,7 @@ unsafe extern "system" fn HTMLStyleSheetsCollection_AddRef(
 ) -> ULONG {
     let mut This: *mut HTMLStyleSheetsCollection = impl_from_IHTMLStyleSheetsCollection(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheetsCollection_AddRef\0" as *const u8 as *const i8,
-            237 as i32,
-            b"(%p) ref=%d\n\0" as *const u8 as *const i8,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 unsafe extern "system" fn HTMLStyleSheetsCollection_Release(iface: *mut IHTMLStyleSheetsCollection) -> ULONG {
@@ -366,21 +334,7 @@ unsafe extern "system" fn HTMLStyleSheetsCollection_get__newEnum(
     p: *mut *mut IUnknown,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheetsCollection = impl_from_IHTMLStyleSheetsCollection(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheetsCollection_get__newEnum\0" as *const u8 as *const i8,
-            309 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -401,7 +355,7 @@ unsafe extern "system" fn HTMLStyleSheetsCollection_item(
                 (*pvarIndex).n1.n2.n3.lVal as UINT32,
                 core::ptr::addr_of_mut!(nsstylesheet),
             );
-            if NS_FAILED(nsres) || nsstylesheet.is_null() {
+            if NS_FAILED!(nsres) || nsstylesheet.is_null() {
                 WARN!("Item failed: %08x\n", nsres);
                 (*pvarResult).n1.n2.vt = VT_EMPTY as VARTYPE;
                 return E_INVALIDARG;
@@ -466,11 +420,11 @@ unsafe extern "system" fn HTMLStyleSheet_QueryInterface(
 ) -> HRESULT {
     let This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLStyleSheet_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) != false {
         *ppv = &raw mut (*This).IHTMLStyleSheet_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLStyleSheet, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLStyleSheet, riid) != false {
         *ppv = &raw mut (*This).IHTMLStyleSheet_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -499,24 +453,7 @@ unsafe extern "system" fn HTMLStyleSheet_Release(iface: *mut IHTMLStyleSheet) ->
     let This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
     let ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG) as LONG;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_Release\0" as *const u8 as *const ::core::ffi::c_char,
-            436 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     if ref_0 == 0 {
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
         if !(*This).nsstylesheet.is_null() {
@@ -584,21 +521,7 @@ unsafe extern "system" fn HTMLStyleSheet_put_title(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheet_put_title\0" as *const u8 as *const i8,
-            482 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -613,25 +536,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_parentStyleSheet(
     mut p: *mut *mut IHTMLStyleSheet,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_get_parentStyleSheet\0" as *const u8
-                as *const ::core::ffi::c_char,
-            497 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -640,25 +545,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_owningElement(
     mut p: *mut *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_get_owningElement\0" as *const u8
-                as *const ::core::ffi::c_char,
-            504 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleSheet_put_disabled(
@@ -666,24 +553,7 @@ unsafe extern "system" fn HTMLStyleSheet_put_disabled(
     mut v: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_put_disabled\0" as *const u8 as *const ::core::ffi::c_char,
-            511 as ::core::ffi::c_int,
-            b"(%p)->(%x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v as ::core::ffi::c_int,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, v as ::core::ffi::c_int);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleSheet_get_disabled(
@@ -691,21 +561,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_disabled(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheet_get_disabled\0" as *const u8 as *const i8,
-            518 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -714,21 +570,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_readOnly(
     p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheet_get_readOnly\0" as *const u8 as *const i8,
-            525i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -742,21 +584,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_imports(
 
 unsafe extern "system" fn HTMLStyleSheet_put_href(iface: *mut IHTMLStyleSheet, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheet_put_href\0" as *const u8 as *const i8,
-            540 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -764,68 +592,20 @@ unsafe extern "system" fn HTMLStyleSheet_get_href(iface: *mut IHTMLStyleSheet, p
     let This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
     let mut href_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_get_href\0" as *const u8 as *const ::core::ffi::c_char,
-            550 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null_mut());
     nsres = nsIDOMCSSStyleSheet_GetHref((*This).nsstylesheet, core::ptr::addr_of_mut!(href_str));
     return return_nsstr(nsres, core::ptr::addr_of_mut!(href_str), p);
 }
 unsafe extern "system" fn HTMLStyleSheet_get_type(iface: *mut IHTMLStyleSheet, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const i8,
-            b"HTMLStyleSheet_get_type\0" as *const u8 as *const i8,
-            560i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLStyleSheet_get_id(iface: *mut IHTMLStyleSheet, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_get_id\0" as *const u8 as *const ::core::ffi::c_char,
-            567 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -836,26 +616,7 @@ unsafe extern "system" fn HTMLStyleSheet_addImport(
     plIndex: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_addImport\0" as *const u8 as *const ::core::ffi::c_char,
-            575 as ::core::ffi::c_int,
-            b"(%p)->(%s %d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrURL as *const WCHAR),
-            lIndex,
-            plIndex,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %d %p)\n", This, debugstr_w(bstrURL as *const WCHAR), lIndex, plIndex);
     return E_NOTIMPL;
 }
 
@@ -867,24 +628,7 @@ unsafe extern "system" fn HTMLStyleSheet_addRule(
     plIndex: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLStyleSheet_addRule\0".as_ptr() as *const i8,
-            584i32,
-            b"(%p)->(%s %s %d %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(bstrSelector as *const WCHAR),
-            debugstr_w(bstrStyle as *const WCHAR),
-            lIndex,
-            plIndex,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %d %p)\n", This, debugstr_w(bstrSelector as *const WCHAR), debugstr_w(bstrStyle as *const WCHAR), lIndex, plIndex);
     return E_NOTIMPL;
 }
 
@@ -898,24 +642,7 @@ unsafe extern "system" fn HTMLStyleSheet_removeRule(
     lIndex: LONG,
 ) -> HRESULT {
     let This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLStyleSheet_removeRule\0" as *const u8 as *const core::ffi::c_char,
-            598 as i32,
-            b"(%p)->(%d)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            lIndex,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, lIndex);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleSheet_put_media(
@@ -923,24 +650,7 @@ unsafe extern "system" fn HTMLStyleSheet_put_media(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_put_media\0" as *const u8 as *const ::core::ffi::c_char,
-            605 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLStyleSheet_get_media(
@@ -948,24 +658,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_media(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlstylesheet.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLStyleSheet_get_media\0" as *const u8 as *const ::core::ffi::c_char,
-            612 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -978,7 +671,7 @@ unsafe extern "system" fn HTMLStyleSheet_put_cssText(
 
     loop {
         nsres = nsIDOMCSSStyleSheet_DeleteRule((*This).nsstylesheet, 0);
-        if !NS_SUCCEEDED(nsres) {
+        if !NS_SUCCEEDED!(nsres) {
             break;
         }
     }
@@ -996,7 +689,7 @@ unsafe extern "system" fn HTMLStyleSheet_put_cssText(
             &mut idx as *mut UINT32,
         );
         nsAString_Finish(&mut nsstr as *mut nsAString);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             return E_FAIL;
         }
     }
@@ -1013,7 +706,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_cssText(iface: *mut IHTMLStyleSheet
     let mut nsres: nsresult;
 
     nsres = nsIDOMCSSStyleSheet_GetCssRules((*This).nsstylesheet, core::ptr::addr_of_mut!(nslist));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetCssRules failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1023,13 +716,13 @@ unsafe extern "system" fn HTMLStyleSheet_get_cssText(iface: *mut IHTMLStyleSheet
 
     if len != 0 {
         nsres = nsIDOMCSSRuleList_Item(nslist, 0, core::ptr::addr_of_mut!(nsrule));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("Item failed: %08x\n", nsres);
         }
     }
 
     nsIDOMCSSRuleList_Release(nslist);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -1053,7 +746,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_rules(
     let mut nsres: nsresult;
 
     nsres = nsIDOMCSSStyleSheet_GetCssRules((*This).nsstylesheet, &mut nslist);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetCssRules failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1082,7 +775,7 @@ pub unsafe extern "C" fn HTMLStyleSheet_Create(nsstylesheet: *mut nsIDOMStyleShe
             core::ptr::addr_of!(IID_nsIDOMCSSStyleSheet),
             core::ptr::addr_of_mut!((*ret).nsstylesheet) as *mut *mut core::ffi::c_void,
         );
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("Could not get nsICSSStyleSheet interface: %08x\n", nsres);
         }
     }
@@ -1149,3 +842,7 @@ pub static HTMLStyleSheetVtbl: IHTMLStyleSheetVtbl = IHTMLStyleSheetVtbl {
     get_cssText: Some(HTMLStyleSheet_get_cssText),
     get_rules: Some(HTMLStyleSheet_get_rules),
 };
+
+unsafe fn impl_from_IHTMLStyleSheetRulesCollection(iface: *mut IHTMLStyleSheetRulesCollection) -> *mut HTMLStyleSheetRulesCollection {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLStyleSheetRulesCollection, IHTMLStyleSheetRulesCollection_iface)) as *mut HTMLStyleSheetRulesCollection
+}

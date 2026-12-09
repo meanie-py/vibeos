@@ -8,8 +8,7 @@ use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::nsevents::init_nsevents;
 use crate::mshtml::dispex::release_dispex;
 use crate::mshtml::nsevents::release_nsevents;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -820,35 +819,35 @@ static mut event_info: [event_info_t; 30] = [
         event_info_t {
             name: &raw const abortW as LPCWSTR,
             attr_name: &raw const onabortW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONABORT,
             flags: EVENT_BIND_TO_BODY as DWORD,
         },
         event_info_t {
             name: &raw const beforeunloadW as LPCWSTR,
             attr_name: &raw const onbeforeunloadW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONBEFOREUNLOAD,
             flags: (EVENT_DEFAULTLISTENER | EVENT_FORWARDBODY) as DWORD,
         },
         event_info_t {
             name: &raw const blurW as LPCWSTR,
             attr_name: &raw const onblurW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONBLUR as DISPID,
             flags: EVENT_DEFAULTLISTENER as DWORD,
         },
         event_info_t {
             name: &raw const changeW as LPCWSTR,
             attr_name: &raw const onchangeW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONCHANGE,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const clickW as LPCWSTR,
             attr_name: &raw const onclickW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONCLICK,
             flags: (EVENT_DEFAULTLISTENER
                 | EVENT_BUBBLE
@@ -858,175 +857,175 @@ static mut event_info: [event_info_t; 30] = [
         event_info_t {
             name: &raw const contextmenuW as LPCWSTR,
             attr_name: &raw const oncontextmenuW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONCONTEXTMENU,
             flags: (EVENT_BUBBLE | EVENT_CANCELABLE) as DWORD,
         },
         event_info_t {
             name: &raw const dataavailableW as LPCWSTR,
             attr_name: &raw const ondataavailableW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONDATAAVAILABLE as DISPID,
             flags: EVENT_BUBBLE as DWORD,
         },
         event_info_t {
             name: &raw const dblclickW as LPCWSTR,
             attr_name: &raw const ondblclickW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONDBLCLICK,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE | EVENT_CANCELABLE) as DWORD,
         },
         event_info_t {
             name: &raw const dragW as LPCWSTR,
             attr_name: &raw const ondragW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONDRAG as DISPID,
             flags: EVENT_CANCELABLE as DWORD,
         },
         event_info_t {
             name: &raw const dragstartW as LPCWSTR,
             attr_name: &raw const ondragstartW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONDRAGSTART as DISPID,
             flags: EVENT_CANCELABLE as DWORD,
         },
         event_info_t {
             name: &raw const errorW as LPCWSTR,
             attr_name: &raw const onerrorW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONERROR,
             flags: EVENT_BIND_TO_BODY as DWORD,
         },
         event_info_t {
             name: &raw const focusW as LPCWSTR,
             attr_name: &raw const onfocusW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONFOCUS as DISPID,
             flags: EVENT_DEFAULTLISTENER as DWORD,
         },
         event_info_t {
             name: &raw const focusinW as LPCWSTR,
             attr_name: &raw const onfocusinW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONFOCUSIN,
             flags: EVENT_BUBBLE as DWORD,
         },
         event_info_t {
             name: &raw const helpW as LPCWSTR,
             attr_name: &raw const onhelpW as LPCWSTR,
-            type_0: EVENTT_KEY as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_KEY as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONHELP as DISPID,
             flags: (EVENT_BUBBLE | EVENT_CANCELABLE) as DWORD,
         },
         event_info_t {
             name: &raw const keydownW as LPCWSTR,
             attr_name: &raw const onkeydownW as LPCWSTR,
-            type_0: EVENTT_KEY as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_KEY as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONKEYDOWN,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE | EVENT_HASDEFAULTHANDLERS) as DWORD,
         },
         event_info_t {
             name: &raw const keypressW as LPCWSTR,
             attr_name: &raw const onkeypressW as LPCWSTR,
-            type_0: EVENTT_KEY as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_KEY as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONKEYPRESS,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const keyupW as LPCWSTR,
             attr_name: &raw const onkeyupW as LPCWSTR,
-            type_0: EVENTT_KEY as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_KEY as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONKEYUP,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const loadW as LPCWSTR,
             attr_name: &raw const onloadW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONLOAD,
             flags: EVENT_BIND_TO_BODY as DWORD,
         },
         event_info_t {
             name: &raw const mousedownW as LPCWSTR,
             attr_name: &raw const onmousedownW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEDOWN,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE | EVENT_CANCELABLE) as DWORD,
         },
         event_info_t {
             name: &raw const mousemoveW as LPCWSTR,
             attr_name: &raw const onmousemoveW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEMOVE,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const mouseoutW as LPCWSTR,
             attr_name: &raw const onmouseoutW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEOUT as DISPID,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const mouseoverW as LPCWSTR,
             attr_name: &raw const onmouseoverW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEOVER as DISPID,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const mouseupW as LPCWSTR,
             attr_name: &raw const onmouseupW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEUP,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const mousewheelW as LPCWSTR,
             attr_name: &raw const onmousewheelW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONMOUSEWHEEL,
             flags: 0 as DWORD,
         },
         event_info_t {
             name: &raw const pasteW as LPCWSTR,
             attr_name: &raw const onpasteW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONPASTE as DISPID,
             flags: EVENT_CANCELABLE as DWORD,
         },
         event_info_t {
             name: &raw const readystatechangeW as LPCWSTR,
             attr_name: &raw const onreadystatechangeW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONREADYSTATECHANGE,
             flags: 0 as DWORD,
         },
         event_info_t {
             name: &raw const resizeW as LPCWSTR,
             attr_name: &raw const onresizeW as LPCWSTR,
-            type_0: EVENTT_NONE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_NONE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONRESIZE,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const scrollW as LPCWSTR,
             attr_name: &raw const onscrollW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONSCROLL,
             flags: (EVENT_DEFAULTLISTENER | EVENT_BUBBLE) as DWORD,
         },
         event_info_t {
             name: &raw const selectstartW as LPCWSTR,
             attr_name: &raw const onselectstartW as LPCWSTR,
-            type_0: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_MOUSE as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONSELECTSTART as DISPID,
             flags: EVENT_CANCELABLE as DWORD,
         },
         event_info_t {
             name: &raw const submitW as LPCWSTR,
             attr_name: &raw const onsubmitW as LPCWSTR,
-            type_0: EVENTT_HTML as ::core::ffi::c_int as DWORD,
+            type_: EVENTT_HTML as ::core::ffi::c_int as DWORD,
             dispid: DISPID_EVMETH_ONSUBMIT,
             flags: (EVENT_DEFAULTLISTENER
                 | EVENT_BUBBLE
@@ -1055,6 +1054,7 @@ pub struct handler_vector_t {
 pub type Phandler_vector_t = *mut handler_vector_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct event_target_t {
     pub event_table: [*mut handler_vector_t; EVENTID_LAST as usize],
 }
@@ -1068,7 +1068,7 @@ pub const EVENTT_MOUSE: i32 = 3;
 pub struct event_info_t {
     pub name: LPCWSTR,
     pub attr_name: LPCWSTR,
-    pub r#type: DWORD,
+    pub type_: DWORD,
     pub dispid: DISPID,
     pub flags: DWORD,
 }
@@ -1084,9 +1084,9 @@ pub const EVENT_HASDEFAULTHANDLERS: u32 = 0x0020;
 pub struct HTMLEventObj {
     pub dispex: DispatchEx,
     pub IHTMLEventObj_iface: IHTMLEventObj,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub target: *mut HTMLDOMNode,
-    pub r#type: *const event_info_t,
+    pub type_: *const event_info_t,
     pub nsevent: *mut nsIDOMEvent,
     pub return_value: VARIANT,
     pub prevent_default: BOOL,
@@ -1137,9 +1137,9 @@ unsafe extern "system" fn HTMLEventObj_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLEventObj_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLEventObj, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLEventObj, riid) != false {
         *ppv = &raw mut (*This).IHTMLEventObj_iface as *mut ::core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -1258,24 +1258,7 @@ unsafe extern "system" fn HTMLEventObj_get_altKey(
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
     let mut ret: cpp_bool = FALSE as cpp_bool;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEventObj_get_altKey\0" as *const u8 as *const ::core::ffi::c_char,
-            360 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if !(*This).nsevent.is_null() {
         let mut key_event: *mut nsIDOMKeyEvent = ::core::ptr::null_mut::<nsIDOMKeyEvent>();
         let mut nsres: nsresult = 0;
@@ -1284,7 +1267,7 @@ unsafe extern "system" fn HTMLEventObj_get_altKey(
             &raw const IID_nsIDOMKeyEvent,
             &raw mut key_event as *mut *mut ::core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMKeyEvent_GetAltKey(key_event, &raw mut ret);
             nsIDOMKeyEvent_Release(key_event);
         } else {
@@ -1295,7 +1278,7 @@ unsafe extern "system" fn HTMLEventObj_get_altKey(
                 &raw const IID_nsIDOMMouseEvent,
                 &raw mut mouse_event as *mut *mut ::core::ffi::c_void,
             );
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 nsIDOMMouseEvent_GetAltKey(mouse_event, &raw mut ret);
                 nsIDOMMouseEvent_Release(mouse_event);
             }
@@ -1311,7 +1294,7 @@ unsafe extern "system" fn HTMLEventObj_get_altKey(
 
 unsafe extern "system" fn HTMLEventObj_get_ctrlKey(iface: *mut IHTMLEventObj, p: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
-    let mut ret: cpp_bool = FALSE;
+    let mut ret: cpp_bool = (FALSE) as cpp_bool;
 
     if !(*This).nsevent.is_null() {
         let mut key_event: *mut nsIDOMKeyEvent = core::ptr::null_mut();
@@ -1322,7 +1305,7 @@ unsafe extern "system" fn HTMLEventObj_get_ctrlKey(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMKeyEvent),
             core::ptr::addr_of_mut!(key_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMKeyEvent_GetCtrlKey(key_event, core::ptr::addr_of_mut!(ret));
             nsIDOMKeyEvent_Release(key_event);
         } else {
@@ -1333,7 +1316,7 @@ unsafe extern "system" fn HTMLEventObj_get_ctrlKey(iface: *mut IHTMLEventObj, p:
                 core::ptr::addr_of!(IID_nsIDOMMouseEvent),
                 core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
             );
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 nsIDOMMouseEvent_GetCtrlKey(mouse_event, core::ptr::addr_of_mut!(ret));
                 nsIDOMMouseEvent_Release(mouse_event);
             }
@@ -1361,7 +1344,7 @@ unsafe extern "system" fn HTMLEventObj_get_shiftKey(iface: *mut IHTMLEventObj, p
             &raw const IID_nsIDOMKeyEvent,
             &raw mut key_event as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMKeyEvent_GetShiftKey(key_event, &raw mut ret);
             nsIDOMKeyEvent_Release(key_event);
         } else {
@@ -1372,7 +1355,7 @@ unsafe extern "system" fn HTMLEventObj_get_shiftKey(iface: *mut IHTMLEventObj, p
                 &raw const IID_nsIDOMMouseEvent,
                 &raw mut mouse_event as *mut *mut core::ffi::c_void,
             );
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 nsIDOMMouseEvent_GetShiftKey(mouse_event, &raw mut ret);
                 nsIDOMMouseEvent_Release(mouse_event);
             }
@@ -1390,13 +1373,13 @@ unsafe extern "system" fn HTMLEventObj_get_shiftKey(iface: *mut IHTMLEventObj, p
 unsafe extern "system" fn HTMLEventObj_put_returnValue(iface: *mut IHTMLEventObj, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
 
-    if V_VT(core::ptr::addr_of_mut!(v)) != VT_BOOL {
+    if V_VT!(core::ptr::addr_of_mut!(v)) != (VT_BOOL as u16) {
         return DISP_E_BADVARTYPE;
     }
 
     (*This).return_value = v;
     if V_BOOL(core::ptr::addr_of_mut!(v)) == 0 {
-        (*This).prevent_default = TRUE;
+        (*This).prevent_default = (TRUE as i32);
     }
     return S_OK;
 }
@@ -1405,24 +1388,7 @@ unsafe extern "system" fn HTMLEventObj_get_returnValue(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEventObj_get_returnValue\0" as *const u8 as *const ::core::ffi::c_char,
-            466 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     (*p).n1.n2.vt = VT_EMPTY as VARTYPE;
     return VariantCopy(p as *mut VARIANTARG, &raw mut (*This).return_value);
 }
@@ -1455,24 +1421,7 @@ unsafe extern "system" fn HTMLEventObj_get_toElement(
     mut p: *mut *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEventObj_get_toElement\0" as *const u8 as *const ::core::ffi::c_char,
-            506 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     *p = core::ptr::null_mut::<IHTMLElement>();
     return S_OK;
 }
@@ -1495,7 +1444,7 @@ unsafe extern "system" fn HTMLEventObj_get_keyCode(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMKeyEvent),
             core::ptr::addr_of_mut!(key_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMKeyEvent_GetKeyCode(key_event, core::ptr::addr_of_mut!(key_code));
             nsIDOMKeyEvent_Release(key_event);
         }
@@ -1518,7 +1467,7 @@ unsafe extern "system" fn HTMLEventObj_get_button(iface: *mut IHTMLEventObj, p: 
             core::ptr::addr_of!(IID_nsIDOMMouseEvent),
             core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMMouseEvent_GetButton(mouse_event, core::ptr::addr_of_mut!(button));
             nsIDOMMouseEvent_Release(mouse_event);
         }
@@ -1533,24 +1482,7 @@ unsafe extern "system" fn HTMLEventObj_get_type(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEventObj_get_type\0" as *const u8 as *const ::core::ffi::c_char,
-            567 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if (*This).type_.is_null() {
         *p = ::core::ptr::null_mut::<OLECHAR>();
         return S_OK;
@@ -1590,7 +1522,7 @@ unsafe extern "system" fn HTMLEventObj_get_x(iface: *mut IHTMLEventObj, p: *mut 
             core::ptr::addr_of!(IID_nsIDOMUIEvent),
             core::ptr::addr_of_mut!(ui_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             /* NOTE: pageX is not exactly right here. */
             nsres = nsIDOMUIEvent_GetPageX(ui_event, core::ptr::addr_of_mut!(x));
             assert(nsres == NS_OK);
@@ -1615,7 +1547,7 @@ unsafe extern "system" fn HTMLEventObj_get_y(iface: *mut IHTMLEventObj, p: *mut 
             core::ptr::addr_of!(IID_nsIDOMUIEvent),
             core::ptr::addr_of_mut!(ui_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             /* NOTE: pageY is not exactly right here. */
             nsres = nsIDOMUIEvent_GetPageY(ui_event, core::ptr::addr_of_mut!(y));
             assert(nsres == NS_OK);
@@ -1639,7 +1571,7 @@ unsafe extern "system" fn HTMLEventObj_get_clientX(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMMouseEvent),
             core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) != 0 {
+        if NS_SUCCEEDED!(nsres) != false {
             nsIDOMMouseEvent_GetClientX(mouse_event, core::ptr::addr_of_mut!(x));
             nsIDOMMouseEvent_Release(mouse_event);
         }
@@ -1662,7 +1594,7 @@ unsafe extern "system" fn HTMLEventObj_get_clientY(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMMouseEvent),
             core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMMouseEvent_GetClientY(mouse_event, core::ptr::addr_of_mut!(y));
             nsIDOMMouseEvent_Release(mouse_event);
         }
@@ -1683,24 +1615,7 @@ unsafe extern "system" fn HTMLEventObj_get_offsetY(
     mut p: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLEventObj = impl_from_IHTMLEventObj(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLEventObj_get_offsetY\0" as *const u8 as *const ::core::ffi::c_char,
-            704 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     *p = 0;
     return S_OK;
 }
@@ -1718,7 +1633,7 @@ unsafe extern "system" fn HTMLEventObj_get_screenX(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMMouseEvent),
             core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             nsIDOMMouseEvent_GetScreenX(mouse_event, core::ptr::addr_of_mut!(x));
             nsIDOMMouseEvent_Release(mouse_event);
         }
@@ -1741,7 +1656,7 @@ unsafe extern "system" fn HTMLEventObj_get_screenY(iface: *mut IHTMLEventObj, p:
             core::ptr::addr_of!(IID_nsIDOMMouseEvent),
             core::ptr::addr_of_mut!(mouse_event) as *mut *mut core::ffi::c_void,
         );
-        if NS_SUCCEEDED(nsres) != 0 {
+        if NS_SUCCEEDED!(nsres) != false {
             nsIDOMMouseEvent_GetScreenY(mouse_event, core::ptr::addr_of_mut!(y));
             nsIDOMMouseEvent_Release(mouse_event);
         }
@@ -1814,7 +1729,7 @@ unsafe extern "C" fn set_event_info(
             &raw mut (*event).nsevent,
         );
         nsAString_Finish(&raw mut type_str);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("Could not create event: %08x\n", nsres);
             return E_FAIL;
         }
@@ -1848,11 +1763,11 @@ unsafe extern "C" fn get_event_target_data(
             .get_event_target_ptr
             .is_some()
     {
-        (*(*(*event_target).dispex.data).vtbl)
+        ((*(*(*event_target).dispex.data).vtbl)
             .get_event_target_ptr
-            .expect("non-null function pointer")(&raw mut (*event_target).dispex)
+            .unwrap_unchecked()(&raw mut (*event_target).dispex)).cast()
     } else {
-        &raw mut (*event_target).ptr
+        (&raw mut (*event_target).ptr).cast()
     };
     if !(*ptr).is_null() || alloc == 0 {
         return *ptr;
@@ -1902,24 +1817,7 @@ unsafe extern "C" fn call_disp_func(
         );
         IDispatchEx_Release(dispex);
     } else {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmlevent.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"call_disp_func\0" as *const u8 as *const core::ffi::c_char,
-                896 as core::ffi::c_int,
-                b"Could not get IDispatchEx interface: %08x\n\0" as *const u8
-                    as *const core::ffi::c_char,
-                hres,
-            );
-        }
+        WINE_TRACE!("Could not get IDispatchEx interface: %08x\n", hres);
         hres = IDispatch_Invoke(
             disp,
             0,
@@ -1952,7 +1850,7 @@ unsafe extern "C" fn call_cp_func(
     let mut ei: EXCEPINFO = core::mem::zeroed();
 
     if !event_obj.is_null() {
-        *V_VT(&raw mut event_arg) = VT_DISPATCH as VARTYPE;
+        V_VT!(&raw mut event_arg) = VT_DISPATCH as VARTYPE;
         *V_DISPATCH(&raw mut event_arg) = &raw mut (*event_obj).IHTMLEventObj_iface as *mut IDispatch;
         dp.rgvarg = &raw mut event_arg as *mut VARIANTARG;
         dp.cArgs = 1 as UINT;
@@ -1983,7 +1881,7 @@ unsafe extern "C" fn is_cp_event(mut data: *mut cp_static_data_t, mut dispid: DI
     let mut hres: HRESULT;
 
     if data.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*data).ids.is_null() {
@@ -1993,7 +1891,7 @@ unsafe extern "C" fn is_cp_event(mut data: *mut cp_static_data_t, mut dispid: DI
             core::ptr::addr_of_mut!((*data).ids),
         );
         if hres < 0 {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 
@@ -2002,7 +1900,7 @@ unsafe extern "C" fn is_cp_event(mut data: *mut cp_static_data_t, mut dispid: DI
     while min <= max {
         i = (min + max) / 2;
         if *(*data).ids.offset(i as isize) == dispid {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
 
         if *(*data).ids.offset(i as isize) < dispid {
@@ -2012,18 +1910,11 @@ unsafe extern "C" fn is_cp_event(mut data: *mut cp_static_data_t, mut dispid: DI
         }
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn call_event_handlers(
-    doc: *mut HTMLDocumentNode,
-    event_obj: *mut HTMLEventObj,
-    event_target: *mut EventTarget,
-    cp_container: *mut ConnectionPointContainer,
-    eid: eventid_t,
-    this_obj: *mut IDispatch,
-) {
-    let data: *mut event_target_t = get_event_target_data(event_target, FALSE);
+pub unsafe extern "C" fn call_event_handlers(doc: *mut HTMLDocumentNode, event_obj: *mut HTMLEventObj, event_target: *mut EventTarget, cp_container: *mut ConnectionPointContainer, eid: eventid_t, this_obj: *mut IDispatch) {
+    let data: *mut event_target_t = get_event_target_data(event_target, (FALSE) as BOOL);
     let cancelable: BOOL = (event_info[eid as usize].flags & EVENT_CANCELABLE) as BOOL;
     let mut v: VARIANT = core::mem::zeroed();
     let mut hres: HRESULT = 0;
@@ -2211,7 +2102,7 @@ unsafe extern "C" fn fire_event_obj(
     let mut prev_event: *mut IHTMLEventObj = core::ptr::null_mut::<IHTMLEventObj>();
     let mut parent: *mut nsIDOMNode = core::ptr::null_mut::<nsIDOMNode>();
     let mut nsnode: *mut nsIDOMNode = core::ptr::null_mut::<nsIDOMNode>();
-    let mut prevent_default: BOOL = FALSE;
+    let mut prevent_default: BOOL = (FALSE) as BOOL;
     let mut window: *mut HTMLInnerWindow = core::ptr::null_mut::<HTMLInnerWindow>();
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut::<HTMLDOMNode>();
     let mut node_type: UINT16 = 0;
@@ -2244,10 +2135,10 @@ unsafe extern "C" fn fire_event_obj(
     nsIDOMNode_AddRef(nsnode);
 
     let mut go_body: bool = false;
-    match node_type as ::core::ffi::c_int {
+    match (node_type as ::core::ffi::c_int) as u32 {
         ELEMENT_NODE => {
             loop {
-                hres = get_node(doc, nsnode, FALSE, &raw mut node);
+                hres = get_node(doc, nsnode, (FALSE) as BOOL, &raw mut node);
                 if hres >= 0 && !node.is_null() {
                     call_event_handlers(
                         doc,
@@ -2278,7 +2169,7 @@ unsafe extern "C" fn fire_event_obj(
                 }
 
                 nsIDOMNode_GetNodeType(nsnode, &raw mut node_type);
-                if !(node_type as ::core::ffi::c_int == ELEMENT_NODE) {
+                if !((node_type as ::core::ffi::c_int) as u32 == ELEMENT_NODE) {
                     break;
                 }
             }
@@ -2300,11 +2191,11 @@ unsafe extern "C" fn fire_event_obj(
             let mut nsres: nsresult = 0;
 
             nsres = nsIDOMHTMLDocument_GetBody((*doc).nsdoc, &raw mut nsbody);
-            if NS_SUCCEEDED(nsres) && !nsbody.is_null() {
+            if NS_SUCCEEDED!(nsres) && !nsbody.is_null() {
                 hres = get_node(
                     doc,
                     nsbody as *mut nsIDOMNode,
-                    FALSE,
+                    (FALSE) as BOOL,
                     &raw mut node,
                 );
                 if hres >= 0 && !node.is_null() {
@@ -2358,7 +2249,7 @@ unsafe extern "C" fn fire_event_obj(
         nsnode = target;
 
         loop {
-            hres = get_node(doc, nsnode, TRUE, &raw mut node);
+            hres = get_node(doc, nsnode, (TRUE) as BOOL, &raw mut node);
             if hres < 0 {
                 break;
             }
@@ -2367,7 +2258,7 @@ unsafe extern "C" fn fire_event_obj(
                 if (*(*node).vtbl).handle_event.is_some() {
                     hres = (*(*node).vtbl)
                         .handle_event
-                        .expect("non-null function pointer")(
+                        .unwrap_unchecked()(
                         node,
                         eid as DWORD,
                         if !event_obj.is_null() {
@@ -2388,7 +2279,7 @@ unsafe extern "C" fn fire_event_obj(
             }
 
             nsres = nsIDOMNode_GetParentNode(nsnode, &raw mut parent);
-            if NS_FAILED(nsres) {
+            if NS_FAILED!(nsres) {
                 break;
             }
 
@@ -2409,19 +2300,12 @@ unsafe extern "C" fn fire_event_obj(
     htmldoc_release(&raw mut (*doc).basedoc);
 }
 #[no_mangle]
-pub unsafe extern "C" fn fire_event(
-    doc: *mut HTMLDocumentNode,
-    eid: eventid_t,
-    set_event: BOOL,
-    target: *mut nsIDOMNode,
-    nsevent: *mut nsIDOMEvent,
-    script_this: *mut IDispatch,
-) {
+pub unsafe extern "C" fn fire_event(doc: *mut HTMLDocumentNode, eid: eventid_t, set_event: BOOL, target: *mut nsIDOMNode, nsevent: *mut nsIDOMEvent, script_this: *mut IDispatch) {
     let mut event_obj: *mut HTMLEventObj = core::ptr::null_mut();
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
     let mut hres: HRESULT;
     if set_event != 0 {
-        hres = get_node(doc, target, TRUE, core::ptr::addr_of_mut!(node));
+        hres = get_node(doc, target, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
         if hres < 0 {
             return;
         }
@@ -2462,8 +2346,8 @@ pub unsafe extern "C" fn dispatch_event(
         return E_INVALIDARG;
     }
 
-    if !event_var.is_null() && V_VT(event_var) != VT_EMPTY && V_VT(event_var) != VT_ERROR {
-        if V_VT(event_var) != VT_DISPATCH {
+    if !event_var.is_null() && V_VT!(event_var) != (VT_EMPTY as u16) && V_VT!(event_var) != (VT_ERROR as u16) {
+        if V_VT!(event_var) != (VT_DISPATCH as u16) {
             return E_NOTIMPL;
         }
 
@@ -2512,7 +2396,7 @@ pub unsafe extern "C" fn dispatch_event(
         fire_event(
             (*node).doc,
             eid,
-            TRUE,
+            (TRUE) as BOOL,
             (*node).nsnode,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
@@ -2527,9 +2411,9 @@ pub unsafe extern "C" fn call_fire_event(node: *mut HTMLDOMNode, eid: eventid_t)
     let mut hres: HRESULT = 0;
 
     if (*(*node).vtbl).fire_event.is_some() {
-        let mut handled: BOOL = FALSE;
+        let mut handled: BOOL = (FALSE) as BOOL;
 
-        hres = (*(*node).vtbl).fire_event.expect("non-null function pointer")(
+        hres = (*(*node).vtbl).fire_event.unwrap_unchecked()(
             node,
             eid as DWORD,
             core::ptr::addr_of_mut!(handled),
@@ -2542,7 +2426,7 @@ pub unsafe extern "C" fn call_fire_event(node: *mut HTMLDOMNode, eid: eventid_t)
     fire_event(
         (*node).doc,
         eid,
-        TRUE,
+        (TRUE) as BOOL,
         (*node).nsnode,
         core::ptr::null_mut::<nsIDOMEvent>(),
         core::ptr::null_mut::<IDispatch>(),
@@ -2560,7 +2444,7 @@ unsafe extern "C" fn alloc_handler_vector(
 
     if !handler_vector.is_null() {
         if cnt as DWORD <= (*handler_vector).handler_cnt {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
 
         new_vector = heap_realloc_zero(
@@ -2574,12 +2458,12 @@ unsafe extern "C" fn alloc_handler_vector(
     }
 
     if new_vector.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     (*new_vector).handler_cnt = cnt as DWORD;
     (*event_target).event_table[eid as usize] = new_vector;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn ensure_doc_nsevent_handler(
@@ -2587,20 +2471,7 @@ pub unsafe extern "C" fn ensure_doc_nsevent_handler(
     mut eid: eventid_t,
 ) -> HRESULT {
     let mut nsnode: *mut nsIDOMNode = core::ptr::null_mut::<nsIDOMNode>();
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlevent.c\0"
-                as *const u8 as *const i8,
-            b"ensure_doc_nsevent_handler\0" as *const u8 as *const i8,
-            1323 as i32,
-            b"%s\n\0" as *const u8 as *const i8,
-            debugstr_w(event_info[eid as usize].name as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("%s\n", debugstr_w(event_info[eid as usize].name as *const WCHAR));
     if (*doc).nsdoc.is_null()
         || *(*doc).event_vector.offset(eid as isize) != 0
         || (event_info[eid as usize].flags & (EVENT_DEFAULTLISTENER | EVENT_BIND_TO_BODY) as DWORD)
@@ -2624,10 +2495,10 @@ pub unsafe extern "C" fn detach_events(doc: *mut HTMLDocumentNode) {
     if !(*doc).event_vector.is_null() {
         let mut i: core::ffi::c_int;
         i = 0;
-        while i < EVENTID_LAST {
+        while ((i) as u32) < EVENTID_LAST {
             if *(*doc).event_vector.offset(i as isize) != 0 {
                 detach_nsevent(doc, event_info[i as usize].name);
-                *(*doc).event_vector.offset(i as isize) = FALSE;
+                *(*doc).event_vector.offset(i as isize) = (FALSE as i32);
             }
             i += 1;
         }
@@ -2639,7 +2510,7 @@ unsafe extern "C" fn bind_event(event_target: *mut EventTarget, eid: eventid_t) 
     if (*(*(*event_target).dispex.data).vtbl).bind_event.is_some() {
         (*(*(*event_target).dispex.data).vtbl)
             .bind_event
-            .expect("non-null function pointer")(
+            .unwrap_unchecked()(
             core::ptr::addr_of_mut!((*event_target).dispex),
             eid as core::ffi::c_int,
         );
@@ -2653,12 +2524,12 @@ unsafe extern "C" fn remove_event_handler(event_target: *mut EventTarget, eid: e
     let mut store: *mut VARIANT = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    hres = dispex_get_dprop_ref(core::ptr::addr_of_mut!((*event_target).dispex), event_info[eid as usize].attr_name as *const WCHAR, FALSE, &mut store);
+    hres = dispex_get_dprop_ref(core::ptr::addr_of_mut!((*event_target).dispex), event_info[eid as usize].attr_name as *const WCHAR, (FALSE) as BOOL, &mut store);
     if hres >= 0 {
         VariantClear(store);
     }
 
-    data = get_event_target_data(event_target, FALSE);
+    data = get_event_target_data(event_target, (FALSE) as BOOL);
     if !data.is_null() && !(*data).event_table[eid as usize].is_null() && !(*(*data).event_table[eid as usize]).handler_prop.is_null() {
         IDispatch_Release((*(*data).event_table[eid as usize]).handler_prop);
         (*(*data).event_table[eid as usize]).handler_prop = core::ptr::null_mut();
@@ -2671,7 +2542,7 @@ unsafe extern "C" fn set_event_handler_disp(event_target: *mut EventTarget, eid:
     if disp.is_null() {
         return S_OK;
     }
-    data = get_event_target_data(event_target, TRUE);
+    data = get_event_target_data(event_target, (TRUE) as BOOL);
     if data.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -2685,12 +2556,8 @@ unsafe extern "C" fn set_event_handler_disp(event_target: *mut EventTarget, eid:
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn set_event_handler(
-    event_target: *mut EventTarget,
-    eid: eventid_t,
-    var: *mut VARIANT,
-) -> HRESULT {
-    match V_VT(var) {
+pub unsafe extern "C" fn set_event_handler(event_target: *mut EventTarget, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
+    match (V_VT!(var)) as i32 {
         VT_NULL => {
             remove_event_handler(event_target, eid);
             return S_OK;
@@ -2713,26 +2580,26 @@ pub unsafe extern "C" fn set_event_handler(
             hres = dispex_get_dprop_ref(
                 core::ptr::addr_of_mut!((*event_target).dispex),
                 event_info[eid as usize].attr_name as *const WCHAR,
-                TRUE,
+                (TRUE) as BOOL,
                 core::ptr::addr_of_mut!(v),
             );
             if hres < 0 {
                 return hres;
             }
 
-            (*v).n1.n2.n3.bstrVal = SysAllocString(V_BSTR(var));
+            (*v).n1.n2.n3.bstrVal = SysAllocString(V_BSTR!(var));
             if (*v).n1.n2.n3.bstrVal.is_null() {
                 return E_OUTOFMEMORY;
             }
-            (*v).n1.n2.vt = VT_BSTR;
+            (*v).n1.n2.vt = (VT_BSTR as u16);
             return S_OK;
+        }
+        VT_EMPTY => {
+            return E_NOTIMPL;
         }
         _ => {
             FIXME!("not handler %s\n", debugstr_variant(var));
             /* fall through */
-            return E_NOTIMPL;
-        }
-        VT_EMPTY => {
             return E_NOTIMPL;
         }
     }
@@ -2740,11 +2607,7 @@ pub unsafe extern "C" fn set_event_handler(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_event_handler(
-    event_target: *mut EventTarget,
-    eid: eventid_t,
-    var: *mut VARIANT,
-) -> HRESULT {
+pub unsafe extern "C" fn get_event_handler(event_target: *mut EventTarget, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
     let mut data: *mut event_target_t = core::ptr::null_mut();
     let mut v: *mut VARIANT = core::ptr::null_mut();
     let mut hres: HRESULT;
@@ -2752,14 +2615,14 @@ pub unsafe extern "C" fn get_event_handler(
     hres = dispex_get_dprop_ref(
         core::ptr::addr_of_mut!((*event_target).dispex),
         event_info[eid as usize].attr_name as *const WCHAR,
-        FALSE,
+        (FALSE) as BOOL,
         core::ptr::addr_of_mut!(v),
     );
     if (hres >= 0) && (*v).n1.n2.vt as ::core::ffi::c_int != VT_EMPTY as ::core::ffi::c_int {
         return VariantCopy(var as *mut VARIANTARG, v);
     }
 
-    data = get_event_target_data(event_target, FALSE);
+    data = get_event_target_data(event_target, (FALSE) as BOOL);
     if !data.is_null()
         && !(*data).event_table[eid as usize].is_null()
         && !(*(*data).event_table[eid as usize]).handler_prop.is_null()
@@ -2774,12 +2637,7 @@ pub unsafe extern "C" fn get_event_handler(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn attach_event(
-    event_target: *mut EventTarget,
-    name: BSTR,
-    disp: *mut IDispatch,
-    res: *mut VARIANT_BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn attach_event(event_target: *mut EventTarget, name: BSTR, disp: *mut IDispatch, res: *mut VARIANT_BOOL) -> HRESULT {
     let mut data: *mut event_target_t = core::ptr::null_mut();
     let mut eid: eventid_t;
     let mut i: DWORD = 0;
@@ -2791,7 +2649,7 @@ pub unsafe extern "C" fn attach_event(
         return S_OK;
     }
 
-    data = get_event_target_data(event_target, TRUE);
+    data = get_event_target_data(event_target, (TRUE) as BOOL);
     if data.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -2820,11 +2678,7 @@ pub unsafe extern "C" fn attach_event(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn detach_event(
-    event_target: *mut EventTarget,
-    name: BSTR,
-    disp: *mut IDispatch,
-) -> HRESULT {
+pub unsafe extern "C" fn detach_event(event_target: *mut EventTarget, name: BSTR, disp: *mut IDispatch) -> HRESULT {
     let mut data: *mut event_target_t = core::ptr::null_mut();
     let mut eid: eventid_t = EVENTID_ABORT;
     let mut i: DWORD = 0;
@@ -2835,7 +2689,7 @@ pub unsafe extern "C" fn detach_event(
         return S_OK;
     }
 
-    data = get_event_target_data(event_target, FALSE);
+    data = get_event_target_data(event_target, (FALSE) as BOOL);
     if data.is_null() {
         return S_OK;
     }
@@ -2891,10 +2745,7 @@ pub unsafe extern "C" fn update_doc_cp_events(mut doc: *mut HTMLDocumentNode, mu
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn check_event_attr(
-    mut doc: *mut HTMLDocumentNode,
-    mut nselem: *mut nsIDOMHTMLElement,
-) {
+pub unsafe extern "C" fn check_event_attr(mut doc: *mut HTMLDocumentNode, mut nselem: *mut nsIDOMHTMLElement) {
     let mut attr_value: *const PRUnichar = core::ptr::null::<PRUnichar>();
     let mut attr_value_str: nsAString = nsAString {
         v: core::ptr::null_mut::<::core::ffi::c_void>(),
@@ -2915,33 +2766,15 @@ pub unsafe extern "C" fn check_event_attr(
             core::ptr::addr_of_mut!(attr_value_str),
             core::ptr::addr_of_mut!(attr_value),
         );
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             if !(*attr_value == 0) {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/win32/mshtml/htmlevent.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"check_event_attr\0" as *const u8 as *const ::core::ffi::c_char,
-                        1575 as ::core::ffi::c_int,
-                        b"%p.%s = %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                        nselem,
-                        debugstr_w(event_info[i as usize].attr_name as *const WCHAR),
-                        debugstr_w(attr_value as *const WCHAR),
-                    );
-                }
+                WINE_TRACE!("%p.%s = %s\n", nselem, debugstr_w(event_info[i as usize].attr_name as *const WCHAR), debugstr_w(attr_value as *const WCHAR));
                 disp = script_parse_event((*doc).window, attr_value as LPCWSTR);
                 if !disp.is_null() {
                     hres = get_node(
                         doc,
                         nselem as *mut nsIDOMNode,
-                        TRUE,
+                        (TRUE) as BOOL,
                         core::ptr::addr_of_mut!(node),
                     );
                     if hres >= 0 as HRESULT {

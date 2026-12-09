@@ -3,13 +3,9 @@ use crate::mshtml::htmlstyle::get_nsstyle_attr;
 use crate::mshtml::htmlstyle::get_nsstyle_attr_var;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -63,15 +59,15 @@ unsafe extern "C" fn impl_from_IHTMLCurrentStyle4(
 unsafe extern "system" fn HTMLCurrentStyle_QueryInterface(iface: *mut IHTMLCurrentStyle, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = (&raw mut (*This).IHTMLCurrentStyle_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLCurrentStyle, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLCurrentStyle, riid) != false {
         *ppv = (&raw mut (*This).IHTMLCurrentStyle_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLCurrentStyle2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLCurrentStyle2, riid) != false {
         *ppv = (&raw mut (*This).IHTMLCurrentStyle2_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLCurrentStyle3, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLCurrentStyle3, riid) != false {
         *ppv = (&raw mut (*This).IHTMLCurrentStyle3_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLCurrentStyle4, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLCurrentStyle4, riid) != false {
         *ppv = (&raw mut (*This).IHTMLCurrentStyle4_iface) as *mut ::core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -135,25 +131,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_position(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_position\0" as *const u8
-                as *const ::core::ffi::c_char,
-            144 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr(
         (*This).nsstyle,
         STYLEID_POSITION,
@@ -163,21 +141,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_position(
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_styleFloat(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_styleFloat\0".as_ptr() as *const i8,
-            152i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_color(
@@ -185,24 +149,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_color(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_color\0" as *const u8 as *const i8,
-            159 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_COLOR, p, 0);
 }
 
@@ -230,25 +177,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_fontVariant(iface: *mut IHTMLCurr
 
 unsafe extern "system" fn HTMLCurrentStyle_get_fontWeight(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_fontWeight\0" as *const u8
-                as *const ::core::ffi::c_char,
-            196 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var(
         (*This).nsstyle,
         STYLEID_FONT_WEIGHT,
@@ -272,25 +201,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_backgroundPositionX(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_backgroundPositionX\0" as *const u8
-                as *const ::core::ffi::c_char,
-            217 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -311,25 +222,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderLeftColor(iface: *mut IHTML
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_borderTopColor(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_borderTopColor\0" as *const u8
-                as *const ::core::ffi::c_char,
-            245 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_BORDER_TOP_COLOR, p, 0);
 }
 
@@ -343,21 +236,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderBottomColor(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_borderBottomColor\0" as *const u8 as *const i8,
-            259 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var(
         (*This).nsstyle,
         STYLEID_BORDER_BOTTOM_COLOR,
@@ -381,21 +260,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderBottomStyle(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_borderBottomStyle\0" as *const u8 as *const i8,
-            280 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_BORDER_BOTTOM_STYLE, p, 0);
 }
 
@@ -404,25 +269,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderLeftStyle(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_borderLeftStyle\0" as *const u8
-                as *const ::core::ffi::c_char,
-            287 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_BORDER_LEFT_STYLE, p, 0);
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_borderTopWidth(
@@ -430,21 +277,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderTopWidth(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_borderTopWidth\0" as *const u8 as *const i8,
-            294 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var(
         (*This).nsstyle,
         STYLEID_BORDER_TOP_WIDTH,
@@ -467,48 +300,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderLeftWidth(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_borderLeftWidth\0" as *const u8
-                as *const ::core::ffi::c_char,
-            315 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_BORDER_LEFT_WIDTH, p, 0);
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_left(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_left\0" as *const u8 as *const ::core::ffi::c_char,
-            322 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_LEFT, p, 0);
 }
 
@@ -539,67 +337,18 @@ unsafe extern "system" fn HTMLCurrentStyle_get_paddingTop(iface: *mut IHTMLCurre
 
 unsafe extern "system" fn HTMLCurrentStyle_get_paddingRight(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_paddingRight\0" as *const u8
-                as *const ::core::ffi::c_char,
-            364 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_PADDING_RIGHT, p, 0);
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_paddingBottom(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_paddingBottom\0".as_ptr() as *const i8,
-            371 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_PADDING_BOTTOM, p, 0);
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_textAlign(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_textAlign\0" as *const u8
-                as *const ::core::ffi::c_char,
-            378 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_TEXT_ALIGN, p, 0);
 }
 
@@ -608,25 +357,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_textDecoration(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_textDecoration\0" as *const u8
-                as *const ::core::ffi::c_char,
-            385 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr(
         (*This).nsstyle,
         STYLEID_TEXT_DECORATION,
@@ -637,24 +368,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_textDecoration(
 
 unsafe extern "system" fn HTMLCurrentStyle_get_display(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_display\0" as *const u8 as *const ::core::ffi::c_char,
-            393 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_DISPLAY, p, 0);
 }
 
@@ -674,25 +388,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_letterSpacing(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_letterSpacing\0" as *const u8
-                as *const ::core::ffi::c_char,
-            417 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_LETTER_SPACING, p, 0 as DWORD);
 }
 
@@ -716,49 +412,19 @@ unsafe extern "system" fn HTMLCurrentStyle_get_backgroundAttachment(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_backgroundAttachment\0" as *const u8 as *const i8,
-            445i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_marginTop(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_marginTop\0".as_ptr() as *const i8,
-            452i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_MARGIN_TOP, p, 0);
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_marginRight(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_MARGIN_RIGHT, p, 0);
 }
 
@@ -772,21 +438,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_marginLeft(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_marginLeft\0" as *const u8 as *const i8,
-            473 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_MARGIN_LEFT, p, 0 as DWORD);
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_clear(
@@ -794,21 +446,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_clear(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_clear\0" as *const u8 as *const i8,
-            480 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -822,25 +460,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_listStylePosition(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_listStylePosition\0" as *const u8
-                as *const ::core::ffi::c_char,
-            494 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_listStyleImage(
@@ -848,31 +468,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_listStyleImage(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_listStyleImage\0" as *const u8
-                as *const ::core::ffi::c_char,
-            501 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_clipTop(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_clipRight(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
@@ -885,40 +487,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_clipBottom(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_clipBottom\0" as *const u8 as *const i8,
-            522 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_clipLeft(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_clipLeft\0" as *const u8 as *const i8,
-            529 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -929,20 +504,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_overflow(iface: *mut IHTMLCurrent
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_pageBreakBefore(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_pageBreakBefore\0" as *const u8 as *const i8,
-            543 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -955,62 +517,19 @@ unsafe extern "system" fn HTMLCurrentStyle_get_cursor(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_cursor\0" as *const u8 as *const ::core::ffi::c_char,
-            557 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_CURSOR, p, 0);
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_tableLayout(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_tableLayout\0".as_ptr() as *const i8,
-            564i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_borderCollapse(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_borderCollapse\0".as_ptr() as *const i8,
-            571i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_direction(
@@ -1018,27 +537,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_direction(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_direction\0" as *const u8 as *const i8,
-            578 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_behavior(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1049,23 +554,7 @@ unsafe extern "system" fn HTMLCurrentStyle_getAttribute(
     AttributeValue: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle_getAttribute\0" as *const u8 as *const i8,
-            593 as i32,
-            b"(%p)->(%s %x %p)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(strAttributeName as *const WCHAR),
-            lFlags,
-            AttributeValue,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %x %p)\n", This, debugstr_w(strAttributeName as *const WCHAR), lFlags, AttributeValue);
     return E_NOTIMPL;
 }
 
@@ -1082,43 +571,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_right(iface: *mut IHTMLCurrentSty
 
 unsafe extern "system" fn HTMLCurrentStyle_get_bottom(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_bottom\0" as *const u8 as *const ::core::ffi::c_char,
-            614 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr_var((*This).nsstyle, STYLEID_BOTTOM, p, 0);
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_imeMode(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_imeMode\0".as_ptr() as *const i8,
-            621 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1129,20 +588,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_rubyAlign(iface: *mut IHTMLCurren
 
 unsafe extern "system" fn HTMLCurrentStyle_get_rubyPosition(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_rubyPosition\0" as *const u8 as *const i8,
-            635i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1157,56 +603,25 @@ unsafe extern "system" fn HTMLCurrentStyle_get_textAutospace(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_textAutospace\0" as *const u8
-                as *const ::core::ffi::c_char,
-            649 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_lineBreak(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_wordBreak(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_textJustify(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const i8,
-            b"HTMLCurrentStyle_get_textJustify\0" as *const u8 as *const i8,
-            670 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1215,87 +630,30 @@ unsafe extern "system" fn HTMLCurrentStyle_get_textJustifyTrim(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int)
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLCurrentStyle_get_textJustifyTrim\0" as *const u8
-                as *const core::ffi::c_char,
-            677 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_textKashida(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_blockDirection(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_blockDirection\0".as_ptr() as *const i8,
-            691i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle_get_layoutGridChar(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_layoutGridChar\0" as *const u8 as *const ::core::ffi::c_char,
-            698 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_layoutGridLine(iface: *mut IHTMLCurrentStyle, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle_get_layoutGridLine\0".as_ptr() as *const i8,
-            705i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1304,25 +662,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_layoutGridMode(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_layoutGridMode\0" as *const u8
-                as *const ::core::ffi::c_char,
-            712 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1337,25 +677,7 @@ unsafe extern "system" fn HTMLCurrentStyle_get_borderStyle(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_borderStyle\0" as *const u8
-                as *const ::core::ffi::c_char,
-            726 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_BORDER_STYLE, p, 0);
 }
 
@@ -1400,49 +722,13 @@ unsafe extern "system" fn HTMLCurrentStyle_get_overflowY(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_overflowY\0" as *const u8
-                as *const ::core::ffi::c_char,
-            775 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle_get_textTransform(iface: *mut IHTMLCurrentStyle, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle_get_textTransform\0" as *const u8
-                as *const ::core::ffi::c_char,
-            782 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_TEXT_TRANSFORM, p, 0);
 }
 unsafe extern "system" fn HTMLCurrentStyle2_QueryInterface(iface: *mut IHTMLCurrentStyle2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -1504,25 +790,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_layoutFlow(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_layoutFlow\0" as *const u8
-                as *const ::core::ffi::c_char,
-            941 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_wordWrap(
@@ -1530,25 +798,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_wordWrap(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_wordWrap\0" as *const u8
-                as *const ::core::ffi::c_char,
-            948 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1557,25 +807,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_textUnderlinePosition(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle2_get_textUnderlinePosition\0" as *const u8
-                as *const i8,
-            955 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_hasLayout(
@@ -1591,68 +823,24 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarBaseColor(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_scrollbarBaseColor\0" as *const u8
-                as *const ::core::ffi::c_char,
-            972 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarFaceColor(iface: *mut IHTMLCurrentStyle2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle2_get_scrollbarFaceColor\0".as_ptr() as *const i8,
-            979 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbar3dLightColor(iface: *mut IHTMLCurrentStyle2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_scrollbar3dLightColor\0" as *const u8 as *const ::core::ffi::c_char,
-            986 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarShadowColor(iface: *mut IHTMLCurrentStyle2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarHighlightColor(
@@ -1660,25 +848,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarHighlightColor(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_scrollbarHighlightColor\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1000 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1687,45 +857,13 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarDarkShadowColor(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle2_get_scrollbarDarkShadowColor\0" as *const u8 as *const i8,
-            1007 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle2_get_scrollbarArrowColor(iface: *mut IHTMLCurrentStyle2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_scrollbarArrowColor\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1014 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1738,25 +876,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_writingMode(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_writingMode\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1028 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1765,24 +885,7 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_zoom(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_zoom\0" as *const u8 as *const ::core::ffi::c_char,
-            1035 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_filter(iface: *mut IHTMLCurrentStyle2, p: *mut BSTR) -> HRESULT {
@@ -1811,39 +914,12 @@ unsafe extern "system" fn HTMLCurrentStyle2_get_textKashidaSpace(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const i8,
-            b"HTMLCurrentStyle2_get_textKashidaSpace\0" as *const u8 as *const i8,
-            1066i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle2_get_isBlock(iface: *mut IHTMLCurrentStyle2, p: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle2_get_isBlock\0" as *const u8 as *const ::core::ffi::c_char,
-            1073 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle3_QueryInterface(iface: *mut IHTMLCurrentStyle3, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -1905,44 +981,13 @@ unsafe extern "system" fn HTMLCurrentStyle3_get_textOverflow(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle3_get_textOverflow\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1159 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLCurrentStyle3_get_minHeight(iface: *mut IHTMLCurrentStyle3, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0" as *const u8 as *const i8,
-            b"HTMLCurrentStyle3_get_minHeight\0" as *const u8 as *const i8,
-            1166 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1954,20 +999,7 @@ unsafe extern "system" fn HTMLCurrentStyle3_get_wordSpacing(iface: *mut IHTMLCur
 
 unsafe extern "system" fn HTMLCurrentStyle3_get_whiteSpace(iface: *mut IHTMLCurrentStyle3, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0".as_ptr() as *const i8,
-            b"HTMLCurrentStyle3_get_whiteSpace\0".as_ptr() as *const i8,
-            1181 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_nsstyle_attr((*This).nsstyle, STYLEID_WHITE_SPACE, p, 0);
 }
 
@@ -2041,25 +1073,7 @@ unsafe extern "system" fn HTMLCurrentStyle4_Invoke(
 
 unsafe extern "system" fn HTMLCurrentStyle4_msInterpolationMode(iface: *mut IHTMLCurrentStyle4, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle4_msInterpolationMode\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1254 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle4_get_maxHeight(
@@ -2067,47 +1081,12 @@ unsafe extern "system" fn HTMLCurrentStyle4_get_maxHeight(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle4(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                .as_ptr() as *const core::ffi::c_char,
-            b"HTMLCurrentStyle4_get_maxHeight\0".as_ptr() as *const core::ffi::c_char,
-            1261 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0".as_ptr() as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle4_get_minWidth(iface: *mut IHTMLCurrentStyle4, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle4_get_minWidth\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1268 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLCurrentStyle4_get_maxWidth(
@@ -2115,25 +1094,7 @@ unsafe extern "system" fn HTMLCurrentStyle4_get_maxWidth(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLCurrentStyle = impl_from_IHTMLCurrentStyle4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlcurstyle.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLCurrentStyle4_get_maxWidth\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1275 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 #[no_mangle]
@@ -2153,7 +1114,7 @@ pub unsafe extern "C" fn HTMLCurrentStyle_Create(
     }
 
     nsres = nsIDOMHTMLDocument_GetDefaultView((*(*elem).node.doc).nsdoc, &raw mut nsview);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("GetDefaultView failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2167,7 +1128,7 @@ pub unsafe extern "C" fn HTMLCurrentStyle_Create(
     );
     nsAString_Finish(&raw mut nsempty_str);
     nsIDOMWindow_Release(nsview);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("GetComputedStyle failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2365,3 +1326,7 @@ pub static HTMLCurrentStyle4Vtbl: IHTMLCurrentStyle4Vtbl = IHTMLCurrentStyle4Vtb
     get_minWidth: Some(HTMLCurrentStyle4_get_minWidth),
     get_maxWidth: Some(HTMLCurrentStyle4_get_maxWidth),
 };
+
+unsafe fn impl_from_IHTMLCurrentStyle(iface: *mut IHTMLCurrentStyle) -> *mut HTMLCurrentStyle {
+    (iface as *mut u8).sub(core::mem::offset_of!(HTMLCurrentStyle, IHTMLCurrentStyle_iface)) as *mut HTMLCurrentStyle
+}

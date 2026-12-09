@@ -11,18 +11,11 @@ use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
 use crate::mshtml::task::remove_target_tasks;
 use crate::mshtml::editor::setup_edit_mode;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-    static __wine_dbch___default: *mut __wine_debug_channel;
-}
 extern "system" {
     fn debugstr_mshtml_guid(riid: *const GUID) -> *const ::core::ffi::c_char;
-    fn NS_FAILED(res: nsresult) -> BOOL;
-    fn strcmpW(a: LPCWSTR, b: LPCWSTR) -> i32;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -322,6 +315,7 @@ static mut HTMLDocumentObj_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct CommandName {
     pub name: *const WCHAR,
     pub id: OLECMDID,
@@ -329,20 +323,14 @@ pub struct CommandName {
 
 unsafe impl Sync for CommandName {}
 
-const __WINE_DBCL_FIXME: __wine_debug_class = 4; // __WINE_DBCL_FIXME
 
 static formatW: [WCHAR; 20] = [
     0x002Au16, 0x005B, 0x0069, 0x0064, 0x003D, 0x0025, 0x0073, 0x005D, 0x002C, 0x002A,
     0x005B, 0x006E, 0x0061, 0x006D, 0x0065, 0x003D, 0x0025, 0x0073, 0x005D, 0x0000,
 ];
 
-const __WINE_DBCL_FIXME: __wine_debug_class = 1;
 #[no_mangle]
-pub unsafe extern "C" fn get_doc_elem_by_id(
-    doc: *mut HTMLDocumentNode,
-    id: *const WCHAR,
-    ret: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn get_doc_elem_by_id(doc: *mut HTMLDocumentNode, id: *const WCHAR, ret: *mut *mut HTMLElement) -> HRESULT {
     let mut nsnode_list: *mut nsIDOMNodeList = core::ptr::null_mut();
     let mut nselem: *mut nsIDOMElement = core::ptr::null_mut();
     let mut nsnode: *mut nsIDOMNode = core::ptr::null_mut();
@@ -383,7 +371,7 @@ pub unsafe extern "C" fn get_doc_elem_by_id(
         let mut pos: UINT16 = 0;
 
         nsres = nsIDOMNode_CompareDocumentPosition(nsnode, nselem as *mut nsIDOMNode, core::ptr::addr_of_mut!(pos));
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             nsIDOMNode_Release(nsnode);
             nsIDOMElement_Release(nselem);
             return E_FAIL;
@@ -428,7 +416,7 @@ pub unsafe extern "C" fn get_document_charset(mut doc: *mut HTMLDocumentNode) ->
 
     nsAString_Init(core::ptr::addr_of_mut!(charset_str), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLDocument_GetCharacterSet((*doc).nsdoc, core::ptr::addr_of_mut!(charset_str));
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         let mut charset: *const PRUnichar = core::ptr::null::<PRUnichar>();
 
         nsAString_GetData(core::ptr::addr_of_mut!(charset_str), core::ptr::addr_of_mut!(charset));
@@ -525,7 +513,7 @@ unsafe extern "system" fn HTMLDocument_get_all(iface: *mut IHTMLDocument2, p: *m
     }
 
     nsres = nsIDOMHTMLDocument_GetDocumentElement((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nselem));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetDocumentElement failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -538,7 +526,7 @@ unsafe extern "system" fn HTMLDocument_get_all(iface: *mut IHTMLDocument2, p: *m
     hres = get_node(
         (*This).doc_node,
         nselem as *mut nsIDOMNode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMElement_Release(nselem);
@@ -546,7 +534,7 @@ unsafe extern "system" fn HTMLDocument_get_all(iface: *mut IHTMLDocument2, p: *m
         return hres;
     }
 
-    *p = create_all_collection(node, TRUE);
+    *p = create_all_collection(node, (TRUE) as BOOL);
     node_release(node);
     return hres;
 }
@@ -566,7 +554,7 @@ unsafe extern "system" fn HTMLDocument_get_body(
             (*(*This).doc_node).nsdoc,
             core::ptr::addr_of_mut!(nsbody),
         );
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             TRACE!("Could not get body: %08x\n", nsres);
             return E_UNEXPECTED;
         }
@@ -578,7 +566,7 @@ unsafe extern "system" fn HTMLDocument_get_body(
     hres = get_node(
         (*This).doc_node,
         nsbody as *mut nsIDOMNode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMHTMLElement_Release(nsbody);
@@ -611,7 +599,7 @@ unsafe extern "system" fn HTMLDocument_get_activeElement(iface: *mut IHTMLDocume
      * IE returns NULL in this case.
      */
     nsres = nsIDOMHTMLDocument_GetActiveElement((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nselem));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetActiveElement failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -648,7 +636,7 @@ unsafe extern "system" fn HTMLDocument_get_images(iface: *mut IHTMLDocument2, p:
     }
 
     nsres = nsIDOMHTMLDocument_GetImages((*(*This).doc_node).nsdoc, &mut nscoll);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetImages failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -678,7 +666,7 @@ unsafe extern "system" fn HTMLDocument_get_applets(iface: *mut IHTMLDocument2, p
     }
 
     nsres = nsIDOMHTMLDocument_GetApplets((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nscoll));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetApplets failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -716,7 +704,7 @@ unsafe extern "system" fn HTMLDocument_get_links(
         (*(*This).doc_node).nsdoc,
         core::ptr::addr_of_mut!(nscoll),
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLinks failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -746,7 +734,7 @@ unsafe extern "system" fn HTMLDocument_get_forms(iface: *mut IHTMLDocument2, p: 
     }
 
     nsres = nsIDOMHTMLDocument_GetForms((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nscoll));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetForms failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -776,7 +764,7 @@ unsafe extern "system" fn HTMLDocument_get_anchors(iface: *mut IHTMLDocument2, p
     }
 
     nsres = nsIDOMHTMLDocument_GetAnchors((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nscoll));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetAnchors failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -801,7 +789,7 @@ unsafe extern "system" fn HTMLDocument_put_title(iface: *mut IHTMLDocument2, v: 
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v);
     nsres = nsIDOMHTMLDocument_SetTitle((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetTitle failed: %08x\n", nsres);
     }
 
@@ -820,13 +808,13 @@ unsafe extern "system" fn HTMLDocument_get_title(iface: *mut IHTMLDocument2, p: 
 
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null());
     nsres = nsIDOMHTMLDocument_GetTitle((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nsstr));
-    if NS_SUCCEEDED(nsres) {
+    if NS_SUCCEEDED!(nsres) {
         nsAString_GetData(core::ptr::addr_of_mut!(nsstr), core::ptr::addr_of_mut!(ret));
         *p = SysAllocString(ret as *const OLECHAR);
     }
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetTitle failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -854,7 +842,7 @@ unsafe extern "system" fn HTMLDocument_get_scripts(
     }
 
     nsres = nsIDOMHTMLDocument_GetScripts((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nscoll));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetImages failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -873,43 +861,10 @@ unsafe extern "system" fn HTMLDocument_put_designMode(iface: *mut IHTMLDocument2
 
     static onW: [u16; 3] = [0x006Fu16, 0x006E, 0x0000];
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_designMode\0" as *const u8 as *const ::core::ffi::c_char,
-            561 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
 
     if strcmpiW(v, core::ptr::addr_of!(onW) as *const u16) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLDocument_put_designMode\0" as *const u8 as *const ::core::ffi::c_char,
-                564 as ::core::ffi::c_int,
-                b"Unsupported arg %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debugstr_w(v as *const WCHAR),
-            );
-        }
+        WINE_FIXME!("Unsupported arg %s\n", debugstr_w(v as *const WCHAR));
         return E_NOTIMPL;
     }
 
@@ -920,7 +875,7 @@ unsafe extern "system" fn HTMLDocument_put_designMode(iface: *mut IHTMLDocument2
 
     call_property_onchanged(
         &raw mut (*This).cp_container,
-        DISPID_IHTMLDOCUMENT2_DESIGNMODE,
+        (DISPID_IHTMLDOCUMENT2_DESIGNMODE) as DISPID,
     );
     return S_OK;
 }
@@ -932,24 +887,7 @@ unsafe extern "system" fn HTMLDocument_get_designMode(
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     static mut szOff: [u16; 4] = [0x004Fu16, 0x0066, 0x0066, 0x0000];
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_designMode\0" as *const u8 as *const ::core::ffi::c_char,
-            580 as ::core::ffi::c_int,
-            b"(%p)->(%p) always returning Off\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p) always returning Off\n", This, p);
     if p.is_null() {
         return E_INVALIDARG;
     }
@@ -963,7 +901,7 @@ unsafe extern "system" fn HTMLDocument_get_selection(iface: *mut IHTMLDocument2,
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMWindow_GetSelection((*(*This).window).nswindow, core::ptr::addr_of_mut!(nsselection));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetSelection failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -976,24 +914,7 @@ unsafe extern "system" fn HTMLDocument_get_readyState(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_readyState\0" as *const u8 as *const ::core::ffi::c_char,
-            612 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", iface, p);
     if p.is_null() {
         return E_POINTER;
     }
@@ -1011,24 +932,7 @@ unsafe extern "system" fn HTMLDocument_get_embeds(
     p: *mut *mut IHTMLElementCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if ((*__wine_dbch___default).flags as i32)
-        & ((1 as i32) << (__WINE_DBCL_FIXME as i32))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_embeds\0" as *const u8 as *const i8,
-            632 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1043,47 +947,13 @@ unsafe extern "system" fn HTMLDocument_get_plugins(
 
 unsafe extern "system" fn HTMLDocument_put_alinkColor(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_alinkColor\0" as *const u8 as *const ::core::ffi::c_char,
-            646 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument_get_alinkColor(iface: *mut IHTMLDocument2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_alinkColor\0" as *const u8 as *const ::core::ffi::c_char,
-            653 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1092,27 +962,9 @@ unsafe extern "system" fn HTMLDocument_put_bgColor(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_bgColor\0" as *const u8 as *const ::core::ffi::c_char,
-            660 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
-    #[cfg(feature = "reactos")]
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return S_OK;
-    #[cfg(not(feature = "reactos"))]
+    #[cfg(any())]
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_get_bgColor(
@@ -1120,24 +972,7 @@ unsafe extern "system" fn HTMLDocument_get_bgColor(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_bgColor\0" as *const u8 as *const ::core::ffi::c_char,
-            671 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1146,24 +981,7 @@ unsafe extern "system" fn HTMLDocument_put_fgColor(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_fgColor\0" as *const u8 as *const ::core::ffi::c_char,
-            678 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -1178,24 +996,7 @@ unsafe extern "system" fn HTMLDocument_put_linkColor(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_linkColor\0" as *const u8 as *const ::core::ffi::c_char,
-            692 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -1207,24 +1008,7 @@ unsafe extern "system" fn HTMLDocument_get_linkColor(iface: *mut IHTMLDocument2,
 unsafe extern "system" fn HTMLDocument_put_vlinkColor(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
     let mut v = v;
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_vlinkColor\0" as *const u8 as *const ::core::ffi::c_char,
-            706 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -1239,24 +1023,7 @@ unsafe extern "system" fn HTMLDocument_get_referrer(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDocument_get_referrer\0" as *const u8 as *const core::ffi::c_char,
-            721 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     *p = core::ptr::null_mut::<OLECHAR>();
     return S_OK;
 }
@@ -1274,7 +1041,7 @@ unsafe extern "system" fn HTMLDocument_get_location(iface: *mut IHTMLDocument2, 
 
 unsafe extern "system" fn HTMLDocument_get_lastModified(iface: *mut IHTMLDocument2, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1322,24 +1089,7 @@ unsafe extern "system" fn HTMLDocument_get_domain(iface: *mut IHTMLDocument2, p:
 unsafe extern "system" fn HTMLDocument_put_cookie(iface: *mut IHTMLDocument2, v: BSTR) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     let mut bret: BOOL = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_cookie\0" as *const u8 as *const ::core::ffi::c_char,
-            803 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     bret = InternetSetCookieExW(
         (*(*This).window).url as LPCWSTR,
         core::ptr::null::<WCHAR>(),
@@ -1349,24 +1099,8 @@ unsafe extern "system" fn HTMLDocument_put_cookie(iface: *mut IHTMLDocument2, v:
     ) as BOOL;
     if bret == 0 {
         let err: DWORD = GetLastError();
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLDocument_put_cookie\0" as *const u8 as *const ::core::ffi::c_char,
-                807 as ::core::ffi::c_int,
-                b"InternetSetCookieExW failed: %u\n\0" as *const u8 as *const ::core::ffi::c_char,
-                err,
-            );
-        }
-        return HRESULT_FROM_WIN32(err as ::core::ffi::c_ulong) as HRESULT;
+        WINE_FIXME!("InternetSetCookieExW failed: %u\n", err);
+        return HRESULT_FROM_WIN32!(err as ::core::ffi::c_ulong) as HRESULT;
     }
     return S_OK as HRESULT;
 }
@@ -1394,7 +1128,7 @@ unsafe extern "system" fn HTMLDocument_get_cookie(iface: *mut IHTMLDocument2, p:
             }
             _ => {
                 FIXME!("InternetGetCookieExW failed: %u\n", GetLastError());
-                return HRESULT_FROM_WIN32(GetLastError());
+                return HRESULT_FROM_WIN32!(GetLastError());
             }
         }
     }
@@ -1445,24 +1179,7 @@ unsafe extern "system" fn HTMLDocument_put_charset(
     v: BSTR,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_charset\0" as *const u8 as *const ::core::ffi::c_char,
-            872 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -1485,66 +1202,19 @@ unsafe extern "system" fn HTMLDocument_put_defaultCharset(
     v: BSTR,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_defaultCharset\0" as *const u8 as *const ::core::ffi::c_char,
-            897 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument_get_defaultCharset(iface: *mut IHTMLDocument2, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument_get_defaultCharset\0".as_ptr() as *const i8,
-            904i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument_get_mimeType(iface: *mut IHTMLDocument2, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_mimeType\0" as *const u8 as *const ::core::ffi::c_char,
-            911 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1557,24 +1227,7 @@ unsafe extern "system" fn HTMLDocument_get_fileCreatedDate(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_fileCreatedDate\0" as *const u8 as *const ::core::ffi::c_char,
-            925 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1589,24 +1242,7 @@ unsafe extern "system" fn HTMLDocument_get_fileUpdatedDate(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_fileUpdatedDate\0" as *const u8 as *const ::core::ffi::c_char,
-            939 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1625,24 +1261,7 @@ unsafe extern "system" fn HTMLDocument_get_nameProp(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_nameProp\0" as *const u8 as *const ::core::ffi::c_char,
-            960 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1675,19 +1294,19 @@ unsafe extern "C" fn document_write(This: *mut HTMLDocument, psarray: *mut SAFEA
         return hres;
     }
 
-    V_VT(&raw mut tmp) = VT_EMPTY as VARTYPE;
+    V_VT!(&raw mut tmp) = VT_EMPTY as VARTYPE;
 
     jsctx = get_context_from_document((*(*This).doc_node).nsdoc);
-    argc = (*psarray).rgsabound[0 as usize].cElements;
+    argc = (*(*psarray).rgsabound.as_ptr().add(0 as usize)).cElements;
     i = 0 as ULONG;
     while i < argc {
-        if V_VT(var.offset(i as isize)) as i32 == VT_BSTR as i32 {
-            nsAString_InitDepend(&raw mut nsstr, V_BSTR(var.offset(i as isize)));
+        if V_VT!(var.offset(i as isize)) as i32 == VT_BSTR as i32 {
+            nsAString_InitDepend(&raw mut nsstr, V_BSTR!(var.offset(i as isize)));
         } else {
             hres = VariantChangeTypeEx(
                 &raw mut tmp,
                 var.offset(i as isize),
-                MAKELCID(MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), SORT_DEFAULT),
+                MAKELCID!(MAKELANGID!(LANG_ENGLISH, SUBLANG_ENGLISH_US), SORT_DEFAULT),
                 0 as USHORT,
                 VT_BSTR as VARTYPE,
             );
@@ -1695,7 +1314,7 @@ unsafe extern "C" fn document_write(This: *mut HTMLDocument, psarray: *mut SAFEA
                 WARN!("Could not convert %s to string\n", debugstr_variant(var.offset(i as isize)));
                 break;
             }
-            nsAString_InitDepend(&raw mut nsstr, V_BSTR(&raw mut tmp));
+            nsAString_InitDepend(&raw mut nsstr, V_BSTR!(&raw mut tmp));
         }
 
         if ln == 0 || i != argc.wrapping_sub(1 as ULONG) {
@@ -1704,10 +1323,10 @@ unsafe extern "C" fn document_write(This: *mut HTMLDocument, psarray: *mut SAFEA
             nsres = nsIDOMHTMLDocument_Writeln((*(*This).doc_node).nsdoc, &raw mut nsstr, jsctx);
         }
         nsAString_Finish(&raw mut nsstr);
-        if V_VT(var.offset(i as isize)) != VT_BSTR as VARTYPE {
+        if V_VT!(var.offset(i as isize)) != VT_BSTR as VARTYPE {
             VariantClear(&raw mut tmp);
         }
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("Write failed: %08x\n", nsres);
             hres = E_FAIL as HRESULT;
             break;
@@ -1722,27 +1341,14 @@ unsafe extern "C" fn document_write(This: *mut HTMLDocument, psarray: *mut SAFEA
 }
 unsafe extern "system" fn HTMLDocument_write(iface: *mut IHTMLDocument2, psarray: *mut SAFEARRAY) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument_write\0".as_ptr() as *const i8,
-            1031i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            iface,
-            psarray,
-        );
-    }
-    return document_write(This, psarray, FALSE);
+    WINE_TRACE!("(%p)->(%p)\n", iface, psarray);
+    return document_write(This, psarray, (FALSE) as BOOL);
 }
 
 unsafe extern "system" fn HTMLDocument_writeln(iface: *mut IHTMLDocument2, psarray: *mut SAFEARRAY) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
 
-    return document_write(This, psarray, TRUE);
+    return document_write(This, psarray, (TRUE) as BOOL);
 }
 
 unsafe extern "system" fn HTMLDocument_open(iface: *mut IHTMLDocument2, url: BSTR, mut name: VARIANT, mut features: VARIANT, mut replace: VARIANT, pomWindowResult: *mut *mut IDispatch) -> HRESULT {
@@ -1759,9 +1365,9 @@ unsafe extern "system" fn HTMLDocument_open(iface: *mut IHTMLDocument2, url: BST
 
     if url.is_null()
         || strcmpW(url as *const WCHAR, core::ptr::addr_of!(text_htmlW) as *const WCHAR) != 0
-        || V_VT(core::ptr::addr_of_mut!(name)) != VT_ERROR
-        || V_VT(core::ptr::addr_of_mut!(features)) != VT_ERROR
-        || V_VT(core::ptr::addr_of_mut!(replace)) != VT_ERROR
+        || V_VT!(core::ptr::addr_of_mut!(name)) != (VT_ERROR as u16)
+        || V_VT!(core::ptr::addr_of_mut!(features)) != (VT_ERROR as u16)
+        || V_VT!(core::ptr::addr_of_mut!(replace)) != (VT_ERROR as u16)
     {
         FIXME!("unsupported args\n");
     }
@@ -1775,7 +1381,7 @@ unsafe extern "system" fn HTMLDocument_open(iface: *mut IHTMLDocument2, url: BST
         0,
         core::ptr::addr_of_mut!(tmp),
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Open failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1799,7 +1405,7 @@ unsafe extern "system" fn HTMLDocument_close(iface: *mut IHTMLDocument2) -> HRES
     }
 
     nsres = nsIDOMHTMLDocument_Close((*(*This).doc_node).nsdoc);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Close failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1812,7 +1418,7 @@ unsafe extern "system" fn HTMLDocument_clear(iface: *mut IHTMLDocument2) -> HRES
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLDocument_Clear((*(*This).doc_node).nsdoc);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Clear failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1829,28 +1435,12 @@ unsafe extern "C" fn cmdid_from_string(str: *const WCHAR, cmdid: *mut OLECMDID) 
     {
         if strcmpiW(command_names[i as usize].name, str) == 0 {
             *cmdid = command_names[i as usize].id;
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i += 1;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"cmdid_from_string\0" as *const u8 as *const ::core::ffi::c_char,
-            1166 as ::core::ffi::c_int,
-            b"Unknown command %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-            debugstr_w(str),
-        );
-    }
-    return FALSE;
+    WINE_FIXME!("Unknown command %s\n", debugstr_w(str));
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "system" fn HTMLDocument_queryCommandSupported(
@@ -1868,25 +1458,7 @@ unsafe extern "system" fn HTMLDocument_queryCommandEnabled(
     pfRet: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_queryCommandEnabled\0" as *const u8 as *const ::core::ffi::c_char,
-            1182 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(cmdID as *const WCHAR), pfRet);
     return E_NOTIMPL;
 }
 
@@ -1896,25 +1468,7 @@ unsafe extern "system" fn HTMLDocument_queryCommandState(
     mut pfRet: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_queryCommandState\0" as *const u8 as *const ::core::ffi::c_char,
-            1190 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(cmdID as *const WCHAR), pfRet);
     return E_NOTIMPL;
 }
 
@@ -1929,24 +1483,7 @@ unsafe extern "system" fn HTMLDocument_queryCommandText(
     pfRet: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument_queryCommandText\0".as_ptr() as *const i8,
-            1206i32,
-            b"(%p)->(%s %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(cmdID as *const WCHAR), pfRet);
     return E_NOTIMPL;
 }
 
@@ -1956,25 +1493,7 @@ unsafe extern "system" fn HTMLDocument_queryCommandValue(
     mut pfRet: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_queryCommandValue\0" as *const u8 as *const ::core::ffi::c_char,
-            1214 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(cmdID as *const WCHAR), pfRet);
     return E_NOTIMPL;
 }
 
@@ -1984,27 +1503,7 @@ unsafe extern "system" fn HTMLDocument_execCommand(iface: *mut IHTMLDocument2, c
     let mut ret: VARIANT = core::mem::zeroed();
     let mut hres: HRESULT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_execCommand\0" as *const u8 as *const ::core::ffi::c_char,
-            1226 as ::core::ffi::c_int,
-            b"(%p)->(%s %x %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            showUI as ::core::ffi::c_int,
-            debugstr_variant(core::ptr::addr_of_mut!(value)),
-            pfRet,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %x %s %p)\n", This, debugstr_w(cmdID as *const WCHAR), showUI as ::core::ffi::c_int, debugstr_variant(core::ptr::addr_of_mut!(value)), pfRet);
 
     if cmdid_from_string(cmdID as *const WCHAR, core::ptr::addr_of_mut!(cmdid)) == 0 {
         return OLECMDERR_E_NOTSUPPORTED;
@@ -2013,7 +1512,7 @@ unsafe extern "system" fn HTMLDocument_execCommand(iface: *mut IHTMLDocument2, c
     ret.n1.n2.vt = VT_EMPTY as VARTYPE;
     hres = IOleCommandTarget_Exec(
         core::ptr::addr_of_mut!((*This).IOleCommandTarget_iface),
-        CGID_MSHTML as *const GUID,
+        core::ptr::addr_of!(CGID_MSHTML) as _,
         cmdid as DWORD,
         (if showUI != 0 {
             0
@@ -2028,23 +1527,7 @@ unsafe extern "system" fn HTMLDocument_execCommand(iface: *mut IHTMLDocument2, c
     }
 
     if ret.n1.n2.vt != VT_EMPTY as VARTYPE {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLDocument_execCommand\0" as *const u8 as *const ::core::ffi::c_char,
-                1238 as ::core::ffi::c_int,
-                b"Handle ret %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debugstr_variant(core::ptr::addr_of_mut!(ret)),
-            );
-        }
+        WINE_FIXME!("Handle ret %s\n", debugstr_variant(core::ptr::addr_of_mut!(ret)));
         VariantClear(core::ptr::addr_of_mut!(ret));
     }
 
@@ -2057,25 +1540,7 @@ unsafe extern "system" fn HTMLDocument_execCommandShowHelp(
     pfRet: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_execCommandShowHelp\0" as *const u8 as *const ::core::ffi::c_char,
-            1250 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(cmdID as *const WCHAR),
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(cmdID as *const WCHAR), pfRet);
     return E_NOTIMPL;
 }
 
@@ -2103,24 +1568,7 @@ unsafe extern "system" fn HTMLDocument_put_onhelp(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onhelp\0" as *const u8 as *const ::core::ffi::c_char,
-            1274 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_get_onhelp(
@@ -2128,21 +1576,7 @@ unsafe extern "system" fn HTMLDocument_get_onhelp(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onhelp\0" as *const u8 as *const i8,
-            1281 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2154,47 +1588,13 @@ unsafe extern "system" fn HTMLDocument_put_onclick(iface: *mut IHTMLDocument2, v
 
 unsafe extern "system" fn HTMLDocument_get_onclick(iface: *mut IHTMLDocument2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_get_onclick\0" as *const u8 as *const ::core::ffi::c_char,
-            1298 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_doc_event(This, EVENTID_CLICK, p);
 }
 
 unsafe extern "system" fn HTMLDocument_put_ondblclick(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_ondblclick\0" as *const u8 as *const ::core::ffi::c_char,
-            1307 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_DBLCLICK, &raw mut v);
 }
 
@@ -2208,24 +1608,7 @@ unsafe extern "system" fn HTMLDocument_put_onkeyup(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onkeyup\0" as *const u8 as *const ::core::ffi::c_char,
-            1325 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_KEYUP, &raw mut v);
 }
 
@@ -2248,24 +1631,7 @@ unsafe extern "system" fn HTMLDocument_get_onkeydown(iface: *mut IHTMLDocument2,
 
 unsafe extern "system" fn HTMLDocument_put_onkeypress(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onkeypress\0" as *const u8 as *const ::core::ffi::c_char,
-            1361 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_KEYPRESS, &raw mut v);
 }
 
@@ -2277,24 +1643,7 @@ unsafe extern "system" fn HTMLDocument_get_onkeypress(iface: *mut IHTMLDocument2
 
 unsafe extern "system" fn HTMLDocument_put_onmouseup(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onmouseup\0" as *const u8 as *const ::core::ffi::c_char,
-            1379 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_MOUSEUP, &raw mut v);
 }
 
@@ -2327,21 +1676,7 @@ unsafe extern "system" fn HTMLDocument_get_onmousemove(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onmousemove\0" as *const u8 as *const i8,
-            1424 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_doc_event(This, EVENTID_MOUSEMOVE, p);
 }
 
@@ -2350,24 +1685,7 @@ unsafe extern "system" fn HTMLDocument_put_onmouseout(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onmouseout\0" as *const u8 as *const ::core::ffi::c_char,
-            1433 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_MOUSEOUT, &raw mut v);
 }
 
@@ -2376,21 +1694,7 @@ unsafe extern "system" fn HTMLDocument_get_onmouseout(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onmouseout\0" as *const u8 as *const i8,
-            1442i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_doc_event(This, EVENTID_MOUSEOUT, p);
 }
 
@@ -2411,24 +1715,7 @@ unsafe extern "system" fn HTMLDocument_put_onreadystatechange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onreadystatechange\0" as *const u8 as *const ::core::ffi::c_char,
-            1469 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_doc_event(This, EVENTID_READYSTATECHANGE, core::ptr::addr_of_mut!(v));
 }
 unsafe extern "system" fn HTMLDocument_get_onreadystatechange(
@@ -2436,27 +1723,13 @@ unsafe extern "system" fn HTMLDocument_get_onreadystatechange(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onreadystatechange\0" as *const u8 as *const i8,
-            1478 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_doc_event(This, EVENTID_READYSTATECHANGE, p);
 }
 
 unsafe extern "system" fn HTMLDocument_put_onafterupdate(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    DPRINT1!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
+    FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -2470,24 +1743,7 @@ unsafe extern "system" fn HTMLDocument_put_onrowexit(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onrowexit\0" as *const u8 as *const ::core::ffi::c_char,
-            1500 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -2496,24 +1752,7 @@ unsafe extern "system" fn HTMLDocument_get_onrowexit(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onrowexit\0" as *const u8 as *const i8,
-            1507i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2522,24 +1761,7 @@ unsafe extern "system" fn HTMLDocument_put_onrowenter(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (((*__wine_dbch___default).flags as ::core::ffi::c_int)
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onrowenter\0" as *const u8 as *const ::core::ffi::c_char,
-            1514 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_get_onrowenter(
@@ -2547,21 +1769,7 @@ unsafe extern "system" fn HTMLDocument_get_onrowenter(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument_get_onrowenter\0" as *const u8 as *const i8,
-            1521 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_put_ondragstart(
@@ -2569,24 +1777,7 @@ unsafe extern "system" fn HTMLDocument_put_ondragstart(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_ondragstart\0" as *const u8 as *const ::core::ffi::c_char,
-            1529 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_doc_event(This, EVENTID_DRAGSTART, &raw mut v);
 }
 
@@ -2601,24 +1792,7 @@ unsafe extern "system" fn HTMLDocument_put_onselectstart(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onselectstart\0" as *const u8 as *const ::core::ffi::c_char,
-            1547 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_doc_event(This, EVENTID_SELECTSTART, core::ptr::addr_of_mut!(v));
 }
 
@@ -2645,7 +1819,7 @@ unsafe extern "system" fn HTMLDocument_elementFromPoint(
         y as f32,
         core::ptr::addr_of_mut!(nselem),
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("ElementFromPoint failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2658,7 +1832,7 @@ unsafe extern "system" fn HTMLDocument_elementFromPoint(
     hres = get_node(
         (*This).doc_node,
         nselem as *mut nsIDOMNode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node),
     );
     nsIDOMElement_Release(nselem);
@@ -2699,7 +1873,7 @@ unsafe extern "system" fn HTMLDocument_get_styleSheets(
     }
 
     nsres = nsIDOMHTMLDocument_GetStyleSheets((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nsstylelist));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetStyleSheets failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2726,24 +1900,7 @@ unsafe extern "system" fn HTMLDocument_put_onerrorupdate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument_put_onerrorupdate\0" as *const u8 as *const ::core::ffi::c_char,
-            1649 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_get_onerrorupdate(iface: *mut IHTMLDocument2, p: *mut VARIANT) -> HRESULT {
@@ -2806,7 +1963,7 @@ unsafe extern "system" fn HTMLDocument_createStyleSheet(
         (*(*This).doc_node).nsdoc,
         core::ptr::addr_of_mut!(head_elem),
     );
-    if NS_SUCCEEDED(nsres) != 0 {
+    if NS_SUCCEEDED!(nsres) != false {
         let mut head_node: *mut nsIDOMNode = core::ptr::null_mut();
         let mut tmp_node: *mut nsIDOMNode = core::ptr::null_mut();
 
@@ -2824,11 +1981,11 @@ unsafe extern "system" fn HTMLDocument_createStyleSheet(
             core::ptr::addr_of_mut!(tmp_node),
         );
         nsIDOMNode_Release(head_node);
-        if NS_SUCCEEDED(nsres) != 0 && !tmp_node.is_null() {
+        if NS_SUCCEEDED!(nsres) != false && !tmp_node.is_null() {
             nsIDOMNode_Release(tmp_node);
         }
     }
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         IHTMLElement_Release(core::ptr::addr_of_mut!((*elem).IHTMLElement_iface));
         return E_FAIL;
     }
@@ -2890,27 +2047,14 @@ unsafe extern "system" fn HTMLDocument3_Invoke(iface: *mut IHTMLDocument3, dispI
 
 unsafe extern "system" fn HTMLDocument3_releaseCapture(iface: *mut IHTMLDocument3) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument3_releaseCapture\0" as *const u8 as *const i8,
-            1912i32,
-            b"(%p)\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument3_recalc(iface: *mut IHTMLDocument3, fForce: VARIANT_BOOL) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
 
-    WARN!("(%p)->(%x)\n", This, fForce);
+    WARN!("(%p)->(%x)\n", This, fForce as core::ffi::c_int);
 
     /* Doing nothing here should be fine for us. */
     return S_OK;
@@ -2940,7 +2084,7 @@ unsafe extern "system" fn HTMLDocument3_createTextNode(
         core::ptr::addr_of_mut!(nstext),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(text_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2977,7 +2121,7 @@ unsafe extern "system" fn HTMLDocument3_get_documentElement(iface: *mut IHTMLDoc
     }
 
     nsres = nsIDOMHTMLDocument_GetDocumentElement((*(*This).doc_node).nsdoc, &mut nselem);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetDocumentElement failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2987,7 +2131,7 @@ unsafe extern "system" fn HTMLDocument3_get_documentElement(iface: *mut IHTMLDoc
         return S_OK;
     }
 
-    hres = get_node((*This).doc_node, nselem as *mut nsIDOMNode, TRUE, &mut node);
+    hres = get_node((*This).doc_node, nselem as *mut nsIDOMNode, (TRUE) as BOOL, &mut node);
     nsIDOMElement_Release(nselem);
     if hres < 0 {
         return hres;
@@ -3003,24 +2147,7 @@ unsafe extern "system" fn HTMLDocument3_uniqueID(
     p: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_uniqueID\0" as *const u8 as *const ::core::ffi::c_char,
-            2004 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument3_attachEvent(
@@ -3030,26 +2157,7 @@ unsafe extern "system" fn HTMLDocument3_attachEvent(
     pfResult: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_attachEvent\0" as *const u8 as *const ::core::ffi::c_char,
-            2013 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(event as *const WCHAR),
-            pDisp,
-            pfResult,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p %p)\n", This, debugstr_w(event as *const WCHAR), pDisp, pfResult);
     return attach_event(
         core::ptr::addr_of_mut!((*(*This).doc_node).node.event_target),
         event,
@@ -3064,25 +2172,7 @@ unsafe extern "system" fn HTMLDocument3_detachEvent(
     pDisp: *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDocument3_detachEvent\0" as *const u8 as *const core::ffi::c_char,
-            2023 as i32,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            debugstr_w(event as *const WCHAR),
-            pDisp,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_w(event as *const WCHAR), pDisp);
     return detach_event(
         core::ptr::addr_of_mut!((*(*This).doc_node).node.event_target),
         event,
@@ -3095,23 +2185,7 @@ unsafe extern "system" fn HTMLDocument3_put_onrowsdelete(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_onrowsdelete\0" as *const u8 as *const ::core::ffi::c_char,
-            2031 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument3_get_onrowsdelete(iface: *mut IHTMLDocument3, p: *mut VARIANT) -> HRESULT {
@@ -3121,23 +2195,7 @@ unsafe extern "system" fn HTMLDocument3_get_onrowsdelete(iface: *mut IHTMLDocume
 
 unsafe extern "system" fn HTMLDocument3_put_onrowsinserted(iface: *mut IHTMLDocument3, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_onrowsinserted\0" as *const u8 as *const ::core::ffi::c_char,
-            2045 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3150,23 +2208,7 @@ unsafe extern "system" fn HTMLDocument3_put_oncellchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_oncellchange\0" as *const u8 as *const ::core::ffi::c_char,
-            2059 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3189,23 +2231,7 @@ unsafe extern "system" fn HTMLDocument3_put_ondataavailable(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_ondataavailable\0" as *const u8 as *const ::core::ffi::c_char,
-            2087 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3215,7 +2241,7 @@ unsafe extern "system" fn HTMLDocument3_get_ondataavailable(iface: *mut IHTMLDoc
 }
 unsafe extern "system" fn HTMLDocument3_put_ondatasetcomplete(iface: *mut IHTMLDocument3, v: VARIANT) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    DPRINT1!("(%p)->()\n", This);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3224,24 +2250,7 @@ unsafe extern "system" fn HTMLDocument3_get_ondatasetcomplete(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_get_ondatasetcomplete\0" as *const u8 as *const ::core::ffi::c_char,
-            2108 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument3_put_onpropertychange(
@@ -3249,23 +2258,7 @@ unsafe extern "system" fn HTMLDocument3_put_onpropertychange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_onpropertychange\0" as *const u8 as *const ::core::ffi::c_char,
-            2115 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3274,47 +2267,13 @@ unsafe extern "system" fn HTMLDocument3_get_onpropertychange(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_get_onpropertychange\0" as *const u8 as *const ::core::ffi::c_char,
-            2122 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument3_put_dir(mut iface: *mut IHTMLDocument3, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_dir\0" as *const u8 as *const ::core::ffi::c_char,
-            2129 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument3_get_dir(
@@ -3322,43 +2281,13 @@ unsafe extern "system" fn HTMLDocument3_get_dir(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument3_get_dir\0" as *const u8 as *const i8,
-            2136i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument3_put_oncontextmenu(iface: *mut IHTMLDocument3, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_oncontextmenu\0" as *const u8 as *const ::core::ffi::c_char,
-            2144 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("(%p)->()\n", This);
     return set_doc_event(This, EVENTID_CONTEXTMENU, core::ptr::addr_of_mut!(v));
 }
 
@@ -3370,23 +2299,7 @@ unsafe extern "system" fn HTMLDocument3_get_oncontextmenu(iface: *mut IHTMLDocum
 
 unsafe extern "system" fn HTMLDocument3_put_onstop(iface: *mut IHTMLDocument3, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_onstop\0" as *const u8 as *const ::core::ffi::c_char,
-            2161 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3395,24 +2308,7 @@ unsafe extern "system" fn HTMLDocument3_get_onstop(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_get_onstop\0" as *const u8 as *const ::core::ffi::c_char,
-            2168 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3434,7 +2330,7 @@ unsafe extern "system" fn HTMLDocument3_createDocumentFragment(
         (*(*This).doc_node).nsdoc,
         core::ptr::addr_of_mut!(doc_frag),
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateDocumentFragment failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -3472,21 +2368,7 @@ unsafe extern "system" fn HTMLDocument3_put_baseUrl(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument3_put_baseUrl\0" as *const u8 as *const i8,
-            2230 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -3500,21 +2382,7 @@ unsafe extern "system" fn HTMLDocument3_get_childNodes(
     p: *mut *mut IDispatch,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument3_get_childNodes\0" as *const u8 as *const i8,
-            2245 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return IHTMLDOMNode_get_childNodes(&raw mut (*(*This).doc_node).node.IHTMLDOMNode_iface, p);
 }
 unsafe extern "system" fn HTMLDocument3_put_inheritStyleSheets(
@@ -3522,23 +2390,7 @@ unsafe extern "system" fn HTMLDocument3_put_inheritStyleSheets(
     v: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_inheritStyleSheets\0" as *const u8 as *const ::core::ffi::c_char,
-            2254 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3552,23 +2404,7 @@ unsafe extern "system" fn HTMLDocument3_get_inheritStyleSheets(
 
 unsafe extern "system" fn HTMLDocument3_put_onbeforeeditfocus(iface: *mut IHTMLDocument3, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument3_put_onbeforeeditfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            2269 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3618,7 +2454,7 @@ unsafe extern "system" fn HTMLDocument3_getElementsByName(iface: *mut IHTMLDocum
         );
         nsAString_Finish(core::ptr::addr_of_mut!(selector_str));
         heap_free(selector as *mut core::ffi::c_void);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("QuerySelectorAll failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -3734,14 +2570,14 @@ unsafe extern "system" fn HTMLDocument4_focus(iface: *mut IHTMLDocument4) -> HRE
     TRACE!("(%p)->()\n", This);
 
     nsres = nsIDOMHTMLDocument_GetBody((*(*This).doc_node).nsdoc, core::ptr::addr_of_mut!(nsbody));
-    if NS_FAILED(nsres) || nsbody.is_null() {
+    if NS_FAILED!(nsres) || nsbody.is_null() {
         ERR!("GetBody failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLElement_Focus(nsbody);
     nsIDOMHTMLElement_Release(nsbody);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Focus failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -3759,43 +2595,13 @@ unsafe extern "system" fn HTMLDocument4_put_onselectionchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument4_put_onselectionchange\0" as *const u8 as *const ::core::ffi::c_char,
-            2513 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument4_get_onselectionchange(iface: *mut IHTMLDocument4, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument4_get_onselectionchange\0" as *const u8 as *const i8,
-            2520 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument4_get_namespace(iface: *mut IHTMLDocument4, p: *mut *mut IDispatch) -> HRESULT {
@@ -3813,40 +2619,12 @@ unsafe extern "system" fn HTMLDocument4_createDocumentFromUrl(iface: *mut IHTMLD
 
 unsafe extern "system" fn HTMLDocument4_put_media(iface: *mut IHTMLDocument4, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument4_put_media\0" as *const u8 as *const i8,
-            2542i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument4_get_media(iface: *mut IHTMLDocument4, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument4_get_media\0" as *const u8 as *const i8,
-            2549i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3856,40 +2634,12 @@ unsafe extern "system" fn HTMLDocument4_createEventObject(
     mut ppEventObj: *mut *mut IHTMLEventObj,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument4_createEventObject\0" as *const u8 as *const i8,
-            2558 as i32,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(pvarEventObject),
-            ppEventObj,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_variant(pvarEventObject), ppEventObj);
     if !pvarEventObject.is_null()
-        && V_VT(pvarEventObject) != VT_ERROR
-        && V_VT(pvarEventObject) != VT_EMPTY
+        && V_VT!(pvarEventObject) != (VT_ERROR as u16)
+        && V_VT!(pvarEventObject) != (VT_EMPTY as u16)
     {
-        if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const i8,
-                b"HTMLDocument4_createEventObject\0" as *const u8 as *const i8,
-                2561 as i32,
-                b"unsupported pvarEventObject %s\n\0" as *const u8 as *const i8,
-                debugstr_variant(pvarEventObject),
-            );
-        }
+        WINE_FIXME!("unsupported pvarEventObject %s\n", debugstr_variant(pvarEventObject));
         return E_NOTIMPL;
     }
     return create_event_obj(ppEventObj);
@@ -3902,26 +2652,7 @@ unsafe extern "system" fn HTMLDocument4_fireEvent(
     pfCanceled: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument4_fireEvent\0" as *const u8 as *const ::core::ffi::c_char,
-            2573 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrEventName as *const WCHAR),
-            pvarEventObject,
-            pfCanceled,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p %p)\n", This, debugstr_w(bstrEventName as *const WCHAR), pvarEventObject, pfCanceled);
     return dispatch_event(
         &raw mut (*(*This).doc_node).node,
         bstrEventName as *const WCHAR,
@@ -3936,25 +2667,7 @@ unsafe extern "system" fn HTMLDocument4_createRenderStyle(
     ppIHTMLRenderStyle: *mut *mut IHTMLRenderStyle,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument4_createRenderStyle\0" as *const u8 as *const ::core::ffi::c_char,
-            2582 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-            ppIHTMLRenderStyle,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(v as *const WCHAR), ppIHTMLRenderStyle);
     return E_NOTIMPL;
 }
 
@@ -3973,21 +2686,7 @@ unsafe extern "system" fn HTMLDocument4_get_URLEncoded(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument4(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument4_get_URLEncoded\0" as *const u8 as *const i8,
-            2603i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4040,20 +2739,7 @@ unsafe extern "system" fn HTMLDocument5_put_onmousewheel(iface: *mut IHTMLDocume
 
 unsafe extern "system" fn HTMLDocument5_get_onmousewheel(iface: *mut IHTMLDocument5, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument5_get_onmousewheel\0".as_ptr() as *const i8,
-            2695i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4118,7 +2804,7 @@ unsafe extern "system" fn HTMLDocument5_createComment(
         core::ptr::addr_of_mut!(nscomment),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4142,24 +2828,7 @@ unsafe extern "system" fn HTMLDocument5_put_onfocusin(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_put_onfocusin\0" as *const u8 as *const ::core::ffi::c_char,
-            2780 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_get_onfocusin(
@@ -4167,39 +2836,12 @@ unsafe extern "system" fn HTMLDocument5_get_onfocusin(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument5_get_onfocusin\0" as *const u8 as *const i8,
-            2787i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_put_onfocusout(iface: *mut IHTMLDocument5, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument5_put_onfocusout\0".as_ptr() as *const i8,
-            2794i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -4208,24 +2850,7 @@ unsafe extern "system" fn HTMLDocument5_get_onfocusout(
     p: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_get_onfocusout\0" as *const u8 as *const ::core::ffi::c_char,
-            2801 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_put_onactivate(
@@ -4233,43 +2858,13 @@ unsafe extern "system" fn HTMLDocument5_put_onactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_put_onactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            2808 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument5_get_onactivate(iface: *mut IHTMLDocument5, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument5_get_onactivate\0" as *const u8 as *const i8,
-            2815 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_put_ondeactivate(
@@ -4277,24 +2872,7 @@ unsafe extern "system" fn HTMLDocument5_put_ondeactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_put_ondeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            2822 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_get_ondeactivate(
@@ -4302,21 +2880,7 @@ unsafe extern "system" fn HTMLDocument5_get_ondeactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument5_get_ondeactivate\0" as *const u8 as *const i8,
-            2829 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_put_onbeforeactivate(
@@ -4324,67 +2888,20 @@ unsafe extern "system" fn HTMLDocument5_put_onbeforeactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_put_onbeforeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            2836 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument5_get_onbeforeactivate(iface: *mut IHTMLDocument5, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument5_get_onbeforeactivate\0".as_ptr() as *const i8,
-            2843i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument5_put_onbeforedeactivate(iface: *mut IHTMLDocument5, v: VARIANT) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_put_onbeforedeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            2850 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument5_get_onbeforedeactivate(
@@ -4392,24 +2909,7 @@ unsafe extern "system" fn HTMLDocument5_get_onbeforedeactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument5(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument5_get_onbeforedeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            2857 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4492,24 +2992,7 @@ unsafe extern "system" fn HTMLDocument6_get_compatible(
     p: *mut *mut IHTMLDocumentCompatibleInfoCollection,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_get_compatible\0" as *const u8 as *const ::core::ffi::c_char,
-            2966 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4518,24 +3001,7 @@ unsafe extern "system" fn HTMLDocument6_get_documentMode(
     p: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_get_documentMode\0" as *const u8 as *const ::core::ffi::c_char,
-            2974 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4548,24 +3014,7 @@ unsafe extern "system" fn HTMLDocument6_put_onstorage(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_put_onstorage\0" as *const u8 as *const ::core::ffi::c_char,
-            2989 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -4574,46 +3023,12 @@ unsafe extern "system" fn HTMLDocument6_get_onstoragecommit(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_get_onstoragecommit\0" as *const u8 as *const ::core::ffi::c_char,
-            2997 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument6_put_onstoragecommit(iface: *mut IHTMLDocument6, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_put_onstoragecommit\0" as *const u8 as *const ::core::ffi::c_char,
-            3004 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument6_getElementById(
@@ -4622,25 +3037,7 @@ unsafe extern "system" fn HTMLDocument6_getElementById(
     mut p: *mut *mut IHTMLElement2,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument6(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument6_getElementById\0" as *const u8 as *const ::core::ffi::c_char,
-            3012 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrId as *const WCHAR),
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrId as *const WCHAR), p);
     return E_NOTIMPL;
 }
 
@@ -4718,24 +3115,7 @@ unsafe extern "system" fn HTMLDocument7_createCDATASection(
     mut newCDATASectionNode: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createCDATASection\0" as *const u8 as *const ::core::ffi::c_char,
-            3104 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            newCDATASectionNode,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, newCDATASectionNode);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_getSelection(
@@ -4743,21 +3123,7 @@ unsafe extern "system" fn HTMLDocument7_getSelection(
     ppIHTMLSelection: *mut *mut IHTMLSelection,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_getSelection\0" as *const u8 as *const i8,
-            3111i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            ppIHTMLSelection,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, ppIHTMLSelection);
     return E_NOTIMPL;
 }
 
@@ -4768,26 +3134,7 @@ unsafe extern "system" fn HTMLDocument7_getElementsByTagNameNS(
     pelColl: *mut *mut IHTMLElementCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_getElementsByTagNameNS\0" as *const u8 as *const ::core::ffi::c_char,
-            3119 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(pvarNS),
-            debugstr_w(bstrLocalName as *const WCHAR),
-            pelColl,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_variant(pvarNS), debugstr_w(bstrLocalName as *const WCHAR), pelColl);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_createElementNS(
@@ -4797,26 +3144,7 @@ unsafe extern "system" fn HTMLDocument7_createElementNS(
     mut newElem: *mut *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createElementNS\0" as *const u8 as *const ::core::ffi::c_char,
-            3126 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(pvarNS),
-            debugstr_w(bstrTag as *const WCHAR),
-            newElem,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_variant(pvarNS), debugstr_w(bstrTag as *const WCHAR), newElem);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_createAttributeNS(
@@ -4826,26 +3154,7 @@ unsafe extern "system" fn HTMLDocument7_createAttributeNS(
     mut ppAttribute: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createAttributeNS\0" as *const u8 as *const ::core::ffi::c_char,
-            3134 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(pvarNS),
-            debugstr_w(bstrAttrName as *const WCHAR),
-            ppAttribute,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_variant(pvarNS), debugstr_w(bstrAttrName as *const WCHAR), ppAttribute);
     return E_NOTIMPL;
 }
 
@@ -4854,24 +3163,7 @@ unsafe extern "system" fn HTMLDocument7_put_onmsthumbnailclick(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onmsthumbnailclick\0" as *const u8 as *const ::core::ffi::c_char,
-            3141 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onmsthumbnailclick(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
@@ -4882,24 +3174,7 @@ unsafe extern "system" fn HTMLDocument7_get_onmsthumbnailclick(iface: *mut IHTML
 
 unsafe extern "system" fn HTMLDocument7_get_characterSet(iface: *mut IHTMLDocument7, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_characterSet\0" as *const u8 as *const ::core::ffi::c_char,
-            3155 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_createElement(
@@ -4908,25 +3183,7 @@ unsafe extern "system" fn HTMLDocument7_createElement(
     mut newElem: *mut *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createElement\0" as *const u8 as *const ::core::ffi::c_char,
-            3162 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrTag as *const WCHAR),
-            newElem,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrTag as *const WCHAR), newElem);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_createAttribute(
@@ -4935,25 +3192,7 @@ unsafe extern "system" fn HTMLDocument7_createAttribute(
     mut ppAttribute: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-            3169 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrAttrName as *const WCHAR),
-            ppAttribute,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrAttrName as *const WCHAR), ppAttribute);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_getElementByClassName(
@@ -4962,51 +3201,13 @@ unsafe extern "system" fn HTMLDocument7_getElementByClassName(
     mut pel: *mut *mut IHTMLElementCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_getElementByClassName\0" as *const u8 as *const ::core::ffi::c_char,
-            3176 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-            pel,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(v as *const WCHAR), pel);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_createProcessingInstruction(iface: *mut IHTMLDocument7, target: BSTR, data: BSTR, newProcessingInstruction: *mut *mut IDOMProcessingInstruction) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_createProcessingInstruction\0" as *const u8
-                as *const ::core::ffi::c_char,
-            3184 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(target as *const WCHAR),
-            debugstr_w(data as *const WCHAR),
-            newProcessingInstruction,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_w(target as *const WCHAR), debugstr_w(data as *const WCHAR), newProcessingInstruction);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_adoptNode(
@@ -5015,25 +3216,7 @@ unsafe extern "system" fn HTMLDocument7_adoptNode(
     ppNodeDest: *mut *mut IHTMLDOMNode3,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_adoptNode\0" as *const u8 as *const ::core::ffi::c_char,
-            3191 as ::core::ffi::c_int,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pNodeSource,
-            ppNodeDest,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, pNodeSource, ppNodeDest);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onmssitemodejumplistitemremoved(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
@@ -5051,24 +3234,7 @@ unsafe extern "system" fn HTMLDocument7_get_all(
     p: *mut *mut IHTMLElementCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_all\0" as *const u8 as *const ::core::ffi::c_char,
-            3212 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5077,70 +3243,19 @@ unsafe extern "system" fn HTMLDocument7_get_inputEncoding(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_inputEncoding\0" as *const u8 as *const ::core::ffi::c_char,
-            3219 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_xmlEncoding(iface: *mut IHTMLDocument7, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_xmlEncoding\0" as *const u8 as *const ::core::ffi::c_char,
-            3226 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_xmlStandalone(iface: *mut IHTMLDocument7, v: VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_xmlStandalone\0" as *const u8 as *const ::core::ffi::c_char,
-            3233 as ::core::ffi::c_int,
-            b"(%p)->(%x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v as ::core::ffi::c_int,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, v as ::core::ffi::c_int);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_xmlStandalone(
@@ -5148,47 +3263,13 @@ unsafe extern "system" fn HTMLDocument7_get_xmlStandalone(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_xmlStandalone\0" as *const u8 as *const ::core::ffi::c_char,
-            3240 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_xmlVersion(iface: *mut IHTMLDocument7, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_xmlVersion\0" as *const u8 as *const ::core::ffi::c_char,
-            3247 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -5197,21 +3278,7 @@ unsafe extern "system" fn HTMLDocument7_get_xmlVersion(
     p: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_get_xmlVersion\0" as *const u8 as *const i8,
-            3254i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5227,24 +3294,7 @@ unsafe extern "system" fn HTMLDocument7_put_onabort(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onabort\0" as *const u8 as *const ::core::ffi::c_char,
-            3268 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5256,20 +3306,7 @@ unsafe extern "system" fn HTMLDocument7_get_onabort(iface: *mut IHTMLDocument7, 
 
 unsafe extern "system" fn HTMLDocument7_put_onblur(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument7_put_onblur\0".as_ptr() as *const i8,
-            3282 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5281,20 +3318,7 @@ unsafe extern "system" fn HTMLDocument7_get_onblur(iface: *mut IHTMLDocument7, p
 
 unsafe extern "system" fn HTMLDocument7_put_oncanplay(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument7_put_oncanplay\0".as_ptr() as *const i8,
-            3296 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5303,43 +3327,13 @@ unsafe extern "system" fn HTMLDocument7_get_oncanplay(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_oncanplay\0" as *const u8 as *const ::core::ffi::c_char,
-            3303 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_oncanplaythrough(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument7_put_oncanplaythrough\0" as *const u8 as *const i8,
-            3310i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5348,21 +3342,7 @@ unsafe extern "system" fn HTMLDocument7_get_oncanplaythrough(
     p: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_get_oncanplaythrough\0" as *const u8 as *const i8,
-            3317i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onchange(
@@ -5370,21 +3350,7 @@ unsafe extern "system" fn HTMLDocument7_put_onchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onchange\0" as *const u8 as *const i8,
-            3324 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onchange(
@@ -5397,20 +3363,7 @@ unsafe extern "system" fn HTMLDocument7_get_onchange(
 
 unsafe extern "system" fn HTMLDocument7_put_ondrag(mut iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument7_put_ondrag\0" as *const u8 as *const i8,
-            3338i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_ondrag(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
@@ -5422,47 +3375,13 @@ unsafe extern "system" fn HTMLDocument7_put_ondragend(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondragend\0" as *const u8 as *const ::core::ffi::c_char,
-            3352 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_ondragend(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_ondragend\0" as *const u8 as *const ::core::ffi::c_char,
-            3359 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_ondragenter(
@@ -5470,24 +3389,7 @@ unsafe extern "system" fn HTMLDocument7_put_ondragenter(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondragenter\0" as *const u8 as *const ::core::ffi::c_char,
-            3366 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5501,24 +3403,7 @@ unsafe extern "system" fn HTMLDocument7_put_ondragleave(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondragleave\0" as *const u8 as *const ::core::ffi::c_char,
-            3380 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_ondragleave(
@@ -5526,47 +3411,13 @@ unsafe extern "system" fn HTMLDocument7_get_ondragleave(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_ondragleave\0" as *const u8 as *const ::core::ffi::c_char,
-            3387 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_ondragover(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondragover\0" as *const u8 as *const ::core::ffi::c_char,
-            3394 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_ondragover(
@@ -5574,21 +3425,7 @@ unsafe extern "system" fn HTMLDocument7_get_ondragover(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_get_ondragover\0" as *const u8 as *const i8,
-            3401 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_ondrop(
@@ -5596,24 +3433,7 @@ unsafe extern "system" fn HTMLDocument7_put_ondrop(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondrop\0" as *const u8 as *const ::core::ffi::c_char,
-            3408 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5627,24 +3447,7 @@ unsafe extern "system" fn HTMLDocument7_put_ondurationchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ondurationchange\0" as *const u8 as *const ::core::ffi::c_char,
-            3422 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5654,21 +3457,7 @@ unsafe extern "system" fn HTMLDocument7_get_ondurationchange(iface: *mut IHTMLDo
 }
 unsafe extern "system" fn HTMLDocument7_put_onemptied(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onemptied\0" as *const u8 as *const i8,
-            3436 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5677,67 +3466,19 @@ unsafe extern "system" fn HTMLDocument7_get_onemptied(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLDocument7_get_onemptied\0".as_ptr() as *const i8,
-            3443i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_onended(mut iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onended\0" as *const u8 as *const ::core::ffi::c_char,
-            3450 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_onended(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onended\0" as *const u8 as *const ::core::ffi::c_char,
-            3457 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onerror(
@@ -5745,24 +3486,7 @@ unsafe extern "system" fn HTMLDocument7_put_onerror(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onerror\0" as *const u8 as *const i8,
-            3464 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5771,21 +3495,7 @@ unsafe extern "system" fn HTMLDocument7_get_onerror(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_get_onerror\0" as *const u8 as *const i8,
-            3471 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onfocus(
@@ -5793,24 +3503,7 @@ unsafe extern "system" fn HTMLDocument7_put_onfocus(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            3478 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onfocus(
@@ -5818,24 +3511,7 @@ unsafe extern "system" fn HTMLDocument7_get_onfocus(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            3485 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5844,24 +3520,7 @@ unsafe extern "system" fn HTMLDocument7_put_oninput(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_oninput\0" as *const u8 as *const ::core::ffi::c_char,
-            3492 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_oninput(
@@ -5869,89 +3528,25 @@ unsafe extern "system" fn HTMLDocument7_get_oninput(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_oninput\0" as *const u8 as *const ::core::ffi::c_char,
-            3499 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_onload(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument7_put_onload\0" as *const u8 as *const i8,
-            3506 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_onload(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onload\0" as *const u8 as *const ::core::ffi::c_char,
-            3513 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_onloadeddata(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onloadeddata\0" as *const u8 as *const ::core::ffi::c_char,
-            3520 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5964,42 +3559,12 @@ unsafe extern "system" fn HTMLDocument7_put_onloadedmetadata(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onloadedmetadata\0" as *const u8 as *const ::core::ffi::c_char,
-            3534 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onloadedmetadata(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0".as_ptr() as *const i8,
-            b"HTMLDocument7_get_onloadedmetadata\0".as_ptr() as *const i8,
-            3541 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6008,24 +3573,7 @@ unsafe extern "system" fn HTMLDocument7_put_onloadstart(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onloadstart\0" as *const u8 as *const ::core::ffi::c_char,
-            3548 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onloadstart(
@@ -6033,24 +3581,7 @@ unsafe extern "system" fn HTMLDocument7_get_onloadstart(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onloadstart\0" as *const u8 as *const ::core::ffi::c_char,
-            3555 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6061,86 +3592,25 @@ unsafe extern "system" fn HTMLDocument7_put_onpause(iface: *mut IHTMLDocument7, 
 
 unsafe extern "system" fn HTMLDocument7_get_onpause(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onpause\0" as *const u8 as *const ::core::ffi::c_char,
-            3569 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onplay(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
     let mut v = v;
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onplay\0" as *const u8 as *const i8,
-            3576i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_onplay(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const i8,
-            b"HTMLDocument7_get_onplay\0" as *const u8 as *const i8,
-            3583 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_put_onplaying(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onplaying\0" as *const u8 as *const ::core::ffi::c_char,
-            3590 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6151,21 +3621,7 @@ unsafe extern "system" fn HTMLDocument7_get_onplaying(iface: *mut IHTMLDocument7
 
 unsafe extern "system" fn HTMLDocument7_put_onprogress(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onprogress\0" as *const u8 as *const i8,
-            3604 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6179,24 +3635,7 @@ unsafe extern "system" fn HTMLDocument7_put_onratechange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onratechange\0" as *const u8 as *const ::core::ffi::c_char,
-            3618 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6209,47 +3648,13 @@ unsafe extern "system" fn HTMLDocument7_put_onreset(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onreset\0" as *const u8 as *const ::core::ffi::c_char,
-            3632 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLDocument7_get_onreset(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onreset\0" as *const u8 as *const ::core::ffi::c_char,
-            3639 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onscroll(
@@ -6257,24 +3662,7 @@ unsafe extern "system" fn HTMLDocument7_put_onscroll(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onscroll\0" as *const u8 as *const ::core::ffi::c_char,
-            3646 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onscroll(iface: *mut IHTMLDocument7, p: *mut VARIANT) -> HRESULT {
@@ -6288,24 +3676,7 @@ unsafe extern "system" fn HTMLDocument7_put_onseekend(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onseekend\0" as *const u8 as *const ::core::ffi::c_char,
-            3660 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onseekend(
@@ -6313,24 +3684,7 @@ unsafe extern "system" fn HTMLDocument7_get_onseekend(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onseekend\0" as *const u8 as *const ::core::ffi::c_char,
-            3667 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onseeking(
@@ -6338,24 +3692,7 @@ unsafe extern "system" fn HTMLDocument7_put_onseeking(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onseeking\0" as *const u8 as *const ::core::ffi::c_char,
-            3674 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onseeking(
@@ -6363,24 +3700,7 @@ unsafe extern "system" fn HTMLDocument7_get_onseeking(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onseeking\0" as *const u8 as *const ::core::ffi::c_char,
-            3681 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_onselect(
@@ -6388,24 +3708,7 @@ unsafe extern "system" fn HTMLDocument7_put_onselect(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onselect\0" as *const u8 as *const ::core::ffi::c_char,
-            3688 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6421,24 +3724,7 @@ unsafe extern "system" fn HTMLDocument7_put_onstalled(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onstalled\0" as *const u8 as *const ::core::ffi::c_char,
-            3702 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -6451,24 +3737,7 @@ unsafe extern "system" fn HTMLDocument7_put_onsubmit(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onsubmit\0" as *const u8 as *const ::core::ffi::c_char,
-            3716 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6482,24 +3751,7 @@ unsafe extern "system" fn HTMLDocument7_put_onsuspend(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_onsuspend\0" as *const u8 as *const ::core::ffi::c_char,
-            3730 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_get_onsuspend(
@@ -6507,24 +3759,7 @@ unsafe extern "system" fn HTMLDocument7_get_onsuspend(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onsuspend\0" as *const u8 as *const ::core::ffi::c_char,
-            3737 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_ontimeupdate(
@@ -6532,24 +3767,7 @@ unsafe extern "system" fn HTMLDocument7_put_ontimeupdate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_ontimeupdate\0" as *const u8 as *const ::core::ffi::c_char,
-            3744 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6565,24 +3783,7 @@ unsafe extern "system" fn HTMLDocument7_put_onvolumechange(
 ) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if ((*__wine_dbch___default).flags as i32)
-        & ((1 as i32) << (__WINE_DBCL_FIXME as i32))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLDocument7_put_onvolumechange\0".as_ptr() as *const i8,
-            3758 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -6598,24 +3799,7 @@ unsafe extern "system" fn HTMLDocument7_put_onwaiting(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDocument7_put_onwaiting\0" as *const u8 as *const i8,
-            3772 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6624,24 +3808,7 @@ unsafe extern "system" fn HTMLDocument7_get_onwaiting(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_onwaiting\0" as *const u8 as *const ::core::ffi::c_char,
-            3779 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6658,20 +3825,7 @@ unsafe extern "system" fn HTMLDocument7_importNode(iface: *mut IHTMLDocument7, p
 
 unsafe extern "system" fn HTMLDocument7_get_parentWindow(iface: *mut IHTMLDocument7, p: *mut *mut IHTMLWindow2) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0" as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_parentWindow\0" as *const u8 as *const ::core::ffi::c_char,
-            3801 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument7_put_body(
@@ -6679,24 +3833,7 @@ unsafe extern "system" fn HTMLDocument7_put_body(
     mut v: *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_put_body\0" as *const u8 as *const ::core::ffi::c_char,
-            3808 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -6707,24 +3844,7 @@ unsafe extern "system" fn HTMLDocument7_get_body(iface: *mut IHTMLDocument7, p: 
 
 unsafe extern "system" fn HTMLDocument7_get_head(iface: *mut IHTMLDocument7, p: *mut *mut IHTMLElement) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocument7_get_head\0" as *const u8 as *const ::core::ffi::c_char,
-            3822 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6762,25 +3882,7 @@ unsafe extern "system" fn SupportErrorInfo_InterfaceSupportsErrorInfo(
     mut iface: *mut ISupportErrorInfo,
     riid: REFIID,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"SupportErrorInfo_InterfaceSupportsErrorInfo\0" as *const u8
-                as *const ::core::ffi::c_char,
-            3973 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            debugstr_mshtml_guid(riid as *const GUID),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", iface, debugstr_mshtml_guid(riid as *const GUID));
     return S_FALSE;
 }
 
@@ -6812,13 +3914,13 @@ unsafe extern "C" fn dispid_from_elem_name(
         core::ptr::addr_of_mut!(node_list),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL as HRESULT;
     }
 
     nsres = nsIDOMNodeList_GetLength(node_list, core::ptr::addr_of_mut!(len));
     nsIDOMNodeList_Release(node_list);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL as HRESULT;
     }
 
@@ -6928,53 +4030,14 @@ unsafe extern "system" fn DocDispatchEx_Invoke(
     mut puArgErr: *mut UINT,
 ) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IDispatchEx(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"DocDispatchEx_Invoke\0" as *const u8 as *const ::core::ffi::c_char,
-            4099 as ::core::ffi::c_int,
-            b"(%p)->(%d %s %d %d %p %p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            dispIdMember,
-            debugstr_guid(riid as *const _GUID),
-            lcid,
-            wFlags as ::core::ffi::c_int,
-            pDispParams,
-            pVarResult,
-            pExcepInfo,
-            puArgErr,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d %s %d %d %p %p %p %p)\n", This, dispIdMember, debugstr_guid(riid as *const _GUID), lcid, wFlags as ::core::ffi::c_int, pDispParams, pVarResult, pExcepInfo, puArgErr);
     match dispIdMember {
         DISPID_READYSTATE => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/mshtml/htmldoc.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"DocDispatchEx_Invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                    4103 as ::core::ffi::c_int,
-                    b"DISPID_READYSTATE\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
-            if wFlags as ::core::ffi::c_int & DISPATCH_PROPERTYGET == 0 {
+            WINE_TRACE!("DISPID_READYSTATE\n");
+            if wFlags as ::core::ffi::c_int & (DISPATCH_PROPERTYGET as i32) == 0 {
                 return E_INVALIDARG;
             }
-            *V_VT(pVarResult) = VT_I4 as ::core::ffi::c_int as VARTYPE;
+            V_VT!(pVarResult) = VT_I4 as ::core::ffi::c_int as VARTYPE;
             *V_I4(pVarResult) = (*(*This).window).readystate as LONG;
             return S_OK;
         }
@@ -7022,8 +4085,8 @@ unsafe extern "system" fn DocDispatchEx_InvokeEx(
     let This: *mut HTMLDocument = impl_from_IDispatchEx(iface);
 
     if !(*This).window.is_null()
-        && id == DISPID_IHTMLDOCUMENT2_LOCATION
-        && ((wFlags as ::core::ffi::c_int & DISPATCH_PROPERTYPUT) != 0)
+        && id == (DISPID_IHTMLDOCUMENT2_LOCATION as DISPID)
+        && ((wFlags as ::core::ffi::c_int & (DISPATCH_PROPERTYPUT as i32)) != 0)
     {
         return IDispatchEx_InvokeEx(
             &raw mut (*(*This).window).base.IDispatchEx_iface,
@@ -7134,213 +4197,106 @@ unsafe extern "C" fn htmldoc_qi(
     mut ppv: *mut *mut ::core::ffi::c_void,
 ) -> BOOL {
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument2_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) != false {
         *ppv = &raw mut (*This).IDispatchEx_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatchEx, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IDispatchEx, riid) != false {
         *ppv = &raw mut (*This).IDispatchEx_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument2_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument2, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument2_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument3, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument3, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument3_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument4, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument4, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument4_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument5, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument5, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument5_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument6, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument6, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument6_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLDocument7, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLDocument7, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument7_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersist, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersist, riid) != false {
         *ppv = &raw mut (*This).IPersistFile_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistMoniker, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersistMoniker, riid) != false {
         *ppv = &raw mut (*This).IPersistMoniker_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistFile, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersistFile, riid) != false {
         *ppv = &raw mut (*This).IPersistFile_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IMonikerProp, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IMonikerProp, riid) != false {
         *ppv = &raw mut (*This).IMonikerProp_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleObject, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleObject, riid) != false {
         *ppv = &raw mut (*This).IOleObject_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleDocument, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleDocument, riid) != false {
         *ppv = &raw mut (*This).IOleDocument_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleDocumentView, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleDocumentView, riid) != false {
         *ppv = &raw mut (*This).IOleDocumentView_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceActiveObject, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceActiveObject, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceActiveObject_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IViewObject, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IViewObject, riid) != false {
         *ppv = &raw mut (*This).IViewObjectEx_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IViewObject2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IViewObject2, riid) != false {
         *ppv = &raw mut (*This).IViewObjectEx_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IViewObjectEx, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IViewObjectEx, riid) != false {
         *ppv = &raw mut (*This).IViewObjectEx_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleWindow, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleWindow, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceActiveObject_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceObject, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceObject, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceObjectWindowless_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceObjectWindowless, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceObjectWindowless, riid) != false {
         *ppv = &raw mut (*This).IOleInPlaceObjectWindowless_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) != false {
         *ppv = &raw mut (*This).IServiceProvider_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleCommandTarget, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleCommandTarget, riid) != false {
         *ppv = &raw mut (*This).IOleCommandTarget_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleControl, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleControl, riid) != false {
         *ppv = &raw mut (*This).IOleControl_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHlinkTarget, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHlinkTarget, riid) != false {
         *ppv = &raw mut (*This).IHlinkTarget_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IConnectionPointContainer, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IConnectionPointContainer, riid) != false {
         *ppv = &raw mut (*This).cp_container.IConnectionPointContainer_iface
             as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistStreamInit, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersistStreamInit, riid) != false {
         *ppv = &raw mut (*This).IPersistStreamInit_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const DIID_DispHTMLDocument, riid) != 0 {
+    } else if IsEqualGUID!(&raw const DIID_DispHTMLDocument, riid) != false {
         *ppv = &raw mut (*This).IHTMLDocument2_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ISupportErrorInfo, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ISupportErrorInfo, riid) != false {
         *ppv = &raw mut (*This).ISupportErrorInfo_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistHistory, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersistHistory, riid) != false {
         *ppv = &raw mut (*This).IPersistHistory_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IObjectWithSite, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IObjectWithSite, riid) != false {
         *ppv = &raw mut (*This).IObjectWithSite_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleContainer, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IOleContainer, riid) != false {
         *ppv = &raw mut (*This).IOleContainer_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IObjectSafety, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IObjectSafety, riid) != false {
         *ppv = &raw mut (*This).IObjectSafety_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IProvideClassInfo, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IProvideClassInfo, riid) != false {
         *ppv = &raw mut (*This).IProvideClassInfo_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const CLSID_CMarkup, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4320 as ::core::ffi::c_int,
-                b"(%p)->(CLSID_CMarkup %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const CLSID_CMarkup, riid) != false {
+        WINE_FIXME!("(%p)->(CLSID_CMarkup %p)\n", This, ppv);
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&raw const IID_IRunnableObject, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4323 as ::core::ffi::c_int,
-                b"(%p)->(IID_IRunnableObject %p) returning NULL\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IRunnableObject, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IRunnableObject %p) returning NULL\n", This, ppv);
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&raw const IID_IPersistPropertyBag, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4326 as ::core::ffi::c_int,
-                b"(%p)->(IID_IPersistPropertyBag %p) returning NULL\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IPersistPropertyBag, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IPersistPropertyBag %p) returning NULL\n", This, ppv);
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&raw const IID_IMarshal, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_2,
-                __dbch_2,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4329 as ::core::ffi::c_int,
-                b"(%p)->(IID_IMarshal %p) returning NULL\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IMarshal, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IMarshal %p) returning NULL\n", This, ppv);
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&raw const IID_IExternalConnection, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_3: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_3,
-                __dbch_3,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4332 as ::core::ffi::c_int,
-                b"(%p)->(IID_IExternalConnection %p) returning NULL\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IExternalConnection, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IExternalConnection %p) returning NULL\n", This, ppv);
         *ppv = core::ptr::null_mut();
-    } else if IsEqualGUID(&raw const IID_IStdMarshalInfo, riid) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_4: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_4: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_4,
-                __dbch_4,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"htmldoc_qi\0" as *const u8 as *const ::core::ffi::c_char,
-                4335 as ::core::ffi::c_int,
-                b"(%p)->(IID_IStdMarshalInfo %p) returning NULL\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(&raw const IID_IStdMarshalInfo, riid) != false {
+        WINE_TRACE!("(%p)->(IID_IStdMarshalInfo %p) returning NULL\n", This, ppv);
         *ppv = core::ptr::null_mut();
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if !(*ppv).is_null() {
         IUnknown_AddRef(*ppv as *mut IUnknown);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn init_doc(
@@ -7395,25 +4351,7 @@ unsafe extern "C" fn HTMLDocumentNode_QI(
     mut ppv: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
     let mut This: *mut HTMLDocumentNode = impl_from_HTMLDOMNode(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocumentNode_QI\0" as *const u8 as *const ::core::ffi::c_char,
-            4399 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_mshtml_guid(riid as *const GUID),
-            ppv,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid as *const GUID), ppv);
     if htmldoc_qi(&raw mut (*This).basedoc, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
             S_OK
@@ -7421,7 +4359,7 @@ unsafe extern "C" fn HTMLDocumentNode_QI(
             E_NOINTERFACE
         };
     }
-    if IsEqualGUID(&raw const IID_IInternetHostSecurityManager, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IInternetHostSecurityManager, riid) != false {
         *ppv = &raw mut (*This).IInternetHostSecurityManager_iface as *mut ::core::ffi::c_void;
     } else {
         return HTMLDOMNode_QI(&raw mut (*This).node, riid, ppv);
@@ -7443,7 +4381,7 @@ unsafe extern "C" fn HTMLDocumentNode_destructor(iface: *mut HTMLDOMNode) {
 
     detach_events(This);
     if !(*This).body_event_target.is_null() {
-        release_event_target((*This).body_event_target);
+        release_event_target(((*This).body_event_target).cast());
     }
     if !(*This).catmgr.is_null() {
         ICatInformation_Release((*This).catmgr);
@@ -7453,7 +4391,7 @@ unsafe extern "C" fn HTMLDocumentNode_destructor(iface: *mut HTMLDOMNode) {
     detach_ranges(This);
 
     while list_empty(core::ptr::addr_of_mut!((*This).plugin_hosts)) == 0 {
-        detach_plugin_host(LIST_ENTRY(
+        detach_plugin_host(LIST_ENTRY!(
             list_head(core::ptr::addr_of_mut!((*This).plugin_hosts)),
             PluginHost,
             entry
@@ -7476,23 +4414,7 @@ unsafe extern "C" fn HTMLDocumentNode_clone(
     ret: *mut *mut HTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDocumentNode = impl_from_HTMLDOMNode(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDocumentNode_clone\0" as *const u8 as *const ::core::ffi::c_char,
-            4447 as ::core::ffi::c_int,
-            b"%p\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 
@@ -7503,7 +4425,7 @@ unsafe extern "C" fn HTMLDocumentNode_traverse(
     let This: *mut HTMLDocumentNode = impl_from_HTMLDOMNode(iface);
 
     if !(*This).nsdoc.is_null() {
-        note_cc_edge(
+        (note_cc_edge.unwrap_unchecked())(
             (*This).nsdoc as *mut nsISupports,
             b"This->nsdoc\0".as_ptr() as *const ::core::ffi::c_char,
             cb,
@@ -7568,23 +4490,7 @@ unsafe extern "C" fn HTMLDocumentNode_invoke(
             != (DISPATCH_METHOD as ::core::ffi::c_int
                 | DISPATCH_PROPERTYGET as ::core::ffi::c_int)
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLDocumentNode_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-                4525 as ::core::ffi::c_int,
-                b"unsupported flags %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-                flags as ::core::ffi::c_int,
-            );
-        }
+        WINE_FIXME!("unsupported flags %x\n", flags as ::core::ffi::c_int);
         return E_NOTIMPL as HRESULT;
     }
 
@@ -7730,9 +4636,9 @@ unsafe extern "system" fn CustomDoc_QueryInterface(iface: *mut ICustomDoc, riid:
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
     }
 
-    if IsEqualGUID(&raw const IID_ICustomDoc, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_ICustomDoc, riid) != false {
         *ppv = &raw mut (*This).ICustomDoc_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ITargetContainer, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ITargetContainer, riid) != false {
         *ppv = &raw mut (*This).ITargetContainer_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -7756,24 +4662,7 @@ unsafe extern "system" fn CustomDoc_Release(iface: *mut ICustomDoc) -> ULONG {
     let mut ref_0: ULONG = InterlockedDecrement(
         &raw mut (*This).ref_ as *mut ::core::ffi::c_long as *mut ::core::ffi::c_long,
     ) as ULONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"CustomDoc_Release\0" as *const u8 as *const ::core::ffi::c_char,
-            4713 as ::core::ffi::c_int,
-            b"(%p) ref = %u\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref = %u\n", This, ref_0);
     if ref_0 == 0 {
         let mut window_utils: *mut nsIDOMWindowUtils = ::core::ptr::null_mut::<nsIDOMWindowUtils>();
         if !(*This).basedoc.window.is_null() && !(*(*This).basedoc.window).nswindow.is_null() {
@@ -7861,24 +4750,7 @@ unsafe extern "system" fn CustomDoc_SetUIHandler(
     let mut This: *mut HTMLDocumentObj = impl_from_ICustomDoc(iface);
     let mut cmdtrg: *mut IOleCommandTarget = ::core::ptr::null_mut::<IOleCommandTarget>();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmldoc.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"CustomDoc_SetUIHandler\0" as *const u8 as *const ::core::ffi::c_char,
-            4776 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pUIHandler,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, pUIHandler);
     if (*This).custom_hostui != 0 && (*This).hostui == pUIHandler {
         return S_OK;
     }
@@ -7899,33 +4771,13 @@ unsafe extern "system" fn CustomDoc_SetUIHandler(
         &raw mut cmdtrg as *mut *mut ::core::ffi::c_void,
     );
     if hres >= 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmldoc.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"CustomDoc_SetUIHandler\0" as *const u8 as *const ::core::ffi::c_char,
-                4793 as ::core::ffi::c_int,
-                b"custom UI handler supports IOleCommandTarget\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("custom UI handler supports IOleCommandTarget\n");
         IOleCommandTarget_Release(cmdtrg);
     }
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLDocument_Create(
-    mut pUnkOuter: *mut IUnknown,
-    riid: *const IID,
-    mut ppvObject: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLDocument_Create(mut pUnkOuter: *mut IUnknown, riid: *const IID, mut ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
     let mut doc: *mut HTMLDocumentObj = core::ptr::null_mut::<HTMLDocumentObj>();
     let mut nswindow: *mut nsIDOMWindow = core::ptr::null_mut::<nsIDOMWindow>();
     let mut nsres: nsresult = 0;
@@ -7970,7 +4822,7 @@ pub unsafe extern "C" fn HTMLDocument_Create(
     }
 
     nsres = nsIWebBrowser_GetContentDOMWindow((*(*doc).nscontainer).webbrowser, core::ptr::addr_of_mut!(nswindow));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetContentDOMWindow failed: %08x\n", nsres);
     }
 
@@ -8398,10 +5250,10 @@ pub static ProvideClassInfoVtbl: IProvideClassInfoVtbl = IProvideClassInfoVtbl {
 };
 
 /// htmldoc.c:4473 `static const NodeImplVtbl HTMLDocumentNodeImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLDocumentNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLDocumentNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDocumentNode_QI),
     destructor: Some(HTMLDocumentNode_destructor),
-    cpc_entries: HTMLDocument_cpc,
+    cpc_entries: (HTMLDocument_cpc).as_ptr(),
     clone: Some(HTMLDocumentNode_clone),
     handle_event: None,
     get_attr_col: None,
@@ -8420,10 +5272,10 @@ pub static HTMLDocumentNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
 };
 
 /// htmldoc.c:4569 `static const NodeImplVtbl HTMLDocumentFragmentImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLDocumentFragmentImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLDocumentFragmentImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDocumentNode_QI),
     destructor: Some(HTMLDocumentNode_destructor),
-    cpc_entries: HTMLDocument_cpc,
+    cpc_entries: (HTMLDocument_cpc).as_ptr(),
     clone: Some(HTMLDocumentFragment_clone),
     handle_event: None,
     get_attr_col: None,

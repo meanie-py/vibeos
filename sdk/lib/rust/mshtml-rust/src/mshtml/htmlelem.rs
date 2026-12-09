@@ -4,14 +4,12 @@ use crate::mshtml::dispex::dispex_get_dprop_ref;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::remove_attribute;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
     fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
     fn debugstr_variant(v: *const VARIANT) -> *const core::ffi::c_char;
-    static mut __wine_dbch___default: *mut __wine_debug_channel;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -537,7 +535,7 @@ static mut disabledW: [WCHAR; 9] = [
 pub static mut HTMLElementEvents2_data: cp_static_data_t = _cp_static_data_t {
     tid: HTMLElementEvents2_tid,
     on_advise: None,
-    pass_event_arg: TRUE,
+    pass_event_arg: (TRUE as i32),
     id_cnt: 0,
     ids: ::core::ptr::null::<DISPID>() as *mut DISPID,
 };
@@ -689,6 +687,7 @@ static mut HTMLAttributeCollection_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct tag_desc_t {
     pub name: *const WCHAR,
     pub constructor: Option<
@@ -704,24 +703,20 @@ pub struct tag_desc_t {
 pub struct HTMLFiltersCollection {
     pub dispex: DispatchEx,
     pub IHTMLFiltersCollection_iface: IHTMLFiltersCollection,
-    pub r#ref: LONG,
+    pub ref_: LONG,
 }
 
 #[repr(C)]
 pub struct HTMLRect {
     pub dispex: DispatchEx,
     pub IHTMLRect_iface: IHTMLRect,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub nsrect: *mut nsIDOMClientRect,
 }
 
-static HTMLElement_get_onmouseover_dummy_guard: () = ();
 
-static HTMLRect_QueryInterface_dummy_guard: () = ();
 
-const __WINE_DBCL_FIXME: u32 = 0;
 
-const __WINE_DBCL_FIXME: u32 = 1;
 
 unsafe extern "C" fn get_tag_desc(tag_name: *const WCHAR) -> *const tag_desc_t {
     let mut min: DWORD = 0;
@@ -755,7 +750,7 @@ pub unsafe extern "C" fn replace_node_by_html(mut nsdoc: *mut nsIDOMHTMLDocument
     let mut hres: HRESULT = S_OK;
 
     nsres = nsIDOMHTMLDocument_CreateRange(nsdoc, core::ptr::addr_of_mut!(range));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateRange failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -764,18 +759,18 @@ pub unsafe extern "C" fn replace_node_by_html(mut nsdoc: *mut nsIDOMHTMLDocument
     nsIDOMRange_CreateContextualFragment(range, core::ptr::addr_of_mut!(html_str), core::ptr::addr_of_mut!(nsfragment));
     nsIDOMRange_Release(range);
     nsAString_Finish(core::ptr::addr_of_mut!(html_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateContextualFragment failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMNode_GetParentNode(nsnode, core::ptr::addr_of_mut!(nsparent));
-    if NS_SUCCEEDED(nsres) && !nsparent.is_null() {
+    if NS_SUCCEEDED!(nsres) && !nsparent.is_null() {
         let mut nstmp: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_ReplaceChild(nsparent, nsfragment as *mut nsIDOMNode, nsnode, core::ptr::addr_of_mut!(nstmp));
         nsIDOMNode_Release(nsparent);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("ReplaceChild failed: %08x\n", nsres);
             hres = E_FAIL;
         } else if !nstmp.is_null() {
@@ -798,7 +793,7 @@ pub unsafe extern "C" fn get_elem_attr_value(nselem: *mut nsIDOMHTMLElement, nam
     nsAString_Init(val_str, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLElement_GetAttribute(nselem, core::ptr::addr_of_mut!(name_str), val_str);
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetAttribute(%s) failed: %08x\n", debugstr_w(name), nsres);
         nsAString_Finish(val_str);
         return nsres;
@@ -815,23 +810,10 @@ pub unsafe extern "C" fn elem_string_attr_getter(elem: *mut HTMLElement, name: *
     let mut hres: HRESULT = S_OK;
 
     nsres = get_elem_attr_value((*elem).nselem, name, &raw mut val_str, &raw mut val);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
-    if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const core::ffi::c_char,
-            b"elem_string_attr_getter\0" as *const u8 as *const core::ffi::c_char,
-            173 as core::ffi::c_int,
-            b"%s: returning %s\n\0" as *const u8 as *const core::ffi::c_char,
-            debugstr_w(name),
-            debugstr_w(val as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("%s: returning %s\n", debugstr_w(name), debugstr_w(val as *const WCHAR));
     if *val != 0 || use_null == 0 {
         *p = SysAllocString(val as *const OLECHAR);
         if (*p).is_null() {
@@ -844,11 +826,7 @@ pub unsafe extern "C" fn elem_string_attr_getter(elem: *mut HTMLElement, name: *
     return hres;
 }
 #[no_mangle]
-pub unsafe extern "C" fn elem_string_attr_setter(
-    elem: *mut HTMLElement,
-    name: *const WCHAR,
-    value: *const WCHAR,
-) -> HRESULT {
+pub unsafe extern "C" fn elem_string_attr_setter(elem: *mut HTMLElement, name: *const WCHAR, value: *const WCHAR) -> HRESULT {
     let mut name_str: nsAString = core::mem::zeroed();
     let mut val_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult;
@@ -863,7 +841,7 @@ pub unsafe extern "C" fn elem_string_attr_setter(
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
     nsAString_Finish(core::ptr::addr_of_mut!(val_str));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         WARN!("SetAttribute failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -884,7 +862,7 @@ pub unsafe extern "C" fn get_readystate_string(readystate: READYSTATE, p: *mut B
 ];
     static completeW: [u16; 9] = [0x0063u16, 0x006F, 0x006D, 0x0070, 0x006C, 0x0065, 0x0074, 0x0065, 0x0000];
 
-    static readystate_strs: [LPCWSTR; 5] = [
+    static mut readystate_strs: [LPCWSTR; 5] = [
         &uninitializedW as *const [u16; 14] as *const u16,
         &loadingW as *const [u16; 8] as *const u16,
         &loadedW as *const [u16; 7] as *const u16,
@@ -909,11 +887,7 @@ unsafe extern "C" fn impl_from_IHTMLElement(
     (iface as *mut u8).sub(core::mem::offset_of!(HTMLElement, IHTMLElement_iface)) as *mut HTMLElement
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_nselem(
-    doc: *mut HTMLDocumentNode,
-    tag: *const WCHAR,
-    ret: *mut *mut nsIDOMHTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn create_nselem(doc: *mut HTMLDocumentNode, tag: *const WCHAR, ret: *mut *mut nsIDOMHTMLElement) -> HRESULT {
     let mut nselem: *mut nsIDOMElement = core::ptr::null_mut();
     let mut tag_str: nsAString = core::mem::zeroed::<nsAString>();
     let mut nsres: nsresult;
@@ -926,7 +900,7 @@ pub unsafe extern "C" fn create_nselem(
     nsAString_InitDepend(core::ptr::addr_of_mut!(tag_str), tag);
     nsres = nsIDOMHTMLDocument_CreateElement((*doc).nsdoc, core::ptr::addr_of_mut!(tag_str), core::ptr::addr_of_mut!(nselem));
     nsAString_Finish(core::ptr::addr_of_mut!(tag_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateElement failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -937,7 +911,7 @@ pub unsafe extern "C" fn create_nselem(
         ret as *mut *mut core::ffi::c_void,
     );
     nsIDOMElement_Release(nselem);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Could not get nsIDOMHTMLElement iface: %08x\n", nsres);
         return E_FAIL;
     }
@@ -959,7 +933,7 @@ pub unsafe extern "C" fn create_element(mut doc: *mut HTMLDocumentNode, tag: *co
         return hres;
     }
 
-    hres = HTMLElement_Create(doc, nselem as *mut nsIDOMNode, TRUE, ret);
+    hres = HTMLElement_Create(doc, nselem as *mut nsIDOMNode, (TRUE) as BOOL, ret);
     nsIDOMHTMLElement_Release(nselem);
     return hres;
 }
@@ -970,9 +944,9 @@ unsafe extern "C" fn impl_from_IHTMLRect(iface: *mut IHTMLRect) -> *mut HTMLRect
 unsafe extern "system" fn HTMLRect_QueryInterface(iface: *mut IHTMLRect, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLRect = impl_from_IHTMLRect(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLRect_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLRect), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLRect), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLRect_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -1041,24 +1015,7 @@ unsafe extern "system" fn HTMLRect_Invoke(iface: *mut IHTMLRect, dispIdMember: D
 }
 unsafe extern "system" fn HTMLRect_put_left(mut iface: *mut IHTMLRect, mut v: LONG) -> HRESULT {
     let mut This: *mut HTMLRect = impl_from_IHTMLRect(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLRect_put_left\0" as *const u8 as *const ::core::ffi::c_char,
-            392 as ::core::ffi::c_int,
-            b"(%p)->(%d)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -1068,7 +1025,7 @@ unsafe extern "system" fn HTMLRect_get_left(iface: *mut IHTMLRect, p: *mut LONG)
     let mut nsres: nsresult;
 
     nsres = nsIDOMClientRect_GetLeft((*This).nsrect, core::ptr::addr_of_mut!(left));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetLeft failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1089,7 +1046,7 @@ unsafe extern "system" fn HTMLRect_get_top(iface: *mut IHTMLRect, p: *mut LONG) 
     let mut nsres: nsresult;
 
     nsres = nsIDOMClientRect_GetTop((*This).nsrect, core::ptr::addr_of_mut!(top));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetTop failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1099,20 +1056,7 @@ unsafe extern "system" fn HTMLRect_get_top(iface: *mut IHTMLRect, p: *mut LONG) 
 }
 unsafe extern "system" fn HTMLRect_put_right(iface: *mut IHTMLRect, v: LONG) -> HRESULT {
     let mut This: *mut HTMLRect = impl_from_IHTMLRect(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLRect_put_right\0".as_ptr() as *const i8,
-            442i32,
-            b"(%p)->(%d)\n\0".as_ptr() as *const i8,
-            This,
-            v,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, v);
     return E_NOTIMPL;
 }
 
@@ -1122,7 +1066,7 @@ unsafe extern "system" fn HTMLRect_get_right(iface: *mut IHTMLRect, p: *mut LONG
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMClientRect_GetRight((*This).nsrect, &mut right as *mut f32);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetRight failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1141,7 +1085,7 @@ unsafe extern "system" fn HTMLRect_get_bottom(iface: *mut IHTMLRect, p: *mut LON
     let mut nsres: nsresult;
 
     nsres = nsIDOMClientRect_GetBottom((*This).nsrect, core::ptr::addr_of_mut!(bottom));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetBottom failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1260,31 +1204,12 @@ unsafe extern "system" fn HTMLElement_setAttribute(
     let mut dispParams: DISPPARAMS = core::mem::zeroed();
     let mut excep: EXCEPINFO = core::mem::zeroed();
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_setAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-            600 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %08x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(strAttributeName as *const WCHAR),
-            debugstr_variant(core::ptr::addr_of_mut!(AttributeValue)),
-            lFlags,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %s %08x)\n", This, debugstr_w(strAttributeName as *const WCHAR), debugstr_variant(core::ptr::addr_of_mut!(AttributeValue)), lFlags);
 
     hres = IDispatchEx_GetDispID(
         core::ptr::addr_of_mut!((*This).node.event_target.dispex.IDispatchEx_iface),
         strAttributeName,
-        ((if lFlags & ATTRFLAG_CASESENSITIVE != 0 {
+        ((if lFlags & (ATTRFLAG_CASESENSITIVE as LONG) != 0 {
             fdexNameCaseSensitive
         } else {
             fdexNameCaseInsensitive
@@ -1295,24 +1220,8 @@ unsafe extern "system" fn HTMLElement_setAttribute(
         return hres;
     }
 
-    if dispid == DISPID_IHTMLELEMENT_STYLE {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_setAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-                608 as ::core::ffi::c_int,
-                b"Ignoring call on style attribute\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+    if (dispid) as u32 == DISPID_IHTMLELEMENT_STYLE {
+        WINE_TRACE!("Ignoring call on style attribute\n");
         return S_OK;
     }
 
@@ -1333,12 +1242,7 @@ unsafe extern "system" fn HTMLElement_setAttribute(
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_elem_attr_value_by_dispid(
-    elem: *mut HTMLElement,
-    dispid: DISPID,
-    flags: DWORD,
-    ret: *mut VARIANT,
-) -> HRESULT {
+pub unsafe extern "C" fn get_elem_attr_value_by_dispid(elem: *mut HTMLElement, dispid: DISPID, flags: DWORD, ret: *mut VARIANT) -> HRESULT {
     let mut dispParams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::null_mut(),
         rgdispidNamedArgs: core::ptr::null_mut(),
@@ -1363,7 +1267,7 @@ pub unsafe extern "C" fn get_elem_attr_value_by_dispid(
     }
 
     if (flags & (ATTRFLAG_ASSTRING as DWORD)) != 0 {
-        match V_VT(ret) as ::core::ffi::c_int {
+        match V_VT!(ret) as ::core::ffi::c_int {
             x if x == VT_BSTR => {}
             x if x == VT_DISPATCH => {
                 IDispatch_Release(V_DISPATCH(ret));
@@ -1395,49 +1299,14 @@ unsafe extern "system" fn HTMLElement_getAttribute(
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut dispid: DISPID = 0;
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_getAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-            658 as ::core::ffi::c_int,
-            b"(%p)->(%s %08x %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(strAttributeName as *const WCHAR),
-            lFlags,
-            AttributeValue,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %08x %p)\n", This, debugstr_w(strAttributeName as *const WCHAR), lFlags, AttributeValue);
     if (lFlags as ::core::ffi::c_int & !(ATTRFLAG_CASESENSITIVE | ATTRFLAG_ASSTRING)) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_getAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-                661 as ::core::ffi::c_int,
-                b"Unsupported flags %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-                lFlags,
-            );
-        }
+        WINE_FIXME!("Unsupported flags %x\n", lFlags);
     }
     hres = IDispatchEx_GetDispID(
         core::ptr::addr_of_mut!((*This).node.event_target.dispex.IDispatchEx_iface),
         strAttributeName,
-        (if (lFlags as ::core::ffi::c_int & ATTRFLAG_CASESENSITIVE) != 0 {
+        (if (lFlags as ::core::ffi::c_int & (ATTRFLAG_CASESENSITIVE as i32)) != 0 {
             fdexNameCaseSensitive
         } else {
             fdexNameCaseInsensitive
@@ -1463,26 +1332,7 @@ unsafe extern "system" fn HTMLElement_removeAttribute(
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut id: DISPID = 0;
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_removeAttribute\0" as *const u8 as *const ::core::ffi::c_char,
-            685 as ::core::ffi::c_int,
-            b"(%p)->(%s %x %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(strAttributeName as *const WCHAR),
-            lFlags,
-            pfSuccess,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %x %p)\n", This, debugstr_w(strAttributeName as *const WCHAR), lFlags, pfSuccess);
     hres = IDispatchEx_GetDispID(
         core::ptr::addr_of_mut!((*This).node.event_target.dispex.IDispatchEx_iface),
         strAttributeName,
@@ -1503,23 +1353,7 @@ unsafe extern "system" fn HTMLElement_removeAttribute(
 
     if id as ::core::ffi::c_uint == DISPID_IHTMLELEMENT_STYLE {
         let mut style: *mut IHTMLStyle = core::ptr::null_mut::<IHTMLStyle>();
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_removeAttribute\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                699 as ::core::ffi::c_int,
-                b"Special case: style\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("Special case: style\n");
 
         hres = IHTMLElement_get_style(
             core::ptr::addr_of_mut!((*This).IHTMLElement_iface),
@@ -1558,7 +1392,7 @@ unsafe extern "system" fn HTMLElement_put_className(iface: *mut IHTMLElement, v:
     nsAString_InitDepend(core::ptr::addr_of_mut!(classname_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLElement_SetClassName((*This).nselem, core::ptr::addr_of_mut!(classname_str));
     nsAString_Finish(core::ptr::addr_of_mut!(classname_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetClassName failed: %08x\n", nsres);
     }
 
@@ -1568,42 +1402,9 @@ unsafe extern "system" fn HTMLElement_get_className(iface: *mut IHTMLElement, p:
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut class_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_className\0" as *const u8 as *const ::core::ffi::c_char,
-            745 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if (*This).nselem.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_get_className\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                748 as ::core::ffi::c_int,
-                b"NULL nselem\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("NULL nselem\n");
         return E_NOTIMPL;
     }
     nsAString_Init(
@@ -1629,7 +1430,7 @@ unsafe extern "system" fn HTMLElement_put_id(mut iface: *mut IHTMLElement, mut v
     nsAString_InitDepend(core::ptr::addr_of_mut!(id_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLElement_SetId((*This).nselem, core::ptr::addr_of_mut!(id_str));
     nsAString_Finish(core::ptr::addr_of_mut!(id_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetId failed: %08x\n", nsres);
     }
 
@@ -1639,21 +1440,7 @@ unsafe extern "system" fn HTMLElement_get_id(mut iface: *mut IHTMLElement, mut p
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut id_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_get_id\0" as *const u8 as *const i8,
-            785 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if (*This).nselem.is_null() {
         *p = core::ptr::null_mut();
         return S_OK;
@@ -1686,20 +1473,7 @@ unsafe extern "system" fn HTMLElement_get_parentElement(iface: *mut IHTMLElement
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut node: *mut IHTMLDOMNode = core::ptr::null_mut();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement_get_parentElement\0".as_ptr() as *const i8,
-            825i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     hres = IHTMLDOMNode_get_parentNode(&raw mut (*This).node.IHTMLDOMNode_iface, &raw mut node);
     if hres < 0 {
@@ -1735,47 +1509,13 @@ unsafe extern "system" fn HTMLElement_put_onhelp(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onhelp\0" as *const u8 as *const ::core::ffi::c_char,
-            861 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement_get_onhelp(iface: *mut IHTMLElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_onhelp\0" as *const u8 as *const ::core::ffi::c_char,
-            868 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -1789,21 +1529,7 @@ unsafe extern "system" fn HTMLElement_get_onclick(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_get_onclick\0" as *const u8 as *const i8,
-            885 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(
         core::ptr::addr_of_mut!((*This).node),
         EVENTID_CLICK,
@@ -1816,24 +1542,7 @@ unsafe extern "system" fn HTMLElement_put_ondblclick(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_ondblclick\0" as *const u8 as *const ::core::ffi::c_char,
-            894 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).node, EVENTID_DBLCLICK, &raw mut v);
 }
 
@@ -1845,20 +1554,7 @@ unsafe extern "system" fn HTMLElement_get_ondblclick(iface: *mut IHTMLElement, p
 
 unsafe extern "system" fn HTMLElement_put_onkeydown(iface: *mut IHTMLElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement_put_onkeydown\0".as_ptr() as *const i8,
-            912 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_node_event(
         core::ptr::addr_of_mut!((*This).node),
         EVENTID_KEYDOWN,
@@ -1872,21 +1568,7 @@ unsafe extern "system" fn HTMLElement_get_onkeydown(iface: *mut IHTMLElement, p:
 }
 unsafe extern "system" fn HTMLElement_put_onkeyup(iface: *mut IHTMLElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_put_onkeyup\0" as *const u8 as *const i8,
-            930 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).node, EVENTID_KEYUP, &raw mut v);
 }
 
@@ -1899,24 +1581,7 @@ unsafe extern "system" fn HTMLElement_put_onkeypress(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onkeypress\0" as *const u8 as *const ::core::ffi::c_char,
-            946 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_node_event(
         core::ptr::addr_of_mut!((*This).node),
         EVENTID_KEYPRESS,
@@ -1943,24 +1608,7 @@ unsafe extern "system" fn HTMLElement_get_onmouseout(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_onmouseout\0" as *const u8 as *const ::core::ffi::c_char,
-            973 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(&raw mut (*This).node, EVENTID_MOUSEOUT, p);
 }
 unsafe extern "system" fn HTMLElement_put_onmouseover(
@@ -1968,24 +1616,7 @@ unsafe extern "system" fn HTMLElement_put_onmouseover(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onmouseover\0" as *const u8 as *const ::core::ffi::c_char,
-            982 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).node,
         EVENTID_MOUSEOVER,
@@ -2004,24 +1635,7 @@ unsafe extern "system" fn HTMLElement_put_onmousemove(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onmousemove\0" as *const u8 as *const ::core::ffi::c_char,
-            1000 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).node,
         EVENTID_MOUSEMOVE,
@@ -2035,24 +1649,7 @@ unsafe extern "system" fn HTMLElement_get_onmousemove(iface: *mut IHTMLElement, 
 
 unsafe extern "system" fn HTMLElement_put_onmousedown(iface: *mut IHTMLElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onmousedown\0" as *const u8 as *const ::core::ffi::c_char,
-            1018 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return set_node_event(
         core::ptr::addr_of_mut!((*This).node),
         EVENTID_MOUSEDOWN,
@@ -2062,24 +1659,7 @@ unsafe extern "system" fn HTMLElement_put_onmousedown(iface: *mut IHTMLElement, 
 
 unsafe extern "system" fn HTMLElement_get_onmousedown(iface: *mut IHTMLElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_onmousedown\0" as *const u8 as *const ::core::ffi::c_char,
-            1027 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(core::ptr::addr_of_mut!((*This).node), EVENTID_MOUSEDOWN, p);
 }
 unsafe extern "system" fn HTMLElement_put_onmouseup(iface: *mut IHTMLElement, v: VARIANT) -> HRESULT {
@@ -2094,54 +1674,20 @@ unsafe extern "system" fn HTMLElement_get_onmouseup(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_onmouseup\0" as *const u8 as *const ::core::ffi::c_char,
-            1045 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(core::ptr::addr_of_mut!((*This).node), EVENTID_MOUSEUP, p);
 }
 
 unsafe extern "system" fn HTMLElement_get_document(iface: *mut IHTMLElement, p: *mut *mut IDispatch) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_document\0" as *const u8 as *const ::core::ffi::c_char,
-            1054 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if p.is_null() {
         return E_POINTER;
     }
     if (*(*This).node.vtbl).get_document.is_some() {
         return (*(*This).node.vtbl)
             .get_document
-            .expect("non-null function pointer")(&raw mut (*This).node, p);
+            .unwrap_unchecked()(&raw mut (*This).node, p);
     }
     *p = &raw mut (*(*This).node.doc).basedoc.IHTMLDocument2_iface as *mut IDispatch;
     IDispatch_AddRef(*p);
@@ -2160,7 +1706,7 @@ unsafe extern "system" fn HTMLElement_put_title(iface: *mut IHTMLElement, v: BST
         hres = dispex_get_dprop_ref(
             core::ptr::addr_of_mut!((*This).node.event_target.dispex),
             core::ptr::addr_of!(titleW) as *const WCHAR,
-            TRUE,
+            (TRUE) as BOOL,
             core::ptr::addr_of_mut!(var),
         );
         if hres < 0 {
@@ -2180,7 +1726,7 @@ unsafe extern "system" fn HTMLElement_put_title(iface: *mut IHTMLElement, v: BST
     nsAString_InitDepend(core::ptr::addr_of_mut!(title_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLElement_SetTitle((*This).nselem, core::ptr::addr_of_mut!(title_str));
     nsAString_Finish(core::ptr::addr_of_mut!(title_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetTitle failed: %08x\n", nsres);
     }
 
@@ -2199,16 +1745,16 @@ unsafe extern "system" fn HTMLElement_get_title(iface: *mut IHTMLElement, p: *mu
         hres = dispex_get_dprop_ref(
             core::ptr::addr_of_mut!((*This).node.event_target.dispex),
             titleW.as_ptr(),
-            FALSE,
+            (FALSE) as BOOL,
             core::ptr::addr_of_mut!(var),
         );
         if hres == DISP_E_UNKNOWNNAME {
             *p = core::ptr::null_mut();
-        } else if V_VT(var) != VT_BSTR {
+        } else if V_VT!(var) != (VT_BSTR as u16) {
             return E_FAIL;
         } else {
-            *p = if !V_BSTR(var).is_null() {
-                SysAllocString(V_BSTR(var))
+            *p = if !V_BSTR!(var).is_null() {
+                SysAllocString(V_BSTR!(var))
             } else {
                 core::ptr::null_mut()
             };
@@ -2224,24 +1770,7 @@ unsafe extern "system" fn HTMLElement_get_title(iface: *mut IHTMLElement, p: *mu
 
 unsafe extern "system" fn HTMLElement_put_language(iface: *mut IHTMLElement, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_language\0" as *const u8 as *const ::core::ffi::c_char,
-            1136 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return elem_string_attr_setter(
         This,
         &raw const languageW as *const WCHAR,
@@ -2254,25 +1783,8 @@ unsafe extern "system" fn HTMLElement_get_language(
     mut p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_language\0" as *const u8 as *const ::core::ffi::c_char,
-            1145 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
-    return elem_string_attr_getter(This, &raw const languageW as *const WCHAR, TRUE, p);
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
+    return elem_string_attr_getter(This, &raw const languageW as *const WCHAR, (TRUE) as BOOL, p);
 }
 
 unsafe extern "system" fn HTMLElement_put_onselectstart(iface: *mut IHTMLElement, mut v: VARIANT) -> HRESULT {
@@ -2288,10 +1800,10 @@ unsafe extern "system" fn HTMLElement_get_onselectstart(iface: *mut IHTMLElement
 
 unsafe extern "system" fn HTMLElement_scrollIntoView(iface: *mut IHTMLElement, mut varargStart: VARIANT) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    let mut start: cpp_bool = TRUE;
+    let mut start: cpp_bool = (TRUE) as cpp_bool;
     let mut nsres: nsresult;
 
-    match V_VT(core::ptr::addr_of_mut!(varargStart)) {
+    match (V_VT!(core::ptr::addr_of_mut!(varargStart))) as i32 {
         VT_EMPTY | VT_ERROR => {
         }
         VT_BOOL => {
@@ -2318,7 +1830,7 @@ unsafe extern "system" fn HTMLElement_contains(
     pfResult: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    let mut result: cpp_bool = FALSE;
+    let mut result: cpp_bool = (FALSE) as cpp_bool;
 
     TRACE!("(%p)->(%p %p)\n", This, pChild, pfResult);
 
@@ -2340,30 +1852,13 @@ unsafe extern "system" fn HTMLElement_contains(
         assert(nsres == NS_OK);
     }
 
-    *pfResult = if result { VARIANT_TRUE } else { VARIANT_FALSE };
+    *pfResult = if ((result) != 0) { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
 }
 
 unsafe extern "system" fn HTMLElement_get_sourceIndex(iface: *mut IHTMLElement, p: *mut LONG) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_sourceIndex\0" as *const u8 as *const ::core::ffi::c_char,
-            1228 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_elem_source_index(This, p);
 }
 unsafe extern "system" fn HTMLElement_get_recordNumber(
@@ -2371,69 +1866,18 @@ unsafe extern "system" fn HTMLElement_get_recordNumber(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_recordNumber\0" as *const u8 as *const ::core::ffi::c_char,
-            1236 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement_put_lang(mut iface: *mut IHTMLElement, mut v: BSTR) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_put_lang\0" as *const u8 as *const i8,
-            1243 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement_get_lang(iface: *mut IHTMLElement, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_lang\0" as *const u8 as *const ::core::ffi::c_char,
-            1250 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2442,7 +1886,7 @@ unsafe extern "system" fn HTMLElement_get_offsetLeft(iface: *mut IHTMLElement, p
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_GetOffsetLeft((*This).nselem, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOffsetLeft failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2457,7 +1901,7 @@ unsafe extern "system" fn HTMLElement_get_offsetTop(
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut nsres: nsresult = 0;
     nsres = nsIDOMHTMLElement_GetOffsetTop((*This).nselem, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOffsetTop failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2469,7 +1913,7 @@ unsafe extern "system" fn HTMLElement_get_offsetWidth(iface: *mut IHTMLElement, 
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_GetOffsetWidth((*This).nselem, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOffsetWidth failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2482,7 +1926,7 @@ unsafe extern "system" fn HTMLElement_get_offsetHeight(iface: *mut IHTMLElement,
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLElement_GetOffsetHeight((*This).nselem, p);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOffsetHeight failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2496,7 +1940,7 @@ unsafe extern "system" fn HTMLElement_get_offsetParent(iface: *mut IHTMLElement,
     let mut hres: HRESULT;
 
     nsres = nsIDOMHTMLElement_GetOffsetParent((*This).nselem, &mut nsparent);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetOffsetParent failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2504,7 +1948,7 @@ unsafe extern "system" fn HTMLElement_get_offsetParent(iface: *mut IHTMLElement,
     if !nsparent.is_null() {
         let mut node: *mut HTMLDOMNode;
 
-        hres = get_node((*This).node.doc, nsparent as *mut nsIDOMNode, TRUE, &mut node);
+        hres = get_node((*This).node.doc, nsparent as *mut nsIDOMNode, (TRUE) as BOOL, &mut node);
         nsIDOMElement_Release(nsparent);
         if hres < 0 {
             return hres;
@@ -2527,67 +1971,16 @@ unsafe extern "system" fn HTMLElement_put_innerHTML(
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
     let mut html_str: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_innerHTML\0" as *const u8 as *const ::core::ffi::c_char,
-            1357 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     if (*This).nselem.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_put_innerHTML\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                1360 as ::core::ffi::c_int,
-                b"NULL nselem\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_FIXME!("NULL nselem\n");
         return E_NOTIMPL;
     }
     nsAString_InitDepend(core::ptr::addr_of_mut!(html_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLElement_SetInnerHTML((*This).nselem, core::ptr::addr_of_mut!(html_str));
     nsAString_Finish(core::ptr::addr_of_mut!(html_str));
-    if NS_FAILED(nsres) {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/htmlelem.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"HTMLElement_put_innerHTML\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                1368 as ::core::ffi::c_int,
-                b"SetInnerHtml failed %08x\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                nsres,
-            );
-        }
+    if NS_FAILED!(nsres) {
+        WINE_FIXME!("SetInnerHtml failed %08x\n", nsres);
         return E_FAIL;
     }
     return S_OK;
@@ -2616,7 +2009,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
 
     while 1 != 0 {
         nsres = nsIDOMHTMLElement_GetLastChild((*This).nselem, core::ptr::addr_of_mut!(nschild));
-        if NS_FAILED(nsres) != 0 {
+        if NS_FAILED!(nsres) != 0 {
             ERR!("GetLastChild failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -2626,7 +2019,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
 
         nsres = nsIDOMHTMLElement_RemoveChild((*This).nselem, nschild, core::ptr::addr_of_mut!(tmp));
         nsIDOMNode_Release(nschild);
-        if NS_FAILED(nsres) != 0 {
+        if NS_FAILED!(nsres) != 0 {
             ERR!("RemoveChild failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -2640,7 +2033,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
         core::ptr::addr_of_mut!(text_node),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(text_str));
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2650,7 +2043,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
         text_node as *mut nsIDOMNode,
         core::ptr::addr_of_mut!(tmp),
     );
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         ERR!("AppendChild failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2699,21 +2092,7 @@ unsafe extern "system" fn HTMLElement_put_outerText(
     mut v: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_put_outerText\0" as *const u8 as *const i8,
-            1485 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 
@@ -2722,24 +2101,7 @@ unsafe extern "system" fn HTMLElement_get_outerText(
     p: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int)
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_outerText\0" as *const u8 as *const ::core::ffi::c_char,
-            1492 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -2763,7 +2125,7 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         let mut parent: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_GetParentNode((*This).node.nsnode, &raw mut parent);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             return E_FAIL;
         }
 
@@ -2777,12 +2139,12 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         let mut first_child: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_GetFirstChild((*This).node.nsnode, &raw mut first_child);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             return E_FAIL;
         }
 
         nsres = nsIDOMNode_InsertBefore((*This).node.nsnode, nsnode, first_child, &raw mut ret_nsnode);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             return E_FAIL;
         }
 
@@ -2796,7 +2158,7 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         let mut parent: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_GetParentNode((*This).node.nsnode, &raw mut parent);
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             return E_FAIL;
         }
         if parent.is_null() {
@@ -2804,7 +2166,7 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         }
 
         nsres = nsIDOMNode_GetNextSibling((*This).node.nsnode, &raw mut next_sibling);
-        if NS_SUCCEEDED(nsres) {
+        if NS_SUCCEEDED!(nsres) {
             if !next_sibling.is_null() {
                 nsres = nsIDOMNode_InsertBefore(parent, nsnode, next_sibling, &raw mut ret_nsnode);
                 nsIDOMNode_Release(next_sibling);
@@ -2819,12 +2181,12 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         return E_INVALIDARG;
     }
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     if !ret_node.is_null() {
-        hres = get_node((*This).node.doc, ret_nsnode, TRUE, ret_node);
+        hres = get_node((*This).node.doc, ret_nsnode, (TRUE) as BOOL, ret_node);
     }
     nsIDOMNode_Release(ret_nsnode);
     return hres;
@@ -2851,7 +2213,7 @@ unsafe extern "system" fn HTMLElement_insertAdjacentHTML(
         (*(*This).node.doc).nsdoc,
         core::ptr::addr_of_mut!(range),
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("CreateRange failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2870,7 +2232,7 @@ unsafe extern "system" fn HTMLElement_insertAdjacentHTML(
     nsAString_Finish(core::ptr::addr_of_mut!(ns_html));
     nsIDOMRange_Release(range);
 
-    if NS_FAILED(nsres) || nsnode.is_null() {
+    if NS_FAILED!(nsres) || nsnode.is_null() {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2909,7 +2271,7 @@ unsafe extern "system" fn HTMLElement_insertAdjacentText(
     );
     nsAString_Finish(core::ptr::addr_of_mut!(ns_text));
 
-    if NS_FAILED(nsres) != 0 || nsnode.is_null() {
+    if NS_FAILED!(nsres) != 0 || nsnode.is_null() {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2927,20 +2289,7 @@ unsafe extern "system" fn HTMLElement_insertAdjacentText(
 
 unsafe extern "system" fn HTMLElement_get_parentTextEdit(iface: *mut IHTMLElement, p: *mut *mut IHTMLElement) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement_get_parentTextEdit\0".as_ptr() as *const i8,
-            1646 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement_get_isTextEdit(
@@ -2952,7 +2301,7 @@ unsafe extern "system" fn HTMLElement_get_isTextEdit(
     *p = (if (*(*This).node.vtbl).is_text_edit.is_some()
         && (*(*This).node.vtbl)
             .is_text_edit
-            .expect("non-null function pointer")(core::ptr::addr_of_mut!((*This).node))
+            .unwrap_unchecked()(core::ptr::addr_of_mut!((*This).node))
             != 0
     {
         VARIANT_TRUE
@@ -2972,24 +2321,7 @@ unsafe extern "system" fn HTMLElement_get_filters(
     mut p: *mut *mut IHTMLFiltersCollection,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_filters\0" as *const u8 as *const ::core::ffi::c_char,
-            1674 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if p.is_null() {
         return E_POINTER;
     }
@@ -3001,27 +2333,13 @@ unsafe extern "system" fn HTMLElement_put_ondragstart(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_put_ondragstart\0" as *const u8 as *const i8,
-            1687 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement_get_ondragstart(iface: *mut IHTMLElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3032,39 +2350,13 @@ unsafe extern "system" fn HTMLElement_toString(iface: *mut IHTMLElement, String:
 
 unsafe extern "system" fn HTMLElement_put_onbeforeupdate(iface: *mut IHTMLElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const core::ffi::c_char,
-            b"HTMLElement_put_onbeforeupdate\0".as_ptr() as *const core::ffi::c_char,
-            1708 as core::ffi::c_int,
-            b"(%p)->(%s)\n\0".as_ptr() as *const core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement_get_onbeforeupdate(iface: *mut IHTMLElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement_get_onbeforeupdate\0" as *const u8 as *const core::ffi::c_char,
-            1715 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement_put_onafterupdate(
@@ -3072,24 +2364,7 @@ unsafe extern "system" fn HTMLElement_put_onafterupdate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onafterupdate\0" as *const u8 as *const ::core::ffi::c_char,
-            1722 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement_get_onafterupdate(
@@ -3097,21 +2372,7 @@ unsafe extern "system" fn HTMLElement_get_onafterupdate(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLElement_get_onafterupdate\0".as_ptr() as *const i8,
-            1729i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3121,24 +2382,7 @@ unsafe extern "system" fn HTMLElement_put_onerrorupdate(
 ) -> HRESULT {
     let mut v = v;
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement_put_onerrorupdate\0" as *const u8 as *const core::ffi::c_char,
-            1736 as core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -3147,24 +2391,7 @@ unsafe extern "system" fn HTMLElement_get_onerrorupdate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_onerrorupdate\0" as *const u8 as *const ::core::ffi::c_char,
-            1743 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3173,24 +2400,7 @@ unsafe extern "system" fn HTMLElement_put_onrowexit(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onrowexit\0" as *const u8 as *const ::core::ffi::c_char,
-            1750 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -3204,24 +2414,7 @@ unsafe extern "system" fn HTMLElement_put_onrowenter(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onrowenter\0" as *const u8 as *const ::core::ffi::c_char,
-            1764 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -3230,21 +2423,7 @@ unsafe extern "system" fn HTMLElement_get_onrowenter(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement_get_onrowenter\0" as *const u8 as *const i8,
-            1771i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3253,24 +2432,7 @@ unsafe extern "system" fn HTMLElement_put_ondatasetchanged(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_ondatasetchanged\0" as *const u8 as *const ::core::ffi::c_char,
-            1778 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -3279,24 +2441,7 @@ unsafe extern "system" fn HTMLElement_get_ondatasetchanged(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_ondatasetchanged\0" as *const u8 as *const ::core::ffi::c_char,
-            1785 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3305,24 +2450,7 @@ unsafe extern "system" fn HTMLElement_put_ondataavailable(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_ondataavailable\0" as *const u8 as *const ::core::ffi::c_char,
-            1793 as ::core::ffi::c_int,
-            b"(%p)->(%s) semi-stub\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s) semi-stub\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).node,
         EVENTID_DATAAVAILABLE,
@@ -3332,24 +2460,7 @@ unsafe extern "system" fn HTMLElement_put_ondataavailable(
 
 unsafe extern "system" fn HTMLElement_get_ondataavailable(iface: *mut IHTMLElement, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_get_ondataavailable\0" as *const u8 as *const ::core::ffi::c_char,
-            1802 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(core::ptr::addr_of_mut!((*This).node), EVENTID_DATAAVAILABLE, p);
 }
 unsafe extern "system" fn HTMLElement_put_ondatasetcomplete(
@@ -3357,24 +2468,7 @@ unsafe extern "system" fn HTMLElement_put_ondatasetcomplete(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_ondatasetcomplete\0" as *const u8 as *const ::core::ffi::c_char,
-            1810 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -3388,24 +2482,7 @@ unsafe extern "system" fn HTMLElement_put_onfilterchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement_put_onfilterchange\0" as *const u8 as *const ::core::ffi::c_char,
-            1824 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -3420,7 +2497,7 @@ unsafe extern "system" fn HTMLElement_get_children(iface: *mut IHTMLElement, p: 
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMNode_GetChildNodes((*This).node.nsnode, core::ptr::addr_of_mut!(nsnode_list));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetChildNodes failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -3434,7 +2511,7 @@ unsafe extern "system" fn HTMLElement_get_children(iface: *mut IHTMLElement, p: 
 unsafe extern "system" fn HTMLElement_get_all(iface: *mut IHTMLElement, p: *mut *mut IDispatch) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement(iface);
 
-    *p = create_all_collection(core::ptr::addr_of_mut!((*This).node), FALSE) as *mut IDispatch;
+    *p = create_all_collection(core::ptr::addr_of_mut!((*This).node), (FALSE) as BOOL) as *mut IDispatch;
     return S_OK;
 }
 #[no_mangle]
@@ -3526,20 +2603,7 @@ unsafe extern "system" fn HTMLElement2_Invoke(
 
 unsafe extern "system" fn HTMLElement2_get_scopeName(iface: *mut IHTMLElement2, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const i8,
-            b"HTMLElement2_get_scopeName\0" as *const u8 as *const i8,
-            2025 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_setCapture(
@@ -3547,24 +2611,7 @@ unsafe extern "system" fn HTMLElement2_setCapture(
     mut containerCapture: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_setCapture\0" as *const u8 as *const ::core::ffi::c_char,
-            2032 as ::core::ffi::c_int,
-            b"(%p)->(%x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            containerCapture as ::core::ffi::c_int,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, containerCapture as ::core::ffi::c_int);
     return E_NOTIMPL;
 }
 
@@ -3577,23 +2624,7 @@ unsafe extern "system" fn HTMLElement2_put_onlosecapture(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onlosecapture\0" as *const u8 as *const ::core::ffi::c_char,
-            2046 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_onlosecapture(
@@ -3601,24 +2632,7 @@ unsafe extern "system" fn HTMLElement2_get_onlosecapture(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_onlosecapture\0" as *const u8 as *const ::core::ffi::c_char,
-            2053 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3647,20 +2661,7 @@ unsafe extern "system" fn HTMLElement2_doScroll(iface: *mut IHTMLElement2, compo
 
 unsafe extern "system" fn HTMLElement2_put_onscroll(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_put_onscroll\0" as *const u8 as *const i8,
-            2082i32,
-            b"(%p)->()\n\0" as *const u8 as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3683,23 +2684,7 @@ unsafe extern "system" fn HTMLElement2_get_ondrag(iface: *mut IHTMLElement2, p: 
 
 unsafe extern "system" fn HTMLElement2_put_ondragend(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_ondragend\0" as *const u8 as *const ::core::ffi::c_char,
-            2114 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3708,21 +2693,7 @@ unsafe extern "system" fn HTMLElement2_get_ondragend(
     p: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_get_ondragend\0" as *const u8 as *const i8,
-            2121i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3731,41 +2702,12 @@ unsafe extern "system" fn HTMLElement2_put_ondragenter(
     v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement2_put_ondragenter\0" as *const u8 as *const core::ffi::c_char,
-            2128 as core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_ondragenter(mut iface: *mut IHTMLElement2, mut p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const i8,
-            b"HTMLElement2_get_ondragenter\0" as *const u8 as *const i8,
-            2135 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -3779,24 +2721,7 @@ unsafe extern "system" fn HTMLElement2_get_ondragover(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_ondragover\0" as *const u8 as *const ::core::ffi::c_char,
-            2149 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_put_ondragleave(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
@@ -3809,24 +2734,7 @@ unsafe extern "system" fn HTMLElement2_get_ondragleave(
     p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_ondragleave\0" as *const u8 as *const ::core::ffi::c_char,
-            2163 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_put_ondrop(
@@ -3834,23 +2742,7 @@ unsafe extern "system" fn HTMLElement2_put_ondrop(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_ondrop\0" as *const u8 as *const ::core::ffi::c_char,
-            2170 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_ondrop(
@@ -3858,24 +2750,7 @@ unsafe extern "system" fn HTMLElement2_get_ondrop(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_ondrop\0" as *const u8 as *const ::core::ffi::c_char,
-            2177 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_put_onbeforecut(
@@ -3883,23 +2758,7 @@ unsafe extern "system" fn HTMLElement2_put_onbeforecut(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onbeforecut\0" as *const u8 as *const ::core::ffi::c_char,
-            2184 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3912,23 +2771,7 @@ unsafe extern "system" fn HTMLElement2_put_oncut(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_oncut\0" as *const u8 as *const ::core::ffi::c_char,
-            2198 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -3939,23 +2782,7 @@ unsafe extern "system" fn HTMLElement2_get_oncut(iface: *mut IHTMLElement2, p: *
 
 unsafe extern "system" fn HTMLElement2_put_onbeforecopy(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onbeforecopy\0" as *const u8 as *const ::core::ffi::c_char,
-            2212 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_onbeforecopy(
@@ -3963,46 +2790,13 @@ unsafe extern "system" fn HTMLElement2_get_onbeforecopy(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_onbeforecopy\0" as *const u8 as *const ::core::ffi::c_char,
-            2219 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement2_put_oncopy(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_oncopy\0" as *const u8 as *const ::core::ffi::c_char,
-            2226 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_oncopy(
@@ -4010,24 +2804,7 @@ unsafe extern "system" fn HTMLElement2_get_oncopy(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_oncopy\0" as *const u8 as *const ::core::ffi::c_char,
-            2233 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_put_onbeforepaste(
@@ -4035,23 +2812,7 @@ unsafe extern "system" fn HTMLElement2_put_onbeforepaste(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onbeforepaste\0" as *const u8 as *const ::core::ffi::c_char,
-            2240 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -4060,24 +2821,7 @@ unsafe extern "system" fn HTMLElement2_get_onbeforepaste(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_onbeforepaste\0" as *const u8 as *const ::core::ffi::c_char,
-            2247 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4086,24 +2830,7 @@ unsafe extern "system" fn HTMLElement2_put_onpaste(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onpaste\0" as *const u8 as *const ::core::ffi::c_char,
-            2255 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).node, EVENTID_PASTE, &raw mut v);
 }
 
@@ -4112,24 +2839,7 @@ unsafe extern "system" fn HTMLElement2_get_onpaste(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_onpaste\0" as *const u8 as *const ::core::ffi::c_char,
-            2264 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(&raw mut (*This).node, EVENTID_PASTE, p);
 }
 
@@ -4138,24 +2848,7 @@ unsafe extern "system" fn HTMLElement2_get_currentStyle(
     mut p: *mut *mut IHTMLCurrentStyle,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement2_get_currentStyle\0" as *const u8 as *const core::ffi::c_char,
-            2273 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return HTMLCurrentStyle_Create(This, p);
 }
 
@@ -4188,7 +2881,7 @@ unsafe extern "system" fn HTMLElement2_getBoundingClientRect(
     let mut hres: HRESULT = 0;
 
     nsres = nsIDOMHTMLElement_GetBoundingClientRect((*This).nselem, &mut nsrect);
-    if NS_FAILED(nsres) || nsrect.is_null() {
+    if NS_FAILED!(nsres) || nsrect.is_null() {
         ERR!("GetBoindingClientRect failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4206,26 +2899,7 @@ unsafe extern "system" fn HTMLElement2_setExpression(
     language: BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_setExpression\0" as *const u8 as *const ::core::ffi::c_char,
-            2325 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(propname as *const WCHAR),
-            debugstr_w(expression as *const WCHAR),
-            debugstr_w(language as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %s)\n", This, debugstr_w(propname as *const WCHAR), debugstr_w(expression as *const WCHAR), debugstr_w(language as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_getExpression(
@@ -4234,25 +2908,7 @@ unsafe extern "system" fn HTMLElement2_getExpression(
     mut expression: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_getExpression\0" as *const u8 as *const i8,
-            2333 as i32,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(propname as *const WCHAR),
-            expression,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(propname as *const WCHAR), expression);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_removeExpression(
@@ -4261,25 +2917,7 @@ unsafe extern "system" fn HTMLElement2_removeExpression(
     mut pfSuccess: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_removeExpression\0" as *const u8 as *const ::core::ffi::c_char,
-            2341 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(propname as *const WCHAR),
-            pfSuccess,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(propname as *const WCHAR), pfSuccess);
     return E_NOTIMPL;
 }
 
@@ -4289,7 +2927,7 @@ unsafe extern "system" fn HTMLElement2_put_tabIndex(iface: *mut IHTMLElement2, v
 
     TRACE!("(%p)->(%d)\n", This, v as i32);
     nsres = nsIDOMHTMLElement_SetTabIndex((*This).nselem, v as LONG);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetTabIndex failed: %08x\n", nsres);
     }
 
@@ -4302,7 +2940,7 @@ unsafe extern "system" fn HTMLElement2_get_tabIndex(iface: *mut IHTMLElement2, p
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_GetTabIndex((*This).nselem, core::ptr::addr_of_mut!(index));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetTabIndex failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4316,7 +2954,7 @@ unsafe extern "system" fn HTMLElement2_focus(iface: *mut IHTMLElement2) -> HRESU
     let nsres: nsresult;
 
     nsres = nsIDOMHTMLElement_Focus((*This).nselem);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Focus failed: %08x\n", nsres);
     }
 
@@ -4326,24 +2964,7 @@ unsafe extern "system" fn HTMLElement2_put_accessKey(mut iface: *mut IHTMLElemen
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
     let mut var: VARIANT = core::mem::zeroed();
     static mut accessKeyW: [WCHAR; 10] = [0x0061u16, 0x0063, 0x0063, 0x0065, 0x0073, 0x0073, 0x004B, 0x0065, 0x0079, 0x0000];
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_accessKey\0" as *const u8 as *const ::core::ffi::c_char,
-            2398 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     var.n1.n2.vt = VT_BSTR as VARTYPE;
     var.n1.n2.n3.bstrVal = v;
     return IHTMLElement_setAttribute(
@@ -4363,24 +2984,7 @@ unsafe extern "system" fn HTMLElement2_put_onblur(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onblur\0" as *const u8 as *const ::core::ffi::c_char,
-            2416 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).node, EVENTID_BLUR, &raw mut v);
 }
 
@@ -4396,24 +3000,7 @@ unsafe extern "system" fn HTMLElement2_put_onfocus(iface: *mut IHTMLElement2, mu
 }
 unsafe extern "system" fn HTMLElement2_get_onfocus(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_onfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            2443 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     return get_node_event(
         core::ptr::addr_of_mut!((*This).node),
         EVENTID_FOCUS,
@@ -4423,42 +3010,13 @@ unsafe extern "system" fn HTMLElement2_get_onfocus(iface: *mut IHTMLElement2, p:
 
 unsafe extern "system" fn HTMLElement2_put_onresize(iface: *mut IHTMLElement2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onresize\0" as *const u8 as *const ::core::ffi::c_char,
-            2451 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement2_get_onresize(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const i8,
-            b"HTMLElement2_get_onresize\0" as *const u8 as *const i8,
-            2458i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_blur(iface: *mut IHTMLElement2) -> HRESULT {
@@ -4466,7 +3024,7 @@ unsafe extern "system" fn HTMLElement2_blur(iface: *mut IHTMLElement2) -> HRESUL
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_Blur((*This).nselem);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("Blur failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4531,26 +3089,7 @@ unsafe extern "system" fn HTMLElement2_attachEvent(
     mut pfResult: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_attachEvent\0" as *const u8 as *const ::core::ffi::c_char,
-            2549 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(event as *const WCHAR),
-            pDisp,
-            pfResult,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p %p)\n", This, debugstr_w(event as *const WCHAR), pDisp, pfResult);
     return attach_event(&raw mut (*This).node.event_target, event, pDisp, pfResult);
 }
 
@@ -4560,25 +3099,7 @@ unsafe extern "system" fn HTMLElement2_detachEvent(
     pDisp: *mut IDispatch,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_detachEvent\0" as *const u8 as *const ::core::ffi::c_char,
-            2558 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(event as *const WCHAR),
-            pDisp,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_w(event as *const WCHAR), pDisp);
     return detach_event(core::ptr::addr_of_mut!((*This).node.event_target), event, pDisp);
 }
 unsafe extern "system" fn HTMLElement2_get_readyState(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
@@ -4588,7 +3109,7 @@ unsafe extern "system" fn HTMLElement2_get_readyState(iface: *mut IHTMLElement2,
     if !(*(*This).node.vtbl).get_readystate.is_none() {
         let mut hres: HRESULT;
 
-        hres = (*(*This).node.vtbl).get_readystate.expect("non-null function pointer")(&mut (*This).node, &mut str);
+        hres = (*(*This).node.vtbl).get_readystate.unwrap_unchecked()(&mut (*This).node, &mut str);
         if ((hres) < 0) {
             return hres;
         }
@@ -4601,7 +3122,7 @@ unsafe extern "system" fn HTMLElement2_get_readyState(iface: *mut IHTMLElement2,
         }
     }
 
-    V_VT!(p) = VT_BSTR;
+    V_VT!(p) = (VT_BSTR as u16);
     V_BSTR!(p) = str;
     return S_OK;
 }
@@ -4610,24 +3131,7 @@ unsafe extern "system" fn HTMLElement2_put_onreadystatechange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onreadystatechange\0" as *const u8 as *const ::core::ffi::c_char,
-            2593 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).node,
         EVENTID_READYSTATECHANGE,
@@ -4646,23 +3150,7 @@ unsafe extern "system" fn HTMLElement2_put_onrowsdelete(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onrowsdelete\0" as *const u8 as *const ::core::ffi::c_char,
-            2610 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -4673,19 +3161,7 @@ unsafe extern "system" fn HTMLElement2_get_onrowsdelete(iface: *mut IHTMLElement
 }
 unsafe extern "system" fn HTMLElement2_put_onrowsinserted(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32 << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement2_put_onrowsinserted\0".as_ptr() as *const i8,
-            2624i32,
-            b"(%p)->()\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -4698,41 +3174,12 @@ unsafe extern "system" fn HTMLElement2_put_oncellchange(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_oncellchange\0" as *const u8 as *const ::core::ffi::c_char,
-            2638 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_oncellchange(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement2_get_oncellchange\0".as_ptr() as *const i8,
-            2645 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -4748,7 +3195,7 @@ unsafe extern "system" fn HTMLElement2_put_dir(iface: *mut IHTMLElement2, v: BST
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as LPCWSTR);
     nsres = nsIDOMHTMLElement_SetDir((*This).nselem, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetDir failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -4779,43 +3226,10 @@ unsafe extern "system" fn HTMLElement2_createControlRange(iface: *mut IHTMLEleme
 unsafe extern "system" fn HTMLElement2_get_scrollHeight(iface: *mut IHTMLElement2, p: *mut LONG) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_scrollHeight\0" as *const u8 as *const ::core::ffi::c_char,
-            2703 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsres = nsIDOMHTMLElement_GetScrollHeight((*This).nselem, p);
     assert!(nsres == NS_OK);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_scrollHeight\0" as *const u8 as *const ::core::ffi::c_char,
-            2708 as ::core::ffi::c_int,
-            b"*p = %d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            *p,
-        );
-    }
+    WINE_TRACE!("*p = %d\n", *p);
     return S_OK;
 }
 
@@ -4825,43 +3239,10 @@ unsafe extern "system" fn HTMLElement2_get_scrollWidth(
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_get_scrollWidth\0" as *const u8 as *const i8,
-            2717i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsres = nsIDOMHTMLElement_GetScrollWidth((*This).nselem, p);
     assert(nsres == NS_OK);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_get_scrollWidth\0" as *const u8 as *const i8,
-            2722i32,
-            b"*p = %d\n\0" as *const u8 as *const i8,
-            *p,
-        );
-    }
+    WINE_TRACE!("*p = %d\n", *p);
     return S_OK;
 }
 
@@ -4917,19 +3298,7 @@ unsafe extern "system" fn HTMLElement2_get_scrollLeft(iface: *mut IHTMLElement2,
 
 unsafe extern "system" fn HTMLElement2_clearAttributes(iface: *mut IHTMLElement2) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLElement2_clearAttributes\0".as_ptr() as *const i8,
-            2796i32,
-            b"(%p)\n\0".as_ptr() as *const i8,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_mergeAttributes(
@@ -4942,23 +3311,7 @@ unsafe extern "system" fn HTMLElement2_mergeAttributes(
 
 unsafe extern "system" fn HTMLElement2_put_oncontextmenu(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement2_put_oncontextmenu\0" as *const u8 as *const core::ffi::c_char,
-            2810 as core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_oncontextmenu(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
@@ -4977,26 +3330,7 @@ unsafe extern "system" fn HTMLElement2_insertAdjacentElement(
     let mut ret_node: *mut HTMLDOMNode = core::ptr::null_mut::<HTMLDOMNode>();
     let mut elem: *mut HTMLElement = core::ptr::null_mut::<HTMLElement>();
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as i32
-        & (1 as i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_insertAdjacentElement\0" as *const u8 as *const i8,
-            2829 as i32,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(where_0 as *const WCHAR),
-            insertedElement,
-            inserted,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p %p)\n", This, debugstr_w(where_0 as *const WCHAR), insertedElement, inserted);
     elem = unsafe_impl_from_IHTMLElement(insertedElement);
     if elem.is_null() {
         return E_INVALIDARG;
@@ -5025,26 +3359,7 @@ unsafe extern "system" fn HTMLElement2_applyElement(
     mut applied: *mut *mut IHTMLElement,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_applyElement\0" as *const u8 as *const ::core::ffi::c_char,
-            2848 as ::core::ffi::c_int,
-            b"(%p)->(%p %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            apply,
-            debugstr_w(where_0 as *const WCHAR),
-            applied,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %s %p)\n", This, apply, debugstr_w(where_0 as *const WCHAR), applied);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_getAdjacentText(
@@ -5053,22 +3368,7 @@ unsafe extern "system" fn HTMLElement2_getAdjacentText(
     mut text: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLElement2_getAdjacentText\0".as_ptr() as *const i8,
-            2855i32,
-            b"(%p)->(%s %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(where_0 as *const WCHAR),
-            text,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(where_0 as *const WCHAR), text);
     return E_NOTIMPL;
 }
 
@@ -5079,23 +3379,7 @@ unsafe extern "system" fn HTMLElement2_replaceAdjacentText(
     oldText: *mut BSTR,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                .as_ptr() as *const i8,
-            b"HTMLElement2_replaceAdjacentText\0".as_ptr() as *const i8,
-            2863i32,
-            b"(%p)->(%s %s %p)\n\0".as_ptr() as *const i8,
-            This,
-            debugstr_w(where_0 as *const WCHAR),
-            debugstr_w(newText as *const WCHAR),
-            oldText,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_w(where_0 as *const WCHAR), debugstr_w(newText as *const WCHAR), oldText);
     return E_NOTIMPL;
 }
 
@@ -5111,26 +3395,7 @@ unsafe extern "system" fn HTMLElement2_addBehavior(
     pCookie: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_addBehavior\0" as *const u8 as *const ::core::ffi::c_char,
-            2878 as ::core::ffi::c_int,
-            b"(%p)->(%s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrUrl as *const WCHAR),
-            pvarFactory,
-            pCookie,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p %p)\n", This, debugstr_w(bstrUrl as *const WCHAR), pvarFactory, pCookie);
     return E_NOTIMPL;
 }
 
@@ -5148,24 +3413,7 @@ unsafe extern "system" fn HTMLElement2_get_runtimeStyle(
     p: *mut *mut IHTMLStyle,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_get_runtimeStyle\0" as *const u8 as *const ::core::ffi::c_char,
-            2894 as ::core::ffi::c_int,
-            b"(%p)->(%p): hack\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p): hack\n", This, p);
     if (*This).runtime_style.is_null() {
         let mut hres: HRESULT = 0;
         hres = HTMLStyle_Create(This, core::ptr::addr_of_mut!((*This).runtime_style));
@@ -5185,33 +3433,19 @@ unsafe extern "system" fn HTMLElement2_get_behaviorUrns(iface: *mut IHTMLElement
 
 unsafe extern "system" fn HTMLElement2_put_tagUrn(iface: *mut IHTMLElement2, v: BSTR) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement2_put_tagUrn\0" as *const u8 as *const i8,
-            2922i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_w(v as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_tagUrn(iface: *mut IHTMLElement2, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*core::ptr::addr_of!(__wine_dbch___default)).flags as u32)
+    if ((*(*core::ptr::addr_of!(__wine_dbch___default))).flags as u32)
         & (1u32 << __WINE_DBCL_FIXME)
         != 0
     {
         let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
-        let __dbcl: u32 = __WINE_DBCL_FIXME;
+        let __dbcl: u32 = (__WINE_DBCL_FIXME as u32);
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as i32,
             __dbch,
             b"dll/win32/mshtml/htmlelem.c\0"
                 .as_ptr() as *const core::ffi::c_char,
@@ -5227,23 +3461,7 @@ unsafe extern "system" fn HTMLElement2_get_tagUrn(iface: *mut IHTMLElement2, p: 
 
 unsafe extern "system" fn HTMLElement2_put_onbeforeeditfocus(iface: *mut IHTMLElement2, vv: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement2_put_onbeforeeditfocus\0" as *const u8 as *const ::core::ffi::c_char,
-            2936 as ::core::ffi::c_int,
-            b"(%p)->()\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement2_get_onbeforeeditfocus(
@@ -5272,7 +3490,7 @@ unsafe extern "system" fn HTMLElement2_getElementsByTagName(
     nsAString_InitDepend(core::ptr::addr_of_mut!(tag_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLElement_GetElementsByTagName((*This).nselem, core::ptr::addr_of_mut!(tag_str), core::ptr::addr_of_mut!(nscol));
     nsAString_Finish(core::ptr::addr_of_mut!(tag_str));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetElementByTagName failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -5371,7 +3589,7 @@ unsafe extern "system" fn HTMLElement3_get_isMultiLine(iface: *mut IHTMLElement3
 }
 unsafe extern "system" fn HTMLElement3_get_canHaveHTML(iface: *mut IHTMLElement3, p: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    DPRINT1!("(%p)->(%p)\n", This, p);
+    FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement3_put_onlayoutcomplete(
@@ -5379,24 +3597,7 @@ unsafe extern "system" fn HTMLElement3_put_onlayoutcomplete(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onlayoutcomplete\0" as *const u8 as *const ::core::ffi::c_char,
-            3164 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5405,43 +3606,13 @@ unsafe extern "system" fn HTMLElement3_get_onlayoutcomplete(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_get_onlayoutcomplete\0" as *const u8 as *const ::core::ffi::c_char,
-            3171 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn HTMLElement3_put_onpage(iface: *mut IHTMLElement3, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const i8,
-            b"HTMLElement3_put_onpage\0" as *const u8 as *const i8,
-            3178 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5455,21 +3626,7 @@ unsafe extern "system" fn HTMLElement3_put_inflateBlock(
     v: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement3_put_inflateBlock\0" as *const u8 as *const i8,
-            3192i32,
-            b"(%p)->(%x)\n\0" as *const u8 as *const i8,
-            This,
-            v as i32,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, v as i32);
     return E_NOTIMPL;
 }
 
@@ -5483,24 +3640,7 @@ unsafe extern "system" fn HTMLElement3_put_onbeforedeactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onbeforedeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3206 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5509,24 +3649,7 @@ unsafe extern "system" fn HTMLElement3_get_onbeforedeactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_get_onbeforedeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3213 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5543,7 +3666,7 @@ unsafe extern "system" fn HTMLElement3_put_contentEditable(iface: *mut IHTMLElem
     nsres = nsIDOMHTMLElement_SetContentEditable((*This).nselem, core::ptr::addr_of_mut!(str));
     nsAString_Finish(core::ptr::addr_of_mut!(str));
 
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetContentEditable(%s) failed!\n", debugstr_w(v as *const WCHAR));
         return E_FAIL;
     }
@@ -5569,21 +3692,7 @@ unsafe extern "system" fn HTMLElement3_get_isContentEditable(
     mut p: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement3_get_isContentEditable\0" as *const u8 as *const core::ffi::c_char,
-            3260 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5592,29 +3701,12 @@ unsafe extern "system" fn HTMLElement3_put_hideFocus(
     v: VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    DPRINT1!("(%p)->(%x)\n", This, v as i32);
+    FIXME!("(%p)->(%x)\n", This, v as i32);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement3_get_hideFocus(iface: *mut IHTMLElement3, p: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_get_hideFocus\0" as *const u8 as *const ::core::ffi::c_char,
-            3274 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5626,13 +3718,13 @@ unsafe extern "system" fn HTMLElement3_put_disabled(iface: *mut IHTMLElement3, v
     if (*(*This).node.vtbl).put_disabled.is_some() {
         return (*(*This).node.vtbl)
             .put_disabled
-            .expect("non-null function pointer")(&raw mut (*This).node, v);
+            .unwrap_unchecked()(&raw mut (*This).node, v);
     }
 
     hres = dispex_get_dprop_ref(
         &raw mut (*This).node.event_target.dispex,
         &raw const disabledW as *const WCHAR,
-        TRUE,
+        (TRUE) as BOOL,
         &raw mut var,
     );
     if hres < 0 {
@@ -5656,13 +3748,13 @@ unsafe extern "system" fn HTMLElement3_get_disabled(
     if (*(*This).node.vtbl).get_disabled.is_some() {
         return (*(*This).node.vtbl)
             .get_disabled
-            .expect("non-null function pointer")(&raw mut (*This).node, p);
+            .unwrap_unchecked()(&raw mut (*This).node, p);
     }
 
     hres = dispex_get_dprop_ref(
         &raw mut (*This).node.event_target.dispex,
         &raw const disabledW as *const WCHAR,
-        FALSE,
+        (FALSE) as BOOL,
         &raw mut var,
     );
     if hres == DISP_E_UNKNOWNNAME {
@@ -5673,7 +3765,7 @@ unsafe extern "system" fn HTMLElement3_get_disabled(
         return hres;
     }
 
-    if V_VT(var) != VT_BOOL {
+    if V_VT!(var) != (VT_BOOL as u16) {
         return E_NOTIMPL;
     }
 
@@ -5688,20 +3780,7 @@ unsafe extern "system" fn HTMLElement3_get_isDisabled(iface: *mut IHTMLElement3,
 
 unsafe extern "system" fn HTMLElement3_put_onmove(mut iface: *mut IHTMLElement3, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0" as *const u8 as *const i8,
-            b"HTMLElement3_put_onmove\0" as *const u8 as *const i8,
-            3339 as i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5730,26 +3809,7 @@ unsafe extern "system" fn HTMLElement3_fireEvent(
     mut pfCancelled: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_fireEvent\0" as *const u8 as *const ::core::ffi::c_char,
-            3370 as ::core::ffi::c_int,
-            b"(%p)->(%s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrEventName as *const WCHAR),
-            debugstr_variant(pvarEventObject),
-            pfCancelled,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %s %p)\n", This, debugstr_w(bstrEventName as *const WCHAR), debugstr_variant(pvarEventObject), pfCancelled);
     return dispatch_event(
         &raw mut (*This).node,
         bstrEventName as *const WCHAR,
@@ -5760,24 +3820,7 @@ unsafe extern "system" fn HTMLElement3_fireEvent(
 
 unsafe extern "system" fn HTMLElement3_put_onresizestart(iface: *mut IHTMLElement3, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onresizestart\0" as *const u8 as *const ::core::ffi::c_char,
-            3378 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5804,24 +3847,7 @@ unsafe extern "system" fn HTMLElement3_put_onmovestart(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onmovestart\0" as *const u8 as *const ::core::ffi::c_char,
-            3406 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5834,24 +3860,7 @@ unsafe extern "system" fn HTMLElement3_put_onmoveend(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onmoveend\0" as *const u8 as *const ::core::ffi::c_char,
-            3420 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5865,24 +3874,7 @@ unsafe extern "system" fn HTMLElement3_put_onmousecenter(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onmousecenter\0" as *const u8 as *const ::core::ffi::c_char,
-            3434 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -5896,24 +3888,7 @@ unsafe extern "system" fn HTMLElement3_put_onmouseleave(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onmouseleave\0" as *const u8 as *const ::core::ffi::c_char,
-            3448 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 
@@ -5926,24 +3901,7 @@ unsafe extern "system" fn HTMLElement3_put_onactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_put_onactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3462 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(core::ptr::addr_of_mut!(v)),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement3_get_onactivate(
@@ -5951,24 +3909,7 @@ unsafe extern "system" fn HTMLElement3_get_onactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_get_onactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3469 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -5981,24 +3922,7 @@ unsafe extern "system" fn HTMLElement3_get_ondeactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement3_get_ondeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3483 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6007,24 +3931,7 @@ unsafe extern "system" fn HTMLElement3_dragDrop(
     pfRet: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_FIXME as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement3_dragDrop\0" as *const u8 as *const i8,
-            3490i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            pfRet,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, pfRet);
     return E_NOTIMPL;
 }
 
@@ -6033,24 +3940,7 @@ unsafe extern "system" fn HTMLElement3_get_glyphMode(
     p: *mut LONG,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement3(iface);
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement3_get_glyphMode\0" as *const u8 as *const core::ffi::c_char,
-            3497 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6150,24 +4040,7 @@ unsafe extern "system" fn HTMLElement4_put_onmousewheel(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_put_onmousewheel\0" as *const u8 as *const ::core::ffi::c_char,
-            3611 as ::core::ffi::c_int,
-            b"(%p)->(%s) semi-stub\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s) semi-stub\n", This, debugstr_variant(&raw mut v));
     return set_node_event(
         &raw mut (*This).node,
         EVENTID_MOUSEWHEEL,
@@ -6211,22 +4084,7 @@ unsafe extern "system" fn HTMLElement4_setAttributeNode(
     ppretAttribute: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const i8,
-            b"HTMLElement4_setAttributeNode\0" as *const u8 as *const i8,
-            3653 as i32,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const i8,
-            This,
-            pattr,
-            ppretAttribute,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, pattr, ppretAttribute);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement4_removeAttributeNode(
@@ -6235,25 +4093,7 @@ unsafe extern "system" fn HTMLElement4_removeAttributeNode(
     mut ppretAttribute: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_removeAttributeNode\0" as *const u8 as *const ::core::ffi::c_char,
-            3661 as ::core::ffi::c_int,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pattr,
-            ppretAttribute,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, pattr, ppretAttribute);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLElement4_put_onbeforeactivate(
@@ -6261,24 +4101,7 @@ unsafe extern "system" fn HTMLElement4_put_onbeforeactivate(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_put_onbeforeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3668 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6287,24 +4110,7 @@ unsafe extern "system" fn HTMLElement4_get_onbeforeactivate(
     mut p: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_get_onbeforeactivate\0" as *const u8 as *const ::core::ffi::c_char,
-            3675 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6313,24 +4119,7 @@ unsafe extern "system" fn HTMLElement4_put_onfocusin(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_put_onfocusin\0" as *const u8 as *const ::core::ffi::c_char,
-            3683 as ::core::ffi::c_int,
-            b"(%p)->(%s) semi-stub\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s) semi-stub\n", This, debugstr_variant(&raw mut v));
     return set_node_event(&raw mut (*This).node, EVENTID_FOCUSIN, &raw mut v);
 }
 
@@ -6347,24 +4136,7 @@ unsafe extern "system" fn HTMLElement4_put_onfocusout(
     mut v: VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement4(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLElement4_put_onfocusout\0" as *const u8 as *const ::core::ffi::c_char,
-            3700 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(&raw mut v),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
 }
 
@@ -6377,22 +4149,22 @@ unsafe extern "C" fn impl_from_HTMLDOMNode(iface: *mut HTMLDOMNode) -> *mut HTML
     (iface as *mut u8).sub(core::mem::offset_of!(HTMLElement, node)) as *mut HTMLElement
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLElement_QI(iface: *mut HTMLDOMNode, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn HTMLElement_QI(iface: *mut HTMLDOMNode, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLElement = impl_from_HTMLDOMNode(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLElement), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLElement), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLElement2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLElement2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLElement3), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLElement3), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement3_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLElement4), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLElement4), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLElement4_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IConnectionPointContainer), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IConnectionPointContainer), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).cp_container.IConnectionPointContainer_iface) as *mut core::ffi::c_void;
     } else {
         return HTMLDOMNode_QI(core::ptr::addr_of_mut!((*This).node), riid, ppv);
@@ -6418,13 +4190,13 @@ pub unsafe extern "C" fn HTMLElement_destructor(iface: *mut HTMLDOMNode) {
     if !(*This).attrs.is_null() {
         let mut attr: *mut HTMLDOMAttribute = ::core::ptr::null_mut::<HTMLDOMAttribute>();
         attr = ((*(*This).attrs).attrs.next as *mut ::core::ffi::c_char).offset(
-            -(&raw mut (*::core::ptr::null_mut::<HTMLDOMAttribute>()).entry
+            -(core::mem::offset_of!(HTMLDOMAttribute, entry)
                 as ::core::ffi::c_ulonglong as isize),
         ) as *mut HTMLDOMAttribute;
         while &raw mut (*attr).entry != &raw mut (*(*This).attrs).attrs {
             (*attr).elem = ::core::ptr::null_mut::<HTMLElement>();
             attr = ((*attr).entry.next as *mut ::core::ffi::c_char).offset(
-                -(&raw mut (*::core::ptr::null_mut::<HTMLDOMAttribute>()).entry
+                -(core::mem::offset_of!(HTMLDOMAttribute, entry)
                     as ::core::ffi::c_ulonglong as isize),
             ) as *mut HTMLDOMAttribute;
         }
@@ -6437,15 +4209,11 @@ pub unsafe extern "C" fn HTMLElement_destructor(iface: *mut HTMLDOMNode) {
     HTMLDOMNode_destructor(&raw mut (*This).node);
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLElement_clone(
-    iface: *mut HTMLDOMNode,
-    nsnode: *mut nsIDOMNode,
-    ret: *mut *mut HTMLDOMNode,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLElement_clone(iface: *mut HTMLDOMNode, nsnode: *mut nsIDOMNode, ret: *mut *mut HTMLDOMNode) -> HRESULT {
     let This: *mut HTMLElement = impl_from_HTMLDOMNode(iface);
     let mut new_elem: *mut HTMLElement = ::core::ptr::null_mut::<HTMLElement>();
     let mut hres: HRESULT = 0;
-    hres = HTMLElement_Create((*This).node.doc, nsnode, FALSE, &raw mut new_elem);
+    hres = HTMLElement_Create((*This).node.doc, nsnode, (FALSE) as BOOL, &raw mut new_elem);
     if hres < 0 {
         return hres;
     }
@@ -6460,12 +4228,7 @@ pub unsafe extern "C" fn HTMLElement_clone(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLElement_handle_event(
-    iface: *mut HTMLDOMNode,
-    eid: DWORD,
-    event: *mut nsIDOMEvent,
-    prevent_default: *mut BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLElement_handle_event(iface: *mut HTMLDOMNode, eid: DWORD, event: *mut nsIDOMEvent, prevent_default: *mut BOOL) -> HRESULT {
     let This: *mut HTMLElement = impl_from_HTMLDOMNode(iface);
 
     match eid {
@@ -6478,7 +4241,7 @@ pub unsafe extern "C" fn HTMLElement_handle_event(
                 core::ptr::addr_of!(IID_nsIDOMKeyEvent),
                 core::ptr::addr_of_mut!(key_event) as *mut *mut core::ffi::c_void,
             );
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 let mut code: UINT32 = 0;
 
                 nsIDOMKeyEvent_GetKeyCode(key_event, core::ptr::addr_of_mut!(code));
@@ -6489,12 +4252,12 @@ pub unsafe extern "C" fn HTMLElement_handle_event(
                         fire_event(
                             (*This).node.doc,
                             EVENTID_HELP,
-                            TRUE,
+                            (TRUE) as BOOL,
                             (*This).node.nsnode,
                             core::ptr::null_mut(),
                             core::ptr::null_mut(),
                         );
-                        *prevent_default = TRUE;
+                        *prevent_default = (TRUE as i32);
                     }
                     _ => {}
                 }
@@ -6523,7 +4286,7 @@ unsafe extern "C" fn HTMLElement_get_dispid(
     let This: *mut HTMLElement = impl_from_DispatchEx(dispex);
 
     if (*(*This).node.vtbl).get_dispid.is_some() {
-        return (*(*This).node.vtbl).get_dispid.unwrap()(
+        return (*(*This).node.vtbl).get_dispid.unwrap_unchecked()(
             core::ptr::addr_of_mut!((*This).node),
             name,
             grfdex,
@@ -6547,7 +4310,7 @@ unsafe extern "C" fn HTMLElement_invoke(
     let mut This: *mut HTMLElement = impl_from_DispatchEx(dispex);
 
     if (*(*This).node.vtbl).invoke.is_some() {
-        return (*(*This).node.vtbl).invoke.expect("non-null function pointer")(
+        return (*(*This).node.vtbl).invoke.unwrap_unchecked()(
             &raw mut (*This).node,
             id,
             lcid,
@@ -6582,12 +4345,12 @@ unsafe extern "C" fn HTMLElement_populate_props(dispex: *mut DispatchEx) -> HRES
     }
 
     nsres = nsIDOMHTMLElement_GetAttributes((*This).nselem, core::ptr::addr_of_mut!(attrs));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     nsres = nsIDOMMozNamedAttrMap_GetLength(attrs, core::ptr::addr_of_mut!(len));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         nsIDOMMozNamedAttrMap_Release(attrs);
         return E_FAIL;
     }
@@ -6597,12 +4360,12 @@ unsafe extern "C" fn HTMLElement_populate_props(dispex: *mut DispatchEx) -> HRES
     while i < len {
         'body: {
             nsres = nsIDOMMozNamedAttrMap_Item(attrs, i as UINT32, core::ptr::addr_of_mut!(attr));
-            if NS_FAILED(nsres) {
+            if NS_FAILED!(nsres) {
                 break 'body;
             }
 
             nsres = nsIDOMAttr_GetNodeName(attr, core::ptr::addr_of_mut!(nsstr));
-            if NS_FAILED(nsres) {
+            if NS_FAILED!(nsres) {
                 nsIDOMAttr_Release(attr);
                 break 'body;
             }
@@ -6628,7 +4391,7 @@ unsafe extern "C" fn HTMLElement_populate_props(dispex: *mut DispatchEx) -> HRES
 
             nsres = nsIDOMAttr_GetNodeValue(attr, core::ptr::addr_of_mut!(nsstr));
             nsIDOMAttr_Release(attr);
-            if NS_FAILED(nsres) {
+            if NS_FAILED!(nsres) {
                 SysFreeString(name);
                 break 'body;
             }
@@ -6669,7 +4432,7 @@ unsafe extern "C" fn HTMLElement_get_event_target_ptr(
     return if (*(*This).node.vtbl).get_event_target_ptr.is_some() {
         (*(*This).node.vtbl)
             .get_event_target_ptr
-            .expect("non-null function pointer")(&raw mut (*This).node)
+            .unwrap_unchecked()(&raw mut (*This).node)
     } else {
         &raw mut (*This).node.event_target.ptr
     };
@@ -6678,18 +4441,13 @@ unsafe extern "C" fn HTMLElement_get_event_target_ptr(
 unsafe extern "C" fn HTMLElement_bind_event(dispex: *mut DispatchEx, eid: i32) {
     let This: *mut HTMLElement = impl_from_DispatchEx(dispex);
     ((*(*(*(*This).node.doc).node.event_target.dispex.data).vtbl).bind_event)
-        .expect("non-null function pointer")(
+        .unwrap_unchecked()(
         core::ptr::addr_of_mut!((*(*This).node.doc).node.event_target.dispex),
         eid,
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLElement_Init(
-    mut This: *mut HTMLElement,
-    mut doc: *mut HTMLDocumentNode,
-    mut nselem: *mut nsIDOMHTMLElement,
-    mut dispex_data: *mut dispex_static_data_t,
-) {
+pub unsafe extern "C" fn HTMLElement_Init(mut This: *mut HTMLElement, mut doc: *mut HTMLDocumentNode, mut nselem: *mut nsIDOMHTMLElement, mut dispex_data: *mut dispex_static_data_t) {
     (*This).IHTMLElement_iface.lpVtbl = &raw const HTMLElementVtbl;
     (*This).IHTMLElement2_iface.lpVtbl = &raw const HTMLElement2Vtbl;
     (*This).IHTMLElement3_iface.lpVtbl = &raw const HTMLElement3Vtbl;
@@ -6731,12 +4489,7 @@ pub unsafe extern "C" fn HTMLElement_Init(
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLElement_Create(
-    doc: *mut HTMLDocumentNode,
-    nsnode: *mut nsIDOMNode,
-    use_generic: BOOL,
-    ret: *mut *mut HTMLElement,
-) -> HRESULT {
+pub unsafe extern "C" fn HTMLElement_Create(doc: *mut HTMLDocumentNode, nsnode: *mut nsIDOMNode, use_generic: BOOL, ret: *mut *mut HTMLElement) -> HRESULT {
     let mut nselem: *mut nsIDOMHTMLElement = core::ptr::null_mut::<nsIDOMHTMLElement>();
     let mut class_name_str: nsAString = core::mem::zeroed::<nsAString>();
     let mut class_name: *const PRUnichar = core::ptr::null::<PRUnichar>();
@@ -6750,7 +4503,7 @@ pub unsafe extern "C" fn HTMLElement_Create(
         &raw const IID_nsIDOMHTMLElement,
         &raw mut nselem as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -6761,7 +4514,7 @@ pub unsafe extern "C" fn HTMLElement_Create(
 
     tag = get_tag_desc(class_name as *const WCHAR);
     if !tag.is_null() {
-        hres = (*tag).constructor.expect("non-null function pointer")(doc, nselem, &raw mut elem);
+        hres = (*tag).constructor.unwrap_unchecked()(doc, nselem, &raw mut elem);
     } else if use_generic != 0 {
         hres = HTMLGenericElement_Create(doc, nselem, &raw mut elem);
     } else {
@@ -6775,24 +4528,7 @@ pub unsafe extern "C" fn HTMLElement_Create(
         }
     }
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLElement_Create\0" as *const u8 as *const core::ffi::c_char,
-            4067 as core::ffi::c_int,
-            b"%s ret %p\n\0" as *const u8 as *const core::ffi::c_char,
-            debugstr_w(class_name as *const WCHAR),
-            elem,
-        );
-    }
+    WINE_TRACE!("%s ret %p\n", debugstr_w(class_name as *const WCHAR), elem);
 
     nsIDOMHTMLElement_Release(nselem);
     nsAString_Finish(&raw mut class_name_str);
@@ -6808,7 +4544,7 @@ pub unsafe extern "C" fn get_elem(doc: *mut HTMLDocumentNode, nselem: *mut nsIDO
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    hres = get_node(doc, nselem as *mut nsIDOMNode, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node(doc, nselem as *mut nsIDOMNode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     if hres < 0 {
         return hres;
     }
@@ -6820,9 +4556,9 @@ pub unsafe extern "C" fn get_elem(doc: *mut HTMLDocumentNode, nselem: *mut nsIDO
 unsafe extern "system" fn HTMLFiltersCollection_QueryInterface(iface: *mut IHTMLFiltersCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLFiltersCollection = impl_from_IHTMLFiltersCollection(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLFiltersCollection_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLFiltersCollection, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLFiltersCollection, riid) != false {
         *ppv = &raw mut (*This).IHTMLFiltersCollection_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -6846,7 +4582,7 @@ unsafe extern "system" fn HTMLFiltersCollection_Release(iface: *mut IHTMLFilters
     let ref_: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG);
 
     if ref_ == 0 {
-        heap_free(This);
+        heap_free((This).cast());
     }
 
     return ref_ as ULONG;
@@ -6924,7 +4660,7 @@ unsafe extern "system" fn HTMLFiltersCollection_get_length(
         return E_POINTER;
     }
 
-    DPRINT1!(
+    FIXME!(
         "(%p)->(%p) Always returning 0\n",
         This,
         p
@@ -6939,24 +4675,7 @@ unsafe extern "system" fn HTMLFiltersCollection_get__newEnum(
     p: *mut *mut IUnknown,
 ) -> HRESULT {
     let mut This: *mut HTMLFiltersCollection = impl_from_IHTMLFiltersCollection(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFiltersCollection_get__newEnum\0" as *const u8 as *const ::core::ffi::c_char,
-            4187 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -6966,25 +4685,7 @@ unsafe extern "system" fn HTMLFiltersCollection_item(
     mut pvarResult: *mut VARIANT,
 ) -> HRESULT {
     let mut This: *mut HTMLFiltersCollection = impl_from_IHTMLFiltersCollection(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFiltersCollection_item\0" as *const u8 as *const ::core::ffi::c_char,
-            4194 as ::core::ffi::c_int,
-            b"(%p)->(%p, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pvarIndex,
-            pvarResult,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p, %p)\n", This, pvarIndex, pvarResult);
     return E_NOTIMPL;
 }
 
@@ -7006,7 +4707,7 @@ unsafe extern "C" fn HTMLFiltersCollection_get_dispid(
         return DISP_E_UNKNOWNNAME;
     }
 
-    *dispid = (MSHTML_DISPID_CUSTOM_MIN + idx) as DISPID;
+    *dispid = (MSHTML_DISPID_CUSTOM_MIN + (idx as u32)) as DISPID;
 
     return S_OK;
 }
@@ -7021,47 +4722,10 @@ unsafe extern "C" fn HTMLFiltersCollection_invoke(
     mut ei: *mut EXCEPINFO,
     mut caller: *mut IServiceProvider,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFiltersCollection_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-            4229 as ::core::ffi::c_int,
-            b"(%p)->(%x %x %x %p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            dispex,
-            id,
-            lcid,
-            flags as ::core::ffi::c_int,
-            params,
-            res,
-            ei,
-        );
-    }
-    *V_VT(res) = VT_DISPATCH;
+    WINE_TRACE!("(%p)->(%x %x %x %p %p %p)\n", dispex, id, lcid, flags as ::core::ffi::c_int, params, res, ei);
+    V_VT!(res) = (VT_DISPATCH as u16);
     *V_DISPATCH(res) = core::ptr::null_mut::<IDispatch>();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLFiltersCollection_invoke\0" as *const u8 as *const ::core::ffi::c_char,
-            4234 as ::core::ffi::c_int,
-            b"always returning NULL\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_FIXME!("always returning NULL\n");
     return S_OK;
 }
 
@@ -7087,13 +4751,13 @@ unsafe extern "C" fn impl_from_IHTMLAttributeCollection(
 unsafe extern "system" fn HTMLAttributeCollection_QueryInterface(iface: *mut IHTMLAttributeCollection, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAttributeCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLAttributeCollection), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLAttributeCollection), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAttributeCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLAttributeCollection2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLAttributeCollection2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAttributeCollection2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLAttributeCollection3), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLAttributeCollection3), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLAttributeCollection3_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -7115,24 +4779,7 @@ unsafe extern "system" fn HTMLAttributeCollection_AddRef(
 ) -> ULONG {
     let mut This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAttributeCollection_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            4307 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -7142,14 +4789,14 @@ unsafe extern "system" fn HTMLAttributeCollection_Release(iface: *mut IHTMLAttri
 
     if ref_0 == 0 {
         while list_empty(core::ptr::addr_of_mut!((*This).attrs)) == 0 {
-            let attr: *mut HTMLDOMAttribute = LIST_ENTRY(list_head(core::ptr::addr_of_mut!((*This).attrs)), HTMLDOMAttribute, entry);
+            let attr: *mut HTMLDOMAttribute = LIST_ENTRY!(list_head(core::ptr::addr_of_mut!((*This).attrs)), HTMLDOMAttribute, entry);
 
             list_remove(core::ptr::addr_of_mut!((*attr).entry));
             (*attr).elem = core::ptr::null_mut();
             IHTMLDOMAttribute_Release(core::ptr::addr_of_mut!((*attr).IHTMLDOMAttribute_iface));
         }
 
-        heap_free(This);
+        heap_free((This).cast());
     }
 
     return ref_0 as ULONG;
@@ -7331,24 +4978,7 @@ unsafe extern "system" fn HTMLAttributeCollection__newEnum(
     mut p: *mut *mut IUnknown,
 ) -> HRESULT {
     let mut This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAttributeCollection__newEnum\0" as *const u8 as *const ::core::ffi::c_char,
-            4467 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -7358,12 +4988,12 @@ unsafe extern "system" fn HTMLAttributeCollection_item(iface: *mut IHTMLAttribut
     let mut id: DISPID = 0;
     let mut hres: HRESULT;
 
-    match V_VT(name) {
+    match (V_VT!(name)) as i32 {
         VT_I4 => {
             hres = get_attr_dispid_by_idx(This, core::ptr::addr_of_mut!(V_I4(name)), core::ptr::addr_of_mut!(id));
         }
         VT_BSTR => {
-            hres = get_attr_dispid_by_name(This, V_BSTR(name), core::ptr::addr_of_mut!(id));
+            hres = get_attr_dispid_by_name(This, V_BSTR!(name), core::ptr::addr_of_mut!(id));
         }
         _ => {
             FIXME!("unsupported name %s\n", debugstr_variant(name));
@@ -7480,25 +5110,7 @@ unsafe extern "system" fn HTMLAttributeCollection2_getNamedItem(
     let mut attr: *mut HTMLDOMAttribute = core::ptr::null_mut::<HTMLDOMAttribute>();
     let mut id: DISPID = 0;
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAttributeCollection2_getNamedItem\0" as *const u8 as *const ::core::ffi::c_char,
-            4578 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrName as *const WCHAR),
-            newretNode,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_w(bstrName as *const WCHAR), newretNode);
 
     hres = get_attr_dispid_by_name(This, bstrName, &raw mut id);
     if hres == DISP_E_UNKNOWNNAME {
@@ -7522,7 +5134,7 @@ unsafe extern "system" fn HTMLAttributeCollection2_setNamedItem(
     mut newretNode: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let mut This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection2(iface);
-    DPRINT1!("(%p)->(%p %p)\n", This, ppNode, newretNode);
+    FIXME!("(%p)->(%p %p)\n", This, ppNode, newretNode);
     return E_NOTIMPL;
 }
 
@@ -7532,26 +5144,7 @@ unsafe extern "system" fn HTMLAttributeCollection2_removeNamedItem(
     mut newretNode: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let mut This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAttributeCollection2_removeNamedItem\0" as *const u8
-                as *const ::core::ffi::c_char,
-            4608 as ::core::ffi::c_int,
-            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_w(bstrName as *const WCHAR),
-            newretNode,
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(bstrName as *const WCHAR), newretNode);
     return E_NOTIMPL;
 }
 
@@ -7642,21 +5235,7 @@ unsafe extern "system" fn HTMLAttributeCollection3_setNamedItem(
     ppNodeOut: *mut *mut IHTMLDOMAttribute,
 ) -> HRESULT {
     let This: *mut HTMLAttributeCollection = impl_from_IHTMLAttributeCollection3(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0".as_ptr() as *const i8,
-            b"HTMLAttributeCollection3_setNamedItem\0".as_ptr() as *const i8,
-            4689i32,
-            b"(%p)->(%p %p)\n\0".as_ptr() as *const i8,
-            This,
-            pNodeIn,
-            ppNodeOut,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, pNodeIn, ppNodeOut);
     return E_NOTIMPL;
 }
 
@@ -7678,25 +5257,7 @@ unsafe extern "system" fn HTMLAttributeCollection3_item(
     let mut attr: *mut HTMLDOMAttribute = ::core::ptr::null_mut::<HTMLDOMAttribute>();
     let mut id: DISPID = 0;
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLAttributeCollection3_item\0" as *const u8 as *const ::core::ffi::c_char,
-            4708 as ::core::ffi::c_int,
-            b"(%p)->(%d %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            index,
-            ppNodeOut,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d %p)\n", This, index, ppNodeOut);
     hres = get_attr_dispid_by_idx(This, &raw mut index, &raw mut id);
     if hres == DISP_E_UNKNOWNNAME {
         return E_INVALIDARG;
@@ -7736,26 +5297,7 @@ unsafe extern "C" fn HTMLAttributeCollection_get_dispid(
     let mut attr: *mut HTMLDOMAttribute = core::ptr::null_mut::<HTMLDOMAttribute>();
     let mut pos: LONG = 0;
     let mut hres: HRESULT = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLAttributeCollection_get_dispid\0" as *const u8 as *const core::ffi::c_char,
-            4757 as core::ffi::c_int,
-            b"(%p)->(%s %x %p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            debugstr_w(name as *const WCHAR),
-            flags,
-            dispid,
-        );
-    }
+    WINE_TRACE!("(%p)->(%s %x %p)\n", This, debugstr_w(name as *const WCHAR), flags, dispid);
 
     hres = get_attr_dispid_by_name(This, name, dispid);
     if hres < 0 {
@@ -7768,7 +5310,7 @@ unsafe extern "C" fn HTMLAttributeCollection_get_dispid(
     }
     IHTMLDOMAttribute_Release(&raw mut (*attr).IHTMLDOMAttribute_iface);
 
-    *dispid = (MSHTML_DISPID_CUSTOM_MIN + pos) as DISPID;
+    *dispid = (MSHTML_DISPID_CUSTOM_MIN + (pos as u32)) as DISPID;
     return S_OK;
 }
 
@@ -7784,12 +5326,12 @@ unsafe extern "C" fn HTMLAttributeCollection_invoke(
 ) -> HRESULT {
     let This: *mut HTMLAttributeCollection = HTMLAttributeCollection_from_DispatchEx(dispex);
 
-    match flags {
+    match (flags) as u32 {
         DISPATCH_PROPERTYGET => {
             let mut iter: *mut HTMLDOMAttribute = core::ptr::null_mut::<HTMLDOMAttribute>();
             let mut pos: DWORD = 0;
 
-            pos = (id as i32 - MSHTML_DISPID_CUSTOM_MIN) as DWORD;
+            pos = (id as i32 - (MSHTML_DISPID_CUSTOM_MIN as i32)) as DWORD;
 
             iter = ((*This).attrs.next as *mut u8).offset(
                 -(core::mem::offset_of!(HTMLDOMAttribute, entry) as isize),
@@ -7813,7 +5355,7 @@ unsafe extern "C" fn HTMLAttributeCollection_invoke(
         }
 
         _ => {
-            FIXME!("unimplemented flags %x\n", flags);
+            FIXME!("unimplemented flags %x\n", flags as core::ffi::c_uint);
             return E_NOTIMPL;
         }
     }
@@ -8155,10 +5697,10 @@ pub static HTMLElement4Vtbl: IHTMLElement4Vtbl = IHTMLElement4Vtbl {
 };
 
 /// htmlelem.c:3852 `static const NodeImplVtbl HTMLElementImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: HTMLElement_cpc,
+    cpc_entries: (HTMLElement_cpc).as_ptr(),
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

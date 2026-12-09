@@ -6,14 +6,9 @@ use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
 use crate::mshtml::htmlevent::release_event_target;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-    static mut __wine_dbch___default: *mut __wine_debug_channel;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -97,9 +92,9 @@ unsafe extern "C" fn impl_from_IEnumVARIANT(
 unsafe extern "system" fn HTMLDOMChildrenCollectionEnum_QueryInterface(iface: *mut IEnumVARIANT, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLDOMChildrenCollectionEnum = impl_from_IEnumVARIANT(iface);
 
-    if IsEqualGUID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 {
+    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IEnumVARIANT_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != 0 {
+    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IEnumVARIANT_iface) as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -112,24 +107,7 @@ unsafe extern "system" fn HTMLDOMChildrenCollectionEnum_QueryInterface(iface: *m
 unsafe extern "system" fn HTMLDOMChildrenCollectionEnum_AddRef(mut iface: *mut IEnumVARIANT) -> ULONG {
     let mut This: *mut HTMLDOMChildrenCollectionEnum = impl_from_IEnumVARIANT(iface);
     let mut ref_: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMChildrenCollectionEnum_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            77 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_);
     return ref_ as ULONG;
 }
 
@@ -180,7 +158,7 @@ unsafe extern "system" fn HTMLDOMChildrenCollectionEnum_Next(
         hres = get_node(
             (*(*This).col).doc,
             nsnode,
-            TRUE,
+            (TRUE) as BOOL,
             core::ptr::addr_of_mut!(node),
         );
         nsIDOMNode_Release(nsnode);
@@ -243,9 +221,9 @@ unsafe extern "C" fn impl_from_IHTMLDOMChildrenCollection(
 unsafe extern "system" fn HTMLDOMChildrenCollection_QueryInterface(iface: *mut IHTMLDOMChildrenCollection, riid: REFIID, ppv: *mut *mut c_void) -> HRESULT {
     let mut This: *mut HTMLDOMChildrenCollection = impl_from_IHTMLDOMChildrenCollection(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMChildrenCollection_iface) as *mut c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLDOMChildrenCollection), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMChildrenCollection), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMChildrenCollection_iface) as *mut c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -343,21 +321,7 @@ unsafe extern "system" fn HTMLDOMChildrenCollection_get__newEnum(
 ) -> HRESULT {
     let This: *mut HTMLDOMChildrenCollection = impl_from_IHTMLDOMChildrenCollection(iface);
     let mut ret: *mut HTMLDOMChildrenCollectionEnum = core::ptr::null_mut::<HTMLDOMChildrenCollectionEnum>();
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDOMChildrenCollection_get__newEnum\0" as *const u8 as *const i8,
-            287 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     ret = heap_alloc(core::mem::size_of::<HTMLDOMChildrenCollectionEnum>() as size_t)
         as *mut HTMLDOMChildrenCollectionEnum;
     if ret.is_null() {
@@ -397,12 +361,12 @@ unsafe extern "system" fn HTMLDOMChildrenCollection_item(iface: *mut IHTMLDOMChi
     }
 
     nsres = nsIDOMNodeList_Item((*This).nslist, index as UINT32, core::ptr::addr_of_mut!(nsnode));
-    if NS_FAILED(nsres) || nsnode.is_null() {
+    if NS_FAILED!(nsres) || nsnode.is_null() {
         ERR!("Item failed: %08x\n", nsres);
         return E_FAIL;
     }
 
-    hres = get_node((*This).doc, nsnode, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).doc, nsnode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     if hres < 0 {
         return hres;
     }
@@ -442,23 +406,7 @@ unsafe extern "C" fn HTMLDOMChildrenCollection_get_dispid(
         return DISP_E_UNKNOWNNAME;
     }
     *dispid = (DISPID_CHILDCOL_0 as DWORD).wrapping_add(idx) as DISPID;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMChildrenCollection_get_dispid\0" as *const u8 as *const ::core::ffi::c_char,
-            375 as ::core::ffi::c_int,
-            b"ret %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-            *dispid,
-        );
-    }
+    WINE_TRACE!("ret %x\n", *dispid);
     return S_OK;
 }
 
@@ -486,7 +434,7 @@ unsafe extern "C" fn HTMLDOMChildrenCollection_invoke(
         caller
     );
 
-    match flags as i32 {
+    match (flags as i32) as u32 {
         DISPATCH_PROPERTYGET => {
             let mut disp: *mut IDispatch = core::ptr::null_mut::<IDispatch>();
             let mut hres: HRESULT = 0;
@@ -549,65 +497,31 @@ unsafe extern "system" fn HTMLDOMNode_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
 
-    return ((*(*This).vtbl).qi).expect("non-null function pointer")(This, riid, ppv);
+    return ((*(*This).vtbl).qi).unwrap_unchecked()(This, riid, ppv);
 }
 
 unsafe extern "system" fn HTMLDOMNode_AddRef(iface: *mut IHTMLDOMNode) -> ULONG {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
     let mut ref_0: LONG = 0;
 
-    ref_0 = ccref_incr(
+    ref_0 = (ccref_incr.unwrap_unchecked())(
         core::ptr::addr_of_mut!((*This).ccref),
         core::ptr::addr_of_mut!((*This).IHTMLDOMNode_iface) as *mut nsISupports,
     ) as LONG;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            471 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
 
     return ref_0 as ULONG;
 }
 
 unsafe extern "system" fn HTMLDOMNode_Release(iface: *mut IHTMLDOMNode) -> ULONG {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
-    let mut ref_0: LONG = ccref_decr(
+    let mut ref_0: LONG = (ccref_decr.unwrap_unchecked())(
         &raw mut (*This).ccref,
         &raw mut (*This).IHTMLDOMNode_iface as *mut nsISupports,
         ::core::ptr::null_mut::<ExternalCycleCollectionParticipant>(),
     ) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_Release\0" as *const u8 as *const ::core::ffi::c_char,
-            481 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -666,11 +580,11 @@ unsafe extern "system" fn HTMLDOMNode_Invoke(
 
 unsafe extern "system" fn HTMLDOMNode_get_nodeType(iface: *mut IHTMLDOMNode, p: *mut LONG) -> HRESULT {
     let This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
-    let mut type_: UINT16 = (-(1)) as UINT16;
+    let mut type_: UINT16 = (1 as u16).wrapping_neg() as UINT16;
 
     nsIDOMNode_GetNodeType((*This).nsnode, core::ptr::addr_of_mut!(type_));
 
-    match type_ as i32 {
+    match (type_ as i32) as u32 {
         ELEMENT_NODE => {
             *p = 1 as LONG;
         }
@@ -690,7 +604,7 @@ unsafe extern "system" fn HTMLDOMNode_get_nodeType(iface: *mut IHTMLDOMNode, p: 
             // FIXME:
             // According to MSDN only ELEMENT_NODE and TEXT_NODE are supported.
             // It needs more tests.
-            FIXME!("type %u\n", type_);
+            FIXME!("type %u\n", type_ as core::ffi::c_uint);
             *p = 0 as LONG;
         }
     }
@@ -706,7 +620,7 @@ unsafe extern "system" fn HTMLDOMNode_get_parentNode(iface: *mut IHTMLDOMNode, p
     let mut hres: HRESULT = 0;
 
     nsres = nsIDOMNode_GetParentNode((*This).nsnode, core::ptr::addr_of_mut!(nsnode));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetParentNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -716,7 +630,7 @@ unsafe extern "system" fn HTMLDOMNode_get_parentNode(iface: *mut IHTMLDOMNode, p
         return S_OK;
     }
 
-    hres = get_node((*This).doc, nsnode, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).doc, nsnode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     nsIDOMNode_Release(nsnode);
     if hres < 0 {
         return hres;
@@ -728,15 +642,15 @@ unsafe extern "system" fn HTMLDOMNode_get_parentNode(iface: *mut IHTMLDOMNode, p
 
 unsafe extern "system" fn HTMLDOMNode_hasChildNodes(iface: *mut IHTMLDOMNode, fChildren: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
-    let mut has_child: cpp_bool = FALSE;
+    let mut has_child: cpp_bool = (FALSE) as cpp_bool;
     let mut nsres: nsresult;
 
     nsres = nsIDOMNode_HasChildNodes((*This).nsnode, &mut has_child as *mut cpp_bool);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("HasChildNodes failed: %08x\n", nsres);
     }
 
-    *fChildren = if has_child { VARIANT_TRUE } else { VARIANT_FALSE };
+    *fChildren = if ((has_child) != 0) { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
 }
 
@@ -746,7 +660,7 @@ unsafe extern "system" fn HTMLDOMNode_get_childNodes(iface: *mut IHTMLDOMNode, p
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMNode_GetChildNodes((*This).nsnode, core::ptr::addr_of_mut!(nslist));
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("GetChildNodes failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -763,7 +677,7 @@ unsafe extern "system" fn HTMLDOMNode_get_attributes(iface: *mut IHTMLDOMNode, p
     let mut hres: HRESULT = 0;
 
     if (*(*This).vtbl).get_attr_col.is_some() {
-        hres = (*(*This).vtbl).get_attr_col.expect("non-null function pointer")(This, core::ptr::addr_of_mut!(col));
+        hres = (*(*This).vtbl).get_attr_col.unwrap_unchecked()(This, core::ptr::addr_of_mut!(col));
         if hres < 0 {
             return hres;
         }
@@ -796,7 +710,7 @@ unsafe extern "system" fn HTMLDOMNode_insertBefore(
     }
 
     'sw: {
-        match V_VT(core::ptr::addr_of_mut!(refChild)) {
+        match (V_VT!(core::ptr::addr_of_mut!(refChild))) as i32 {
             VT_NULL => {}
             VT_DISPATCH => {
                 let mut ref_iface: *mut IHTMLDOMNode = core::ptr::null_mut();
@@ -843,7 +757,7 @@ unsafe extern "system" fn HTMLDOMNode_insertBefore(
             },
             core::ptr::addr_of_mut!(nsnode),
         );
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("InsertBefore failed: %08x\n", nsres);
             hres = E_FAIL;
         }
@@ -859,7 +773,7 @@ unsafe extern "system" fn HTMLDOMNode_insertBefore(
     hres = get_node(
         (*This).doc,
         nsnode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(node_obj),
     );
     nsIDOMNode_Release(nsnode);
@@ -891,12 +805,12 @@ unsafe extern "system" fn HTMLDOMNode_removeChild(
 
     nsres = nsIDOMNode_RemoveChild((*This).nsnode, (*node_obj).nsnode, core::ptr::addr_of_mut!(nsnode));
     node_release(node_obj);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("RemoveChild failed: %08x\n", nsres);
         return E_FAIL;
     }
 
-    hres = get_node((*This).doc, nsnode, TRUE, core::ptr::addr_of_mut!(node_obj));
+    hres = get_node((*This).doc, nsnode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node_obj));
     nsIDOMNode_Release(nsnode);
     if hres < 0 {
         return hres;
@@ -920,23 +834,7 @@ unsafe extern "system" fn HTMLDOMNode_replaceChild(
     let mut nsres: nsresult = 0;
     let mut hres: HRESULT = 0;
 
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const i8,
-            b"HTMLDOMNode_replaceChild\0" as *const u8 as *const i8,
-            750 as i32,
-            b"(%p)->(%p %p %p)\n\0" as *const u8 as *const i8,
-            This,
-            newChild,
-            oldChild,
-            node,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p %p %p)\n", This, newChild, oldChild, node);
 
     node_new = get_node_obj(newChild);
     if node_new.is_null() {
@@ -957,14 +855,14 @@ unsafe extern "system" fn HTMLDOMNode_replaceChild(
     );
     node_release(node_new);
     node_release(node_old);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
     hres = get_node(
         (*This).doc,
         nsnode,
-        TRUE,
+        (TRUE) as BOOL,
         core::ptr::addr_of_mut!(ret_node),
     );
     nsIDOMNode_Release(nsnode);
@@ -988,12 +886,12 @@ unsafe extern "system" fn HTMLDOMNode_cloneNode(
     let mut hres: HRESULT;
 
     nsres = nsIDOMNode_CloneNode((*This).nsnode, fDeep != VARIANT_FALSE, 1, core::ptr::addr_of_mut!(nsnode));
-    if NS_FAILED(nsres) || nsnode.is_null() {
+    if NS_FAILED!(nsres) || nsnode.is_null() {
         ERR!("CloneNode failed: %08x\n", nsres);
         return E_FAIL;
     }
 
-    hres = ((*(*This).vtbl).clone.expect("non-null function pointer"))(This, nsnode, core::ptr::addr_of_mut!(new_node));
+    hres = ((*(*This).vtbl).clone.unwrap_unchecked())(This, nsnode, core::ptr::addr_of_mut!(new_node));
     if hres < 0 {
         return hres;
     }
@@ -1013,25 +911,7 @@ unsafe extern "system" fn HTMLDOMNode_swapNode(
     swappedNode: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_swapNode\0" as *const u8 as *const ::core::ffi::c_char,
-            814 as ::core::ffi::c_int,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            otherNode,
-            swappedNode,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, otherNode, swappedNode);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDOMNode_replaceNode(
@@ -1040,25 +920,7 @@ unsafe extern "system" fn HTMLDOMNode_replaceNode(
     replaced: *mut *mut IHTMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_replaceNode\0" as *const u8 as *const ::core::ffi::c_char,
-            822 as ::core::ffi::c_int,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            replacement,
-            replaced,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, replacement, replaced);
     return E_NOTIMPL;
 }
 
@@ -1082,12 +944,12 @@ unsafe extern "system" fn HTMLDOMNode_appendChild(
 
     nsres = nsIDOMNode_AppendChild((*This).nsnode, (*node_obj).nsnode, core::ptr::addr_of_mut!(nsnode));
     node_release(node_obj);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("AppendChild failed: %08x\n", nsres);
         return E_FAIL;
     }
 
-    hres = get_node((*This).doc, nsnode, TRUE, core::ptr::addr_of_mut!(node_obj));
+    hres = get_node((*This).doc, nsnode, (TRUE) as BOOL, core::ptr::addr_of_mut!(node_obj));
     nsIDOMNode_Release(nsnode);
     if hres < 0 {
         return hres;
@@ -1101,24 +963,7 @@ unsafe extern "system" fn HTMLDOMNode_get_nodeName(iface: *mut IHTMLDOMNode, p: 
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
     let mut name: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_get_nodeName\0" as *const u8 as *const ::core::ffi::c_char,
-            864 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(&raw mut name, core::ptr::null::<PRUnichar>());
     nsres = nsIDOMNode_GetNodeName((*This).nsnode, &raw mut name);
     return return_nsstr(nsres, &raw mut name, p);
@@ -1130,7 +975,7 @@ unsafe extern "system" fn HTMLDOMNode_put_nodeValue(
 ) -> HRESULT {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(iface);
 
-    match V_VT(&raw mut v) {
+    match (V_VT!(&raw mut v)) as i32 {
         VT_BSTR => {
             let mut val_str: nsAString = __WIDL_nsiface_generated_name_0000000B {
                 v: ::core::ptr::null_mut::<::core::ffi::c_void>(),
@@ -1139,7 +984,7 @@ unsafe extern "system" fn HTMLDOMNode_put_nodeValue(
                 d3: ::core::ptr::null_mut::<::core::ffi::c_void>(),
             };
 
-            nsAString_InitDepend(&raw mut val_str, V_BSTR(&raw mut v));
+            nsAString_InitDepend(&raw mut val_str, V_BSTR!(&raw mut v));
             nsIDOMNode_SetNodeValue((*This).nsnode, &raw mut val_str);
             nsAString_Finish(&raw mut val_str);
 
@@ -1166,24 +1011,7 @@ unsafe extern "system" fn HTMLDOMNode_get_nodeValue(
         d2: 0,
         d3: core::ptr::null_mut::<core::ffi::c_void>(),
     };
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMNode_get_nodeValue\0" as *const u8 as *const core::ffi::c_char,
-            901 as core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsAString_Init(core::ptr::addr_of_mut!(val_str), core::ptr::null::<PRUnichar>());
     nsIDOMNode_GetNodeValue((*This).nsnode, core::ptr::addr_of_mut!(val_str));
     nsAString_GetData(core::ptr::addr_of_mut!(val_str), core::ptr::addr_of_mut!(val));
@@ -1212,7 +1040,7 @@ unsafe extern "system" fn HTMLDOMNode_get_firstChild(iface: *mut IHTMLDOMNode, p
         return S_OK;
     }
 
-    hres = get_node((*This).doc, nschild, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).doc, nschild, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     nsIDOMNode_Release(nschild);
     if hres < 0 {
         return hres;
@@ -1234,7 +1062,7 @@ unsafe extern "system" fn HTMLDOMNode_get_lastChild(iface: *mut IHTMLDOMNode, p:
         return S_OK;
     }
 
-    hres = get_node((*This).doc, nschild, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).doc, nschild, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     nsIDOMNode_Release(nschild);
     if hres < 0 {
         return hres;
@@ -1256,7 +1084,7 @@ unsafe extern "system" fn HTMLDOMNode_get_previousSibling(iface: *mut IHTMLDOMNo
         return S_OK;
     }
 
-    hres = get_node((*This).doc, nschild, TRUE, core::ptr::addr_of_mut!(node));
+    hres = get_node((*This).doc, nschild, (TRUE) as BOOL, core::ptr::addr_of_mut!(node));
     nsIDOMNode_Release(nschild);
     if hres < 0 {
         return hres;
@@ -1271,27 +1099,14 @@ unsafe extern "system" fn HTMLDOMNode_get_nextSibling(iface: *mut IHTMLDOMNode, 
     let mut nssibling: *mut nsIDOMNode = core::ptr::null_mut();
     let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
     let mut hres: HRESULT = 0;
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0" as *const u8 as *const i8,
-            b"HTMLDOMNode_get_nextSibling\0" as *const u8 as *const i8,
-            998 as i32,
-            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsIDOMNode_GetNextSibling((*This).nsnode, &raw mut nssibling);
     if nssibling.is_null() {
         *p = core::ptr::null_mut();
         return S_OK;
     }
 
-    hres = get_node((*This).doc, nssibling, TRUE, &raw mut node);
+    hres = get_node((*This).doc, nssibling, (TRUE) as BOOL, &raw mut node);
     nsIDOMNode_Release(nssibling);
     if hres < 0 {
         return hres;
@@ -1412,19 +1227,19 @@ unsafe extern "system" fn HTMLDOMNode2_get_ownerDocument(iface: *mut IHTMLDOMNod
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HTMLDOMNode_QI(This: *mut HTMLDOMNode, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+pub unsafe extern "C" fn HTMLDOMNode_QI(This: *mut HTMLDOMNode, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMNode_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IDispatch), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDispatch), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMNode_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLDOMNode), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMNode), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMNode_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLDOMNode2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMNode2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMNode2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_nsXPCOMCycleCollectionParticipant), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsXPCOMCycleCollectionParticipant), riid) != false {
         *ppv = core::ptr::addr_of_mut!(node_ccp) as *mut core::ffi::c_void;
         return NS_OK;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_nsCycleCollectionISupports), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsCycleCollectionISupports), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMNode_iface) as *mut core::ffi::c_void;
         return NS_OK;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).event_target.dispex), riid, ppv) != 0 {
@@ -1451,7 +1266,7 @@ pub unsafe extern "C" fn HTMLDOMNode_destructor(This: *mut HTMLDOMNode) {
         htmldoc_release(core::ptr::addr_of_mut!((*(*This).doc).basedoc));
     }
     if !(*This).event_target.ptr.is_null() {
-        release_event_target((*This).event_target.ptr);
+        release_event_target(((*This).event_target.ptr).cast());
     }
 }
 
@@ -1465,7 +1280,7 @@ pub unsafe extern "C" fn HTMLDOMNode_Init(doc: *mut HTMLDocumentNode, node: *mut
     (*node).IHTMLDOMNode_iface.lpVtbl = core::ptr::addr_of!(HTMLDOMNodeVtbl);
     (*node).IHTMLDOMNode2_iface.lpVtbl = core::ptr::addr_of!(HTMLDOMNode2Vtbl);
 
-    ccref_init(core::ptr::addr_of_mut!((*node).ccref), 1);
+    (ccref_init.unwrap_unchecked())(core::ptr::addr_of_mut!((*node).ccref), 1);
 
     if core::ptr::addr_of_mut!((*doc).node) != node {
         htmldoc_addref(core::ptr::addr_of_mut!((*doc).basedoc));
@@ -1485,10 +1300,10 @@ unsafe extern "C" fn create_node(doc: *mut HTMLDocumentNode, nsnode: *mut nsIDOM
 
     nsIDOMNode_GetNodeType(nsnode, core::ptr::addr_of_mut!(node_type));
 
-    match node_type as i32 {
+    match (node_type as i32) as u32 {
         ELEMENT_NODE => {
             let mut elem: *mut HTMLElement = core::ptr::null_mut();
-            hres = HTMLElement_Create(doc, nsnode, FALSE, core::ptr::addr_of_mut!(elem));
+            hres = HTMLElement_Create(doc, nsnode, (FALSE) as BOOL, core::ptr::addr_of_mut!(elem));
             if hres < 0 {
                 return hres;
             }
@@ -1530,45 +1345,29 @@ unsafe extern "C" fn create_node(doc: *mut HTMLDocumentNode, nsnode: *mut nsIDOM
     return S_OK;
 }
 
-unsafe extern "C" fn HTMLDOMNode_traverse(
+unsafe extern "system" fn HTMLDOMNode_traverse(
     ccp: *mut core::ffi::c_void,
     p: *mut core::ffi::c_void,
     cb: *mut nsCycleCollectionTraversalCallback,
 ) -> nsresult {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(p as *mut IHTMLDOMNode);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMNode_traverse\0" as *const u8 as *const core::ffi::c_char,
-            1271 as core::ffi::c_int,
-            b"%p\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("%p\n", This);
 
-    describe_cc_node(
+    (describe_cc_node.unwrap_unchecked())(
         &raw mut (*This).ccref,
         b"HTMLDOMNode\0" as *const u8 as *const core::ffi::c_char,
         cb,
     );
 
     if !(*This).nsnode.is_null() {
-        note_cc_edge(
+        (note_cc_edge.unwrap_unchecked())(
             (*This).nsnode as *mut nsISupports,
             b"This->nsnode\0" as *const u8 as *const core::ffi::c_char,
             cb,
         );
     }
     if !(*This).doc.is_null() && &raw mut (*(*This).doc).node != This {
-        note_cc_edge(
+        (note_cc_edge.unwrap_unchecked())(
             &raw mut (*(*This).doc).node.IHTMLDOMNode_iface as *mut nsISupports,
             b"This->doc\0" as *const u8 as *const core::ffi::c_char,
             cb,
@@ -1583,27 +1382,11 @@ unsafe extern "C" fn HTMLDOMNode_traverse(
     return NS_OK;
 }
 
-unsafe extern "C" fn HTMLDOMNode_unlink(mut p: *mut ::core::ffi::c_void) -> nsresult {
+unsafe extern "system" fn HTMLDOMNode_unlink(mut p: *mut ::core::ffi::c_void) -> nsresult {
     let mut This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(p as *mut IHTMLDOMNode);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/htmlnode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HTMLDOMNode_unlink\0" as *const u8 as *const ::core::ffi::c_char,
-            1291 as ::core::ffi::c_int,
-            b"%p\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_TRACE!("%p\n", This);
     if (*(*This).vtbl).unlink.is_some() {
-        (*(*This).vtbl).unlink.expect("non-null function pointer")(This);
+        (*(*This).vtbl).unlink.unwrap_unchecked()(This);
     }
     dispex_unlink(core::ptr::addr_of_mut!((*This).event_target.dispex));
     if !(*This).nsnode.is_null() {
@@ -1621,13 +1404,13 @@ unsafe extern "C" fn HTMLDOMNode_unlink(mut p: *mut ::core::ffi::c_void) -> nsre
     return NS_OK;
 }
 
-unsafe extern "C" fn HTMLDOMNode_delete_cycle_collectable(p: *mut core::ffi::c_void) {
+unsafe extern "system" fn HTMLDOMNode_delete_cycle_collectable(p: *mut core::ffi::c_void) {
     let This: *mut HTMLDOMNode = impl_from_IHTMLDOMNode(p as *mut IHTMLDOMNode);
 
     if (*(*This).vtbl).unlink.is_some() {
-        (*(*This).vtbl).unlink.expect("non-null function pointer")(This);
+        (*(*This).vtbl).unlink.unwrap_unchecked()(This);
     }
-    (*(*This).vtbl).destructor.expect("non-null function pointer")(This);
+    (*(*This).vtbl).destructor.unwrap_unchecked()(This);
     release_dispex(core::ptr::addr_of_mut!((*This).event_target.dispex));
     heap_free(This as *mut core::ffi::c_void);
 }
@@ -1636,34 +1419,23 @@ pub unsafe extern "C" fn init_node_cc() {
     static mut node_ccp_callback: CCObjCallback = unsafe {
         CCObjCallback {
             traverse: Some(
-                HTMLDOMNode_traverse
-                    as unsafe extern "C" fn(
-                        *mut ::core::ffi::c_void,
-                        *mut ::core::ffi::c_void,
-                        *mut nsCycleCollectionTraversalCallback,
-                    ) -> nsresult,
+                HTMLDOMNode_traverse,
             ),
             unlink: Some(
-                HTMLDOMNode_unlink as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> nsresult,
+                HTMLDOMNode_unlink,
             ),
             delete_cycle_collectable: Some(
-                HTMLDOMNode_delete_cycle_collectable
-                    as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> (),
+                HTMLDOMNode_delete_cycle_collectable,
             ),
         }
     };
-    ccp_init(
+    (ccp_init.unwrap_unchecked())(
         core::ptr::addr_of_mut!(node_ccp),
         core::ptr::addr_of!(node_ccp_callback),
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_node(
-    This: *mut HTMLDocumentNode,
-    nsnode: *mut nsIDOMNode,
-    create: BOOL,
-    ret: *mut *mut HTMLDOMNode,
-) -> HRESULT {
+pub unsafe extern "C" fn get_node(This: *mut HTMLDocumentNode, nsnode: *mut nsIDOMNode, create: BOOL, ret: *mut *mut HTMLDOMNode) -> HRESULT {
     let mut unk: *mut nsISupports = core::ptr::null_mut();
     let mut nsres: nsresult;
 
@@ -1754,10 +1526,10 @@ pub static HTMLDOMNode2Vtbl: IHTMLDOMNode2Vtbl = IHTMLDOMNode2Vtbl {
 };
 
 /// htmlnode.c:1189 `static const NodeImplVtbl HTMLDOMNodeImplVtbl`  (slot order: rust:types_amd64.rs)
-pub static HTMLDOMNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
+pub static mut HTMLDOMNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDOMNode_QI),
     destructor: Some(HTMLDOMNode_destructor),
-    cpc_entries: HTMLDOMNode_cpc,
+    cpc_entries: (HTMLDOMNode_cpc).as_ptr(),
     clone: Some(HTMLDOMNode_clone),
     handle_event: None,
     get_attr_col: None,
