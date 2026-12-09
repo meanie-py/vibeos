@@ -703,6 +703,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
   mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
   re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
+- **Mandatory integrity: processes and threads carry no label of their own (OWED, graviton
+  lane, 2026-12-05).** Since e2970400dee the access check enforces an object's label
+  (`se-rust/src/integrity.rs`), but Windows labels a process or thread object with its token's
+  level plus NO_WRITE_UP|NO_READ_UP, and ours carry none, so they read as an unlabelled object:
+  Medium, NO_WRITE_UP. What already holds: a Low process cannot open a Medium process for
+  VM_WRITE / CREATE_THREAD / SET_CONTEXT. The gaps: (1) no NO_READ_UP, so a Low process can open
+  a Medium process for VM_READ and read its memory; (2) levels above Medium are invisible, so a
+  High or System process reads as Medium and a Medium caller is granted write to it. Fix: stamp
+  the token's label (with NO_READ_UP) into the SACL of a new process/thread object at create.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
@@ -778,6 +787,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  The trigger is the version: kernel32.dll's FILEVERSION said 42.x, Chrome judged the OS
+  "Unsupported version" and asked for the dump. kernel32 now reports 10.0.22631 (version-lint,
+  batch 284; `scan_nt_version_sync` keeps it equal to the kernel's), and with it unsupported=0 and
+  the dumps stop. The NtClose hang itself is still unexplained.
+
   **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
   `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
   status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
@@ -800,6 +814,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   (which heap or region sits there). Public symbols do not help: the Chromium symbol server
   has no PDB for this Chrome for Testing chrome_elf.dll (404). A kill on a PLAIN boot would
   be new: nothing runs crashpad there.
+- **amd64 `--payload chrome`: sandboxed Chrome (`chrome-s`) times out, its children dying with
+  0xc0000008 in chrome.dll's DLL_THREAD_ATTACH (OPEN, master regression, graviton-spike bisecting,
+  2026-12-06/07).** Renderers never connect ("Terminating current process after 120 seconds with no
+  connection"). Not integrity: it fails with zero integrity code on master. Every probe carries
+  the kernel32 version fix (so the crashpad hang above is out of the way); evidence is
+  `image=chrome.exe exit_status=0xc0000008` count in the payload serial. GOOD: 4e4bb602b23 (4 boots),
+  master first-parent merge #9 f7d90dbd1f0 (`20261206-110144-MC36ZY`). BAD: merge #18
+  4f71450160d (`20261206-110809-CnT9oo`, 16 exits), 81c0eca2526, 72fad6aba27
+  (`20261206-085500-NuBcws`), 914b9ffe434 (`20261206-094516-NdcZX3`). So it landed in master merges
+  #10-#18 (first-parent, counted from 972c03e8de3). Round 2: #12 ea43eec0a96 GOOD
+  (`20261207-224538-O3c5fj`, 0 exits), #14 bdc8c683163 BAD (`20261207-225309-GJfU2u`, 24),
+  #16 b97d15cf823 BAD (`20261207-224848-Rqipos`, 8). So merge #13 (hive_inf/dnsapi) or #14
+  (0cf7675ff68, ksecdd's ChaCha20 DRBG behind RtlGenRandom). #14 is the suspect: advapi32 now
+  caches a \Device\KsecDD handle, which Chrome's sandbox closes in its renderers, so the next
+  RtlGenRandom uses a stale handle under strict handle checks. Fix under test: rtlgenrandom-inproc.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
@@ -903,8 +932,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   dropped by translation. Each is listed with its verdict, so a baseline line is never
   mistaken for "owed but unexamined":
   - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
-    TransferList UAF in the entry below. Fixed on smp-bringup (pop under
-    `MapTransferSpinLock`); its landing drops the baseline line.
+    TransferList UAF in the entry below. FIXED (pop under `MapTransferSpinLock`); the landing
+    dropped the baseline line, so the rule now guards this site.
   - storport `PortScheduleComingRequestsOnCompletion` (`AwaitingRequestsListHead`,
     `FdoBlockedRequestsListHead`): SAFE. Its one caller, `PortCompleteRequest`, holds the
     flow-control in-stack queued lock across the call (C `srb.c`, "Schedule next IO before we
@@ -913,9 +942,36 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
     `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
     waits on that event before taking `Spinlock` and refilling, so the two never overlap.
-- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
-  smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
-  walk in `USBPORT_DmaEndpointActive`:
+- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path
+  (ROOT FOUND + FIXED, smp-bringup, 2026-12-06; landed on the code argument 2026-12-08).** The usbp tripwire
+  caught it: farm boot 43 of 185 (`fails/20261205-212430-amd64-bios-BUGCHECK/`, serial.log
+  kept), BUGCHECK 0xA reading freed special pool `0xfffff8807041dd50` at IRQL 2 in
+  `USBPORT_EndpointHasQueuedTransfers` -- `testb $0x8,(%rdx)` = `Transfer->Flags`
+  (endpoint.rs:313), RDX = a `USBPORT_TRANSFER` freed while still on `TransferList`, during
+  steady usbstor I/O (no abort/cancel/reset in the serial). 3 of 357 boots failed in those two
+  farms: this, plus one HANG_TIMEOUT each, consistent with the hang shape below.
+  **Root: `USBPORT_FlushMapTransfers` pops `FdoExtension->MapTransferList` under nothing but
+  `KeRaiseIrql(DISPATCH_LEVEL)`** (C `usbport.c:2540-2552`, ported verbatim) -- a uniprocessor
+  assumption, while the producer `USBPORT_QueueActiveUrbToEndpoint` inserts under
+  `MapTransferSpinLock` and three callers flush. Two CPUs read the same head; both
+  `AllocateAdapterChannel` it, so `USBPORT_MapTransfer` `InsertTailList`s one transfer onto
+  `Endpoint->TransferList` TWICE, and the stale link outlives its one unlink + free (the second
+  CPU's `RemoveHeadList` also drops a transfer that is never mapped). One mechanism for all
+  three shapes: cross-linked walk (hang), garbage Flink (panic), freed entry (this catch).
+  **Fix:** pop under `MapTransferSpinLock`, released before `AllocateAdapterChannel` (its
+  callback takes `EndpointSpinLock`). Found while reading, same SMP class, also fixed:
+  `USBPORT_CancelSplitTransfer` tested the parent's split list AFTER dropping
+  `TransferSpinLock`, racing `USBPORT_DoneSplitTransfer` into completing the parent AND
+  queueing it on `CancelList`. **Verification, and why it is
+  the code argument:** the base rate is ~1/357 boots, which no affordable farm resolves. A
+  double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
+  on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
+  803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box:
+  X: is the RAM disk, the usb-storage CD-ROM is NOT READY to the class driver after boot (open,
+  unexplained), and SCSI pass-through to it panicked sptilib (fixed separately on the fex lane).
+  So the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.

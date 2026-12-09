@@ -6,8 +6,15 @@ add_definitions(
 
 # PROXY_CLSID_IS contains braces and commas which cannot be passed via -D
 # on all compilers/shells. Write it to a header and force-include it.
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/proxy_clsid.h"
+# Through configure_file(COPYONLY), which rewrites the header only when its content
+# changed: a bare file(WRITE) bumped its mtime on EVERY cmake re-run, and since every
+# urlmon_shims TU force-includes it, each re-configure recompiled all of them (seen in
+# the amd64 ninja-reaffirm of gate 20261208-101725). file(CONFIGURE) would do this in one
+# call but needs CMake 3.18; the floor is 3.17.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/proxy_clsid.h.in"
     "#define PROXY_CLSID_IS {0x79EAC9F1,0xBAF9,0x11CE,{0x8C,0x82,0x00,0xAA,0x00,0x4B,0xA9,0x0B}}\n")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/proxy_clsid.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/proxy_clsid.h" COPYONLY)
 add_compile_options(-include "${CMAKE_CURRENT_BINARY_DIR}/proxy_clsid.h")
 
 spec2def(urlmon.dll urlmon.spec ADD_IMPORTLIB)

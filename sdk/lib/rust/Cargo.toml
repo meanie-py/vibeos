@@ -1470,6 +1470,7 @@ members = [
     "installfreeldr-rust",
     "dxgi-rust",
     "dpnet-rust",
+    "d2d1-rust",
 ]
 resolver = "2"
 

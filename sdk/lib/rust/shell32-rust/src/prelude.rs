@@ -452,10 +452,10 @@ pub static REGSTR_PATH_EXPLORER_BUF: [crate::island::WCHAR; 51] = [
 /// The pointer form the C uses (`REGSTR_PATH_EXPLORER` decays to `LPCWSTR` at every site).
 pub static REGSTR_PATH_EXPLORER: &[crate::island::WCHAR; 51] = &REGSTR_PATH_EXPLORER_BUF;
 
-/// `sdkddkver.h` version gates. These are BUILD defines (`-D_WIN32_WINNT=0x502`, CMakeLists.txt),
-/// not header constants, so no island can carry them; keeping them named rather than folding the
-/// comparison to a literal keeps the C's intent legible and survives a future bump.
-pub const _WIN32_WINNT: u32 = 0x0502;
+/// `sdkddkver.h` version gates. These are BUILD defines (CMakeLists.txt:14-15 swaps the default
+/// `-D_WIN32_WINNT=0x502` for `0x600`), not header constants, so no island can carry them; keeping
+/// them named rather than folding the comparison to a literal keeps the C's intent legible.
+pub const _WIN32_WINNT: u32 = 0x0600;
 pub const _WIN32_WINNT_WIN2K: u32 = 0x0500;
 
 /// shellutils.h `#define SHELL_GetSetting(ssf, field) (SHELL_GetSettingImpl(ssf)->field)` —

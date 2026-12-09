@@ -5711,13 +5711,20 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
+    # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
+    # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression
+    # calls the CRT's `_assert`, as these modules are built). refresh_shared_macros applies
+    # the same rule to preludes scaffolded before win32macros gained it: see
+    # CORE_PRELUDE_MACROS.
     forwarders = core_macro_forwarders("win32macros_rust", names)
     names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if names:
-        win32_reexport = (
+        win32_reexport += (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
-            f"pub use win32macros_rust::{{{', '.join(names)}}};\n" + forwarders
+            f"pub use win32macros_rust::{{{', '.join(names)}}};\n"
         )
+    win32_reexport += forwarders
     write(
         out_dir / "Cargo.toml",
         f"""# {crate} — see src/lib.rs for the module map.
