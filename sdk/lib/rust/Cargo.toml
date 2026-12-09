@@ -1472,6 +1472,8 @@ members = [
     "dpnet-rust",
     "d2d1-rust",
     "dpwsockx-rust",
+    "dwrite-rust",
+    "usbhub3-rust",
 ]
 resolver = "2"
 

@@ -1000,6 +1000,10 @@ macro_rules! DECLARE_CONST_UNICODE_STRING {
     ($name:ident, $s:expr $(,)?) => {
         $crate::RTL_CONSTANT_STRING!($s)
     };
+    // The value-only spelling a translation writes as `let Name = DECLARE_..(L"..")`.
+    ($s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
 }
 
 /// `basetsd.h` — `UlongToPtr(ul)` = `(PVOID)(ULONG_PTR)(ul)`: zero-extended, never sign-extended.

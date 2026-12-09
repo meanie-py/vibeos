@@ -2085,7 +2085,7 @@ pub unsafe extern "system" fn NetLocalGroupGetMembers(
 
             Status = OpenBuiltinDomain(
                 (*EnumContext).ServerHandle,
-                0x0001u32, // DOMAIN_LOOKUP
+                DOMAIN_LOOKUP as u32,
                 &raw mut (*EnumContext).DomainHandle,
             );
             if Status < 0 {
@@ -2142,7 +2142,7 @@ pub unsafe extern "system" fn NetLocalGroupGetMembers(
                     } else {
                         core::ptr::null_mut()
                     },
-                    0x0001u32, // DOMAIN_LOOKUP
+                    DOMAIN_LOOKUP as u32,
                     &raw mut (*EnumContext).DomainHandle,
                 );
                 if Status < 0 {
@@ -2186,7 +2186,7 @@ pub unsafe extern "system" fn NetLocalGroupGetMembers(
                         );
                     }
                     if ApiStatus == 1332 {
-                        ApiStatus = 1202; // NERR_GroupNotFound
+                        ApiStatus = 2220; // NERR_GroupNotFound
                     }
                     break 'outer;
                 }

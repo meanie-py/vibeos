@@ -223,7 +223,7 @@ const IOCTL_MCN_SYNC_FAKE_IOCTL: u32 = 0x0007C0C8;  // = IOCTL_DISK_UPDATE_DRIVE
 // placeholder: autorun.rs WRITES this into IoControlCode and cdrom.rs matches on it,
 // so an invented value means the MCN sync IRP is never recognised.
 #[allow(dead_code)]
-const WdfRequestTypeDeviceControl: u32 = 7; // Common KMDF value
+const WdfRequestTypeDeviceControl: u32 = 0xE; // wdfdevice.h; the model recalled 7
 const WdfRequestTypeRead: u32 = 3;
 const WdfRequestTypeWrite: u32 = 4;
 #[allow(dead_code)]
@@ -252,7 +252,7 @@ const WDF_REQUEST_SEND_OPTION_SYNCHRONOUS: u32 = 0x02;
 ///     ParameterValue - registry value retrieved
 
 const MediaUnknown: i32 = 0;
-const MediaUnavailable: i32 = 1;
+const MediaUnavailable: i32 = 3; // cdromp.h; the model recalled 1
 const DO_VERIFY_VOLUME: u32 = 0x02;
 const CdromMmcUpdateRequired: i32 = 1;
 const TRACE_LEVEL_ERROR: u32 = 2; // storswtr.h:26-30
@@ -1356,7 +1356,7 @@ pub unsafe extern "C" fn DeviceFindFeaturePage(
             if temp > limit {
                 TracePrint!(
                     3, // TRACE_LEVEL_WARNING
-                    0x20, // TRACE_FLAG_GENERAL
+                    0, // TRACE_FLAG_GENERAL
                     b"Feature %x exists, but not safe to access all its data. returning NULL\n\0".as_ptr() as *const i8,
                     Feature as u32,
                 );
@@ -2732,7 +2732,7 @@ pub unsafe extern "system" fn RequestSetContextFields(
     syncEvent = ExAllocatePoolWithTag(
         0, // NonPagedPoolNx: ReactOS #defines it to NonPagedPool (no NX pool here)
         core::mem::size_of::<KEVENT>(),
-        0x74764553u32, // CDROM_TAG_SYNC_EVENT
+        0x65436353u32, // CDROM_TAG_SYNC_EVENT
     ) as *mut KEVENT;
 
     if syncEvent.is_null() {

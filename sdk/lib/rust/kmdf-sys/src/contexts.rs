@@ -79,10 +79,14 @@ pub unsafe fn WDF_OBJECT_ATTRIBUTES_INIT(Attributes: PWDF_OBJECT_ATTRIBUTES) {
 /// `WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE(Attributes, Ty)`.
 #[macro_export]
 macro_rules! WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE {
-    ($attrs:expr, $(::)? $(core::mem::)? size_of::<$ty:ty>()) => {
+    ($attrs:expr, $(::)? $(core::mem::)? size_of::<$ty:ty>() $(,)?) => {
         $crate::WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE!($attrs, $ty)
     };
-    ($attrs:expr, $ty:ty) => {
+    // `PhantomData::<Ty>`: a translation carrying the type argument as a value.
+    ($attrs:expr, $(::)? $(core::marker::)? PhantomData::<$ty:ty> $(,)?) => {
+        $crate::WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE!($attrs, $ty)
+    };
+    ($attrs:expr, $ty:ty $(,)?) => {
         (*$attrs).ContextTypeInfo = <$ty as $crate::WdfContextType>::type_info().0.UniqueType
     };
 }
@@ -94,10 +98,14 @@ macro_rules! WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE {
 /// `size_of::<UcxFdoContext>()`. That spelling names the same type and is accepted.
 #[macro_export]
 macro_rules! WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE {
-    ($attrs:expr, $(::)? $(core::mem::)? size_of::<$ty:ty>()) => {
+    ($attrs:expr, $(::)? $(core::mem::)? size_of::<$ty:ty>() $(,)?) => {
         $crate::WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!($attrs, $ty)
     };
-    ($attrs:expr, $ty:ty) => {{
+    // `PhantomData::<Ty>`: a translation carrying the type argument as a value.
+    ($attrs:expr, $(::)? $(core::marker::)? PhantomData::<$ty:ty> $(,)?) => {
+        $crate::WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE!($attrs, $ty)
+    };
+    ($attrs:expr, $ty:ty $(,)?) => {{
         let a = $attrs;
         $crate::WDF_OBJECT_ATTRIBUTES_INIT(a);
         $crate::WDF_OBJECT_ATTRIBUTES_SET_CONTEXT_TYPE!(a, $ty);
