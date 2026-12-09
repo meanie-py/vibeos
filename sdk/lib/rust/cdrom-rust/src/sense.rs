@@ -252,7 +252,13 @@ const DO_VERIFY_VOLUME: u32 = 0x02;
 const DEV_SAFE_START_UNIT: u32 = 0x04;
 const SCSISTAT_BUSY: u8 = 0x08;
 const SCSISTAT_RESERVATION_CONFLICT: u8 = 0x18;
-const ERROR_LOG_MAXIMUM_SIZE: u32 = 0xF0; // wdm.h; the model recalled 0x1F4
+// wdm.h computes this from PORT_MAXIMUM_MESSAGE_LENGTH (256 on 32-bit, 512 on 64-bit) and
+// sizeof(IO_ERROR_LOG_MESSAGE), so it is per-arch: 0x98 on i386, 0xF0 on amd64/arm64
+// (the model recalled 0x1F4). It caps the sense bytes copied into an error-log packet.
+#[cfg(target_pointer_width = "32")]
+const ERROR_LOG_MAXIMUM_SIZE: u32 = 0x98;
+#[cfg(target_pointer_width = "64")]
+const ERROR_LOG_MAXIMUM_SIZE: u32 = 0xF0;
 const MAX_ADDITIONAL_SENSE_BYTES: u32 = 0xED; // scsi.h; the model recalled 0x10000
 const NUM_ERROR_LOG_ENTRIES: u32 = 16;
 const UNIT_100NS_PER_SECOND: i64 = 10_000_000;
