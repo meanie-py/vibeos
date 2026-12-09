@@ -134,9 +134,74 @@ pub fn admits(
 ) -> bool {
     reserved == 0 || fits(request, reserved, unconsumed, policy, available)
 }
+/// Backfill behind an AGED head that is blocked on memory but would fit an idle host
+/// (`oversize` false). The head cannot start until running jobs hand back what they reserved
+/// and do not use, so a later job may start now as long as the head, plus everything already
+/// backfilled behind it, plus this job, still fits what the host will have then: `available`
+/// with the running jobs' consumed memory returned, less headroom, and within the budget.
+/// Backfill therefore never delays the head. Before this, an aged head stopped the
+/// dispatcher outright: on 2026-12-09 a 17.4 GiB lint waiting on another lint's 17.4 GiB
+/// reservation (3.6 GiB actually resident) held 60 jobs, 256 MiB compiles included, with 1
+/// of 18 slots in use and ~31 GiB free.
+pub fn backfills(
+    request: usize,
+    head: usize,
+    behind_head: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    let need = request.saturating_add(head).saturating_add(behind_head);
+    let idle = available
+        .saturating_add(reserved.saturating_sub(unconsumed))
+        .saturating_sub(policy.headroom);
+    fits(request, reserved, unconsumed, policy, available)
+        && need <= idle
+        && need
+            <= policy
+                .budget
+                .saturating_sub(reserved.saturating_sub(behind_head))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The 2026-12-09 stall, in GiB: budget 43, headroom 6, one lint reserving 17 with 3.5
+    /// resident, 32 available, an aged 17 lint at the head.
+    #[test]
+    fn backfill_behind_a_memory_blocked_head_never_delays_it() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (reserved, unconsumed, available, head) = (17, 13, 32, 17);
+        assert!(
+            !admits(head, reserved, unconsumed, p, available),
+            "the head is blocked"
+        );
+        assert!(
+            !oversize(head, reserved, unconsumed, p, available),
+            "but fits an idle host"
+        );
+        // idle = 32 + (17 - 13) - 6 = 30, so 13 may go in front of the head.
+        assert!(backfills(1, head, 0, reserved, unconsumed, p, available));
+        assert!(backfills(4, head, 8, reserved, unconsumed, p, available));
+        assert!(
+            !backfills(4, head, 10, reserved, unconsumed, p, available),
+            "head would no longer fit"
+        );
+        // It must also fit NOW.
+        assert!(!backfills(14, 1, 0, reserved, unconsumed, p, available));
+        // And the budget counts the head's claim too.
+        let tight = Policy {
+            budget: 30,
+            headroom: 6,
+        };
+        assert!(!backfills(
+            4, head, 0, reserved, unconsumed, tight, available
+        ));
+    }
+
     #[test]
     fn a_request_too_big_for_the_box_runs_alone_rather_than_never() {
         let p = Policy {

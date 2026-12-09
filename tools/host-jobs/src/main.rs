@@ -584,6 +584,9 @@ impl Broker {
                 r.0.clone(),
             )
         });
+        // The first aged ticket memory alone holds back, and what was admitted behind it.
+        let mut blocked_head: Option<usize> = None;
+        let mut behind_head = 0usize;
         for (path, born, _, kind, body) in rows {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
@@ -625,15 +628,40 @@ impl Broker {
                 None
             };
             let weight = admission::requested(&body);
-            let oversize = admission::oversize(weight, reserved, unconsumed, policy, available);
-            if !admission::admits(weight, reserved, unconsumed, policy, available) {
-                // An aged large job must eventually drain smaller backfill jobs. One too
-                // big for an idle host drains them at once: nothing starts behind it, and
-                // it runs alone when the last reservation is gone (`admits`).
-                if (oversize || now().saturating_sub(born) >= 120_000) && !is_nested(&body) {
-                    break;
+            let mut oversize = false;
+            if let Some(head) = blocked_head {
+                // Behind an aged head that only memory holds back: admit what cannot delay
+                // it (admission::backfills), and nothing else.
+                if !admission::backfills(
+                    weight,
+                    head,
+                    behind_head,
+                    reserved,
+                    unconsumed,
+                    policy,
+                    available,
+                ) {
+                    continue;
                 }
-                continue;
+                behind_head = behind_head.saturating_add(weight);
+            } else {
+                oversize = admission::oversize(weight, reserved, unconsumed, policy, available);
+                if !admission::admits(weight, reserved, unconsumed, policy, available) {
+                    // An aged large job must eventually drain smaller backfill jobs. One too
+                    // big for an idle host drains them at once: nothing starts behind it, and
+                    // it runs alone when the last reservation is gone (`admits`). One that an
+                    // idle host COULD run only waits for running jobs' unused reservations, so
+                    // jobs that leave it room may still start (`backfills`).
+                    if !is_nested(&body) {
+                        if oversize {
+                            break;
+                        }
+                        if now().saturating_sub(born) >= 120_000 {
+                            blocked_head = Some(weight);
+                        }
+                    }
+                    continue;
+                }
             }
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
@@ -1081,13 +1109,18 @@ fn settle_kind(kind: String, args: &[std::ffi::OsString]) -> String {
         return kind;
     }
     let program = args.iter().map(Path::new).find(|p| {
-        !p.file_name().is_some_and(|n| n == "ccache" || n == "sccache")
+        !p.file_name()
+            .is_some_and(|n| n == "ccache" || n == "sccache")
     });
     let archiver = program.and_then(|p| p.file_name()).is_some_and(|n| {
         let n = n.to_string_lossy();
         n == "ar" || n.ends_with("-ar") || n.ends_with("ranlib")
     });
-    if archiver { "compile".into() } else { kind }
+    if archiver {
+        "compile".into()
+    } else {
+        kind
+    }
 }
 
 fn rust_kind(args: &[std::ffi::OsString]) -> &'static str {
@@ -1142,16 +1175,43 @@ mod tests {
     #[test]
     fn archivers_never_take_a_link_slot() {
         let k = |kind: &str, argv: &[&str]| {
-            settle_kind(kind.into(), &argv.iter().map(std::ffi::OsString::from).collect::<Vec<_>>())
+            settle_kind(
+                kind.into(),
+                &argv
+                    .iter()
+                    .map(std::ffi::OsString::from)
+                    .collect::<Vec<_>>(),
+            )
         };
-        for ar in ["/x/bin/aarch64-w64-mingw32-ar", "/usr/bin/ar", "/usr/bin/ranlib", "llvm-ranlib"] {
+        for ar in [
+            "/x/bin/aarch64-w64-mingw32-ar",
+            "/usr/bin/ar",
+            "/usr/bin/ranlib",
+            "llvm-ranlib",
+        ] {
             assert_eq!(k("link", &[ar, "rcs", "lib.a"]), "compile", "{ar}");
         }
-        assert_eq!(k("link", &["ccache", "/x/bin/x86_64-w64-mingw32-ar", "crT", "l.a"]), "compile");
-        assert_eq!(k("link", &["/x/bin/x86_64-w64-mingw32-clang", "-o", "x.dll"]), "link");
+        assert_eq!(
+            k(
+                "link",
+                &["ccache", "/x/bin/x86_64-w64-mingw32-ar", "crT", "l.a"]
+            ),
+            "compile"
+        );
+        assert_eq!(
+            k("link", &["/x/bin/x86_64-w64-mingw32-clang", "-o", "x.dll"]),
+            "link"
+        );
         assert_eq!(k("link", &["/x/bin/ld.lld", "-o", "x.dll"]), "link");
-        assert_eq!(k("link", &["/x/bin/llvm-ar-wrapper-but-actually-lld"]), "link");
-        assert_eq!(k("lint", &["/usr/bin/ar"]), "lint", "only link tickets are re-filed");
+        assert_eq!(
+            k("link", &["/x/bin/llvm-ar-wrapper-but-actually-lld"]),
+            "link"
+        );
+        assert_eq!(
+            k("lint", &["/usr/bin/ar"]),
+            "lint",
+            "only link tickets are re-filed"
+        );
     }
     #[test]
     fn aging() {
