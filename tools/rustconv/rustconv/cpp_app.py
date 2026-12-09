@@ -770,7 +770,8 @@ def drop_generated_statics(text: str, generated: set[str]) -> str:
     `#[no_mangle]` above CLSID_QuickLaunchBand stayed behind and bound itself to whatever
     item came next."""
     out, i = [], 0
-    for m in re.finditer(r"^(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*pub static (?:mut )?(\w+)\s*:", text, re.M):
+    item = re.compile(r"^(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*pub static (?:mut )?(\w+)\s*:", re.M)
+    for m in item.finditer(text):
         if m.group(1) not in generated or m.start() < i:
             continue
         depth, j = 0, m.end()

@@ -1249,6 +1249,8 @@ dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt.c — replaced by Rust (advapi3
 dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt_des.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt_lmhash.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# wine/security.c — replaced by Rust (advapi32-rust/src/wine/security.rs)
+dll/win32/advapi32_vista/CMakeLists.txt	1	# ../advapi32/reg/reg.c — replaced by Rust (advapi32_vista-rust, via advapi32-rust's reg_vista.rs)
+dll/win32/advapi32_vista/CMakeLists.txt	1	# DllMain.c — replaced by Rust (advapi32_vista-rust)
 dll/win32/authz/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only C left is the generated authz_stubs.c, which does
 dll/win32/authz/CMakeLists.txt	1	# authz.c
 dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust

@@ -11,7 +11,7 @@ include_directories(
 
 # advapi32_vista.dll — Rust cohabitation flip (FULL: both compiled C files → advapi32_vista-rust).
 #
-# The C was DllMain.c plus advapi32's reg/reg.c compiled a second time with _ADVAPI32_VISTA_,
+# The C was DllMain plus advapi32's registry TU, compiled a second time with _ADVAPI32_VISTA_,
 # which keeps only the predefined-key cache, RegCopyTreeW, RegDeleteTree{A,W}, RegSetKeyValueW
 # and RegLoadMUIString{A,W}. advapi32-rust already carried that slice; it now lives in
 # advapi32-rust/src/reg/reg_vista.rs, which advapi32_vista-rust compiles a second time the
