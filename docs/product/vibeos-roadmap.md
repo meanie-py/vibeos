@@ -1005,7 +1005,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `BusTypeUsb`) raw with `FILE_FLAG_NO_BUFFERING`: post-fix, -smp 2 SPECIALPOOL=usbp, 8 threads,
   480 s, 549,373 reads / 17.3 GiB / 0 errors, no bugcheck
   (`/tmp/vibeos-cli/20261209-095435-8kKk32-smoke-amd64-bios`). About 180x a bare boot's
-  usbstor traffic.
+  usbstor traffic. **But it does NOT reproduce the race:** the negative control (MapTransferList
+  lock removed, detector armed) also PASSED, 521,541 reads / 16.4 GiB, no 0xD0B1E
+  (`/tmp/vibeos-cli/20261209-125228-sJCx6O-smoke-amd64-bios`). usbstor keeps one `ActiveSrb`
+  per device, so a single stick feeds usbport one transfer at a time however many threads read
+  it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
+  usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
+  still rests on the code argument.
 - **usbstor: SCSI pass-through to a USB disk fails ERROR_INVALID_FUNCTION (OPEN, 2026-12-09).**
   `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) fails every
   CDB, INQUIRY included, with STATUS_INVALID_DEVICE_REQUEST. partmgr forwards it, disk.sys

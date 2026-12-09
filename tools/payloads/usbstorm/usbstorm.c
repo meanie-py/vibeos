@@ -1,18 +1,21 @@
-/* usbstorm — keeps usbport's map path busy on two CPUs at once, to make the -smp 2 transfer
- * double-map observable (registry: "usbport: BUGCHECK 0xA in USBPORT_EndpointHasQueuedTransfers
- * under -smp 2", root-caused to USBPORT_FlushMapTransfers popping MapTransferList without
- * MapTransferSpinLock while USBPORT_QueueActiveUrbToEndpoint inserts under it).
+/* usbstorm — a sustained usbstor/usbport soak on two CPUs, built to reproduce the -smp 2
+ * transfer double-map (registry: "usbport: BUGCHECK 0xA in USBPORT_EndpointHasQueuedTransfers
+ * under -smp 2"; root: USBPORT_FlushMapTransfers popped MapTransferList without
+ * MapTransferSpinLock). IT DOES NOT REPRODUCE THAT RACE, and the negative control says why.
  *
- * On amd64-bios the boot ISO is a usb-storage device on qemu-xhci, so every
- * read of it is a usbstor bulk transfer through usbport. A bare boot does a few thousand
- * of them, mostly one at a time, which is why the race showed up about once in 357 boots. Here
- * THREADS threads issue raw unbuffered reads of 0.5..64 KiB at random offsets straight to
- * the stick for DURATION_MS (see "The target" below for the route). Concurrent commands keep
- * MapTransferList non-empty while the DPC flushes it. A pass is the
- * guest surviving; a failure is a bugcheck, which the harness reports. usbport's double-map
- * detector (BUGCODE_USB_DRIVER, P1 = 0xD0B1E) names the race itself rather than the later UAF.
- * Run it on a build WITHOUT the fix first (negative control): if it cannot crash the old code it
- * is not exercising the race.
+ * On amd64-bios the boot ISO is a usb-storage device on qemu-xhci, so every read of it is a
+ * usbstor bulk transfer through usbport. THREADS threads issue raw unbuffered reads of
+ * 0.5..64 KiB at random offsets straight to the stick for DURATION_MS (see "The target" below
+ * for the route): about 17 GiB, ~180x a bare boot's usbstor traffic. A pass is the guest
+ * surviving with zero read errors; a failure is a read error or a bugcheck.
+ *
+ * Negative control (2026-12-09): the same run on a build with the MapTransferList lock removed
+ * PASSED (521,541 reads, 16.4 GiB, no 0xD0B1E double-map). usbstor runs ONE SRB per device at a
+ * time (FDODeviceExtension->ActiveSrb), so eight threads still feed usbport one transfer at a
+ * time and MapTransferList never has two flushers racing. Reproducing the race needs
+ * concurrent transfers on DIFFERENT endpoints or devices (a second usb-storage drive in the
+ * rig, or storage plus an interrupt stream), which this payload cannot create from the guest.
+ * So treat a pass as "usbstor/usbport survive a long SMP soak", not as evidence for that fix.
  */
 #include <windows.h>
 #include <winioctl.h>
