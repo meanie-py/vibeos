@@ -2784,6 +2784,28 @@ def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, mon
         port.stage_flip("d3dwine")
 
 
+def test_a_reflip_resyncs_a_build_rs_that_dropped_kept_c(tmp_path, monkeypatch):
+    # dmband, 2026-12-07: the flip wrote build.rs from a shims list whose kept-C TU was spelled
+    # `${REACTOS_SOURCE_DIR}/..`, dropped it, and the cell linked without band.c. A re-flip of
+    # the finished cell rewrites build.rs's C list and nothing else.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n'
+        '        .c_from_compile_db("d3dwine_shims", &["m/rust_cohab_stub.c"])\n',
+        crate="d3dwine-rust",
+    )
+    cml = tmp_path / "m" / "CMakeLists.txt"
+    cml.write_text(
+        cml.read_text().replace("rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)")
+    )
+    before = cml.read_text()
+    port.stage_flip("d3dwine")
+    rs = (tmp_path / "sdk/lib/rust/d3dwine-cargo/build.rs").read_text()
+    assert '&["m/rust_cohab_stub.c", "k/kept.c"]' in rs
+    assert cml.read_text() == before
+
+
 def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
     # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
     # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
@@ -3083,6 +3105,17 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
     assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
     bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
     assert _live_shim_sources(bare, "x") == ["s.c"]
+    # dmband keeps dmusic's band.c C (`port derive --keep-c`), spelled from the source root.
+    kept = (
+        "add_library(dmband_shims OBJECT\n"
+        "    # bandtrack.c  # replaced by Rust (bandtrack.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c)\n"
+    )
+    assert _live_shim_sources(kept, "dmband") == [
+        "rust_cohab_stub.c",
+        "${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c",
+    ]
 
 
 def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypatch):

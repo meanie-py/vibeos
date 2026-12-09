@@ -200,6 +200,28 @@ def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
 
 
+def test_a_core_prelude_macro_is_forwarded_not_reexported(tmp_path):
+    """win32macros-rust's `assert` (2026-12-06) listed in the by-name `pub use` reaches every
+    module through `use crate::prelude::*`, a glob, which is ambiguous with core's `assert!`:
+    dxgi's first check had ten E0659s. It gets a textual `macro_rules!` forwarder instead,
+    once -- the second refresh sees the forwarder as the prelude's own and changes nothing."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! LOWORD {}\n#[macro_export]\nmacro_rules! assert {}\n"
+    )
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{LOWORD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    text = p.read_text()
+    assert "pub use win32macros_rust::{LOWORD};" in text
+    assert (
+        "macro_rules! assert {\n    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };" in text
+    )
+    assert not pr.refresh_shared_macros(p, src)
+    assert p.read_text() == text
+
+
 def test_a_sibling_definition_is_imported_and_promoted(tmp_path):
     mods = tmp_path / "setuplib"
     mods.mkdir()
