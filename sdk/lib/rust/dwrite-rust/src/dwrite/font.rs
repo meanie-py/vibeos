@@ -518,8 +518,11 @@ pub struct dwrite_fontset_entry_desc {
     pub simulations: u32,
 }
 
-/// DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME (value per dwrite_3.h; verify against the header)
-pub const DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME: i32 = 21;
+/// DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME, taken from the header's island (13, the last
+/// member of DWRITE_FONT_PROPERTY_ID). The translation had hand-written 21, which sized
+/// `dwrite_fontset_entry::props` at 22 slots where the C has 14 (108 vs 76 bytes on i386).
+pub const DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME: i32 =
+    crate::prelude::DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME as i32;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
