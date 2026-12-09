@@ -898,7 +898,9 @@ def _pod_context(crate: Path, islands: list[str]) -> list[str]:
     for c in sorted(crates):
         src = root / c.replace("_", "-") / "src"
         if src.is_dir():
-            out += [f.read_text(errors="replace") for f in sorted(src.rglob("*.rs"))]
+            from tools.source_walk import source_files  # prunes target/ before descent
+
+            out += [f.read_text(errors="replace") for f in sorted(source_files(src))]
     return out
 
 
