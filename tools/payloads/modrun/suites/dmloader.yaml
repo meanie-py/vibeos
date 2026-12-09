@@ -1,0 +1,59 @@
+# dmloader (dll/directx/wine/dmloader -> dmloader-rust). Grades both class factories; the
+# loader's GetObject from memory, a stream and a file, its alias/cache list through every
+# lookup find_cache_object makes (GUID, memory, full path, name+category, name, file name),
+# SetObject, CacheObject, ReleaseObject[ByUnknown], ClearCache, EnableCache, EnumObject,
+# SetSearchDirectory, ScanDirectory and LoadObjectFromFile against a scratch directory under
+# %TEMP% (removed again); the loader's three streams (its IDirectMusicGetLoader wrapper, the
+# memory stream, the file stream: Read, Seek on every origin and out of range, Clone, the
+# stubs); and the container (header, GUID, version, category, UNFO name, embedded objects,
+# references, unknown chunks, NOLOADS, a long alias, the wrong form, a nested container,
+# EnumObject, its descriptor, a second Load).
+# Most loaded objects are the probe's own, registered process-locally (CoRegisterClassObject)
+# under CLSIDs in the loader's class table: they print every call the loader makes on them
+# and exercise the streams it hands them. The real DLS collection and band (dmusic/dmband,
+# the same in both variants) load too; the band asks the loader for the default GM
+# collection mid-load. The probe also registers the variant's own container factory: the
+# loader creates containers with CoCreateInstance, which would otherwise reach the system
+# dmloader.dll (the Rust) from the C variant.
+# One probe (probes/dmloader.c), staged twice: as dmloader_c.exe it loads the pre-flip C
+# (dmloader_c.dll, from c_oracle.cmake) beside it, under any other name the system
+# dmloader.dll. Both print values only, so the outputs must match byte for byte.
+module: dmloader
+variants:
+  c: '%SystemRoot%\bin\modrun\dmloader_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmloader_probe.exe'
+ninja: [dmloader_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmloader-{arch}.exe', dest: bin/modrun/dmloader_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmloader-{arch}.exe', dest: bin/modrun/dmloader_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmloader/dmloader_c.dll', dest: bin/modrun/dmloader_c.dll}
+cases:
+  - id: logic
+    expect: ['dmloader create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus what the C cannot survive or leaves undefined: a seek before the start of a memory
+  # stream then a read (loaderstream.c:556-562, 534); a memory descriptor with no data whose
+  # length matches a cached alias, memcmp on NULL (loader.c:216); EnableCache and GetObject
+  # for a class outside the loader's table, 1 << -1 (loader.c:98, from 762 and 428); a
+  # container name/category of 64+ WCHARs left unterminated (container.c:329, 359) and copied
+  # on with lstrcpyW (loader.c:124-125); a contained object with no alias enumerated with an
+  # alias buffer, lstrcpynW/lstrlenW of NULL (container.c:171-172); a 4-byte container, whose
+  # first Read fails and leaves the chunk uninitialized (container.c:246, 279-281); a 16-byte
+  # container header read into the 4-byte struct (container.c:298); an embedded band the
+  # container does not keep, released through its dangling pointer (container.c:82-84,
+  # loader.c:716); and NULL pointers: CacheObject (loader.c:683), EnumObject (loader.c:791),
+  # QueryInterface out (loader.c:146), GetObject out (loader.c:296) and desc (loader.c:294),
+  # SetObject desc (loader.c:477), ScanDirectory class (loader.c:90, from 625), CreateInstance
+  # out (loader.c:918, dmloader_main.c:90), DllGetClassObject out (dmloader_main.c:123).
+  # The Rust survives all of it: the memory stream refuses a seek to a negative position
+  # (E_FAIL, its out-of-range answer); the memory lookup compares data only when both
+  # pointers are set; a class outside the table is never cached; the container reads every
+  # fixed-size chunk up to its field and skips the rest, terminates names, categories and
+  # aliases, answers an entry without an alias with an empty string, fails a load whose first
+  # Read fails, and holds its own reference to each object it will release; every NULL above
+  # is E_POINTER.
+  - id: invalid
+    args: invalid
+    expect: ['dmloader create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "C variant only (the Rust survives): the C oracle reads out of bounds (memory stream seek before 0, memcmp on NULL, unterminated container names), shifts by -1 for classes outside its table, reads an uninitialized chunk on a truncated container, overflows the container header, calls a released embedded object, and dereferences NULL (CacheObject, EnumObject, QueryInterface, GetObject, SetObject, ScanDirectory, CreateInstance, DllGetClassObject)"

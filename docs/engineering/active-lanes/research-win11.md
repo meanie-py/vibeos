@@ -11,6 +11,39 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
+## RESUME HERE (2026-12-08)
+
+**DirectX pile done on the porting axis.** Submitted `merge fsaudit-2 @ acd07341d6b`: the six
+DirectMusic siblings (dmband, dmcompos, dmime, dmloader, dmscript, dmstyle) flipped to Rust,
+each with a modrun suite green on all three arches (amd64 `20261208-060601-qSAMUO`, i386
+`20261208-072918-GTmlUr`, arm64 `20261208-081228-IkYNuT`). The branch also carries the
+dmusic MIDI-port grade (`041bbdd89ac`/`64460807dbd`, planned for integrator batch 288).
+Owed: confirm both land with `land-status`. Lane spend: about $2.62 on Haiku in total.
+- Left alone on purpose (the `logic` case sees them; a fix means changing the suite too):
+  dmime tempo SetParam's out-of-order insert, wave Load's `hr = f() != S_OK` parenthesis bug,
+  graph InsertTool's partial duplicate check, GetGlobalParam ignoring dwSize, and the seq
+  item/array leaks. dmusic `stream_read` treats a partial read as success (C, shared).
+- Owed tooling: `logical_not.py` rewrites only `!(E) != 0`; the dmime `!list_empty(..) != 0`
+  shape reached the tree and only `scan_bitwise_not_bool` (check) caught it. Also, a
+  resolve that finds a `#[no_mangle]` in a crate this DLL does not link should not emit an
+  extern (`RtlUshortByteSwap` from byteswap-rust, dmime). Hand-fixed for now.
+- Still owed, low priority: widl --depfile for add_idl_headers/add_typelib; Win8Surface
+  writable volume; three open GUI bugs; NxDomain-behind-alias.
+
+## RESUME HERE (2026-12-06, parked for the weekly limit)
+
+**DirectX pile:** branch `fsaudit-2`. dmusic, dplayx and d3drm are Rust on master (276c,
+279, 282), all modrun-graded on 3 arches. Spend so far: $1.61 on Haiku.
+- **Unsent tip `041bbdd89ac`:** dmusic MIDI-port grading, plus the MIDI port's Release now
+  leaves dm's port list (a real C use-after-free). Owed: one green dmusic modrun on 3 arches
+  after the probe's CLSID-zeroing fix, then `check` and `check-tooling`, then
+  `merge fsaudit-2 @ <sha>` to the integrator. That re-grade was mid-flight at park; its dirs
+  are the newest `*-smoke-*` runs for this worktree after 20261206-103635.
+- **Next: the six siblings** (dmime, dmstyle, dmloader, dmcompos, dmband, dmscript).
+  Untracked scaffolds only, nothing paid. Their workspace members are a local, uncommitted
+  Cargo.toml edit. Order: profile_derive, then sealed translate (Haiku, <=$15 per request),
+  crate-repair, flip and oracle, modrun.
+
 ## RESUME HERE (2026-12-04, evening)
 
 **State:** landed today: named-pipe attributes (250), `IsWow64Process2` and the adns `writev`
