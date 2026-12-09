@@ -1462,6 +1462,7 @@ members = [
     "getopt-rust",
     "ucx01000-rust",
     "installfreeldr-rust",
+    "d2d1-rust",
 ]
 resolver = "2"
 
