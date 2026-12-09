@@ -1470,6 +1470,11 @@ dll/win32/fmifs/CMakeLists.txt	1	# format.c # replaced by Rust (sdk/lib/rust/fmi
 dll/win32/fmifs/CMakeLists.txt	1	# init.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/init.rs)
 dll/win32/fmifs/CMakeLists.txt	1	# media.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/media.rs)
 dll/win32/fmifs/CMakeLists.txt	1	# query.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/query.rs)
+dll/win32/fusion/CMakeLists.txt	1	# asmcache.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmcache.rs)
+dll/win32/fusion/CMakeLists.txt	1	# asmenum.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmenum.rs)
+dll/win32/fusion/CMakeLists.txt	1	# asmname.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmname.rs)
+dll/win32/fusion/CMakeLists.txt	1	# assembly.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/assembly.rs)
+dll/win32/fusion/CMakeLists.txt	1	# fusion.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/fusion.rs)
 dll/win32/hid/CMakeLists.txt	1	# hid.c # replaced by Rust (sdk/lib/rust/hid-rust/src/hid/hid.rs)
 dll/win32/hid/CMakeLists.txt	1	# hid.c includes the parser's hidp.h, which the C static lib used to export as its interface.
 dll/win32/hlink/CMakeLists.txt	1	# browse_ctx.c # replaced by Rust (sdk/lib/rust/hlink-rust/src/hlink/browse_ctx.rs)
@@ -1640,6 +1645,10 @@ dll/win32/lsasrv/CMakeLists.txt	1	# service.c — replaced by Rust (lsasrv-rust/
 dll/win32/lsasrv/CMakeLists.txt	1	# session.c — replaced by Rust (lsasrv-rust/src/lsasrv/session.rs)
 dll/win32/lsasrv/CMakeLists.txt	1	# srm.c — replaced by Rust (lsasrv-rust/src/lsasrv/srm.rs)
 dll/win32/lsasrv/CMakeLists.txt	1	# utils.c — replaced by Rust (lsasrv-rust/src/lsasrv/utils.rs)
+dll/win32/mciavi32/CMakeLists.txt	1	# info.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/info.rs)
+dll/win32/mciavi32/CMakeLists.txt	1	# mciavi.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mciavi.rs)
+dll/win32/mciavi32/CMakeLists.txt	1	# mmoutput.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mmoutput.rs)
+dll/win32/mciavi32/CMakeLists.txt	1	# wnd.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/wnd.rs)
 dll/win32/mf/CMakeLists.txt	1	# clock.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/clock.rs)
 dll/win32/mf/CMakeLists.txt	1	# copier.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/copier.rs)
 dll/win32/mf/CMakeLists.txt	1	# evr.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/evr.rs)
@@ -1672,6 +1681,13 @@ dll/win32/mmdrv/CMakeLists.txt	1	# wave_io.c # replaced by Rust (sdk/lib/rust/mm
 dll/win32/mprapi/CMakeLists.txt	1	# functions deterministically for $0. mprapi.c is commented out below and kept on disk per
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c → mprapi-rust
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c)
+dll/win32/msacm32/CMakeLists.txt	1	# driver.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/driver.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/filter.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# format.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/format.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# internal.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/internal.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# msacm32_main.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/msacm32_main.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# pcmconverter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/pcmconverter.rs)
+dll/win32/msacm32/CMakeLists.txt	1	# stream.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/stream.rs)
 dll/win32/msafd/CMakeLists.txt	1	# list(APPEND SOURCE misc/dllmain.c misc/event.c misc/helpers.c misc/sndrcv.c misc/stubs.c)
 dll/win32/msafd/CMakeLists.txt	1	# misc/dllmain.c — replaced by Rust (msafd-rust/src/misc/dllmain.rs); DllMain + WSPStartup + most WSP*
 dll/win32/msafd/CMakeLists.txt	1	# misc/event.c — replaced by Rust (msafd-rust/src/misc/event.rs); WSPEventSelect/WSPEnumNetworkEvents
@@ -1761,6 +1777,9 @@ dll/win32/msvcrt/CMakeLists.txt	1	# i386/__wine_RtlUnwind.s, i386/exception_ptr.
 dll/win32/msvcrt/CMakeLists.txt	1	# msvcrt_rust_shims (rust_varargs_shim.c, rust_scanf_shim.c, rust_file_varargs_shim.c,
 dll/win32/msvcrt/CMakeLists.txt	1	# rust_process_varargs_shim.c, rust_console_varargs_shim.c), C only because stable Rust
 dll/win32/msvcrt20/CMakeLists.txt	1	# msvcrt20.c is msvcrt-crt-rust src/legacy.rs (MSVCRT20__getmainargs/__wgetmainargs).
+dll/win32/msvfw32/CMakeLists.txt	1	# drawdib.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/drawdib.rs)
+dll/win32/msvfw32/CMakeLists.txt	1	# mciwnd.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/mciwnd.rs)
+dll/win32/msvfw32/CMakeLists.txt	1	# msvideo_main.c # replaced by Rust (sdk/lib/rust/msvfw32-rust/src/msvfw32/msvideo_main.rs)
 dll/win32/mswsock/CMakeLists.txt	1	# extensions.c
 dll/win32/mswsock/CMakeLists.txt	1	# extensions.c — replaced by Rust (mswsock-rust src/mswsock/extensions.rs — AcceptEx/TransmitFile/GetAcceptExSockaddrs)
 dll/win32/mswsock/CMakeLists.txt	1	# mswhelper.c
@@ -2004,6 +2023,10 @@ dll/win32/samsrv/CMakeLists.txt	1	# security.c — replaced by Rust (samsrv-rust
 dll/win32/samsrv/CMakeLists.txt	1	# setup.c — replaced by Rust (samsrv-rust/src/samsrv/setup.rs)
 dll/win32/samsrv/CMakeLists.txt	1	# user.c — replaced by Rust (samsrv-rust/src/samsrv/user.rs)
 dll/win32/samsrv/CMakeLists.txt	1	# utils.c — replaced by Rust (samsrv-rust/src/samsrv/utils.rs)
+dll/win32/scrrun/CMakeLists.txt	1	# dictionary.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/dictionary.rs)
+dll/win32/scrrun/CMakeLists.txt	1	# filesystem.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/filesystem.rs)
+dll/win32/scrrun/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/guid.rs)
+dll/win32/scrrun/CMakeLists.txt	1	# scrrun.c # replaced by Rust (sdk/lib/rust/scrrun-rust/src/scrrun/scrrun.rs)
 dll/win32/secur32/CMakeLists.txt	1	# dllmain.c — replaced by Rust (secur32-rust)
 dll/win32/secur32/CMakeLists.txt	1	# lsalpc.c — replaced by Rust (secur32-rust)
 dll/win32/secur32/CMakeLists.txt	1	# sspi.c — replaced by Rust (secur32-rust)
