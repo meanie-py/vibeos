@@ -292,9 +292,13 @@ const _: () = assert!(size_of::<NOTIFYICONDATAW>() == 952);
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<NOTIFYICONDATAW>() == 968);
 
-/// `struct InternalIconData : NOTIFYICONDATA { UINT uVersionCopy; }` — flattened
-/// (the base fields inline first, then the extra member) since it is never
-/// passed to a Win32 API as a NOTIFYICONDATA*; it is internal button storage.
+/// `struct InternalIconData : NOTIFYICONDATA` — flattened (the base fields inline) since it
+/// is never passed to a Win32 API as a NOTIFYICONDATA*; it is internal button storage. It
+/// adds no member: as upstream 8d44ccdd5f7 (CORE-20685) does, the icon's version lives in
+/// `cbSize`'s low word (uVersion is unioned with uTimeout, which is kept too) and "being
+/// removed" in its top bit. That bit stops a re-entered RemoveButton (closing the balloon
+/// sends NIN_BALLOONHIDE, and the owner may answer with NIM_DELETE for the same icon) from
+/// freeing the item twice.
 #[repr(C)]
 struct InternalIconData {
     cbSize: DWORD,
@@ -311,12 +315,31 @@ struct InternalIconData {
     szInfoTitle: [u16; 64],
     dwInfoFlags: DWORD,
     guidItem: GUID,
-    uVersionCopy: UINT,
-    /// Set once RemoveButton starts tearing the item down. Closing its balloon sends
-    /// NIN_BALLOONHIDE to the owner, which may answer with NIM_DELETE for the same
-    /// icon; without this the re-entered RemoveButton freed the item twice
-    /// (upstream 8d44ccdd5f7, CORE-20685, which packs this into cbSize's high word).
-    bRemoved: BOOL,
+}
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<InternalIconData>() == 952);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<InternalIconData>() == 968);
+
+impl InternalIconData {
+    /// `SaveVersion`. The C writes `HIWORD(cbSize) | v`, which moves the removed bit DOWN
+    /// into the version word instead of keeping it; this keeps the high word in place.
+    fn save_version(&mut self, version: UINT) {
+        let v = if version >> 16 != 0 { 0xffff } else { version & 0xffff };
+        self.cbSize = (self.cbSize & 0xffff_0000) | v;
+    }
+    /// `GetVersion`: `LOWORD(cbSize)`.
+    fn version(&self) -> UINT {
+        self.cbSize & 0xffff
+    }
+    /// `IsRemoved`: `HIWORD(cbSize)`.
+    fn is_removed(&self) -> bool {
+        self.cbSize >> 16 != 0
+    }
+    /// `MarkAsRemoved`: `cbSize |= 0x80000000`.
+    fn mark_as_removed(&mut self) {
+        self.cbSize |= 0x8000_0000;
+    }
 }
 
 /// `TRAYNOTIFYDATAW` (undocshell.h) — the WM_COPYDATA payload.
@@ -1518,7 +1541,7 @@ unsafe fn tb_switch_version(tb: *mut CNotifyToolbar, icon_data: *const NOTIFYICO
         return FALSE as BOOL;
     }
 
-    (*notify_item).uVersionCopy = (*icon_data).uTimeout;
+    (*notify_item).save_version((*icon_data).uTimeout);
 
     TRUE as BOOL
 }
@@ -1621,10 +1644,10 @@ unsafe fn tb_remove_button(tb: *mut CNotifyToolbar, icon_data: *const NOTIFYICON
     if index < 0 {
         return FALSE as BOOL;
     }
-    if (*notify_item).bRemoved != 0 {
+    if (*notify_item).is_removed() {
         return FALSE as BOOL; // re-entered from the balloon close below
     }
-    (*notify_item).bRemoved = TRUE as BOOL;
+    (*notify_item).mark_as_removed();
 
     if (*notify_item).dwState & NIS_HIDDEN == 0 {
         (*tb).m_VisibleButtonCount -= 1;
@@ -1796,7 +1819,7 @@ unsafe fn tb_on_ctx_menu(
         return 0;
     }
 
-    if (*notify_item).uVersionCopy >= NOTIFYICON_VERSION {
+    if (*notify_item).version() >= NOTIFYICON_VERSION {
         SendNotifyMessageW(
             (*notify_item).hWnd,
             (*notify_item).uCallbackMessage,
@@ -2344,7 +2367,7 @@ unsafe fn sp_on_command(
         return 0;
     }
 
-    if (*notify_item).uVersionCopy >= NOTIFYICON_VERSION {
+    if (*notify_item).version() >= NOTIFYICON_VERSION {
         SendNotifyMessageW(
             (*notify_item).hWnd,
             (*notify_item).uCallbackMessage,
