@@ -1,0 +1,27 @@
+# dxgi (dll/directx/wine/dxgi -> dxgi-rust). Smoke never loads DXGI; this drives it over
+# wined3d (d3dwine.dll) on the no3d renderer: the factory (CreateDXGIFactory/1/2 and their
+# flags, the interface ladder, private data, window association, feature checks, adapter by
+# LUID and by GPU preference), adapter descriptions and video-memory queries, and output
+# descriptions, the display-mode list over 18 formats x 4 flag sets (utils.c's format tables)
+# and FindClosestMatchingMode.
+# NOT graded here: the swapchains (swapchain.c, the largest TU). A d3d11 swapchain needs a
+# d3d11 device, and d3d11 imports the SYSTEM dxgi, so in the C variant the device side would
+# be the Rust; the d3d12 one needs Vulkan. Owed: a d3d11 device case that pairs each variant
+# with a d3d11_c beside its own dxgi.
+# One probe (probes/dxgi.c), staged twice: as dxgi_c.exe it loads the pre-flip C (dxgi_c.dll,
+# from c_oracle.cmake) beside it, under any other name the system dxgi.dll. Each runs on its
+# own wined3d (dx_wined3d refuses the wrong one). Values only, so the outputs match byte for byte.
+module: dxgi
+variants:
+  c: '%SystemRoot%\bin\modrun\dx_c\dxgi_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dxgi_probe.exe'
+ninja: [dxgi_c, d3dwine_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dxgi-{arch}.exe', dest: bin/modrun/dx_c/dxgi_c.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dxgi/dxgi_c.dll', dest: bin/modrun/dx_c/dxgi_c.dll}
+  - {src: 'build-{arch}/dll/directx/wine/wined3d/d3dwine_c.dll', dest: bin/modrun/dx_c/d3dwine.dll}
+  - {src: 'tools/payloads/modrun/probes/dxgi-{arch}.exe', dest: bin/modrun/dxgi_probe.exe}
+cases:
+  - id: logic
+    expect: ['wined3d own', 'create factory1 hr=00000000', 'enum adapter 0 hr=00000000', 'probe done']
+    timeout: 300

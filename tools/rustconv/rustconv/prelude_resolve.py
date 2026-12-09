@@ -1146,13 +1146,19 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
             if n
         }
         - own
-        # by name it is always E0659 against core's `assert!`; scaffold forwards it with a
-        # `macro_rules!` instead (and a prelude without one wants the same, not this).
-        - {"assert"}
     )
+    from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+    # A core-prelude name (`assert`) by name is always E0659 against core's `assert!`: it is
+    # forwarded with a `macro_rules!` instead, which a prelude without one gets here too (a
+    # prelude that has one lists it in `own` above). See CORE_PRELUDE_MACROS.
+    forward = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if not m or not names:
         return False
     line = f"pub use win32macros_rust::{{{', '.join(names)}}};"
+    if forward:
+        line += "\n" + forward.rstrip("\n")
     if m.group(0) == line:
         return False
     prelude.write_text(text[: m.start()] + line + text[m.end() :])

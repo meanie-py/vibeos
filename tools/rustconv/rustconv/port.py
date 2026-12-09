@@ -2656,6 +2656,29 @@ def stage_translate(
             or _unit_stale(state, t)
         ]
     )
+    # Bought somewhere else already? Checked BEFORE paying, for the units this run would buy
+    # (no output here yet), not after a replay misses. VIBEOS_REBUY_SIBLING=1 overrides, loudly.
+    buying = [t for t in todo if not _has_body(_tu_output(state, t))]
+    if buying and not dry_run and not replay_only:
+        elsewhere = bank_import.units_banked_elsewhere(
+            [Path(t) if Path(t).is_absolute() else REPO / t for t in buying], REPO
+        )
+        if elsewhere and os.environ.get("VIBEOS_REBUY_SIBLING") != "1":
+            raise PortError(
+                f"translate: {stem} was already bought elsewhere -- import it, don't re-buy:\n"
+                + "".join(
+                    f"  {root}: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}\n"
+                    for root, names in sorted(elsewhere.items())
+                )
+                + f"fix: `rustconv port bank-import {stem} --from <root>`, then translate again "
+                "(it replays for $0); talk to that lane first if it is theirs. "
+                "Re-buying on purpose: VIBEOS_REBUY_SIBLING=1"
+            )
+        if elsewhere:
+            print(
+                "translate: VIBEOS_REBUY_SIBLING=1 -- re-buying units banked in "
+                f"{sorted(elsewhere)}"
+            )
     # A TU bought FRESH that calls a macro jumping to the caller's label (mmc_new's CHK_HR)
     # is bought with those macros expanded: no macro_rules! can reach the caller's label, and
     # every such body came back naming a `'CleanUp` that does not exist. Only fresh ones --
@@ -3355,6 +3378,10 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
     which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
     generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
+    A kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
+    `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c`) comes back module-relative
+    (`../dmusic/band.c`); the regex alone dropped it, and six flipped cells then linked
+    without the C their Rust calls.
     """
     lines = cml.splitlines()
     head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
@@ -3371,6 +3398,7 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
         closes = code.endswith(")")
         for item in code.rstrip(")").split():
             item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+            item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
             if item.startswith(_REPO_SRC_PREFIXES):
                 # Outside the module dir, kept verbatim: the caller maps it to a repo path.
                 if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item.split("}/", 1)[1]):
@@ -3800,6 +3828,19 @@ def stage_flip(stem: str) -> None:
         and not _cell_compiles_translated_tus(cml.read_text(), state)
         and not interrupted
     ):
+        # ...but a flipped cell whose build.rs compiles a different C list than its shims
+        # line holds is a flip an older tool got wrong (the kept-C TUs `${REACTOS_SOURCE_DIR}/`
+        # spelled, dropped before 2026-12-07): resync build.rs alone. The CMake half is right
+        # and is not touched, so this cannot reach the 11-08 unconfigurable tree.
+        old_rs = build_rs.read_text() if cell_crate is not None and build_rs.is_file() else ""
+        # Only a build.rs that links THIS crate: one linking another (d3dwine-rust under a
+        # wined3d re-port) is somebody else's finished flip, and wined3d's refusal stands.
+        if old_rs and f'.rust_staticlib("{state.get("crate")}")' in old_rs:
+            new_rs = _flip_cell_build_rs(old_rs, state, cml.read_text())
+            if new_rs != old_rs:
+                build_rs.write_text(new_rs)
+                print(f"flip: {build_rs.relative_to(REPO)} C list resynced with the shims")
+                return
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -4071,7 +4112,6 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
     if not wanted:
         return {}, {}
     module_dir = (REPO / state["module_dir"]).resolve()
-    tu_dirs = {(REPO / tu).resolve().parent for tu in state["tus"]}
     called = re.compile(r"\b(" + "|".join(sorted(map(re.escape, wanted))) + r")\s*\(")
     # header -> the first TU (in the module's own order) whose preprocessor includes it.
     reached: dict[Path, str] = {}
@@ -4081,6 +4121,10 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
                 reached.setdefault(header, tu)
         except MacroAuthorityError as e:
             print(f"headers: {Path(tu).name}: {str(e).splitlines()[0]}")
+    # A header beside a TU this module compiles is that TU's, not the platform's: dmband
+    # compiles dll/directx/wine/dmusic/dmobject.c (kept C), whose dmobject.h inlines
+    # stream_reset_chunk_data -- no -sys crate will ever carry it.
+    tu_dirs = {(REPO / tu).resolve().parent for tu in [*state["tus"], *(state.get("keep_c") or [])]}
     defined_in: dict[str, list[tuple[str, str]]] = {}
     skipped: dict[str, str] = {}
     for path, via in sorted(reached.items()):
@@ -7519,6 +7563,9 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
     exported_anywhere = prelude_resolve.module_exports(
         REPO / state["module_dir"], REPO, every_arch=False
     )
+    if exported is not None and exported_anywhere is not None:
+        kept = _keep_c_defined(state)
+        exported, exported_anywhere = exported | kept, exported_anywhere | kept
     link_wanted: set[str] = set()
     if kernel_sys is not None and exported is not None:
         link_wanted = prelude_resolve.called_names(modules_dir) - exported
@@ -8207,6 +8254,8 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     exported_anywhere = (
         prelude_resolve.module_exports(module_dir, REPO, every_arch=False) if user_mode else None
     )
+    if exported_anywhere is not None:
+        exported_anywhere |= _keep_c_defined(state)
     # oldnames.lib is the C's alias table, not a DLL: sxs's and wmiutils's `wcsdup` and
     # `wcslwr` link to msvcrt's `_wcsdup`/`_wcslwr` through it. Declare the export and
     # re-export it under the old name, as an SDK alias.
@@ -8939,6 +8988,22 @@ def _header_const_redeclared(name: str, mods: list[str], modules_dir: Path, stat
         defined.search(f.read_text(errors="replace"))
         for f in _module_sources(REPO / state["module_dir"])
     )
+
+
+def _keep_c_defined(state: dict) -> set[str]:
+    """Functions the module's own `--keep-c` TUs define: they link into the same image as the
+    Rust, so the Rust reaches them through an extern like any import.
+
+    dmband keeps dmusic's shared dmobject.c and band.c C; resolve, judging externs by import
+    libraries alone, filed dmobject_init and every dmobj_IPersistStream_* as "a header inline
+    (port it ...), not an extern", and the crate stayed at 32 errors on names its own link
+    defines."""
+    names: set[str] = set()
+    for tu in state.get("keep_c") or []:
+        path = REPO / tu
+        if path.is_file():
+            names |= c_functions(path.read_text(errors="replace"))
+    return names
 
 
 def _module_own_defines(state: dict) -> set[str]:
