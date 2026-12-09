@@ -199,7 +199,6 @@ pub struct rot_entry {
 #[repr(C)]
 pub struct RunningObjectTableImpl {
     pub IRunningObjectTable_iface: IRunningObjectTable,
-    pub ref_: LONG,
     /// list of ROT entries
     pub rot: list,
     pub lock: CRITICAL_SECTION,
@@ -570,11 +569,10 @@ fn RunningObjectTableImpl_QueryInterface(
  */
 stdmethod! {
 fn RunningObjectTableImpl_AddRef(iface: *mut IRunningObjectTable) -> ULONG {
-    let This = impl_from_IRunningObjectTable(iface);
-
-    TRACE!(b"(%p)\n\0".as_ptr(), This);
-
-    InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as ULONG
+    // moniker.c:257-262: the ROT is a process-wide singleton torn down only by
+    // RunningObjectTableImpl_Destroy (CoUninitialize), so its refcount is a constant.
+    TRACE!(b"%p\n\0".as_ptr(), iface);
+    2
 }
 }
 
@@ -621,31 +619,11 @@ unsafe fn RunningObjectTableImpl_Destroy() -> HRESULT {
  */
 stdmethod! {
 fn RunningObjectTableImpl_Release(iface: *mut IRunningObjectTable) -> ULONG {
-    let This = impl_from_IRunningObjectTable(iface);
-    let ref_: ULONG;
-
-    TRACE!(b"(%p)\n\0".as_ptr(), This);
-
-    ref_ = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as ULONG;
-
-    /* uninitialize ROT structure if there are no more references to it */
-    if ref_ == 0 {
-        LIST_FOR_EACH_ENTRY_SAFE!(
-            rot_entry,
-            core::ptr::addr_of_mut!((*This).rot),
-            rot_entry,
-            entry,
-            {
-                list_remove(core::ptr::addr_of_mut!((*rot_entry).entry));
-                rot_entry_delete(rot_entry);
-            }
-        );
-        /*  RunningObjectTable data structure will be not destroyed here ! the destruction will be done only
-         *  when RunningObjectTableImpl_UnInitialize function is called
-         */
-    }
-
-    ref_
+    // moniker.c:264-269. The translation had an older Wine's real refcount, which EMPTIED
+    // every registered entry when it reached 0 -- one extra Release by any client wiped the
+    // process's running-object table. The current C never clears it here.
+    TRACE!(b"%p\n\0".as_ptr(), iface);
+    1
 }
 }
 
@@ -1279,11 +1257,6 @@ pub unsafe extern "system" fn RunningObjectTableImpl_Initialize() -> HRESULT {
         .IRunningObjectTable_iface
         .lpVtbl = &VT_RunningObjectTableImpl as *const IRunningObjectTableVtbl
         as *mut IRunningObjectTableVtbl;
-
-    /* the initial reference is set to "1" so that it isn't destroyed after its
-     * first use until the process is destroyed, as the running object table is
-     * a process-wide cache of a global table */
-    (*runningObjectTableInstance).ref_ = 1;
 
     list_init(core::ptr::addr_of_mut!((*runningObjectTableInstance).rot));
     InitializeCriticalSection(core::ptr::addr_of_mut!((*runningObjectTableInstance).lock));

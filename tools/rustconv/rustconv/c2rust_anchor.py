@@ -289,6 +289,10 @@ _ATTR_NEUTRALIZERS = (
     # arm64. c2rust has no lowering for either ("Unimplemented builtin _mm_pause"), which made
     # wined3d's command-stream loop `wined3d_cs_run` unanchorable.
     *(f"-D{name}={_INTRINSIC_PREFIX}{name}" for name in ("_mm_pause", "__yield")),
+    # Population count: dwrite's opentype.c sizes GPOS value records with `__popcnt(format)`.
+    # c2rust has no lowering ("Unimplemented builtin __popcnt") and dropped both GPOS
+    # pair-adjustment functions, so the whole TU was refused.
+    *(f"-D{name}={_INTRINSIC_PREFIX}{name}" for name in ("__popcnt", "__popcnt16", "__popcnt64")),
 )
 
 #: PSEH overrides, tried in order. Both are behaviour-identical to the inert dummy

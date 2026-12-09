@@ -4428,6 +4428,42 @@ def test_a_bindgen_union_member_goes_through_its_accessor():
         assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
 
 
+def test_a_bindgen_union_member_inside_offset_of_is_declined_not_broken():
+    """d2d1: `offset_of!(d2d_geometry, u.path.ID2D1GeometrySink_iface)` takes a field PATH;
+    `.as_ref()` there is a parse error that halted the whole pass. Decline, naming the fix."""
+    from rustconv.crate_repair import _bindgen_union_field_rule, _Ctx
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src in (
+        b"    x - core::mem::offset_of!(d2d_geometry, u.path.Iface) as usize\n",
+        b"    x - FIELD_OFFSET!(d2d_geometry, u.path.Iface) as usize\n",
+    ):
+        lo = src.index(b"Iface")
+        d = {
+            "code": {"code": "E0609"},
+            "message": "no field `Iface` on type `__BindgenUnionField<T>`",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 5,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        edits, skipped, handled = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+        assert handled and edits == []
+        assert [k.reason for k in skipped] == ["offset_of_field_path"]
+    # Outside the macro the accessor is still inserted.
+    src = b"    y = offset_of!(T, f) + g.u.path.Iface;\n"
+    lo = src.index(b"Iface")
+    d["spans"][0].update(byte_start=lo, byte_end=lo + 5, column_start=lo + 1)
+    (e,), _, _ = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+    assert e.replacement == ".as_ref()"
+
+
 def test_a_signed_right_operand_of_an_unsigned_one_converts_like_c():
     """ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`."""
     from rustconv.crate_repair import _Ctx, _mixed_sign_arith_rule

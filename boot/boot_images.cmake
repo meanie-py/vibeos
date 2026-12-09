@@ -15,15 +15,24 @@ if(DEFINED EFI_PLATFORM_ID)
     # uefildr.efi is now a cargo-driven custom_target (no $<TARGET_FILE:>), so
     # reference its known output path. boot_images.cmake is include()'d from
     # boot/CMakeLists.txt, so CMAKE_CURRENT_BINARY_DIR == build-<arch>/boot and
-    # the loader lands at freeldr/freeldr/uefildr.efi under it. `DEPENDS uefildr`
-    # (the custom_target) keeps efisys rebuilding when the loader relinks.
-    add_custom_target(efisys
+    # the loader lands at freeldr/freeldr/uefildr.efi under it.
+    #
+    # A command with an OUTPUT, not a bare custom_target: an output-less target runs
+    # on EVERY ninja invocation, and the ISO that carries efisys.bin rebuilt after it,
+    # so a warm build's ninja-reaffirm could never read no-op ("relinked 2 target(s)"
+    # on an otherwise idle tree). The file DEPENDS (both are custom-command outputs
+    # with rules) re-run it exactly when the boot sector or the loader changes.
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin
         COMMAND native-fatten ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin -format 2880 EFIBOOT
             -boot ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/fat.bin
             -mkdir EFI -mkdir EFI/BOOT
             -add ${CMAKE_CURRENT_BINARY_DIR}/freeldr/freeldr/uefildr.efi EFI/BOOT/boot${EFI_PLATFORM_ID}.efi
         DEPENDS native-fatten fat uefildr
+            ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/fat.bin
+            ${CMAKE_CURRENT_BINARY_DIR}/freeldr/freeldr/uefildr.efi
         VERBATIM)
+    add_custom_target(efisys DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin)
 endif()
 
 # ISO image EFI boot parameters

@@ -3090,6 +3090,22 @@ def _flag_ptr_cast_rule(
     return [edit], [], True
 
 
+def _inside_offset_of(masked: bytes, pos: int) -> bool:
+    """Whether ``pos`` lies inside the argument list of an ``offset_of!(..)`` (or the
+    ``FIELD_OFFSET!`` that wraps it), whose second argument is a field path where no method
+    call (`.as_mut()`) can appear."""
+    for m in re.finditer(rb"\b(?:offset_of|FIELD_OFFSET)!\s*\(", masked[:pos]):
+        depth = 0
+        for ch in masked[m.end() - 1 : pos]:
+            if ch == 0x28:
+                depth += 1
+            elif ch == 0x29:
+                depth -= 1
+        if depth > 0:
+            return True
+    return False
+
+
 def _bindgen_union_field_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -3110,6 +3126,15 @@ def _bindgen_union_field_rule(
     dot = masked.rfind(b".", 0, start)
     if dot < 0 or masked[dot + 1 : start].strip():
         return [], [], False
+    if _inside_offset_of(masked, dot):
+        # `offset_of!(T, u.path.Field)` takes a FIELD PATH, not an expression: an accessor
+        # call there is a parse error, and one parse error halts the whole pass (d2d1's
+        # `impl_from_ID2D1GeometrySink` reverted 649 good edits). No spelling through the
+        # emulation exists -- the island wants real unions (gen_driver_types.sh REAL_UNIONS=1).
+        line = data.count(b"\n", 0, dot) + 1
+        reason = "offset_of_field_path"
+        detail = "union emulation inside offset_of!; regenerate the island with REAL_UNIONS=1"
+        return [], [Skipped(RULE_OBJECT_DEREF, reason, file_name, line, detail)], True
     rest = masked[end:]
     tail = re.match(rb"(?:\s*\.\s*\w+)*\s*(?P<op>[-+*/%&|^]|<<|>>)?=(?!=)", rest)
     line_head = masked[masked.rfind(b"\n", 0, start) + 1 : start]

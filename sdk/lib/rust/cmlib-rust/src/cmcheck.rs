@@ -32,8 +32,7 @@
 //!     (C: 22/23/24). Used only in CmpValidateValueList which is extern C.
 //!   CM_CHECK_REGISTRY_KEY_CELL_NOT_ALLOCATED…BAD_KEY_NODE_SIGNATURE lines 68-74: wrong sequential
 //!     values (C: 14-20). Used only in CmpValidateKey whose Rust body is dead code.
-//!   HvValidateBin error codes (1/2/3 for BIN_SIGNATURE/BAD_FREE/BAD_ALLOC, C: 5/6/7): wrong enum
-//!     values, but caller CM_CHECK_REGISTRY_SUCCESS check is == 0 so flow is unaffected.
+//!   HvValidateBin error codes: were 1/2/3, now cmlib.h's 5/6/7 (scan_comment_named_literals).
 //!   CM_CHECK_REGISTRY_KEY_CLASS_UNALLOCATED line 194: 1 (C: 21). Dead in extern CmpValidateClass.
 //!
 //! Unverified: CmpValidateRegistryInternal, CmpValidateLexicalOrder, CmpValidateKey body logic
@@ -872,7 +871,7 @@ pub unsafe extern "system" fn HvValidateBin(Hive: *mut HHIVE, Bin: *mut HBIN) ->
     }
     if (*Bin).Signature != HV_HBIN_SIGNATURE { // BUG1 FIXED: was 0x6E696248 ("Hbin"), correct is 0x6E696268 ("hbin")
         // DPRINT removed
-        return 1; // CM_CHECK_REGISTRY_BIN_SIGNATURE_HEADER_CORRUPT
+        return 5; // CM_CHECK_REGISTRY_BIN_SIGNATURE_HEADER_CORRUPT
     }
     let Basket = (Bin as *mut u8).add((*Bin).Size as usize) as *mut HCELL;
     let mut Cell = GET_CELL_BIN(Bin);
@@ -880,12 +879,12 @@ pub unsafe extern "system" fn HvValidateBin(Hive: *mut HHIVE, Bin: *mut HBIN) ->
         if IsFreeCell(Cell) != 0 {
             if (*Cell).Size as u32 > (*Bin).Size || (*Cell).Size == 0 {
                 // DPRINT removed
-                return 2; // CM_CHECK_REGISTRY_BAD_FREE_CELL
+                return 6; // CM_CHECK_REGISTRY_BAD_FREE_CELL
             }
         } else {
             if abs((*Cell).Size) as u32 > (*Bin).Size {
                 // DPRINT removed
-                return 3; // CM_CHECK_REGISTRY_BAD_ALLOC_CELL
+                return 7; // CM_CHECK_REGISTRY_BAD_ALLOC_CELL
             }
         }
         Cell = (Cell as *mut u8).add(abs((*Cell).Size) as usize) as *mut HCELL;

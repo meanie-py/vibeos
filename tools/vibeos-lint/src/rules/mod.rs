@@ -38,6 +38,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bitwise_not_bool;
+pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
@@ -99,6 +100,9 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod comment_named_literals;
+pub mod const_vs_clang;
+pub mod struct_vs_clang;
 
 pub mod bool_width;
 pub mod bugcheck_stubs;
@@ -473,6 +477,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
         // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
         Box::new(bitwise_not_bool::BitwiseNotBool),
+        // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
+        // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's
+        // IMarshalVtbl had nine such slots (2026-12-06). Islands are scan_island_abi_normalized's.
+        Box::new(com_vtbl_c_abi::ComVtblCAbi),
         // A C++ qualified base call (`ToolBase::OnEndDraw(b)`, non-virtual) translated as the
         // base's VIRTUAL dispatcher from inside the override itself: infinite recursion. 36 sites
         // shipped in cicero/mspaint/msutb/msctfime (2026-10-16), every mspaint stroke among them,
@@ -922,6 +930,33 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
+        // what the module's own C compiles to, asked of clang under the TU's real compile command
+        // on every built arch, modulo the declared width. The facts seal and `port macros` only
+        // see names the crate can NOT resolve, and scan_const_vs_island only sees the bindgen
+        // island (no `_HRESULT_TYPEDEF_(...)` macros), so the winhttp/uxtheme/winmm ports'
+        // transcribed S_OK/E_*/FOURCC_*/MEVT_* had no anchor (2026-12-05) -- the class of the 61
+        // invented stop codes and msvcrt's permuted `_tzset`. Pointer/struct/GUID values clang
+        // cannot make integers of are LISTED (`const-vs-clang unevaluable:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(const_vs_clang::ConstVsClang),
+        // A hand-written `#[repr(C)]` struct/union whose size or field offsets differ from the
+        // same-named C record in the module's own TUs: clang's sizeof/offsetof through the
+        // const_vs_clang probe, against rustc's own size_of/offset_of! in a mirrored scratch
+        // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
+        // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
+        // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
+        Box::new(struct_vs_clang::StructVsClang),
+        // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
+        // `0 /* SRB_SIMPLE_TAG_REQUEST */`) whose value is not that name's value in the module's
+        // own C, probed like scan_const_vs_clang. The model RECALLS famous values and the comment
+        // then certifies the wrong number: cdrom-rust's autorun sent IOCTL_SCSI_EXECUTE_IN as
+        // 0x4D014 (0x1B0011), usbhub3 had WdfExecutionLevelPassive = 1 (2) (2026-12-08). No seal
+        // sees it: the name is in a comment. Names the C does not declare are only counted.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(comment_named_literals::CommentNamedLiterals),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that

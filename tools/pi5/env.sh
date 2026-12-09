@@ -11,8 +11,10 @@ export PI4_BENCH=${PI5_BENCH:-/mnt/d/home/vibeos-rpi5-setup}
 PI5_NO_BENCH=none.invalid
 export PI4_PICO_HOST=${PI5_PICO_HOST:-$PI5_NO_BENCH}
 export PI4_HDMI_VID=${PI5_HDMI_VID:-534d}
-# Its plug was shellyplugusg4-acebe6f18e28, the Pi 4's since 2026-10-18.
-export PI4_PLUG=${PI5_PLUG:-$PI5_NO_BENCH}
+# 2026-12-08: shellyplugusg4-acebe6f18e28 feeds the Pi 5 again. Identified read-only with the
+# Pi 5 on and the OptiPlex off: it was the only Shelly on the LAN with its relay on, drawing
+# 7.3 W; e8f60a7df904, the OptiPlex's, read off and 0.0 W. Its Pico is still not set here.
+export PI4_PLUG=${PI5_PLUG:-shellyplugusg4-acebe6f18e28}
 [ -n "${PI5_PLUG_PASS:-}" ] && export PI4_PLUG_PASS=$PI5_PLUG_PASS
 PI5_HOST=${PI5_HOST:-vibeos-pi5}
 PI5_SSH_TARGET=${PI5_SSH_USER:-bench}@$PI5_HOST

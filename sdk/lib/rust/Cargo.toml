@@ -1469,6 +1469,7 @@ members = [
     "installfreeldr-rust",
     "rshell-rust",
     "shellbars-rust",
+    "d2d1-rust",
 ]
 resolver = "2"
 
