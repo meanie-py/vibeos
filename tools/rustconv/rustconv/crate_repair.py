@@ -6023,10 +6023,11 @@ def _byte_string_nul_rule(
 def _str_literal_c_string_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
-    """``DbgPrint("[mpr] x %S\\n", p)`` -> ``DbgPrint(b"[mpr] x %S\\n\\0".as_ptr() as *const i8, p)``:
-    a C string literal handed to a ``char *`` parameter is a NUL-terminated byte array in C,
-    and a Rust ``&str`` literal is a (pointer, length) pair with no NUL (mpr's wnet.c passes
-    15 such literals to the variadic DbgPrint). Only an ASCII literal without ``\\u{..}``
+    """``DbgPrint("[mpr] x %S\\n", p)`` becomes
+    ``DbgPrint(b"[mpr] x %S\\n\\0".as_ptr() as *const i8, p)``: a C string literal handed to
+    a ``char *`` parameter is a NUL-terminated byte array in C, and a Rust ``&str`` literal
+    is a (pointer, length) pair with no NUL (mpr's wnet.c passes 15 such literals to the
+    variadic DbgPrint). Only an ASCII literal without ``\\u{..}``
     escapes is rewritten, so the byte string spells exactly the C's bytes; the cast names the
     pointer type rustc asked for."""
     if (diagnostic.get("code") or {}).get("code") != "E0308":

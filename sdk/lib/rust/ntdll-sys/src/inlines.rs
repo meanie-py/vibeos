@@ -146,23 +146,3 @@ pub unsafe fn RtlInitEmptyUnicodeString(
     (*UnicodeString).MaximumLength = BufferSize;
     (*UnicodeString).Buffer = Buffer;
 }
-
-/// `RtlUshortByteSwap` / `RtlUlongByteSwap` / `RtlUlonglongByteSwap`: `static inline` in
-/// wine/winternl.h and `_byteswap_*` macros in rtlfuncs.h, so a user-mode C caller never
-/// imports them -- and no DLL exports them on every arch (ntdll's are fastcall, i386 only).
-/// Without these, resolve copied byteswap-rs's kernel `#[no_mangle] extern "C"` definition
-/// into mapi32 as an extern DECLARATION, which linked nowhere on arm64.
-#[inline]
-pub fn RtlUshortByteSwap(source: u16) -> u16 {
-    source.swap_bytes()
-}
-
-#[inline]
-pub fn RtlUlongByteSwap(source: u32) -> u32 {
-    source.swap_bytes()
-}
-
-#[inline]
-pub fn RtlUlonglongByteSwap(source: u64) -> u64 {
-    source.swap_bytes()
-}

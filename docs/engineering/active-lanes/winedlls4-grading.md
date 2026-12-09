@@ -38,9 +38,12 @@ Flipped + c_oracle'd (82d7413a680). First post-flip arm64 build: LINK_FAIL in ma
 - port resolve `_guid_values` reads `DEFINE_OLEGUID` and any same-file 4-arg wrapper of it:
   mapiguid.h spells every IID `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with
   IID_IMAPIProp/IID_IMAPIPropData undefined. Test: test_guid_values_oleguid.py.
-- ntdll-sys `inlines.rs` gains RtlUshort/Ulong/UlonglongByteSwap (wine/winternl.h `static inline`;
-  ntdll exports them fastcall on i386 only). resolve had copied byteswap-rs's kernel definition as an
-  `extern` declaration into mapi32 -- undefined on arm64.
+- RtlUshort/UlongByteSwap: wine/winternl.h `static inline` (ntdll exports them fastcall, i386 only),
+  so resolve's consensus copy of byteswap-rs's kernel definition as an `extern` was undefined on arm64.
+  Fixed by hand-written inlines in mapi32's prelude. NOT in ntdll-sys: adding them to its `nt`
+  re-export made kernel32's locale.rs E0659 (its nls_subst defines its own, and both are globbed).
+  Owed (tool): resolve keeps a user-mode extern copy if ANY arch's import lib exports the name;
+  it should require the arches the call is compiled for.
 - `rustconv.trace_restore` ($0): restores the entry TRACE/FIXME a function opens with. 155 restored.
 - `_c2rust_fnptr_static_abi`: a c2rust fn-pointer static the C declares `(WINAPI *name)` gets
   `extern "system"` (advpack's pExtract was cdecl: stack leak per cabinet Extract call on i386).

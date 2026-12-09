@@ -98,6 +98,19 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
+// util.c includes wine/winternl.h, which defines these `static inline`: the C never imports
+// them, and no DLL exports them on every arch (ntdll's are fastcall, i386 only). Hand-written
+// here so resolve stops copying byteswap-rs's kernel definition in as an `extern` (undefined
+// at link on arm64).
+#[inline]
+pub fn RtlUlongByteSwap(source: ULONG) -> ULONG {
+    source.swap_bytes()
+}
+#[inline]
+pub fn RtlUshortByteSwap(source: USHORT) -> USHORT {
+    source.swap_bytes()
+}
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! CHANGE_PROP_TYPE { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 & $p0) | $p1) }; } // gen:81f8f8fe856b
 #[macro_export] macro_rules! CbNewSPropTagArray { ($p0:expr $(,)?) => { ((((core::mem::offset_of!(SPropTagArray, aulPropTag))) as usize) + ((($p0) as usize) * core::mem::size_of::<ULONG>())) }; } // gen:ed96b5514591
