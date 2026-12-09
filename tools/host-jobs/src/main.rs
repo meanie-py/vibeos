@@ -253,6 +253,11 @@ struct Ticket {
     file: File,
     kind: String,
     meta: String,
+    /// What the estimate was made from, so a waiting ticket can be re-estimated: a profile
+    /// corrected while it waits (`--forget-profile`) must reach tickets already in line.
+    /// None for a nested ticket, whose 0 is a policy, not a measurement.
+    estimate_from: Option<(Vec<std::ffi::OsString>, String)>,
+    last_estimate: std::time::Instant,
     wakeup: Rc<Wakeup>,
     mutex_path: PathBuf,
 }
@@ -363,8 +368,10 @@ impl Broker {
         lock(&file, false)?;
         let meta=format!("\"pid\":{pid},\"created_ms\":{born},\"job_class\":{},\"kind\":{},\"cwd\":{},\"repo\":{},\"owner_pid\":{},\"launcher_pid\":{},\"run_dir\":{},\"cpu_limit\":{},\"link_limit\":{},\"argv\":[{}]",quote(&class),quote(kind),quote(&env::current_dir()?.to_string_lossy()),quote(&env::var("VIBEOS_JOB_REPO").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_OWNER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_LAUNCHER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_RUN").unwrap_or_default()),self.slots,self.links,args.iter().map(|s|quote(&s.to_string_lossy())).collect::<Vec<_>>().join(","));
         let meta = format!(
-            "{meta},\"memory_kib\":{estimate},\"memory_budget_kib\":{},\"memory_headroom_kib\":{}",
-            self.memory.budget, self.memory.headroom
+            "{meta},\"memory_kib\":{estimate},\"memory_budget_kib\":{},\"memory_headroom_kib\":{},\"profile\":{}",
+            self.memory.budget,
+            self.memory.headroom,
+            quote(&key)
         );
         let meta = if cpus > 1 {
             format!("{meta},\"cpu_weight\":{cpus}")
@@ -382,6 +389,8 @@ impl Broker {
             file,
             kind: kind.into(),
             meta,
+            estimate_from: nested.is_none().then(|| (args.to_vec(), key.clone())),
+            last_estimate: std::time::Instant::now(),
             wakeup: Rc::clone(&self.wakeup),
             mutex_path: self.root.join("jobs.lock"),
         })
@@ -725,8 +734,43 @@ impl Broker {
         self.wakeup.dispatched(requested);
         Ok(())
     }
+    /// Re-estimate a WAITING ticket from its profile now, at most every
+    /// REESTIMATE_INTERVAL, and rewrite its request if that changed. The estimate made at
+    /// submission is otherwise frozen for the ticket's whole wait: after the vfork double
+    /// count was fixed and the bad profile forgotten, the integrator's queued lint still
+    /// asked for 23.5 GiB as the aged head (2026-12-09). An estimate over the budget keeps
+    /// the old one: failing a job that has already queued for an hour helps nobody.
+    fn reestimate(&self, t: &mut Ticket) -> io::Result<()> {
+        let Some((args, key)) = &t.estimate_from else {
+            return Ok(());
+        };
+        let interval = match env::var("VIBEOS_HOST_JOB_REESTIMATE_MS") {
+            Ok(ms) => std::time::Duration::from_millis(ms.parse().map_err(|_| {
+                io::Error::other("VIBEOS_HOST_JOB_REESTIMATE_MS must be a whole number")
+            })?),
+            Err(_) => REESTIMATE_INTERVAL,
+        };
+        if t.last_estimate.elapsed() < interval {
+            return Ok(());
+        }
+        t.last_estimate = std::time::Instant::now();
+        let new = admission::estimate(&t.kind, args, &self.root, key)?;
+        if new > self.memory.budget || number(&t.meta, "memory_kib") == Some(new) {
+            return Ok(());
+        }
+        let _guard = self.mutex()?;
+        // Only a ticket nobody has granted yet: a grant was admitted against the old number.
+        if !fs::read_to_string(&t.path)?.contains("\"state\":\"waiting\"") {
+            return Ok(());
+        }
+        t.meta = with_number(&t.meta, "memory_kib", new);
+        fs::write(&t.path, format!("{{{},\"state\":\"waiting\"}}", t.meta))?;
+        self.wakeup.request();
+        Ok(())
+    }
     fn admit(&self, t: &mut Ticket) -> io::Result<Vec<File>> {
         loop {
+            self.reestimate(t)?;
             let observed = self.wakeup.generation();
             // Only a generation change needs a dispatcher. Grantees inspect
             // their own ticket; everyone else sleeps without queue scans/locks.
@@ -828,6 +872,20 @@ impl Broker {
         );
         Ok(())
     }
+}
+/// How often a waiting ticket re-reads its profile. Profiles change once per finished run,
+/// so this only bounds how long a correction takes to reach the queue.
+const REESTIMATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `body` with the value of `"key":<digits>` replaced by `value` (unchanged if absent).
+fn with_number(body: &str, key: &str, value: usize) -> String {
+    let tag = format!("\"{key}\":");
+    let Some(at) = body.find(&tag) else {
+        return body.to_owned();
+    };
+    let start = at + tag.len();
+    let end = start + body[start..].bytes().take_while(u8::is_ascii_digit).count();
+    format!("{}{value}{}", &body[..start], &body[end..])
 }
 fn number(body: &str, key: &str) -> Option<usize> {
     let value = body.split_once(&format!("\"{key}\":"))?.1;
@@ -968,6 +1026,49 @@ fn run() -> io::Result<i32> {
     let mut args: Vec<_> = env::args_os().skip(1).collect();
     if args.first().is_some_and(|s| s == "--status") {
         Broker::new()?.status()?;
+        return Ok(0);
+    }
+    if let Some(op) = args
+        .first()
+        .and_then(|s| s.to_str())
+        .filter(|s| ["--show-profile", "--forget-profile"].contains(s))
+        .map(str::to_owned)
+    {
+        if args.len() < 2 {
+            return Err(io::Error::other(format!(
+                "usage: host-jobs {op} KEY [KEY...]"
+            )));
+        }
+        let root = PathBuf::from(
+            env::var_os("VIBEOS_HOSTLOCK_DIR")
+                .unwrap_or_else(|| "/tmp/vibeos-qemu-locks/host".into()),
+        )
+        .join("memory-profiles");
+        let gib = |k: usize| format!("{:.1}", k as f64 / (1024.0 * 1024.0));
+        for key in &args[1..] {
+            let key = key.to_string_lossy();
+            let (peak, window) = if op == "--forget-profile" {
+                profiles::forget(&root, &key)?
+            } else {
+                profiles::show(&root, &key)?
+            };
+            let window: Vec<String> = window.into_iter().map(gib).collect();
+            println!(
+                "{key}\t{}{}\tprofile={} GiB\twindow=[{}] GiB",
+                if op == "--forget-profile" {
+                    "forgot"
+                } else {
+                    "current"
+                },
+                if peak.is_none() && window.is_empty() {
+                    " (none)"
+                } else {
+                    ""
+                },
+                peak.map_or("-".into(), gib),
+                window.join(", ")
+            );
+        }
         return Ok(0);
     }
     let mut cached = false;
