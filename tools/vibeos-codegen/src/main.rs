@@ -241,6 +241,16 @@ fn run(args: Args) -> Result<u8, String> {
             }
         );
     }
+    if args.all {
+        // `--all` covers the single-output generators only. An "OK" that does not name the
+        // per-arch resource families is how ntoskrnl/win32k/hal .res went stale unseen.
+        eprintln!(
+            "NOT covered by --all: the per-arch resource generators ({}). Check them with \
+             `tools/codegen <name> --check --arch i386,amd64,arm64`; the gate's \
+             committed_drift checks them per arch.",
+            resources::NAMES.join(", ")
+        );
+    }
     Ok(u8::from(stale))
 }
 
