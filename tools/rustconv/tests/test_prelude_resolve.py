@@ -296,6 +296,26 @@ def test_shared_crates_are_reexported_by_path_and_depended_on(tmp_path):
     assert pr.refresh_shared_crates(crate, ws) == []
 
 
+def test_a_core_prelude_macro_is_forwarded_not_named(tmp_path):
+    """d3d8's 11.23 resolve named win32macros' `assert` in the glob-imported prelude: E0659
+    against core's `assert!` at every call. It must arrive as a textual forwarder, once."""
+    ws = tmp_path
+    (ws / "win32macros-rust" / "src").mkdir(parents=True)
+    (ws / "win32macros-rust" / "src" / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! LOWORD {}\n#[macro_export]\nmacro_rules! assert {}\n"
+    )
+    crate = ws / "x-rust"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[package]\nname = "x"\n\n[dependencies]\n')
+    (crate / "src" / "prelude.rs").write_text("pub use win32macros_rust::{LOWORD};\n")
+    pr.refresh_shared_crates(crate, ws)
+    text = (crate / "src" / "prelude.rs").read_text()
+    assert "pub use win32macros_rust::{LOWORD};" in text
+    assert text.count("macro_rules! assert {") == 1
+    assert "::win32macros_rust::assert!($($t)*)" in text
+    assert pr.refresh_shared_crates(crate, ws) == []
+
+
 def test_a_shared_const_fn_is_a_function_not_a_const_named_fn(tmp_path):
     # kmixer's `_byteswap_ulong` is `pub const fn`; the const pattern read it as a const `fn`.
     ws = tmp_path
