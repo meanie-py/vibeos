@@ -657,18 +657,23 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
-- **i386 URL cache: CommitUrlCacheEntry fails ERROR_ACCESS_DENIED (OPEN, found 2026-12-08 by
-  ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
+- **i386 + amd64 URL cache: CreateUrlCacheEntry/CommitUrlCacheEntry fail ERROR_ACCESS_DENIED
+  (OPEN, found 2026-12-08 by ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
   failed with error 5`, then GetUrlCacheEntryInfo (:423/:427) fails 5 too. Every later check
   reads a buffer the failed calls never filled, and the test process access-violates
   formatting a garbage `lpszFileExtension` (:449) or later (:74). Identical with Rust wininet
   (`20261208-151801-BK7tKk-smoke-i386`) and the genuine C wininet oracle
   (`20261208-131843-s9egCl-smoke-i386`), so it is not the port. arm64 OK: Rust urlcache
-  389/0/0. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
+  389/0/0. amd64 fails too, from the FIRST call (urlcache.c:380 `CreateUrlCacheEntry failed with
+  error 5`), identically under Rust (`20261208-203641-v8sm9D-smoke-amd64`) and C
+  (`20261208-210504-uucoZD-smoke-amd64`); the C urlmon there also logs "Could not get cache file"
+  and fails url.c:1937 and protocol.c:3237 `CreateUrlCacheEntryA failed: 5`. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
   ProtocolStream_Seek returns E_FAIL (url.c:1937/1938/1943,
-  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED: the `http` subtest, which
-  runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
-  cache mutex/mapping held. Cheap discriminator: run the `urlcache` subtest alone, without
+  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED and WEAKENED: the `http` subtest,
+  which runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
+  cache mutex/mapping held. On amd64 `http` ends by itself (NO-END, not killed) and the cache
+  still fails, so a kill is not required; the arch split (arm64 works, x86 both fail) points
+  at something x86-specific under the cache's file/mapping/mutex calls. Cheap discriminator: run the `urlcache` subtest alone, without
   `http` before it. If it passes, chase handle cleanup on process termination; if it still
   fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
