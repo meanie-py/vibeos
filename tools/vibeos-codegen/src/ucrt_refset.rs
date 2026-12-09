@@ -35,12 +35,12 @@ const SPEC: &str = "dll/win32/ucrtbase/ucrtbase.spec";
 /// Object directory of the `ucrt` target, the genuine Microsoft C. Objects outside it on
 /// ucrtbase's link line (spec2def stubs, every .a) are ours and deliberately excluded.
 const UCRT_OBJ_MARKER: &str = "CMakeFiles/ucrt.dir/";
-/// The msvcrt Rust archive. Most exports ucrtbase still answers with Microsoft's C already
-/// have a body here, kept OFF ucrtbase's link line on purpose (MSVCRT semantics, _MSVCR_VER
-/// 0, would silently replace UCRT's 140). Renamed `rust_*`, it is the harness's third side.
-const MSVCRT_RUST_ARCHIVE: &str = "dll/win32/msvcrt/libmsvcrt_crt_cargo.a";
-/// Our ucrtbase Rust archive, for the reference side's MISSING INTERNALS.
-const UCRT_RUST_ARCHIVE: &str = "dll/win32/ucrtbase/libcrt_shared_cargo.a";
+/// The cell whose body is msvcrt's Rust. Renamed `rust_*`, that body is the harness's third
+/// side ("is our msvcrt body UCRT-correct?"); it is kept OFF ucrtbase's link line on purpose
+/// (MSVCRT semantics, _MSVCR_VER 0, would silently replace UCRT's 140).
+const MSVCRT_CELL: &str = "msvcrt-cargo";
+/// The cell whose body is ucrtbase.dll's Rust, for the reference side's MISSING INTERNALS.
+const UCRTBASE_CELL: &str = "ucrtbase-cargo";
 /// COFF/linker bookkeeping, not code: renaming these breaks the object.
 const BOOKKEEPING: &[&str] = &[".refptr.", "@feat.", ".weak.", "__imp_"];
 /// Non-exported internals tools/payloads/ucrtdiff/ucrtdiff.c calls by plain name.
@@ -111,57 +111,273 @@ fn write_map(path: &Path, rules: &[(String, String)]) -> R<()> {
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// A target's real link command, straight from ninja: the authority for which objects make
-/// the shipping DLL.
-fn link_line(root: &Path, build: &Path, target: &str) -> R<String> {
-    if !build.is_dir() {
-        return Err(format!("{} does not exist -- fix: ./vibeos-cli build --arch <arch>", build.display()));
-    }
-    let out = Command::new("bash")
-        .arg(root.join("tools/canon-run.sh"))
-        .args(["ninja", "-C"])
-        .arg(build)
-        .args(["-t", "commands", target])
-        .current_dir(root)
-        .output()
-        .map_err(|e| format!("could not ask ninja for {target}'s link line: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!(
-            "ninja -t commands {target} failed in {} (exit {}):\n{}",
-            build.display(),
-            out.status.code().unwrap_or(-1),
-            clip(err.trim(), 2000)
-        ));
-    }
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+/// Where the reference revision is pinned: Tier 1's build script, so both tiers grade
+/// against the SAME Microsoft C and a bump moves both at once.
+const REFERENCE_PIN: &str = "sdk/lib/rust/ucrt-difftest/build.rs";
+
+/// `REFERENCE_REV` read out of Tier 1's build script. Restating the hash here is how the
+/// two tiers would drift apart without anyone noticing.
+fn reference_rev(root: &Path) -> R<String> {
+    let text = std::fs::read_to_string(root.join(REFERENCE_PIN)).map_err(|e| format!("{REFERENCE_PIN}: {e}"))?;
     text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .last()
-        .map(str::to_owned)
-        .ok_or_else(|| format!("ninja produced no commands for {target} in {}", build.display()))
+        .find_map(|l| {
+            let rest = l.trim().strip_prefix("const REFERENCE_REV: &str = \"")?;
+            rest.strip_suffix("\";").map(str::to_owned)
+        })
+        .filter(|r| r.len() == 40 && r.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| format!("no `const REFERENCE_REV: &str = \"<40-hex>\";` line in {REFERENCE_PIN}"))
 }
 
-/// The genuine-Microsoft-C objects on ucrtbase's link line, in link order.
-fn ucrt_objects(root: &Path, build: &Path) -> R<Vec<PathBuf>> {
-    let (mut objs, mut seen) = (Vec::new(), BTreeSet::new());
-    for tok in link_line(root, build, "ucrtbase")?.split_whitespace() {
-        if tok.ends_with(".obj") && tok.contains(UCRT_OBJ_MARKER) && seen.insert(tok.to_owned()) {
-            let p = if Path::new(tok).is_absolute() { PathBuf::from(tok) } else { build.join(tok) };
-            if !p.is_file() {
-                return Err(format!("link line names {tok} but it is not on disk under {}", build.display()));
+/// The reference revision as a source tree of its own: `.cache/ucrt-ref/<rev>/`, `git
+/// archive` of the whole rev plus an empty `git init` (the rev's canon-run.sh needs a
+/// toplevel). NOT a `git worktree`: fleet tools enumerate those as lanes. Extracted once,
+/// atomically, and never written by anything but this tool's configure and ninja runs.
+fn reference_tree(root: &Path, rev: &str) -> R<PathBuf> {
+    let tree = root.join(".cache/ucrt-ref").join(rev);
+    if !tree.join("CMakeLists.txt").is_file() {
+        let tmp = root.join(".cache/ucrt-ref").join(format!(".{rev}.{}", std::process::id()));
+        if tmp.exists() {
+            std::fs::remove_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        }
+        std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        let st = Command::new("bash")
+            .arg("-c")
+            .arg("set -o pipefail; git -C \"$1\" archive --format=tar \"$2\" | tar -x -C \"$3\"")
+            .args(["sh"])
+            .arg(root)
+            .arg(rev)
+            .arg(&tmp)
+            .status()
+            .map_err(|e| format!("git archive {rev}: {e}"))?;
+        if !st.success() {
+            return Err(format!("git archive {rev} | tar failed (is the rev in this clone's history?)"));
+        }
+        run(Command::new("git").args(["init", "-q"]).current_dir(&tmp), "git init in the reference tree", 500)?;
+        if std::fs::rename(&tmp, &tree).is_err() {
+            // A concurrent run won the race; its tree is the same bytes.
+            let _ = std::fs::remove_dir_all(&tmp);
+            if !tree.join("CMakeLists.txt").is_file() {
+                return Err(format!("could not move the extracted reference tree to {}", tree.display()));
             }
-            objs.push(p);
         }
     }
-    if objs.is_empty() {
+    // The pinned toolchain, by ABSOLUTE link (a relative one dangles under the canonical mount).
+    let ours = root.join(".build-tools/llvm-mingw");
+    let target = std::fs::canonicalize(&ours)
+        .map_err(|e| format!("{}: {e} -- the pinned llvm-mingw is missing from this worktree", ours.display()))?;
+    let link = tree.join(".build-tools/llvm-mingw");
+    if std::fs::canonicalize(&link).ok().as_deref() != Some(target.as_path()) {
+        std::fs::create_dir_all(parent(&link)).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&target, &link).map_err(|e| format!("{}: {e}", link.display()))?;
+    }
+    // The rev's compile rules run every compile through `.cache/host-jobs/host-jobs`; give it
+    // THIS tree's broker client, so the reference compiles are admitted like any other.
+    let hj = vibeos_build::cargo_orchestrate::ensure_host_jobs(root).map_err(|e| format!("host-jobs: {e}"))?;
+    let dst = tree.join(".cache/host-jobs/host-jobs");
+    if std::fs::read(&hj).ok() != std::fs::read(&dst).ok() {
+        std::fs::create_dir_all(parent(&dst)).map_err(|e| e.to_string())?;
+        let tmp = dst.with_extension("new");
+        std::fs::copy(&hj, &tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+    }
+    Ok(tree)
+}
+
+/// Run `args` inside `dir` of the reference tree under ITS canon-run.sh (the rev's own
+/// canonical-path mount), returning stdout; stderr+stdout tail on failure.
+fn in_reference(tree: &Path, dir: &Path, args: &[&str], what: &str) -> R<String> {
+    let out = Command::new("bash")
+        .arg(tree.join("tools/canon-run.sh"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("{what}: {e}"))?;
+    if !out.status.success() {
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        return Err(format!("{what} (exit {}):\n{}", out.status.code().unwrap_or(-1), tail(&all, 40)));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn tail(s: &str, lines: usize) -> String {
+    let v: Vec<&str> = s.lines().collect();
+    v[v.len().saturating_sub(lines)..].join("\n")
+}
+
+/// The genuine Microsoft C objects, compiled from the reference revision with exactly the
+/// flags that rev's build gave ucrtbase. The object list is ucrtbase's LINK LINE there, never
+/// a glob (`ucrt.dir` can hold objects of files `ucrt_reactos` replaced). Only those objects
+/// are built, never the tree. A family that does not compile fails the run BY NAME.
+fn reference_objects(root: &Path, arch: &str) -> R<(String, Vec<PathBuf>)> {
+    let rev = reference_rev(root)?;
+    let tree = reference_tree(root, &rev)?;
+    let build = tree.join(format!("build-{arch}"));
+    if !build.join("build.ninja").is_file() {
+        std::fs::create_dir_all(&build).map_err(|e| format!("{}: {e}", build.display()))?;
+        in_reference(
+            &tree,
+            &build,
+            &[
+                "cmake",
+                "-G",
+                "Ninja",
+                "-DCMAKE_TOOLCHAIN_FILE=/tmp/vibeos/toolchain-llvm-mingw.cmake",
+                &format!("-DARCH:STRING={arch}"),
+                "-DCMAKE_BUILD_TYPE=Debug",
+                "/tmp/vibeos",
+            ],
+            &format!("configuring the reference revision {} for {arch}", &rev[..12]),
+        )?;
+    }
+    let line = in_reference(&tree, &build, &["ninja", "-t", "commands", "ucrtbase"], "ninja -t commands ucrtbase")?;
+    let line = line.lines().rfind(|l| !l.trim().is_empty()).unwrap_or_default().to_owned();
+    let mut rel = Vec::new();
+    let mut seen = BTreeSet::new();
+    for tok in line.split_whitespace() {
+        if tok.ends_with(".obj") && tok.contains(UCRT_OBJ_MARKER) && seen.insert(tok.to_owned()) {
+            rel.push(tok.to_owned());
+        }
+    }
+    if rel.is_empty() {
         return Err(format!(
-            "no {UCRT_OBJ_MARKER} objects on ucrtbase's link line in {} -- the target layout \
-             changed and this tool is now looking in the wrong place",
-            build.display()
+            "no {UCRT_OBJ_MARKER} objects on ucrtbase's link line at {} ({arch}) -- the reference \
+             revision's layout is not what this tool expects",
+            &rev[..12]
         ));
     }
-    Ok(objs)
+    let jobs = std::thread::available_parallelism().map_or(4, |n| n.get()).to_string();
+    let mut args = vec!["ninja", "-k", "0", "-j", jobs.as_str()];
+    args.extend(rel.iter().map(String::as_str));
+    if let Err(e) = in_reference(&tree, &build, &args, "compiling the reference objects") {
+        // Name every family that failed: `CMakeFiles/ucrt.dir/<family>/<file>.obj`.
+        let mut failed = BTreeMap::<String, Vec<String>>::new();
+        for l in e.lines().filter_map(|l| l.strip_prefix("FAILED: ")) {
+            let obj = l.split_whitespace().next().unwrap_or(l);
+            let after = obj.split(UCRT_OBJ_MARKER).nth(1).unwrap_or(obj);
+            let mut parts = after.rsplitn(2, '/');
+            let file = parts.next().unwrap_or(after).to_owned();
+            let family = parts.next().unwrap_or("(top)").to_owned();
+            failed.entry(family).or_default().push(file);
+        }
+        let named: Vec<String> = failed.iter().map(|(f, v)| format!("  {f}: {}", v.join(", "))).collect();
+        return Err(format!(
+            "the reference C did not compile for {arch} -- these families would be absent from \
+             the reference set, so nothing is emitted:\n{}\n{}",
+            if named.is_empty() { "  (no FAILED: lines; see below)".to_owned() } else { named.join("\n") },
+            e
+        ));
+    }
+    let objs: Vec<PathBuf> = rel.iter().map(|r| build.join(r)).collect();
+    if let Some(missing) = objs.iter().find(|p| !p.is_file()) {
+        return Err(format!("ninja succeeded but {} is not on disk", missing.display()));
+    }
+    Ok((rev, objs))
+}
+
+/// The cell that links `dll` names its body staticlib (`.rust_staticlib("X")`) and, per
+/// arch, the RUSTFLAGS the body is built with (`body_rustflags`). Both are read from the
+/// cell's build.rs, so this archive is built the way the shipping DLL's body is, and the two
+/// cannot drift.
+fn cell_body(root: &Path, cell: &str, arch: &str) -> R<(String, Option<String>)> {
+    let path = root.join("sdk/lib/rust").join(cell).join("build.rs");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let quoted = |s: &str| -> Option<String> {
+        let a = s.find('"')? + 1;
+        let b = a + s[a..].find('"')?;
+        Some(s[a..b].to_owned())
+    };
+    let krate = text
+        .lines()
+        .find_map(|l| l.split(".rust_staticlib(").nth(1).and_then(quoted))
+        .ok_or_else(|| format!("{}: no `.rust_staticlib(\"...\")`", path.display()))?;
+    let cargo_arch = match arch {
+        "i386" => "x86",
+        "amd64" => "x86_64",
+        _ => "aarch64",
+    };
+    let start = text
+        .find("let body_rustflags = match")
+        .ok_or_else(|| format!("{}: no `let body_rustflags = match` block", path.display()))?;
+    let block = &text[start..start + text[start..].find("};").unwrap_or(text.len() - start)];
+    let mut flags = None;
+    let mut found = false;
+    for l in block.lines().map(str::trim) {
+        let arm = l.starts_with(&format!("\"{cargo_arch}\" =>")) || (!found && l.starts_with("_ =>"));
+        if arm {
+            found = true;
+            flags = if l.contains("None") {
+                None
+            } else {
+                Some(quoted(l.split("=>").nth(1).unwrap_or_default()).ok_or_else(|| {
+                    format!("{}: cannot read the body_rustflags arm `{l}`", path.display())
+                })?)
+            };
+            if !l.starts_with("_ =>") {
+                break;
+            }
+        }
+    }
+    if !found {
+        return Err(format!("{}: body_rustflags has no arm for {cargo_arch} and no `_ =>`", path.display()));
+    }
+    Ok((krate, flags))
+}
+
+/// Build `cell`'s body staticlib for the harness, exactly as reactos-link builds it on the
+/// user-mode path: outer-compiler env scrubbed, cwd in build-<arch> (so the workspace
+/// `.cargo/config.toml` does not apply), `--release`, the cell's RUSTFLAGS. Its own target
+/// dir, so cargo keeps it current and nothing shares the cell's. Since the cargo-cell cutover
+/// nothing else produces this archive, and a copy left over from before it is stale.
+fn cell_staticlib(root: &Path, arch: &str, cell: &str) -> R<PathBuf> {
+    let (krate, flags) = cell_body(root, cell, arch)?;
+    let triple = match arch {
+        "i386" => "i686-pc-windows-gnu",
+        "amd64" => "x86_64-pc-windows-gnu",
+        _ => "aarch64-pc-windows-gnullvm",
+    };
+    let build = root.join(format!("build-{arch}"));
+    if !build.is_dir() {
+        return Err(format!("{} does not exist -- fix: ./vibeos-cli build --arch {arch}", build.display()));
+    }
+    let target_dir = build.join("ucrtdiff-rust").join(&krate);
+    let mut cmd = Command::new("cargo");
+    cmd.args(["build", "--release", "--target", triple, "-p", &krate, "--manifest-path"])
+        .arg(root.join("sdk/lib/rust/Cargo.toml"))
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .current_dir(&build);
+    for v in [
+        "RUSTC",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "RUSTDOC",
+        "RUSTUP_TOOLCHAIN",
+        "CARGO",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_BUILD_TARGET",
+        "CARGO_BUILD_RUSTFLAGS",
+        "CARGO_BUILD_RUSTC",
+        "CARGO_UNSTABLE_BUILD_STD",
+        "CARGO_UNSTABLE_BUILD_STD_FEATURES",
+        "CARGO_INCREMENTAL",
+    ] {
+        cmd.env_remove(v);
+    }
+    if let Some(f) = &flags {
+        cmd.env("RUSTFLAGS", f);
+    }
+    let out = cmd.output().map_err(|e| format!("cargo build -p {krate}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo build -p {krate} ({triple}) failed:\n{}",
+            tail(&String::from_utf8_lossy(&out.stderr), 40)
+        ));
+    }
+    let lib = target_dir.join(triple).join("release").join(format!("lib{}.a", krate.replace('-', "_")));
+    if !lib.is_file() {
+        return Err(format!("cargo built {krate} but {} is not there", lib.display()));
+    }
+    Ok(lib)
 }
 
 /// Every globally defined symbol across the objects.
@@ -237,8 +453,7 @@ fn rename_rules(root: &Path, arch: &str, defined: &BTreeSet<String>, prefix: &st
 }
 
 fn build_refset(root: &Path, arch: &str, out: &Path) -> R<(usize, usize)> {
-    let build = root.join(format!("build-{arch}"));
-    let objs = ucrt_objects(root, &build)?;
+    let (rev, objs) = reference_objects(root, arch)?;
     let rules = rename_rules(root, arch, &defined_symbols(root, &objs)?, "ref_")?;
     let (objcopy, ar) = (tool(root, "llvm-objcopy")?, tool(root, "llvm-ar")?);
     let work = parent(out).join(format!(".{}-objs", stem(out)));
@@ -265,14 +480,83 @@ fn build_refset(root: &Path, arch: &str, out: &Path) -> R<(usize, usize)> {
         &format!("llvm-ar failed building {}", out.display()),
         500,
     )?;
+    write_manifests(root, arch, &rev, &objs, &rules, out)?;
     Ok((objs.len(), rules.len()))
 }
 
-fn build_rustset(root: &Path, arch: &str, out: &Path) -> R<(usize, usize)> {
-    let src = root.join(format!("build-{arch}")).join(MSVCRT_RUST_ARCHIVE);
-    if !src.is_file() {
-        return Err(format!("{} not found -- fix: ./vibeos-cli build --arch {arch}", src.display()));
+/// Strip the one leading `_` i386 cdecl decoration, when the export set says it is there.
+fn undecorated<'a>(sym: &'a str, dec: &str) -> &'a str {
+    sym.strip_prefix(dec).unwrap_or(sym)
+}
+
+/// `<out>.exports`: every export the reference GRADES, with the source file (relative to the
+/// ucrt tree, `convert/strtox`) that defines it -- the case generator's input, so it never
+/// consults the burn-down (empty by design once the takeover finished). `<out>.ungraded`:
+/// every export the reference does NOT define, i.e. that Tier 2 cannot grade. Both are
+/// printed in summary here so a shrinking case list is visible in the run's own output.
+fn write_manifests(
+    root: &Path,
+    arch: &str,
+    rev: &str,
+    objs: &[PathBuf],
+    rules: &[(String, String)],
+    out: &Path,
+) -> R<()> {
+    let text = run(
+        Command::new(tool(root, "llvm-nm")?).args(["--defined-only", "-A"]).args(objs),
+        "llvm-nm -A over the reference objects",
+        1000,
+    )?;
+    let marker = format!("/{UCRT_OBJ_MARKER}");
+    let mut file_of = BTreeMap::<String, String>::new();
+    for line in text.lines() {
+        // `<path>: <addr> <T> <sym>` -- the path has no spaces (the build dir does not).
+        let Some((path, rest)) = line.split_once(": ") else { continue };
+        let Some(sym) = rest.split_whitespace().nth(2) else { continue };
+        let Some(rel) = path.split(marker.as_str()).nth(1) else { continue };
+        file_of.entry(sym.to_owned()).or_insert_with(|| rel.trim_end_matches(".obj").to_owned());
     }
+    let dec = if rules.first().is_some_and(|(a, b)| b.starts_with("_ref_") && a.starts_with('_')) { "_" } else { "" };
+    let mut graded = String::new();
+    let mut have = BTreeSet::new();
+    for (from, _) in rules {
+        let file = file_of.get(from).ok_or_else(|| format!("{from}: renamed but no reference object defines it"))?;
+        let e = undecorated(from, dec);
+        have.insert(e.to_owned());
+        graded.push_str(&format!("{e}\t{file}\n"));
+    }
+    let ungraded: Vec<String> = exports(root, arch)?.into_iter().filter(|e| !have.contains(e)).collect();
+    let head = format!(
+        "# ucrt Tier 2, {arch}: reference = Microsoft's UCRT C at {rev} ({REFERENCE_PIN}).\n"
+    );
+    let graded_path = out.with_extension("exports");
+    let ungraded_path = out.with_extension("ungraded");
+    std::fs::write(&graded_path, format!("{head}# export\tsource file (sdk/lib/ucrt at that rev)\n{graded}"))
+        .map_err(|e| format!("{}: {e}", graded_path.display()))?;
+    std::fs::write(
+        &ungraded_path,
+        format!(
+            "{head}# ucrtbase.spec exports the reference does not define: NOT graded by Tier 2.\n{}",
+            ungraded.iter().map(|e| format!("{e}\n")).collect::<String>()
+        ),
+    )
+    .map_err(|e| format!("{}: {e}", ungraded_path.display()))?;
+    println!(
+        "ucrt-tier2-refset {arch}: reference {} defines {} of ucrtbase's exports; {} are \
+         UNGRADED by Tier 2 (listed in {}):",
+        &rev[..12],
+        have.len(),
+        ungraded.len(),
+        ungraded_path.display()
+    );
+    for chunk in ungraded.chunks(8) {
+        println!("  {}", chunk.join(" "));
+    }
+    Ok(())
+}
+
+fn build_rustset(root: &Path, arch: &str, out: &Path) -> R<(usize, usize)> {
+    let src = cell_staticlib(root, arch, MSVCRT_CELL)?;
     let mine = defined_symbols(root, std::slice::from_ref(&src))?;
     let mut rules = rename_rules(root, arch, &mine, "rust_")?;
     // The two private sides must share NOTHING. Where internals coincide
@@ -462,10 +746,7 @@ fn bookkeeping(sym: &str) -> bool {
 /// every export it calls is pointed at the reference instance's `ref_*` copy where
 /// Microsoft's C defines one, so our internals run inside the reference CRT instance.
 fn build_internals_set(root: &Path, arch: &str, out: &Path) -> R<(usize, usize)> {
-    let src = root.join(format!("build-{arch}")).join(UCRT_RUST_ARCHIVE);
-    if !src.is_file() {
-        return Err(format!("{} not found -- fix: ./vibeos-cli build --arch {arch}", src.display()));
-    }
+    let src = cell_staticlib(root, arch, UCRTBASE_CELL)?;
     let reference = parent(out).join("libucrt_ref.a");
     if !reference.is_file() {
         return Err(format!("{} not found -- build the ucrt side first", reference.display()));

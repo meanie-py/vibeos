@@ -38,22 +38,6 @@ fn command(cmd: &mut Command) -> Result<String> {
     }
     String::from_utf8(o.stdout).map_err(|e| e.to_string())
 }
-fn visit_files(p: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    if !p.exists() {
-        return Ok(());
-    }
-    if p.is_file() {
-        out.push(p.to_owned());
-        return Ok(());
-    }
-    for e in fs::read_dir(p).map_err(|e| format!("{}: {e}", p.display()))? {
-        let e = e.map_err(|e| e.to_string())?;
-        if !e.file_type().map_err(|e| e.to_string())?.is_symlink() {
-            visit_files(&e.path(), out)?;
-        }
-    }
-    Ok(())
-}
 fn compiler(root: &Path, arch: &str) -> Result<PathBuf> {
     let cc = match arch {
         "i386" => "i686-w64-mingw32-clang",
@@ -246,7 +230,7 @@ fn renamed(root: &Path, arch: &str, lib: &str, prefixes: &[&str]) -> Result<Hash
     let path = root.join(format!("build-{arch}/{lib}"));
     if !path.is_file() {
         return Err(format!(
-            "{} not found -- run tools/ucrt_tier2_refset.py --arch {arch} first",
+            "{} not found -- run tools/codegen ucrt-refset --arch {arch} first",
             path.display()
         ));
     }
@@ -262,28 +246,6 @@ fn renamed(root: &Path, arch: &str, lib: &str, prefixes: &[&str]) -> Result<Hash
         .map(str::to_owned)
         .collect())
 }
-fn nm(root: &Path, paths: &[PathBuf]) -> Result<HashSet<String>> {
-    if paths.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let mut c = Command::new(root.join(".build-tools/llvm-mingw/bin/llvm-nm"));
-    c.arg("--defined-only");
-    for path in paths {
-        c.arg(crate::probe::local(root, path)?);
-    }
-    let text = command(&mut c)?;
-    Ok(text
-        .lines()
-        .filter_map(|l| {
-            let v: Vec<_> = l.split_whitespace().collect();
-            if v.len() == 3 && ["T", "D", "B", "R"].contains(&v[1]) {
-                Some(v[2].to_owned())
-            } else {
-                None
-            }
-        })
-        .collect())
-}
 fn undecorate(s: &str) -> String {
     s.trim_start_matches('_')
         .split('@')
@@ -291,108 +253,28 @@ fn undecorate(s: &str) -> String {
         .unwrap_or("")
         .to_owned()
 }
+/// The exports Tier 2 can grade and the reference source file defining each, from the
+/// manifest `tools/codegen ucrt-refset` writes beside `libucrt_ref.a`: every ucrtbase.spec
+/// export Microsoft's C at the reference revision defines. Not the burn-down's
+/// still-Microsoft set -- that is empty by design once the takeover finished, and selecting
+/// from it graded nothing.
 fn metadata(root: &Path, arch: &str) -> Result<(HashSet<String>, HashMap<String, String>)> {
-    let build = root.join(format!("build-{arch}"));
-    crate::probe::local(root, &build)?;
-    let ninja = read(&crate::probe::local(root, &build.join("build.ninja"))?)?;
-    let re = Regex::new(r"sdk/lib/ucrt/CMakeFiles/ucrt\.dir/\S+?\.obj").unwrap();
-    let objs: BTreeSet<_> = re
-        .find_iter(&ninja)
-        .map(|m| build.join(m.as_str()))
-        .filter(|p| p.is_file())
-        .collect();
-    let mut ours = Vec::new();
-    for dir in [
-        "dll/win32/msvcrt/CMakeFiles/msvcrt_shared.dir",
-        "sdk/lib/crt/CMakeFiles/crtmath.dir",
-        "sdk/lib/vcruntime/CMakeFiles/vcruntime.dir",
-        "sdk/lib/vcstartup/CMakeFiles/vcstartup.dir",
-        "sdk/lib/crt/CMakeFiles/chkstk.dir",
-        "sdk/lib/libwine/CMakeFiles/wine.dir",
-        "sdk/lib/vcruntime/CMakeFiles/setjmp.dir",
-        "sdk/lib/pseh/CMakeFiles/pseh.dir",
-        "dll/win32/ucrtbase/CMakeFiles/ucrtbase.dir",
-    ] {
-        let mut v = Vec::new();
-        visit_files(&build.join(dir), &mut v)?;
-        ours.extend(
-            v.into_iter()
-                .filter(|p| p.extension().is_some_and(|e| e == "obj")),
-        );
-    }
-    let a = build.join("dll/win32/ucrtbase/libcrt_shared_cargo.a");
-    if a.is_file() {
-        ours.push(a);
-    }
-    let ours: HashSet<_> = nm(root, &ours)?.iter().map(|x| undecorate(x)).collect();
-    let mut ms = HashSet::new();
+    let path = root.join(format!("build-{arch}/libucrt_ref.exports"));
+    let text = fs::read_to_string(&path).map_err(|e| {
+        format!("{}: {e} -- run tools/codegen ucrt-refset --arch {arch} first", path.display())
+    })?;
     let mut byfile = HashMap::new();
-    for p in objs {
-        let name = p
-            .strip_prefix(build.join("sdk/lib/ucrt/CMakeFiles/ucrt.dir"))
-            .map_err(|e| e.to_string())?
-            .to_string_lossy()
-            .trim_end_matches(".obj")
-            .to_owned();
-        for s in nm(root, &[p])? {
-            let s = undecorate(&s);
-            ms.insert(s.clone());
-            byfile.insert(s, name.clone());
-        }
+    for l in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let (export, file) = l
+            .split_once('\t')
+            .ok_or_else(|| format!("{}: malformed line {l:?}", path.display()))?;
+        // Keyed as select() looks them up: undecorate() on both sides, as before.
+        byfile.insert(undecorate(export), file.to_owned());
     }
-    let spec = read(&root.join("dll/win32/ucrtbase/ucrtbase.spec"))?;
-    let re =
-        Regex::new(r"^\s*(?:@|\d+)\s+(\S+)((?:\s+-\S+)*)\s+(\S+?)\s*(\(.*\))?(?:\s+(\S+))?\s*$")
-            .unwrap();
-    let want: &[&str] = match arch {
-        "i386" => &["i386", "win32"],
-        "amd64" => &["x86_64", "win64"],
-        "arm64" => &["arm64", "win64"],
-        _ => return Err(format!("unknown arch {arch}")),
-    };
-    let mut exports = HashSet::new();
-    for l in spec.lines() {
-        let l = l.split('#').next().unwrap_or("").trim_end();
-        if let Some(c) = re.captures(l) {
-            let flags = c.get(2).unwrap().as_str();
-            let mut accept = true;
-            for flag in flags
-                .split_whitespace()
-                .filter_map(|f| f.strip_prefix("-arch="))
-            {
-                let mut yes = false;
-                let mut matched = false;
-                for tag in flag.split(',') {
-                    let neg = tag.starts_with('!');
-                    let tag = tag.trim_start_matches('!');
-                    if !["i386", "win32", "x86_64", "win64", "arm64", "arm"].contains(&tag) {
-                        return Err(format!("unknown -arch tag {tag}"));
-                    }
-                    if neg && want.contains(&tag) {
-                        accept = false
-                    }
-                    if !neg {
-                        yes = true;
-                        if want.contains(&tag) {
-                            matched = true;
-                        }
-                    }
-                }
-                if yes && !matched {
-                    accept = false;
-                }
-            }
-            if accept {
-                exports.insert(undecorate(&c[3]));
-            }
-        }
+    if byfile.is_empty() {
+        return Err(format!("{} lists no graded exports", path.display()));
     }
-    let owed = exports
-        .intersection(&ms)
-        .filter(|s| !ours.contains(*s))
-        .cloned()
-        .collect();
-    Ok((owed, byfile))
+    Ok((byfile.keys().cloned().collect(), byfile))
 }
 fn int_type(s: &str) -> bool {
     matches!(
