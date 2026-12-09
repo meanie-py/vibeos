@@ -3031,6 +3031,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dwrite-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
+]
+
+[[package]]
 name = "dx10guid-rust"
 version = "0.1.0"
 
