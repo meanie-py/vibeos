@@ -1484,6 +1484,7 @@ members = [
     "scrrun-rust",
     "msacm32-rust",
     "fusion-rust",
+    "wintrust-rust",
 ]
 resolver = "2"
 
