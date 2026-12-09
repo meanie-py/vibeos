@@ -7,8 +7,9 @@ use core::ffi::c_void;
 pub static mut EntrypointMutexes: [HANDLE; 6] =
     [::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void; 6];
 
-// SOUND_DEVICE_TYPES is not defined in this preamble; the value 3 is assumed and must match the C header.
-pub const SOUND_DEVICE_TYPES: usize = 3;
+// mmebuddy.h: SOUND_DEVICE_TYPES = (MAX_SOUND_DEVICE_TYPE - MIN_SOUND_DEVICE_TYPE + 1) = 6. The
+// translation ASSUMED 3, sizing EntrypointMutexes for half the device types (scan_const_vs_clang).
+pub const SOUND_DEVICE_TYPES: usize = 6;
 #[no_mangle]
 pub unsafe extern "C" fn InitEntrypointMutexes() -> MMRESULT {
     let mut i: UCHAR = 0 as UCHAR;

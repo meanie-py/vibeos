@@ -50,7 +50,9 @@ static SUMMARY_LINE: LazyLock<Regex> = LazyLock::new(|| {
         // (headers-only, partial) has not made; the gate judges it after its own builds.
         r"|^\s*const-vs-clang (?:unevaluable|summary|cannot judge): ",
         // scan_struct_vs_clang's: types it could not compare and names with no C record.
-        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary|cannot judge): )",
+        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary|cannot judge): ",
+        // scan_comment_named_literals': twins it could not probe, and its tallies.
+        r"|^\s*comment-literal (?:unevaluable|summary): )",
     ))
 });
 // Finding identity WITHOUT line/column, so LINE DRIFT is not a new finding: a comment

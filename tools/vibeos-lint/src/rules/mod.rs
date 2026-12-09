@@ -100,6 +100,7 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod comment_named_literals;
 pub mod const_vs_clang;
 pub mod struct_vs_clang;
 
@@ -945,6 +946,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
         // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
         Box::new(struct_vs_clang::StructVsClang),
+        // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
+        // `0 /* SRB_SIMPLE_TAG_REQUEST */`) whose value is not that name's value in the module's
+        // own C, probed like scan_const_vs_clang. The model RECALLS famous values and the comment
+        // then certifies the wrong number: cdrom-rust's autorun sent IOCTL_SCSI_EXECUTE_IN as
+        // 0x4D014 (0x1B0011), usbhub3 had WdfExecutionLevelPassive = 1 (2) (2026-12-08). No seal
+        // sees it: the name is in a comment. Names the C does not declare are only counted.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(comment_named_literals::CommentNamedLiterals),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that
