@@ -1699,9 +1699,8 @@ pub unsafe extern "C" fn CdromInvokeSyncCallback(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    return (*RequestContext)
-        .SyncCallback
-        .expect("non-null function pointer")(Device, Request);
+    // Checked non-null just above, as the C does; no panic path in a kernel driver.
+    return (*RequestContext).SyncCallback.unwrap_unchecked()(Device, Request);
 }
 #[no_mangle]
 pub unsafe extern "C" fn CdromDeviceEvtFileClose(FileObject: WDFFILEOBJECT) {
