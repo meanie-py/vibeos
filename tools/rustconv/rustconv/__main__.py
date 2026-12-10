@@ -192,7 +192,7 @@ from .sink import (
 from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
-from .vtbl_gen import VtblResolveError, find_vtbl_tables
+from .vtbl_gen import VtblArityError, VtblResolveError, find_vtbl_tables, int_defines
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -2761,6 +2761,7 @@ def cmd_translate(args):
         print(f"{'=' * 60}", file=sys.stderr)
 
         capped = False  # set if --cost-cap is hit mid-file
+        vtbl_defines: dict[str, int] = {}  # the TU's integer -D, set from its profile below
         scan = scan_file(c_file)
         if c_file.suffix.lower() == ".c":
             validate_reference(c_file)
@@ -2793,6 +2794,7 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+            vtbl_defines = int_defines(derived.module.definitions)
             # The COM vtbl tables are generated AFTER every body is bought, and an
             # unresolvable slot order refuses there -- with the money already spent. winhttp's
             # request.c paid $0.22 for 139 bodies and then refused on IWinHttpRequestVtbl
@@ -2804,8 +2806,11 @@ def cmd_translate(args):
                     c_file,
                     rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
                     c_headers=sorted(c_file.parent.glob("*.h")),
+                    defines=vtbl_defines,
                 )
-            except VtblResolveError as e:
+            # An arity refusal is as final as a resolve refusal: effect.c's undecidable
+            # `#if` inside a table came out as a traceback that stopped the whole run.
+            except (VtblResolveError, VtblArityError) as e:
                 raise ValueError(
                     f"{c_file.name}: refusing BEFORE payment -- its COM vtbl tables cannot be "
                     f"generated, so the bodies could not be assembled:\n{e}\n  Derive the "
@@ -4957,6 +4962,7 @@ def cmd_translate(args):
             c_file,
             rust_sources=_islands,
             c_headers=sorted(c_file.parent.glob("*.h")),
+            defines=vtbl_defines,
         )
         # A real `static` item only: the preamble's own `// static IShellPropSheetExtVtbl
         # efvtIShellPropSheetExt: skipped` note matched a bare `NAME:` and deskadp shipped all
