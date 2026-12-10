@@ -37,6 +37,7 @@ pub mod source_walk;
 pub mod tables;
 pub mod ucrt_burndown;
 pub mod ucrt_cases;
+pub mod ucrt_refset;
 pub mod unorm;
 pub mod vendor_audit;
 pub mod vendored_cli;
