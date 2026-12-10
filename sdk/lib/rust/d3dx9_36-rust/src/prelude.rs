@@ -302,6 +302,13 @@ pub unsafe fn D3DXPlaneDot(pp: *const D3DXPLANE, pv: *const D3DXVECTOR4) -> FLOA
     (*pp).a * (*pv).x + (*pp).b * (*pv).y + (*pp).c * (*pv).z + (*pp).d * (*pv).w
 }
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((((((((_finite((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0) && ((((((_isnan((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0)) as c_int) }; }
+pub use crate::isinf;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as f64)) != 0) as c_int) }; }
+pub use crate::isnan;
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0 & 0xff) << 24) | (($p1 & 0xff) << 16)) | (($p2 & 0xff) << 8)) | ($p3 & 0xff))) as D3DCOLOR) }; } // gen:f7ef217dd018
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE1 { ($p0:expr $(,)?) => { (3 << (($p0 * 2) + 16)) }; } // gen:ce999672b588
@@ -311,8 +318,6 @@ pub unsafe fn D3DXPlaneDot(pp: *const D3DXPLANE, pv: *const D3DXVECTOR4) -> FLOA
 #[macro_export] macro_rules! D3DPS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 | ($p0 << 8)) | $p1) }; } // gen:4b6922084b76
 #[macro_export] macro_rules! D3DVS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFE0000u32 | ($p0 << 8)) | $p1) }; } // gen:143c24ebf58c
 #[macro_export] macro_rules! MAKEFOURCC { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0) as BYTE)) as DWORD) | ((((($p1) as BYTE)) as DWORD) << 8)) | ((((($p2) as BYTE)) as DWORD) << 16)) | ((((($p3) as BYTE)) as DWORD) << 24)) }; } // gen:67ca4a0bacc7
-#[macro_export] macro_rules! isinf { ($p0:expr $(,)?) => { ((((((((_finite((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0) && ((((((_isnan((($p0) as f64))) as isize == 0) as c_int)) as isize) != 0)) as c_int) }; } // gen:1a9fd1ff1fc3
-#[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as f64)) != 0) as c_int) }; } // gen:193e7c5b14af
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const D3DERR_INVALIDCALL: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2156) as c_uint))) as HRESULT); // gen:fa040802d037
@@ -327,7 +332,6 @@ pub const D3DX_DEFAULT: UINT = (((-(1 as c_int))) as UINT); // gen:9ab387780e67
 pub const D3DX_DEFAULT_NONPOW2: UINT = (((-(2 as c_int))) as UINT); // gen:91f159fa5075
 pub const D3DX_FROM_FILE: UINT = (((-(3 as c_int))) as UINT); // gen:4d191ffa56a8
 pub const D3DX_PI: FLOAT = ((3.141592654) as FLOAT); // gen:0365e572e7a7
-pub const D3D_OK: HRESULT = ((0) as HRESULT); // gen:f736e8837e47
 pub const DDS_PALETTE_SIZE: usize = (core::mem::size_of::<PALETTEENTRY>() * 256usize); // gen:1380285b3fe3
 pub const DXFILEERR_NOMOREOBJECTS: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((871) as c_uint))) as HRESULT); // gen:811b354a82b9
 pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
@@ -699,19 +703,12 @@ pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
 pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
 pub type wine_rb_entry = rb_entry; // gen:50fa556f323c
 pub type wine_rb_tree = rb_tree; // gen:edcab44af885
-pub use crate::{D3DCOLOR_ARGB, D3DFVF_TEXCOORDSIZE1, D3DFVF_TEXCOORDSIZE2, D3DFVF_TEXCOORDSIZE3, D3DFVF_TEXCOORDSIZE4, D3DPS_VERSION, D3DVS_VERSION, MAKEFOURCC, isinf, isnan, max, min};
+pub use crate::{D3DCOLOR_ARGB, D3DFVF_TEXCOORDSIZE1, D3DFVF_TEXCOORDSIZE2, D3DFVF_TEXCOORDSIZE3, D3DFVF_TEXCOORDSIZE4, D3DPS_VERSION, D3DVS_VERSION, MAKEFOURCC, max, min};
 // ==== end SDK header macros ====
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/d3dx9_36/d3dx_helpers.c:39: #define D3D_OK S_OK // gen:39877a77bfb0
-#[allow(unused_macros)]
-macro_rules! D3D_OK {
-    ($($arg:expr),* $(,)?) => {
-        (S_OK)($($arg),*)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use D3D_OK;
 // dll/directx/wine/d3dx9_36/d3dx9_private.h:353: #define EXPAND_VA_(x) x // gen:46f162e183f7
 #[allow(unused_macros)]
 macro_rules! EXPAND_VA_ {
@@ -730,314 +727,19 @@ macro_rules! SET_D3D_STATE {
 }
 #[allow(unused_imports)]
 pub(crate) use SET_D3D_STATE;
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:349: #define SET_D3D_STATE_(manager, device, method, ...) (manager ? manager->lpVtbl->method(manager, __VA_ARGS__) : device->lpVtbl->method(device, __VA_ARGS__)) // gen:1392cf7c46c1
+// dll/directx/wine/d3dx9_36/d3dx9_private.h:349: #define SET_D3D_STATE_(manager, device, method, ...) (manager ? manager->lpVtbl->method(manager, __VA_ARGS__) : device->lpVtbl->method(device, __VA_ARGS__)) // gen:d39ae1365330
 #[allow(unused_macros)]
 macro_rules! SET_D3D_STATE_ {
     ($manager:expr, $device:expr, $method:ident $(, $arg:expr)* $(,)?) => {
         (if !($manager).is_null() {
-            ((*(*$manager).lpVtbl).$method)($manager $(, $arg)*)
+            ((*(*$manager).lpVtbl).$method.unwrap_unchecked())($manager $(, $arg)*)
         } else {
-            ((*(*$device).lpVtbl).$method)($device $(, $arg)*)
+            ((*(*$device).lpVtbl).$method.unwrap_unchecked())($device $(, $arg)*)
         })
     };
 }
 #[allow(unused_imports)]
 pub(crate) use SET_D3D_STATE_;
-// dll/directx/wine/d3dx9_36/bcdec.h:264: header-inline `bcdec_bc1` // gen:f5d7191304e4
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn bcdec_bc1(
-    compressedBlock: *const core::ffi::c_void,
-    decompressedBlock: *mut core::ffi::c_void,
-    destinationPitch: i32,
-) {
-    bcdec__color_block(compressedBlock, decompressedBlock, destinationPitch, 0);
-}
-// dll/directx/wine/d3dx9_36/bcdec.h:268: header-inline `bcdec_bc2` // gen:29c3a5819a71
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn bcdec_bc2(
-    compressedBlock: *const core::ffi::c_void,
-    decompressedBlock: *mut core::ffi::c_void,
-    destinationPitch: i32,
-) {
-    bcdec__color_block(compressedBlock.cast::<u8>().add(8).cast(), decompressedBlock, destinationPitch, 1);
-    bcdec__sharp_alpha_block(compressedBlock, decompressedBlock.cast::<u8>().add(3).cast(), destinationPitch);
-}
-// dll/directx/wine/d3dx9_36/bcdec.h:273: header-inline `bcdec_bc3` // gen:7b28687cbb45
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn bcdec_bc3(
-    compressedBlock: *const core::ffi::c_void,
-    decompressedBlock: *mut core::ffi::c_void,
-    destinationPitch: i32,
-) {
-    bcdec__color_block(compressedBlock.cast::<u8>().add(8).cast(), decompressedBlock, destinationPitch, 1);
-    bcdec__smooth_alpha_block(compressedBlock, decompressedBlock.cast::<u8>().add(3).cast(), destinationPitch, 4);
-}
-// dll/directx/wine/d3dx9_36/bcdec.h:278: header-inline `bcdec_bc4` // gen:86f8a3f970cd
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn bcdec_bc4(
-    compressedBlock: *const core::ffi::c_void,
-    decompressedBlock: *mut core::ffi::c_void,
-    destinationPitch: i32,
-) {
-    bcdec__smooth_alpha_block(compressedBlock, decompressedBlock, destinationPitch, 1);
-}
-// dll/directx/wine/d3dx9_36/bcdec.h:282: header-inline `bcdec_bc5` // gen:ee2536e50cdb
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn bcdec_bc5(
-    compressedBlock: *const core::ffi::c_void,
-    decompressedBlock: *mut core::ffi::c_void,
-    destinationPitch: i32,
-) {
-    bcdec__smooth_alpha_block(compressedBlock, decompressedBlock, destinationPitch, 2);
-    bcdec__smooth_alpha_block(
-        compressedBlock.cast::<u8>().add(8).cast(),
-        decompressedBlock.cast::<u8>().add(1).cast(),
-        destinationPitch,
-        2,
-    );
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:38: header-inline `d3dx9_handle_load_filter` // gen:43e995078231
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn d3dx9_handle_load_filter(filter: *mut DWORD) -> HRESULT {
-    if *filter == D3DX_DEFAULT {
-        *filter = D3DX_FILTER_TRIANGLE | D3DX_FILTER_DITHER;
-    }
-
-    d3dx_validate_filter(*filter)
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:372: header-inline `format_types_match` // gen:53ea08981a5a
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn format_types_match(src: *const pixel_format_desc, dst: *const pixel_format_desc) -> BOOL {
-    if ((*src).a_type != 0 && (*dst).a_type != 0) && ((*src).a_type != (*dst).a_type) {
-        return (FALSE) as BOOL;
-    }
-
-    if ((*src).rgb_type != 0 && (*dst).rgb_type != 0) && ((*src).rgb_type != (*dst).rgb_type) {
-        return (FALSE) as BOOL;
-    }
-
-    if (*src).flags != (*dst).flags {
-        return (FALSE) as BOOL;
-    }
-
-    return (((*src).rgb_type == (*dst).rgb_type) || ((*src).a_type == (*dst).a_type)) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:357: header-inline `is_compressed_format` // gen:b11a0aa73da1
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_compressed_format(format: *const pixel_format_desc) -> BOOL {
-    return (((*format).flags & FMT_FLAG_DXT) != 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:396: header-inline `is_conversion_from_supported` // gen:b57fceac1f65
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_conversion_from_supported(format: *const pixel_format_desc) -> BOOL {
-    return (is_packed_format(format) == 0 && is_unknown_format(format) == 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:401: header-inline `is_conversion_to_supported` // gen:ecaa1090a640
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_conversion_to_supported(format: *const pixel_format_desc) -> BOOL {
-    return (is_index_format(format) == 0
-        && is_packed_format(format) == 0
-        && is_signed_hilo_format(format) == 0
-        && is_unknown_format(format) == 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:391: header-inline `is_dxgi_format` // gen:dea52b410dbf
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_dxgi_format(format: *const pixel_format_desc) -> BOOL {
-    return (((*format).flags & FMT_FLAG_DXGI) != 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:352: header-inline `is_index_format` // gen:0616fb6991ba
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_index_format(format: *const pixel_format_desc) -> BOOL {
-    return (((*format).a_type == CTYPE_INDEX) || ((*format).rgb_type == CTYPE_INDEX)) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:386: header-inline `is_internal_format` // gen:2997ed42f724
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_internal_format(format: *const pixel_format_desc) -> BOOL {
-    return (((*format).flags & FMT_FLAG_INTERNAL) != 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:327: header-inline `is_param_dirty` // gen:852b33e921c2
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_param_dirty(param: *mut d3dx_parameter, update_version: ULONG64) -> BOOL {
-    is_top_level_param_dirty((*param).top_level_param, update_version)
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:166: header-inline `is_param_type_sampler` // gen:588830035e33
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_param_type_sampler(r#type: D3DXPARAMETER_TYPE) -> BOOL {
-    return ((r#type == D3DXPT_SAMPLER)
-        || (r#type == D3DXPT_SAMPLER1D)
-        || (r#type == D3DXPT_SAMPLER2D)
-        || (r#type == D3DXPT_SAMPLER3D)
-        || (r#type == D3DXPT_SAMPLERCUBE)) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:408: header-inline `is_pow2` // gen:dbc9fd8bef6a
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_pow2(num: UINT) -> BOOL {
-    return ((num & num.wrapping_sub(1)) == 0) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:317: header-inline `is_top_level_param_dirty` // gen:3fb446873763
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_top_level_param_dirty(param: *mut d3dx_top_level_parameter, update_version: ULONG64) -> BOOL {
-    let shared_data = (*param).shared_data;
-    if !shared_data.is_null() {
-        return (update_version < (*shared_data).update_version) as BOOL;
-    }
-    (update_version < (*param).update_version) as BOOL
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:301: header-inline `is_top_level_parameter` // gen:facdb8f0e252
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_top_level_parameter(param: *mut d3dx_parameter) -> BOOL {
-    ((&raw mut (*(*param).top_level_param).param) == param) as BOOL
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:347: header-inline `is_unknown_format` // gen:9e2975e3e2bb
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn is_unknown_format(format: *const pixel_format_desc) -> BOOL {
-    return ((*format).format == D3DX_PIXEL_FORMAT_COUNT) as BOOL;
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:174: header-inline `make_pow2` // gen:29eb8dd9ae21
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn make_pow2(num: uint32_t) -> uint32_t {
-    let mut index: DWORD = 0;
-
-    if num != 0 && BitScanReverse(&mut index, num.wrapping_sub(1)) != 0 {
-        1u32 << (index + 1)
-    } else {
-        1
-    }
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:312: header-inline `next_update_version` // gen:545f3dbe1cf0
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn next_update_version(version_counter: *mut ULONG64) -> ULONG64 {
-    *version_counter += 1;
-    *version_counter
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:119: header-inline `set_d3dx_color` // gen:d198e054f74e
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn set_d3dx_color(
-    color: *mut d3dx_color,
-    value: *const vec4,
-    rgb_range: range,
-    a_range: range,
-) {
-    (*color).value = *value;
-    (*color).rgb_range = rgb_range;
-    (*color).a_range = a_range;
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:303: header-inline `set_d3dx_pixels` // gen:8afd5fc833a3
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn set_d3dx_pixels(
-    pixels: *mut d3dx_pixels,
-    data: *const core::ffi::c_void,
-    row_pitch: uint32_t,
-    slice_pitch: uint32_t,
-    palette: *const PALETTEENTRY,
-    width: uint32_t,
-    height: uint32_t,
-    depth: uint32_t,
-    unaligned_rect: *const RECT,
-) {
-    (*pixels).data = data;
-    (*pixels).row_pitch = row_pitch;
-    (*pixels).slice_pitch = slice_pitch;
-    (*pixels).palette = palette;
-    set_volume_struct(&raw mut (*pixels).size, width, height, depth);
-    (*pixels).unaligned_rect = *unaligned_rect;
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:138: header-inline `set_number` // gen:753202a30c52
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn set_number(
-    outdata: *mut core::ffi::c_void,
-    outtype: D3DXPARAMETER_TYPE,
-    indata: *const core::ffi::c_void,
-    intype: D3DXPARAMETER_TYPE,
-) {
-    if outtype == intype {
-        *(outdata as *mut DWORD) = *(indata as *const DWORD);
-        return;
-    }
-
-    match outtype {
-        D3DXPT_FLOAT => {
-            *(outdata as *mut f32) = get_float(intype, indata);
-        }
-        D3DXPT_BOOL => {
-            *(outdata as *mut BOOL) = get_bool(intype, indata);
-        }
-        D3DXPT_INT => {
-            *(outdata as *mut i32) = get_int(intype, indata);
-        }
-        _ => {
-            *(outdata as *mut DWORD) = 0;
-        }
-    }
-}
-// dll/directx/wine/d3dx9_36/d3dx_helpers.h:134: header-inline `set_volume_struct` // gen:70f4f006b716
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn set_volume_struct(volume: *mut volume, width: uint32_t, height: uint32_t, depth: uint32_t) {
-    (*volume).width = width;
-    (*volume).height = height;
-    (*volume).depth = depth;
-}
-// dll/directx/wine/d3dx9_36/stb_dxt.h:627: header-inline `stb_compress_bc4_block` // gen:26fca0d2873b
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn stb_compress_bc4_block(dest: *mut u8, src: *const u8) {
-    stb__CompressAlphaBlock(dest, src as *mut u8, 1);
-}
-// dll/directx/wine/d3dx9_36/stb_dxt.h:632: header-inline `stb_compress_bc5_block` // gen:28046f847702
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn stb_compress_bc5_block(dest: *mut u8, src: *const u8) {
-    stb__CompressAlphaBlock(dest, src as *mut u8, 2);
-    stb__CompressAlphaBlock(dest.add(8), (src as *mut u8).add(1), 2);
-}
-// dll/directx/wine/d3dx9_36/stb_dxt.h:609: header-inline `stb_compress_dxt_block` // gen:78fb29f685d4
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn stb_compress_dxt_block(mut dest: *mut u8, mut src: *const u8, alpha: i32, mode: i32) {
-    let mut data = [[0u8; 4]; 16];
-    if alpha != 0 {
-        stb__CompressAlphaBlock(dest, (src as *mut u8).add(3), 4);
-        dest = dest.add(8);
-        core::ptr::copy_nonoverlapping(src, data.as_mut_ptr().cast::<u8>(), 4 * 16);
-        for i in 0..16 {
-            data[i][3] = 255;
-        }
-        src = data.as_ptr().cast::<u8>();
-    }
-
-    stb__CompressColorBlock(dest, src as *mut u8, mode);
-}
-// dll/directx/wine/d3dx9_36/d3dx9_private.h:306: header-inline `top_level_parameter_from_parameter` // gen:1f2cb94aa23b
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn top_level_parameter_from_parameter(param: *mut d3dx_parameter) -> *mut d3dx_top_level_parameter {
-    CONTAINING_RECORD!(param, d3dx_top_level_parameter, param)
-}
 // ==== end port macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
@@ -1670,11 +1372,18 @@ pub use crate::d3dx9_36::volume::D3DXLoadVolumeFromVolume;
 pub use crate::d3dx9_36::math::D3DXMatrixOrthoOffCenterLH;
 pub use crate::d3dx9_36::math::D3DXMatrixTranspose;
 pub use crate::d3dx9_36::volume::D3DXSaveVolumeToFileInMemory;
+pub use crate::d3dx9_36::d3dx_helpers::D3D_OK;
 pub use crate::d3dx9_36::d3dx9_private_h::ULONG64_MAX;
 pub use crate::d3dx9_36::bcdec_h::bcdec__color_block;
 pub use crate::d3dx9_36::bcdec_h::bcdec__sharp_alpha_block;
 pub use crate::d3dx9_36::bcdec_h::bcdec__smooth_alpha_block;
+pub use crate::d3dx9_36::bcdec_h::bcdec_bc1;
+pub use crate::d3dx9_36::bcdec_h::bcdec_bc2;
+pub use crate::d3dx9_36::bcdec_h::bcdec_bc3;
+pub use crate::d3dx9_36::bcdec_h::bcdec_bc4;
+pub use crate::d3dx9_36::bcdec_h::bcdec_bc5;
 pub use crate::d3dx9_36::util::d3dformat_from_d3dx_pixel_format_id;
+pub use crate::d3dx9_36::d3dx9_private_h::d3dx9_handle_load_filter;
 pub use crate::d3dx9_36::util::d3dx9_save_pixels_to_memory;
 pub use crate::d3dx9_36::preshader::d3dx_create_param_eval;
 pub use crate::d3dx9_36::mesh::d3dx_decltype_size;
@@ -1689,16 +1398,39 @@ pub use crate::d3dx9_36::util::d3dximage_info_from_d3dx_image;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_class;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_registerset;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_type;
+pub use crate::d3dx9_36::d3dx_helpers_h::format_types_match;
 pub use crate::d3dx9_36::d3dx9_private_h::get_bool;
 pub use crate::d3dx9_36::d3dx9_private_h::get_float;
 pub use crate::d3dx9_36::util::get_format_info;
 pub use crate::d3dx9_36::util::get_format_info_idx;
 pub use crate::d3dx9_36::d3dx9_private_h::get_int;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_compressed_format;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_conversion_from_supported;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_conversion_to_supported;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_dxgi_format;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_index_format;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_internal_format;
 pub use crate::d3dx9_36::d3dx_helpers_h::is_packed_format;
+pub use crate::d3dx9_36::d3dx9_private_h::is_param_dirty;
 pub use crate::d3dx9_36::preshader::is_param_eval_input_dirty;
+pub use crate::d3dx9_36::d3dx9_private_h::is_param_type_sampler;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_pow2;
 pub use crate::d3dx9_36::d3dx_helpers_h::is_signed_hilo_format;
+pub use crate::d3dx9_36::d3dx9_private_h::is_top_level_param_dirty;
+pub use crate::d3dx9_36::d3dx9_private_h::is_top_level_parameter;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_unknown_format;
 pub use crate::d3dx9_36::util::load_resource_into_memory;
+pub use crate::d3dx9_36::d3dx9_private_h::make_pow2;
 pub use crate::d3dx9_36::util::map_view_of_file;
+pub use crate::d3dx9_36::d3dx9_private_h::next_update_version;
+pub use crate::d3dx9_36::d3dx_helpers_h::set_d3dx_color;
+pub use crate::d3dx9_36::d3dx_helpers_h::set_d3dx_pixels;
+pub use crate::d3dx9_36::d3dx9_private_h::set_number;
+pub use crate::d3dx9_36::d3dx_helpers_h::set_volume_struct;
+pub use crate::d3dx9_36::stb_dxt_h::stb_compress_bc4_block;
+pub use crate::d3dx9_36::stb_dxt_h::stb_compress_bc5_block;
+pub use crate::d3dx9_36::stb_dxt_h::stb_compress_dxt_block;
+pub use crate::d3dx9_36::d3dx9_private_h::top_level_parameter_from_parameter;
 pub use crate::d3dx9_36::util::write_buffer_to_file;
 // ==== end cross-TU definitions ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};

@@ -9,7 +9,7 @@ use core::ffi::c_void;
 #[repr(C)]
 pub struct C2RustUnnamed_19 {
     pub component_size: ::core::ffi::c_uint,
-    pub type_0: pres_value_type,
+    pub type_: pres_value_type,
 }
 
 static mut pres_op_info: [op_info; 25] = unsafe {
@@ -389,31 +389,31 @@ static mut pres_op_info: [op_info; 25] = unsafe {
 static mut table_info: [C2RustUnnamed_19; 7] = [
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_double>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_DOUBLE,
+        type_: PRES_VT_DOUBLE,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_float>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_FLOAT,
+        type_: PRES_VT_FLOAT,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_float>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_FLOAT,
+        type_: PRES_VT_FLOAT,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_float>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_FLOAT,
+        type_: PRES_VT_FLOAT,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<BOOL>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_BOOL,
+        type_: PRES_VT_BOOL,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_int>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_INT,
+        type_: PRES_VT_INT,
     },
     C2RustUnnamed_19 {
         component_size: ::core::mem::size_of::<::core::ffi::c_float>() as ::core::ffi::c_uint,
-        type_0: PRES_VT_FLOAT,
+        type_: PRES_VT_FLOAT,
     },
 ];
 
@@ -618,7 +618,7 @@ unsafe extern "C" fn pres_rsq(args: *mut f64, n: i32) -> f64 {
     let mut v: f64;
     v = fabs(*args.offset(0 as isize));
     if v == 0.0 {
-        return INFINITY;
+        return INFINITY as f64;
     } else {
         return 1.0 / sqrt(v);
     }
@@ -715,12 +715,12 @@ unsafe extern "C" fn regstore_get_double(rs: *mut d3dx_regstore, table: ::core::
     p = ((*rs).tables[table as usize] as *mut BYTE).offset(
         table_info[table as usize].component_size.wrapping_mul(offset) as isize,
     );
-    match table_info[table as usize].type_ as ::core::ffi::c_uint {
+    match (table_info[table as usize].type_ as ::core::ffi::c_uint) as i32 {
         PRES_VT_FLOAT => return *(p as *mut ::core::ffi::c_float) as ::core::ffi::c_double,
         PRES_VT_DOUBLE => return *(p as *mut ::core::ffi::c_double),
         _ => {
             WINE_FIXME!("Unexpected preshader input from table %u.\n", table);
-            return NAN;
+            return NAN as f64;
         }
     }
 }
@@ -731,7 +731,7 @@ unsafe extern "C" fn regstore_set_double(rs: *mut d3dx_regstore, table: ::core::
             .component_size
             .wrapping_mul(offset) as isize,
     );
-    match table_info[table as usize].type_ as ::core::ffi::c_uint {
+    match (table_info[table as usize].type_ as ::core::ffi::c_uint) as i32 {
         PRES_VT_FLOAT => {
             *(p as *mut ::core::ffi::c_float) = v as ::core::ffi::c_float;
         }
@@ -2151,13 +2151,13 @@ unsafe extern "C" fn set_constants_device(
     if type_ as ::core::ffi::c_uint == D3DXPT_VERTEXSHADER {
         match table as ::core::ffi::c_uint {
             PRES_REGTAB_OCONST => {
-                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantF, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantF, start, (ptr).cast_const().cast(), count);
             }
             PRES_REGTAB_OICONST => {
-                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantI, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantI, start, (ptr).cast_const().cast(), count);
             }
             PRES_REGTAB_OBCONST => {
-                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantB, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantB, start, (ptr).cast_const().cast(), count);
             }
             _ => {
                 WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);
@@ -2167,13 +2167,13 @@ unsafe extern "C" fn set_constants_device(
     } else if type_ as ::core::ffi::c_uint == D3DXPT_PIXELSHADER {
         match table as ::core::ffi::c_uint {
             PRES_REGTAB_OCONST => {
-                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantF, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantF, start, (ptr).cast_const().cast(), count);
             }
             PRES_REGTAB_OICONST => {
-                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantI, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantI, start, (ptr).cast_const().cast(), count);
             }
             PRES_REGTAB_OBCONST => {
-                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantB, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantB, start, (ptr).cast_const().cast(), count);
             }
             _ => {
                 WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);

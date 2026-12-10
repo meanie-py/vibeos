@@ -3417,7 +3417,7 @@ pub unsafe extern "system" fn D3DXSHProjectCubeMap(
         face = face.wrapping_add(1);
     }
 
-    proj_normal = (4.0f32 * M_PI) / Wt;
+    proj_normal = ((4.0f32 as f64 * M_PI) / Wt as f64) as f32;
     D3DXSHScale(red, order, red, proj_normal);
     if !green.is_null() {
         D3DXSHScale(green, order, green, proj_normal);

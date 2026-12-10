@@ -15,42 +15,42 @@ pub struct C2RustUnnamed_31 {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct C2RustUnnamed_32 {
-    pub type_0: D3DXPARAMETER_TYPE,
+    pub type_: D3DXPARAMETER_TYPE,
     pub elem_size: UINT,
     pub name: *const ::core::ffi::c_char,
 }
 
 static mut const_tbl: [C2RustUnnamed_32; 6] = [
         C2RustUnnamed_32 {
-            type_0: D3DXPT_FLOAT,
+            type_: D3DXPT_FLOAT,
             elem_size: (::core::mem::size_of::<::core::ffi::c_float>() as usize)
                 .wrapping_mul(4 as usize) as UINT,
             name: b"SCT_VSFLOAT\0" as *const u8 as *const ::core::ffi::c_char,
         },
         C2RustUnnamed_32 {
-            type_0: D3DXPT_BOOL,
+            type_: D3DXPT_BOOL,
             elem_size: ::core::mem::size_of::<BOOL>() as UINT,
             name: b"SCT_VSBOOL\0" as *const u8 as *const ::core::ffi::c_char,
         },
         C2RustUnnamed_32 {
-            type_0: D3DXPT_INT,
+            type_: D3DXPT_INT,
             elem_size: (::core::mem::size_of::<::core::ffi::c_int>() as usize)
                 .wrapping_mul(4 as usize) as UINT,
             name: b"SCT_VSINT\0" as *const u8 as *const ::core::ffi::c_char,
         },
         C2RustUnnamed_32 {
-            type_0: D3DXPT_FLOAT,
+            type_: D3DXPT_FLOAT,
             elem_size: (::core::mem::size_of::<::core::ffi::c_float>() as usize)
                 .wrapping_mul(4 as usize) as UINT,
             name: b"SCT_PSFLOAT\0" as *const u8 as *const ::core::ffi::c_char,
         },
         C2RustUnnamed_32 {
-            type_0: D3DXPT_BOOL,
+            type_: D3DXPT_BOOL,
             elem_size: ::core::mem::size_of::<BOOL>() as UINT,
             name: b"SCT_PSBOOL\0" as *const u8 as *const ::core::ffi::c_char,
         },
         C2RustUnnamed_32 {
-            type_0: D3DXPT_INT,
+            type_: D3DXPT_INT,
             elem_size: (::core::mem::size_of::<::core::ffi::c_int>() as usize)
                 .wrapping_mul(4 as usize) as UINT,
             name: b"SCT_PSINT\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1265,7 +1265,7 @@ unsafe extern "C" fn free_sampler(sampler: *mut d3dx_sampler) {
     let mut i: UINT;
     i = 0;
     while i < (*sampler).state_count {
-        free_state(&mut (*sampler).states.add(i as usize));
+        free_state((*sampler).states.add(i as usize));
         i += 1;
     }
     free((*sampler).states as *mut core::ffi::c_void);
@@ -1965,7 +1965,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
             }
             ST_ARRAY_SELECTOR => {
                 let mut array_idx: ::core::ffi::c_uint = 0;
-                static mut array_idx_param: d3dx_parameter = d3dx_parameter {
+                static mut array_idx_param: d3dx_parameter = unsafe { d3dx_parameter {
                     magic_string: ::core::mem::transmute::<[u8; 4], [::core::ffi::c_char; 4]>(
                         *b"\0\0\0\0",
                     ),
@@ -1992,7 +1992,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
                         right: ::core::ptr::null::<rb_entry>() as *mut rb_entry,
                         flags: 0,
                     },
-                };
+                } };
                 let mut hr: HRESULT = 0;
                 let mut ref_param: *mut d3dx_parameter = core::ptr::null_mut::<d3dx_parameter>();
                 let mut selected_param: *mut d3dx_parameter = core::ptr::null_mut::<d3dx_parameter>();
@@ -2309,38 +2309,38 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
     value_ptr: *mut ::core::ffi::c_void,
 ) -> HRESULT {
     struct ConstTblEntry {
-        type_0: D3DXPARAMETER_TYPE,
+        type_: D3DXPARAMETER_TYPE,
         elem_size: UINT,
         name: *const ::core::ffi::c_char,
     }
     const const_tbl: [ConstTblEntry; 6] = [
         ConstTblEntry {
-            type_0: D3DXPT_FLOAT,
+            type_: D3DXPT_FLOAT,
             elem_size: (core::mem::size_of::<f32>() as UINT) * 4,
             name: b"SCT_VSFLOAT\0".as_ptr() as *const ::core::ffi::c_char,
         },
         ConstTblEntry {
-            type_0: D3DXPT_BOOL,
+            type_: D3DXPT_BOOL,
             elem_size: core::mem::size_of::<BOOL>() as UINT,
             name: b"SCT_VSBOOL\0".as_ptr() as *const ::core::ffi::c_char,
         },
         ConstTblEntry {
-            type_0: D3DXPT_INT,
+            type_: D3DXPT_INT,
             elem_size: (core::mem::size_of::<::core::ffi::c_int>() as UINT) * 4,
             name: b"SCT_VSINT\0".as_ptr() as *const ::core::ffi::c_char,
         },
         ConstTblEntry {
-            type_0: D3DXPT_FLOAT,
+            type_: D3DXPT_FLOAT,
             elem_size: (core::mem::size_of::<f32>() as UINT) * 4,
             name: b"SCT_PSFLOAT\0".as_ptr() as *const ::core::ffi::c_char,
         },
         ConstTblEntry {
-            type_0: D3DXPT_BOOL,
+            type_: D3DXPT_BOOL,
             elem_size: core::mem::size_of::<BOOL>() as UINT,
             name: b"SCT_PSBOOL\0".as_ptr() as *const ::core::ffi::c_char,
         },
         ConstTblEntry {
-            type_0: D3DXPT_INT,
+            type_: D3DXPT_INT,
             elem_size: (core::mem::size_of::<::core::ffi::c_int>() as UINT) * 4,
             name: b"SCT_PSINT\0".as_ptr() as *const ::core::ffi::c_char,
         },
@@ -3228,7 +3228,7 @@ unsafe extern "system" fn d3dx_effect_GetParameter(iface: *mut ID3DXEffect, para
 
     if parameter.is_null() {
         if index < (*effect).params.count {
-            return get_parameter_handle((*core::ptr::addr_of_mut!((*(*effect).params.parameters.add(index as usize)))).param);
+            return get_parameter_handle(core::ptr::addr_of_mut!((*(*effect).params.parameters.add(index as usize)).param));
         }
     } else {
         if !param.is_null() && (*param).element_count == 0 && index < (*param).member_count {

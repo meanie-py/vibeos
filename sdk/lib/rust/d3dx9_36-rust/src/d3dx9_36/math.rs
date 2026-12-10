@@ -498,7 +498,7 @@ pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterRH(pout: *mut D3DXMATRIX, 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn D3DXMatrixOrthoRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
+pub unsafe extern "system" fn D3DXMatrixOrthoRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / w;
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / h;
@@ -544,7 +544,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveFovRH(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn D3DXMatrixPerspectiveLH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
+pub unsafe extern "system" fn D3DXMatrixPerspectiveLH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 2.0f32 * zn / w;
     (*pout).__bindgen_anon_1.m[1][1] = 2.0f32 * zn / h;
@@ -583,7 +583,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterRH(pout: *mut D3DXMA
     return pout;
 }
 #[no_mangle]
-pub unsafe extern "system" fn D3DXMatrixPerspectiveRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
+pub unsafe extern "system" fn D3DXMatrixPerspectiveRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 2.0 * zn / w;
     (*pout).__bindgen_anon_1.m[1][1] = 2.0 * zn / h;

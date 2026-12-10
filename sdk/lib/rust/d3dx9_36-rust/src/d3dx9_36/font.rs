@@ -5,6 +5,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_font {
     pub ID3DXFont_iface: ID3DXFont,
     pub ref_: LONG,
@@ -1139,7 +1140,7 @@ pub unsafe extern "system" fn D3DXCreateFontIndirectW(
     }
     SelectObject((*object).hdc, (*object).hfont as _);
 
-    wine_rb_init(&mut (*object).glyph_tree, glyph_rb_compare);
+    wine_rb_init(&mut (*object).glyph_tree, Some(glyph_rb_compare));
 
     if GetTextMetricsW((*object).hdc, &mut (*object).metrics) == 0 {
         DeleteObject((*object).hfont as _);

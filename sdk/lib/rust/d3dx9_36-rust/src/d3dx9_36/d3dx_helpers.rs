@@ -2170,6 +2170,7 @@ pub struct tga_header {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dds_pixel_format_entry {
     pub dds_pixel_format: dds_pixel_format,
     pub d3dx_pixel_format: d3dx_pixel_format_id,
@@ -2421,7 +2422,7 @@ pub unsafe extern "C" fn d3dx_pixel_format_id_from_dxgi_format(
         DXGI_FORMAT_R8G8B8A8_SNORM => return (D3DX_PIXEL_FORMAT_R8G8B8A8_SNORM as u32),
         DXGI_FORMAT_R8G8_SNORM => return (D3DX_PIXEL_FORMAT_R8G8_SNORM as u32),
         DXGI_FORMAT_R16G16_SNORM => return (D3DX_PIXEL_FORMAT_R16G16_SNORM as u32),
-        DXGI_FORMAT_R16G16B16A16_SNORM => return D3DX_PIXEL_FORMAT_R16G16B16A16_SNORM,
+        DXGI_FORMAT_R16G16B16A16_SNORM => return (D3DX_PIXEL_FORMAT_R16G16B16A16_SNORM as u32),
         _ => {
             WINE_FIXME!("Unhandled DXGI format %#x.\n", format);
             return D3DX_PIXEL_FORMAT_COUNT;
@@ -4191,7 +4192,7 @@ pub unsafe extern "C" fn float_32_to_16(in_0: ::core::ffi::c_float) -> ::core::f
     let mut exp: i32 = 0;
     let mut origexp: i32;
     let mut tmp: f32 = fabsf(in_0);
-    let mut sign: i32 = (copysignf(1, in_0) < (0 as f32)) as i32;
+    let mut sign: i32 = (copysignf(1.0, in_0) < (0 as f32)) as i32;
     let mut mantissa: u32;
     let mut ret: u16;
 

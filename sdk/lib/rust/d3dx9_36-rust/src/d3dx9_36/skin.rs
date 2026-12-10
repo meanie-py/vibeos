@@ -22,6 +22,7 @@ pub struct bone {
 pub type Pbone = *mut bone;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_skin_info {
     pub ID3DXSkinInfo_iface: ID3DXSkinInfo,
     pub ref_: LONG,

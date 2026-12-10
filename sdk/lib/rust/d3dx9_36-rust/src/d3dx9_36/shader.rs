@@ -67,6 +67,7 @@ pub static mut from_file_mutex: CRITICAL_SECTION = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ID3DXConstantTableImpl {
     pub ID3DXConstantTable_iface: ID3DXConstantTable,
     pub ref_: LONG,

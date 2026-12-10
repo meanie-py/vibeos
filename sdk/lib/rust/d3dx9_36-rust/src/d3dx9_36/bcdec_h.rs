@@ -1500,7 +1500,7 @@ pub unsafe extern "C" fn bcdec__smooth_alpha_block(
         i += 1;
     }
 }
-unsafe extern "C" fn bcdec_bc1(
+pub unsafe extern "C" fn bcdec_bc1(
     compressedBlock: *const core::ffi::c_void,
     decompressedBlock: *mut core::ffi::c_void,
     destinationPitch: core::ffi::c_int,
@@ -1508,12 +1508,12 @@ unsafe extern "C" fn bcdec_bc1(
     bcdec__color_block(compressedBlock, decompressedBlock, destinationPitch, 0);
 }
 
-unsafe extern "C" fn bcdec_bc2(compressedBlock: *const core::ffi::c_void, decompressedBlock: *mut core::ffi::c_void, destinationPitch: core::ffi::c_int) {
+pub unsafe extern "C" fn bcdec_bc2(compressedBlock: *const core::ffi::c_void, decompressedBlock: *mut core::ffi::c_void, destinationPitch: core::ffi::c_int) {
     bcdec__color_block((compressedBlock as *const u8).add(8) as *const core::ffi::c_void, decompressedBlock, destinationPitch, 1);
     bcdec__sharp_alpha_block(compressedBlock, (decompressedBlock as *mut u8).add(3) as *mut core::ffi::c_void, destinationPitch);
 }
 
-unsafe extern "C" fn bcdec_bc3(
+pub unsafe extern "C" fn bcdec_bc3(
     compressedBlock: *const core::ffi::c_void,
     decompressedBlock: *mut core::ffi::c_void,
     destinationPitch: core::ffi::c_int,
@@ -1522,7 +1522,7 @@ unsafe extern "C" fn bcdec_bc3(
     bcdec__smooth_alpha_block(compressedBlock, (decompressedBlock as *mut core::ffi::c_char).add(3) as *mut core::ffi::c_void, destinationPitch, 4);
 }
 
-unsafe extern "C" fn bcdec_bc4(
+pub unsafe extern "C" fn bcdec_bc4(
     compressedBlock: *const core::ffi::c_void,
     decompressedBlock: *mut core::ffi::c_void,
     destinationPitch: i32,
@@ -1530,7 +1530,7 @@ unsafe extern "C" fn bcdec_bc4(
     bcdec__smooth_alpha_block(compressedBlock, decompressedBlock, destinationPitch, 1);
 }
 
-unsafe extern "C" fn bcdec_bc5(
+pub unsafe extern "C" fn bcdec_bc5(
     compressedBlock: *const core::ffi::c_void,
     decompressedBlock: *mut core::ffi::c_void,
     destinationPitch: core::ffi::c_int,

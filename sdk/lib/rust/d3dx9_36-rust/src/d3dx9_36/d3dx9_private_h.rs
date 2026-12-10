@@ -35,7 +35,7 @@ pub type d3dx_pres_ins = ::core::ffi::c_void;
 pub type d3dx_effect = ::core::ffi::c_void;
 
 pub const D3DX_FILTER_TRIANGLE_DITHER_PLACEHOLDER: u32 = 0;
-unsafe extern "C" fn d3dx9_handle_load_filter(filter: *mut DWORD) -> HRESULT {
+pub unsafe extern "C" fn d3dx9_handle_load_filter(filter: *mut DWORD) -> HRESULT {
     if *filter == D3DX_DEFAULT {
         *filter = D3DX_FILTER_TRIANGLE | D3DX_FILTER_DITHER;
     }
@@ -52,7 +52,7 @@ pub unsafe extern "C" fn get_bool(type_0: D3DXPARAMETER_TYPE, data: *const core:
             return *(data as *mut BOOL);
         }
         _ => {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
 }
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn get_float(type_0: D3DXPARAMETER_TYPE, data: *const core
     }
 }
 
-unsafe extern "C" fn set_number(
+pub unsafe extern "C" fn set_number(
     outdata: *mut core::ffi::c_void,
     outtype: D3DXPARAMETER_TYPE,
     indata: *const core::ffi::c_void,
@@ -109,7 +109,7 @@ unsafe extern "C" fn set_number(
     }
 }
 
-unsafe extern "C" fn is_param_type_sampler(type_0: D3DXPARAMETER_TYPE) -> BOOL {
+pub unsafe extern "C" fn is_param_type_sampler(type_0: D3DXPARAMETER_TYPE) -> BOOL {
     return (type_0 as u32 == D3DXPT_SAMPLER as u32
         || type_0 as u32 == D3DXPT_SAMPLER1D as u32
         || type_0 as u32 == D3DXPT_SAMPLER2D as u32
@@ -117,7 +117,7 @@ unsafe extern "C" fn is_param_type_sampler(type_0: D3DXPARAMETER_TYPE) -> BOOL {
         || type_0 as u32 == D3DXPT_SAMPLERCUBE as u32) as BOOL;
 }
 
-unsafe extern "C" fn make_pow2(num: u32) -> u32 {
+pub unsafe extern "C" fn make_pow2(num: u32) -> u32 {
     let mut index: DWORD = 0;
     return if num != 0 && BitScanReverse(&raw mut index, num.wrapping_sub(1)) != 0 {
         1 << index.wrapping_add(1)
@@ -126,22 +126,22 @@ unsafe extern "C" fn make_pow2(num: u32) -> u32 {
     };
 }
 
-unsafe extern "C" fn is_top_level_parameter(param: *mut d3dx_parameter) -> BOOL {
+pub unsafe extern "C" fn is_top_level_parameter(param: *mut d3dx_parameter) -> BOOL {
     return (core::ptr::addr_of_mut!((*(*param).top_level_param).param) == param) as BOOL;
 }
 
-unsafe extern "C" fn top_level_parameter_from_parameter(
+pub unsafe extern "C" fn top_level_parameter_from_parameter(
     param: *mut d3dx_parameter,
 ) -> *mut d3dx_top_level_parameter {
     return CONTAINING_RECORD!(param, d3dx_top_level_parameter, param);
 }
 
-unsafe extern "C" fn next_update_version(version_counter: *mut ULONG64) -> ULONG64 {
+pub unsafe extern "C" fn next_update_version(version_counter: *mut ULONG64) -> ULONG64 {
     *version_counter = (*version_counter).wrapping_add(1);
     return *version_counter;
 }
 
-unsafe extern "C" fn is_top_level_param_dirty(
+pub unsafe extern "C" fn is_top_level_param_dirty(
     param: *mut d3dx_top_level_parameter,
     update_version: ULONG64,
 ) -> BOOL {
@@ -154,6 +154,6 @@ unsafe extern "C" fn is_top_level_param_dirty(
     }
 }
 
-unsafe extern "C" fn is_param_dirty(param: *mut d3dx_parameter, update_version: ULONG64) -> BOOL {
+pub unsafe extern "C" fn is_param_dirty(param: *mut d3dx_parameter, update_version: ULONG64) -> BOOL {
     return is_top_level_param_dirty((*param).top_level_param, update_version);
 }

@@ -30,7 +30,7 @@ pub const D3DX_PIXEL_FORMAT_BC3_UNORM: d3dx_pixel_format_id = D3DX_PIXEL_FORMAT_
 
 
 
-unsafe extern "C" fn set_d3dx_color(
+pub unsafe extern "C" fn set_d3dx_color(
     color: *mut d3dx_color,
     value: *const vec4,
     rgb_range: range,
@@ -41,13 +41,13 @@ unsafe extern "C" fn set_d3dx_color(
     (*color).a_range = a_range;
 }
 
-unsafe extern "C" fn set_volume_struct(volume: *mut volume, width: uint32_t, height: uint32_t, depth: uint32_t) {
+pub unsafe extern "C" fn set_volume_struct(volume: *mut volume, width: uint32_t, height: uint32_t, depth: uint32_t) {
     (*volume).width = width as UINT;
     (*volume).height = height as UINT;
     (*volume).depth = depth as UINT;
 }
 
-unsafe extern "C" fn set_d3dx_pixels(
+pub unsafe extern "C" fn set_d3dx_pixels(
     pixels: *mut d3dx_pixels,
     data: *const core::ffi::c_void,
     row_pitch: uint32_t,
@@ -66,15 +66,15 @@ unsafe extern "C" fn set_d3dx_pixels(
     (*pixels).unaligned_rect = *unaligned_rect;
 }
 
-unsafe extern "C" fn is_unknown_format(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_unknown_format(format: *const pixel_format_desc) -> BOOL {
     return ((*format).format as u32 == D3DX_PIXEL_FORMAT_COUNT) as BOOL;
 }
 
-unsafe extern "C" fn is_index_format(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_index_format(format: *const pixel_format_desc) -> BOOL {
     return ((*format).a_type == CTYPE_INDEX || (*format).rgb_type == CTYPE_INDEX) as BOOL;
 }
 
-unsafe extern "C" fn is_compressed_format(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_compressed_format(format: *const pixel_format_desc) -> BOOL {
     return (((*format).flags & FMT_FLAG_DXT as uint32_t) != 0) as BOOL;
 }
 
@@ -86,49 +86,49 @@ pub unsafe extern "C" fn is_signed_hilo_format(format: *const pixel_format_desc)
     return ((*format).rgb_type as u32 == CTYPE_SHILO as u32) as i32;
 }
 
-unsafe extern "C" fn format_types_match(
+pub unsafe extern "C" fn format_types_match(
     src: *const pixel_format_desc,
     dst: *const pixel_format_desc,
 ) -> BOOL {
     if ((*src).a_type as u32 != 0 && (*dst).a_type as u32 != 0)
         && ((*src).a_type as u32 != (*dst).a_type as u32)
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if ((*src).rgb_type as u32 != 0 && (*dst).rgb_type as u32 != 0)
         && ((*src).rgb_type as u32 != (*dst).rgb_type as u32)
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*src).flags != (*dst).flags {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ((*src).rgb_type as u32 == (*dst).rgb_type as u32
         || (*src).a_type as u32 == (*dst).a_type as u32) as BOOL
 }
 
-unsafe extern "C" fn is_internal_format(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_internal_format(format: *const pixel_format_desc) -> BOOL {
     return (((*format).flags & FMT_FLAG_INTERNAL != 0) as ::core::ffi::c_int);
 }
 
-unsafe extern "C" fn is_dxgi_format(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_dxgi_format(format: *const pixel_format_desc) -> BOOL {
     return (((*format).flags & FMT_FLAG_DXGI) != 0) as BOOL;
 }
 
-unsafe extern "C" fn is_conversion_from_supported(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_conversion_from_supported(format: *const pixel_format_desc) -> BOOL {
     return (is_packed_format(format) == 0 && is_unknown_format(format) == 0) as BOOL;
 }
 
-unsafe extern "C" fn is_conversion_to_supported(format: *const pixel_format_desc) -> BOOL {
+pub unsafe extern "C" fn is_conversion_to_supported(format: *const pixel_format_desc) -> BOOL {
     return (!(is_index_format(format) != 0)
         && !(is_packed_format(format) != 0)
         && !(is_signed_hilo_format(format) != 0)
         && !(is_unknown_format(format) != 0)) as BOOL;
 }
 
-unsafe extern "C" fn is_pow2(num: UINT) -> BOOL {
+pub unsafe extern "C" fn is_pow2(num: UINT) -> BOOL {
     return (!(num & num.wrapping_sub(1))) as BOOL;
 }

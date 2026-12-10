@@ -3360,6 +3360,7 @@ pub static mut d3dx_decltype_size: [::core::ffi::c_uint; 17] = [
     ];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_mesh {
     pub ID3DXMesh_iface: ID3DXMesh,
     pub ref_: LONG,
@@ -3475,6 +3476,7 @@ pub const POINTTYPE_CURVE_END: pointtype = 3;
 pub const POINTTYPE_CURVE_MIDDLE: pointtype = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct point2d {
     pub pos: D3DXVECTOR2,
     pub corner: pointtype,
@@ -3813,13 +3815,13 @@ unsafe extern "system" fn d3dx9_mesh_CloneMeshFVF(
     );
 }
 unsafe extern "C" fn scale_clamp_ubyten(mut value: FLOAT) -> FLOAT {
-    value = value * UCHAR_MAX;
+    value = value * UCHAR_MAX as FLOAT;
 
     if value < 0.0f32 {
         return 0.0f32;
     } else {
-        if value > UCHAR_MAX {
-            return UCHAR_MAX;
+        if value > UCHAR_MAX as FLOAT {
+            return UCHAR_MAX as FLOAT;
         } else {
             return value;
         }
@@ -5339,7 +5341,7 @@ unsafe extern "system" fn d3dx9_mesh_Optimize(
         d[0] = D3DDECL_END();
         d
     };
-    let mut optimized_mesh: *mut ID3DXMesh;
+    let mut optimized_mesh: *mut ID3DXMesh = core::mem::zeroed();
 
     if opt_mesh.is_null() {
         return D3DERR_INVALIDCALL;
@@ -8634,7 +8636,7 @@ pub unsafe extern "system" fn D3DXLoadMeshHierarchyFromXInMemory(
 
         hr = ((*(*d3dxfile).lpVtbl).RegisterTemplates.unwrap_unchecked())(
             d3dxfile,
-            D3DRM_XTEMPLATES,
+            D3DRM_XTEMPLATES.as_ptr() as *const core::ffi::c_void,
             (D3DRM_XTEMPLATE_BYTES as _),
         );
         if hr < 0 {
@@ -9144,7 +9146,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
 
         hr = (*(*d3dxfile).lpVtbl).RegisterTemplates.unwrap_unchecked()(
             d3dxfile,
-            D3DRM_XTEMPLATES,
+            D3DRM_XTEMPLATES.as_ptr() as *const core::ffi::c_void,
             D3DRM_XTEMPLATE_BYTES as SIZE_T,
         );
         if hr < 0 {
@@ -11842,7 +11844,7 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
                 end = current;
             } else if (*t).merging != 0 {
                 /* inside, so cancel merging */
-                let t2: *mut triangulation = if (*t).last_on_top != 0 {
+                let mut t2: *mut triangulation = if (*t).last_on_top != 0 {
                     t.offset(1 as isize)
                 } else {
                     t.offset(-(1 as isize))
@@ -12728,7 +12730,7 @@ unsafe extern "C" fn weld_ushort2n(to: *mut core::ffi::c_void, from: *mut core::
 unsafe extern "C" fn weld_ushort4n(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let s1 = to as *mut USHORT;
     let s2 = from as *mut USHORT;
-    let scaled_epsilon = (epsilon * USHRT_MAX) as USHORT;
+    let scaled_epsilon = (epsilon * USHRT_MAX as FLOAT) as USHORT;
     let diff_x: USHORT = if *s1.offset(0 as isize) > *s2.offset(0 as isize) {
         *s1.offset(0 as isize) - *s2.offset(0 as isize)
     } else {

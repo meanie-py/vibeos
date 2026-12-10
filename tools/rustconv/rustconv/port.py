@@ -4845,7 +4845,58 @@ def _unify_keyword_fields(state: dict) -> tuple[list[str], list[str]]:
             )
             if new != t:
                 p.write_text(new)
+                texts[p] = new
+    # c2rust escapes the same field `type_0` (bindgen: `type_`). c2rust-declared structs and
+    # their literals spell it `type_0:` while the bodies read `.type_` -- d3dx9's preshader
+    # and effect, 8 E0609/E0560. Same rule: read only as `.X_`, never `.X_0`.
+    joined = "\n".join(texts.values())
+    for kw in sorted(_RUST_KEYWORDS):
+        if not re.search(rf"\.{kw}_\b", joined) or re.search(rf"\.{kw}_0\b", joined):
+            continue
+        field = re.compile(rf"(?m)^(?P<lead>[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?){kw}_0(?P<colon>[ \t]*:)")
+        hit = False
+        for p, t in texts.items():
+            # A multi-line fn PARAMETER looks the same at line start; renaming it would orphan
+            # its uses. Only a site whose innermost open bracket is `{` (a struct body or a
+            # struct literal) is a field.
+            sites = [m for m in field.finditer(t) if _innermost_open(t, m.start()) == "{"]
+            if not sites:
+                continue
+            out, last = [], 0
+            for m in sites:
+                out += [t[last : m.start()], f"{m.group('lead')}{kw}_{m.group('colon')}"]
+                last = m.end()
+            new = "".join(out) + t[last:]
+            p.write_text(new)
+            texts[p] = new
+            hit = True
+        if hit:
+            rename.add(f"{kw}_0")
     return sorted(rename), conflict
+
+
+def _innermost_open(text: str, pos: int) -> str | None:
+    """The innermost bracket still open at *pos* (`{`, `(` or `[`), scanning back; strings,
+    chars and comments are not skipped, which is fine for the struct/signature shapes it is
+    asked about."""
+    depth = {"}": 0, ")": 0, "]": 0}
+    pair = {"{": "}", "(": ")", "[": "]"}
+    for ch in reversed(text[:pos]):
+        if ch in depth:
+            depth[ch] += 1
+        elif ch in pair:
+            if depth[pair[ch]]:
+                depth[pair[ch]] -= 1
+            else:
+                return ch
+    return None
+
+
+_RUST_KEYWORDS = frozenset(
+    "as async await box break const continue crate dyn else enum extern fn for if impl in let "
+    "loop macro match mod move mut pub ref return self static struct super trait type typeof "
+    "unsafe use where while yield".split()
+)
 
 
 def _strip_unit_placeholders(state: dict) -> list[str]:
@@ -9272,6 +9323,36 @@ def _seed_item_bank(stem: str, macros: dict, thinking: str, item_path) -> None:
                 item_path(name).write_text(item)
 
 
+def _called_macros(names: set[str], defs: dict, module_texts: list[str]) -> set[str]:
+    """The macros this stage ports: every function-like one and header function, and an
+    object-like one only where the crate CALLS it (`SpInfFindFirstLine(..)`) -- used as a
+    plain value it is a constant, which is resolve's business.
+
+    Calls are looked for in CODE only: the translations carry the C as `//` comments, and
+    d3dx9's mesh.rs comment "still expect D3D_OK (see tests)" made `#define D3D_OK S_OK` a
+    function-like macro_rules! that collided with the D3D_OK constant (E0255).
+    """
+    code = [re.sub(r"//[^\n]*", "", t) for t in module_texts]
+    return {
+        n
+        for n in names
+        if defs[n].params is not None
+        or defs[n].kind == "fn"
+        or any(re.search(rf"\b{re.escape(n)}\s*\(", t) for t in code)
+    }
+
+
+def _owned_by_header_units(macros: dict, unit_headers: set[str]) -> list[str]:
+    """Header inline FUNCTIONS whose header `port headers` adopted as a unit: that unit's,
+    translated and sealed there. d3dx9's macros reply also carried stb_dxt.h's
+    `stb_compress_*` wrappers -- two definitions of each, and the prelude copies called the
+    unit's private `stb__*` helpers (E0425). Macros proper stay: a unit holds no macro_rules!.
+    """
+    return sorted(
+        n for n, m in macros.items() if m.kind == "fn" and m.where.split(":", 1)[0] in unit_headers
+    )
+
+
 def _drop_invented_macro_consts(modules: Path, defs: dict) -> set[str]:
     """Function-like C macros a module re-made as a `const`, removed; returns their names.
 
@@ -9554,16 +9635,9 @@ def _stage_macros(
             )
     # An object-like macro is ported only where the crate CALLS it (`SpInfFindFirstLine(..)`);
     # used as a plain value it is a constant, which is resolve's business.
-    called = {
-        n
-        for n in names & set(defs)
-        if defs[n].params is not None
-        or defs[n].kind == "fn"
-        or any(
-            re.search(rf"\b{re.escape(n)}\s*\(", rs.read_text(errors="replace"))
-            for rs in (crate / "src" / stem).glob("*.rs")
-        )
-    }
+    called = _called_macros(
+        names & set(defs), defs, [rs.read_text(errors="replace") for rs in (crate / "src" / stem).glob("*.rs")]
+    )
     called |= _drop_invented_macro_consts(crate / "src" / stem, defs)
     _sdk_macros(state, crate, prelude, names - set(defs))
     # A STAMPED item edited by hand leaves the block before anything is bought for it.
@@ -9576,6 +9650,11 @@ def _stage_macros(
     # `pub use _wcsdup as str_clone` is not a macro to port too (where: E0252).
     hand |= set(re.findall(r"^pub use [\w:]+ as (\w+);", prelude.read_text(), re.M))
     macros = {n: m for n, m in local_macros.closure(wanted, defs).items() if n not in hand}
+    owned = _owned_by_header_units(macros, set(state.get("header_tus", {})))
+    for n in owned:
+        del macros[n]
+    if owned:
+        print(f"macros: header functions owned by their adopted header unit: {', '.join(owned)}")
     # mmc_new's CHK_HR came back as a macro_rules! naming the caller's `hr` and `'CleanUp`:
     # E0425 + E0426 at every use, reported at the PRELUDE line. A label cannot be a parameter.
     leaving = sorted(n for n, m in macros.items() if local_macros.leaves_caller(m))

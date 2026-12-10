@@ -5,6 +5,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct device_state {
     pub num_render_targets: DWORD,
     pub render_targets: *mut *mut IDirect3DSurface9,
@@ -13,6 +14,7 @@ pub struct device_state {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct render_to_surface {
     pub ID3DXRenderToSurface_iface: ID3DXRenderToSurface,
     pub ref_: LONG,

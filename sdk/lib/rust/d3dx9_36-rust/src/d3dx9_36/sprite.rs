@@ -5,6 +5,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct sprite_vertex {
     pub pos: D3DXVECTOR3,
     pub col: DWORD,
