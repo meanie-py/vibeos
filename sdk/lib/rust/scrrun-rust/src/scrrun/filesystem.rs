@@ -1106,7 +1106,9 @@ unsafe extern "C" fn create_textstream(filename: *const WCHAR, disposition: DWOR
         core::ptr::addr_of_mut!((*stream).ITextStream_iface) as *mut IUnknown,
         core::ptr::addr_of_mut!((*stream).classinfo),
     );
-    *ret = core::ptr::addr_of_mut!((*stream).ITextStream_iface);
+    // The C has no null guard on `ret`: its `if (!ret || ...)` tests a local `BOOL ret` (WriteFile's
+    // result) that shadows the out-parameter, which the Rust names `ret_1`.
+    *ret = core::ptr::addr_of_mut!((*stream).ITextStream_iface); // nolint: dropped-null-guard
     return S_OK;
 }
 

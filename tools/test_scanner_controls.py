@@ -3973,6 +3973,36 @@ CONTROLS: list[Control] = [
             "sdk/lib/rust/foo-rust/src/lib.rs": _STUBS_GOOD_RS,
         },
     ),
+    Control(
+        # scrrun delete_folder (2026-12-10): `if 0 == 0 { break; }` in front of the do-while's
+        # FindNextFileW test, so only `.` was ever seen and DeleteFolder failed on any
+        # non-empty folder. A trailing constant break is a do-while(0) exit, and is fine.
+        name="scan_loop_const_exit",
+        script="tools/vibeos-lint/src/rules/loop_const_exit.rs",
+        bad={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n        if 0 == 0 {\n"
+            "            break;\n        }\n        if FindNextFileW(f, p) == 0 {\n"
+            "            break;\n        }\n    }\n}\n"
+        },
+        good={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n"
+            "        if FindNextFileW(f, p) == 0 {\n            break;\n        }\n    }\n}\n"
+        },
+    ),
+    Control(
+        # fusion GetCachePath (2026-12-10): a local `fn swprintf(buf, n, fmt, ...)` import bound
+        # msvcrt's legacy (buf, fmt, ...) export, which read MAX_PATH as the format pointer.
+        name="scan_swprintf_iso_import",
+        script="tools/vibeos-lint/src/rules/swprintf_iso_import.rs",
+        bad={
+            "fusion.rs": 'extern "C" {\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+        good={
+            "fusion.rs": 'extern "C" {\n    #[link_name = "_snwprintf"]\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
