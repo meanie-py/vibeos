@@ -165,14 +165,23 @@ fn json_opt(v: Option<usize>) -> String {
 /// Whether a record also goes to the long-lived `job-metrics-kept.jsonl`. The main log
 /// turns over in minutes (64 MiB is ~6 min of a busy fleet's compiles), so a profile
 /// reading could not be traced to its job an hour later. Kept: every job that is not a
-/// per-unit compile or link (lint, test, gate checks…: a few hundred a day), and any job
-/// that MOVED an existing profile. A key's first recording is not a move; that is every
-/// one-shot compile.
+/// per-unit compile or link (lint, rust, test, gate checks…: a few hundred a day), and a
+/// per-unit job that moved its profile MATERIALLY.
+///
+/// "Moved at all" was the first rule, and it kept the whole fleet. A unit's key is
+/// shared by every worktree that compiles that file, so it is NOT recorded once: each
+/// lane's rebuild re-records it and the max-of-5 window shifts by a hair. On
+/// 2026-12-10 that was 4,801 compile "moves" in five minutes, median 0.2%, and the
+/// 48 MiB file held five minutes instead of a week. A move that changes the
+/// reservation by less than `MATERIAL_KIB` or a quarter is not one admission can feel.
 pub(crate) fn kept(meta: &str, profile: (Option<usize>, Option<usize>)) -> bool {
     let per_unit = meta.contains("\"kind\":\"compile\"") || meta.contains("\"kind\":\"link\"");
-    let moved = matches!(profile, (Some(before), Some(after)) if before != after);
-    !per_unit || moved
+    let material = matches!(profile, (Some(before), Some(after))
+        if before.abs_diff(after) >= (before / 4).max(MATERIAL_KIB));
+    !per_unit || material
 }
+
+const MATERIAL_KIB: usize = 128 * 1024;
 
 const MAIN_CAP: u64 = 64 * 1024 * 1024;
 /// About a week: 2026-12-10's first hours wrote ~1.1 MB per 3 h (675 records), so 48 MiB
@@ -226,8 +235,12 @@ mod tests {
         assert!(kept(lint, (None, None)), "even with no peak recorded");
         assert!(!kept(compile, (None, Some(5))), "a one-shot unit's first recording");
         assert!(!kept(link, (Some(5), Some(5))), "an unchanged profile");
-        assert!(kept(compile, (Some(5), Some(9))), "a move is kept whatever the kind");
-        assert!(kept(link, (Some(9), Some(7))));
+        let g = 1024 * 1024;
+        assert!(kept(compile, (Some(g), Some(2 * g))), "a material move is kept whatever the kind");
+        assert!(kept(link, (Some(2 * g), Some(g))));
+        assert!(!kept(compile, (Some(g), Some(g + 2048))), "a fleet re-record's hair-shift");
+        assert!(!kept(link, (Some(100 * 1024), Some(200 * 1024))), "doubled, but under 128 MiB");
+        assert!(!kept(compile, (Some(8 * g), Some(9 * g))), "1 GiB on 8 is under a quarter");
     }
 
     #[test]
