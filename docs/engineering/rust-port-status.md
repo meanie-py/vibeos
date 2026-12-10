@@ -2143,7 +2143,15 @@ Everything else is a cohab flip (body in a `*-rust` crate, thin C residue —
 atapi, pciide(x), mountmgr, partmgr), all boot-path filesystems (fastfat, cdfs, fs_rec,
 mup, msfs, npfs), input (i8042prt, kbdclass, mouclass, arm64input), bus (pci, pcix, acpi
 glue), display (framebuf, sysfb — arm64vid until 2026-10-11 —, bootvid, watchdog), **afd**,
-**ks**, ksecdd, fltmgr, and the USB HC/hub/function stack. `videoprt.sys` is **out of the
+**ks**, ksecdd, fltmgr, and the USB HC/hub/function stack. **The driver C tail closed 2026-12-09/10** (Haiku 5.5 $0.05 total; the rest $0):
+cdrom.sys, cdfs.sys, pcix.sys, lfbbvid.dll and drmk.sys compile no translatable C. What is
+left is data or a language gap, not logic. cdrom's and pcix's `guid.c` are GUID definitions,
+OWED a data-port tool that works without `port derive`; pcix's two PCI interface GUIDs are in
+no GUID crate yet. acpi's `acpi_printf_shim.c` and pcix's `rust_varargs_shim.c` are the
+sanctioned `va_start` trampolines (`varargs-rust`). lfbbvid.dll now links bootvid-rust,
+because its C was exactly the C that crate translates. drmk.sys (seven stubs, hand-ported) is
+**UNTESTED AT RUNTIME**: only portcls imports it, and nothing that boots loads portcls (no
+miniport in the tree binds hdaprobe's `HDAUDIO\` child). OWED a first portcls client. `videoprt.sys` is **out of the
 build** (2026-10-11): every miniport it served went in the VGA/INT10 prune, and its only
 importer, dxapi, called nothing in it. Its Haiku translation ($0.28; `videoprt.c` never
 assembled) is parked at `~/vibeos-rust-staging/parked/videoprt-rust`, with the banks in
