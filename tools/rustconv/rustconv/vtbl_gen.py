@@ -282,9 +282,39 @@ _FNPTR_CONV = re.compile(
 )
 
 
+_INTERFACE_MARKERS = re.compile(r"\b(?:BEGIN|END)_INTERFACE\b")
+
+#: Where widl puts the headers it generates from the SDK's .idl, per build dir.
+_WIDL_INCLUDE_DIRS = ("sdk/include/psdk", "sdk/include/reactos", "sdk/include/dxsdk")
+_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+
+
+def widl_headers(c_file: Path, repo_root: Path) -> list[Path]:
+    """The widl-GENERATED headers `c_file` includes directly, from THIS tree's build dir.
+
+    A shell interface vtbl (shobjidl.idl's IKnownFolderManagerVtbl) exists in C only in
+    the generated header, and a C++-mode island renders it as an opaque
+    `__bindgen_vtable`, so neither com-sys nor the island has its slot order: shellpath.c
+    was refused before payment for want of it. Slot order is the IDL's, so any arch's
+    build dir answers. Only this worktree's: a sibling's headers are another commit's.
+    """
+    names = set(_INCLUDE_RE.findall(_read(c_file)))
+    for arch in ("amd64", "i386", "arm64"):
+        build = repo_root / f"build-{arch}"
+        if not build.is_dir():
+            continue
+        return sorted(
+            build / d / n for d in _WIDL_INCLUDE_DIRS for n in names if (build / d / n).is_file()
+        )
+    return []
+
+
 def _c_struct_fields_in(text: str, struct_name: str) -> list[VtblField] | None:
     """Field order of `struct <struct_name> { .. }` in C text (plain fn pointers)."""
     text = _FNPTR_CONV.sub("(*", text)
+    # widl writes `BEGIN_INTERFACE` on its own line before the first slot; left in, it parses
+    # as that field's type and QueryInterface came back named `HRESULT`.
+    text = _INTERFACE_MARKERS.sub("", text)
     tree = _ts_parse(text.encode())
     src = text.encode()
     found: list[VtblField] | None = None

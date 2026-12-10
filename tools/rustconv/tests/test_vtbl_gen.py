@@ -534,3 +534,16 @@ def test_a_private_table_short_of_trailing_fn_pointers_zero_fills_them(tmp_path)
         ("fnSave", "NULL", True),
     ]
     assert "fnSave: None," in t.render()
+
+
+def test_widl_begin_interface_marker_does_not_rename_the_first_slot():
+    """widl puts BEGIN_INTERFACE before QueryInterface; it parsed as the slot's type."""
+    from rustconv.vtbl_gen import _c_struct_fields_in
+
+    text = (
+        "typedef struct IFooVtbl {\n    BEGIN_INTERFACE\n\n"
+        "    HRESULT (STDMETHODCALLTYPE *QueryInterface)(IFoo *This, REFIID riid, void **ppv);\n"
+        "    ULONG (STDMETHODCALLTYPE *AddRef)(IFoo *This);\n\n    END_INTERFACE\n} IFooVtbl;\n"
+    )
+    fields = _c_struct_fields_in(text, "IFooVtbl")
+    assert [f.name for f in fields] == ["QueryInterface", "AddRef"]

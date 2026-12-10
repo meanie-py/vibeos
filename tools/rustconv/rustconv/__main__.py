@@ -191,7 +191,7 @@ from .sink import (
 from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
-from .vtbl_gen import VtblResolveError, find_vtbl_tables
+from .vtbl_gen import VtblResolveError, find_vtbl_tables, widl_headers
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -2792,7 +2792,8 @@ def cmd_translate(args):
                 find_vtbl_tables(
                     c_file,
                     rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
-                    c_headers=sorted(c_file.parent.glob("*.h")),
+                    c_headers=sorted(c_file.parent.glob("*.h"))
+                    + widl_headers(c_file, REACTOS_ROOT),
                 )
             except VtblResolveError as e:
                 raise ValueError(
@@ -4945,7 +4946,7 @@ def cmd_translate(args):
         vtbls = find_vtbl_tables(
             c_file,
             rust_sources=_islands,
-            c_headers=sorted(c_file.parent.glob("*.h")),
+            c_headers=sorted(c_file.parent.glob("*.h")) + widl_headers(c_file, REACTOS_ROOT),
         )
         # A real `static` item only: the preamble's own `// static IShellPropSheetExtVtbl
         # efvtIShellPropSheetExt: skipped` note matched a bare `NAME:` and deskadp shipped all

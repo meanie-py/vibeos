@@ -232,6 +232,37 @@ def test_target_compile_definitions_are_picked_up(tmp_path):
     assert "-DNTDDI_VERSION=0x06020000" in dp.ver_defs
 
 
+def test_a_tu_that_redefines_win32_winnt_gets_no_pinned_ntddi(tmp_path):
+    """shell32's wine/shellpath.c `#define _WIN32_WINNT _WIN32_WINNT_WS03`: a pinned
+    NTDDI_VERSION trips sdkddkver.h's mismatch #error; the real compile passes none."""
+    cmake = (
+        "list(APPEND SOURCE main.c helper.c)\n"
+        "add_library(widget MODULE ${SOURCE})\n"
+        "target_compile_definitions(widget PUBLIC _WIN32_WINNT=0x600)\n"
+        "set_module_type(widget win32dll)\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    helper = _mod(tmp_path) / "helper.c"
+    helper.write_text("#undef _WIN32_WINNT\n#define _WIN32_WINNT 0x502\n" + helper.read_text())
+    dp = derive(_mod(tmp_path), root)
+    assert "-D_WIN32_WINNT=0x600" in dp.ver_defs
+    assert not [d for d in dp.ver_defs if d.startswith("-DNTDDI_VERSION")]
+
+
+def test_interface_definitions_are_indexed_from_dot_cmake_files_too(tmp_path):
+    """oldnames' _CRT_DECLARE_NONSTDC_NAMES=1 lives in sdk/lib/crt/oldnames.cmake."""
+    from rustconv.profile_derive import _interface_definition_index
+
+    _write(
+        tmp_path / "sdk/lib/crt/oldnames.cmake",
+        "target_compile_definitions(oldnames INTERFACE\n"
+        "    _CRT_DECLARE_NONSTDC_NAMES=1 # This must be set to 1\n"
+        "    _CRT_NONSTDC_NO_DEPRECATE\n    $<$<CONFIG:Debug>:DBG>)\n",
+    )
+    index = _interface_definition_index(tmp_path)
+    assert index["oldnames"] == ("-D_CRT_DECLARE_NONSTDC_NAMES=1", "-D_CRT_NONSTDC_NO_DEPRECATE")
+
+
 def test_arch_conditional_sources_resolve_against_the_requested_arch(tmp_path):
     cmake = (
         "list(APPEND SOURCE main.c)\n"
@@ -399,6 +430,32 @@ def test_a_kept_on_disk_entry_shared_from_elsewhere_resolves_against_the_repo(tm
     text = f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust\n# win32ss/user/rtl/image.c — replaced\n"
     kept = _kept_on_disk(text, _mod(tmp_path), root)
     assert kept == ["main.c", str(root / "win32ss/user/rtl/image.c")]
+
+
+def test_kept_on_disk_block_runs_past_wrapped_prose_lines(tmp_path):
+    """shell32's flip notes wrap onto prose lines; entries after them still have an owner."""
+    from rustconv.profile_derive import _KEPT_ON_DISK, _kept_on_disk
+
+    root = _basic_module(tmp_path)
+    _write(_mod(tmp_path) / "late.c", "int y;\n")
+    text = (
+        f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust; the forwarder MOVED\n"
+        "# to elsewhere, so the local declaration is EXTERN_C now.\n"
+        "# gone.c — a prose line naming a file that is not on disk\n"
+        "# late.c — replaced by Rust\n\nadd_cargo_module(x)\n# after.c\n"
+    )
+    assert _kept_on_disk(text, _mod(tmp_path), root) == ["main.c", "late.c"]
+
+
+def test_a_switch_const_the_focus_never_uses_is_about_its_users(tmp_path):
+    """shell32's VT_BYREF (CFolderItems.cpp) must not refuse translating shellpath.c."""
+    from rustconv.profile_derive import SwitchConst, _switch_const_subject
+
+    root = tmp_path
+    sc = [SwitchConst("VT_BYREF", "m/b.cpp", 3), SwitchConst("VT_BYREF", "m/a.cpp", 9)]
+    assert _switch_const_subject("VT_BYREF", sc, None, root) is None
+    assert _switch_const_subject("VT_BYREF", sc, root / "m/a.cpp", root) is None
+    assert _switch_const_subject("VT_BYREF", sc, root / "m/z.c", root) == "m/a.cpp"
 
 
 def test_unresolved_include_inside_a_conditional_does_not_block(tmp_path):

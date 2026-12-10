@@ -420,6 +420,23 @@ class SwitchConst:
     line: int
 
 
+def _switch_const_subject(
+    ident: str, switch_consts: list[SwitchConst], focus: Path | None, repo_root: Path
+) -> str | None:
+    """The TU a switch-constant finding is about, or None (module-wide).
+
+    Without a focus every finding stays module-wide, as a bare report wants. With one, a
+    constant the focused TU uses blocks it (None); otherwise the finding names the first
+    TU that does use it, so `blocking_errors(focus)` defers it instead of refusing."""
+    if focus is None:
+        return None
+    users = sorted({c.tu for c in switch_consts if c.ident == ident})
+    mine = _rel(focus, repo_root)
+    if not users or mine in users:
+        return None
+    return users[0]
+
+
 @dataclass
 class ConstOwner:
     """Where a switch constant is defined, and whether the island will carry it."""
@@ -998,6 +1015,56 @@ _INTERFACE_INCLUDE_RE = re.compile(
 _INTERFACE_SCAN_ROOTS = ("sdk", "drivers", "dll", "win32ss", "ntoskrnl", "hal", "base", "boot")
 
 
+_INTERFACE_DEFS_RE = re.compile(
+    r"\btarget_compile_definitions\s*\(\s*(\w+)\s+INTERFACE\s+([^)]*)\)"
+)
+_LINK_LIBS_RE = re.compile(r"\btarget_link_libraries\s*\(\s*(\w+)\s+([^)]*)\)")
+
+
+@functools.lru_cache(maxsize=4)
+def _interface_definition_index(repo_root: Path) -> dict[str, tuple[str, ...]]:
+    """`target_compile_definitions(<name> INTERFACE <defs>)` across the tree: name -> -D flags.
+
+    *.cmake too: `oldnames` is defined in sdk/lib/crt/oldnames.cmake, and its
+    `_CRT_DECLARE_NONSTDC_NAMES=1` is what declares `wcsicmp` for every Wine TU that links it.
+    """
+    index: dict[str, list[str]] = {}
+    for top in _INTERFACE_SCAN_ROOTS:
+        for cm in [*(repo_root / top).rglob("CMakeLists.txt"), *(repo_root / top).rglob("*.cmake")]:
+            try:
+                text = _strip_cmake_comments(cm.read_text(errors="replace"))
+            except OSError:
+                continue
+            for m in _INTERFACE_DEFS_RE.finditer(text):
+                for d in m.group(2).split():
+                    if "$" not in d:
+                        index.setdefault(m.group(1), []).append(
+                            d if d.startswith("-D") else f"-D{d}"
+                        )
+    return {k: tuple(v) for k, v in index.items()}
+
+
+@functools.lru_cache(maxsize=64)
+def _pre_cargo_link_libs(cmake: Path, target: str) -> tuple[str, ...]:
+    """What a cargo-flipped `target`'s C linked, read from its CMakeLists before the flip.
+
+    `add_cargo_module` carries no `target_link_libraries`, so the INTERFACE include dirs and
+    definitions the C compiled with were lost with it: shell32's `atl_classes` (sdk/lib/atl)
+    and `oldnames` (`_CRT_DECLARE_NONSTDC_NAMES=1`), without which no compile could be
+    synthesized for wine/shellpath.c. A module born cargo has no such history: empty."""
+    from .c_oracle import OracleError, pre_cargo  # local: c_oracle shells out to git
+
+    try:
+        text = _strip_cmake_comments(pre_cargo(cmake))
+    except OracleError:
+        return ()
+    out: list[str] = []
+    for m in _LINK_LIBS_RE.finditer(text):
+        if m.group(1) == target:
+            out += [a for a in m.group(2).split() if a not in ("PUBLIC", "PRIVATE", "INTERFACE")]
+    return tuple(out)
+
+
 @functools.lru_cache(maxsize=4)
 def _interface_include_index(repo_root: Path) -> dict[str, tuple[Path, ...]]:
     """`target_include_directories(<name> INTERFACE <dirs>)` across the tree: name -> dirs."""
@@ -1058,17 +1125,31 @@ def _kept_on_disk(
     An entry is module-relative, except one naming a TU shared from elsewhere in the tree
     (user32's `win32ss/user/rtl/image.c`), which is repo-relative: that one comes back absolute
     (these entries are joined to the module dir without variable expansion). Read as
-    module-relative it pointed at a file that does not exist, and every user32 report died."""
+    module-relative it pointed at a file that does not exist, and every user32 report died.
+
+    The block runs to the first line that is not a comment. A flip note can wrap onto prose
+    lines between entries (shell32 has dozens), and stopping at the first of those left every
+    later entry ownerless: `translate wine/shellpath.c` refused with "no proven CMake source
+    owner". Prose that merely starts with a file name is kept out by the on-disk check."""
     out: list[str] = []
     lines = raw_text.splitlines()
     for i, line in enumerate(lines):
         if line.strip() != _KEPT_ON_DISK:
             continue
         for entry in lines[i + 1 :]:
+            if not entry.lstrip().startswith("#"):
+                break
             m = _COMMENTED_ENTRY.match(entry)
             if m is None:
-                break
+                continue
             rel = m.group(1)
+            if (
+                module_dir is not None
+                and repo_root is not None
+                and not (module_dir / rel).is_file()
+                and not (repo_root / rel).is_file()
+            ):
+                continue
             if (
                 module_dir is not None
                 and repo_root is not None
@@ -1367,9 +1448,13 @@ def parse_cmakelists(
     # A linked library's `target_include_directories(<lib> INTERFACE dir)` is on this target's
     # include path too. cmlib.h reaches ntoskrnl's internal/cm.h only this way, and upstream
     # moved evtlib/arbiter/infros/skiplist/concfg headers to the same mechanism.
+    if flipped_sources and target in cargo_user and not link_deps.get(target):
+        link_deps[target] = list(_pre_cargo_link_libs(cmake, target))
     interface = _interface_include_index(repo_root)
+    interface_defs = _interface_definition_index(repo_root)
     for dep in link_deps.get(target, []):
         include_dirs.extend(interface.get(dep, ()))
+        definitions.extend(d for d in interface_defs.get(dep, ()) if d not in definitions)
     mt = module_types.get(target)
     module = CMakeModule(
         cmake=cmake,
@@ -3817,9 +3902,12 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     # A module header that redefines _WIN32_WINNT (clipbrd's precomp.h: `#undef` then 0x600)
     # gets NTDDI_VERSION from sdkddkver.h exactly as its real compile does -- which passes no
     # NTDDI_VERSION -- or the pinned 0x0502 one trips "NTDDI_VERSION and _WIN32_WINNT mismatch".
+    # A TU counts too: shell32's wine/shellpath.c opens with `#define _WIN32_WINNT
+    # _WIN32_WINNT_WS03`, and the pinned 0x06000000 refused every compile synthesized for it.
     redefines = "NTDDI_VERSION" not in set_by_module and any(
         re.search(r"^\s*#\s*define\s+_WIN32_WINNT\b", h.read_text(errors="replace"), re.M)
-        for h in module.module_dir.rglob("*.h")
+        for h in module.module_dir.rglob("*")
+        if h.suffix in (".h", ".c", ".cpp") and h.is_file()
     )
     if not redefines:
         ver.setdefault("NTDDI_VERSION", _ntddi_for(ver["_WIN32_WINNT"]))
@@ -4312,6 +4400,10 @@ def derive(
                     "(§9.112). Fix by transcribing it into the crate prelude, or by adding its "
                     f"owning enum/#define to the -sys bindgen — NOT by allowlisting {ref.name}, "
                     "which would re-emit the whole platform.",
+                    # Under a focus, a constant the focused TU never switches on is ABOUT the
+                    # TUs that do: shell32's VT_BYREF (CFolderItems.cpp, prop.cpp) refused
+                    # `translate wine/shellpath.c`, which has no VT_* label at all.
+                    subject=_switch_const_subject(o.ident, switch_consts, focus, repo_root),
                 )
             )
             continue
