@@ -650,22 +650,7 @@ def _keep_c_split(tus: list[Path], held: set[str], stem: str) -> tuple[list[Path
     return [p for p in tus if p not in stay], stay
 
 
-def _cargo_body_stem(module_dir: Path, target: str) -> str | None:
-    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
-    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
-    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
-    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
-    a crate `portcls_shims-rust` beside the real one."""
-    cml = module_dir / "CMakeLists.txt"
-    if not cml.is_file():
-        return None
-    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
-        words = m.group(1).split()
-        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
-        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
-        if body and deps and target in deps.group(1).split() and target != words[0]:
-            return body.group(1)
-    return None
+_cargo_body_stem = pd.cargo_body_stem  # moved: profile_derive's own CLI needs it too
 
 
 def stage_derive(

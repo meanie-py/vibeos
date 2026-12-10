@@ -3930,6 +3930,28 @@ def derive_source(
     )
 
 
+def cargo_body_stem(module_dir: Path, target: str) -> str | None:
+    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
+    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
+    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
+    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
+    a crate `portcls_shims-rust` beside the real one.
+
+    A cell not yet flipped has no BODY_CRATE: its cargo link replays only the C (vbscript's
+    `add_cargo_module(vbscript .. EXTRA_DEPENDS vbscript_shims ..)`), and the port of that C
+    is the module's own, so the stem is the cargo module's name."""
+    cml = module_dir / "CMakeLists.txt"
+    if not cml.is_file():
+        return None
+    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
+        words = m.group(1).split()
+        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
+        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
+        if deps and target in deps.group(1).split() and target != words[0]:
+            return body.group(1) if body else words[0]
+    return None
+
+
 def derive(
     module_dir: Path,
     repo_root: Path,
@@ -3969,6 +3991,10 @@ def derive(
     )
     module.usermode_override = usermode
     module.sys_crate = sys_crate
+    if stem is None and target is not None:
+        # The standalone CLI too: keyed `vbscript_shims`, the prelude probe below looked for
+        # vbscript_shims-rust and reported 16 constants the real prelude already had as BLOCKING.
+        stem = cargo_body_stem(module_dir, target)
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).
