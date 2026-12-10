@@ -607,7 +607,10 @@ const STATUS_NO_MEDIA_IN_DEVICE: NTSTATUS = 0xC0000013u32 as i32 ;
 // neighbouring SP_UNINITIALIZED_VALUE is the ((ULONG) ~0) one.
 const SP_UNTAGGED: u32 = 0xFF;
 const SRB_SIMPLE_TAG_REQUEST: u16 = 0x20; // srb.h
-const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 = 0x60;
+// classpnp.h:696 `sizeof(STORAGE_REQUEST_BLOCK) + sizeof(STOR_ADDR_BTL8)`: 0x60 on i386 but
+// 0x90 on amd64/arm64. The hardcoded 0x60 set a short SrbLength on every 64-bit SRB.
+const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 =
+    (core::mem::size_of::<STORAGE_REQUEST_BLOCK>() + core::mem::size_of::<STOR_ADDR_BTL8>()) as u32;
 const DEV_POWER_PROTECTED: i32 = 0x10;
 const SCSIOP_SYNCHRONIZE_CACHE: u8 = 0x35;
 const SCSIOP_MEDIUM_REMOVAL: u8 = 0x1E;

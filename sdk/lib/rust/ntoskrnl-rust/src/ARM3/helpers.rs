@@ -62,7 +62,7 @@ pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0x80000000;
 // we use the canonical MI_REAL value here. The MI_DEFAULT value (0xFFFF080000000000)
 // is non-canonical on 48-bit VA CPUs and causes #GP when accessed.
 #[cfg(target_arch = "x86_64")]
-pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000;
+pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000; // nolint: const-vs-clang (deliberate: the C's 0xFFFF080000000000 is non-canonical on 48-bit VA, see above)
 #[cfg(target_arch = "aarch64")]
 pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000;
 

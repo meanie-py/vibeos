@@ -146,6 +146,11 @@ const STATUS_NOT_LOCKED: NTSTATUS = 0xC000002Au32 as i32;
 const MAP_PROCESS: ULONG = 1;
 const MAP_SYSTEM: ULONG = 2;
 const VadWriteWatch: u32 = 4;
+// internal/{i386,arm64}/mm.h: 21; internal/amd64/mm.h: 53. A single 21 made amd64 reject
+// ZeroBits 22..=53 that its C accepts.
+#[cfg(target_arch = "x86_64")]
+const MI_MAX_ZERO_BITS: u32 = 53;
+#[cfg(not(target_arch = "x86_64"))]
 const MI_MAX_ZERO_BITS: u32 = 21;
 const MEM_RESET: ULONG = 0x00080000;
 const MEM_PHYSICAL: ULONG = 0x00400000;
