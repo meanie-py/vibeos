@@ -136,10 +136,9 @@ against the Python on a real corpus before the Python was deleted.
   outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
   lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
   at 18:00, until merged.
-- **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
-  export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
-  the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
-  is the widl-to-rust-native lane's.
+- **(a) done, both items of the 12-08 NEXT:** fix_cc_mismatch.py's fixer is
+  `vibeos-lint --fix-cc-mismatch` (13a3e0af168), and ucrt_tier2_refset.py is
+  `tools/codegen ucrt-refset` (below). widl_to_rust.py is the widl-to-rust-native lane's.
 - **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
   an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
   difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
@@ -165,8 +164,11 @@ against the Python on a real corpus before the Python was deleted.
   (`--arch` scope with root_kind "build", bounded stdout summary, exit 2 on incomplete),
   repoint disk-optimization.md, retire it with test_rust_storage_report.py,
   test_rust_storage.py, test_artifact_economics.py and artifact_store.py's
-  inventory_command. Then verify_offsets.py and scan_sibling_drift.py, ranked by callers
-  and gate use. widl_to_rust.py is the widl-to-rust-native lane's.
+  inventory_command. Then scan_sibling_drift.py. tools/verify_offsets.py is already gone
+  (`tools/codegen layout-checks`, 3fa57aac8bb). Its older in-crate cousin
+  sdk/lib/rust/ntoskrnl-rust/verify_offsets.py, which wrote the `BEGIN OFFSET CHECKS`
+  blocks in cc/fsrtl/inbv/kd64, has no caller left (2026-12-09 grep): survey whether
+  those blocks need a regenerator before retiring it.
 - **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
   not 4.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
