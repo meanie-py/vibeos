@@ -2893,6 +2893,7 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# service_group.cpp # replace
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# undoc.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/undoc_cpp_h.rs)
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# unregister.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/unregister_cpp_h.rs)
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# version.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/version_cpp_h.rs)
+drivers/wdm/audio/drm/drmk/CMakeLists.txt	1	# stubs.cpp (seven UNIMPLEMENTED stubs) is Rust since 2026-12-10: sdk/lib/rust/drmk-rust,
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)
