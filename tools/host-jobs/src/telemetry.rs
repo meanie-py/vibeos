@@ -175,8 +175,9 @@ pub(crate) fn kept(meta: &str, profile: (Option<usize>, Option<usize>)) -> bool 
 }
 
 const MAIN_CAP: u64 = 64 * 1024 * 1024;
-/// ~10k records: days of the kept kinds at today's rates.
-const KEPT_CAP: u64 = 16 * 1024 * 1024;
+/// About a week: 2026-12-10's first hours wrote ~1.1 MB per 3 h (675 records), so 48 MiB
+/// holds 5 days in the live file plus up to as much again in `.previous`.
+const KEPT_CAP: u64 = 48 * 1024 * 1024;
 
 fn append(root: &Path, record: &str, keep: bool) -> io::Result<()> {
     let guard = open(&root.join("job-metrics.lock"))?;
