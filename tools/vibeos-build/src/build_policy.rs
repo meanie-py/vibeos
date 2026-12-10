@@ -363,6 +363,98 @@ pub fn ninja_work(text: &str) -> Result<usize> {
             .count()
     })
 }
+/// What a `ninja -n -d explain` over a just-built tree says it would still do: the planned
+/// edges' descriptions and ninja's reasons. Both empty means the build converged. The glob
+/// re-check (`[0/n] Re-checking globbed directories`, and its `VerifyGlobs.cmake_force` /
+/// `cmake.verify_globs` explain lines) runs on every invocation by design and is not work.
+/// The dry run reads a manifest with no regenerate edge (`without_regen_edge`), so a planned
+/// "Re-running CMake" cannot appear; if it ever does, it is counted as work like any edge.
+pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
+    let edge = regex::Regex::new(r"^\[([1-9]\d*)/\d+\] (.*)$").unwrap();
+    let text = format!("{stdout}\n{stderr}");
+    if text.contains("ninja: no work to do.") {
+        return (vec![], vec![]);
+    }
+    let mut edges = Vec::new();
+    let mut reasons = Vec::new();
+    for line in text.lines() {
+        if let Some(c) = edge.captures(line) {
+            edges.push(c[2].trim().to_owned());
+        } else if let Some(why) = line.strip_prefix("ninja explain: ") {
+            if !(why.contains("VerifyGlobs.cmake_force") || why.contains("cmake.verify_globs")) {
+                reasons.push(why.trim().to_owned());
+            }
+        }
+    }
+    if edges.is_empty() {
+        reasons.clear();
+    }
+    (edges, reasons)
+}
+/// Whether a non-empty dry-run plan is only CMake utility targets (add_custom_target: x86's
+/// livecd packaging), which run on every invocation BY DESIGN: their output is a symbolic
+/// `<dir>/CMakeFiles/<target>` stamp that never exists. The same edges `ninja_log_edges`
+/// already excludes from the reaffirm's relink count. True when every root reason is such
+/// a stamp missing and the rest are "is dirty" cascades. Any other root (an input newer
+/// than its output, a changed command line, a real output missing) is a target that is
+/// never up to date, and stays a failure.
+///
+/// Every DIRTY node must be one of those stamps or the stamp's own phony alias
+/// (`boot/livecd` for `boot/CMakeFiles/livecd`). A real output that is dirty only because
+/// it hangs off an always-run stamp (a `services.exe` relinked every build) is drift, even
+/// though its only root is a stamp, so it fails.
+pub fn utility_only(reasons: &[String]) -> bool {
+    let missing = regex::Regex::new(r"^output ((?:\S*/)?)CMakeFiles/([^/\s]+) doesn't exist$").unwrap();
+    let mut stamps = std::collections::BTreeSet::new();
+    let mut aliases = std::collections::BTreeSet::new();
+    for r in reasons.iter().filter(|r| !r.ends_with(" is dirty")) {
+        let Some(c) = missing.captures(r) else {
+            return false;
+        };
+        stamps.insert(format!("{}CMakeFiles/{}", &c[1], &c[2]));
+        aliases.insert(format!("{}{}", &c[1], &c[2]));
+    }
+    !stamps.is_empty()
+        && reasons.iter().filter_map(|r| r.strip_suffix(" is dirty")).all(|node| {
+            stamps.contains(node) || aliases.contains(node)
+        })
+}
+/// `build.ninja` minus its `build build.ninja: RERUN_CMAKE ...` edge (the line and its
+/// indented bindings), so `ninja -f <copy> -n` plans the targets instead of stopping at a
+/// manifest rebuild it can never rule out. None when there is no such edge.
+pub fn without_regen_edge(manifest: &str) -> Option<String> {
+    let mut out = String::with_capacity(manifest.len());
+    let (mut found, mut skipping) = (false, false);
+    for line in manifest.split_inclusive('\n') {
+        // The output exactly: `build build.ninja.d: phony` is another edge.
+        if line.starts_with("build build.ninja:") || line.starts_with("build build.ninja |") {
+            found = true;
+            skipping = true;
+            continue;
+        }
+        if skipping && line.starts_with(' ') {
+            continue;
+        }
+        skipping = false;
+        out.push_str(line);
+    }
+    found.then_some(out)
+}
+/// After a REAL `ninja -d explain build.ninja` on a just-built tree: ninja's reasons if it
+/// re-ran CMake (a configure input that is never up to date), else None.
+pub fn regen_reasons(stdout: &str, stderr: &str) -> Option<Vec<String>> {
+    let text = format!("{stdout}\n{stderr}");
+    if !text.contains("Re-running CMake") {
+        return None;
+    }
+    Some(
+        text.lines()
+            .filter_map(|l| l.strip_prefix("ninja explain: "))
+            .filter(|why| !why.contains("VerifyGlobs.cmake_force"))
+            .map(|why| why.trim().to_owned())
+            .collect(),
+    )
+}
 /// How many edges a ninja run actually rewrote: `.ninja_log` entries whose output exists
 /// under `build`, is not cmake's glob-check stamp, and was written at or after `since_ns`
 /// (the log's third field is the output's mtime in ns since the epoch), one per edge
@@ -668,6 +760,82 @@ mod tests {
         fs::remove_file(root.join("build-policy.json")).unwrap();
         std::os::unix::fs::symlink(root.join("missing"), root.join("build-policy.json")).unwrap();
         assert_eq!(read(root).unwrap_err().kind.as_deref(), Some("PolicyError"));
+    }
+    #[test]
+    fn a_dry_run_counts_planned_edges_and_keeps_ninjas_reasons() {
+        let glob = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n";
+        let why = "ninja explain: output /tmp/vibeos/build-amd64/CMakeFiles/VerifyGlobs.cmake_force of phony edge with no inputs doesn't exist\n";
+        assert_eq!(dry_run_work(glob, why), (vec![], vec![]));
+        // The 2026-12-05 widl depfile: every RPC stub planned again on an unchanged tree.
+        let out = "[0/2] Re-checking globbed directories...\n[1/2] Generating browser_s.c, browser_s.h\n[2/2] Linking C shared library base/services/browser/browser.dll\n";
+        let err = format!("{why}ninja explain: expected depfile 'base/services/browser/browser_s.c.d' to mention 'base/services/browser/browser_s.c', got '/tmp/vibeos/build-amd64/base/services/browser/browser_s.c'\n");
+        let (edges, reasons) = dry_run_work(out, &err);
+        assert_eq!(
+            edges,
+            [
+                "Generating browser_s.c, browser_s.h",
+                "Linking C shared library base/services/browser/browser.dll"
+            ]
+        );
+        assert_eq!(reasons.len(), 1);
+        assert!(reasons[0].starts_with("expected depfile"));
+        // The dry run reads a manifest without the regenerate edge, so one planned there is
+        // real work, never the `-n` artefact it used to be filtered as.
+        let (edges, _) = dry_run_work(
+            "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n",
+            why,
+        );
+        assert_eq!(edges, ["Re-running CMake..."]);
+    }
+    #[test]
+    fn the_dry_run_manifest_drops_only_the_regenerate_edge() {
+        let m = "include CMakeFiles/rules.ninja\n\nbuild a.obj: CXX a.cpp\n  FLAGS = -O2\n\n\
+                 build build.ninja: RERUN_CMAKE /tmp/vibeos/build-amd64/CMakeFiles/cmake.verify_globs | x\n  \
+                 pool = console\n\n\n# A missing CMake input file is not an error.\n\n\
+                 build x: phony\nbuild build.ninja.d: phony\n";
+        let out = without_regen_edge(m).unwrap();
+        assert!(!out.contains("RERUN_CMAKE") && !out.contains("pool = console"), "{out}");
+        assert!(out.contains("build a.obj: CXX a.cpp\n  FLAGS = -O2\n"));
+        assert!(out.contains("# A missing CMake input file is not an error.\n"));
+        assert!(out.contains("build x: phony\nbuild build.ninja.d: phony\n"), "{out}");
+        assert_eq!(without_regen_edge("build a.obj: CXX a.cpp\n"), None);
+    }
+    #[test]
+    fn only_symbolic_utility_stamps_count_as_by_design() {
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // i386, 2026-12-10: the whole plan after a converged build.
+        assert!(utility_only(&r(&[
+            "output boot/CMakeFiles/livecd doesn't exist",
+            "boot/CMakeFiles/livecd is dirty",
+            "boot/livecd is dirty",
+        ])));
+        // A real never-up-to-date cause beside it still fails.
+        assert!(!utility_only(&r(&[
+            "output boot/CMakeFiles/livecd doesn't exist",
+            "output dll/x.dll older than most recent input dll/x.def (1 vs 2)",
+        ])));
+        assert!(!utility_only(&r(&["output dll/x.dll doesn't exist"])), "a real output");
+        assert!(!utility_only(&r(&["output dll/CMakeFiles/x.dir/a.obj doesn't exist"])), "an object, not a stamp");
+        assert!(!utility_only(&r(&["boot/livecd is dirty"])), "no root at all is not evidence");
+        // ctail i386, 2026-12-10: a real binary dirty off a stamp is drift, not design.
+        assert!(!utility_only(&r(&[
+            "output base/system/services/CMakeFiles/services doesn't exist",
+            "base/system/services/CMakeFiles/services is dirty",
+            "base/system/services/services is dirty",
+            "base/system/services/services.exe is dirty",
+        ])), "a relinked .exe");
+        assert!(!utility_only(&[]));
+    }
+    #[test]
+    fn a_real_regen_pass_reports_why_cmake_reran() {
+        let quiet = "[0/2] Re-checking globbed directories...\n";
+        let force = "ninja explain: output /tmp/vibeos/build-amd64/CMakeFiles/VerifyGlobs.cmake_force of phony edge with no inputs doesn't exist\n";
+        assert_eq!(regen_reasons(quiet, force), None);
+        // 2026-12-06: wow64cpu's configure deps on build-i386 directories.
+        let why = format!("{force}ninja explain: output build.ninja older than most recent input /tmp/vibeos/build-i386/base/applications/regedit (1 vs 2)\n");
+        let reasons = regen_reasons("[1/2] Re-running CMake...\n", &why).unwrap();
+        assert_eq!(reasons.len(), 1);
+        assert!(reasons[0].contains("build-i386/base/applications/regedit"));
     }
     #[test]
     fn ninja_log_edges_counts_only_files_rewritten_since_the_stage() {
