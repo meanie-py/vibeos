@@ -323,7 +323,10 @@ fn c_ident_ok(text: &str, at: usize, end: usize, name: &str) -> bool {
 fn c_stores(p: &str, body: &str) -> Vec<usize> {
     let v = regex::escape(p);
     let lhs = crate::regexes::cached(&format!(
-        r"(?:\*\s*\(?\s*{v}\s*\)?|{v}\s*(?:->\s*\w+(?:\s*(?:\.|->)\s*\w+)*|\[[^\]]*\]))"
+        // `*p->f = v` stores through a field of `p` (C binds `*(p->f)`): the direct
+        // form takes the field chain too, or `*p` matches first, `->f = v` is not an
+        // assignment, and the store is missed (mpr's ERROR_MORE_DATA size report).
+        r"(?:\*\s*\(?\s*{v}(?:\s*->\s*\w+(?:\s*(?:\.|->)\s*\w+)*)?\s*\)?|{v}\s*(?:->\s*\w+(?:\s*(?:\.|->)\s*\w+)*|\[[^\]]*\]))"
     ))
     .unwrap();
     let mut out = vec![];
@@ -678,6 +681,12 @@ impl Rule for StoreOnFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn c_store_through_a_field_pointer_is_seen() {
+        let body = "{ if (++len > *ctxt->buffer_size) { *ctxt->buffer_size = len; return ERROR_MORE_DATA; } return 0; }";
+        assert_eq!(c_stores("ctxt", body).len(), 1);
+        assert_eq!(c_stores("out", "{ *out = 1; *(out) = 2; out->f = 3; }").len(), 3);
+    }
     #[test]
     fn success_values_and_next_result() {
         assert!(is_success("STATUS_SUCCESS"));

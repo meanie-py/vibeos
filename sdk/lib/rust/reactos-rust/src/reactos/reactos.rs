@@ -2379,7 +2379,7 @@ unsafe extern "system" fn FileCopyCallback(
                     DstFileName = (*FilePathInfo).Target;
                 }
 
-                if _wcsicmp(SrcFileName, DstFileName) != 0 {
+                if _wcsicmp(SrcFileName, DstFileName) == 0 {
                     uMsgID = IDS_MOVING as UINT; // STRING_MOVING
                 } else {
                     uMsgID = IDS_RENAMING as UINT; // STRING_RENAMING
