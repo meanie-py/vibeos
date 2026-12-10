@@ -4496,6 +4496,15 @@ UNCOVERED: dict[str, str] = {
         'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
         "pointers and comments as negatives."
     ),
+    "scan_struct_step_vs_c": (
+        "pairs each Rust function with its same-module C twin and asks whether a byte-pointer "
+        "step `(X as *const u8).add(N)` stands where the C steps the struct, `(T *)(X + N)`, "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/struct_step_vs_c.rs drives the shape that shipped "
+        "(bcrypt import_rsa_key reading the exponent one BYTE past the blob header) as the "
+        "positive, and a C twin that steps bytes itself, a byte-pointer parameter, and "
+        "nolint as negatives."
+    ),
     "scan_strcmp_polarity_vs_c": (
         "pairs each Rust function with its same-module C twin and compares string-compare "
         "polarity per literal, so a fixture dir would only restate its unit tests. "
