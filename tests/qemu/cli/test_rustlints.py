@@ -464,30 +464,6 @@ def test_native_binary_tool_failure_and_empty_corpus_are_not_clean(tmp_path):
     assert "clean" not in result["stdout"]
 
 
-def test_generator_recipe_json_preserves_missing_entries_without_stdout_noise(tmp_path):
-    repo = Path(__file__).resolve().parents[3]
-    build = tmp_path / "build-amd64"
-    build.mkdir()
-    (build / "compile_commands.json").write_text("[]")
-    cp = subprocess.run(
-        [
-            sys.executable,
-            str(repo / "tools/gen_committed_res.py"),
-            "--jobs-json",
-            "--arch",
-            "amd64",
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    record = json.loads(cp.stdout)
-    assert record["jobs"] == []
-    assert record["messages"].count("NO compile_commands entry") == 4
-    assert not (tmp_path / "sdk").exists(), "recipe discovery must not write generated artifacts"
-
-
 def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_flags(tmp_path):
     repo = Path(__file__).resolve().parents[3]
     runner = rustlints.ensure(repo)

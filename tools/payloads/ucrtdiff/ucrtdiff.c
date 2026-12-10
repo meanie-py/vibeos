@@ -318,6 +318,10 @@ static volatile int g_fault_armed;
 static volatile int g_fault_flag;
 static volatile unsigned long g_fault_code;
 static volatile int g_fault_hits;
+/* The FIRST faulting PC of the graded export. Each case calls the DLL, Rust and ref
+ * sides in turn, and a FAULT row that cannot say which of them faulted cannot be
+ * routed: _ismbclegal sat FAULT for two sweeps with its owner unknown. */
+static void *volatile g_fault_pc;
 
 /* ---- write fencing for ABANDONED threads ------------------------------
  *
@@ -376,6 +380,8 @@ static LONG CALLBACK ucrtdiff_veh(EXCEPTION_POINTERS *ep)
         return EXCEPTION_CONTINUE_SEARCH;
 #endif
     }
+    if (!g_fault_flag)
+        g_fault_pc = ep->ExceptionRecord->ExceptionAddress;
     g_fault_code = ep->ExceptionRecord->ExceptionCode;
     g_fault_flag = 1;
     if (++g_fault_hits > 4096) {
@@ -396,6 +402,7 @@ static LONG CALLBACK ucrtdiff_veh(EXCEPTION_POINTERS *ep)
     do {                                                                               \
         g_fault_flag = 0;                                                              \
         g_fault_hits = 0;                                                              \
+        g_fault_pc = 0;                                                                \
         g_fault_armed = 1;                                                             \
         stmt;                                                                          \
         g_fault_armed = 0;                                                             \
@@ -480,6 +487,7 @@ static DWORD WINAPI ucrtdiff_job(LPVOID p)
     g_owner_tid = GetCurrentThreadId();
     g_fault_flag = 0;
     g_fault_hits = 0;
+    g_fault_pc = 0;
     g_fault_armed = 1;
     fn();
     g_fault_armed = 0;
@@ -492,6 +500,7 @@ static int run_guarded(void (*fn)(void))
     DWORD r;
     g_fault_flag = 0;
     g_fault_hits = 0;
+    g_fault_pc = 0;
     h = CreateThread(NULL, 0, ucrtdiff_job, (LPVOID)fn, 0, NULL);
     if (!h) {
         DbgPrint("[UCRTDIFF] FATAL: CreateThread failed err=%lu\n", GetLastError());
@@ -578,8 +587,24 @@ static void export_end(int outcome, int has_rust)
         return;
     }
     if (outcome == UCRTDIFF_FAULT) {
-        DbgPrint("[UCRTDIFF] EXPORT %s FAULT code=0x%08lx after=%d\n",
-                 g_ex_name, g_fault_code, g_ex_cases);
+        /* pc= module+offset, so the row names its side: ucrtbase.dll is the DLL,
+         * ucrtdiff.exe is the linked Rust or ref (symbolicate the offset against the
+         * exe). hits= counts every fault in the export, so >1 means more than one
+         * side (or instruction) faulted. */
+        HMODULE mod = NULL;
+        char path[MAX_PATH] = "?";
+        const char *base = path;
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               (LPCSTR)g_fault_pc, &mod) &&
+            GetModuleFileNameA(mod, path, MAX_PATH)) {
+            for (const char *q = path; *q; q++)
+                if (*q == '\\' || *q == '/')
+                    base = q + 1;
+        }
+        DbgPrint("[UCRTDIFF] EXPORT %s FAULT code=0x%08lx after=%d pc=%s+0x%lx hits=%d\n",
+                 g_ex_name, g_fault_code, g_ex_cases, base,
+                 (unsigned long)((char *)g_fault_pc - (char *)mod), g_fault_hits);
         return;
     }
     if (g_ex_cases == 0) {

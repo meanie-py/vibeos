@@ -1,0 +1,9 @@
+# Minimum number of exports `tools/codegen ucrt-cases` must grade, per arch.
+# A smaller case list fails generation by number instead of grading less with no error:
+# a REFERENCE_REV bump, a source-list change, or a new generator filter can each shrink it.
+# Raise a floor when the count rises. Lowering one is a review decision, made with
+# build-<arch>/libucrt_ref.ungraded and the dropped export names in hand.
+# Set 2026-12-08 from the first run of the re-targeted refset (reference af738a3b14e7).
+i386 191
+amd64 191
+arm64 189

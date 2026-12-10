@@ -6,12 +6,15 @@
 #
 # The exe links TWO implementations of the same exports:
 #   libucrt_ref.a        genuine Microsoft C, exports renamed ref_* by
-#                        tools/ucrt_tier2_refset.py
+#                        `tools/codegen ucrt-refset`
 #   libucrtbase.a        the import lib for our SHIPPING ucrtbase.dll
 # so `ref_strtol` is Microsoft's body and `strtol` is whatever we ship.
 #
-# Needs a built tree: the reference set is made from the objects that built
-# ucrtbase.dll, taken from ninja's own link line. Hard-fails if it is missing
+# The reference is Microsoft's UCRT C as it stood at Tier 1's REFERENCE_REV
+# (sdk/lib/rust/ucrt-difftest/build.rs): the tree no longer contains it, so
+# ucrt-refset extracts that rev into .cache/ucrt-ref/ and compiles ucrtbase's
+# objects there with that rev's own flags. Local compile only -- this source
+# never goes to any model. Needs a built tree for the import libs; hard-fails
 # rather than emitting a harness that silently grades nothing.
 set -euo pipefail
 
@@ -40,7 +43,6 @@ BUDGET_MS="${UCRTDIFF_BUDGET_MS:-600000}"
 echo "[ucrtdiff] shard=$SHARD_K/$SHARD_N budget=${BUDGET_MS}ms"
 
 declare -A CC=( [arm64]=aarch64-w64-mingw32-clang [amd64]=x86_64-w64-mingw32-clang [i386]=i686-w64-mingw32-clang )
-declare -A RT=( [arm64]=aarch64 [amd64]=x86_64 [i386]=i386 )
 
 for A in $ARCHES; do
     B="$ROOT/build-$A"
@@ -63,7 +65,7 @@ for A in $ARCHES; do
         echo "[ucrtdiff] $A: REUSING the reference set, rust set and case list (frozen)"
     else
     echo "[ucrtdiff] building the $A reference set"
-    python3 "$ROOT/tools/ucrt_tier2_refset.py" --arch "$A"
+    "$ROOT/tools/codegen" ucrt-refset --arch "$A"
     [ -s "$REF" ] || { echo "[ucrtdiff] FAIL($A): $REF missing"; exit 1; }
 
     # The THIRD side: our existing msvcrt Rust bodies, renamed rust_*. This is what
@@ -71,14 +73,14 @@ for A in $ARCHES; do
     # answered by the vendored C, ref_ and the DLL are the SAME code and agreeing
     # proves nothing about us.
     echo "[ucrtdiff] building the $A msvcrt-rust set"
-    python3 "$ROOT/tools/ucrt_tier2_refset.py" --arch "$A" --side msvcrt-rust
+    "$ROOT/tools/codegen" ucrt-refset --arch "$A" --side msvcrt-rust
     [ -s "$RUST" ] || { echo "[ucrtdiff] FAIL($A): $RUST missing"; exit 1; }
 
     # The internals a takeover moved to Rust that the REMAINING Microsoft objects still
     # call (the locale hooks, __acrt_CompareStringA...). Only those keep their names;
     # see build_internals_set.
     echo "[ucrtdiff] building the $A reference-internals set"
-    python3 "$ROOT/tools/ucrt_tier2_refset.py" --arch "$A" --side ucrt-internals
+    "$ROOT/tools/codegen" ucrt-refset --arch "$A" --side ucrt-internals
     [ -s "$OURS" ] || { echo "[ucrtdiff] FAIL($A): $OURS missing"; exit 1; }
     fi
     # ref_X for a function export a takeover removed from the reference set: an alias of
@@ -88,28 +90,37 @@ for A in $ARCHES; do
     REFALIAS=()
     while IFS= read -r a; do [ -n "$a" ] && REFALIAS+=("-Wl,-Xlink=-alternatename:$a"); done < "$B/libucrt_ours.refalias"
 
-    # The ucrtbase IMPORT LIB is what makes the bare side resolve to our shipping
-    # DLL. It is a normal build target, but only gets built when something links
-    # it -- on arm64 nothing does (ucrtbase_winetest is an i386/amd64 rostest),
-    # so it is routinely absent there. Build that one target rather than failing:
-    # it is an import lib generated from the .def and costs seconds.
+    # The import and static libs the exe links, by OUTPUT PATH (a named target exists only
+    # where something links it). Asked of ninja every run rather than trusted on disk: a
+    # build only makes what `livecd` depends on, and an archive no target produces any more
+    # sits there stale with no error -- exactly how the msvcrt/ucrtbase Rust archives went
+    # a month old after the cargo-cell cutover. A no-op when they are current.
+    # The ucrtbase IMPORT LIB is what makes the bare side resolve to our shipping DLL.
     IMPLIB="$B/dll/win32/ucrtbase/CMakeFiles/libucrtbase.dir/libucrtbase.a"
-    if [ ! -s "$IMPLIB" ]; then
-        echo "[ucrtdiff] $A: libucrtbase import lib absent, building it"
-        # Build the OUTPUT PATH, not a target name: `libucrtbase` exists as a named
-        # target only where something links it (i386/amd64, via ucrtbase_winetest).
-        # The path is a target on every arch.
-        (cd "$ROOT" && bash tools/canon-run.sh ninja -C "build-$A" \
-            "dll/win32/ucrtbase/CMakeFiles/libucrtbase.dir/libucrtbase.a") \
-            || { echo "[ucrtdiff] FAIL($A): could not build libucrtbase"; exit 1; }
-        [ -s "$IMPLIB" ] || { echo "[ucrtdiff] FAIL($A): libucrtbase built but $IMPLIB is missing"; exit 1; }
-    fi
+    LIBS=(
+        dll/win32/ucrtbase/CMakeFiles/libucrtbase.dir/libucrtbase.a
+        dll/win32/kernel32/CMakeFiles/libkernel32.dir/libkernel32.a
+        dll/ntdll/CMakeFiles/libntdll.dir/libntdll.a
+        sdk/lib/vcstartup/libvcstartup.a
+        sdk/lib/vcruntime/libvcruntime.a
+        sdk/lib/crt/libcrtmath.a
+        sdk/lib/crt/libchkstk.a
+        sdk/lib/pseh/libpseh.a
+        sdk/lib/libwine/libwine.a
+        dll/win32/advapi32/CMakeFiles/libadvapi32.dir/libadvapi32.a
+        dll/win32/kernel32/kernel32_vista/CMakeFiles/libkernel32_vista.dir/libkernel32_vista.a
+        win32ss/user/user32/CMakeFiles/libuser32.dir/libuser32.a
+    )
+    (cd "$ROOT" && bash tools/canon-run.sh ninja -C "build-$A" "${LIBS[@]}") \
+        || { echo "[ucrtdiff] FAIL($A): could not build the link inputs: ${LIBS[*]}"; exit 1; }
+    for l in "${LIBS[@]}"; do
+        [ -s "$B/$l" ] || { echo "[ucrtdiff] FAIL($A): ninja succeeded but $B/$l is missing"; exit 1; }
+    done
 
-    # compiler-rt lives beside the toolchain, not in it: the build's own link
-    # line names an absolute path, so read it from there rather than guessing.
-    BUILTINS=$(cd "$ROOT" && bash tools/canon-run.sh ninja -C "build-$A" -t commands ucrtbase 2>/dev/null \
-        | tail -1 | tr ' ' '\n' | grep -m1 'libclang_rt.builtins' || true)
-    [ -n "$BUILTINS" ] || { echo "[ucrtdiff] FAIL($A): no compiler-rt builtins on ucrtbase's link line"; exit 1; }
+    # compiler-rt, from the compiler itself: ucrtbase's link line used to name it, but
+    # ucrtbase is a cargo cell now and its ninja command is cargo, not a link.
+    BUILTINS=$("$TC/${CC[$A]}" -rtlib=compiler-rt -print-libgcc-file-name)
+    [ -s "$BUILTINS" ] || { echo "[ucrtdiff] FAIL($A): compiler-rt builtins not at '$BUILTINS'"; exit 1; }
 
     # Regenerate the case list every time: it is derived from the burn-down (which moves
     # as families are taken over) and from the public headers (which move with upstream).

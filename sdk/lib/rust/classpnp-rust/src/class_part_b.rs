@@ -140,10 +140,15 @@ macro_rules! w {
 // ==== Missing constants not in glue.rs ====
 // CTL_CODE(DeviceType, Function, Method, Access) = (DevType<<16)|(Access<<14)|(Func<<2)|Method
 // IOCTL_SCSI_BASE = FILE_DEVICE_CONTROLLER = 4
-const IOCTL_SCSI_PASS_THROUGH: u32             = (4u32 << 16) | (1u32 << 14) | (0x0401u32 << 2) | 0; // METHOD_BUFFERED, FILE_READ_ACCESS|FILE_WRITE_ACCESS
-const IOCTL_SCSI_PASS_THROUGH_DIRECT: u32      = (4u32 << 16) | (1u32 << 14) | (0x0405u32 << 2) | 0;
-const IOCTL_SCSI_PASS_THROUGH_EX: u32          = (4u32 << 16) | (1u32 << 14) | (0x0411u32 << 2) | 0;
-const IOCTL_SCSI_PASS_THROUGH_DIRECT_EX: u32   = (4u32 << 16) | (1u32 << 14) | (0x0412u32 << 2) | 0;
+// The access field is FILE_READ_ACCESS|FILE_WRITE_ACCESS = 3, per ntddscsi.h. It was 1 (read
+// only), so all four compared against 0x45xxx while callers send 0x4Dxxx. ClassDeviceControl
+// then never took its pass-through branch, which marks the request with MinorFunction = 1, and
+// usbstor rejected every user-mode pass-through to a USB disk as "bypassed the class driver"
+// (ERROR_INVALID_FUNCTION).
+const IOCTL_SCSI_PASS_THROUGH: u32             = (4u32 << 16) | (3u32 << 14) | (0x0401u32 << 2) | 0; // METHOD_BUFFERED, FILE_READ_ACCESS|FILE_WRITE_ACCESS
+const IOCTL_SCSI_PASS_THROUGH_DIRECT: u32      = (4u32 << 16) | (3u32 << 14) | (0x0405u32 << 2) | 0;
+const IOCTL_SCSI_PASS_THROUGH_EX: u32          = (4u32 << 16) | (3u32 << 14) | (0x0411u32 << 2) | 0;
+const IOCTL_SCSI_PASS_THROUGH_DIRECT_EX: u32   = (4u32 << 16) | (3u32 << 14) | (0x0412u32 << 2) | 0;
 const IOCTL_DISK_BASE: u32      = 7u32;  // FILE_DEVICE_DISK
 const IOCTL_TAPE_BASE: u32      = 31u32; // FILE_DEVICE_TAPE
 const IOCTL_CDROM_BASE: u32     = 2u32;  // FILE_DEVICE_CD_ROM

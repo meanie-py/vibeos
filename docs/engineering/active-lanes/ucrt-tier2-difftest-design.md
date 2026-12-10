@@ -5,10 +5,74 @@ Status: **RUNNING IN THE GUEST, and it found real bugs.** First run 2026-09-22:
 msvcrt Rust bodies that are NOT UCRT-correct. See "First results" below.
 
 Earlier status: **reference set BUILT and linking; comparison harness not written.**
-`tools/ucrt_tier2_refset.py` emits `build-<arch>/libucrt_ref.a` on all three
+`tools/ucrt_tier2_refset.py` (now `tools/codegen ucrt-refset`) emits `build-<arch>/libucrt_ref.a` on all three
 arches, and a probe exe linking it against the shipping ucrtbase import
 resolves both sides correctly (2026-09-22). What remains is the comparison
 harness and gate wiring.
+
+## Where the three sides come from (since 2026-12-08)
+
+The takeover deleted `sdk/lib/ucrt` (e71906ac629), so the build tree carries no
+Microsoft C to rename, and the cargo-cell cutover (6c1d7cb13ff) left nothing
+producing the two Rust archives. Every Tier 2 run between 12-04 and 12-08 that
+reused a tree graded month-old Rust bodies. `tools/codegen ucrt-refset` now
+builds all three sides itself:
+
+* **ref_** — Microsoft's UCRT C at Tier 1's `REFERENCE_REV`, read from
+  `sdk/lib/rust/ucrt-difftest/build.rs` so the two tiers cannot pin different
+  C. `git archive` of that rev into `.cache/ucrt-ref/<rev>/`, with an empty
+  `git init` and not a `git worktree`, so fleet tools don't list it as a lane.
+  That rev's own CMake is configured there under its own canon-run, and ninja
+  compiles only the objects on ucrtbase's link line (about 445 per arch,
+  ~40 s). The flags and the `ucrt_reactos` replacements are therefore that
+  rev's, not reconstructed. A family that does not compile fails the run by
+  name. Local compile only: this source never goes to any model.
+* **rust_ / ucrt-internals** — `cargo build --release -p <body>` of the crate
+  the `msvcrt-cargo` / `ucrtbase-cargo` cell names in `.rust_staticlib(...)`,
+  with the RUSTFLAGS from that cell's `body_rustflags`. Both values are read
+  from the cell's build.rs, never restated. The target dir is
+  `build-<arch>/ucrtdiff-rust/`, so cargo keeps it current.
+
+The refset also writes `libucrt_ref.exports`, the graded exports with their
+source files, which is ucrt-cases' input instead of the burn-down (whose
+still-Microsoft set is empty by design now). It writes
+`libucrt_ref.ungraded` too, the spec exports the reference does not define,
+and prints that list so a shrinking case list is visible. ucrt-cases refuses
+to emit fewer rows than `tools/payloads/ucrtdiff/graded-floor` allows for the
+arch.
+
+### First arm64 grade against these sources (2026-12-09)
+
+8 shards, 711 exports: 685 MATCH / 20 DIFF / 2 FAULT / 4 NORUST, 0 NOCASES
+(`ucrt-tier2-table.tsv`). Before 7534da34b18 fixed LdrShutdownThread's FLS walk,
+every shard died at thread exit, and 55 rows read NOCASES. Three findings, none
+of them charged to a shipping body:
+
+* **11 locale rows were DIFF because the REFERENCE was wrong. They MATCH since
+  the refset lays upstream's fix over the pin** (`setlocale`, `_wsetlocale`,
+  `_create_locale`, `_wcreate_locale`, `_get_current_locale`, `localeconv`,
+  `___lc_codepage_func`, `___lc_locale_name_func`, `___mb_cur_max_func`,
+  `__pctype_func`, `__initialize_lconv_for_unsigned_char`). REFERENCE_REV
+  compiles ReactOS's `ucrt_reactos/locale/MultiByteToWideChar.c` and
+  `WideCharToMultiByte.c`. They passed `MB_PRECOMPOSED` through for CP_UTF8,
+  which Windows rejects (ERROR_INVALID_FLAGS), so the reference's initctype
+  failed LCMapStringA and GetStringTypeA, and LC_CTYPE never took a UTF-8 locale.
+  It was pinned in the guest: those two returned 0 with error 1004, while
+  `GetCPInfo(65001)`, plain `MultiByteToWideChar` and `LCMapStringEx` all
+  succeeded. Upstream fixed both files in 6c5d21c83d0, after the pin. The refset's
+  `REFERENCE_FIXES` overlays them, and refuses unless the pin's bytes equal the
+  fix's parent. The full re-sweep changed exactly these 11 rows and no others.
+  Earlier MATCH rows for them (1f8afe0f9aa4) compared our locale code with itself,
+  because Microsoft's locale C had already left the tree at 5238eecf60c.
+* **legacy:strtox, `rust=14` of 598, a declared msvcrt-vs-UCRT divergence.** The
+  Rust side here is msvcrt-rust, which keeps msvcrt's contract on purpose. Four
+  rows are strtoul negative overflow (msvcrt gives 1, UCRT gives ULONG_MAX:
+  `-2147483648`/`-2147483649` at bases 16 and 36). Ten are atoi/atol overflow
+  (msvcrt wraps, UCRT clamps: `2147483648`, `-2147483649`, `4294967295`,
+  `4294967296`, `999999999999999`). All 14 were listed in a one-export boot;
+  none falls outside those two classes.
+* **`llabs` NORUST.** msvcrt-rust defines no `llabs`. The old MATCH n=48 came from
+  the hand-written runner the generated cases replaced.
 
 ## The problem
 
@@ -141,7 +205,7 @@ nothing about us. It is a genuine positive control — the rename does not corru
 bodies, across the full 0..255 ctype range and 23x6 strtol cases — but it is not
 a verdict.
 
-So the harness links a THIRD side: `tools/ucrt_tier2_refset.py --side msvcrt-rust`
+So the harness links a THIRD side: `tools/codegen ucrt-refset --side msvcrt-rust`
 renames the msvcrt Rust archive's ucrtbase exports to `rust_*` (935 on i386).
 Each row now grades twice:
 
