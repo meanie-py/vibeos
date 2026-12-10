@@ -136,6 +136,9 @@ Superseded runs (before a fix; kept as the evidence for it): arm64 advpack 20261
 - `scan_const_contradictions` PREFIX_LEN: advpack 5 (advpack.c:41) vs conime 2 (conime.c:415).
   Both are module-private `#define`s and both are right; advpack's const carries the nolint.
 
+Re-graded after these fixes (921dabb1e4d), arm64 Rust vs the same C runs: advpack
+20261209-231743-G98zto and mapi32 20261209-232057-zAi5Q0, both 3/3 identical.
+
 ### Differences that are not Rust bugs (identical under the C build)
 
 - advpack `advpack` 14 failures: `todo_wine` SetPerUserSecValues rollback checks
