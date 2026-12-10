@@ -1,11 +1,11 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(ieframe);  -- debug channel declaration, no Rust equivalent needed
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ConnectionPoint {
     pub IConnectionPoint_iface: IConnectionPoint,
     pub container: *mut IConnectionPointContainer,
@@ -16,6 +16,7 @@ pub struct ConnectionPoint {
 pub type PConnectionPoint = *mut ConnectionPoint;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct EnumConnections {
     pub IEnumConnections_iface: IEnumConnections,
     pub ref_: LONG,
@@ -46,6 +47,7 @@ unsafe extern "system" fn ConnectionPointContainer_EnumConnectionPoints(
     ppEnum: *mut LPENUMCONNECTIONPOINTS,
 ) -> HRESULT {
     let This: *mut ConnectionPointContainer = impl_from_IConnectionPointContainer(iface);
+    FIXME!("(%p)->(%p)\n", This, ppEnum);
     E_NOTIMPL
 }
 unsafe extern "system" fn ConnectionPointContainer_FindConnectionPoint(
@@ -62,11 +64,11 @@ unsafe extern "system" fn ConnectionPointContainer_FindConnectionPoint(
 
     *ppCP = core::ptr::null_mut();
 
-    if IsEqualGUID(&DIID_DWebBrowserEvents2, riid) {
+    if IsEqualGUID!(&DIID_DWebBrowserEvents2, riid) {
         *ppCP = &mut (*(*This).wbe2).IConnectionPoint_iface;
-    } else if IsEqualGUID(&DIID_DWebBrowserEvents, riid) {
+    } else if IsEqualGUID!(&DIID_DWebBrowserEvents, riid) {
         *ppCP = &mut (*(*This).wbe).IConnectionPoint_iface;
-    } else if IsEqualGUID(&IID_IPropertyNotifySink, riid) {
+    } else if IsEqualGUID!(&IID_IPropertyNotifySink, riid) {
         *ppCP = &mut (*(*This).pns).IConnectionPoint_iface;
     }
 
@@ -89,9 +91,9 @@ unsafe extern "C" fn impl_from_IEnumConnections(iface: *mut IEnumConnections) ->
 unsafe extern "system" fn EnumConnections_QueryInterface(iface: *mut IEnumConnections, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
 
-    if IsEqualGUID(&IID_IUnknown, riid) {
+    if IsEqualGUID!(&IID_IUnknown, riid) {
         *ppv = &mut (*This).IEnumConnections_iface as *mut _ as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IEnumConnections, riid) {
+    } else if IsEqualGUID!(&IID_IEnumConnections, riid) {
         *ppv = &mut (*This).IEnumConnections_iface as *mut _ as *mut core::ffi::c_void;
     } else {
         WARN!("Unsupported interface %s\n", debugstr_guid(riid));
@@ -129,6 +131,7 @@ unsafe extern "system" fn EnumConnections_Next(
 ) -> HRESULT {
     let mut cConnections = cConnections;
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
+    TRACE!("(%p)->(%lu %p %p)\n", This, cConnections, pgcd, pcFetched);
     let mut cnt: ULONG = 0;
 
     while {
@@ -164,15 +167,17 @@ unsafe extern "system" fn EnumConnections_Next(
 
 unsafe extern "system" fn EnumConnections_Skip(iface: *mut IEnumConnections, cConnections: ULONG) -> HRESULT {
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
+    FIXME!("(%p)->(%lu)\n", This, cConnections);
     E_NOTIMPL
 }
 unsafe extern "system" fn EnumConnections_Reset(iface: *mut IEnumConnections) -> HRESULT {
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn EnumConnections_Clone(iface: *mut IEnumConnections, ppEnum: *mut *mut IEnumConnections) -> HRESULT {
     let This: *mut EnumConnections = impl_from_IEnumConnections(iface);
-    DPRINT1!("(%p)->(%p)\n", This, ppEnum);
+    FIXME!("(%p)->(%p)\n", This, ppEnum);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ConnectionPoint_QueryInterface(
@@ -184,9 +189,9 @@ unsafe extern "system" fn ConnectionPoint_QueryInterface(
 
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IConnectionPoint_iface as LPVOID;
-    } else if IsEqualGUID(&raw const IID_IConnectionPoint, riid) {
+    } else if IsEqualGUID!(&raw const IID_IConnectionPoint, riid) {
         *ppv = &raw mut (*This).IConnectionPoint_iface as LPVOID;
     }
 
@@ -212,6 +217,7 @@ unsafe extern "system" fn ConnectionPoint_GetConnectionInterface(
     pIID: *mut IID,
 ) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
+    TRACE!("(%p)->(%p)\n", This, pIID);
     *pIID = (*This).iid;
     return S_OK;
 }
@@ -220,6 +226,7 @@ unsafe extern "system" fn ConnectionPoint_GetConnectionPointContainer(
     ppCPC: *mut *mut IConnectionPointContainer,
 ) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
+    TRACE!("(%p)->(%p)\n", This, ppCPC);
 
     *ppCPC = (*This).container;
     IConnectionPointContainer_AddRef((*This).container);
@@ -228,7 +235,8 @@ unsafe extern "system" fn ConnectionPoint_GetConnectionPointContainer(
 
 unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, pUnkSink: *mut IUnknown, pdwCookie: *mut DWORD) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
-    let mut disp: *mut IDispatch;
+    TRACE!("(%p)->(%p %p)\n", This, pUnkSink, pdwCookie);
+    let mut disp: *mut IDispatch = core::mem::zeroed();
     let mut i: DWORD;
     let mut hres: HRESULT;
 
@@ -270,6 +278,7 @@ unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, p
 
 unsafe extern "system" fn ConnectionPoint_Unadvise(iface: *mut IConnectionPoint, dwCookie: DWORD) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
+    TRACE!("(%p)->(%ld)\n", This, dwCookie);
 
     if dwCookie == 0 || dwCookie > (*This).sinks_size || (*(*This).sinks.offset(dwCookie.wrapping_sub(1) as isize)).is_null() {
         return CONNECT_E_NOCONNECTION;
@@ -286,6 +295,7 @@ unsafe extern "system" fn ConnectionPoint_EnumConnections(
     ppEnum: *mut *mut IEnumConnections,
 ) -> HRESULT {
     let This: *mut ConnectionPoint = impl_from_IConnectionPoint(iface);
+    TRACE!("(%p)->(%p)\n", This, ppEnum);
     let mut ret: *mut EnumConnections;
 
     ret = malloc(core::mem::size_of::<EnumConnections>() as usize) as *mut EnumConnections;
@@ -304,11 +314,7 @@ unsafe extern "system" fn ConnectionPoint_EnumConnections(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn call_sink(
-    This: *mut ConnectionPoint,
-    dispid: DISPID,
-    dispparams: *mut DISPPARAMS,
-) {
+pub unsafe extern "C" fn call_sink(This: *mut ConnectionPoint, dispid: DISPID, dispparams: *mut DISPPARAMS) {
     let mut i: DWORD = 0;
     while i < (*This).sinks_size {
         if !(*(*This).sinks.offset(i as isize)).is_null() {
@@ -317,7 +323,7 @@ pub unsafe extern "C" fn call_sink(
                 dispid,
                 &raw const IID_NULL,
                 LOCALE_SYSTEM_DEFAULT,
-                DISPATCH_METHOD,
+                (DISPATCH_METHOD) as WORD,
                 dispparams,
                 ::core::ptr::null_mut::<VARIANT>(),
                 ::core::ptr::null_mut::<EXCEPINFO>(),
@@ -361,10 +367,7 @@ unsafe extern "C" fn ConnectionPoint_Destroy(This: *mut ConnectionPoint) {
     free(This as *mut ::core::ffi::c_void);
 }
 #[no_mangle]
-pub unsafe extern "C" fn ConnectionPointContainer_Init(
-    This: *mut ConnectionPointContainer,
-    impl_: *mut IUnknown,
-) {
+pub unsafe extern "C" fn ConnectionPointContainer_Init(This: *mut ConnectionPointContainer, impl_: *mut IUnknown) {
     (*This).IConnectionPointContainer_iface.lpVtbl = core::ptr::addr_of!(ConnectionPointContainerVtbl);
 
     ConnectionPoint_Create(

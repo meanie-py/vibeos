@@ -706,6 +706,36 @@ def _mask_turbofish_commas(text: str) -> str:
     return "".join(out)
 
 
+_DEBUG_CALL_RE = re.compile(
+    r"\b(?:ros_dbg_log|wine_dbg_log|(?:WINE_)?(?:TRACE|WARN|ERR|FIXME|MESSAGE)\s*!|DPRINT1?\s*!)\s*\("
+)
+
+
+def _tokens_in_debug_traces(exec_mask: str) -> list[str]:
+    """Tokens the Rust spells inside a debug trace's ARGUMENT LIST.
+
+    No sealed call can legitimately sit there: debug macros are stripped from the C before
+    sealing, and a call inside a kept ERR/WARN is a macro argument, which gets no token.
+    So a token inside a trace was MOVED there. ieframe's `InternetExplorer_GetProperty`
+    shows the shape: the C is `This = impl_from_IWebBrowser2(iface); FIXME(.., debugstr_w(
+    szProperty), ..)`, the c2rust anchor carries the FIXME, and the model wrote the real
+    site by NAME and hung the token on the trace's `debugstr_w` slot. Every other check
+    passes -- one token, used once, arity 1 both sides -- and unsealing produced
+    `impl_from_IWebBrowser2(szProperty)` in the trace: a trace that type-checks on luck or
+    not at all, and a call-token permutation no closed-set count can see. 17 ieframe
+    bodies shipped it.
+    """
+    found: list[str] = []
+    for match in _DEBUG_CALL_RE.finditer(exec_mask):
+        open_idx = match.end() - 1
+        try:
+            close = _match_paren(exec_mask, open_idx)
+        except ValueError:
+            continue
+        found.extend(_PLACEHOLDER_RE.findall(exec_mask[open_idx:close]))
+    return sorted(set(found))
+
+
 def _arity_disagreements(exec_mask: str, sealed: SealedCalls) -> list[str]:
     """Tokens whose Rust call site takes a different number of arguments than the C one.
 
@@ -1118,6 +1148,9 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         findings.append("not exactly once: " + ", ".join(duplicates))
     if unknown:
         findings.append("invented: " + ", ".join(unknown))
+    in_traces = _tokens_in_debug_traces(exec_text)
+    if in_traces:
+        findings.append("token moved into a debug trace's arguments: " + ", ".join(in_traces))
     shifted = _arity_disagreements(exec_text, sealed)
     if shifted:
         findings.append("wrong call site (argument count): " + ", ".join(shifted))

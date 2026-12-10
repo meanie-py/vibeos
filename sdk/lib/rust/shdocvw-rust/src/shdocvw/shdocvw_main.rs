@@ -61,6 +61,7 @@ unsafe extern "C" fn get_ieframe_object(rclsid: REFCLSID, riid: REFIID, ppv: *mu
 
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%s %s %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
     if IsEqualGUID!(&CLSID_WebBrowser, rclsid)
         || IsEqualGUID!(&CLSID_WebBrowser_V1, rclsid)
         || IsEqualGUID!(&CLSID_InternetShortcut, rclsid)
@@ -83,12 +84,14 @@ pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, 
 
 #[no_mangle]
 pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
+    TRACE!("\n");
     SHDOCVW_DllRegisterServer();
     return __wine_register_resources(instance);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
+    TRACE!("\n");
     SHDOCVW_DllUnregisterServer();
     return __wine_unregister_resources(instance);
 }
@@ -98,6 +101,8 @@ pub unsafe extern "system" fn IEWinMain(szCommandLine: LPSTR, nShowWindow: i32) 
     let mut cmdline: *mut WCHAR = core::ptr::null_mut();
     let mut ret: DWORD = 0;
     let mut len: DWORD = 0;
+
+    TRACE!("%s %d\n", debugstr_a(szCommandLine), nShowWindow);
 
     let pIEWinMain_raw: *mut core::ffi::c_void =
         core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
@@ -192,7 +197,11 @@ pub unsafe extern "system" fn DllGetVersion(info: *mut DLLVERSIONINFO) -> HRESUL
 
 #[no_mangle]
 pub unsafe extern "system" fn DllInstall(bInstall: BOOL, cmdline: LPCWSTR) -> HRESULT {
-    // FIXME("(%s, %s): stub!\n", bInstall ? "TRUE":"FALSE", debugstr_w(cmdline));
+    FIXME!(
+        "(%s, %s): stub!\n",
+        if bInstall != 0 { b"TRUE\0".as_ptr() } else { b"FALSE\0".as_ptr() },
+        debugstr_w(cmdline)
+    );
     S_OK
 }
 
@@ -206,6 +215,7 @@ unsafe extern "C" fn SHDOCVW_LoadShell32() -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn ShellDDEInit(start: BOOL) -> BOOL {
+    TRACE!("(%d)\n", start);
     if pShellDDEInit.is_none() {
         if SHDOCVW_LoadShell32() == 0 {
             return (FALSE) as BOOL;
@@ -224,19 +234,19 @@ pub unsafe extern "system" fn ShellDDEInit(start: BOOL) -> BOOL {
 
 #[no_mangle]
 pub unsafe extern "system" fn RunInstallUninstallStubs() -> DWORD {
-    // FIXME("(), stub!\n");
+    FIXME!("(), stub!\n");
     0x0deadbee
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn RunInstallUninstallStubs2(arg: i32) -> DWORD {
-    // FIXME("(%d), stub!\n", arg);
+    FIXME!("(%d), stub!\n", arg);
     0x0deadbee
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SetQueryNetSessionCount(arg: DWORD) -> DWORD {
-    // FIXME("(%u), stub!\n", arg);
+    FIXME!("(%u), stub!\n", arg);
     0
 }
 
@@ -363,6 +373,15 @@ pub unsafe extern "system" fn URLSubRegQueryA(
     let mut len: DWORD;
     let mut res: LONG;
 
+    TRACE!(
+        "(%s, %s, %d, %p, %d, %d)\n",
+        debugstr_a(regpath),
+        debugstr_a(name),
+        type_,
+        out,
+        outlen,
+        unknown
+    );
     if out.is_null() {
         return S_OK;
     }
@@ -401,6 +420,15 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceW(
     let mut len: DWORD;
     let mut res: DWORD;
 
+    TRACE!(
+        "(%s, %p, %p, %p) len: %d, unknown: 0x%x\n",
+        debugstr_w(url),
+        out,
+        plen,
+        unknown,
+        if !plen.is_null() { *plen } else { 0 },
+        if !unknown.is_null() { *unknown } else { 0 }
+    );
     if PathIsURLW(ptr) == 0 {
         len = (::core::mem::size_of::<[WCHAR; (INTERNET_MAX_URL_LENGTH) as _]>()
             / ::core::mem::size_of::<WCHAR>()) as DWORD;
@@ -457,6 +485,15 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceA(
     let mut res: DWORD;
     let mut len: DWORD;
 
+    TRACE!(
+        "(%s, %p, %p, %p) len: %d, unknown: 0x%x\n",
+        debugstr_a(url),
+        out,
+        plen,
+        unknown,
+        if !plen.is_null() { *plen } else { 0 },
+        if !unknown.is_null() { *unknown } else { 0 }
+    );
     if !url.is_null() {
         len = MultiByteToWideChar(
             CP_ACP as UINT,
@@ -527,7 +564,7 @@ pub unsafe extern "system" fn IEParseDisplayNameWithBCW(
     pbc: LPBC,
     ppidl: *mut LPITEMIDLIST,
 ) -> HRESULT {
-    // FIXME("stub: 0x%x %s %p %p\n",codepage,debugstr_w(lpszDisplayName),pbc,ppidl);
+    FIXME!("stub: 0x%x %s %p %p\n", codepage, debugstr_w(lpszDisplayName), pbc, ppidl);
     E_FAIL
 }
 
@@ -537,12 +574,13 @@ pub unsafe extern "system" fn SHRestricted2W(
     url: LPCWSTR,
     reserved: DWORD,
 ) -> DWORD {
-    // FIXME("(%d %s %d) stub\n", res, debugstr_w(url), reserved);
+    FIXME!("(%d %s %d) stub\n", res, debugstr_w(url), reserved);
     0
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SHRestricted2A(restriction: DWORD, url: LPCSTR, reserved: DWORD) -> DWORD {
+    TRACE!("(%d, %s, %d)\n", restriction, debugstr_a(url), reserved);
     let mut urlW: LPWSTR = core::ptr::null_mut();
     let mut res: DWORD;
     if !url.is_null() {
@@ -573,7 +611,7 @@ pub unsafe extern "system" fn ImportPrivacySettings(
 
 #[no_mangle]
 pub unsafe extern "system" fn ResetProfileSharing(hwnd: HWND) -> HRESULT {
-    // FIXME("(%p) stub\n", hwnd);
+    FIXME!("(%p) stub\n", hwnd);
     E_NOTIMPL
 }
 
@@ -584,23 +622,24 @@ pub unsafe extern "system" fn InstallReg_RunDLL(
     cmdline: LPCSTR,
     show: INT,
 ) {
-    // FIXME("(%p %p %s %x)\n", hwnd, handle, debugstr_a(cmdline), show);
+    FIXME!("(%p %p %s %x)\n", hwnd, handle, debugstr_a(cmdline), show);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DoFileDownload(filename: LPWSTR) -> BOOL {
-    // FIXME("(%s) stub\n", debugstr_w(filename));
+    FIXME!("(%s) stub\n", debugstr_w(filename));
     (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DoOrganizeFavDlgW(hwnd: HWND, initDir: LPCWSTR) -> BOOL {
-    // FIXME("(%p %s) stub\n", hwnd, debugstr_w(initDir));
+    FIXME!("(%p %s) stub\n", hwnd, debugstr_w(initDir));
     (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DoOrganizeFavDlg(hwnd: HWND, initDir: LPCSTR) -> BOOL {
+    TRACE!("(%p %s)\n", hwnd, debugstr_a(initDir));
     let mut initDirW: LPWSTR = core::ptr::null_mut();
     let mut res: BOOL;
 

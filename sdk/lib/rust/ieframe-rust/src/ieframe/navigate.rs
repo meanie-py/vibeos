@@ -9,7 +9,7 @@ use crate::ieframe::dochost::push_dochost_task;
 use crate::ieframe::dochost::set_doc_state;
 use crate::ieframe::dochost::update_navigation_commands;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_0A39EF0CC344: [u16; 17] = [
     0x0045u16, 0x0052, 0x0052, 0x004F, 0x0052, 0x002E, 0x0048, 0x0054, 0x004D, 0x003F,
     0x0030, 0x0078, 0x0025, 0x0030, 0x0038, 0x0078, 0x0000,
@@ -28,12 +28,11 @@ pub static RUSTCONV_WSTR_C7C79B8573FF: [u16; 18] = [
     0x0048, 0x0054, 0x0054, 0x0050, 0x0020, 0x0025, 0x0075, 0x0000,
 ];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
+pub static SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
     '{' as i32 as WCHAR,
     'd' as i32 as WCHAR,
     '4' as i32 as WCHAR,
@@ -78,6 +77,7 @@ pub const SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
 static mut emptyW: [WCHAR; 1] = [0 as ::core::ffi::c_int as WCHAR];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct BindStatusCallback {
     pub IBindStatusCallback_iface: IBindStatusCallback,
     pub IHttpNegotiate_iface: IHttpNegotiate,
@@ -96,6 +96,7 @@ pub struct BindStatusCallback {
 pub type PBindStatusCallback = *mut BindStatusCallback;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct task_doc_navigate_t {
     pub header: task_header_t,
     pub url: BSTR,
@@ -106,61 +107,25 @@ pub struct task_doc_navigate_t {
 pub type Ptask_doc_navigate_t = *mut task_doc_navigate_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct task_navigate_bsc_t {
     pub header: task_header_t,
     pub bsc: *mut BindStatusCallback,
 }
 pub type Ptask_navigate_bsc_t = *mut task_navigate_bsc_t;
 unsafe extern "C" fn dump_BINDINFO(bi: *mut BINDINFO) {
-    static BINDINFOF_str: [*const i8; 3] = [
+    static mut BINDINFOF_str: [*const i8; 3] = [
         b"#0\0".as_ptr() as *const i8,
         b"BINDINFOF_URLENCODESTGMEDDATA\0".as_ptr() as *const i8,
         b"BINDINFOF_URLENCODEDEXTRAINFO\0".as_ptr() as *const i8,
     ];
-    static BINDVERB_str: [*const i8; 4] = [
+    static mut BINDVERB_str: [*const i8; 4] = [
         b"BINDVERB_GET\0".as_ptr() as *const i8,
         b"BINDVERB_POST\0".as_ptr() as *const i8,
         b"BINDVERB_PUT\0".as_ptr() as *const i8,
         b"BINDVERB_CUSTOM\0".as_ptr() as *const i8,
     ];
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0".as_ptr() as *const i8,
-            b"dump_BINDINFO\0".as_ptr() as *const i8,
-            97i32,
-            b"\nBINDINFO = {\n    %ld, %s,\n    {%ld, %p, %p},\n    %s,\n    %s,\n    %s,\n    %ld, %08lx, %ld, %ld\n    {%ld %p %x},\n    %s\n    %p, %ld\n}\n\0".as_ptr() as *const i8,
-            (*bi).cbSize,
-            debugstr_w((*bi).szExtraInfo as *const WCHAR),
-            (*bi).stgmedData.tymed,
-            (*bi).stgmedData.u.hGlobal,
-            (*bi).stgmedData.pUnkForRelease,
-            if (*bi).grfBindInfoF > BINDINFOF_URLENCODEDEXTRAINFO as i32 as DWORD {
-                b"unknown\0".as_ptr() as *const i8
-            } else {
-                BINDINFOF_str[(*bi).grfBindInfoF as usize]
-            },
-            if (*bi).dwBindVerb > BINDVERB_CUSTOM as i32 as DWORD {
-                b"unknown\0".as_ptr() as *const i8
-            } else {
-                BINDVERB_str[(*bi).dwBindVerb as usize]
-            },
-            debugstr_w((*bi).szCustomVerb as *const WCHAR),
-            (*bi).cbstgmedData,
-            (*bi).dwOptions,
-            (*bi).dwOptionsFlags,
-            (*bi).dwCodePage,
-            (*bi).securityAttributes.nLength,
-            (*bi).securityAttributes.lpSecurityDescriptor,
-            (*bi).securityAttributes.bInheritHandle,
-            debugstr_guid(core::ptr::addr_of_mut!((*bi).iid)),
-            (*bi).pUnk,
-            (*bi).dwReserved,
-        );
-    }
+    WINE_TRACE!("\nBINDINFO = {\n    %ld, %s,\n    {%ld, %p, %p},\n    %s,\n    %s,\n    %s,\n    %ld, %08lx, %ld, %ld\n    {%ld %p %x},\n    %s\n    %p, %ld\n}\n", (*bi).cbSize, debugstr_w((*bi).szExtraInfo as *const WCHAR), (*bi).stgmedData.tymed, (*bi).stgmedData.__bindgen_anon_1.hGlobal, (*bi).stgmedData.pUnkForRelease, if (*bi).grfBindInfoF > BINDINFOF_URLENCODEDEXTRAINFO as i32 as DWORD { b"unknown\0".as_ptr() as *const i8 } else { BINDINFOF_str[(*bi).grfBindInfoF as usize] }, if (*bi).dwBindVerb > BINDVERB_CUSTOM as i32 as DWORD { b"unknown\0".as_ptr() as *const i8 } else { BINDVERB_str[(*bi).dwBindVerb as usize] }, debugstr_w((*bi).szCustomVerb as *const WCHAR), (*bi).cbstgmedData, (*bi).dwOptions, (*bi).dwOptionsFlags, (*bi).dwCodePage, (*bi).securityAttributes.nLength, (*bi).securityAttributes.lpSecurityDescriptor, (*bi).securityAttributes.bInheritHandle, debugstr_guid(core::ptr::addr_of_mut!((*bi).iid)), (*bi).pUnk, (*bi).dwReserved);
 }
 
 unsafe extern "C" fn set_status_text(
@@ -175,9 +140,9 @@ unsafe extern "C" fn set_status_text(
         cArgs: 1,
         cNamedArgs: 0,
     };
-    let mut fmt: [WCHAR; IDS_STATUSFMT_MAXLEN] = [0; IDS_STATUSFMT_MAXLEN];
-    let mut buffer: [WCHAR; IDS_STATUSFMT_MAXLEN + INTERNET_MAX_URL_LENGTH] =
-        [0; IDS_STATUSFMT_MAXLEN + INTERNET_MAX_URL_LENGTH];
+    let mut fmt: [WCHAR; (IDS_STATUSFMT_MAXLEN) as _] = [0; (IDS_STATUSFMT_MAXLEN) as _];
+    let mut buffer: [WCHAR; (IDS_STATUSFMT_MAXLEN + INTERNET_MAX_URL_LENGTH) as _] =
+        [0; (IDS_STATUSFMT_MAXLEN + INTERNET_MAX_URL_LENGTH) as _];
 
     if (*This).doc_host.is_null() {
         return;
@@ -191,18 +156,18 @@ unsafe extern "C" fn set_status_text(
             ieframe_instance,
             (IDS_STATUSFMT_FIRST as ULONG).wrapping_add(statuscode) as UINT,
             fmt.as_mut_ptr(),
-            IDS_STATUSFMT_MAXLEN,
+            (IDS_STATUSFMT_MAXLEN as i32),
         );
         swprintf(
             buffer.as_mut_ptr(),
-            ARRAY_SIZE(&buffer),
+            (ARRAY_SIZE!(&buffer)) as _,
             fmt.as_ptr(),
             str,
         );
     }
 
-    (*arg.n1.n2_mut()).vt = VT_BSTR;
-    (*arg.n1.n2_mut()).n3.bstrVal = if !str.is_null() {
+    V_VT!(&raw mut arg) = VT_BSTR as VARTYPE;
+    V_BSTR!(&raw mut arg) = if !str.is_null() {
         SysAllocString(buffer.as_ptr())
     } else {
         SysAllocString(emptyW.as_ptr())
@@ -210,7 +175,7 @@ unsafe extern "C" fn set_status_text(
 
     call_sink(
         (*(*This).doc_host).cps.wbe2,
-        DISPID_STATUSTEXTCHANGE,
+        (DISPID_STATUSTEXTCHANGE) as DISPID,
         &mut dispparams,
     );
 
@@ -237,11 +202,12 @@ pub unsafe extern "C" fn set_dochost_url(This: *mut DocHost, url: *const WCHAR) 
 
     (*(*This).container_vtbl)
         .set_url
-        .expect("non-null function pointer")(This, (*This).url as *const WCHAR);
+        .unwrap_unchecked()(This, (*This).url as *const WCHAR);
     return S_OK;
 }
 #[no_mangle]
 pub unsafe extern "C" fn notify_download_state(dochost: *mut DocHost, is_downloading: BOOL) {
+    TRACE!("(%x)\n", is_downloading);
     let mut dwl_dp: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::null_mut(),
         rgdispidNamedArgs: core::ptr::null_mut(),
@@ -256,9 +222,9 @@ pub unsafe extern "C" fn notify_download_state(dochost: *mut DocHost, is_downloa
     call_sink(
         (*dochost).cps.wbe2,
         if is_downloading != 0 {
-            DISPID_DOWNLOADBEGIN
+            (DISPID_DOWNLOADBEGIN as i32)
         } else {
-            DISPID_DOWNLOADCOMPLETE
+            (DISPID_DOWNLOADCOMPLETE as i32)
         },
         &mut dwl_dp,
     );
@@ -275,15 +241,15 @@ unsafe extern "system" fn BindStatusCallback_QueryInterface(
 ) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
 
-    if IsEqualGUID(&IID_IUnknown, riid) {
+    if IsEqualGUID!(&IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IBindStatusCallback, riid) {
+    } else if IsEqualGUID!(&IID_IBindStatusCallback, riid) {
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IHttpNegotiate, riid) {
+    } else if IsEqualGUID!(&IID_IHttpNegotiate, riid) {
         *ppv = &raw mut (*This).IHttpNegotiate_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IWindowForBindingUI, riid) {
+    } else if IsEqualGUID!(&IID_IWindowForBindingUI, riid) {
         *ppv = &raw mut (*This).IHttpSecurity_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IHttpSecurity, riid) {
+    } else if IsEqualGUID!(&IID_IHttpSecurity, riid) {
         *ppv = &raw mut (*This).IHttpSecurity_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -335,6 +301,7 @@ unsafe extern "system" fn BindStatusCallback_OnStartBinding(
     pbind: *mut IBinding,
 ) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
+    TRACE!("(%p)->(%ld %p)\n", This, dwReserved, pbind);
 
     (*This).binding = pbind;
     IBinding_AddRef((*This).binding);
@@ -344,24 +311,12 @@ unsafe extern "system" fn BindStatusCallback_OnStartBinding(
 
 unsafe extern "system" fn BindStatusCallback_GetPriority(iface: *mut IBindStatusCallback, pnPriority: *mut LONG) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
+    FIXME!("(%p)->(%p)\n", This, pnPriority);
     E_NOTIMPL
 }
 unsafe extern "system" fn BindStatusCallback_OnLowResource(iface: *mut IBindStatusCallback, reserved: DWORD) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0" as *const u8 as *const i8,
-            b"BindStatusCallback_OnLowResource\0" as *const u8 as *const i8,
-            251 as i32,
-            b"(%p)->(%ld)\n\0" as *const u8 as *const i8,
-            This,
-            reserved,
-        );
-    }
+    WINE_FIXME!("(%p)->(%ld)\n", This, reserved);
     E_NOTIMPL
 }
 
@@ -404,27 +359,7 @@ unsafe extern "system" fn BindStatusCallback_OnProgress(
 ) -> HRESULT {
     let mut This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
     let mut status_code: DWORD = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"BindStatusCallback_OnProgress\0" as *const u8 as *const ::core::ffi::c_char,
-            281 as ::core::ffi::c_int,
-            b"(%p)->(%ld %ld %ld %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ulProgress,
-            ulProgressMax,
-            ulStatusCode,
-            debugstr_w(szStatusText as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("(%p)->(%ld %ld %ld %s)\n", This, ulProgress, ulProgressMax, ulStatusCode, debugstr_w(szStatusText as *const WCHAR));
     match ulStatusCode {
         BINDSTATUS_REDIRECTING => return set_dochost_url((*This).doc_host, szStatusText as *const WCHAR),
         BINDSTATUS_BEGINDOWNLOADDATA => {
@@ -449,35 +384,13 @@ unsafe extern "system" fn BindStatusCallback_OnProgress(
             return S_OK;
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/win32/ieframe/navigate.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"BindStatusCallback_OnProgress\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    307 as ::core::ffi::c_int,
-                    b"status code %lu\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    ulStatusCode,
-                );
-            }
+            WINE_FIXME!("status code %lu\n", ulStatusCode);
         }
     }
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn handle_navigation_error(
-    doc_host: *mut DocHost,
-    status_code: HRESULT,
-    url: BSTR,
-    win2: *mut IHTMLWindow2,
-) {
+pub unsafe extern "C" fn handle_navigation_error(doc_host: *mut DocHost, status_code: HRESULT, url: BSTR, win2: *mut IHTMLWindow2) {
     let mut var_status_code: VARIANT = core::mem::zeroed();
     let mut var_frame_name: VARIANT = core::mem::zeroed();
     let mut var_url: VARIANT = core::mem::zeroed();
@@ -491,17 +404,17 @@ pub unsafe extern "C" fn handle_navigation_error(
     dispparams.rgdispidNamedArgs = core::ptr::null_mut();
     dispparams.rgvarg = params.as_mut_ptr();
 
-    (*params.as_mut_ptr()).n1.n2.vt = (VT_BOOL | VT_BYREF) as VARTYPE;
+    (*params.as_mut_ptr()).n1.n2.vt = (VT_BOOL | (VT_BYREF as u16)) as VARTYPE;
     (*params.as_mut_ptr()).n1.n2.n3.pboolVal = &mut cancel;
 
     (*params.as_mut_ptr().offset(1)).n1.n2.vt =
-        (VT_VARIANT | VT_BYREF) as VARTYPE;
+        (VT_VARIANT | (VT_BYREF as u16)) as VARTYPE;
     (*params.as_mut_ptr().offset(1)).n1.n2.n3.pvarVal = &mut var_status_code;
     var_status_code.n1.n2.vt = VT_I4 as VARTYPE;
     var_status_code.n1.n2.n3.lVal = status_code as LONG;
 
     (*params.as_mut_ptr().offset(2)).n1.n2.vt =
-        (VT_VARIANT | VT_BYREF) as VARTYPE;
+        (VT_VARIANT | (VT_BYREF as u16)) as VARTYPE;
     (*params.as_mut_ptr().offset(2)).n1.n2.n3.pvarVal = &mut var_frame_name;
     var_frame_name.n1.n2.vt = VT_BSTR as VARTYPE;
     if !win2.is_null() {
@@ -514,7 +427,7 @@ pub unsafe extern "C" fn handle_navigation_error(
     }
 
     (*params.as_mut_ptr().offset(3)).n1.n2.vt =
-        (VT_VARIANT | VT_BYREF) as VARTYPE;
+        (VT_VARIANT | (VT_BYREF as u16)) as VARTYPE;
     (*params.as_mut_ptr().offset(3)).n1.n2.n3.pvarVal = &mut var_url;
     var_url.n1.n2.vt = VT_BSTR as VARTYPE;
     var_url.n1.n2.n3.bstrVal = url;
@@ -522,7 +435,7 @@ pub unsafe extern "C" fn handle_navigation_error(
     (*params.as_mut_ptr().offset(4)).n1.n2.vt = VT_DISPATCH as VARTYPE;
     (*params.as_mut_ptr().offset(4)).n1.n2.n3.pdispVal = (*doc_host).wb as *mut IDispatch;
 
-    call_sink((*doc_host).cps.wbe2, DISPID_NAVIGATEERROR, &mut dispparams);
+    call_sink((*doc_host).cps.wbe2, (DISPID_NAVIGATEERROR) as DISPID, &mut dispparams);
     SysFreeString(var_frame_name.n1.n2.n3.bstrVal);
 
     if cancel == 0 {
@@ -544,25 +457,25 @@ pub unsafe extern "C" fn handle_navigation_error(
         }
         if hres >= 0 {
             let mut buf: [WCHAR; 32] = [0; 32];
-            let mut sysdirbuf: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+            let mut sysdirbuf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
             let mut nav_url: BSTR;
             let mut len: UINT;
 
             if status_code >= 0 {
-                len = swprintf(buf.as_mut_ptr(), buf.len() as usize, RUSTCONV_WSTR_C7C79B8573FF.as_ptr(), status_code);
+                len = (swprintf(buf.as_mut_ptr(), buf.len() as usize, RUSTCONV_WSTR_C7C79B8573FF.as_ptr(), status_code)) as UINT;
             } else {
-                len = swprintf(buf.as_mut_ptr(), buf.len() as usize, RUSTCONV_WSTR_0A39EF0CC344.as_ptr(), status_code);
+                len = (swprintf(buf.as_mut_ptr(), buf.len() as usize, RUSTCONV_WSTR_0A39EF0CC344.as_ptr(), status_code)) as UINT;
             }
 
             len = 6 /* res:// */
                 + GetSystemDirectoryW(sysdirbuf.as_mut_ptr(), sysdirbuf.len() as UINT)
-                + (RUSTCONV_WSTR_7993BEF0EA07.as_ptr().len() as UINT) - 1
+                + (RUSTCONV_WSTR_7993BEF0EA07.len() as UINT) - 1
                 + len + 1 /* # */
-                + wcslen(url);
+                + (wcslen(url)) as u32;
 
             nav_url = SysAllocStringLen(core::ptr::null(), len);
             if !nav_url.is_null() {
-                swprintf(nav_url, len + 1, RUSTCONV_WSTR_1158FD0FC31D.as_ptr(), sysdirbuf.as_ptr(), buf.as_ptr(), url);
+                swprintf(nav_url, (len + 1) as _, RUSTCONV_WSTR_1158FD0FC31D.as_ptr(), sysdirbuf.as_ptr(), buf.as_ptr(), url);
                 IHTMLPrivateWindow_SuperNavigate(priv_window, nav_url, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), 2);
                 SysFreeString(nav_url);
             }
@@ -577,28 +490,13 @@ unsafe extern "system" fn BindStatusCallback_OnStopBinding(
     szError: LPCWSTR,
 ) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0"
-                as *const u8 as *const i8,
-            b"BindStatusCallback_OnStopBinding\0" as *const u8 as *const i8,
-            404 as i32,
-            b"(%p)->(%08lx %s)\n\0" as *const u8 as *const i8,
-            This,
-            hresult,
-            debugstr_w(szError as *const u16),
-        );
-    }
+    WINE_TRACE!("(%p)->(%08lx %s)\n", This, hresult, debugstr_w(szError as *const u16));
     set_status_text(This, 0 as u32, &raw const emptyW as LPCWSTR);
     if (*This).doc_host.is_null() {
         return S_OK;
     }
     if (*(*This).doc_host).olecmd.is_null() {
-        notify_download_state((*This).doc_host, FALSE);
+        notify_download_state((*This).doc_host, (FALSE) as BOOL);
     }
     if hresult < 0 as HRESULT {
         handle_navigation_error(
@@ -616,6 +514,7 @@ unsafe extern "system" fn BindStatusCallback_OnStopBinding(
 }
 unsafe extern "system" fn BindStatusCallback_GetBindInfo(iface: *mut IBindStatusCallback, grfBINDF: *mut DWORD, pbindinfo: *mut BINDINFO) -> HRESULT {
     let mut This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
+    TRACE!("(%p)->(%p %p)\n", This, grfBINDF, pbindinfo);
 
     *grfBINDF = BINDF_ASYNCHRONOUS;
 
@@ -623,7 +522,7 @@ unsafe extern "system" fn BindStatusCallback_GetBindInfo(iface: *mut IBindStatus
         (*pbindinfo).dwBindVerb = BINDVERB_POST;
 
         (*pbindinfo).stgmedData.tymed = TYMED_HGLOBAL;
-        (*pbindinfo).stgmedData.c2rust_unnamed.hGlobal = (*This).post_data;
+        (*pbindinfo).stgmedData.__bindgen_anon_1.hGlobal = (*This).post_data;
         (*pbindinfo).cbstgmedData = (*This).post_data_len;
         (*pbindinfo).stgmedData.pUnkForRelease = &raw mut (*This).IBindStatusCallback_iface as *mut IUnknown;
         IBindStatusCallback_AddRef(&raw mut (*This).IBindStatusCallback_iface);
@@ -634,11 +533,13 @@ unsafe extern "system" fn BindStatusCallback_GetBindInfo(iface: *mut IBindStatus
 
 unsafe extern "system" fn BindStatusCallback_OnDataAvailable(iface: *mut IBindStatusCallback, grfBSCF: DWORD, dwSize: DWORD, pformatetc: *mut FORMATETC, pstgmed: *mut STGMEDIUM) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
+    FIXME!("(%p)->(%08lx %ld %p %p)\n", This, grfBSCF, dwSize, pformatetc, pstgmed);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn BindStatusCallback_OnObjectAvailable(iface: *mut IBindStatusCallback, riid: *const IID, punk: *mut IUnknown) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
+    TRACE!("(%p)->(%s %p)\n", This, debugstr_guid(riid), punk);
 
     return dochost_object_available((*This).doc_host, punk);
 }
@@ -674,11 +575,12 @@ unsafe extern "system" fn HttpNegotiate_BeginningTransaction(
     pszAdditionalHeaders: *mut LPWSTR,
 ) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IHttpNegotiate(iface);
+    TRACE!("(%p)->(%s %s %ld %p)\n", This, debugstr_w(szURL), debugstr_w(szHeaders), dwReserved, pszAdditionalHeaders);
 
     if !(*This).headers.is_null() {
         let size: i32 = ((lstrlenW((*This).headers) + 1) as usize
             * core::mem::size_of::<WCHAR>()) as i32;
-        *pszAdditionalHeaders = CoTaskMemAlloc(size as usize) as LPWSTR;
+        *pszAdditionalHeaders = CoTaskMemAlloc((size) as SIZE_T) as LPWSTR;
         memcpy(
             *pszAdditionalHeaders as *mut core::ffi::c_void,
             (*This).headers as *const core::ffi::c_void,
@@ -697,6 +599,7 @@ unsafe extern "system" fn HttpNegotiate_OnResponse(
     pszAdditionalRequestHeaders: *mut LPWSTR,
 ) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IHttpNegotiate(iface);
+    TRACE!("(%p)->(%ld %s %s %p)\n", This, dwResponseCode, debugstr_w(szResponseHeaders), debugstr_w(szRequestHeaders), pszAdditionalRequestHeaders);
     S_OK
 }
 
@@ -724,6 +627,7 @@ unsafe extern "system" fn HttpSecurity_Release(iface: *mut IHttpSecurity) -> ULO
 
 unsafe extern "system" fn HttpSecurity_GetWindow(iface: *mut IHttpSecurity, rguidReason: *const GUID, phwnd: *mut HWND) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IHttpSecurity(iface);
+    TRACE!("(%p)->(%s %p)\n", This, debugstr_guid(rguidReason), phwnd);
 
     if (*This).doc_host.is_null() {
         return E_FAIL;
@@ -735,6 +639,7 @@ unsafe extern "system" fn HttpSecurity_GetWindow(iface: *mut IHttpSecurity, rgui
 
 unsafe extern "system" fn HttpSecurity_OnSecurityProblem(iface: *mut IHttpSecurity, dwProblem: DWORD) -> HRESULT {
     let This: *mut BindStatusCallback = impl_from_IHttpSecurity(iface);
+    FIXME!("(%p)->(%lu)\n", This, dwProblem);
     return S_FALSE;
 }
 
@@ -787,8 +692,8 @@ unsafe extern "C" fn on_before_navigate2(
     let mut var_headers: VARIANT = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = core::mem::zeroed();
     let mut params: [VARIANTARG; 7] = core::mem::zeroed();
-    let mut file_path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut file_path_len: DWORD = (core::mem::size_of::<[WCHAR; MAX_PATH]>()
+    let mut file_path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut file_path_len: DWORD = (core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>()
         / core::mem::size_of::<WCHAR>()) as DWORD;
 
     dispparams.cArgs = 7 as UINT;
@@ -796,54 +701,54 @@ unsafe extern "C" fn on_before_navigate2(
     dispparams.rgdispidNamedArgs = core::ptr::null_mut::<DISPID>();
     dispparams.rgvarg = params.as_mut_ptr();
 
-    V_VT(params.as_mut_ptr()) = (VT_BOOL | VT_BYREF) as VARTYPE;
-    V_BOOLREF(params.as_mut_ptr()) = cancel;
+    V_VT!(params.as_mut_ptr()) = (VT_BOOL | (VT_BYREF as u16)) as VARTYPE;
+    V_BOOLREF!(params.as_mut_ptr()) = cancel;
 
-    V_VT(params.as_mut_ptr().add(1)) =
-        (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr().add(1)) = &mut var_headers;
-    V_VT(&mut var_headers) = VT_BSTR as VARTYPE;
-    V_BSTR(&mut var_headers) = headers as BSTR;
+    V_VT!(params.as_mut_ptr().add(1)) =
+        (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr().add(1)) = &mut var_headers;
+    V_VT!(&mut var_headers) = VT_BSTR as VARTYPE;
+    V_BSTR!(&mut var_headers) = headers as BSTR;
 
-    V_VT(params.as_mut_ptr().add(2)) =
-        (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr().add(2)) = &mut var_post_data2;
-    V_VT(&mut var_post_data2) = (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(&mut var_post_data2) = &mut var_post_data;
+    V_VT!(params.as_mut_ptr().add(2)) =
+        (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr().add(2)) = &mut var_post_data2;
+    V_VT!(&mut var_post_data2) = (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(&mut var_post_data2) = &mut var_post_data;
 
     if !post_data.is_null() {
-        V_VT(&mut var_post_data) = (VT_UI1 | VT_ARRAY) as VARTYPE;
-        V_ARRAY(&mut var_post_data) = post_data;
+        V_VT!(&mut var_post_data) = (VT_UI1 | (VT_ARRAY as i32)) as VARTYPE;
+        V_ARRAY!(&mut var_post_data) = post_data;
     } else {
-        V_VT(&mut var_post_data) = VT_EMPTY as VARTYPE;
+        V_VT!(&mut var_post_data) = VT_EMPTY as VARTYPE;
     }
 
-    V_VT(params.as_mut_ptr().add(3)) =
-        (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr().add(3)) = &mut var_frame_name;
-    V_VT(&mut var_frame_name) = VT_BSTR as VARTYPE;
-    V_BSTR(&mut var_frame_name) = core::ptr::null_mut();
+    V_VT!(params.as_mut_ptr().add(3)) =
+        (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr().add(3)) = &mut var_frame_name;
+    V_VT!(&mut var_frame_name) = VT_BSTR as VARTYPE;
+    V_BSTR!(&mut var_frame_name) = core::ptr::null_mut();
 
-    V_VT(params.as_mut_ptr().add(4)) =
-        (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr().add(4)) = &mut var_flags;
-    V_VT(&mut var_flags) = VT_I4 as VARTYPE;
-    V_I4(&mut var_flags) = 0 as LONG;
+    V_VT!(params.as_mut_ptr().add(4)) =
+        (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr().add(4)) = &mut var_flags;
+    V_VT!(&mut var_flags) = VT_I4 as VARTYPE;
+    V_I4!(&mut var_flags) = 0 as LONG;
 
-    V_VT(params.as_mut_ptr().add(5)) =
-        (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr().add(5)) = &mut var_url;
-    V_VT(&mut var_url) = VT_BSTR as VARTYPE;
+    V_VT!(params.as_mut_ptr().add(5)) =
+        (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr().add(5)) = &mut var_url;
+    V_VT!(&mut var_url) = VT_BSTR as VARTYPE;
     if PathCreateFromUrlW(url, file_path.as_mut_ptr(), &mut file_path_len, 0)
         == S_OK
     {
-        V_BSTR(&mut var_url) = SysAllocString(file_path.as_mut_ptr());
+        V_BSTR!(&mut var_url) = SysAllocString(file_path.as_mut_ptr());
     } else {
-        V_BSTR(&mut var_url) = SysAllocString(url);
+        V_BSTR!(&mut var_url) = SysAllocString(url);
     }
 
-    V_VT(params.as_mut_ptr().add(6)) = VT_DISPATCH as VARTYPE;
-    V_DISPATCH(params.as_mut_ptr().add(6)) = (*This).wb as *mut IDispatch;
+    V_VT!(params.as_mut_ptr().add(6)) = VT_DISPATCH as VARTYPE;
+    V_DISPATCH!(params.as_mut_ptr().add(6)) = (*This).wb as *mut IDispatch;
 
     call_sink(
         (*This).cps.wbe2,
@@ -851,7 +756,7 @@ unsafe extern "C" fn on_before_navigate2(
         &mut dispparams,
     );
 
-    SysFreeString(V_BSTR(&mut var_url));
+    SysFreeString(V_BSTR!(&mut var_url));
 }
 
 unsafe extern "C" fn try_application_url(url: LPCWSTR) -> BOOL {
@@ -867,32 +772,32 @@ unsafe extern "C" fn try_application_url(url: LPCWSTR) -> BOOL {
     0x006F, 0x006C, 0x0000,
 ];
 
-    hres = CoInternetParseUrl(url, PARSE_SCHEMA, 0, app.as_mut_ptr(), ARRAY_SIZE(&app) as DWORD, core::ptr::null_mut(), 0);
+    hres = CoInternetParseUrl(url, PARSE_SCHEMA, 0, app.as_mut_ptr(), ARRAY_SIZE!(&app) as DWORD, core::ptr::null_mut(), 0);
     if hres < 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     res = RegOpenKeyW(HKEY_CLASSES_ROOT, app.as_ptr(), &mut hkey) as DWORD;
     if res != ERROR_SUCCESS {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     res = RegQueryValueExW(hkey, wszURLProtocol.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::null_mut(), core::ptr::null_mut()) as DWORD;
     RegCloseKey(hkey);
     if res != ERROR_SUCCESS || type_ != REG_SZ {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     memset(&mut exec_info as *mut _ as *mut core::ffi::c_void, 0, core::mem::size_of::<SHELLEXECUTEINFOW>());
     exec_info.cbSize = core::mem::size_of::<SHELLEXECUTEINFOW>() as DWORD;
     exec_info.lpFile = url;
-    exec_info.nShow = SW_SHOW;
+    exec_info.nShow = (SW_SHOW as i32);
 
     return ShellExecuteExW(&mut exec_info);
 }
 
 unsafe extern "C" fn create_moniker(url: LPCWSTR, mon: *mut *mut IMoniker) -> HRESULT {
-    let mut new_url: [WCHAR; INTERNET_MAX_URL_LENGTH] = [0; INTERNET_MAX_URL_LENGTH];
+    let mut new_url: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] = [0; (INTERNET_MAX_URL_LENGTH) as _];
     let mut size: DWORD;
     let mut hres: HRESULT;
 
@@ -900,7 +805,7 @@ unsafe extern "C" fn create_moniker(url: LPCWSTR, mon: *mut *mut IMoniker) -> HR
         return CreateURLMoniker(core::ptr::null_mut::<IMoniker>(), url, mon);
     }
 
-    size = (core::mem::size_of::<[WCHAR; INTERNET_MAX_URL_LENGTH]>() / core::mem::size_of::<WCHAR>()) as DWORD;
+    size = (core::mem::size_of::<[WCHAR; (INTERNET_MAX_URL_LENGTH) as _]>() / core::mem::size_of::<WCHAR>()) as DWORD;
     hres = UrlApplySchemeW(
         url,
         new_url.as_mut_ptr() as LPWSTR,
@@ -998,17 +903,17 @@ unsafe extern "C" fn html_window_navigate(
     empty_str = SysAllocStringLen(core::ptr::null(), 0);
 
     if !headers.is_null() {
-        V_VT(&mut headers_var) = VT_BSTR;
-        V_BSTR(&mut headers_var) = headers;
+        V_VT!(&mut headers_var) = (VT_BSTR as u16);
+        V_BSTR!(&mut headers_var) = headers;
     } else {
-        V_VT(&mut headers_var) = VT_EMPTY;
+        V_VT!(&mut headers_var) = VT_EMPTY;
     }
 
     if !post_data.is_null() {
-        V_VT(&mut post_data_var) = VT_UI1 | VT_ARRAY;
-        V_ARRAY(&mut post_data_var) = post_data;
+        V_VT!(&mut post_data_var) = (VT_UI1 | (VT_ARRAY as i32)) as u16;
+        V_ARRAY!(&mut post_data_var) = post_data;
     } else {
-        V_VT(&mut post_data_var) = VT_EMPTY;
+        V_VT!(&mut post_data_var) = VT_EMPTY;
     }
 
     set_doc_state(This, READYSTATE_LOADING);
@@ -1063,7 +968,7 @@ unsafe extern "C" fn doc_navigate_proc(This: *mut DocHost, t: *mut task_header_t
         }
     }
 
-    hres = ((*(*(*This).doc_navigate).lpVtbl).QueryInterface)(
+    hres = (((*(*(*This).doc_navigate).lpVtbl).QueryInterface).unwrap_unchecked())(
         (*This).doc_navigate,
         &raw const IID_IHTMLPrivateWindow,
         &mut priv_window as *mut *mut IHTMLPrivateWindow as *mut *mut core::ffi::c_void,
@@ -1090,6 +995,7 @@ unsafe extern "C" fn async_doc_navigate(
     post_data_size: ULONG,
     async_notif: BOOL,
 ) -> HRESULT {
+    TRACE!("%s\n", debugstr_w(url));
     let mut task: *mut task_doc_navigate_t = core::ptr::null_mut::<task_doc_navigate_t>();
 
     task = calloc(1, core::mem::size_of::<task_doc_navigate_t>()) as *mut task_doc_navigate_t;
@@ -1112,7 +1018,7 @@ unsafe extern "C" fn async_doc_navigate(
     }
 
     if !post_data.is_null() {
-        (*task).post_data = SafeArrayCreateVector(VT_UI1, 0, post_data_size);
+        (*task).post_data = SafeArrayCreateVector((VT_UI1 as u16), 0, post_data_size);
         if (*task).post_data.is_null() {
             doc_navigate_task_destr(core::ptr::addr_of_mut!((*task).header));
             return E_OUTOFMEMORY;
@@ -1138,7 +1044,7 @@ unsafe extern "C" fn async_doc_navigate(
         core::ptr::addr_of_mut!((*task).header),
         Some(doc_navigate_proc as unsafe extern "C" fn(*mut DocHost, *mut task_header_t) -> ()),
         Some(doc_navigate_task_destr as unsafe extern "C" fn(*mut task_header_t) -> ()),
-        FALSE,
+        (FALSE) as BOOL,
     );
     return S_OK;
 }
@@ -1152,7 +1058,7 @@ unsafe extern "C" fn navigate_bsc(This: *mut DocHost, bsc: *mut BindStatusCallba
     set_doc_state(This, READYSTATE_LOADING);
 
     if !(*bsc).post_data.is_null() {
-        post_data = SafeArrayCreateVector(VT_UI1, 0, (*bsc).post_data_len);
+        post_data = SafeArrayCreateVector((VT_UI1 as u16), 0, (*bsc).post_data_len);
         memcpy((*post_data).pvData, post_data as *const core::ffi::c_void, (*bsc).post_data_len as usize);
     }
 
@@ -1164,26 +1070,26 @@ unsafe extern "C" fn navigate_bsc(This: *mut DocHost, bsc: *mut BindStatusCallba
         return S_OK;
     }
 
-    notify_download_state(This, TRUE);
+    notify_download_state(This, (TRUE) as BOOL);
     (*This).busy = VARIANT_FALSE;
 
-    on_commandstate_change(This, CSC_NAVIGATEBACK, FALSE);
-    on_commandstate_change(This, CSC_NAVIGATEFORWARD, FALSE);
+    on_commandstate_change(This, CSC_NAVIGATEBACK, (FALSE) as BOOL);
+    on_commandstate_change(This, CSC_NAVIGATEFORWARD, (FALSE) as BOOL);
 
     if !(*This).document.is_null() {
         deactivate_document(This);
     }
 
-    CreateAsyncBindCtx(0, &mut (*bsc).IBindStatusCallback_iface, 0, &mut bindctx);
+    CreateAsyncBindCtx(0, &mut (*bsc).IBindStatusCallback_iface, core::ptr::null_mut(), &mut bindctx);
 
     if !(*This).frame.is_null() {
-        IOleInPlaceFrame_EnableModeless((*This).frame, FALSE);
+        IOleInPlaceFrame_EnableModeless((*This).frame, (FALSE) as BOOL);
     }
 
     hres = bind_to_object(This, mon, (*bsc).url, bindctx, &mut (*bsc).IBindStatusCallback_iface);
 
     if !(*This).frame.is_null() {
-        IOleInPlaceFrame_EnableModeless((*This).frame, TRUE);
+        IOleInPlaceFrame_EnableModeless((*This).frame, (TRUE) as BOOL);
     }
 
     IBindCtx_Release(bindctx);
@@ -1207,14 +1113,8 @@ unsafe extern "C" fn navigate_bsc_proc(this: *mut DocHost, t: *mut task_header_t
     navigate_bsc(this, (*task).bsc, core::ptr::null_mut());
 }
 #[no_mangle]
-pub unsafe extern "C" fn navigate_url(
-    This: *mut DocHost,
-    url: LPCWSTR,
-    Flags: *const VARIANT,
-    TargetFrameName: *const VARIANT,
-    PostData: *mut VARIANT,
-    Headers: *mut VARIANT,
-) -> HRESULT {
+pub unsafe extern "C" fn navigate_url(This: *mut DocHost, url: LPCWSTR, Flags: *const VARIANT, TargetFrameName: *const VARIANT, PostData: *mut VARIANT, Headers: *mut VARIANT) -> HRESULT {
+    TRACE!("navigating to %s\n", debugstr_w(url));
     let mut post_array: *mut SAFEARRAY = core::ptr::null_mut();
     let mut post_data: PBYTE = core::ptr::null_mut();
     let mut post_data_len: ULONG = 0;
@@ -1233,7 +1133,7 @@ pub unsafe extern "C" fn navigate_url(
 
     if !PostData.is_null() {
         if V_VT!(PostData) & VT_ARRAY != 0 {
-            post_array = if V_ISBYREF!(PostData) {
+            post_array = if ((V_VT!(PostData) as i32 & VT_BYREF) != 0) {
                 *V_ARRAYREF!(PostData)
             } else {
                 V_ARRAY!(PostData)
@@ -1251,7 +1151,7 @@ pub unsafe extern "C" fn navigate_url(
             .wrapping_mul(SafeArrayGetElemsize(post_array));
     }
 
-    if !Headers.is_null() && V_VT!(Headers) == VT_BSTR {
+    if !Headers.is_null() && V_VT!(Headers) == (VT_BSTR as u16) {
         headers = V_BSTR!(Headers);
     }
 
@@ -1259,7 +1159,7 @@ pub unsafe extern "C" fn navigate_url(
     (*This).ready_state = READYSTATE_LOADING;
 
     if !(*This).doc_navigate.is_null() {
-        let mut new_url: [WCHAR; INTERNET_MAX_URL_LENGTH] = [0; INTERNET_MAX_URL_LENGTH];
+        let mut new_url: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] = [0; (INTERNET_MAX_URL_LENGTH) as _];
 
         if PathIsURLW(url) != 0 {
             new_url[0] = 0;
@@ -1284,7 +1184,7 @@ pub unsafe extern "C" fn navigate_url(
             headers,
             post_data,
             post_data_len,
-            TRUE,
+            (TRUE) as BOOL,
         );
     } else {
         let task: *mut task_navigate_bsc_t = malloc(core::mem::size_of::<task_navigate_bsc_t>()) as *mut task_navigate_bsc_t;
@@ -1311,6 +1211,7 @@ unsafe extern "C" fn navigate_hlink(
     bindctx: *mut IBindCtx,
     callback: *mut IBindStatusCallback,
 ) -> HRESULT {
+    TRACE!("\n");
     let mut http_negotiate: *mut IHttpNegotiate = core::ptr::null_mut();
     let mut bsc: *mut BindStatusCallback = core::ptr::null_mut();
     let mut post_data: PBYTE = core::ptr::null_mut();
@@ -1321,7 +1222,7 @@ unsafe extern "C" fn navigate_hlink(
     let mut bindf: DWORD = 0;
     let mut hres: HRESULT;
 
-    hres = IMoniker_GetDisplayName(mon, 0, core::ptr::null_mut(), &mut url);
+    hres = IMoniker_GetDisplayName(mon, core::ptr::null_mut(), core::ptr::null_mut(), &mut url);
     if hres < 0 {
         FIXME!("GetDisplayName failed: %08lx\n", hres);
     }
@@ -1356,7 +1257,7 @@ unsafe extern "C" fn navigate_hlink(
     if bindinfo.dwBindVerb == BINDVERB_POST {
         post_data_len = bindinfo.cbstgmedData;
         if post_data_len != 0 {
-            post_data = bindinfo.stgmedData.u.hGlobal as PBYTE;
+            post_data = bindinfo.stgmedData.__bindgen_anon_1.hGlobal as PBYTE;
         }
     }
 
@@ -1367,7 +1268,7 @@ unsafe extern "C" fn navigate_hlink(
             headers,
             post_data,
             post_data_len,
-            FALSE,
+            (FALSE) as BOOL,
         );
     } else {
         bsc = create_callback(This, url, post_data, post_data_len, headers);
@@ -1375,8 +1276,8 @@ unsafe extern "C" fn navigate_hlink(
         IBindStatusCallback_Release(&mut (*bsc).IBindStatusCallback_iface);
     }
 
-    CoTaskMemFree(url);
-    CoTaskMemFree(headers);
+    CoTaskMemFree((url).cast());
+    CoTaskMemFree((headers).cast());
     ReleaseBindInfo(&mut bindinfo);
 
     hres
@@ -1387,7 +1288,7 @@ pub unsafe extern "C" fn go_home(This: *mut DocHost) -> HRESULT {
     let mut res: DWORD;
     let mut type_: DWORD = 0;
     let mut size: DWORD;
-    let mut wszPageName: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut wszPageName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     static wszAboutBlank: [u16; 12] = [
     0x0061u16, 0x0062, 0x006F, 0x0075, 0x0074, 0x003A, 0x0062, 0x006C, 0x0061, 0x006E,
     0x006B, 0x0000,
@@ -1441,7 +1342,7 @@ unsafe extern "C" fn navigate_history(This: *mut DocHost, travellog_pos: ::core:
             ::core::ptr::null::<WCHAR>(),
             ::core::ptr::null_mut::<BYTE>(),
             0 as ULONG,
-            FALSE,
+            (FALSE) as BOOL,
         );
     }
 
@@ -1490,6 +1391,7 @@ pub unsafe extern "C" fn go_forward(This: *mut DocHost) -> HRESULT {
 }
 #[no_mangle]
 pub unsafe extern "C" fn get_location_url(This: *mut DocHost, ret: *mut BSTR) -> HRESULT {
+    FIXME!("semi-stub\n");
     *ret = if !(*This).url.is_null() { SysAllocString((*This).url as *const OLECHAR) } else { SysAllocStringLen(::core::ptr::null::<OLECHAR>(), 0 as UINT) };
     if (*ret).is_null() {
         return E_OUTOFMEMORY;
@@ -1522,6 +1424,7 @@ unsafe extern "system" fn HlinkFrame_Release(iface: *mut IHlinkFrame) -> ULONG {
 
 unsafe extern "system" fn HlinkFrame_SetBrowseContext(iface: *mut IHlinkFrame, pihlbc: *mut IHlinkBrowseContext) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_IHlinkFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, pihlbc);
     E_NOTIMPL
 }
 
@@ -1530,6 +1433,7 @@ unsafe extern "system" fn HlinkFrame_GetBrowseContext(
     ppihlbc: *mut *mut IHlinkBrowseContext,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_IHlinkFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, ppihlbc);
     E_NOTIMPL
 }
 unsafe extern "system" fn HlinkFrame_Navigate(iface: *mut IHlinkFrame, grfHLNF: DWORD, pbc: LPBC, pibsc: *mut IBindStatusCallback, pihlNavigate: *mut IHlink) -> HRESULT {
@@ -1545,7 +1449,7 @@ unsafe extern "system" fn HlinkFrame_Navigate(iface: *mut IHlinkFrame, grfHLNF: 
         IHlink_GetMonikerReference(pihlNavigate, 1, &mut mon, &mut location);
 
         if !location.is_null() {
-            CoTaskMemFree(location);
+            CoTaskMemFree((location).cast());
         }
 
         if grfHLNF & HLNF_OPENINNEWWINDOW != 0 {
@@ -1558,6 +1462,7 @@ unsafe extern "system" fn HlinkFrame_Navigate(iface: *mut IHlinkFrame, grfHLNF: 
 
 unsafe extern "system" fn HlinkFrame_OnNavigate(iface: *mut IHlinkFrame, grfHLNF: DWORD, pimkTarget: *mut IMoniker, pwzLocation: LPCWSTR, pwzFriendlyName: LPCWSTR, dwreserved: DWORD) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_IHlinkFrame(iface);
+    FIXME!("(%p)->(%08lx %p %s %s %ld)\n", This, grfHLNF, pimkTarget, debugstr_w(pwzLocation), debugstr_w(pwzFriendlyName), dwreserved);
     return E_NOTIMPL;
 }
 
@@ -1569,6 +1474,7 @@ unsafe extern "system" fn HlinkFrame_UpdateHlink(
     pwzFriendlyName: LPCWSTR,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_IHlinkFrame(iface);
+    FIXME!("(%p)->(%lu %p %s %s)\n", This, uHLID, pimkTarget, debugstr_w(pwzLocation), debugstr_w(pwzFriendlyName));
     E_NOTIMPL
 }
 
@@ -1592,102 +1498,81 @@ unsafe extern "system" fn TargetFrame_Release(iface: *mut ITargetFrame) -> ULONG
 }
 unsafe extern "system" fn TargetFrame_SetFrameName(mut iface: *mut ITargetFrame, mut pszFrameName: LPCWSTR) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"TargetFrame_SetFrameName\0" as *const u8 as *const ::core::ffi::c_char,
-            1317 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            impl_from_ITargetFrame(pszFrameName as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(pszFrameName));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_GetFrameName(iface: *mut ITargetFrame, ppszFrameName: *mut LPWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, ppszFrameName);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_GetParentFrame(iface: *mut ITargetFrame, ppunkParent: *mut *mut IUnknown) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, ppunkParent);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn TargetFrame_FindFrame(iface: *mut ITargetFrame, pszTargetName: LPCWSTR, ppunkContextFrame: *mut IUnknown, dwFlags: DWORD, ppunkTargetFrame: *mut *mut IUnknown) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%s %p %lx %p)\n", This, debugstr_w(pszTargetName), ppunkContextFrame, dwFlags, ppunkTargetFrame);
     E_NOTIMPL
 }
 unsafe extern "system" fn TargetFrame_SetFrameSrc(iface: *mut ITargetFrame, pszFrameSrc: LPCWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0".as_ptr() as *const i8,
-            b"TargetFrame_SetFrameSrc\0".as_ptr() as *const i8,
-            1347i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            impl_from_ITargetFrame(pszFrameSrc as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(pszFrameSrc));
     E_NOTIMPL
 }
 
 unsafe extern "system" fn TargetFrame_GetFrameSrc(iface: *mut ITargetFrame, ppszFrameSrc: *mut LPWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, ppszFrameSrc);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn TargetFrame_GetFramesContainer(iface: *mut ITargetFrame, ppContainer: *mut *mut IOleContainer) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, ppContainer);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame_SetFrameOptions(iface: *mut ITargetFrame, dwFlags: DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%lx)\n", This, dwFlags);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame_GetFrameOptions(iface: *mut ITargetFrame, pdwFlags: *mut DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, pdwFlags);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_SetFrameMargins(iface: *mut ITargetFrame, dwWidth: DWORD, dwHeight: DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
-    DPRINT1!("(%p)->(%ld %ld)\n", This, dwWidth, dwHeight);
+    FIXME!("(%p)->(%ld %ld)\n", This, dwWidth, dwHeight);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_GetFrameMargins(iface: *mut ITargetFrame, pdwWidth: *mut DWORD, pdwHeight: *mut DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
-    DPRINT1!("(%p)->(%p %p)\n", This, pdwWidth, pdwHeight);
+    FIXME!("(%p)->(%p %p)\n", This, pdwWidth, pdwHeight);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame_RemoteNavigate(iface: *mut ITargetFrame, cLength: ULONG, pulData: *mut ULONG) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%lu %p)\n", This, cLength, pulData);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_OnChildFrameActivate(iface: *mut ITargetFrame, pUnkChildFrame: *mut IUnknown) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pUnkChildFrame);
+    FIXME!("(%p)->(%p)\n", This, pUnkChildFrame);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame_OnChildFrameDeactivate(iface: *mut ITargetFrame, pUnkChildFrame: *mut IUnknown) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame(iface);
+    FIXME!("(%p)->(%p)\n", This, pUnkChildFrame);
     return E_NOTIMPL;
 }
 
@@ -1711,74 +1596,55 @@ unsafe extern "system" fn TargetFrame2_Release(iface: *mut ITargetFrame2) -> ULO
 }
 unsafe extern "system" fn TargetFrame2_SetFrameName(iface: *mut ITargetFrame2, pszFrameName: LPCWSTR) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0" as *const u8 as *const i8,
-            b"TargetFrame2_SetFrameName\0" as *const u8 as *const i8,
-            1460i32,
-            b"(%p)->(%s)\n\0" as *const u8 as *const i8,
-            This,
-            impl_from_ITargetFrame2(pszFrameName as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(pszFrameName));
     E_NOTIMPL
 }
 unsafe extern "system" fn TargetFrame2_GetFrameName(iface: *mut ITargetFrame2, ppszFrameName: *mut LPWSTR) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%p)\n", This, ppszFrameName);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame2_GetParentFrame(iface: *mut ITargetFrame2, ppunkParent: *mut *mut IUnknown) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%p)\n", This, ppunkParent);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame2_SetFrameSrc(iface: *mut ITargetFrame2, pszFrameSrc: LPCWSTR) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
-    if (*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/navigate.c\0".as_ptr() as *const i8,
-            b"TargetFrame2_SetFrameSrc\0".as_ptr() as *const i8,
-            1481 as i32,
-            b"(%p)->(%s)\n\0".as_ptr() as *const i8,
-            This,
-            impl_from_ITargetFrame2(pszFrameSrc as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(pszFrameSrc));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame2_GetFrameSrc(iface: *mut ITargetFrame2, ppszFrameSrc: *mut LPWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 unsafe extern "system" fn TargetFrame2_GetFramesContainer(iface: *mut ITargetFrame2, ppContainer: *mut *mut IOleContainer) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%p)\n", This, ppContainer);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame2_SetFrameOptions(iface: *mut ITargetFrame2, dwFlags: DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%lx)\n", This, dwFlags);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame2_GetFrameOptions(iface: *mut ITargetFrame2, pdwFlags: *mut DWORD) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%p)\n", This, pdwFlags);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFrame2_SetFrameMargins(iface: *mut ITargetFrame2, dwWidth: DWORD, dwHeight: DWORD) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
-    DPRINT1!("(%p)->(%ld %ld)\n", This, dwWidth, dwHeight);
+    FIXME!("(%p)->(%ld %ld)\n", This, dwWidth, dwHeight);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame2_GetFrameMargins(iface: *mut ITargetFrame2, pdwWidth: *mut DWORD, pdwHeight: *mut DWORD) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%p %p)\n", This, pdwWidth, pdwHeight);
     return E_NOTIMPL;
 }
 
@@ -1789,10 +1655,12 @@ unsafe extern "system" fn TargetFrame2_FindFrame(
     ppunkTargetFrame: *mut *mut IUnknown,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%s %lx %p)\n", This, debugstr_w(pszTargetName), dwFlags, ppunkTargetFrame);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFrame2_GetTargetAlias(iface: *mut ITargetFrame2, pszTargetName: LPCWSTR, ppszTargetAlias: *mut LPWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFrame2(iface);
+    FIXME!("(%p)->(%s %p)\n", This, debugstr_w(pszTargetName), ppszTargetAlias);
     E_NOTIMPL
 }
 unsafe extern "C" fn impl_from_ITargetFramePriv2(iface: *mut ITargetFramePriv2) -> *mut HlinkFrame {
@@ -1820,27 +1688,31 @@ unsafe extern "system" fn TargetFramePriv2_FindFrameDownwards(
     ppunkTargetFrame: *mut *mut IUnknown,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    FIXME!("(%p)->(%s %lx %p)\n", This, debugstr_w(pszTargetName), dwFlags, ppunkTargetFrame);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn TargetFramePriv2_FindFrameInContext(iface: *mut ITargetFramePriv2, pszTargetName: LPCWSTR, punkContextFrame: *mut IUnknown, dwFlags: DWORD, ppunkTargetFrame: *mut *mut IUnknown) -> HRESULT {
     let mut This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    FIXME!("(%p)->(%s %p %lx %p)\n", This, debugstr_w(pszTargetName), punkContextFrame, dwFlags, ppunkTargetFrame);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn TargetFramePriv2_OnChildFrameActivate(iface: *mut ITargetFramePriv2, pUnkChildFrame: *mut IUnknown) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    FIXME!("(%p)->(%p)\n", This, pUnkChildFrame);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFramePriv2_OnChildFrameDeactivate(iface: *mut ITargetFramePriv2, pUnkChildFrame: *mut IUnknown) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pUnkChildFrame);
+    FIXME!("(%p)->(%p)\n", This, pUnkChildFrame);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn TargetFramePriv2_NavigateHack(iface: *mut ITargetFramePriv2, grfHLNF: DWORD, pbc: LPBC, pibsc: *mut IBindStatusCallback, pszTargetName: LPCWSTR, pszUrl: LPCWSTR, pszLocation: LPCWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    FIXME!("(%p)->(%lx %p %p %s %s %s)\n", This, grfHLNF, pbc, pibsc, debugstr_w(pszTargetName), debugstr_w(pszUrl), debugstr_w(pszLocation));
     E_NOTIMPL
 }
 
@@ -1850,10 +1722,12 @@ unsafe extern "system" fn TargetFramePriv2_FindBrowserByIndex(
     ppunkBrowser: *mut *mut IUnknown,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    FIXME!("(%p)->(%ld %p)\n", This, dwID, ppunkBrowser);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn TargetFramePriv2_AggregatedNavigation2(iface: *mut ITargetFramePriv2, grfHLNF: DWORD, pbc: LPBC, pibsc: *mut IBindStatusCallback, pszTargetName: LPCWSTR, pUri: *mut IUri, pszLocation: LPCWSTR) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_ITargetFramePriv2(iface);
+    TRACE!("(%p)->(%lx %p %p %s %p %s)\n", This, grfHLNF, pbc, pibsc, debugstr_w(pszTargetName), pUri, debugstr_w(pszLocation));
     let mut mon: *mut IMoniker = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -1899,35 +1773,32 @@ unsafe extern "system" fn WebBrowserPriv2IE9_NavigateWithBindCtx2(
     unused: DWORD,
 ) -> HRESULT {
     let This: *mut HlinkFrame = impl_from_IWebBrowserPriv2IE9(iface);
+    FIXME!("(%p)->(%p %s %s %s %s %p %s)\n", This, uri, debugstr_variant(flags), debugstr_variant(target_frame), debugstr_variant(post_data), debugstr_variant(headers), bind_ctx, debugstr_w(url_fragment));
     return E_NOTIMPL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HlinkFrame_QI(This: *mut HlinkFrame, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> BOOL {
-    if IsEqualGUID(&raw const IID_IHlinkFrame, riid) != 0 {
+pub unsafe extern "C" fn HlinkFrame_QI(This: *mut HlinkFrame, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> BOOL {
+    if IsEqualGUID!(&raw const IID_IHlinkFrame, riid) != false {
         *ppv = &raw mut (*This).IHlinkFrame_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ITargetFrame, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ITargetFrame, riid) != false {
         *ppv = &raw mut (*This).ITargetFrame_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ITargetFrame2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ITargetFrame2, riid) != false {
         *ppv = &raw mut (*This).ITargetFrame2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ITargetFramePriv, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ITargetFramePriv, riid) != false {
         *ppv = &raw mut (*This).ITargetFramePriv2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_ITargetFramePriv2, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_ITargetFramePriv2, riid) != false {
         *ppv = &raw mut (*This).ITargetFramePriv2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IWebBrowserPriv2IE9, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IWebBrowserPriv2IE9, riid) != false {
         *ppv = &raw mut (*This).IWebBrowserPriv2IE9_iface as *mut core::ffi::c_void;
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     IUnknown_AddRef(*ppv as *mut IUnknown);
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn HlinkFrame_Init(
-    This: *mut HlinkFrame,
-    outer: *mut IUnknown,
-    doc_host: *mut DocHost,
-) {
+pub unsafe extern "C" fn HlinkFrame_Init(This: *mut HlinkFrame, outer: *mut IUnknown, doc_host: *mut DocHost) {
     (*This).IHlinkFrame_iface.lpVtbl = core::ptr::addr_of!(HlinkFrameVtbl);
     (*This).ITargetFrame_iface.lpVtbl = core::ptr::addr_of!(TargetFrameVtbl);
     (*This).ITargetFrame2_iface.lpVtbl = core::ptr::addr_of!(TargetFrame2Vtbl);

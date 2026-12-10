@@ -1,7 +1,6 @@
 use crate::ieframe::shellbrowser::create_browser_service;
 use crate::ieframe::shellbrowser::detach_browser_service;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -19,31 +18,31 @@ unsafe extern "system" fn ClientSite_QueryInterface(
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IOleClientSite_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleClientSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleClientSite, riid) {
         *ppv = &raw mut (*This).IOleClientSite_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleWindow, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleWindow, riid) {
         *ppv = &raw mut (*This).IOleInPlaceSiteEx_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceSite, riid) {
         *ppv = &raw mut (*This).IOleInPlaceSiteEx_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceSiteEx, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceSiteEx, riid) {
         *ppv = &raw mut (*This).IOleInPlaceSiteEx_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDocHostUIHandler, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDocHostUIHandler, riid) {
         *ppv = &raw mut (*This).IDocHostUIHandler2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDocHostUIHandler2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDocHostUIHandler2, riid) {
         *ppv = &raw mut (*This).IDocHostUIHandler2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleDocumentSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleDocumentSite, riid) {
         *ppv = &raw mut (*This).IOleDocumentSite_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleControlSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleControlSite, riid) {
         *ppv = &raw mut (*This).IOleControlSite_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleCommandTarget, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleCommandTarget, riid) {
         *ppv = &raw mut (*This).IOleCommandTarget_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
         *ppv = &raw mut (*This).IDispatch_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPropertyNotifySink, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPropertyNotifySink, riid) {
         *ppv = &raw mut (*This).IPropertyNotifySink_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) {
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) {
         *ppv = &raw mut (*This).IServiceProvider_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -62,16 +61,17 @@ unsafe extern "system" fn ClientSite_AddRef(iface: *mut IOleClientSite) -> ULONG
     let mut This: *mut DocHost = impl_from_IOleClientSite(iface);
     return (*(*This).container_vtbl)
         .addref
-        .expect("non-null function pointer")(This);
+        .unwrap_unchecked()(This);
 }
 
 unsafe extern "system" fn ClientSite_Release(iface: *mut IOleClientSite) -> ULONG {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
-    return ((*(*This).container_vtbl).release.expect("non-null function pointer"))(This);
+    return ((*(*This).container_vtbl).release.unwrap_unchecked())(This);
 }
 
 unsafe extern "system" fn ClientSite_SaveObject(iface: *mut IOleClientSite) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -82,25 +82,30 @@ unsafe extern "system" fn ClientSite_GetMoniker(
     ppmk: *mut *mut IMoniker,
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)->(%ld %ld %p)\n", This, dwAssign, dwWhichMoniker, ppmk);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ClientSite_GetContainer(iface: *mut IOleClientSite, ppContainer: *mut *mut IOleContainer) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)->(%p)\n", This, ppContainer);
     E_NOTIMPL
 }
 unsafe extern "system" fn ClientSite_ShowObject(iface: *mut IOleClientSite) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ClientSite_OnShowWindow(iface: *mut IOleClientSite, fShow: BOOL) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)->(%x)\n", This, fShow);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ClientSite_RequestNewObjectLayout(iface: *mut IOleClientSite) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleClientSite(iface);
+    FIXME!("(%p)\n", This);
     let _ = This;
     E_NOTIMPL
 }
@@ -130,16 +135,19 @@ unsafe extern "system" fn InPlaceSite_Release(iface: *mut IOleInPlaceSiteEx) -> 
 
 unsafe extern "system" fn InPlaceSite_GetWindow(iface: *mut IOleInPlaceSiteEx, phwnd: *mut HWND) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)->(%p)\n", This, phwnd);
     *phwnd = (*This).hwnd;
     return S_OK;
 }
 
 unsafe extern "system" fn InPlaceSite_ContextSensitiveHelp(iface: *mut IOleInPlaceSiteEx, fEnterMode: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    FIXME!("(%p)->(%x)\n", This, fEnterMode);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn InPlaceSite_CanInPlaceActivate(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)\n", This);
 
     /* Nothing to do here */
     return S_OK;
@@ -147,6 +155,7 @@ unsafe extern "system" fn InPlaceSite_CanInPlaceActivate(iface: *mut IOleInPlace
 
 unsafe extern "system" fn InPlaceSite_OnInPlaceActivate(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)\n", This);
 
     /* Nothing to do here */
     return S_OK;
@@ -154,6 +163,7 @@ unsafe extern "system" fn InPlaceSite_OnInPlaceActivate(iface: *mut IOleInPlaceS
 
 unsafe extern "system" fn InPlaceSite_OnUIActivate(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -166,6 +176,7 @@ unsafe extern "system" fn InPlaceSite_GetWindowContext(
     lpFrameInfo: LPOLEINPLACEFRAMEINFO,
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)->(%p %p %p %p %p)\n", This, ppFrame, ppDoc, lprcPosRect, lprcClipRect, lpFrameInfo);
 
     IOleInPlaceFrame_AddRef(&raw mut (*This).IOleInPlaceFrame_iface);
     *ppFrame = &raw mut (*This).IOleInPlaceFrame_iface;
@@ -174,7 +185,7 @@ unsafe extern "system" fn InPlaceSite_GetWindowContext(
     GetClientRect((*This).hwnd, lprcPosRect);
     *lprcClipRect = *lprcPosRect;
 
-    (*lpFrameInfo).fMDIApp = FALSE;
+    (*lpFrameInfo).fMDIApp = (FALSE as i32);
     (*lpFrameInfo).hwndFrame = (*This).frame_hwnd;
     (*lpFrameInfo).haccel = core::ptr::null_mut();
     (*lpFrameInfo).cAccelEntries = 0;
@@ -188,25 +199,13 @@ unsafe extern "system" fn InPlaceSite_Scroll(iface: *mut IOleInPlaceSiteEx, scro
 }
 unsafe extern "system" fn InPlaceSite_OnUIDeactivate(iface: *mut IOleInPlaceSiteEx, fUndoable: BOOL) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
-    if ((*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/client.c\0".as_ptr() as *const i8,
-            b"InPlaceSite_OnUIDeactivate\0".as_ptr() as *const i8,
-            256i32,
-            b"(%p)->(%x)\n\0".as_ptr() as *const i8,
-            This,
-            fUndoable,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, fUndoable);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn InPlaceSite_OnInPlaceDeactivate(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)\n", This);
 
     /* Nothing to do here */
     return S_OK;
@@ -214,18 +213,19 @@ unsafe extern "system" fn InPlaceSite_OnInPlaceDeactivate(iface: *mut IOleInPlac
 
 unsafe extern "system" fn InPlaceSite_DiscardUndoState(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
-    DPRINT1!("(%p)\n", This);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn InPlaceSite_DeactivateAndUndo(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
-    DPRINT1!("(%p)\n", This);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn InPlaceSite_OnPosRectChange(iface: *mut IOleInPlaceSiteEx, lprcPosRect: LPCRECT) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    FIXME!("(%p)->(%p)\n", This, lprcPosRect);
     E_NOTIMPL
 }
 
@@ -246,6 +246,7 @@ unsafe extern "system" fn InPlaceSite_OnInPlaceActivateEx(iface: *mut IOleInPlac
 
 unsafe extern "system" fn InPlaceSite_OnInPlaceDeactivateEx(iface: *mut IOleInPlaceSiteEx, fNoRedraw: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)->(%x)\n", This, fNoRedraw);
 
     if fNoRedraw != 0 {
     }
@@ -256,6 +257,7 @@ unsafe extern "system" fn InPlaceSite_OnInPlaceDeactivateEx(iface: *mut IOleInPl
 
 unsafe extern "system" fn InPlaceSite_RequestUIActivate(iface: *mut IOleInPlaceSiteEx) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleInPlaceSiteEx(iface);
+    TRACE!("(%p)\n", This);
 
     /* OnUIActivate is always possible */
     return S_OK;
@@ -289,6 +291,7 @@ unsafe extern "system" fn OleDocumentSite_ActivateMe(
     mut pViewToActivate: *mut IOleDocumentView,
 ) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleDocumentSite(iface);
+    TRACE!("(%p)->(%p)\n", This, pViewToActivate);
     let mut oledoc: *mut IOleDocument = ::core::ptr::null_mut::<IOleDocument>();
     let mut rect: RECT = tagRECT {
         left: 0,
@@ -322,7 +325,7 @@ unsafe extern "system" fn OleDocumentSite_ActivateMe(
     GetClientRect((*This).hwnd, &raw mut rect);
     IOleDocumentView_SetRect((*This).view, &raw mut rect);
 
-    hres = IOleDocumentView_Show((*This).view, TRUE);
+    hres = IOleDocumentView_Show((*This).view, (TRUE) as BOOL);
 
     return hres;
 }
@@ -348,13 +351,13 @@ unsafe extern "system" fn ControlSite_Release(iface: *mut IOleControlSite) -> UL
 
 unsafe extern "system" fn ControlSite_OnControlInfoChanged(iface: *mut IOleControlSite) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
-    DPRINT1!("(%p)\n", This);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ControlSite_LockInPlaceActive(iface: *mut IOleControlSite, fLock: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
-    DPRINT1!("(%p)->(%d)\n", This, fLock);
+    FIXME!("(%p)->(%d)\n", This, fLock);
     return E_NOTIMPL;
 }
 
@@ -363,32 +366,18 @@ unsafe extern "system" fn ControlSite_GetExtendedControl(
     ppDisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
-    DPRINT1!("(%p)->(%p)\n", This, ppDisp);
+    FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ControlSite_TransformCoords(iface: *mut IOleControlSite, pPtlHimetric: *mut POINTL, pPtfContainer: *mut POINTF, dwFlags: DWORD) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IOleControlSite(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/client.c\0" as *const u8 as *const i8,
-            b"ControlSite_TransformCoords\0" as *const u8 as *const i8,
-            461 as i32,
-            b"(%p)->(%p, %p, %08lx)\n\0" as *const u8 as *const i8,
-            This,
-            pPtlHimetric,
-            pPtfContainer,
-            dwFlags,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p, %p, %08lx)\n", This, pPtlHimetric, pPtfContainer, dwFlags);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn ControlSite_TranslateAccelerator(iface: *mut IOleControlSite, pMsg: *mut MSG, grfModifiers: DWORD) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
+    TRACE!("(%p)->(%p, %08lx)\n", This, pMsg, grfModifiers);
     let mut wb_obj: *mut IOleObject = core::ptr::null_mut();
     let mut clientsite: *mut IOleClientSite = core::ptr::null_mut();
     let mut controlsite: *mut IOleControlSite = core::ptr::null_mut();
@@ -417,11 +406,13 @@ unsafe extern "system" fn ControlSite_TranslateAccelerator(iface: *mut IOleContr
 
 unsafe extern "system" fn ControlSite_OnFocus(iface: *mut IOleControlSite, fGotFocus: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
+    FIXME!("(%p)->(%d)\n", This, fGotFocus);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ControlSite_ShowPropertyFrame(iface: *mut IOleControlSite) -> HRESULT {
     let This: *mut DocHost = impl_from_IOleControlSite(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -446,6 +437,7 @@ unsafe extern "system" fn ClDispatch_Release(iface: *mut IDispatch) -> ULONG {
 
 unsafe extern "system" fn ClDispatch_GetTypeInfoCount(iface: *mut IDispatch, pctinfo: *mut UINT) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IDispatch(iface);
+    TRACE!("(%p)->(%p)\n", This, pctinfo);
 
     return E_NOTIMPL;
 }
@@ -457,13 +449,22 @@ unsafe extern "system" fn ClDispatch_GetTypeInfo(
     ppTInfo: *mut *mut ITypeInfo,
 ) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IDispatch(iface);
+    TRACE!("(%p)->(%u %ld %p)\n", This, iTInfo, lcid, ppTInfo);
 
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ClDispatch_GetIDsOfNames(iface: *mut IDispatch, riid: REFIID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
     let This: *mut DocHost = impl_from_IDispatch(iface);
-    ros_dbg_log_trace_dummy(This);
+    TRACE!(
+        "(%p)->(%s %p %u %ld %p)\n",
+        This,
+        debugstr_guid(riid),
+        rgszNames,
+        cNames,
+        lcid,
+        rgDispId
+    );
     return E_NOTIMPL;
 }
 
@@ -512,6 +513,7 @@ unsafe extern "system" fn ClDispatch_Invoke(
     puArgErr: *mut UINT,
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IDispatch(iface);
+    TRACE!("(%p)->(%s %s %ld %04x %p %p %p %p)\n", This, debugstr_dispid(dispIdMember), debugstr_guid(riid), lcid, wFlags as i32, pDispParams, pVarResult, pExcepInfo, puArgErr);
 
     match dispIdMember {
         DISPID_AMBIENT_USERMODE
@@ -570,19 +572,19 @@ unsafe extern "system" fn ClServiceProvider_Release(iface: *mut IServiceProvider
 unsafe extern "system" fn ClServiceProvider_QueryService(iface: *mut IServiceProvider, guidService: REFGUID, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut DocHost = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID(&IID_IHlinkFrame, guidService) {
+    if IsEqualGUID!(&IID_IHlinkFrame, guidService) {
         return IWebBrowser2_QueryInterface((*This).wb, riid, ppv);
     }
 
-    if IsEqualGUID(&IID_ITargetFrame, guidService) {
+    if IsEqualGUID!(&IID_ITargetFrame, guidService) {
         return IWebBrowser2_QueryInterface((*This).wb, riid, ppv);
     }
 
-    if IsEqualGUID(&IID_IWebBrowserApp, guidService) {
+    if IsEqualGUID!(&IID_IWebBrowserApp, guidService) {
         return IWebBrowser2_QueryInterface((*This).wb, riid, ppv);
     }
 
-    if IsEqualGUID(&IID_IShellBrowser, guidService) {
+    if IsEqualGUID!(&IID_IShellBrowser, guidService) {
         if (*This).browser_service.is_null() {
             let mut hres: HRESULT;
 
@@ -595,7 +597,7 @@ unsafe extern "system" fn ClServiceProvider_QueryService(iface: *mut IServicePro
         return IShellBrowser_QueryInterface(&raw mut (*(*This).browser_service).IShellBrowser_iface, riid, ppv);
     }
 
-    if IsEqualGUID(&SID_SNewWindowManager, guidService) {
+    if IsEqualGUID!(&SID_SNewWindowManager, guidService) {
         return INewWindowManager_QueryInterface(&raw mut (*This).nwm.INewWindowManager_iface, riid, ppv);
     }
 
@@ -607,7 +609,7 @@ pub unsafe extern "C" fn DocHost_ClientSite_Init(This: *mut DocHost) {
     (*This).IOleClientSite_iface.lpVtbl = core::ptr::addr_of!(OleClientSiteVtbl);
     (*This).IOleInPlaceSiteEx_iface.lpVtbl = core::ptr::addr_of!(OleInPlaceSiteExVtbl);
     (*This).IOleDocumentSite_iface.lpVtbl = core::ptr::addr_of!(OleDocumentSiteVtbl);
-    (*This).IOleControlSite_iface.lpVtbl = core::ptr::addr_of_mut!(OleControlSiteVtbl);
+    (*This).IOleControlSite_iface.lpVtbl = core::ptr::addr_of!(OleControlSiteVtbl) as _;
     (*This).IDispatch_iface.lpVtbl = core::ptr::addr_of!(DispatchVtbl);
     (*This).IServiceProvider_iface.lpVtbl = core::ptr::addr_of!(ServiceProviderVtbl);
 }
@@ -674,7 +676,7 @@ pub static OleControlSiteVtbl: IOleControlSiteVtbl = IOleControlSiteVtbl {
     LockInPlaceActive: Some(ControlSite_LockInPlaceActive),
     GetExtendedControl: Some(ControlSite_GetExtendedControl),
     TransformCoords: Some(ControlSite_TransformCoords),
-    TranslateAcceleratorA: Some(ControlSite_TranslateAccelerator),
+    TranslateAccelerator: Some(ControlSite_TranslateAccelerator),
     OnFocus: Some(ControlSite_OnFocus),
     ShowPropertyFrame: Some(ControlSite_ShowPropertyFrame),
 };

@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 unsafe extern "C" fn impl_from_IPersistStorage(iface: *mut IPersistStorage) -> *mut WebBrowser {
     CONTAINING_RECORD!(iface, WebBrowser, IPersistStorage_iface)
@@ -21,6 +20,7 @@ unsafe extern "system" fn PersistStorage_Release(iface: *mut IPersistStorage) ->
 
 unsafe extern "system" fn PersistStorage_GetClassID(iface: *mut IPersistStorage, pClassID: *mut CLSID) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    TRACE!("(%p)->(%p)\n", This, pClassID);
 
     if pClassID.is_null() {
         return E_INVALIDARG;
@@ -32,31 +32,37 @@ unsafe extern "system" fn PersistStorage_GetClassID(iface: *mut IPersistStorage,
 
 unsafe extern "system" fn PersistStorage_IsDirty(iface: *mut IPersistStorage) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)\n", This);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn PersistStorage_InitNew(iface: *mut IPersistStorage, pStg: LPSTORAGE) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)->(%p)\n", This, pStg);
     let _ = pStg;
     return S_OK;
 }
 
 unsafe extern "system" fn PersistStorage_Load(iface: *mut IPersistStorage, pStg: LPSTORAGE) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)->(%p)\n", This, pStg);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn PersistStorage_Save(iface: *mut IPersistStorage, pStg: LPSTORAGE, fSameAsLoad: BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)->(%p %x)\n", This, pStg, fSameAsLoad);
     let _ = (pStg, fSameAsLoad);
     E_NOTIMPL
 }
 unsafe extern "system" fn PersistStorage_SaveCompleted(iface: *mut IPersistStorage, pStgNew: LPSTORAGE) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)->(%p)\n", This, pStgNew);
     E_NOTIMPL
 }
 unsafe extern "system" fn PersistStorage_HandsOffStorage(iface: *mut IPersistStorage) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStorage(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -79,40 +85,30 @@ unsafe extern "system" fn PersistMemory_Release(iface: *mut IPersistMemory) -> U
 }
 unsafe extern "system" fn PersistMemory_GetClassID(iface: *mut IPersistMemory, pClassID: *mut CLSID) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistMemory(iface);
+    FIXME!("(%p)->(%p)\n", This, pClassID);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn PersistMemory_IsDirty(iface: *mut IPersistMemory) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistMemory(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn PersistMemory_InitNew(iface: *mut IPersistMemory) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistMemory(iface);
+    FIXME!("(%p)\n", This);
     return S_OK;
 }
 unsafe extern "system" fn PersistMemory_Load(iface: *mut IPersistMemory, pMem: LPVOID, cbSize: ULONG) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IPersistMemory(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/persist.c\0" as *const u8 as *const i8,
-            b"PersistMemory_Load\0" as *const u8 as *const i8,
-            184 as i32,
-            b"(%p)->(%p %lx)\n\0" as *const u8 as *const i8,
-            This,
-            pMem,
-            cbSize,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %lx)\n", This, pMem, cbSize);
     return S_OK;
 }
 
 unsafe extern "system" fn PersistMemory_Save(iface: *mut IPersistMemory, pMem: LPVOID, fClearDirty: BOOL, cbSize: ULONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistMemory(iface);
+    FIXME!("(%p)->(%p %x %lx)\n", This, pMem, fClearDirty, cbSize);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn PersistMemory_GetSizeMax(
@@ -120,6 +116,7 @@ unsafe extern "system" fn PersistMemory_GetSizeMax(
     pCbSize: *mut ULONG,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistMemory(iface);
+    FIXME!("(%p)->(%p)\n", This, pCbSize);
     return E_NOTIMPL;
 }
 
@@ -154,22 +151,25 @@ unsafe extern "system" fn PersistStreamInit_IsDirty(iface: *mut IPersistStreamIn
 
 unsafe extern "system" fn PersistStreamInit_Load(iface: *mut IPersistStreamInit, pStg: LPSTREAM) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStreamInit(iface);
+    FIXME!("(%p)->(%p)\n", This, pStg);
     return S_OK;
 }
 
 unsafe extern "system" fn PersistStreamInit_Save(iface: *mut IPersistStreamInit, pStg: LPSTREAM, fSameAsLoad: BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStreamInit(iface);
-    DPRINT1!("(%p)->(%p %x)\n", This, pStg, fSameAsLoad);
+    FIXME!("(%p)->(%p %x)\n", This, pStg, fSameAsLoad);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn PersistStreamInit_GetSizeMax(iface: *mut IPersistStreamInit, pcbSize: *mut ULARGE_INTEGER) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IPersistStreamInit(iface);
+    FIXME!("(%p)->(%p)\n", This, pcbSize);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn PersistStreamInit_InitNew(iface: *mut IPersistStreamInit) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IPersistStreamInit(iface);
+    FIXME!("(%p)\n", This);
     return S_OK;
 }
 

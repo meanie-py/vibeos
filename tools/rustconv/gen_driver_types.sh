@@ -13031,7 +13031,8 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]wininet\.h'
                   --allowlist-file '.*[/\\]winnls\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
-                  --allowlist-file '.*ieframe[/\\].*\.h' )
+                  --allowlist-file '.*ieframe[/\\].*\.h'
+                  --allowlist-file '.*[/\\]psdk[/\\]commctrl\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
     UNBLOCK="IStream PIStream IStreamVtbl"

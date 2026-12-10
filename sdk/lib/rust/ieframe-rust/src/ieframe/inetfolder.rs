@@ -1,22 +1,14 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_AAEB94F421D7: [u16; 7] = [0x0073u16, 0x0068, 0x0065, 0x006C, 0x006C, 0x003A, 0x0000];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct IFURLITEM {
-    pub cb: WORD,
-    pub Type: BYTE,
-    pub Flags: BYTE,
-    pub Unknown: UINT,
-    pub Url: [WCHAR; ANYSIZE_ARRAY],
-}
 pub type PIFURLITEM = *mut IFURLITEM;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct CInternetFolder {
     pub IShellFolder_iface: IShellFolder,
     pub IPersistFolder_iface: IPersistFolder,
@@ -70,7 +62,7 @@ unsafe extern "C" fn CreateUrlItem(pszUrl: PCWSTR) -> LPITEMIDLIST {
     (*pidl).Type = PT_INTERNET_URL as BYTE;
     (*pidl).Flags = IFUIF_UNICODE as BYTE;
     (*pidl).Unknown = 0 as UINT;
-    CopyMemory(
+    CopyMemory!(
         core::ptr::addr_of_mut!((*pidl).Url) as *mut WCHAR as *mut core::ffi::c_void,
         pszUrl as *const core::ffi::c_void,
         (cch as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
@@ -82,8 +74,8 @@ unsafe extern "C" fn CreateUrlItem(pszUrl: PCWSTR) -> LPITEMIDLIST {
 unsafe extern "C" fn IsUrlItem(pidl: LPCITEMIDLIST) -> *mut IFURLITEM {
     let p: *mut IFURLITEM = pidl as *mut IFURLITEM;
     if !p.is_null()
-        && ((*p).cb as u32) > IFURLITEM
-        && ((*p).Type as i32) == PT_INTERNET_URL
+        && ((*p).cb as usize) > core::mem::offset_of!(IFURLITEM, Url)
+        && ((*p).Type as i32) == (PT_INTERNET_URL as i32)
     {
         return p;
     }
@@ -91,14 +83,14 @@ unsafe extern "C" fn IsUrlItem(pidl: LPCITEMIDLIST) -> *mut IFURLITEM {
 }
 
 unsafe extern "C" fn GetUrl(pUrl: *mut IFURLITEM, Buffer: PWSTR) -> PWSTR {
-    if (*pUrl).Flags as i32 & IFUIF_UNICODE != 0 {
+    if (*pUrl).Flags as i32 & (IFUIF_UNICODE as i32) != 0 {
         return core::ptr::addr_of_mut!((*pUrl).Url) as PWSTR;
     }
     SHAnsiToUnicodeCP(
         CP_ACP,
         core::ptr::addr_of_mut!((*pUrl).Url) as *mut u8 as PCSTR,
         Buffer as LPWSTR,
-        MAX_URL_LENGTH,
+        (MAX_URL_LENGTH as i32),
     );
     Buffer
 }
@@ -115,7 +107,7 @@ unsafe extern "C" fn CreateUrlShortcut(
         ppv as *mut LPVOID,
     );
     if ((hr) >= 0) {
-        hr = (*(**ppv).lpVtbl).SetURL.expect("non-null function pointer")(
+        hr = (*(**ppv).lpVtbl).SetURL.unwrap_unchecked()(
             *ppv,
             Url as LPCWSTR,
             0,
@@ -125,12 +117,13 @@ unsafe extern "C" fn CreateUrlShortcut(
 }
 
 unsafe extern "C" fn Unknown_QueryInterface(This: *mut CInternetFolder, riid: REFIID, ppvObject: *mut PVOID) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", This, debugstr_guid(riid), ppvObject);
     *ppvObject = core::ptr::null_mut();
-    if IsEqualGUID(&IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&IID_IUnknown, riid) != false {
         *ppvObject = core::ptr::addr_of_mut!((*This).IShellFolder_iface) as PVOID;
-    } else if IsEqualGUID(&IID_IShellFolder, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IShellFolder, riid) != false {
         *ppvObject = core::ptr::addr_of_mut!((*This).IShellFolder_iface) as PVOID;
-    } else if IsEqualGUID(&IID_IPersist, riid) != 0 || IsEqualGUID(&IID_IPersistFolder, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IPersist, riid) != false || IsEqualGUID!(&IID_IPersistFolder, riid) != false {
         *ppvObject = core::ptr::addr_of_mut!((*This).IPersistFolder_iface) as PVOID;
     } else {
         return E_NOINTERFACE;
@@ -179,7 +172,7 @@ unsafe extern "system" fn ParseDisplayName(This: *mut IShellFolder, hwnd: HWND, 
     if len != 0 {
         if len + 1 == core::mem::size_of::<[u8; 7]>() as UINT {
             let mut szBuf: [WCHAR; 100] = [0; 100];
-            lstrcpynW(szBuf.as_mut_ptr(), pszDisplayName as LPCWSTR, core::mem::size_of::<[u8; 7]>());
+            lstrcpynW(szBuf.as_mut_ptr(), pszDisplayName as LPCWSTR, (core::mem::size_of::<[u8; 7]>()) as i32);
             if lstrcmpiW(szBuf.as_ptr(), RUSTCONV_WSTR_AAEB94F421D7.as_ptr()) == 0 {
                 return E_FAIL;
             }
@@ -240,9 +233,9 @@ unsafe extern "system" fn CompareIDs(
     let pUrl1: *mut IFURLITEM = IsUrlItem(pidl1 as LPCITEMIDLIST);
     let pUrl2: *mut IFURLITEM = IsUrlItem(pidl2 as LPCITEMIDLIST);
     if !pUrl1.is_null() && !pUrl2.is_null() {
-        let mut szUrl1: [WCHAR; MAX_URL_LENGTH] = [0; MAX_URL_LENGTH];
+        let mut szUrl1: [WCHAR; (MAX_URL_LENGTH) as _] = [0; (MAX_URL_LENGTH) as _];
         let pszUrl1: PWSTR = GetUrl(pUrl1, szUrl1.as_mut_ptr());
-        let mut szUrl2: [WCHAR; MAX_URL_LENGTH] = [0; MAX_URL_LENGTH];
+        let mut szUrl2: [WCHAR; (MAX_URL_LENGTH) as _] = [0; (MAX_URL_LENGTH) as _];
         let pszUrl2: PWSTR = GetUrl(pUrl2, szUrl2.as_mut_ptr());
         let cmp: ::core::ffi::c_int = lstrcmpiW(pszUrl1 as LPCWSTR, pszUrl2 as LPCWSTR);
         return if cmp < 0 {
@@ -302,20 +295,20 @@ unsafe extern "system" fn GetUIObjectOf(
         pUrl = IsUrlItem(*apidl.offset(0 as isize));
         !pUrl.is_null()
     } {
-        if IsEqualIID(riid, &raw const IID_IExtractIconW)
-            || IsEqualIID(riid, &raw const IID_IExtractIconA)
-            || IsEqualIID(riid, &raw const IID_IContextMenu)
-            || IsEqualIID(riid, &raw const IID_IDataObject)
-            || IsEqualIID(riid, &raw const IID_IQueryInfo)
+        if ((IsEqualIID!(riid, &raw const IID_IExtractIconW)) != 0)
+            || ((IsEqualIID!(riid, &raw const IID_IExtractIconA)) != 0)
+            || ((IsEqualIID!(riid, &raw const IID_IContextMenu)) != 0)
+            || ((IsEqualIID!(riid, &raw const IID_IDataObject)) != 0)
+            || ((IsEqualIID!(riid, &raw const IID_IQueryInfo)) != 0)
         {
             let mut pUrlLnk: *mut IUniformResourceLocatorW =
                 core::ptr::null_mut::<IUniformResourceLocatorW>();
-            let mut szUrl: [WCHAR; MAX_URL_LENGTH] = [0; MAX_URL_LENGTH];
+            let mut szUrl: [WCHAR; (MAX_URL_LENGTH) as _] = [0; (MAX_URL_LENGTH) as _];
             let mut pszUrl: PWSTR = GetUrl(pUrl, &raw mut szUrl as PWSTR);
             let mut hr: HRESULT = CreateUrlShortcut(pszUrl as PCWSTR, &raw mut pUrlLnk);
             if hr >= 0 {
-                hr = IUnknown_QueryInterface(pUrlLnk, riid, ppv);
-                IUnknown_Release(pUrlLnk);
+                hr = IUnknown_QueryInterface((pUrlLnk).cast(), riid, ppv);
+                IUnknown_Release((pUrlLnk).cast());
             }
             return hr;
         }
@@ -331,10 +324,10 @@ unsafe extern "system" fn GetDisplayNameOf(
 ) -> HRESULT {
     let pUrl: *mut IFURLITEM = IsUrlItem(pidl as LPCITEMIDLIST);
     if !pUrl.is_null() {
-        let mut szUrl: [WCHAR; MAX_URL_LENGTH] = [0; MAX_URL_LENGTH];
+        let mut szUrl: [WCHAR; (MAX_URL_LENGTH) as _] = [0; (MAX_URL_LENGTH) as _];
         let pszUrl: *mut WCHAR = GetUrl(pUrl, szUrl.as_mut_ptr() as PWSTR) as *mut WCHAR;
         (*pSR).uType = STRRET_WSTR;
-        return SHStrDupW(pszUrl as LPCWSTR, &raw mut (*pSR).c2rust_unnamed.pOleStr);
+        return SHStrDupW(pszUrl as LPCWSTR, &raw mut (*pSR).__bindgen_anon_1.pOleStr);
     }
     return E_FAIL;
 }

@@ -1,11 +1,11 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(ieframe); -- debug-channel registration macro, no Rust declaration emitted.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ShellUIHelper {
     pub IShellUIHelper2_iface: IShellUIHelper2,
     pub ref_: LONG,
@@ -18,13 +18,13 @@ unsafe extern "C" fn impl_from_IShellUIHelper2(iface: *mut IShellUIHelper2) -> *
 unsafe extern "system" fn ShellUIHelper2_QueryInterface(iface: *mut IShellUIHelper2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
 
-    if IsEqualGUID(&IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IShellUIHelper2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IDispatch, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IDispatch, riid) != false {
         *ppv = &raw mut (*This).IShellUIHelper2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IShellUIHelper, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IShellUIHelper, riid) != false {
         *ppv = &raw mut (*This).IShellUIHelper2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IShellUIHelper2, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IShellUIHelper2, riid) != false {
         *ppv = &raw mut (*This).IShellUIHelper2_iface as *mut core::ffi::c_void;
     } else {
         WARN!("(%p)->(%s %p)\n", This, debugstr_guid(riid), ppv);
@@ -54,6 +54,7 @@ unsafe extern "system" fn ShellUIHelper2_Release(iface: *mut IShellUIHelper2) ->
 
 unsafe extern "system" fn ShellUIHelper2_GetTypeInfoCount(iface: *mut IShellUIHelper2, pctinfo: *mut UINT) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    TRACE!("(%p)->(%p)\n", This, pctinfo);
 
     *pctinfo = 1;
     return S_OK;
@@ -65,6 +66,7 @@ unsafe extern "system" fn ShellUIHelper2_GetTypeInfo(
     ppTInfo: *mut LPTYPEINFO,
 ) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%d %ld %p)\n", This, iTInfo, lcid, ppTInfo);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_GetIDsOfNames(
@@ -98,43 +100,33 @@ unsafe extern "system" fn ShellUIHelper2_Invoke(
     puArgErr: *mut UINT,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%ld %s %ld %08x %p %p %p %p)\n", This, dispIdMember, debugstr_guid(riid), lcid, wFlags as i32, pDispParams, pVarResult, pExepInfo, puArgErr);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_ResetFirstBootMode(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_ResetSafeMode(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    DPRINT1!("(%p)->()\n", This);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_RefreshOfflineDesktop(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_AddFavourite(iface: *mut IShellUIHelper2, URL: BSTR, Title: *mut VARIANT) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/shelluihelper.c\0".as_ptr() as *const i8,
-            b"ShellUIHelper2_AddFavourite\0".as_ptr() as *const i8,
-            148i32,
-            b"(%p)->(%s %s)\n\0".as_ptr() as *const i8,
-            This,
-            impl_from_IShellUIHelper2(URL as *const WCHAR),
-            debugstr_variant(Title),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s)\n", This, debugstr_w(URL), debugstr_variant(Title));
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_AddChannel(iface: *mut IShellUIHelper2, URL: BSTR) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s)\n", This, debugstr_w(URL));
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_AddDesktopComponent(
@@ -147,28 +139,31 @@ unsafe extern "system" fn ShellUIHelper2_AddDesktopComponent(
     Height: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s %s %s %s %s %s)\n", This, debugstr_w(URL), debugstr_w(Type), debugstr_variant(Left), debugstr_variant(Top), debugstr_variant(Width), debugstr_variant(Height));
     E_NOTIMPL
 }
 
 unsafe extern "system" fn ShellUIHelper2_IsSubscribed(iface: *mut IShellUIHelper2, URL: BSTR, pBool: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s %p)\n", This, debugstr_w(URL), pBool);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_NavigateAndFind(iface: *mut IShellUIHelper2, URL: BSTR, strQuery: BSTR, varTargetFrame: *mut VARIANT) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    DPRINT1!("(%p)->(%s %s %s)\n", This, debugstr_w(URL as *const WCHAR), debugstr_w(strQuery as *const WCHAR), debugstr_variant(varTargetFrame));
+    FIXME!("(%p)->(%s %s %s)\n", This, debugstr_w(URL as *const WCHAR), debugstr_w(strQuery as *const WCHAR), debugstr_variant(varTargetFrame));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_ImportExportFavourites(iface: *mut IShellUIHelper2, fImport: VARIANT_BOOL, strImpExpPath: BSTR) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%x %s)\n", This, fImport as i32, debugstr_w(strImpExpPath));
     impl_from_IShellUIHelper2(iface);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_AutoCompleteSaveForm(iface: *mut IShellUIHelper2, Form: *mut VARIANT) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    DPRINT1!("(%p)->(%s)\n", This, impl_from_IShellUIHelper2(Form));
+    FIXME!("(%p)->(%s)\n", This, debugstr_variant(Form));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_AutoScan(
@@ -178,29 +173,35 @@ unsafe extern "system" fn ShellUIHelper2_AutoScan(
     pvarTargetFrame: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s %s %s)\n", This, debugstr_w(strSearch), debugstr_w(strFailureUrl), debugstr_variant(pvarTargetFrame));
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_AutoCompleteAttach(iface: *mut IShellUIHelper2, Reserved: *mut VARIANT) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s)\n", This, debugstr_variant(Reserved));
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_ShowBrowserUI(iface: *mut IShellUIHelper2, bstrName: BSTR, pvarIn: *mut VARIANT, pvarOut: *mut VARIANT) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s %s %p)\n", This, debugstr_w(bstrName), debugstr_variant(pvarIn), pvarOut);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_AddSearchProvider(iface: *mut IShellUIHelper2, URL: BSTR) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s)\n", This, debugstr_w(URL));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_RunOnceShown(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_SkipRunOnce(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -211,23 +212,7 @@ unsafe extern "system" fn ShellUIHelper2_CustomizeSettings(
     bstrLocale: BSTR,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << (__WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/shelluihelper.c\0"
-                as *const u8 as *const i8,
-            b"ShellUIHelper2_CustomizeSettings\0" as *const u8 as *const i8,
-            242i32,
-            b"(%p)->(%x %x %s)\n\0" as *const u8 as *const i8,
-            This,
-            fSQM as i32,
-            fPhishing as i32,
-            impl_from_IShellUIHelper2(bstrLocale as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("(%p)->(%x %x %s)\n", This, fSQM as i32, fPhishing as i32, debugstr_w(bstrLocale));
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_SqmEnabled(
@@ -235,26 +220,31 @@ unsafe extern "system" fn ShellUIHelper2_SqmEnabled(
     pfEnabled: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pfEnabled);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_PhishingEnabled(iface: *mut IShellUIHelper2, pfEnabled: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pfEnabled);
     let _ = pfEnabled;
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_BrandImageUri(iface: *mut IShellUIHelper2, pbstrUri: *mut BSTR) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pbstrUri);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_SkipTabsWelcome(iface: *mut IShellUIHelper2) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellUIHelper2_DiagnoseConnection(mut iface: *mut IShellUIHelper2) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_CustomizeClearType(
@@ -262,11 +252,13 @@ unsafe extern "system" fn ShellUIHelper2_CustomizeClearType(
     fSet: VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%x)\n", This, fSet as i32);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_IsSearchProviderInstalled(iface: *mut IShellUIHelper2, URL: BSTR, pdwResult: *mut DWORD) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%s %p)\n", This, debugstr_w(URL), pdwResult);
     return E_NOTIMPL;
 }
 
@@ -275,6 +267,7 @@ unsafe extern "system" fn ShellUIHelper2_IsSearchMigrated(
     pfMigrated: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pfMigrated);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellUIHelper2_DefaultSearchProvider(
@@ -282,22 +275,25 @@ unsafe extern "system" fn ShellUIHelper2_DefaultSearchProvider(
     pbstrName: *mut BSTR,
 ) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pbstrName);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_RunOnceRequiredSettingsComplete(iface: *mut IShellUIHelper2, fComplete: VARIANT_BOOL) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%x)\n", This, fComplete as i32);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_RunOnceHasShown(iface: *mut IShellUIHelper2, pfShown: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pfShown);
+    FIXME!("(%p)->(%p)\n", This, pfShown);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn ShellUIHelper2_SearchGuideUrl(iface: *mut IShellUIHelper2, pbstrUrl: *mut BSTR) -> HRESULT {
     let This: *mut ShellUIHelper = impl_from_IShellUIHelper2(iface);
+    FIXME!("(%p)->(%p)\n", This, pbstrUrl);
     return E_NOTIMPL;
 }
 #[no_mangle]

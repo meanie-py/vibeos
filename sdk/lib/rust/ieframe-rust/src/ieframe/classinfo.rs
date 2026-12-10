@@ -1,5 +1,4 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 unsafe extern "C" fn impl_from_IProvideClassInfo2(iface: *mut IProvideClassInfo2) -> *mut WebBrowser {
@@ -25,6 +24,7 @@ unsafe extern "system" fn ProvideClassInfo_Release(iface: *mut IProvideClassInfo
 }
 unsafe extern "system" fn ProvideClassInfo_GetClassInfo(iface: *mut IProvideClassInfo2, ppTI: *mut *mut ITypeInfo) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IProvideClassInfo2(iface);
+    TRACE!("(%p)->(%p)\n", This, ppTI);
     let mut hres: HRESULT;
 
     hres = get_typeinfo(if (*This).version > 1 { WebBrowser_tid } else { WebBrowser_V1_tid }, ppTI);
@@ -42,6 +42,7 @@ unsafe extern "system" fn ProvideClassInfo_GetGUID(
     pGUID: *mut GUID,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IProvideClassInfo2(iface);
+    TRACE!("(%p)->(%ld %p)\n", This, dwGuidKind, pGUID);
 
     if pGUID.is_null() {
         return E_POINTER;
@@ -75,6 +76,6 @@ pub static ProvideClassInfoVtbl: IProvideClassInfo2Vtbl = IProvideClassInfo2Vtbl
     QueryInterface: Some(ProvideClassInfo_QueryInterface),
     AddRef: Some(ProvideClassInfo_AddRef),
     Release: Some(ProvideClassInfo_Release),
-    GetClassInfoA: Some(ProvideClassInfo_GetClassInfo),
+    GetClassInfo: Some(ProvideClassInfo_GetClassInfo),
     GetGUID: Some(ProvideClassInfo_GetGUID),
 };

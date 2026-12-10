@@ -7,7 +7,7 @@ use crate::ieframe::webbrowser::WebBrowserV1_Create;
 use crate::ieframe::webbrowser::WebBrowser_Create;
 use crate::ieframe::iexplore::register_iewindow_class;
 use crate::ieframe::iexplore::unregister_iewindow_class;
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -105,7 +105,7 @@ unsafe extern "C" fn load_typelib() -> HRESULT {
 }
 #[no_mangle]
 pub unsafe extern "C" fn get_typeinfo(tid: tid_t, typeinfo: *mut *mut ITypeInfo) -> HRESULT {
-    let mut hres: HRESULT;
+    let mut hres: HRESULT = core::mem::zeroed();
 
     if typelib.is_null() {
         hres = load_typelib();
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn get_typeinfo(tid: tid_t, typeinfo: *mut *mut ITypeInfo)
             (&raw mut typeinfos as *mut *mut ITypeInfo).add(tid as usize) as *mut *mut core::ffi::c_void,
             ti as *mut core::ffi::c_void,
             core::ptr::null_mut(),
-        ) != 0
+        ) != core::ptr::null_mut()
         {
             ITypeInfo_Release(ti);
         }
@@ -149,7 +149,7 @@ unsafe extern "C" fn release_typelib() {
     }
 
     i = 0;
-    while (i as usize) < ARRAY_SIZE(typeinfos) {
+    while (i as usize) < ARRAY_SIZE!(typeinfos) as usize {
         if !typeinfos[i as usize].is_null() {
             ITypeInfo_Release(typeinfos[i as usize]);
         }
@@ -161,9 +161,9 @@ unsafe extern "C" fn release_typelib() {
 unsafe extern "system" fn ClassFactory_QueryInterface(iface: *mut IClassFactory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&IID_IUnknown, riid) != false {
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IClassFactory, riid) != 0 {
+    } else if IsEqualGUID!(&IID_IClassFactory, riid) != false {
         *ppv = iface as *mut core::ffi::c_void;
     }
 
@@ -175,39 +175,24 @@ unsafe extern "system" fn ClassFactory_QueryInterface(iface: *mut IClassFactory,
     E_NOINTERFACE
 }
 unsafe extern "system" fn ClassFactory_AddRef(iface: *mut IClassFactory) -> ULONG {
-    // TRACE("(%p)\n", iface);
+    TRACE!("(%p)\n", iface);
     2
 }
 unsafe extern "system" fn ClassFactory_Release(iface: *mut IClassFactory) -> ULONG {
-    // TRACE("(%p)\n", iface);
+    TRACE!("(%p)\n", iface);
     1
 }
 unsafe extern "system" fn ClassFactory_LockServer(
     iface: *mut IClassFactory,
     fLock: BOOL,
 ) -> HRESULT {
-    // TRACE("(%p)->(%x)\n", iface, fLock);
+    TRACE!("(%p)->(%x)\n", iface, fLock);
     S_OK
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, lpv: LPVOID) -> BOOL {
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_TRACE as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/ieframe_main.c\0"
-                .as_ptr() as *const i8,
-            b"DllMain\0".as_ptr() as *const i8,
-            200i32,
-            b"(%p %ld %p)\n\0".as_ptr() as *const i8,
-            hInstDLL,
-            fdwReason,
-            lpv,
-        );
-    }
+    WINE_TRACE!("(%p %ld %p)\n", hInstDLL, fdwReason, lpv);
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             ieframe_instance = hInstDLL;
@@ -223,28 +208,28 @@ pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, lpv
         }
         _ => {}
     }
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, ppv: *mut LPVOID) -> HRESULT {
-    if IsEqualGUID(&CLSID_WebBrowser, rclsid) {
+    if IsEqualGUID!(&CLSID_WebBrowser, rclsid) {
         return IClassFactory_QueryInterface(&raw mut WebBrowserFactory, riid, ppv);
     }
 
-    if IsEqualGUID(&CLSID_WebBrowser_V1, rclsid) {
+    if IsEqualGUID!(&CLSID_WebBrowser_V1, rclsid) {
         return IClassFactory_QueryInterface(&raw mut WebBrowserV1Factory, riid, ppv);
     }
 
-    if IsEqualGUID(rclsid, &CLSID_InternetShortcut) {
+    if IsEqualGUID!(rclsid, &CLSID_InternetShortcut) {
         return IClassFactory_QueryInterface(&raw mut InternetShortcutFactory, riid, ppv);
     }
 
-    if IsEqualGUID(&CLSID_CUrlHistory, rclsid) {
+    if IsEqualGUID!(&CLSID_CUrlHistory, rclsid) {
         return IClassFactory_QueryInterface(&raw mut CUrlHistoryFactory, riid, ppv);
     }
 
-    if IsEqualGUID(&CLSID_Internet, rclsid) {
+    if IsEqualGUID!(&CLSID_Internet, rclsid) {
         return IClassFactory_QueryInterface(&raw mut CInternetFolderFactory, riid, ppv);
     }
 
@@ -254,17 +239,19 @@ pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, 
 
 #[no_mangle]
 pub unsafe extern "system" fn DllCanUnloadNow() -> HRESULT {
+    TRACE!("()\n");
     return if module_ref != 0 { S_FALSE } else { S_OK };
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IEGetWriteableHKCU(pkey: *mut HKEY) -> HRESULT {
-    // FIXME("(%p) stub\n", pkey);
+    FIXME!("(%p) stub\n", pkey);
     E_NOTIMPL
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SetQueryNetSessionCount(session_op: DWORD) -> LONG {
+    TRACE!("(%lx)\n", session_op);
     static mut session_count: LONG = 0;
 
     match session_op {

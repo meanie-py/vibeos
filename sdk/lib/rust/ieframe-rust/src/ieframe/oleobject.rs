@@ -4,8 +4,7 @@ use crate::ieframe::dochost::deactivate_document;
 use crate::ieframe::dochost::on_commandstate_change;
 use crate::ieframe::dochost::process_dochost_tasks;
 use crate::ieframe::dochost::release_dochost_client;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -15,6 +14,7 @@ static mut shell_embedding_atom: ATOM = 0 as ATOM;
 pub const WINE_DEFAULT_DEBUG_CHANNEL_IEFRAME: () = ();
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct EnumOLEVERB {
     pub IEnumOLEVERB_iface: IEnumOLEVERB,
     pub ref_: LONG,
@@ -79,18 +79,18 @@ unsafe extern "system" fn shell_embedding_proc(
         WM_SIZE => {
             return resize_window(
                 This,
-                LOWORD(lParam as usize) as LONG,
-                HIWORD(lParam as usize) as LONG,
+                LOWORD!(lParam as usize) as LONG,
+                HIWORD!(lParam as usize) as LONG,
             );
         }
         WM_DOCHOSTTASK => {
             return process_dochost_tasks(&raw mut (*This).doc_host);
         }
         WM_SETFOCUS => {
-            notify_on_focus(This, TRUE);
+            notify_on_focus(This, (TRUE) as BOOL);
         }
         WM_KILLFOCUS => {
-            notify_on_focus(This, FALSE);
+            notify_on_focus(This, (FALSE) as BOOL);
         }
         _ => {}
     }
@@ -247,7 +247,7 @@ unsafe extern "C" fn activate_ui(This: *mut WebBrowser, active_site: *mut IOleCl
 
     if !(*This).inplace.is_null() {
         if !(*This).shell_embedding_hwnd.is_null() {
-            ShowWindow((*This).shell_embedding_hwnd, SW_SHOW);
+            ShowWindow((*This).shell_embedding_hwnd, (SW_SHOW as i32));
         }
         return S_OK;
     }
@@ -288,11 +288,11 @@ unsafe extern "C" fn activate_ui(This: *mut WebBrowser, active_site: *mut IOleCl
     }
 
     SetFocus((*This).shell_embedding_hwnd);
-    notify_on_focus(This, TRUE);
+    notify_on_focus(This, (TRUE) as BOOL);
 
     activate_document(&raw mut (*This).doc_host);
 
-    (*This).ui_activated = TRUE;
+    (*This).ui_activated = (TRUE as i32);
 
     return S_OK;
 }
@@ -328,7 +328,7 @@ unsafe extern "C" fn get_client_disp_property(client: *mut IOleClientSite, dispi
         dispid,
         core::ptr::addr_of!(IID_NULL),
         LOCALE_SYSTEM_DEFAULT,
-        DISPATCH_PROPERTYGET,
+        (DISPATCH_PROPERTYGET) as WORD,
         &mut dispparams,
         res,
         core::ptr::null_mut(),
@@ -345,10 +345,10 @@ unsafe extern "C" fn on_offlineconnected_change(This: *mut WebBrowser) -> HRESUL
 
     get_client_disp_property((*This).client, DISPID_AMBIENT_OFFLINEIFNOTCONNECTED, &mut offline);
 
-    if V_VT(&offline) == VT_BOOL {
-        IWebBrowser2_put_Offline(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface), V_BOOL(&offline));
-    } else if V_VT(&offline) != VT_EMPTY {
-        WARN!("wrong V_VT(silent) %d\n", V_VT(&offline));
+    if V_VT!(&offline) == VT_BOOL {
+        IWebBrowser2_put_Offline(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface), V_BOOL!(&offline));
+    } else if V_VT!(&offline) != VT_EMPTY {
+        WARN!("wrong V_VT(silent) %d\n", V_VT!(&offline) as i32);
     }
 
     S_OK
@@ -359,10 +359,10 @@ unsafe extern "C" fn on_silent_change(This: *mut WebBrowser) -> HRESULT {
 
     get_client_disp_property((*This).client, DISPID_AMBIENT_SILENT, &mut silent);
 
-    if V_VT(&mut silent) as i32 == VT_BOOL {
-        IWebBrowser2_put_Silent(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface), V_BOOL(&mut silent));
-    } else if V_VT(&mut silent) as i32 != VT_EMPTY {
-        WARN!("wrong V_VT(silent) %d\n", V_VT(&mut silent) as i32);
+    if V_VT!(&mut silent) as i32 == (VT_BOOL as i32) {
+        IWebBrowser2_put_Silent(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface), V_BOOL!(&mut silent));
+    } else if V_VT!(&mut silent) as i32 != (VT_EMPTY as i32) {
+        WARN!("wrong V_VT(silent) %d\n", V_VT!(&mut silent) as i32);
     }
 
     S_OK
@@ -412,9 +412,9 @@ unsafe extern "system" fn EnumOLEVERB_QueryInterface(
 ) -> HRESULT {
     let This: *mut EnumOLEVERB = impl_from_IEnumOLEVERB(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IEnumOLEVERB_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IEnumOLEVERB, riid) {
+    } else if IsEqualGUID!(&raw const IID_IEnumOLEVERB, riid) {
         *ppv = &raw mut (*This).IEnumOLEVERB_iface as *mut core::ffi::c_void;
     } else {
         WARN!(
@@ -456,9 +456,10 @@ unsafe extern "system" fn EnumOLEVERB_Next(
     pceltFetched: *mut ULONG,
 ) -> HRESULT {
     let This: *mut EnumOLEVERB = impl_from_IEnumOLEVERB(iface);
+    TRACE!("(%p)->(%lu %p %p)\n", This, celt, rgelt, pceltFetched);
 
     static mut verbs: [OLEVERB; 5] = [
-        OLEVERB { lVerb: OLEIVERB_PRIMARY, lpszVerbName: core::ptr::null_mut(), fuFlags: 0, grfAttribs: 0 },
+        OLEVERB { lVerb: (OLEIVERB_PRIMARY as i32), lpszVerbName: core::ptr::null_mut(), fuFlags: 0, grfAttribs: 0 },
         OLEVERB { lVerb: OLEIVERB_INPLACEACTIVATE, lpszVerbName: core::ptr::null_mut(), fuFlags: 0, grfAttribs: 0 },
         OLEVERB { lVerb: OLEIVERB_UIACTIVATE, lpszVerbName: core::ptr::null_mut(), fuFlags: 0, grfAttribs: 0 },
         OLEVERB { lVerb: OLEIVERB_SHOW, lpszVerbName: core::ptr::null_mut(), fuFlags: 0, grfAttribs: 0 },
@@ -470,7 +471,7 @@ unsafe extern "system" fn EnumOLEVERB_Next(
         *pceltFetched = 0;
     }
 
-    if (*This).iter == ARRAY_SIZE!(verbs) {
+    if (*This).iter as usize == ARRAY_SIZE!(verbs) as usize {
         return S_FALSE;
     }
 
@@ -483,11 +484,13 @@ unsafe extern "system" fn EnumOLEVERB_Next(
 }
 unsafe extern "system" fn EnumOLEVERB_Skip(iface: *mut IEnumOLEVERB, celt: ULONG) -> HRESULT {
     let This: *mut EnumOLEVERB = impl_from_IEnumOLEVERB(iface);
+    TRACE!("(%p)->(%lu)\n", This, celt);
     let _ = celt;
     return S_OK;
 }
 unsafe extern "system" fn EnumOLEVERB_Reset(iface: *mut IEnumOLEVERB) -> HRESULT {
     let This: *mut EnumOLEVERB = impl_from_IEnumOLEVERB(iface);
+    TRACE!("(%p)\n", This);
 
     (*This).iter = 0;
     return S_OK;
@@ -495,7 +498,7 @@ unsafe extern "system" fn EnumOLEVERB_Reset(iface: *mut IEnumOLEVERB) -> HRESULT
 
 unsafe extern "system" fn EnumOLEVERB_Clone(iface: *mut IEnumOLEVERB, ppenum: *mut *mut IEnumOLEVERB) -> HRESULT {
     let This: *mut EnumOLEVERB = impl_from_IEnumOLEVERB(iface);
-    DPRINT1!("(%p)->(%p)\n", This, ppenum);
+    FIXME!("(%p)->(%p)\n", This, ppenum);
     return E_NOTIMPL;
 }
 
@@ -520,9 +523,10 @@ unsafe extern "system" fn OleObject_Release(iface: *mut IOleObject) -> ULONG {
 
 unsafe extern "system" fn OleObject_SetClientSite(iface: *mut IOleObject, pClientSite: LPOLECLIENTSITE) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p)\n", This, pClientSite);
     let mut hostui: *mut IDocHostUIHandler = core::ptr::null_mut();
     let mut olecmd: *mut IOleCommandTarget = core::ptr::null_mut();
-    let mut get_olecmd: BOOL = TRUE;
+    let mut get_olecmd: BOOL = (TRUE) as BOOL;
     let mut container: *mut IOleContainer = core::ptr::null_mut();
     let mut disp: *mut IDispatch = core::ptr::null_mut();
     let mut hres: HRESULT;
@@ -537,7 +541,7 @@ unsafe extern "system" fn OleObject_SetClientSite(iface: *mut IOleObject, pClien
     }
 
     if !(*This).client.is_null() && !pClientSite.is_null() {
-        get_olecmd = FALSE;
+        get_olecmd = (FALSE) as BOOL;
         olecmd = (*This).doc_host.olecmd;
         if !olecmd.is_null() {
             IOleCommandTarget_AddRef(olecmd);
@@ -547,8 +551,8 @@ unsafe extern "system" fn OleObject_SetClientSite(iface: *mut IOleObject, pClien
     release_client_site(This, pClientSite.is_null() as BOOL);
 
     if pClientSite.is_null() {
-        on_commandstate_change(&raw mut (*This).doc_host, CSC_NAVIGATEBACK, FALSE);
-        on_commandstate_change(&raw mut (*This).doc_host, CSC_NAVIGATEFORWARD, FALSE);
+        on_commandstate_change(&raw mut (*This).doc_host, CSC_NAVIGATEBACK, (FALSE) as BOOL);
+        on_commandstate_change(&raw mut (*This).doc_host, CSC_NAVIGATEFORWARD, (FALSE) as BOOL);
 
         if !(*This).doc_host.document.is_null() {
             deactivate_document(&raw mut (*This).doc_host);
@@ -643,6 +647,7 @@ unsafe extern "system" fn OleObject_SetClientSite(iface: *mut IOleObject, pClien
 }
 unsafe extern "system" fn OleObject_GetClientSite(iface: *mut IOleObject, ppClientSite: *mut LPOLECLIENTSITE) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p)\n", This, ppClientSite);
 
     if ppClientSite.is_null() {
         return E_INVALIDARG;
@@ -657,13 +662,14 @@ unsafe extern "system" fn OleObject_GetClientSite(iface: *mut IOleObject, ppClie
 }
 unsafe extern "system" fn OleObject_SetHostNames(iface: *mut IOleObject, szContainerApp: LPCOLESTR, szContainerObj: LPCOLESTR) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%s, %s)\n", This, debugstr_w(szContainerApp), debugstr_w(szContainerObj));
     if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
         DPRINT1!(
             "{:p}->({}, {})\n",
             This,
-            impl_from_IOleObject(szContainerApp as *const WCHAR),
+            debugstr_w(szContainerApp),
             debugstr_w(szContainerObj as *const WCHAR)
         );
     }
@@ -681,11 +687,11 @@ unsafe extern "C" fn deactivate_ui(This: *mut WebBrowser) {
         }
 
         if !(*This).inplace.is_null() {
-            IOleInPlaceSiteEx_OnUIDeactivate((*This).inplace, FALSE);
+            IOleInPlaceSiteEx_OnUIDeactivate((*This).inplace, (FALSE) as BOOL);
         }
-        notify_on_focus(This, FALSE);
+        notify_on_focus(This, (FALSE) as BOOL);
 
-        (*This).ui_activated = FALSE;
+        (*This).ui_activated = (FALSE as i32);
     }
 
     if !(*This).inplace.is_null() {
@@ -695,6 +701,7 @@ unsafe extern "C" fn deactivate_ui(This: *mut WebBrowser) {
 
 unsafe extern "system" fn OleObject_Close(iface: *mut IOleObject, dwSaveOption: DWORD) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%ld)\n", This, dwSaveOption);
     let mut client: *mut IOleClientSite;
     let mut hres: HRESULT;
 
@@ -720,11 +727,13 @@ unsafe extern "system" fn OleObject_Close(iface: *mut IOleObject, dwSaveOption: 
 
 unsafe extern "system" fn OleObject_SetMoniker(iface: *mut IOleObject, dwWhichMoniker: DWORD, pmk: *mut IMoniker) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)->(%ld, %p)\n", This, dwWhichMoniker, pmk);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn OleObject_GetMoniker(iface: *mut IOleObject, dwAssign: DWORD, dwWhichMoniker: DWORD, ppmk: *mut LPMONIKER) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)->(%ld, %ld, %p)\n", This, dwAssign, dwWhichMoniker, ppmk);
     E_NOTIMPL
 }
 unsafe extern "system" fn OleObject_InitFromData(
@@ -734,6 +743,7 @@ unsafe extern "system" fn OleObject_InitFromData(
     dwReserved: DWORD,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)->(%p, %d, %ld)\n", This, pDataObject, fCreation, dwReserved);
     return E_NOTIMPL;
 }
 
@@ -743,21 +753,7 @@ unsafe extern "system" fn OleObject_GetClipboardData(
     ppDataObject: *mut LPDATAOBJECT,
 ) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/oleobject.c\0".as_ptr() as *const i8,
-            b"OleObject_GetClipboardData\0".as_ptr() as *const i8,
-            665i32,
-            b"(%p)->(%ld, %p)\n\0".as_ptr() as *const i8,
-            This,
-            dwReserved,
-            ppDataObject,
-        );
-    }
+    WINE_FIXME!("(%p)->(%ld, %p)\n", This, dwReserved, ppDataObject);
     E_NOTIMPL
 }
 unsafe extern "system" fn OleObject_DoVerb(iface: *mut IOleObject, iVerb: LONG, lpmsg: *mut tagMSG, pActiveSite: LPOLECLIENTSITE, lindex: LONG, hwndParent: HWND, lprcPosRect: LPCRECT) -> HRESULT {
@@ -792,7 +788,7 @@ unsafe extern "system" fn OleObject_DoVerb(iface: *mut IOleObject, iVerb: LONG, 
                 (*This).inplace = core::ptr::null_mut();
             }
             if !(*This).shell_embedding_hwnd.is_null() {
-                ShowWindow((*This).shell_embedding_hwnd, SW_HIDE);
+                ShowWindow((*This).shell_embedding_hwnd, (SW_HIDE as i32));
             }
             return S_OK;
         }
@@ -805,6 +801,7 @@ unsafe extern "system" fn OleObject_DoVerb(iface: *mut IOleObject, iVerb: LONG, 
 }
 unsafe extern "system" fn OleObject_EnumVerbs(iface: *mut IOleObject, ppEnumOleVerb: *mut *mut IEnumOLEVERB) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p)\n", This, ppEnumOleVerb);
     let ret: *mut EnumOLEVERB;
 
     ret = malloc(core::mem::size_of::<EnumOLEVERB>()) as *mut EnumOLEVERB;
@@ -821,27 +818,32 @@ unsafe extern "system" fn OleObject_EnumVerbs(iface: *mut IOleObject, ppEnumOleV
 }
 unsafe extern "system" fn OleObject_Update(iface: *mut IOleObject) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn OleObject_IsUpToDate(iface: *mut IOleObject) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)\n", This);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn OleObject_GetUserClassID(iface: *mut IOleObject, pClsid: *mut CLSID) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p)\n", This, pClsid);
     *pClsid = if (*This).version == 1 { CLSID_WebBrowser_V1 } else { CLSID_WebBrowser };
     return S_OK;
 }
 
 unsafe extern "system" fn OleObject_GetUserType(iface: *mut IOleObject, dwFormOfType: DWORD, pszUserType: *mut LPOLESTR) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p, %ld, %p)\n", This, dwFormOfType, pszUserType);
     return OleRegGetUserType(&raw const CLSID_WebBrowser, dwFormOfType, pszUserType);
 }
 
 unsafe extern "system" fn OleObject_SetExtent(iface: *mut IOleObject, dwDrawAspect: DWORD, psizel: *mut SIZEL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%lx %p)\n", This, dwDrawAspect, psizel);
 
     /* Tests show that dwDrawAspect is ignored */
     (*This).extent = *psizel;
@@ -850,6 +852,7 @@ unsafe extern "system" fn OleObject_SetExtent(iface: *mut IOleObject, dwDrawAspe
 
 unsafe extern "system" fn OleObject_GetExtent(iface: *mut IOleObject, dwDrawAspect: DWORD, psizel: *mut SIZEL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%lx, %p)\n", This, dwDrawAspect, psizel);
 
     /* Tests show that dwDrawAspect is ignored */
     *psizel = (*This).extent;
@@ -862,6 +865,7 @@ unsafe extern "system" fn OleObject_Advise(
     pdwConnection: *mut DWORD,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p, %p)\n", This, pAdvSink, pdwConnection);
     let mut hr: HRESULT = S_OK;
 
     if pdwConnection.is_null() {
@@ -887,6 +891,7 @@ unsafe extern "system" fn OleObject_Advise(
 
 unsafe extern "system" fn OleObject_Unadvise(iface: *mut IOleObject, dwConnection: DWORD) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%ld)\n", This, dwConnection);
 
     if (*This).advise_holder.is_null() {
         return OLE_E_NOCONNECTION;
@@ -899,6 +904,7 @@ unsafe extern "system" fn OleObject_EnumAdvise(
     ppenumAdvise: *mut *mut IEnumSTATDATA,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    TRACE!("(%p)->(%p): returning E_NOTIMPL\n", This, ppenumAdvise);
 
     *ppenumAdvise = core::ptr::null_mut();
     return E_NOTIMPL;
@@ -906,27 +912,14 @@ unsafe extern "system" fn OleObject_EnumAdvise(
 
 unsafe extern "system" fn OleObject_GetMiscStatus(iface: *mut IOleObject, dwAspect: DWORD, pdwStatus: *mut DWORD) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleObject(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/oleobject.c\0" as *const u8 as *const i8,
-            b"OleObject_GetMiscStatus\0" as *const u8 as *const i8,
-            838i32,
-            b"(%p)->(%lx, %p)\n\0" as *const u8 as *const i8,
-            This,
-            dwAspect,
-            pdwStatus,
-        );
-    }
+    WINE_TRACE!("(%p)->(%lx, %p)\n", This, dwAspect, pdwStatus);
     *pdwStatus = (OLEMISC_SETCLIENTSITEFIRST | OLEMISC_ACTIVATEWHENVISIBLE | OLEMISC_INSIDEOUT
         | OLEMISC_CANTLINKINSIDE | OLEMISC_RECOMPOSEONRESIZE) as DWORD;
     return S_OK;
 }
 unsafe extern "system" fn OleObject_SetColorScheme(iface: *mut IOleObject, pLogpal: *mut LOGPALETTE) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleObject(iface);
+    FIXME!("(%p)->(%p)\n", This, pLogpal);
     E_NOTIMPL
 }
 
@@ -954,31 +947,20 @@ unsafe extern "system" fn OleInPlaceObject_Release(iface: *mut IOleInPlaceObject
 
 unsafe extern "system" fn OleInPlaceObject_GetWindow(iface: *mut IOleInPlaceObject, phwnd: *mut HWND) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
+    TRACE!("(%p)->(%p)\n", This, phwnd);
     *phwnd = (*This).shell_embedding_hwnd;
     return S_OK;
 }
 
 unsafe extern "system" fn OleInPlaceObject_ContextSensitiveHelp(iface: *mut IOleInPlaceObject, fEnterMode: BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/oleobject.c\0" as *const u8 as *const i8,
-            b"OleInPlaceObject_ContextSensitiveHelp\0" as *const u8 as *const i8,
-            923 as i32,
-            b"(%p)->(%x)\n\0" as *const u8 as *const i8,
-            This,
-            fEnterMode,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, fEnterMode);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn OleInPlaceObject_InPlaceDeactivate(iface: *mut IOleInPlaceObject) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
+    FIXME!("(%p)\n", This);
 
     if !(*This).inplace.is_null() {
         IOleInPlaceSiteEx_Release((*This).inplace);
@@ -990,6 +972,7 @@ unsafe extern "system" fn OleInPlaceObject_InPlaceDeactivate(iface: *mut IOleInP
 
 unsafe extern "system" fn OleInPlaceObject_UIDeactivate(iface: *mut IOleInPlaceObject) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
@@ -999,6 +982,7 @@ unsafe extern "system" fn OleInPlaceObject_SetObjectRects(
     lprcClipRect: LPCRECT,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
+    TRACE!("(%p)->(%s %s)\n", This, wine_dbgstr_rect(lprcPosRect), wine_dbgstr_rect(lprcClipRect));
 
     (*This).pos_rect = *lprcPosRect;
 
@@ -1022,6 +1006,7 @@ unsafe extern "system" fn OleInPlaceObject_SetObjectRects(
 }
 unsafe extern "system" fn OleInPlaceObject_ReactivateAndUndo(iface: *mut IOleInPlaceObject) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceObject(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "C" fn impl_from_IOleControl(iface: *mut IOleControl) -> *mut WebBrowser {
@@ -1045,18 +1030,21 @@ unsafe extern "system" fn OleControl_Release(iface: *mut IOleControl) -> ULONG {
 
 unsafe extern "system" fn OleControl_GetControlInfo(iface: *mut IOleControl, pCI: LPCONTROLINFO) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleControl(iface);
+    TRACE!("(%p)->(%p)\n", This, pCI);
 
     /* Tests show that this function should be not implemented */
     return E_NOTIMPL;
 }
 unsafe extern "system" fn OleControl_OnMnemonic(iface: *mut IOleControl, pMsg: *mut tagMSG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleControl(iface);
+    FIXME!("(%p)->(%p)\n", This, pMsg);
     let _ = pMsg;
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn OleControl_OnAmbientPropertyChange(iface: *mut IOleControl, dispID: DISPID) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleControl(iface);
+    TRACE!("(%p)->(%ld)\n", This, dispID);
 
     match dispID {
         DISPID_UNKNOWN => {
@@ -1079,6 +1067,7 @@ unsafe extern "system" fn OleControl_OnAmbientPropertyChange(iface: *mut IOleCon
 
 unsafe extern "system" fn OleControl_FreezeEvents(iface: *mut IOleControl, bFreeze: BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleControl(iface);
+    FIXME!("(%p)->(%x)\n", This, bFreeze);
     return E_NOTIMPL;
 }
 
@@ -1126,6 +1115,7 @@ unsafe extern "system" fn InPlaceActiveObject_TranslateAccelerator(
     lpmsg: LPMSG,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceActiveObject(iface);
+    TRACE!("(%p)->(%p)\n", This, lpmsg);
     let mut activeobj: *mut IOleInPlaceActiveObject = core::ptr::null_mut();
     let mut hr: HRESULT = S_FALSE;
 
@@ -1152,13 +1142,13 @@ unsafe extern "system" fn InPlaceActiveObject_OnFrameWindowActivate(
     fActivate: BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceActiveObject(iface);
-    DPRINT1!("(%p)->(%x)\n", This, fActivate);
+    FIXME!("(%p)->(%x)\n", This, fActivate);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn InPlaceActiveObject_OnDocWindowActivate(iface: *mut IOleInPlaceActiveObject, fActivate: BOOL) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleInPlaceActiveObject(iface);
-    DPRINT1!("(%p)->(%x)\n", This, fActivate);
+    FIXME!("(%p)->(%x)\n", This, fActivate);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn InPlaceActiveObject_ResizeBorder(
@@ -1168,29 +1158,13 @@ unsafe extern "system" fn InPlaceActiveObject_ResizeBorder(
     fFrameWindow: BOOL,
 ) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IOleInPlaceActiveObject(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/oleobject.c\0"
-                as *const u8 as *const i8,
-            b"InPlaceActiveObject_ResizeBorder\0" as *const u8 as *const i8,
-            1159i32,
-            b"(%p)->(%p %p %x)\n\0" as *const u8 as *const i8,
-            This,
-            lprcBorder,
-            pUIWindow,
-            fFrameWindow,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p %x)\n", This, lprcBorder, pUIWindow, fFrameWindow);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn InPlaceActiveObject_EnableModeless(iface: *mut IOleInPlaceActiveObject, fEnable: BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleInPlaceActiveObject(iface);
-    DPRINT1!("(%p)->(%x)\n", This, fEnable);
+    FIXME!("(%p)->(%x)\n", This, fEnable);
     E_NOTIMPL
 }
 
@@ -1219,11 +1193,12 @@ unsafe extern "system" fn WBOleCommandTarget_Release(iface: *mut IOleCommandTarg
 
 unsafe extern "system" fn WBOleCommandTarget_QueryStatus(iface: *mut IOleCommandTarget, pguidCmdGroup: *const GUID, cCmds: ULONG, prgCmds: *mut OLECMD, pCmdText: *mut OLECMDTEXT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IOleCommandTarget(iface);
+    TRACE!("(%p)->(%s %lu %p %p)\n", This, debugstr_guid(pguidCmdGroup), cCmds, prgCmds, pCmdText);
     let mut cmdtrg: *mut IOleCommandTarget = core::ptr::null_mut();
     let mut hres: HRESULT;
 
     if (*This).doc_host.document.is_null() {
-        return 0x80040104;
+        return 0x80040104u32 as HRESULT;
     }
 
     hres = IUnknown_QueryInterface((*This).doc_host.document, &IID_IOleCommandTarget, &mut cmdtrg as *mut *mut IOleCommandTarget as *mut LPVOID);
@@ -1263,10 +1238,10 @@ pub unsafe extern "C" fn WebBrowser_OleObject_Init(This: *mut WebBrowser) {
     let mut hdc: HDC = core::ptr::null_mut();
 
     /* default aspect ratio is 96dpi / 96dpi */
-    hdc = GetDC(0);
-    dpi_x = GetDeviceCaps(hdc, LOGPIXELSX) as DWORD;
-    dpi_y = GetDeviceCaps(hdc, LOGPIXELSY) as DWORD;
-    ReleaseDC(0, hdc);
+    hdc = GetDC(core::ptr::null_mut());
+    dpi_x = GetDeviceCaps(hdc, (LOGPIXELSX as i32)) as DWORD;
+    dpi_y = GetDeviceCaps(hdc, (LOGPIXELSY as i32)) as DWORD;
+    ReleaseDC(core::ptr::null_mut(), hdc);
 
     (*This).IOleObject_iface.lpVtbl = &raw const OleObjectVtbl;
     (*This).IOleInPlaceObject_iface.lpVtbl = &raw const OleInPlaceObjectVtbl;
@@ -1281,7 +1256,7 @@ pub unsafe extern "C" fn WebBrowser_OleObject_Init(This: *mut WebBrowser) {
 
 #[no_mangle]
 pub unsafe extern "C" fn WebBrowser_OleObject_Destroy(This: *mut WebBrowser) {
-    release_client_site(This, TRUE);
+    release_client_site(This, (TRUE) as BOOL);
 }
 
 // COM vtable tables — generated from oleobject.c by vtbl_gen.py
@@ -1355,7 +1330,7 @@ pub static OleInPlaceActiveObjectVtbl: IOleInPlaceActiveObjectVtbl = IOleInPlace
     Release: Some(InPlaceActiveObject_Release),
     GetWindow: Some(InPlaceActiveObject_GetWindow),
     ContextSensitiveHelp: Some(InPlaceActiveObject_ContextSensitiveHelp),
-    TranslateAcceleratorA: Some(InPlaceActiveObject_TranslateAccelerator),
+    TranslateAccelerator: Some(InPlaceActiveObject_TranslateAccelerator),
     OnFrameWindowActivate: Some(InPlaceActiveObject_OnFrameWindowActivate),
     OnDocWindowActivate: Some(InPlaceActiveObject_OnDocWindowActivate),
     ResizeBorder: Some(InPlaceActiveObject_ResizeBorder),

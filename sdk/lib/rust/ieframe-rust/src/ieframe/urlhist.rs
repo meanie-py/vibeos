@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -13,11 +13,11 @@ static mut UrlHistoryStg2: IUrlHistoryStg2 = unsafe {
 unsafe extern "system" fn UrlHistoryStg_QueryInterface(iface: *mut IUrlHistoryStg2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&IID_IUnknown, riid) {
+    if IsEqualGUID!(&IID_IUnknown, riid) {
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IUrlHistoryStg, riid) {
+    } else if IsEqualGUID!(&IID_IUrlHistoryStg, riid) {
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IUrlHistoryStg2, riid) {
+    } else if IsEqualGUID!(&IID_IUrlHistoryStg2, riid) {
         *ppv = iface as *mut core::ffi::c_void;
     }
 
@@ -44,7 +44,7 @@ unsafe extern "system" fn UrlHistoryStg_AddUrl(
     pocsTitle: LPCOLESTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%s %s %08lx)\n", debugstr_w(lpcsUrl), debugstr_w(pocsTitle), dwFlags);
+    FIXME!("(%s %s %08lx)\n", debugstr_w(lpcsUrl), debugstr_w(pocsTitle), dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_DeleteUrl(
@@ -52,7 +52,7 @@ unsafe extern "system" fn UrlHistoryStg_DeleteUrl(
     lpcsUrl: LPCOLESTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%s %08lx)\n", debugstr_w(lpcsUrl), dwFlags);
+    FIXME!("(%s %08lx)\n", debugstr_w(lpcsUrl), dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_QueryUrl(
@@ -61,7 +61,7 @@ unsafe extern "system" fn UrlHistoryStg_QueryUrl(
     dwFlags: DWORD,
     lpSTATURL: LPSTATURL,
 ) -> HRESULT {
-    // FIXME("(%s %08lx %p)\n", debugstr_w(lpcsUrl), dwFlags, lpSTATURL);
+    FIXME!("(%s %08lx %p)\n", debugstr_w(lpcsUrl), dwFlags, lpSTATURL);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_BindToObject(
@@ -70,14 +70,14 @@ unsafe extern "system" fn UrlHistoryStg_BindToObject(
     riid: REFIID,
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("(%s %s %p)\n", debugstr_w(lpcsUrl), debugstr_guid(riid), ppv);
+    FIXME!("(%s %s %p)\n", debugstr_w(lpcsUrl), debugstr_guid(riid), ppv);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_EnumUrls(
     iface: *mut IUrlHistoryStg2,
     ppEnum: *mut *mut IEnumSTATURL,
 ) -> HRESULT {
-    // FIXME("(%p)\n", ppEnum);
+    FIXME!("(%p)\n", ppEnum);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_AddUrlAndNotify(
@@ -89,20 +89,15 @@ unsafe extern "system" fn UrlHistoryStg_AddUrlAndNotify(
     poctNotify: *mut IOleCommandTarget,
     punkISFolder: *mut IUnknown,
 ) -> HRESULT {
-    // FIXME("(%s %s %08lx %x %p %p)\n", debugstr_w(pocsUrl), debugstr_w(pocsTitle), dwFlags, fWriteHistory, poctNotify, punkISFolder);
+    FIXME!("(%s %s %08lx %x %p %p)\n", debugstr_w(pocsUrl), debugstr_w(pocsTitle), dwFlags, fWriteHistory, poctNotify, punkISFolder);
     E_NOTIMPL
 }
 unsafe extern "system" fn UrlHistoryStg_ClearHistory(iface: *mut IUrlHistoryStg2) -> HRESULT {
-    // FIXME("()\n");
+    FIXME!("()\n");
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "system" fn CUrlHistory_Create(
-    iface: *mut IClassFactory,
-    pOuter: *mut IUnknown,
-    riid: *const IID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn CUrlHistory_Create(iface: *mut IClassFactory, pOuter: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     if !pOuter.is_null() {
         return CLASS_E_NOAGGREGATION;
     }

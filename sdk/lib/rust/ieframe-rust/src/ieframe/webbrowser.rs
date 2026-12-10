@@ -16,10 +16,9 @@ use crate::ieframe::navigate::go_home;
 use crate::ieframe::navigate::navigate_url;
 use crate::ieframe::dochost::refresh_document;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 unsafe extern "C" fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut WebBrowser {
     return CONTAINING_RECORD!(iface, WebBrowser, IUnknown_inner);
@@ -32,69 +31,69 @@ unsafe extern "system" fn WebBrowser_QueryInterface(iface: *mut IUnknown, riid: 
     }
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IUnknown_inner as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDispatch, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDispatch, riid) {
         *ppv = &raw mut (*This).IWebBrowser2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IWebBrowser, riid) {
+    } else if IsEqualGUID!(&raw const IID_IWebBrowser, riid) {
         *ppv = &raw mut (*This).IWebBrowser2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IWebBrowserApp, riid) {
+    } else if IsEqualGUID!(&raw const IID_IWebBrowserApp, riid) {
         *ppv = &raw mut (*This).IWebBrowser2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IWebBrowser2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IWebBrowser2, riid) {
         *ppv = &raw mut (*This).IWebBrowser2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleObject, riid) {
         *ppv = &raw mut (*This).IOleObject_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleWindow, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleWindow, riid) {
         *ppv = &raw mut (*This).IOleInPlaceObject_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceObject, riid) {
         *ppv = &raw mut (*This).IOleInPlaceObject_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleControl, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleControl, riid) {
         *ppv = &raw mut (*This).IOleControl_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersist, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPersist, riid) {
         *ppv = &raw mut (*This).IPersistStorage_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistStorage, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPersistStorage, riid) {
         *ppv = &raw mut (*This).IPersistStorage_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistMemory, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPersistMemory, riid) {
         *ppv = &raw mut (*This).IPersistMemory_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IPersistStreamInit, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPersistStreamInit, riid) {
         *ppv = &raw mut (*This).IPersistStreamInit_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IProvideClassInfo, riid) {
+    } else if IsEqualGUID!(&raw const IID_IProvideClassInfo, riid) {
         *ppv = &raw mut (*This).IProvideClassInfo2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IProvideClassInfo2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IProvideClassInfo2, riid) {
         *ppv = &raw mut (*This).IProvideClassInfo2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IConnectionPointContainer, riid) {
+    } else if IsEqualGUID!(&raw const IID_IConnectionPointContainer, riid) {
         *ppv = &raw mut (*This).doc_host.cps.IConnectionPointContainer_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IViewObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IViewObject, riid) {
         *ppv = &raw mut (*This).IViewObject2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IViewObject2, riid) {
+    } else if IsEqualGUID!(&raw const IID_IViewObject2, riid) {
         *ppv = &raw mut (*This).IViewObject2_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceActiveObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceActiveObject, riid) {
         *ppv = &raw mut (*This).IOleInPlaceActiveObject_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IOleCommandTarget, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleCommandTarget, riid) {
         *ppv = &raw mut (*This).IOleCommandTarget_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IServiceProvider, riid) {
+    } else if IsEqualGUID!(&raw const IID_IServiceProvider, riid) {
         *ppv = &raw mut (*This).IServiceProvider_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IDataObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IDataObject, riid) {
         *ppv = &raw mut (*This).IDataObject_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IQuickActivate, riid) {
+    } else if IsEqualGUID!(&raw const IID_IQuickActivate, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IRunnableObject, riid) {
+    } else if IsEqualGUID!(&raw const IID_IRunnableObject, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IPerPropertyBrowsing, riid) {
+    } else if IsEqualGUID!(&raw const IID_IPerPropertyBrowsing, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IOleCache, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleCache, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IOleInPlaceSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleInPlaceSite, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IObjectWithSite, riid) {
+    } else if IsEqualGUID!(&raw const IID_IObjectWithSite, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IViewObjectEx, riid) {
+    } else if IsEqualGUID!(&raw const IID_IViewObjectEx, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IOleLink, riid) {
+    } else if IsEqualGUID!(&raw const IID_IOleLink, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IMarshal, riid) {
+    } else if IsEqualGUID!(&raw const IID_IMarshal, riid) {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IStdMarshalInfo, riid) {
+    } else if IsEqualGUID!(&raw const IID_IStdMarshalInfo, riid) {
         /* This is implemented since IE10 */
         WARN!("(%p)->(IID_IStdMarshalInfo %p) returning NULL\n", This, ppv);
         return E_NOINTERFACE;
@@ -168,6 +167,7 @@ unsafe extern "system" fn WebBrowser2_Release(iface: *mut IWebBrowser2) -> ULONG
 
 unsafe extern "system" fn WebBrowser_GetTypeInfoCount(iface: *mut IWebBrowser2, pctinfo: *mut UINT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pctinfo);
 
     *pctinfo = 1;
     return S_OK;
@@ -175,6 +175,7 @@ unsafe extern "system" fn WebBrowser_GetTypeInfoCount(iface: *mut IWebBrowser2, 
 
 unsafe extern "system" fn WebBrowser_GetTypeInfo(iface: *mut IWebBrowser2, iTInfo: UINT, lcid: LCID, ppTInfo: *mut LPTYPEINFO) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%d %ld %p)\n", This, iTInfo, lcid, ppTInfo);
     let mut typeinfo: *mut ITypeInfo = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -190,6 +191,7 @@ unsafe extern "system" fn WebBrowser_GetTypeInfo(iface: *mut IWebBrowser2, iTInf
 
 unsafe extern "system" fn WebBrowser_GetIDsOfNames(iface: *mut IWebBrowser2, riid: REFIID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%s %p %d %ld %p)\n", This, debugstr_guid(riid), rgszNames, cNames, lcid, rgDispId);
     let mut typeinfo: *mut ITypeInfo = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -203,6 +205,7 @@ unsafe extern "system" fn WebBrowser_GetIDsOfNames(iface: *mut IWebBrowser2, rii
 
 unsafe extern "system" fn WebBrowser_Invoke(iface: *mut IWebBrowser2, dispIdMember: DISPID, riid: REFIID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%ld %s %ld %08x %p %p %p %p)\n", This, dispIdMember, debugstr_guid(riid), lcid, wFlags as i32, pDispParams, pVarResult, pExepInfo, puArgErr);
     let mut typeinfo: *mut ITypeInfo = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -211,26 +214,30 @@ unsafe extern "system" fn WebBrowser_Invoke(iface: *mut IWebBrowser2, dispIdMemb
         return hres;
     }
 
-    return ITypeInfo_Invoke(typeinfo, &mut (*This).IWebBrowser2_iface, dispIdMember, wFlags, pDispParams,
+    return ITypeInfo_Invoke(typeinfo, (&raw mut (*This).IWebBrowser2_iface).cast(), dispIdMember, wFlags, pDispParams,
             pVarResult, pExepInfo, puArgErr);
 }
 unsafe extern "system" fn WebBrowser_GoBack(mut iface: *mut IWebBrowser2) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)\n", This);
     return go_back(&raw mut (*This).doc_host);
 }
 
 unsafe extern "system" fn WebBrowser_GoForward(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)\n", This);
     return go_forward(core::ptr::addr_of_mut!((*This).doc_host));
 }
 
 unsafe extern "system" fn WebBrowser_GoHome(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)\n", This);
     return go_home(core::ptr::addr_of_mut!((*This).doc_host));
 }
 
 unsafe extern "system" fn WebBrowser_GoSearch(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)\n", This);
     E_NOTIMPL
 }
 unsafe extern "system" fn WebBrowser_Navigate(
@@ -242,6 +249,7 @@ unsafe extern "system" fn WebBrowser_Navigate(
     Headers: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%s %s %s %s %s)\n", This, debugstr_w(szUrl), debugstr_variant(Flags), debugstr_variant(TargetFrameName), debugstr_variant(PostData), debugstr_variant(Headers));
 
     return navigate_url(
         &raw mut (*This).doc_host,
@@ -255,21 +263,25 @@ unsafe extern "system" fn WebBrowser_Navigate(
 
 unsafe extern "system" fn WebBrowser_Refresh(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)\n", This);
 
     return refresh_document(core::ptr::addr_of_mut!((*This).doc_host), core::ptr::null_mut());
 }
 
 unsafe extern "system" fn WebBrowser_Refresh2(iface: *mut IWebBrowser2, Level: *mut VARIANT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%s)\n", This, debugstr_variant(Level));
 
     return refresh_document(core::ptr::addr_of_mut!((*This).doc_host), Level);
 }
 unsafe extern "system" fn WebBrowser_Stop(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)\n", This);
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_get_Application(iface: *mut IWebBrowser2, ppDisp: *mut *mut IDispatch) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, ppDisp);
 
     if ppDisp.is_null() {
         return E_POINTER;
@@ -284,12 +296,13 @@ unsafe extern "system" fn WebBrowser_get_Parent(
     ppDisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
-    DPRINT1!("(%p)->(%p)\n", This, ppDisp);
+    FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn WebBrowser_get_Container(iface: *mut IWebBrowser2, ppDisp: *mut *mut IDispatch) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
 }
 
@@ -298,6 +311,7 @@ unsafe extern "system" fn WebBrowser_get_Document(
     ppDisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, ppDisp);
     let mut disp: *mut IDispatch = core::ptr::null_mut();
 
     if !(*This).doc_host.document.is_null() {
@@ -325,6 +339,7 @@ unsafe extern "system" fn WebBrowser_get_TopLevelContainer(
     pBool: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, pBool);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn WebBrowser_get_Type(
@@ -332,17 +347,20 @@ unsafe extern "system" fn WebBrowser_get_Type(
     Type: *mut BSTR,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, Type);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn WebBrowser_get_Left(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pl);
 
     *pl = (*This).pos_rect.left;
     S_OK
 }
 unsafe extern "system" fn WebBrowser_put_Left(iface: *mut IWebBrowser2, Left: LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%ld)\n", This, Left);
     let mut rect: RECT = core::mem::zeroed();
 
     if (*This).inplace.is_null() {
@@ -357,12 +375,14 @@ unsafe extern "system" fn WebBrowser_put_Left(iface: *mut IWebBrowser2, Left: LO
 
 unsafe extern "system" fn WebBrowser_get_Top(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pl);
 
     *pl = (*This).pos_rect.top;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_Top(iface: *mut IWebBrowser2, Top: LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%ld)\n", This, Top);
     let mut rect: RECT = core::mem::zeroed();
 
     if (*This).inplace.is_null() {
@@ -379,6 +399,7 @@ unsafe extern "system" fn WebBrowser_put_Top(iface: *mut IWebBrowser2, Top: LONG
 
 unsafe extern "system" fn WebBrowser_get_Width(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pl);
 
     *pl = (*This).pos_rect.right - (*This).pos_rect.left;
     return S_OK;
@@ -404,6 +425,7 @@ unsafe extern "system" fn WebBrowser_put_Width(iface: *mut IWebBrowser2, Width: 
 
 unsafe extern "system" fn WebBrowser_get_Height(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pl);
 
     *pl = (*This).pos_rect.bottom - (*This).pos_rect.top;
     return S_OK;
@@ -411,6 +433,7 @@ unsafe extern "system" fn WebBrowser_get_Height(iface: *mut IWebBrowser2, pl: *m
 
 unsafe extern "system" fn WebBrowser_put_Height(iface: *mut IWebBrowser2, Height: LONG) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%ld)\n", This, Height);
     let mut rect: RECT = core::mem::zeroed();
 
     if (*This).inplace.is_null() {
@@ -425,6 +448,7 @@ unsafe extern "system" fn WebBrowser_put_Height(iface: *mut IWebBrowser2, Height
 
 unsafe extern "system" fn WebBrowser_get_LocationName(iface: *mut IWebBrowser2, LocationName: *mut BSTR) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, LocationName);
     let mut doc: *mut IHTMLDocument2 = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -432,7 +456,7 @@ unsafe extern "system" fn WebBrowser_get_LocationName(iface: *mut IWebBrowser2, 
         && (IUnknown_QueryInterface((*This).doc_host.document, &IID_IHTMLDocument2, &mut doc as *mut *mut IHTMLDocument2 as *mut *mut core::ffi::c_void) >= 0)
     {
         hres = IHTMLDocument2_get_title(doc, LocationName);
-        if hres == S_OK && !SysStringLen(*LocationName) {
+        if hres == S_OK && ((SysStringLen(*LocationName)) == 0) {
             SysFreeString(*LocationName);
             hres = get_location_url(&mut (*This).doc_host, LocationName);
         }
@@ -447,6 +471,7 @@ unsafe extern "system" fn WebBrowser_get_LocationName(iface: *mut IWebBrowser2, 
 
 unsafe extern "system" fn WebBrowser_get_LocationURL(iface: *mut IWebBrowser2, LocationURL: *mut BSTR) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, LocationURL);
     return get_location_url(core::ptr::addr_of_mut!((*This).doc_host), LocationURL);
 }
 unsafe extern "system" fn WebBrowser_get_Busy(
@@ -454,12 +479,14 @@ unsafe extern "system" fn WebBrowser_get_Busy(
     pBool: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pBool);
 
     *pBool = (*This).doc_host.busy;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_Quit(iface: *mut IWebBrowser2) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)\n", This);
 
     /* It's a InternetExplorer specific method, we have nothing to do here. */
     return E_FAIL;
@@ -467,6 +494,7 @@ unsafe extern "system" fn WebBrowser_Quit(iface: *mut IWebBrowser2) -> HRESULT {
 
 unsafe extern "system" fn WebBrowser_ClientToWindow(iface: *mut IWebBrowser2, pcx: *mut i32, pcy: *mut i32) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p %p)\n", This, pcx, pcy);
     E_NOTIMPL
 }
 
@@ -476,7 +504,7 @@ unsafe extern "system" fn WebBrowser_PutProperty(iface: *mut IWebBrowser2, szPro
 }
 unsafe extern "system" fn WebBrowser_GetProperty(iface: *mut IWebBrowser2, szProperty: BSTR, pvtValue: *mut VARIANT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
-    DPRINT1!("(%p)->(%s %s)\n", This, debugstr_w(szProperty as *const WCHAR), debugstr_variant(pvtValue));
+    FIXME!("(%p)->(%s %s)\n", This, debugstr_w(szProperty as *const WCHAR), debugstr_variant(pvtValue));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn WebBrowser_get_Name(iface: *mut IWebBrowser2, Name: *mut BSTR) -> HRESULT {
@@ -493,6 +521,7 @@ unsafe extern "system" fn WebBrowser_get_Name(iface: *mut IWebBrowser2, Name: *m
 }
 unsafe extern "system" fn WebBrowser_get_HWND(iface: *mut IWebBrowser2, pHWND: *mut SHANDLE_PTR) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pHWND);
 
     *pHWND = 0;
     return E_FAIL;
@@ -502,16 +531,19 @@ unsafe extern "system" fn WebBrowser_get_FullName(
     FullName: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, FullName);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn WebBrowser_get_Path(iface: *mut IWebBrowser2, Path: *mut BSTR) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, Path);
     let _ = Path;
     E_NOTIMPL
 }
 unsafe extern "system" fn WebBrowser_get_Visible(iface: *mut IWebBrowser2, pBool: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pBool);
 
     *pBool = (*This).visible;
     return S_OK;
@@ -521,6 +553,7 @@ unsafe extern "system" fn WebBrowser_put_Visible(
     Value: VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -533,7 +566,7 @@ unsafe extern "system" fn WebBrowser_put_Visible(
 
     arg.n1.n2.vt = VT_BOOL;
     arg.n1.n2.n3.boolVal = Value;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONVISIBLE, core::ptr::addr_of_mut!(dispparams));
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONVISIBLE) as DISPID, core::ptr::addr_of_mut!(dispparams));
 
     return S_OK;
 }
@@ -542,6 +575,7 @@ unsafe extern "system" fn WebBrowser_get_StatusBar(
     pBool: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pBool);
 
     *pBool = (*This).status_bar;
     return S_OK;
@@ -549,6 +583,7 @@ unsafe extern "system" fn WebBrowser_get_StatusBar(
 
 unsafe extern "system" fn WebBrowser_put_StatusBar(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -562,31 +597,35 @@ unsafe extern "system" fn WebBrowser_put_StatusBar(iface: *mut IWebBrowser2, Val
     /* In opposition to InternetExplorer, all we should do here is
      * inform the embedder about the status bar change. */
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = Value;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONSTATUSBAR, core::ptr::addr_of_mut!(dispparams));
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = Value;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONSTATUSBAR) as DISPID, core::ptr::addr_of_mut!(dispparams));
 
     S_OK
 }
 
 unsafe extern "system" fn WebBrowser_get_StatusText(iface: *mut IWebBrowser2, StatusText: *mut BSTR) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, StatusText);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn WebBrowser_put_StatusText(iface: *mut IWebBrowser2, StatusText: BSTR) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%s)\n", This, debugstr_w(StatusText));
     E_NOTIMPL
 }
 
 unsafe extern "system" fn WebBrowser_get_ToolBar(iface: *mut IWebBrowser2, Value: *mut i32) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, Value);
 
-    *Value = (*This).tool_bar;
+    *Value = ((*This).tool_bar) as _;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_ToolBar(iface: *mut IWebBrowser2, Value: i32) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -600,21 +639,23 @@ unsafe extern "system" fn WebBrowser_put_ToolBar(iface: *mut IWebBrowser2, Value
     /* In opposition to InternetExplorer, all we should do here is
      * inform the embedder about the tool bar change. */
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = (*This).tool_bar;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONTOOLBAR, &mut dispparams);
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = (*This).tool_bar;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONTOOLBAR) as DISPID, &mut dispparams);
 
     return S_OK;
 }
 
 unsafe extern "system" fn WebBrowser_get_MenuBar(iface: *mut IWebBrowser2, Value: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, Value);
 
     *Value = (*This).menu_bar;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_MenuBar(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -628,20 +669,22 @@ unsafe extern "system" fn WebBrowser_put_MenuBar(iface: *mut IWebBrowser2, Value
     // In opposition to InternetExplorer, all we should do here is
     // inform the embedder about the menu bar change.
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = Value;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONMENUBAR, &mut dispparams);
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = Value;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONMENUBAR) as DISPID, &mut dispparams);
 
     S_OK
 }
 
 unsafe extern "system" fn WebBrowser_get_FullScreen(iface: *mut IWebBrowser2, pbFullScreen: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pbFullScreen);
     *pbFullScreen = (*This).full_screen;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_FullScreen(iface: *mut IWebBrowser2, bFullScreen: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, bFullScreen as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: &raw mut arg,
@@ -652,33 +695,34 @@ unsafe extern "system" fn WebBrowser_put_FullScreen(iface: *mut IWebBrowser2, bF
 
     (*This).full_screen = if bFullScreen != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = bFullScreen;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONFULLSCREEN, &mut dispparams);
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = bFullScreen;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONFULLSCREEN) as DISPID, &mut dispparams);
 
     S_OK
 }
 unsafe extern "system" fn WebBrowser_Navigate2(iface: *mut IWebBrowser2, URL: *mut VARIANT, Flags: *mut VARIANT, TargetFrameName: *mut VARIANT, PostData: *mut VARIANT, Headers: *mut VARIANT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%s %s %s %s %s)\n", This, debugstr_variant(URL), debugstr_variant(Flags), debugstr_variant(TargetFrameName), debugstr_variant(PostData), debugstr_variant(Headers));
     let mut url: LPCWSTR;
 
     if (*This).client.is_null() {
         return E_FAIL;
     }
 
-    if !URL {
+    if (URL).is_null() {
         return S_OK;
     }
 
-    match V_VT(URL) {
-        x if x == VT_BSTR => {
-            url = V_BSTR(URL);
+    match (V_VT!(URL)) as i32 {
+        x if (x) as i32 == VT_BSTR => {
+            url = V_BSTR!(URL);
         }
-        x if x == VT_BSTR | VT_BYREF => {
-            url = *V_BSTRREF(URL);
+        x if (x) as i32 == VT_BSTR | VT_BYREF => {
+            url = *V_BSTRREF!(URL);
         }
         _ => {
-            FIXME!("Unsupported V_VT(URL) %d\n", V_VT(URL));
+            FIXME!("Unsupported V_VT(URL) %d\n", V_VT!(URL) as i32);
             return E_INVALIDARG;
         }
     }
@@ -691,6 +735,7 @@ unsafe extern "system" fn WebBrowser_QueryStatusWB(
     pcmdf: *mut OLECMDF,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%d %p)\n", This, cmdID, pcmdf);
     let mut target: *mut IOleCommandTarget = core::ptr::null_mut();
     let mut ole_command: [OLECMD; 1] = [OLECMD { cmdID: 0, cmdf: 0 }; 1];
     let mut hres: HRESULT;
@@ -747,6 +792,7 @@ unsafe extern "system" fn WebBrowser_QueryStatusWB(
 
 unsafe extern "system" fn WebBrowser_ExecWB(iface: *mut IWebBrowser2, cmdID: OLECMDID, cmdexecopt: OLECMDEXECOPT, pvaIn: *mut VARIANT, pvaOut: *mut VARIANT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%d %d %s %p)\n", This, cmdID, cmdexecopt, debugstr_variant(pvaIn), pvaOut);
     let mut target: *mut IOleCommandTarget = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -775,33 +821,20 @@ unsafe extern "system" fn WebBrowser_ExecWB(iface: *mut IWebBrowser2, cmdID: OLE
 
 unsafe extern "system" fn WebBrowser_ShowBrowserBar(iface: *mut IWebBrowser2, pvaClsid: *mut VARIANT, pvarShow: *mut VARIANT, pvarSize: *mut VARIANT) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/webbrowser.c\0" as *const u8 as *const i8,
-            b"WebBrowser_ShowBrowserBar\0" as *const u8 as *const i8,
-            922i32,
-            b"(%p)->(%s %s %s)\n\0" as *const u8 as *const i8,
-            This,
-            debugstr_variant(pvaClsid),
-            debugstr_variant(pvarShow),
-            debugstr_variant(pvarSize),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s %s %s)\n", This, debugstr_variant(pvaClsid), debugstr_variant(pvarShow), debugstr_variant(pvarSize));
     E_NOTIMPL
 }
 
 unsafe extern "system" fn WebBrowser_get_ReadyState(iface: *mut IWebBrowser2, lpReadyState: *mut READYSTATE) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, lpReadyState);
     *lpReadyState = (*This).doc_host.ready_state;
     return S_OK;
 }
 
 unsafe extern "system" fn WebBrowser_get_Offline(iface: *mut IWebBrowser2, pbOffline: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pbOffline);
 
     *pbOffline = (*This).doc_host.offline;
     return S_OK;
@@ -809,6 +842,7 @@ unsafe extern "system" fn WebBrowser_get_Offline(iface: *mut IWebBrowser2, pbOff
 
 unsafe extern "system" fn WebBrowser_put_Offline(iface: *mut IWebBrowser2, bOffline: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, bOffline as i32);
 
     (*This).doc_host.offline = if bOffline != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
@@ -816,12 +850,14 @@ unsafe extern "system" fn WebBrowser_put_Offline(iface: *mut IWebBrowser2, bOffl
 
 unsafe extern "system" fn WebBrowser_get_Silent(iface: *mut IWebBrowser2, pbSilent: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pbSilent);
 
     *pbSilent = (*This).doc_host.silent;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_Silent(iface: *mut IWebBrowser2, bSilent: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, bSilent as i32);
 
     (*This).doc_host.silent = if bSilent != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
@@ -829,12 +865,14 @@ unsafe extern "system" fn WebBrowser_put_Silent(iface: *mut IWebBrowser2, bSilen
 
 unsafe extern "system" fn WebBrowser_get_RegisterAsBrowser(iface: *mut IWebBrowser2, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, pbRegister);
     *pbRegister = (*This).register_browser;
     S_OK
 }
 
 unsafe extern "system" fn WebBrowser_put_RegisterAsBrowser(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%x)\n", This, bRegister as i32);
 
     (*This).register_browser = if bRegister != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
@@ -842,6 +880,7 @@ unsafe extern "system" fn WebBrowser_put_RegisterAsBrowser(iface: *mut IWebBrows
 
 unsafe extern "system" fn WebBrowser_get_RegisterAsDropTarget(iface: *mut IWebBrowser2, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%p)\n", This, pbRegister);
 
     if pbRegister.is_null() {
         return E_INVALIDARG;
@@ -852,17 +891,20 @@ unsafe extern "system" fn WebBrowser_get_RegisterAsDropTarget(iface: *mut IWebBr
 }
 unsafe extern "system" fn WebBrowser_put_RegisterAsDropTarget(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    FIXME!("(%p)->(%x)\n", This, bRegister as i32);
     return S_OK;
 }
 
 unsafe extern "system" fn WebBrowser_get_TheaterMode(iface: *mut IWebBrowser2, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, pbRegister);
 
     *pbRegister = (*This).theater_mode;
     return S_OK;
 }
 unsafe extern "system" fn WebBrowser_put_TheaterMode(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, bRegister as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -876,15 +918,16 @@ unsafe extern "system" fn WebBrowser_put_TheaterMode(iface: *mut IWebBrowser2, b
     /* In opposition to InternetExplorer, all we should do here is
      * inform the embedder about the theater mode change. */
 
-    V_VT(core::ptr::addr_of_mut!(arg)) = VT_BOOL;
-    V_BOOL(core::ptr::addr_of_mut!(arg)) = bRegister;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONTHEATERMODE, core::ptr::addr_of_mut!(dispparams));
+    V_VT!(core::ptr::addr_of_mut!(arg)) = VT_BOOL;
+    V_BOOL!(core::ptr::addr_of_mut!(arg)) = bRegister;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONTHEATERMODE) as DISPID, core::ptr::addr_of_mut!(dispparams));
 
     S_OK
 }
 
 unsafe extern "system" fn WebBrowser_get_AddressBar(iface: *mut IWebBrowser2, Value: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, Value);
 
     *Value = (*This).address_bar;
     return S_OK;
@@ -894,6 +937,7 @@ unsafe extern "system" fn WebBrowser_put_AddressBar(
     Value: VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: &raw mut arg,
@@ -911,9 +955,9 @@ unsafe extern "system" fn WebBrowser_put_AddressBar(
     /* In opposition to InternetExplorer, all we should do here is
      * inform the embedder about the address bar change. */
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = Value;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_ONADDRESSBAR, &raw mut dispparams);
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = Value;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_ONADDRESSBAR) as DISPID, &raw mut dispparams);
 
     return S_OK;
 }
@@ -923,12 +967,14 @@ unsafe extern "system" fn WebBrowser_get_Resizable(
     Value: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%p)\n", This, Value);
 
     /* It's InternetExplorer object's method. We have nothing to do here. */
     return E_NOTIMPL;
 }
 unsafe extern "system" fn WebBrowser_put_Resizable(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IWebBrowser2(iface);
+    TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut arg: VARIANTARG = core::mem::zeroed();
     let mut dispparams: DISPPARAMS = DISPPARAMS {
         rgvarg: core::ptr::addr_of_mut!(arg),
@@ -940,9 +986,9 @@ unsafe extern "system" fn WebBrowser_put_Resizable(iface: *mut IWebBrowser2, Val
     /* In opposition to InternetExplorer, all we should do here is
      * inform the embedder about the resizable change. */
 
-    V_VT(&mut arg) = VT_BOOL;
-    V_BOOL(&mut arg) = Value;
-    call_sink((*This).doc_host.cps.wbe2, DISPID_WINDOWSETRESIZABLE, core::ptr::addr_of_mut!(dispparams));
+    V_VT!(&mut arg) = VT_BOOL;
+    V_BOOL!(&mut arg) = Value;
+    call_sink((*This).doc_host.cps.wbe2, (DISPID_WINDOWSETRESIZABLE) as DISPID, core::ptr::addr_of_mut!(dispparams));
 
     return S_OK;
 }
@@ -968,11 +1014,11 @@ unsafe extern "system" fn WBServiceProvider_Release(iface: *mut IServiceProvider
 unsafe extern "system" fn WBServiceProvider_QueryService(iface: *mut IServiceProvider, guidService: REFGUID, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID(&SID_SHTMLWindow, riid) {
+    if IsEqualGUID!(&SID_SHTMLWindow, riid) {
         return IHTMLWindow2_QueryInterface(&mut (*This).doc_host.html_window.IHTMLWindow2_iface, riid, ppv);
     }
 
-    if IsEqualGUID(&IID_IBrowserService2, riid) {
+    if IsEqualGUID!(&IID_IBrowserService2, riid) {
         *ppv = core::ptr::null_mut();
         return E_FAIL;
     }
@@ -1020,10 +1066,11 @@ unsafe extern "C" fn create_webbrowser(
     riid: *const IID,
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("(%p %s %p) version=%d\n", outer, debugstr_guid(riid), ppv, version);
     let mut ret: *mut WebBrowser;
     let mut hres: HRESULT;
 
-    if !outer.is_null() && !IsEqualIID(riid, &raw const IID_IUnknown) {
+    if !outer.is_null() && ((IsEqualIID!(riid, &raw const IID_IUnknown)) == 0) {
         return CLASS_E_NOAGGREGATION;
     }
 
@@ -1066,22 +1113,12 @@ unsafe extern "C" fn create_webbrowser(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn WebBrowserV1_Create(
-    iface: *mut IClassFactory,
-    pOuter: *mut IUnknown,
-    riid: REFIID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn WebBrowserV1_Create(iface: *mut IClassFactory, pOuter: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     return create_webbrowser(1, pOuter, riid, ppv);
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn WebBrowser_Create(
-    iface: *mut IClassFactory,
-    pOuter: *mut IUnknown,
-    riid: *const IID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn WebBrowser_Create(iface: *mut IClassFactory, pOuter: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     return create_webbrowser(2, pOuter, riid, ppv);
 }
 

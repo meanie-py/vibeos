@@ -1,9 +1,9 @@
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct InternetShortcut {
     pub IUniformResourceLocatorA_iface: IUniformResourceLocatorA,
     pub IUniformResourceLocatorW_iface: IUniformResourceLocatorW,
@@ -43,7 +43,7 @@ unsafe extern "C" fn run_winemenubuilder(args: *const WCHAR) -> BOOL {
     let mut si: STARTUPINFOW = core::mem::zeroed();
     let mut pi: PROCESS_INFORMATION = core::mem::zeroed();
     let mut ret: BOOL;
-    let mut app: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut app: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut redir: *mut core::ffi::c_void = core::ptr::null_mut();
 
     GetSystemDirectoryW(app.as_mut_ptr(), MAX_PATH - ARRAY_SIZE!(menubuilder));
@@ -53,7 +53,7 @@ unsafe extern "C" fn run_winemenubuilder(args: *const WCHAR) -> BOOL {
         * core::mem::size_of::<WCHAR>() as LONG;
     buffer = malloc(len as usize) as LPWSTR;
     if buffer.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     lstrcpyW(buffer, app.as_ptr());
@@ -68,7 +68,7 @@ unsafe extern "C" fn run_winemenubuilder(args: *const WCHAR) -> BOOL {
         buffer,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
-        FALSE,
+        (FALSE) as BOOL,
         DETACHED_PROCESS,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
@@ -100,7 +100,7 @@ unsafe extern "C" fn StartLinkProcessor(szLink: LPCOLESTR) -> BOOL {
         + (lstrlenW(szLink as LPCWSTR) as LONG) * (core::mem::size_of::<WCHAR>() as LONG);
     buffer = malloc(len as usize) as LPWSTR;
     if buffer.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     swprintf(
@@ -119,20 +119,21 @@ unsafe extern "C" fn Unknown_QueryInterface(
     riid: *const IID,
     ppvObject: *mut PVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", This, debugstr_guid(riid), ppvObject);
     *ppvObject = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppvObject = &raw mut (*This).IUniformResourceLocatorA_iface as PVOID;
-    } else if IsEqualGUID(&raw const IID_IUniformResourceLocatorA, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IUniformResourceLocatorA, riid) != false {
         *ppvObject = &raw mut (*This).IUniformResourceLocatorA_iface as PVOID;
-    } else if IsEqualGUID(&raw const IID_IUniformResourceLocatorW, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IUniformResourceLocatorW, riid) != false {
         *ppvObject = &raw mut (*This).IUniformResourceLocatorW_iface as PVOID;
-    } else if IsEqualGUID(&raw const IID_IPersistFile, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPersistFile, riid) != false {
         *ppvObject = &raw mut (*This).IPersistFile_iface as PVOID;
-    } else if IsEqualGUID(&raw const IID_IPropertySetStorage, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IPropertySetStorage, riid) != false {
         *ppvObject = &raw mut (*This).IPropertySetStorage_iface as PVOID;
-    } else if IsEqualGUID(&raw const IID_IShellLinkA, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IShellLinkA, riid) != false {
         return E_NOINTERFACE;
-    } else if IsEqualGUID(&raw const IID_IShellLinkW, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IShellLinkW, riid) != false {
         return E_NOINTERFACE;
     } else {
         return E_NOINTERFACE;
@@ -142,10 +143,12 @@ unsafe extern "C" fn Unknown_QueryInterface(
 }
 
 unsafe extern "C" fn Unknown_AddRef(This: *mut InternetShortcut) -> ULONG {
+    TRACE!("(%p)\n", This);
     return InterlockedIncrement(core::ptr::addr_of_mut!((*This).refCount)) as ULONG;
 }
 
 unsafe extern "C" fn Unknown_Release(This: *mut InternetShortcut) -> ULONG {
+    TRACE!("(%p)\n", This);
     let mut count: ULONG;
     count = InterlockedDecrement(&raw mut (*This).refCount as *mut ::core::ffi::c_long) as ULONG;
     if count == 0 {
@@ -163,20 +166,24 @@ unsafe extern "system" fn UniformResourceLocatorW_QueryInterface(
     riid: *const IID,
     ppvObject: *mut PVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", url, debugstr_guid(riid), ppvObject);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
     return Unknown_QueryInterface(This, riid, ppvObject);
 }
 
 unsafe extern "system" fn UniformResourceLocatorW_AddRef(url: *mut IUniformResourceLocatorW) -> ULONG {
+    TRACE!("(%p)\n", url);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
     return Unknown_AddRef(This);
 }
 
 unsafe extern "system" fn UniformResourceLocatorW_Release(url: *mut IUniformResourceLocatorW) -> ULONG {
+    TRACE!("(%p)\n", url);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
     return Unknown_Release(This);
 }
 unsafe extern "system" fn UniformResourceLocatorW_SetUrl(url: *mut IUniformResourceLocatorW, pcszURL: LPCWSTR, dwInFlags: DWORD) -> HRESULT {
+    TRACE!("(%p, %s, 0x%lx)\n", url, debugstr_w(pcszURL), dwInFlags);
     let mut newURL: *mut WCHAR = core::ptr::null_mut();
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
     if dwInFlags != 0 {
@@ -190,11 +197,12 @@ unsafe extern "system" fn UniformResourceLocatorW_SetUrl(url: *mut IUniformResou
     }
     CoTaskMemFree((*This).url as LPVOID);
     (*This).url = newURL;
-    (*This).isDirty = TRUE;
+    (*This).isDirty = (TRUE as u8);
     return S_OK;
 }
 
 unsafe extern "system" fn UniformResourceLocatorW_GetUrl(url: *mut IUniformResourceLocatorW, ppszURL: *mut LPWSTR) -> HRESULT {
+    TRACE!("(%p, %p)\n", url, ppszURL);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
 
     if (*This).url.is_null() {
@@ -212,6 +220,7 @@ unsafe extern "system" fn UniformResourceLocatorW_GetUrl(url: *mut IUniformResou
 
 unsafe extern "system" fn UniformResourceLocatorW_InvokeCommand(url: *mut IUniformResourceLocatorW, pCommandInfo: PURLINVOKECOMMANDINFOW) -> HRESULT {
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorW(url);
+    TRACE!("%p %p\n", This, pCommandInfo);
     let mut app: [WCHAR; 64] = [0; 64];
     let mut hkey: HKEY = core::ptr::null_mut();
     static wszURLProtocol: [u16; 13] = [
@@ -220,7 +229,7 @@ unsafe extern "system" fn UniformResourceLocatorW_InvokeCommand(url: *mut IUnifo
 ];
     let mut sei: SHELLEXECUTEINFOW = core::mem::zeroed();
     let mut res: DWORD;
-    let mut type_: DWORD;
+    let mut type_: DWORD = core::mem::zeroed();
     let mut hres: HRESULT;
 
     if (*pCommandInfo).dwcbSize < core::mem::size_of::<URLINVOKECOMMANDINFOW>() as DWORD {
@@ -231,7 +240,7 @@ unsafe extern "system" fn UniformResourceLocatorW_InvokeCommand(url: *mut IUnifo
         return E_NOTIMPL;
     }
 
-    hres = CoInternetParseUrl((*This).url as LPCWSTR, PARSE_SCHEMA, 0, app.as_mut_ptr() as LPWSTR, ARRAY_SIZE(app) as DWORD, core::ptr::null_mut(), 0);
+    hres = CoInternetParseUrl((*This).url as LPCWSTR, PARSE_SCHEMA, 0, app.as_mut_ptr() as LPWSTR, ARRAY_SIZE!(app) as DWORD, core::ptr::null_mut(), 0);
     if ((hres) < 0) {
         return E_FAIL;
     }
@@ -250,7 +259,7 @@ unsafe extern "system" fn UniformResourceLocatorW_InvokeCommand(url: *mut IUnifo
     memset(&mut sei as *mut _ as *mut core::ffi::c_void, 0, core::mem::size_of::<SHELLEXECUTEINFOW>());
     sei.cbSize = core::mem::size_of::<SHELLEXECUTEINFOW>() as DWORD;
     sei.lpFile = (*This).url as LPCWSTR;
-    sei.nShow = SW_SHOW;
+    sei.nShow = (SW_SHOW as i32);
 
     if ShellExecuteExW(&mut sei) != 0 {
         return S_OK;
@@ -260,19 +269,23 @@ unsafe extern "system" fn UniformResourceLocatorW_InvokeCommand(url: *mut IUnifo
 }
 
 unsafe extern "system" fn UniformResourceLocatorA_QueryInterface(url: *mut IUniformResourceLocatorA, riid: REFIID, ppvObject: *mut PVOID) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", url, debugstr_guid(riid), ppvObject);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorA(url);
     return Unknown_QueryInterface(This, riid, ppvObject);
 }
 
 unsafe extern "system" fn UniformResourceLocatorA_AddRef(url: *mut IUniformResourceLocatorA) -> ULONG {
+    TRACE!("(%p)\n", url);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorA(url);
     return Unknown_AddRef(This);
 }
 unsafe extern "system" fn UniformResourceLocatorA_Release(url: *mut IUniformResourceLocatorA) -> ULONG {
+    TRACE!("(%p)\n", url);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorA(url);
     return Unknown_Release(This);
 }
 unsafe extern "system" fn UniformResourceLocatorA_SetUrl(url: *mut IUniformResourceLocatorA, pcszURL: LPCSTR, dwInFlags: DWORD) -> HRESULT {
+    TRACE!("(%p, %s, 0x%lx)\n", url, debugstr_a(pcszURL), dwInFlags);
     let mut newURL: *mut WCHAR = core::ptr::null_mut();
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorA(url);
     if dwInFlags != 0 {
@@ -286,13 +299,14 @@ unsafe extern "system" fn UniformResourceLocatorA_SetUrl(url: *mut IUniformResou
     }
     CoTaskMemFree((*This).url as LPVOID);
     (*This).url = newURL;
-    (*This).isDirty = TRUE;
+    (*This).isDirty = (TRUE as u8);
     return S_OK;
 }
 unsafe extern "system" fn UniformResourceLocatorA_GetUrl(
     url: *mut IUniformResourceLocatorA,
     ppszURL: *mut LPSTR,
 ) -> HRESULT {
+    TRACE!("(%p, %p)\n", url, ppszURL);
     let This: *mut InternetShortcut = impl_from_IUniformResourceLocatorA(url);
 
     if (*This).url.is_null() {
@@ -351,24 +365,29 @@ unsafe extern "system" fn PersistFile_QueryInterface(
     riid: REFIID,
     ppvObject: *mut PVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", pFile, debugstr_guid(riid), ppvObject);
     let This: *mut InternetShortcut = impl_from_IPersistFile(pFile);
     return Unknown_QueryInterface(This, riid, ppvObject);
 }
 
 unsafe extern "system" fn PersistFile_AddRef(pFile: *mut IPersistFile) -> ULONG {
+    TRACE!("(%p)\n", pFile);
     let This: *mut InternetShortcut = impl_from_IPersistFile(pFile);
     return Unknown_AddRef(This);
 }
 unsafe extern "system" fn PersistFile_Release(pFile: *mut IPersistFile) -> ULONG {
+    TRACE!("(%p)\n", pFile);
     let This: *mut InternetShortcut = impl_from_IPersistFile(pFile);
     return Unknown_Release(This);
 }
 unsafe extern "system" fn PersistFile_GetClassID(pFile: *mut IPersistFile, pClassID: *mut CLSID) -> HRESULT {
+    TRACE!("(%p, %p)\n", pFile, pClassID);
     *pClassID = CLSID_InternetShortcut;
     return S_OK;
 }
 
 unsafe extern "system" fn PersistFile_IsDirty(pFile: *mut IPersistFile) -> HRESULT {
+    TRACE!("(%p)\n", pFile);
     let This: *mut InternetShortcut = impl_from_IPersistFile(pFile);
     return if (*This).isDirty != 0 { S_OK } else { S_FALSE };
 }
@@ -384,7 +403,7 @@ unsafe extern "C" fn get_profile_string(
     let mut buffer: *mut WCHAR;
 
     *rString = core::ptr::null_mut();
-    buffer = CoTaskMemAlloc(len as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+    buffer = CoTaskMemAlloc((len as usize * core::mem::size_of::<WCHAR>()) as SIZE_T) as *mut WCHAR;
     if buffer.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -394,7 +413,7 @@ unsafe extern "C" fn get_profile_string(
         let mut realloc_buf: *mut WCHAR;
 
         len = len.wrapping_mul(2);
-        realloc_buf = CoTaskMemRealloc(buffer as LPVOID, len as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+        realloc_buf = CoTaskMemRealloc(buffer as LPVOID, (len as usize * core::mem::size_of::<WCHAR>()) as SIZE_T) as *mut WCHAR;
         if realloc_buf.is_null() {
             CoTaskMemFree(buffer as LPVOID);
             return E_OUTOFMEMORY;
@@ -435,7 +454,7 @@ unsafe extern "system" fn PersistFile_Load(pFile: *mut IPersistFile, pszFileName
 
     hr = get_profile_string(&raw const str_header as *const WCHAR, &raw const str_URL as *const WCHAR, pszFileName, &raw mut url);
     if hr < 0 {
-        CoTaskMemFree(filename);
+        CoTaskMemFree((filename).cast());
         return hr;
     }
 
@@ -446,31 +465,31 @@ unsafe extern "system" fn PersistFile_Load(pFile: *mut IPersistFile, pszFileName
         &raw mut pPropStg,
     );
     if hr < 0 {
-        CoTaskMemFree(filename);
-        CoTaskMemFree(url);
+        CoTaskMemFree((filename).cast());
+        CoTaskMemFree((url).cast());
         return hr;
     }
 
-    CoTaskMemFree((*This).currentFile);
+    CoTaskMemFree(((*This).currentFile).cast());
     (*This).currentFile = filename;
-    CoTaskMemFree((*This).url);
+    CoTaskMemFree(((*This).url).cast());
     (*This).url = url;
-    (*This).isDirty = FALSE;
+    (*This).isDirty = (FALSE as u8);
 
     // Read iconfile and iconindex; absence is not a failure.
     if get_profile_string(&raw const str_header as *const WCHAR, &raw const str_iconfile as *const WCHAR, pszFileName, &raw mut iconfile) == S_OK {
         let mut ps: PROPSPEC = core::mem::zeroed();
         let mut pv: PROPVARIANT = core::mem::zeroed();
         ps.ulKind = PRSPEC_PROPID;
-        ps.propid = PID_IS_ICONFILE;
+        ps.__bindgen_anon_1.propid = PID_IS_ICONFILE;
         pv.vt = VT_LPWSTR;
-        pv.pwszVal = iconfile;
+        pv.__bindgen_anon_1.pwszVal = iconfile;
         hr = IPropertyStorage_WriteMultiple(pPropStg, 1, &raw mut ps, &raw mut pv, 0);
         if hr < 0 {
             TRACE!("Failed to store the iconfile to our property storage.  hr = 0x%lx\n", hr);
         }
     }
-    CoTaskMemFree(iconfile);
+    CoTaskMemFree((iconfile).cast());
 
     if get_profile_string(&raw const str_header as *const WCHAR, &raw const str_iconindex as *const WCHAR, pszFileName, &raw mut iconindexstring) == S_OK {
         let mut iconindex: i32;
@@ -478,15 +497,15 @@ unsafe extern "system" fn PersistFile_Load(pFile: *mut IPersistFile, pszFileName
         let mut pv: PROPVARIANT = core::mem::zeroed();
         iconindex = wcstol(iconindexstring, core::ptr::null_mut(), 10) as i32;
         ps.ulKind = PRSPEC_PROPID;
-        ps.propid = PID_IS_ICONINDEX;
-        pv.vt = VT_I4;
-        pv.iVal = iconindex as i16;
+        ps.__bindgen_anon_1.propid = PID_IS_ICONINDEX;
+        pv.vt = (VT_I4 as u16);
+        pv.__bindgen_anon_1.iVal = iconindex as i16;
         hr = IPropertyStorage_WriteMultiple(pPropStg, 1, &raw mut ps, &raw mut pv, 0);
         if hr < 0 {
             TRACE!("Failed to store the iconindex to our property storage.  hr = 0x%lx\n", hr);
         }
     }
-    CoTaskMemFree(iconindexstring);
+    CoTaskMemFree((iconindexstring).cast());
 
     IPropertyStorage_Release(pPropStg);
     return hr;
@@ -496,6 +515,7 @@ unsafe extern "system" fn PersistFile_Save(
     pszFileName: LPCOLESTR,
     fRemember: BOOL,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %d)\n", pFile, debugstr_w(pszFileName), fRemember);
     let mut hr: HRESULT = S_OK;
     let mut len: INT;
     let mut url: *mut CHAR;
@@ -547,38 +567,38 @@ unsafe extern "system" fn PersistFile_Save(
             NULL,
         );
         if file != INVALID_HANDLE_VALUE {
-            static str_header: [::core::ffi::c_char; 19] = *b"[InternetShortcut]\0" as *const [u8; 19] as *const [::core::ffi::c_char; 19] as *const _ as [::core::ffi::c_char; 19];
-            static str_URL: [::core::ffi::c_char; 5] = *b"URL=\0" as *const [u8; 5] as *const [::core::ffi::c_char; 5] as *const _ as [::core::ffi::c_char; 5];
-            static str_ICONFILE: [::core::ffi::c_char; 10] = *b"ICONFILE=\0" as *const [u8; 10] as *const [::core::ffi::c_char; 10] as *const _ as [::core::ffi::c_char; 10];
-            static str_eol: [::core::ffi::c_char; 3] = *b"\r\n\0" as *const [u8; 3] as *const [::core::ffi::c_char; 3] as *const _ as [::core::ffi::c_char; 3];
+            static str_header: [u8; 19] = *b"[InternetShortcut]\0";
+            static str_URL: [u8; 5] = *b"URL=\0";
+            static str_ICONFILE: [u8; 10] = *b"ICONFILE=\0";
+            static str_eol: [u8; 3] = *b"\r\n\0";
             let mut bytesWritten: DWORD = 0;
             let mut iconfile: *mut ::core::ffi::c_char;
-            let mut pPropStgRead: *mut IPropertyStorage;
-            let mut ps: [PROPSPEC; 2] = [PROPSPEC { ulKind: 0, c2rust_unnamed: C2RustUnnamed_13 { propid: 0 } }; 2];
-            let mut pvread: [PROPVARIANT; 2] = [PROPVARIANT { vt: 0, wReserved1: 0, wReserved2: 0, wReserved3: 0, c2rust_unnamed: C2RustUnnamed_14 { cVal: 0 } }; 2];
+            let mut pPropStgRead: *mut IPropertyStorage = core::ptr::null_mut();
+            let mut ps: [PROPSPEC; 2] = core::mem::zeroed();
+            let mut pvread: [PROPVARIANT; 2] = core::mem::zeroed();
             ps[0 as usize].ulKind = PRSPEC_PROPID as ULONG;
-            ps[0 as usize].c2rust_unnamed.propid = PID_IS_ICONFILE as PROPID;
+            ps[0 as usize].__bindgen_anon_1.propid = PID_IS_ICONFILE as PROPID;
             ps[1 as usize].ulKind = PRSPEC_PROPID as ULONG;
-            ps[1 as usize].c2rust_unnamed.propid = PID_IS_ICONINDEX as PROPID;
+            ps[1 as usize].__bindgen_anon_1.propid = PID_IS_ICONINDEX as PROPID;
 
             WriteFile(
                 file,
                 str_header.as_ptr() as LPCVOID,
-                (1 as usize - 1) as DWORD,
+                (str_header.len() - 1) as DWORD,
                 &mut bytesWritten,
                 ::core::ptr::null_mut::<_OVERLAPPED>(),
             );
             WriteFile(
                 file,
                 str_eol.as_ptr() as LPCVOID,
-                (1 as usize - 1) as DWORD,
+                (str_eol.len() - 1) as DWORD,
                 &mut bytesWritten,
                 ::core::ptr::null_mut::<_OVERLAPPED>(),
             );
             WriteFile(
                 file,
                 str_URL.as_ptr() as LPCVOID,
-                (1 as usize - 1) as DWORD,
+                (str_URL.len() - 1) as DWORD,
                 &mut bytesWritten,
                 ::core::ptr::null_mut::<_OVERLAPPED>(),
             );
@@ -592,7 +612,7 @@ unsafe extern "system" fn PersistFile_Save(
             WriteFile(
                 file,
                 str_eol.as_ptr() as LPCVOID,
-                (1 as usize - 1) as DWORD,
+                (str_eol.len() - 1) as DWORD,
                 &mut bytesWritten,
                 ::core::ptr::null_mut::<_OVERLAPPED>(),
             );
@@ -619,7 +639,7 @@ unsafe extern "system" fn PersistFile_Save(
                     len = WideCharToMultiByte(
                         CP_UTF8 as UINT,
                         0 as DWORD,
-                        pvread[0 as usize].c2rust_unnamed.pwszVal as LPCWSTR,
+                        pvread[0 as usize].__bindgen_anon_1.pwszVal as LPCWSTR,
                         -1,
                         ::core::ptr::null_mut::<CHAR>(),
                         0,
@@ -631,7 +651,7 @@ unsafe extern "system" fn PersistFile_Save(
                         WideCharToMultiByte(
                             CP_UTF8 as UINT,
                             0 as DWORD,
-                            pvread[0 as usize].c2rust_unnamed.pwszVal as LPCWSTR,
+                            pvread[0 as usize].__bindgen_anon_1.pwszVal as LPCWSTR,
                             -1,
                             iconfile as LPSTR,
                             len as ::core::ffi::c_int,
@@ -665,7 +685,7 @@ unsafe extern "system" fn PersistFile_Save(
                     sprintf(
                         indexString.as_mut_ptr(),
                         b"ICONINDEX=%d\0".as_ptr() as *const ::core::ffi::c_char,
-                        pvread[1 as usize].c2rust_unnamed.iVal as ::core::ffi::c_int,
+                        pvread[1 as usize].__bindgen_anon_1.iVal as ::core::ffi::c_int,
                     );
                     WriteFile(
                         file,
@@ -711,10 +731,11 @@ unsafe extern "system" fn PersistFile_SaveCompleted(
     pFile: *mut IPersistFile,
     pszFileName: LPCOLESTR,
 ) -> HRESULT {
-    // FIXME("(%p, %p): stub\n", pFile, pszFileName);
+    FIXME!("(%p, %p): stub\n", pFile, pszFileName);
     E_NOTIMPL
 }
 unsafe extern "system" fn PersistFile_GetCurFile(pFile: *mut IPersistFile, ppszFileName: *mut LPOLESTR) -> HRESULT {
+    TRACE!("(%p, %p)\n", pFile, ppszFileName);
     let mut hr: HRESULT = S_OK;
     let This: *mut InternetShortcut = impl_from_IPersistFile(pFile);
     if (*This).currentFile.is_null() {
@@ -729,15 +750,18 @@ unsafe extern "system" fn PersistFile_GetCurFile(pFile: *mut IPersistFile, ppszF
 }
 
 unsafe extern "system" fn PropertySetStorage_QueryInterface(iface: *mut IPropertySetStorage, riid: *const IID, ppvObject: *mut PVOID) -> HRESULT {
+    TRACE!("(%p)\n", iface);
     let mut This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
     return Unknown_QueryInterface(This, riid, ppvObject);
 }
 unsafe extern "system" fn PropertySetStorage_AddRef(iface: *mut IPropertySetStorage) -> ULONG {
+    TRACE!("(%p)\n", iface);
     let This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
     return Unknown_AddRef(This);
 }
 
 unsafe extern "system" fn PropertySetStorage_Release(iface: *mut IPropertySetStorage) -> ULONG {
+    TRACE!("(%p)\n", iface);
     let This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
     return Unknown_Release(This);
 }
@@ -749,6 +773,7 @@ unsafe extern "system" fn PropertySetStorage_Create(
     grfMode: DWORD,
     ppprstg: *mut *mut IPropertyStorage,
 ) -> HRESULT {
+    TRACE!("(%s, %p, 0x%lx, 0x%lx, %p)\n", debugstr_guid(rfmtid), pclsid, grfFlags, grfMode, ppprstg);
     let This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
 
     return IPropertySetStorage_Create(
@@ -766,6 +791,7 @@ unsafe extern "system" fn PropertySetStorage_Open(
     mut grfMode: DWORD,
     ppprstg: *mut *mut IPropertyStorage,
 ) -> HRESULT {
+    TRACE!("(%s, 0x%lx, %p)\n", debugstr_guid(rfmtid), grfMode, ppprstg);
     const STGM_ACCESS_MASK: DWORD = 0x0000000f;
     let This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
 
@@ -783,6 +809,7 @@ unsafe extern "system" fn PropertySetStorage_Open(
     );
 }
 unsafe extern "system" fn PropertySetStorage_Delete(iface: *mut IPropertySetStorage, rfmtid: REFFMTID) -> HRESULT {
+    TRACE!("(%s)\n", debugstr_guid(rfmtid));
     let This: *mut InternetShortcut = impl_from_IPropertySetStorage(iface);
 
     return IPropertySetStorage_Delete((*This).property_set_storage, rfmtid);
@@ -791,7 +818,7 @@ unsafe extern "system" fn PropertySetStorage_Enum(
     iface: *mut IPropertySetStorage,
     ppenum: *mut *mut IEnumSTATPROPSETSTG,
 ) -> HRESULT {
-    // FIXME("(%p): stub\n", ppenum);
+    FIXME!("(%p): stub\n", ppenum);
     E_NOTIMPL
 }
 
@@ -817,7 +844,7 @@ unsafe extern "C" fn create_shortcut() -> *mut InternetShortcut {
             &mut (*newshortcut).property_set_storage as *mut _ as *mut *mut core::ffi::c_void,
         );
         if hr < 0 {
-            free(newshortcut);
+            free((newshortcut).cast());
             return core::ptr::null_mut();
         }
 
@@ -831,7 +858,7 @@ unsafe extern "C" fn create_shortcut() -> *mut InternetShortcut {
         );
         if hr < 0 {
             IPropertySetStorage_Release((*newshortcut).property_set_storage);
-            free(newshortcut);
+            free((newshortcut).cast());
             return core::ptr::null_mut();
         }
         IPropertyStorage_Release(dummy);
@@ -840,12 +867,8 @@ unsafe extern "C" fn create_shortcut() -> *mut InternetShortcut {
     newshortcut
 }
 #[no_mangle]
-pub unsafe extern "system" fn InternetShortcut_Create(
-    iface: *mut IClassFactory,
-    outer: *mut IUnknown,
-    riid: REFIID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn InternetShortcut_Create(iface: *mut IClassFactory, outer: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", outer, debugstr_guid(riid), ppv);
     let mut This: *mut InternetShortcut;
     let mut hres: HRESULT;
 

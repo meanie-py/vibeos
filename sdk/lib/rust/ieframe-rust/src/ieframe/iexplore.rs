@@ -6,13 +6,12 @@ use crate::ieframe::shellbrowser::error_url_frag;
 use crate::ieframe::dochost::process_dochost_tasks;
 use crate::ieframe::ie::release_extern_ref;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_F8665A5CB107: [u16; 12] = [
     0x0069u16, 0x006E, 0x0065, 0x0074, 0x0063, 0x0070, 0x006C, 0x002E, 0x0063, 0x0070,
     0x006C, 0x0000,
 ];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 
 extern "system" {
@@ -99,6 +98,7 @@ unsafe extern "C" fn ie_dialog_properties(hwnd: HWND) {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct InternetExplorerManager {
     pub IInternetExplorerManager_iface: IInternetExplorerManager,
     pub ref_: LONG,
@@ -106,7 +106,7 @@ pub struct InternetExplorerManager {
 pub type PInternetExplorerManager = *mut InternetExplorerManager;
 #[no_mangle]
 pub unsafe extern "C" fn update_ie_statustext(This: *mut InternetExplorer, text: LPCWSTR) -> HRESULT {
-    if SendMessageW((*This).status_hwnd, SB_SETTEXTW, MAKEWORD(SB_SIMPLEID, 0), text as LPARAM) == 0 {
+    if SendMessageW((*This).status_hwnd, SB_SETTEXTW, (MAKEWORD!(SB_SIMPLEID, 0)) as WPARAM, text as LPARAM) == 0 {
         return E_FAIL;
     }
 
@@ -114,8 +114,8 @@ pub unsafe extern "C" fn update_ie_statustext(This: *mut InternetExplorer, text:
 }
 
 unsafe extern "C" fn adjust_ie_docobj_rect(frame: HWND, rc: *mut RECT) {
-    let hwndRebar: HWND = GetDlgItem(frame, IDC_BROWSE_REBAR);
-    let hwndStatus: HWND = GetDlgItem(frame, IDC_BROWSE_STATUSBAR);
+    let hwndRebar: HWND = GetDlgItem(frame, (IDC_BROWSE_REBAR as i32));
+    let hwndStatus: HWND = GetDlgItem(frame, (IDC_BROWSE_STATUSBAR as i32));
     let barHeight: INT = SendMessageW(hwndRebar, RB_GETBARHEIGHT, 0, 0) as INT;
 
     InflateRect(rc, 0, -barHeight);
@@ -143,7 +143,7 @@ unsafe extern "C" fn get_fav_url_from_id(mut menu: HMENU, mut id: UINT) -> LPWST
     item.cbSize = core::mem::size_of::<MENUITEMINFOW>() as UINT;
     item.fMask = MIIM_DATA;
 
-    if GetMenuItemInfoW(menu, id, FALSE, &raw mut item) == 0 {
+    if GetMenuItemInfoW(menu, id, (FALSE) as BOOL, &raw mut item) == 0 {
         return core::ptr::null_mut();
     }
 
@@ -155,7 +155,7 @@ unsafe extern "C" fn free_fav_menu_data(menu: HMENU) {
     let mut i: i32;
     i = 0;
     loop {
-        url = get_fav_url_from_id(menu, (ID_BROWSE_GOTOFAV_FIRST + i) as UINT);
+        url = get_fav_url_from_id(menu, (ID_BROWSE_GOTOFAV_FIRST + (i as u32)) as UINT);
         if url.is_null() {
             break;
         }
@@ -173,7 +173,7 @@ unsafe extern "C" fn get_menu_item_count(menu: HMENU) -> ::core::ffi::c_int {
     item.fMask = MIIM_DATA | MIIM_SUBMENU;
 
     i = 0;
-    while GetMenuItemInfoW(menu, i as UINT, TRUE, &raw mut item) != 0 {
+    while GetMenuItemInfoW(menu, i as UINT, (TRUE) as BOOL, &raw mut item) != 0 {
         if !item.hSubMenu.is_null() {
             count += get_menu_item_count(item.hSubMenu);
         } else {
@@ -195,7 +195,7 @@ unsafe extern "C" fn add_fav_to_menu(
     let mut favcount: ::core::ffi::c_int = get_menu_item_count(favmenu) - 2;
     let mut urlbuf: LPWSTR;
 
-    if favcount > (ID_BROWSE_GOTOFAV_MAX - ID_BROWSE_GOTOFAV_FIRST) {
+    if (favcount) as u32 > (ID_BROWSE_GOTOFAV_MAX - ID_BROWSE_GOTOFAV_FIRST) {
         return;
     }
 
@@ -213,19 +213,19 @@ unsafe extern "C" fn add_fav_to_menu(
     item.fMask = (MIIM_FTYPE | MIIM_STRING | MIIM_DATA | MIIM_ID) as UINT;
     item.fType = MFT_STRING as UINT;
     item.dwTypeData = title;
-    item.wID = (ID_BROWSE_GOTOFAV_FIRST + favcount) as UINT;
+    item.wID = (ID_BROWSE_GOTOFAV_FIRST + (favcount as u32)) as UINT;
     item.dwItemData = urlbuf as ULONG_PTR;
     InsertMenuItemW(
         menu,
-        -(1) as UINT,
-        TRUE,
+        (1 as u32).wrapping_neg() as UINT,
+        (TRUE) as BOOL,
         &mut item as *mut MENUITEMINFOW as LPCMENUITEMINFOW,
     );
 }
 
 unsafe extern "C" fn add_favs_to_menu(favmenu: HMENU, menu: HMENU, dir: LPCWSTR) {
     static mut search: [WCHAR; 2] = [0x002Au16, 0x0000];
-    let mut path: [WCHAR; MAX_PATH * 2] = [0; MAX_PATH * 2];
+    let mut path: [WCHAR; (MAX_PATH * 2) as _] = [0; (MAX_PATH * 2) as _];
     let mut filename: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
     let mut findhandle: HANDLE = core::ptr::null_mut::<core::ffi::c_void>();
     let mut finddata: WIN32_FIND_DATAW = core::mem::zeroed();
@@ -306,7 +306,7 @@ unsafe extern "C" fn add_favs_to_menu(favmenu: HMENU, menu: HMENU, dir: LPCWSTR)
                         break;
                     }
 
-                    (*(*urlobj).lpVtbl).GetURL.expect("non-null function pointer")(urlobj, &raw mut url);
+                    (*(*urlobj).lpVtbl).GetURL.unwrap_unchecked()(urlobj, &raw mut url);
 
                     if url.is_null() {
                         break;
@@ -347,7 +347,7 @@ unsafe extern "C" fn add_tbs_to_menu(menu: HMENU) {
 ];
     let mut toolbar_handle: HUSKEY = core::ptr::null_mut();
 
-    if SHRegOpenUSKeyW(toolbar_key.as_ptr(), KEY_READ, core::ptr::null_mut(), &mut toolbar_handle, TRUE) == ERROR_SUCCESS {
+    if SHRegOpenUSKeyW(toolbar_key.as_ptr(), KEY_READ, core::ptr::null_mut(), &mut toolbar_handle, (TRUE) as BOOL) == (ERROR_SUCCESS as i32) {
         static classes_key: [u16; 23] = [
     0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x0043,
     0x006C, 0x0061, 0x0073, 0x0073, 0x0065, 0x0073, 0x005C, 0x0043, 0x004C, 0x0053,
@@ -358,14 +358,14 @@ unsafe extern "C" fn add_tbs_to_menu(menu: HMENU) {
         let mut value_len: DWORD = ARRAY_SIZE!(guid) as DWORD;
         let mut i: i32;
 
-        if SHRegOpenUSKeyW(classes_key.as_ptr(), KEY_READ, core::ptr::null_mut(), &mut classes_handle, TRUE) != ERROR_SUCCESS {
+        if SHRegOpenUSKeyW(classes_key.as_ptr(), KEY_READ, core::ptr::null_mut(), &mut classes_handle, (TRUE) as BOOL) != (ERROR_SUCCESS as i32) {
             SHRegCloseUSKey(toolbar_handle);
             ERR!("Failed to open key %s\n", debugstr_w(classes_key.as_ptr()));
             return;
         }
 
         i = 0;
-        while SHRegEnumUSValueW(toolbar_handle, i as DWORD, guid.as_mut_ptr(), &mut value_len, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), SHREGENUM_HKLM) == ERROR_SUCCESS {
+        while SHRegEnumUSValueW(toolbar_handle, i as DWORD, guid.as_mut_ptr(), &mut value_len, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), SHREGENUM_HKLM) == (ERROR_SUCCESS as i32) {
             let mut tb_name: [WCHAR; 100] = [0; 100];
             let mut tb_name_len: DWORD = ARRAY_SIZE!(tb_name) as DWORD;
             let mut tb_class_handle: HUSKEY = core::ptr::null_mut();
@@ -378,17 +378,17 @@ unsafe extern "C" fn add_tbs_to_menu(menu: HMENU) {
                 continue;
             }
 
-            if SHRegOpenUSKeyW(guid.as_ptr(), KEY_READ, classes_handle, &mut tb_class_handle, TRUE) != ERROR_SUCCESS {
+            if SHRegOpenUSKeyW(guid.as_ptr(), KEY_READ, classes_handle, &mut tb_class_handle, (TRUE) as BOOL) != (ERROR_SUCCESS as i32) {
                 ERR!("Failed to get class info for %s\n", debugstr_w(guid.as_ptr()));
                 i += 1;
                 continue;
             }
 
-            ret = SHRegQueryUSValueW(tb_class_handle, core::ptr::null_mut(), core::ptr::null_mut(), tb_name.as_mut_ptr() as LPVOID, &mut tb_name_len, TRUE, core::ptr::null_mut(), 0);
+            ret = SHRegQueryUSValueW(tb_class_handle, core::ptr::null_mut(), core::ptr::null_mut(), tb_name.as_mut_ptr() as LPVOID, &mut tb_name_len, (TRUE) as BOOL, core::ptr::null_mut(), 0);
 
             SHRegCloseUSKey(tb_class_handle);
 
-            if ret != ERROR_SUCCESS {
+            if ret != (ERROR_SUCCESS as LSTATUS) {
                 ERR!("Failed to get toolbar name for %s\n", debugstr_w(guid.as_ptr()));
                 i += 1;
                 continue;
@@ -397,7 +397,7 @@ unsafe extern "C" fn add_tbs_to_menu(menu: HMENU) {
             item.cbSize = core::mem::size_of::<MENUITEMINFOW>() as u32;
             item.fMask = MIIM_STRING;
             item.dwTypeData = tb_name.as_mut_ptr();
-            InsertMenuItemW(menu, GetMenuItemCount(menu), TRUE, &mut item);
+            InsertMenuItemW(menu, (GetMenuItemCount(menu)) as UINT, (TRUE) as BOOL, &mut item);
             i += 1;
         }
 
@@ -407,17 +407,17 @@ unsafe extern "C" fn add_tbs_to_menu(menu: HMENU) {
 }
 
 unsafe extern "C" fn create_ie_menu() -> HMENU {
-    let menu: HMENU = LoadMenuW(ieframe_instance, MAKEINTRESOURCEW(IDR_BROWSE_MAIN_MENU));
+    let menu: HMENU = LoadMenuW(ieframe_instance, MAKEINTRESOURCEW!(IDR_BROWSE_MAIN_MENU));
     let favmenu: HMENU = get_fav_menu(menu);
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
     add_tbs_to_menu(get_tb_menu(menu));
 
-    if SHGetFolderPathW(core::ptr::null_mut(), CSIDL_COMMON_FAVORITES, core::ptr::null_mut(), SHGFP_TYPE_CURRENT, path.as_mut_ptr()) == S_OK {
+    if SHGetFolderPathW(core::ptr::null_mut(), (CSIDL_COMMON_FAVORITES as i32), core::ptr::null_mut(), SHGFP_TYPE_CURRENT, path.as_mut_ptr()) == S_OK {
         add_favs_to_menu(favmenu, favmenu, path.as_ptr());
     }
 
-    if SHGetFolderPathW(core::ptr::null_mut(), CSIDL_FAVORITES, core::ptr::null_mut(), SHGFP_TYPE_CURRENT, path.as_mut_ptr()) == S_OK {
+    if SHGetFolderPathW(core::ptr::null_mut(), (CSIDL_FAVORITES as i32), core::ptr::null_mut(), SHGFP_TYPE_CURRENT, path.as_mut_ptr()) == S_OK {
         add_favs_to_menu(favmenu, favmenu, path.as_ptr());
     }
 
@@ -426,8 +426,8 @@ unsafe extern "C" fn create_ie_menu() -> HMENU {
 
 unsafe extern "C" fn ie_navigate(This: *mut InternetExplorer, url: LPCWSTR) {
     let mut variant: VARIANT = core::mem::zeroed();
-    V_VT(&mut variant) = VT_BSTR;
-    V_BSTR(&mut variant) = SysAllocString(url as *const OLECHAR);
+    V_VT!(&mut variant) = (VT_BSTR as u16);
+    V_BSTR!(&mut variant) = SysAllocString(url as *const OLECHAR);
 
     IWebBrowser2_Navigate2(
         core::ptr::addr_of_mut!((*This).IWebBrowser2_iface),
@@ -438,7 +438,7 @@ unsafe extern "C" fn ie_navigate(This: *mut InternetExplorer, url: LPCWSTR) {
         core::ptr::null_mut::<VARIANT>(),
     );
 
-    SysFreeString(V_BSTR(&mut variant));
+    SysFreeString(V_BSTR!(&mut variant));
 }
 unsafe extern "system" fn ie_dialog_open_proc(
     mut hwnd: HWND,
@@ -450,23 +450,23 @@ unsafe extern "system" fn ie_dialog_open_proc(
     match msg {
         WM_INITDIALOG => {
             This = lparam as *mut InternetExplorer;
-            EnableWindow(GetDlgItem(hwnd, IDOK), FALSE);
-            return TRUE;
+            EnableWindow(GetDlgItem(hwnd, (IDOK as i32)), (FALSE) as BOOL);
+            return (TRUE) as INT_PTR;
         }
         WM_COMMAND => {
             let mut current_block_13: u64;
-            match (wparam & 0xffff as WPARAM) as u16 as i32 {
+            match ((wparam & 0xffff as WPARAM) as u16 as i32) as u32 {
                 IDC_BROWSE_OPEN_URL => {
-                    let hwndurl: HWND = GetDlgItem(hwnd, IDC_BROWSE_OPEN_URL);
+                    let hwndurl: HWND = GetDlgItem(hwnd, (IDC_BROWSE_OPEN_URL as i32));
                     let len: i32 = GetWindowTextLengthW(hwndurl);
                     EnableWindow(
-                        GetDlgItem(hwnd, IDOK),
+                        GetDlgItem(hwnd, (IDOK as i32)),
                         (len != 0) as i32,
                     );
                     current_block_13 = 17860125682698302841;
                 }
                 IDOK => {
-                    let hwndurl_0: HWND = GetDlgItem(hwnd, IDC_BROWSE_OPEN_URL);
+                    let hwndurl_0: HWND = GetDlgItem(hwnd, (IDC_BROWSE_OPEN_URL as i32));
                     let len_0: i32 = GetWindowTextLengthW(hwndurl_0);
                     if len_0 != 0 {
                         let mut url: VARIANT = core::mem::zeroed();
@@ -500,18 +500,18 @@ unsafe extern "system" fn ie_dialog_open_proc(
             match current_block_13 {
                 17860125682698302841 => {}
                 _ => {
-                    EndDialog(hwnd, wparam);
-                    return TRUE;
+                    EndDialog(hwnd, (wparam) as INT_PTR);
+                    return (TRUE) as INT_PTR;
                 }
             }
         }
         _ => {}
     }
-    return FALSE;
+    return (FALSE) as INT_PTR;
 }
 
 unsafe extern "C" fn ie_dialog_about(hwnd: HWND) {
-    let icon: HICON = LoadImageW(GetModuleHandleW(0), MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON, 48, 48, LR_SHARED);
+    let icon: HICON = (LoadImageW(GetModuleHandleW(core::ptr::null()), MAKEINTRESOURCEW!(IDI_APPICON), IMAGE_ICON, 48, 48, LR_SHARED)).cast();
 
     ShellAboutW(hwnd, &raw const wszWineInternetExplorer as LPCWSTR, core::ptr::null::<WCHAR>(), icon);
 
@@ -520,13 +520,13 @@ unsafe extern "C" fn ie_dialog_about(hwnd: HWND) {
 
 unsafe extern "C" fn add_tb_separator(ie: *mut InternetExplorer) {
     let mut btn: TBBUTTON = core::mem::zeroed();
-    ZeroMemory(
+    ZeroMemory!(
         core::ptr::addr_of_mut!(btn) as *mut core::ffi::c_void,
         core::mem::size_of::<TBBUTTON>(),
     );
 
     btn.iBitmap = 3;
-    btn.fsStyle = BTNS_SEP;
+    btn.fsStyle = (BTNS_SEP as u8);
     SendMessageW(
         (*ie).toolbar_hwnd,
         TB_ADDBUTTONSW,
@@ -539,7 +539,7 @@ unsafe extern "C" fn add_tb_button(ie: *mut InternetExplorer, bmp: i32, cmd: i32
     let mut btn: TBBUTTON = core::mem::zeroed();
     let mut buf: [WCHAR; 30] = [0; 30];
 
-    LoadStringW(ieframe_instance, strId as UINT, buf.as_mut_ptr(), ARRAY_SIZE!(buf));
+    LoadStringW(ieframe_instance, strId as UINT, buf.as_mut_ptr(), (ARRAY_SIZE!(buf)) as i32);
 
     btn.iBitmap = bmp;
     btn.idCommand = cmd;
@@ -564,9 +564,9 @@ unsafe extern "C" fn create_rebar(ie: *mut InternetExplorer) {
     let mut imagelist: HIMAGELIST;
     let mut toolbar_size: SIZE = core::mem::zeroed();
 
-    LoadStringW(ieframe_instance, IDS_ADDRESS, addr.as_mut_ptr(), ARRAY_SIZE(addr));
+    LoadStringW(ieframe_instance, IDS_ADDRESS, addr.as_mut_ptr(), (ARRAY_SIZE!(addr)) as i32);
 
-    hwndRebar = CreateWindowExW(WS_EX_TOOLWINDOW, REBARCLASSNAMEW, core::ptr::null(),
+    hwndRebar = CreateWindowExW(WS_EX_TOOLWINDOW, (REBARCLASSNAMEW).as_ptr(), core::ptr::null(),
             WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS|WS_CLIPCHILDREN|RBS_VARHEIGHT|CCS_TOP|CCS_NODIVIDER, 0, 0, 0, 0,
             (*ie).frame_hwnd, IDC_BROWSE_REBAR as HMENU, ieframe_instance, core::ptr::null_mut());
 
@@ -576,21 +576,21 @@ unsafe extern "C" fn create_rebar(ie: *mut InternetExplorer) {
 
     SendMessageW(hwndRebar, RB_SETBARINFO, 0, &mut rebarinf as *mut REBARINFO as LPARAM);
 
-    (*ie).toolbar_hwnd = CreateWindowExW(TBSTYLE_EX_MIXEDBUTTONS, TOOLBARCLASSNAMEW, core::ptr::null(), TBSTYLE_FLAT | WS_CHILD | WS_VISIBLE | CCS_NORESIZE,
+    (*ie).toolbar_hwnd = CreateWindowExW(TBSTYLE_EX_MIXEDBUTTONS, (TOOLBARCLASSNAMEW).as_ptr(), core::ptr::null(), TBSTYLE_FLAT | WS_CHILD | WS_VISIBLE | CCS_NORESIZE,
             0, 0, 0, 0, hwndRebar, IDC_BROWSE_TOOLBAR as HMENU, ieframe_instance, core::ptr::null_mut());
 
-    imagelist = ImageList_LoadImageW(ieframe_instance, MAKEINTRESOURCEW(IDB_IETOOLBAR), 32, 0, CLR_NONE, IMAGE_BITMAP, LR_CREATEDIBSECTION);
+    imagelist = ImageList_LoadImageW(ieframe_instance, MAKEINTRESOURCEW!(IDB_IETOOLBAR), 32, 0, CLR_NONE, IMAGE_BITMAP, LR_CREATEDIBSECTION);
 
     SendMessageW((*ie).toolbar_hwnd, TB_SETIMAGELIST, 0, imagelist as LPARAM);
     SendMessageW((*ie).toolbar_hwnd, TB_BUTTONSTRUCTSIZE, core::mem::size_of::<TBBUTTON>() as WPARAM, 0);
-    add_tb_button(ie, 0, ID_BROWSE_BACK, IDS_TB_BACK);
-    add_tb_button(ie, 1, ID_BROWSE_FORWARD, IDS_TB_FORWARD);
-    add_tb_button(ie, 2, ID_BROWSE_STOP, IDS_TB_STOP);
-    add_tb_button(ie, 3, ID_BROWSE_REFRESH, IDS_TB_REFRESH);
-    add_tb_button(ie, 4, ID_BROWSE_HOME, IDS_TB_HOME);
+    add_tb_button(ie, 0, (ID_BROWSE_BACK as i32), (IDS_TB_BACK as i32));
+    add_tb_button(ie, 1, (ID_BROWSE_FORWARD as i32), (IDS_TB_FORWARD as i32));
+    add_tb_button(ie, 2, (ID_BROWSE_STOP as i32), (IDS_TB_STOP as i32));
+    add_tb_button(ie, 3, (ID_BROWSE_REFRESH as i32), (IDS_TB_REFRESH as i32));
+    add_tb_button(ie, 4, (ID_BROWSE_HOME as i32), (IDS_TB_HOME as i32));
     add_tb_separator(ie);
-    add_tb_button(ie, 5, ID_BROWSE_PRINT, IDS_TB_PRINT);
-    SendMessageW((*ie).toolbar_hwnd, TB_SETBUTTONSIZE, 0, MAKELPARAM(70,50));
+    add_tb_button(ie, 5, (ID_BROWSE_PRINT as i32), (IDS_TB_PRINT as i32));
+    SendMessageW((*ie).toolbar_hwnd, TB_SETBUTTONSIZE, 0, MAKELPARAM!(70,50));
     SendMessageW((*ie).toolbar_hwnd, TB_GETMAXSIZE, 0, &mut toolbar_size as *mut SIZE as LPARAM);
 
     bandinf.cbSize = core::mem::size_of::<REBARBANDINFOW>() as UINT;
@@ -600,9 +600,9 @@ unsafe extern "C" fn create_rebar(ie: *mut InternetExplorer) {
     bandinf.cyMinChild = (toolbar_size.cy + 2) as UINT;
     bandinf.hwndChild = (*ie).toolbar_hwnd;
 
-    SendMessageW(hwndRebar, RB_INSERTBANDW, (-(1)) as WPARAM, &mut bandinf as *mut REBARBANDINFOW as LPARAM);
+    SendMessageW(hwndRebar, RB_INSERTBANDW, (-1i32) as WPARAM, &mut bandinf as *mut REBARBANDINFOW as LPARAM);
 
-    hwndAddress = CreateWindowExW(0, WC_COMBOBOXEXW, core::ptr::null(), WS_BORDER|WS_CHILD|WS_VISIBLE|CBS_DROPDOWN,
+    hwndAddress = CreateWindowExW(0, (WC_COMBOBOXEXW).as_ptr(), core::ptr::null(), WS_BORDER|WS_CHILD|WS_VISIBLE|CBS_DROPDOWN,
             0, 0, 100, 20, hwndRebar, IDC_BROWSE_ADDRESSBAR as HMENU, ieframe_instance, core::ptr::null_mut());
 
     bandinf.fMask |= RBBIM_TEXT;
@@ -612,7 +612,7 @@ unsafe extern "C" fn create_rebar(ie: *mut InternetExplorer) {
     bandinf.cyMinChild = 20;
     bandinf.hwndChild = hwndAddress;
 
-    SendMessageW(hwndRebar, RB_INSERTBANDW, (-(1)) as WPARAM, &mut bandinf as *mut REBARBANDINFOW as LPARAM);
+    SendMessageW(hwndRebar, RB_INSERTBANDW, (-1i32) as WPARAM, &mut bandinf as *mut REBARBANDINFOW as LPARAM);
 }
 unsafe extern "C" fn iewnd_OnCreate(hwnd: HWND, lpcs: LPCREATESTRUCTW) -> LRESULT {
     let This: *mut InternetExplorer = (*lpcs).lpCreateParams as *mut InternetExplorer;
@@ -624,12 +624,12 @@ unsafe extern "C" fn iewnd_OnCreate(hwnd: HWND, lpcs: LPCREATESTRUCTW) -> LRESUL
     (*This).menu = create_ie_menu();
 
     (*This).status_hwnd = CreateStatusWindowW(
-        WS_VISIBLE | WS_CHILD | SBT_NOBORDERS | CCS_NODIVIDER,
+        (WS_VISIBLE | WS_CHILD | SBT_NOBORDERS | CCS_NODIVIDER) as LONG,
         core::ptr::null(),
         hwnd,
         IDC_BROWSE_STATUSBAR,
     );
-    SendMessageW((*This).status_hwnd, SB_SIMPLE, TRUE, 0);
+    SendMessageW((*This).status_hwnd, SB_SIMPLE, (TRUE) as WPARAM, 0);
 
     create_rebar(This);
 
@@ -637,7 +637,7 @@ unsafe extern "C" fn iewnd_OnCreate(hwnd: HWND, lpcs: LPCREATESTRUCTW) -> LRESUL
 }
 
 unsafe extern "C" fn iewnd_OnSize(This: *mut InternetExplorer, width: INT, height: INT) -> LRESULT {
-    let hwndRebar: HWND = GetDlgItem((*This).frame_hwnd, IDC_BROWSE_REBAR);
+    let hwndRebar: HWND = GetDlgItem((*This).frame_hwnd, (IDC_BROWSE_REBAR as i32));
     let barHeight: INT = SendMessageW(hwndRebar, RB_GETBARHEIGHT, 0, 0) as INT;
     let mut docarea: RECT = RECT {
         left: 0,
@@ -678,14 +678,14 @@ unsafe extern "C" fn iewnd_OnSize(This: *mut InternetExplorer, width: INT, heigh
 unsafe extern "C" fn iewnd_OnNotify(This: *mut InternetExplorer, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let hdr: *mut NMHDR = lparam as *mut NMHDR;
 
-    if (*hdr).idFrom == IDC_BROWSE_ADDRESSBAR && (*hdr).code == CBEN_ENDEDITW {
+    if (*hdr).idFrom == (IDC_BROWSE_ADDRESSBAR as _) && (*hdr).code == (CBEN_ENDEDITW) as u32 {
         let info: *mut NMCBEENDEDITW = lparam as *mut NMCBEENDEDITW;
 
-        if (*info).fChanged != 0 && (*info).iWhy == CBENF_RETURN {
+        if (*info).fChanged != 0 && (*info).iWhy == (CBENF_RETURN as i32) {
             let mut vt: VARIANT = core::mem::zeroed();
 
-            V_VT(&mut vt) = VT_BSTR;
-            V_BSTR(&mut vt) = SysAllocString((*info).szText.as_mut_ptr());
+            V_VT!(&mut vt) = (VT_BSTR as u16);
+            V_BSTR!(&mut vt) = SysAllocString((*info).szText.as_mut_ptr());
 
             IWebBrowser2_Navigate2(
                 core::ptr::addr_of_mut!((*This).IWebBrowser2_iface),
@@ -696,13 +696,13 @@ unsafe extern "C" fn iewnd_OnNotify(This: *mut InternetExplorer, wparam: WPARAM,
                 core::ptr::null_mut(),
             );
 
-            SysFreeString(V_BSTR(&mut vt));
+            SysFreeString(V_BSTR!(&mut vt));
 
             return 0;
         }
     }
 
-    if (*hdr).idFrom == IDC_BROWSE_REBAR && (*hdr).code == RBN_HEIGHTCHANGE {
+    if (*hdr).idFrom == (IDC_BROWSE_REBAR as _) && (*hdr).code == (RBN_HEIGHTCHANGE) as u32 {
         let mut docarea: RECT = core::mem::zeroed();
 
         GetClientRect((*This).frame_hwnd, &mut docarea);
@@ -740,9 +740,9 @@ unsafe extern "C" fn iewnd_OnDestroy(This: *mut InternetExplorer) -> LRESULT {
 }
 
 unsafe extern "C" fn iewnd_OnCommand(This: *mut InternetExplorer, hwnd: HWND, msg: UINT, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match LOWORD(wparam) as i32 {
+    match (LOWORD!(wparam) as i32) as u32 {
         ID_BROWSE_OPEN => {
-            DialogBoxParamW(ieframe_instance, MAKEINTRESOURCEW(IDD_BROWSE_OPEN), hwnd, Some(ie_dialog_open_proc), This as LPARAM);
+            DialogBoxParamW(ieframe_instance, MAKEINTRESOURCEW!(IDD_BROWSE_OPEN), hwnd, Some(ie_dialog_open_proc), This as LPARAM);
         }
         ID_BROWSE_PRINT => {
             if !(*This).doc_host.document.is_null() {
@@ -779,11 +779,11 @@ unsafe extern "C" fn iewnd_OnCommand(This: *mut InternetExplorer, hwnd: HWND, ms
             ie_dialog_properties(hwnd);
         }
         ID_BROWSE_QUIT => {
-            ShowWindow(hwnd, SW_HIDE);
+            ShowWindow(hwnd, (SW_HIDE as i32));
         }
         _ => {
-            if LOWORD(wparam) as i32 >= ID_BROWSE_GOTOFAV_FIRST && LOWORD(wparam) as i32 <= ID_BROWSE_GOTOFAV_MAX {
-                let url: LPCWSTR = get_fav_url_from_id(get_fav_menu((*This).menu), LOWORD(wparam));
+            if LOWORD!(wparam) as i32 >= (ID_BROWSE_GOTOFAV_FIRST as i32) && LOWORD!(wparam) as i32 <= (ID_BROWSE_GOTOFAV_MAX as i32) {
+                let url: LPCWSTR = get_fav_url_from_id(get_fav_menu((*This).menu), (LOWORD!(wparam)) as UINT);
 
                 if !url.is_null() {
                     ie_navigate(This, url);
@@ -796,8 +796,8 @@ unsafe extern "C" fn iewnd_OnCommand(This: *mut InternetExplorer, hwnd: HWND, ms
 }
 
 unsafe extern "C" fn update_addrbar(This: *mut InternetExplorer, lparam: LPARAM) -> LRESULT {
-    let hwndRebar: HWND = GetDlgItem((*This).frame_hwnd, IDC_BROWSE_REBAR);
-    let hwndAddress: HWND = GetDlgItem(hwndRebar, IDC_BROWSE_ADDRESSBAR);
+    let hwndRebar: HWND = GetDlgItem((*This).frame_hwnd, (IDC_BROWSE_REBAR as i32));
+    let hwndAddress: HWND = GetDlgItem(hwndRebar, (IDC_BROWSE_ADDRESSBAR as i32));
     let hwndEdit: HWND = SendMessageW(hwndAddress, CBEM_GETEDITCONTROL, 0, 0) as HWND;
     let url: LPCWSTR = lparam as LPCWSTR;
 
@@ -815,7 +815,7 @@ unsafe extern "system" fn ie_window_proc(hwnd: HWND, msg: UINT, wparam: WPARAM, 
         }
         WM_CLOSE => {
             TRACE!("WM_CLOSE\n");
-            ShowWindow(hwnd, SW_HIDE);
+            ShowWindow(hwnd, (SW_HIDE as i32));
             return 0;
         }
         WM_SHOWWINDOW => {
@@ -824,7 +824,7 @@ unsafe extern "system" fn ie_window_proc(hwnd: HWND, msg: UINT, wparam: WPARAM, 
                 IWebBrowser2_AddRef(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface));
                 InterlockedIncrement(core::ptr::addr_of_mut!((*This).extern_ref));
             } else {
-                release_extern_ref(This, TRUE);
+                release_extern_ref(This, (TRUE) as BOOL);
                 IWebBrowser2_Release(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface));
             }
             // fallthrough to the tail (C `break`)
@@ -833,7 +833,7 @@ unsafe extern "system" fn ie_window_proc(hwnd: HWND, msg: UINT, wparam: WPARAM, 
             return iewnd_OnDestroy(This);
         }
         WM_SIZE => {
-            return iewnd_OnSize(This, LOWORD(lparam), HIWORD(lparam));
+            return iewnd_OnSize(This, (LOWORD!(lparam)) as INT, (HIWORD!(lparam)) as INT);
         }
         WM_COMMAND => {
             return iewnd_OnCommand(This, hwnd, msg, wparam, lparam);
@@ -858,20 +858,20 @@ pub unsafe extern "C" fn register_iewindow_class() {
     memset(&mut wc as *mut WNDCLASSEXW as *mut core::ffi::c_void, 0 as core::ffi::c_int, core::mem::size_of::<WNDCLASSEXW>());
     wc.cbSize = core::mem::size_of::<WNDCLASSEXW>() as UINT;
     wc.style = 0 as UINT;
-    wc.lpfnWndProc = Some(ie_window_proc as unsafe extern "C" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT) as WNDPROC;
+    wc.lpfnWndProc = Some(ie_window_proc);
     wc.cbClsExtra = 0 as core::ffi::c_int;
     wc.cbWndExtra = core::mem::size_of::<*mut InternetExplorer>() as core::ffi::c_int;
     wc.hInstance = ieframe_instance;
     wc.hIcon = LoadIconW(
-        GetModuleHandleW(0 as HINSTANCE),
+        GetModuleHandleW(core::ptr::null()),
         IDI_APPICON as usize as LPCWSTR,
     ) as HICON;
     wc.hIconSm = LoadImageW(
-        GetModuleHandleW(0 as HINSTANCE),
+        GetModuleHandleW(core::ptr::null()),
         IDI_APPICON as usize as LPCWSTR,
         IMAGE_ICON as UINT,
-        GetSystemMetrics(SM_CXSMICON),
-        GetSystemMetrics(SM_CYSMICON),
+        GetSystemMetrics((SM_CXSMICON as i32)),
+        GetSystemMetrics((SM_CYSMICON as i32)),
         LR_SHARED as UINT,
     ) as HICON;
     wc.hCursor = LoadCursorW(0 as HINSTANCE, IDC_ARROW as usize as LPCWSTR) as HICON;
@@ -938,10 +938,10 @@ unsafe extern "C" fn DocHostContainer_on_command_state_change(
 
     match command {
         CSC_NAVIGATEBACK => {
-            enable_toolbar_button(This, ID_BROWSE_BACK, enable);
+            enable_toolbar_button(This, (ID_BROWSE_BACK as i32), enable);
         }
         CSC_NAVIGATEFORWARD => {
-            enable_toolbar_button(This, ID_BROWSE_FORWARD, enable);
+            enable_toolbar_button(This, (ID_BROWSE_FORWARD as i32), enable);
         }
         _ => {}
     }
@@ -956,7 +956,7 @@ unsafe extern "C" fn DocHostContainer_set_url(iface: *mut DocHost, url: *const W
         url = orig_url;
     }
 
-    (*This).nohome = FALSE;
+    (*This).nohome = (FALSE as i32);
     SendMessageW((*This).frame_hwnd, WM_UPDATEADDRBAR, 0, url as LPARAM);
 }
 
@@ -988,12 +988,8 @@ unsafe extern "C" fn create_ie(ret_obj: *mut *mut InternetExplorer) -> HRESULT {
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "system" fn InternetExplorer_Create(
-    iface: *mut IClassFactory,
-    pOuter: *mut IUnknown,
-    riid: *const IID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn InternetExplorer_Create(iface: *mut IClassFactory, pOuter: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p %s %p)\n", pOuter, debugstr_guid(riid), ppv);
     let mut ret: *mut InternetExplorer = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -1018,7 +1014,8 @@ unsafe extern "C" fn impl_from_IInternetExplorerManager(
 }
 
 unsafe extern "system" fn InternetExplorerManager_QueryInterface(iface: *mut IInternetExplorerManager, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID(riid, &IID_IInternetExplorerManager) != 0 || IsEqualGUID(riid, &IID_IUnknown) != 0 {
+    TRACE!("(%p)->(%s, %p)\n", iface, debugstr_guid(riid), out);
+    if IsEqualGUID!(riid, &IID_IInternetExplorerManager) != false || IsEqualGUID!(riid, &IID_IUnknown) != false {
         IInternetExplorerManager_AddRef(iface);
         *out = iface as *mut core::ffi::c_void;
         return S_OK;
@@ -1053,16 +1050,12 @@ unsafe extern "system" fn InternetExplorerManager_CreateObject(
     riid: REFIID,
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("(%p)->(0x%lx, %s, %s, %p) stub!\n", iface, config, debugstr_w(url), debugstr_guid(riid), ppv);
+    FIXME!("(%p)->(0x%lx, %s, %s, %p) stub!\n", iface, config, debugstr_w(url), debugstr_guid(riid), ppv);
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "system" fn InternetExplorerManager_Create(
-    iface: *mut IClassFactory,
-    pOuter: *mut IUnknown,
-    riid: *const IID,
-    ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+pub unsafe extern "system" fn InternetExplorerManager_Create(iface: *mut IClassFactory, pOuter: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p %s %p)\n", pOuter, debugstr_guid(riid), ppv);
     let mut ret: *mut InternetExplorerManager = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -1093,7 +1086,7 @@ unsafe extern "C" fn create_ie_window(nohome: BOOL, cmdline: *const WCHAR) -> BO
 
     hres = create_ie(&raw mut ie);
     if hres < 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     IWebBrowser2_put_Visible(&raw mut (*ie).IWebBrowser2_iface, VARIANT_TRUE);
@@ -1101,7 +1094,7 @@ unsafe extern "C" fn create_ie_window(nohome: BOOL, cmdline: *const WCHAR) -> BO
 
     if *cmdline == 0 {
         if nohome != 0 {
-            (*ie).nohome = TRUE;
+            (*ie).nohome = (TRUE as i32);
         } else {
             IWebBrowser2_GoHome(&raw mut (*ie).IWebBrowser2_iface);
         }
@@ -1119,8 +1112,8 @@ unsafe extern "C" fn create_ie_window(nohome: BOOL, cmdline: *const WCHAR) -> BO
             cmdlen -= 2;
         }
 
-        V_VT(&raw mut var_url) = VT_BSTR;
-        V_BSTR(&raw mut var_url) = SysAllocStringLen(cmdline as *const OLECHAR, cmdlen as UINT);
+        V_VT!(&raw mut var_url) = (VT_BSTR as u16);
+        V_BSTR!(&raw mut var_url) = SysAllocStringLen(cmdline as *const OLECHAR, cmdlen as UINT);
 
         /* navigate to the first page */
         IWebBrowser2_Navigate2(
@@ -1132,14 +1125,15 @@ unsafe extern "C" fn create_ie_window(nohome: BOOL, cmdline: *const WCHAR) -> BO
             core::ptr::null_mut::<VARIANT>(),
         );
 
-        SysFreeString(V_BSTR(&raw mut var_url));
+        SysFreeString(V_BSTR!(&raw mut var_url));
     }
 
     IWebBrowser2_Release(&raw mut (*ie).IWebBrowser2_iface);
-    TRUE
+    (TRUE as i32)
 }
 
 unsafe extern "C" fn open_dde_url(dde_url: *mut WCHAR) -> HDDEDATA {
+    TRACE!("%s\n", debugstr_w(dde_url));
     let mut ie: *mut InternetExplorer = core::ptr::null_mut();
     let mut iter: *mut InternetExplorer = core::ptr::null_mut();
     let mut url: *mut WCHAR;
@@ -1150,13 +1144,13 @@ unsafe extern "C" fn open_dde_url(dde_url: *mut WCHAR) -> HDDEDATA {
     url = dde_url;
     if *url == '"' as u16 {
         url = url.offset(1);
-        url_end = wcschr(url, '"' as u16);
+        url_end = wcschr(url, '"' as u16) as *mut WCHAR;
         if url_end.is_null() {
-            return 0;
+            return core::ptr::null_mut();
         }
         *url_end = 0;
     } else {
-        url_end = wcschr(url, ',' as u16);
+        url_end = wcschr(url, ',' as u16) as *mut WCHAR;
         if !url_end.is_null() {
             *url_end = 0;
         } else {
@@ -1181,18 +1175,18 @@ unsafe extern "C" fn open_dde_url(dde_url: *mut WCHAR) -> HDDEDATA {
     if ie.is_null() {
         hres = create_ie(&mut ie);
         if hres < 0 {
-            return 0;
+            return core::ptr::null_mut();
         }
     }
 
     IWebBrowser2_put_Visible(&raw mut (*ie).IWebBrowser2_iface, VARIANT_TRUE);
     IWebBrowser2_put_MenuBar(&raw mut (*ie).IWebBrowser2_iface, VARIANT_TRUE);
 
-    urlv.n1.n2.vt = VT_BSTR;
+    urlv.n1.n2.vt = (VT_BSTR as u16);
     urlv.n1.n2.n3.bstrVal = SysAllocStringLen(url, url_end.offset_from(url) as UINT);
     if urlv.n1.n2.n3.bstrVal.is_null() {
         IWebBrowser2_Release(&raw mut (*ie).IWebBrowser2_iface);
-        return 0;
+        return core::ptr::null_mut();
     }
 
     hres = IWebBrowser2_Navigate2(
@@ -1208,9 +1202,9 @@ unsafe extern "C" fn open_dde_url(dde_url: *mut WCHAR) -> HDDEDATA {
     IWebBrowser2_Release(&raw mut (*ie).IWebBrowser2_iface);
 
     if hres < 0 {
-        return 0;
+        return core::ptr::null_mut();
     }
-    ULongToHandle(DDE_FACK)
+    ULongToHandle!(DDE_FACK) as HDDEDATA
 }
 unsafe extern "system" fn dde_proc(
     type_: UINT,
@@ -1225,7 +1219,7 @@ unsafe extern "system" fn dde_proc(
     match type_ {
         XTYP_CONNECT => {
             TRACE!("XTYP_CONNECT %p\n", hsz1);
-            return ULongToHandle(
+            return ULongToHandle!(
                 (DdeCmpStringHandles(hsz1, ddestr_openurl) == 0) as core::ffi::c_int as core::ffi::c_long,
             ) as HDDEDATA;
         }
@@ -1280,24 +1274,24 @@ unsafe extern "C" fn init_dde() {
         return;
     }
 
-    ddestr_iexplore = DdeCreateStringHandleW(dde_inst, &raw const iexploreW as LPCWSTR, CP_WINUNICODE);
+    ddestr_iexplore = DdeCreateStringHandleW(dde_inst, &raw const iexploreW as LPCWSTR, (CP_WINUNICODE as i32));
     if ddestr_iexplore.is_null() {
         WARN!("Failed to create string handle: %u\n", DdeGetLastError(dde_inst));
     }
 
-    ddestr_openurl = DdeCreateStringHandleW(dde_inst, &raw const openurlW as LPCWSTR, CP_WINUNICODE);
+    ddestr_openurl = DdeCreateStringHandleW(dde_inst, &raw const openurlW as LPCWSTR, (CP_WINUNICODE as i32));
     if ddestr_openurl.is_null() {
         WARN!("Failed to create string handle: %u\n", DdeGetLastError(dde_inst));
     }
 
-    if DdeNameService(dde_inst, ddestr_iexplore, 0, DNS_REGISTER).is_null() {
+    if DdeNameService(dde_inst, ddestr_iexplore, core::ptr::null_mut(), DNS_REGISTER).is_null() {
         WARN!("DdeNameService failed\n");
     }
 }
 
 unsafe extern "C" fn release_dde() {
     if !ddestr_iexplore.is_null() {
-        DdeNameService(dde_inst, ddestr_iexplore, 0, DNS_UNREGISTER);
+        DdeNameService(dde_inst, ddestr_iexplore, core::ptr::null_mut(), DNS_UNREGISTER);
     }
     if !ddestr_openurl.is_null() {
         DdeFreeStringHandle(dde_inst, ddestr_openurl);
@@ -1310,14 +1304,15 @@ unsafe extern "C" fn release_dde() {
 
 #[no_mangle]
 pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32) -> DWORD {
-    let mut embedding: BOOL = FALSE;
-    let mut nohome: BOOL = FALSE;
-    let mut manager: BOOL = FALSE;
-    let mut activated: BOOL = FALSE;
+    TRACE!("%s %d\n", debugstr_w(cmdline), nShowWindow);
+    let mut embedding: BOOL = (FALSE) as BOOL;
+    let mut nohome: BOOL = (FALSE) as BOOL;
+    let mut manager: BOOL = (FALSE) as BOOL;
+    let mut activated: BOOL = (FALSE) as BOOL;
     let mut msg: MSG = core::mem::zeroed();
     let mut hres: HRESULT;
     let mut context: HANDLE = INVALID_HANDLE_VALUE;
-    let mut reg_cookie: DWORD;
+    let mut reg_cookie: DWORD = core::mem::zeroed();
     let mut ret: DWORD = 1;
     let mut context_cookie: ULONG_PTR = 0;
     let mut actctx: ACTCTXW = core::mem::zeroed();
@@ -1338,7 +1333,7 @@ pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32)
     memset(&mut actctx as *mut _ as *mut core::ffi::c_void, 0, core::mem::size_of::<ACTCTXW>());
     actctx.cbSize = core::mem::size_of::<ACTCTXW>() as u32;
     actctx.hModule = ieframe_instance;
-    actctx.lpResourceName = MAKEINTRESOURCEW(123);
+    actctx.lpResourceName = MAKEINTRESOURCEW!(123);
     actctx.dwFlags = ACTCTX_FLAG_HMODULE_VALID | ACTCTX_FLAG_RESOURCE_NAME_VALID;
     context = CreateActCtxW(&mut actctx);
     if context != INVALID_HANDLE_VALUE {
@@ -1364,12 +1359,12 @@ pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32)
             length += 1;
         }
 
-        if wcsnicmp(cmdline, embeddingW.as_ptr(), length) == 0 {
-            embedding = TRUE;
-        } else if wcsnicmp(cmdline, nohomeW.as_ptr(), length) == 0 {
-            nohome = TRUE;
-        } else if wcsnicmp(cmdline, startmanagerW.as_ptr(), length) == 0 {
-            manager = TRUE;
+        if wcsnicmp(cmdline, embeddingW.as_ptr(), (length) as usize) == 0 {
+            embedding = (TRUE) as BOOL;
+        } else if wcsnicmp(cmdline, nohomeW.as_ptr(), (length) as usize) == 0 {
+            nohome = (TRUE) as BOOL;
+        } else if wcsnicmp(cmdline, startmanagerW.as_ptr(), (length) as usize) == 0 {
+            manager = (TRUE) as BOOL;
         } else {
             break;
         }
@@ -1381,7 +1376,7 @@ pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32)
         hres = CoRegisterClassObject(
             &CLSID_InternetExplorerManager,
             &mut InternetExplorerManagerFactory as *mut _ as *mut IUnknown,
-            CLSCTX_SERVER,
+            (CLSCTX_SERVER) as DWORD,
             REGCLS_SINGLEUSE,
             &mut reg_cookie,
         );
@@ -1389,7 +1384,7 @@ pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32)
         hres = CoRegisterClassObject(
             &CLSID_InternetExplorer,
             &mut InternetExplorerFactory as *mut _ as *mut IUnknown,
-            CLSCTX_SERVER,
+            (CLSCTX_SERVER) as DWORD,
             REGCLS_MULTIPLEUSE,
             &mut reg_cookie,
         );
@@ -1423,7 +1418,7 @@ pub unsafe extern "system" fn IEWinMain(cmdline: *const WCHAR, nShowWindow: i32)
     }
 
     /* run the message loop for this thread */
-    while GetMessageW(&mut msg, 0, 0, 0) != 0 {
+    while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) != 0 {
         TranslateMessage(&mut msg);
         DispatchMessageW(&mut msg);
     }

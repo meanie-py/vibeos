@@ -32,6 +32,7 @@ unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_QueryInterface(
     riid: REFIID,
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("(iface=%p, riid=%s, ppv=%p)\n", iface, debugstr_guid(riid), ppv);
     let This: *mut RegistryPropertyBag = impl_from_IPropertyBag(iface);
 
     if ppv.is_null() {
@@ -50,6 +51,7 @@ unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_QueryInterface(
 }
 
 unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_AddRef(iface: *mut IPropertyBag) -> ULONG {
+    TRACE!("(iface=%p)\n", iface);
     let This: *mut RegistryPropertyBag = impl_from_IPropertyBag(iface);
     let mut cRef: ULONG;
 
@@ -63,6 +65,7 @@ unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_AddRef(iface: *mut IP
 }
 
 unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_Release(iface: *mut IPropertyBag) -> ULONG {
+    TRACE!("(iface=%p)\n", iface);
     let This: *mut RegistryPropertyBag = impl_from_IPropertyBag(iface);
     let mut cRef: ULONG;
 
@@ -119,11 +122,12 @@ unsafe extern "system" fn RegistryPropertyBag_IPropertyBag_Write(
     pwszPropName: LPCOLESTR,
     pVar: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("(iface=%p, pwszPropName=%s, pVar=%p) stub\n", iface, debugstr_w(pwszPropName), pVar);
+    FIXME!("(iface=%p, pwszPropName=%s, pVar=%p) stub\n", iface, debugstr_w(pwszPropName), pVar);
     E_NOTIMPL
 }
 
 unsafe extern "C" fn RegistryPropertyBag_Constructor(hInitPropertyBagKey: HKEY, riid: *const CLSID, ppvObject: *mut LPVOID) -> HRESULT {
+    TRACE!("(hInitPropertyBagKey=%p, riid=%s, ppvObject=%p)\n", hInitPropertyBagKey, debugstr_guid(riid), ppvObject);
     let mut hr: HRESULT = E_FAIL;
     let mut pRegistryPropertyBag: *mut RegistryPropertyBag;
 
@@ -147,6 +151,7 @@ unsafe extern "C" fn impl_from_IClassFactory(iface: *mut IClassFactory) -> *mut 
     return CONTAINING_RECORD!(iface, InstanceObjectFactory, IClassFactory_iface);
 }
 unsafe extern "system" fn InstanceObjectFactory_IClassFactory_QueryInterface(iface: *mut IClassFactory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("iface=%p, riid=%s, ppv=%p)\n", iface, debugstr_guid(riid), ppv);
     let This: *mut InstanceObjectFactory = impl_from_IClassFactory(iface);
 
     if ppv.is_null() {
@@ -165,6 +170,7 @@ unsafe extern "system" fn InstanceObjectFactory_IClassFactory_QueryInterface(ifa
 }
 
 unsafe extern "system" fn InstanceObjectFactory_IClassFactory_AddRef(iface: *mut IClassFactory) -> ULONG {
+    TRACE!("(iface=%p)\n", iface);
     let This: *mut InstanceObjectFactory = impl_from_IClassFactory(iface);
     let mut cRef: ULONG;
 
@@ -178,6 +184,7 @@ unsafe extern "system" fn InstanceObjectFactory_IClassFactory_AddRef(iface: *mut
 }
 
 unsafe extern "system" fn InstanceObjectFactory_IClassFactory_Release(iface: *mut IClassFactory) -> ULONG {
+    TRACE!("(iface=%p)\n", iface);
     let mut This: *mut InstanceObjectFactory = impl_from_IClassFactory(iface);
     let mut cRef: ULONG;
 
@@ -198,6 +205,7 @@ unsafe extern "system" fn InstanceObjectFactory_IClassFactory_CreateInstance(
     riid: *const IID,
     ppvObj: *mut LPVOID,
 ) -> HRESULT {
+    TRACE!("(pUnkOuter=%p, riid=%s, ppvObj=%p)\n", pUnkOuter, debugstr_guid(riid), ppvObj);
     let This: *mut InstanceObjectFactory = impl_from_IClassFactory(iface);
     let mut pPersistPropertyBag: *mut IPersistPropertyBag = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -229,6 +237,7 @@ unsafe extern "system" fn InstanceObjectFactory_IClassFactory_LockServer(
     iface: *mut IClassFactory,
     fLock: BOOL,
 ) -> HRESULT {
+    TRACE!("(iface=%p, fLock=%d) stub\n", iface, fLock);
     if fLock != 0 {
         SHDOCVW_LockModule();
     } else {
@@ -244,6 +253,7 @@ unsafe extern "C" fn InstanceObjectFactory_Constructor(
     riid: *const IID,
     ppvObject: *mut LPVOID,
 ) -> HRESULT {
+    TRACE!("(RegistryPropertyBag=%p, riid=%s, ppvObject=%p)\n", pPropertyBag, debugstr_guid(riid), ppvObject);
     let mut pInstanceObjectFactory: *mut InstanceObjectFactory = core::ptr::null_mut();
     let mut hr: HRESULT = E_FAIL;
 
@@ -268,6 +278,7 @@ unsafe extern "C" fn InstanceObjectFactory_Constructor(
 }
 #[no_mangle]
 pub unsafe extern "C" fn SHDOCVW_GetShellInstanceObjectClassObject(rclsid: *const CLSID, riid: *const IID, ppvClassObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(rclsid=%s, riid=%s, ppvClassObject=%p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppvClassObj);
     let mut wszInstanceKey: [WCHAR; 54] = [
     0x0043u16, 0x004C, 0x0053, 0x0049, 0x0044, 0x005C, 0x007B, 0x0030, 0x0030, 0x0030,
     0x0030, 0x0030, 0x0030, 0x0030, 0x0030, 0x002D, 0x0030, 0x0030, 0x0030, 0x0030,

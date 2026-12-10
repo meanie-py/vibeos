@@ -2,7 +2,7 @@ use crate::ieframe::events::call_sink;
 use crate::ieframe::navigate::set_dochost_url;
 use crate::ieframe::dochost::update_navigation_commands;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_291F0B32B3DB: [u16; 23] = [
     0x005Cu16, 0x0073, 0x0068, 0x0064, 0x006F, 0x0063, 0x006C, 0x0063, 0x002E, 0x0064,
     0x006C, 0x006C, 0x002F, 0x0045, 0x0052, 0x0052, 0x004F, 0x0052, 0x002E, 0x0048,
@@ -10,18 +10,17 @@ pub static RUSTCONV_WSTR_291F0B32B3DB: [u16; 23] = [
 ];
 pub static RUSTCONV_WSTR_A3572B0761E5: [u16; 7] = [0x0072u16, 0x0065, 0x0073, 0x003A, 0x002F, 0x002F, 0x0000];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 #[no_mangle]
 pub unsafe extern "C" fn error_url_frag(mut url: *const WCHAR) -> *const WCHAR {
-    if wcsncmp(url, RUSTCONV_WSTR_A3572B0761E5.as_ptr(), (ARRAY_SIZE(RUSTCONV_WSTR_A3572B0761E5.as_ptr()) - 1) as usize) == 0 {
-        let mut buf: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-        let mut len: UINT = GetSystemDirectoryW(buf.as_mut_ptr(), ARRAY_SIZE(buf) as UINT);
+    if wcsncmp(url, RUSTCONV_WSTR_A3572B0761E5.as_ptr(), (ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as usize) == 0 {
+        let mut buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+        let mut len: UINT = GetSystemDirectoryW(buf.as_mut_ptr(), ARRAY_SIZE!(buf) as UINT);
 
-        if len != 0 && wcsncmp(url.offset((ARRAY_SIZE(RUSTCONV_WSTR_A3572B0761E5.as_ptr()) - 1) as isize), buf.as_ptr(), len as usize) == 0 {
-            len += (ARRAY_SIZE(RUSTCONV_WSTR_A3572B0761E5.as_ptr()) - 1) as UINT;
-            if wcsncmp(url.offset(len as isize), RUSTCONV_WSTR_291F0B32B3DB.as_ptr(), (ARRAY_SIZE(RUSTCONV_WSTR_291F0B32B3DB.as_ptr()) - 1) as usize) == 0 {
-                len += (ARRAY_SIZE(RUSTCONV_WSTR_291F0B32B3DB.as_ptr()) - 1) as UINT;
+        if len != 0 && wcsncmp(url.offset((ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as isize), buf.as_ptr(), len as usize) == 0 {
+            len += (ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as UINT;
+            if wcsncmp(url.offset(len as isize), RUSTCONV_WSTR_291F0B32B3DB.as_ptr(), (ARRAY_SIZE!(RUSTCONV_WSTR_291F0B32B3DB) - 1) as usize) == 0 {
+                len += (ARRAY_SIZE!(RUSTCONV_WSTR_291F0B32B3DB) - 1) as UINT;
                 url = wcschr(url.offset(len as isize), '#' as WCHAR);
                 return if !url.is_null() { url.offset(1 as isize) } else { core::ptr::null() };
             }
@@ -36,15 +35,15 @@ unsafe extern "C" fn impl_from_IShellBrowser(iface: *mut IShellBrowser) -> *mut 
 unsafe extern "system" fn ShellBrowser_QueryInterface(iface: *mut IShellBrowser, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
 
-    if IsEqualGUID(&IID_IUnknown, riid) {
+    if IsEqualGUID!(&IID_IUnknown, riid) {
         *ppv = &raw mut (*This).IShellBrowser_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IOleWindow, riid) {
+    } else if IsEqualGUID!(&IID_IOleWindow, riid) {
         *ppv = &raw mut (*This).IShellBrowser_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IShellBrowser, riid) {
+    } else if IsEqualGUID!(&IID_IShellBrowser, riid) {
         *ppv = &raw mut (*This).IShellBrowser_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IBrowserService, riid) {
+    } else if IsEqualGUID!(&IID_IBrowserService, riid) {
         *ppv = &raw mut (*This).IBrowserService_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&IID_IDocObjectService, riid) {
+    } else if IsEqualGUID!(&IID_IDocObjectService, riid) {
         *ppv = &raw mut (*This).IDocObjectService_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -79,6 +78,7 @@ unsafe extern "system" fn ShellBrowser_GetWindow(
     phwnd: *mut HWND,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p\n", This, phwnd);
     return E_NOTIMPL;
 }
 
@@ -87,6 +87,7 @@ unsafe extern "system" fn ShellBrowser_ContextSensitiveHelp(
     fEnterMode: BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %d\n", This, fEnterMode);
     return E_NOTIMPL;
 }
 
@@ -96,6 +97,7 @@ unsafe extern "system" fn ShellBrowser_InsertMenusSB(
     lpMenuWidths: LPOLEMENUGROUPWIDTHS,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p %p\n", This, hmenuShared, lpMenuWidths);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellBrowser_SetMenuSB(
@@ -105,6 +107,7 @@ unsafe extern "system" fn ShellBrowser_SetMenuSB(
     mut hwndActiveObject: HWND,
 ) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p %p %p\n", This, hmenuShared, holemenuReserved, hwndActiveObject);
     return E_NOTIMPL;
 }
 
@@ -113,6 +116,7 @@ unsafe extern "system" fn ShellBrowser_RemoveMenusSB(
     hmenuShared: HMENU,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p\n", This, hmenuShared);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellBrowser_SetStatusTextSB(
@@ -120,21 +124,7 @@ unsafe extern "system" fn ShellBrowser_SetStatusTextSB(
     pszStatusText: LPCOLESTR,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/shellbrowser.c\0"
-                as *const u8 as *const i8,
-            b"ShellBrowser_SetStatusTextSB\0" as *const u8 as *const i8,
-            163i32,
-            b"%p %s\n\0" as *const u8 as *const i8,
-            This,
-            impl_from_IShellBrowser(pszStatusText as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("%p %s\n", This, debugstr_w(pszStatusText));
     return E_NOTIMPL;
 }
 
@@ -143,6 +133,7 @@ unsafe extern "system" fn ShellBrowser_EnableModelessSB(
     fEnable: BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %d\n", This, fEnable);
     E_NOTIMPL
 }
 
@@ -161,6 +152,7 @@ unsafe extern "system" fn ShellBrowser_BrowseObject(
     wFlags: UINT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p %u\n", This, pidl, wFlags);
     return E_NOTIMPL;
 }
 
@@ -170,7 +162,7 @@ unsafe extern "system" fn ShellBrowser_GetViewStateStream(
     ppStrm: *mut *mut IStream,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
-    DPRINT1!("%p %lx %p\n", This, grfMode, ppStrm);
+    FIXME!("%p %lx %p\n", This, grfMode, ppStrm);
     return E_NOTIMPL;
 }
 
@@ -180,6 +172,7 @@ unsafe extern "system" fn ShellBrowser_GetControlWindow(
     phwnd: *mut HWND,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %u %p\n", This, id, phwnd);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ShellBrowser_SendControlMsg(
@@ -191,6 +184,7 @@ unsafe extern "system" fn ShellBrowser_SendControlMsg(
     pret: *mut LRESULT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %u %u %p\n", This, id, uMsg, pret);
     DPRINT1!("{:p} {} {} {:p}\n", This, id, uMsg, pret);
     return E_NOTIMPL;
 }
@@ -200,6 +194,7 @@ unsafe extern "system" fn ShellBrowser_QueryActiveShellView(
     ppshv: *mut *mut IShellView,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p\n", This, ppshv);
     E_NOTIMPL
 }
 unsafe extern "system" fn ShellBrowser_OnViewWindowActive(
@@ -207,6 +202,7 @@ unsafe extern "system" fn ShellBrowser_OnViewWindowActive(
     pshv: *mut IShellView,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p\n", This, pshv);
     return E_NOTIMPL;
 }
 
@@ -217,6 +213,7 @@ unsafe extern "system" fn ShellBrowser_SetToolbarItems(
     uFlags: UINT,
 ) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
+    FIXME!("%p %p %u %u\n", This, lpButtons, nButtons, uFlags);
     return E_NOTIMPL;
 }
 
@@ -248,6 +245,7 @@ unsafe extern "system" fn BrowserService_GetParentSite(
     ppipsite: *mut *mut IOleInPlaceSite,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, ppipsite);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_SetTitle(
@@ -256,21 +254,7 @@ unsafe extern "system" fn BrowserService_SetTitle(
     mut pszName: LPCWSTR,
 ) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/ieframe/shellbrowser.c\0" as *const u8 as *const i8,
-            b"BrowserService_SetTitle\0" as *const u8 as *const i8,
-            322i32,
-            b"%p %p %s\n\0" as *const u8 as *const i8,
-            This,
-            psv,
-            impl_from_IBrowserService(pszName as *const WCHAR),
-        );
-    }
+    WINE_FIXME!("%p %p %s\n", This, psv, debugstr_w(pszName));
     return E_NOTIMPL;
 }
 
@@ -281,6 +265,7 @@ unsafe extern "system" fn BrowserService_GetTitle(
     cchName: DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %p %ld\n", This, psv, pszName, cchName);
     let _ = (psv, pszName, cchName);
     E_NOTIMPL
 }
@@ -290,6 +275,7 @@ unsafe extern "system" fn BrowserService_GetOleObject(
     ppobjv: *mut *mut IOleObject,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, ppobjv);
     return E_NOTIMPL;
 }
 
@@ -298,6 +284,7 @@ unsafe extern "system" fn BrowserService_GetTravelLog(
     pptl: *mut *mut ITravelLog,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, pptl);
     return E_NOTIMPL;
 }
 
@@ -307,6 +294,7 @@ unsafe extern "system" fn BrowserService_ShowControlWindow(
     fShow: BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %u %d\n", This, id, fShow);
     return E_NOTIMPL;
 }
 
@@ -316,6 +304,7 @@ unsafe extern "system" fn BrowserService_IsControlWindowShown(
     pfShown: *mut BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %u %p\n", This, id, pfShown);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_IEGetDisplayName(
@@ -325,6 +314,7 @@ unsafe extern "system" fn BrowserService_IEGetDisplayName(
     uFlags: UINT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %p %u\n", This, pidl, pwszName, uFlags);
     return E_NOTIMPL;
 }
 
@@ -335,6 +325,7 @@ unsafe extern "system" fn BrowserService_IEParseDisplayName(
     ppidlOut: *mut PIDLIST_ABSOLUTE,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %u %s %p\n", This, uiCP, debugstr_w(pwszPath), ppidlOut);
     E_NOTIMPL
 }
 
@@ -344,11 +335,11 @@ unsafe extern "system" fn BrowserService_DisplayParseError(
     pwszPath: LPCWSTR,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    DPRINT1!(
+    FIXME!(
         "%p %lx %s\n",
         This,
         hres,
-        impl_from_IBrowserService(pwszPath)
+        debugstr_w(pwszPath)
     );
     return E_NOTIMPL;
 }
@@ -358,10 +349,12 @@ unsafe extern "system" fn BrowserService_NavigateToPidl(
     grfHLNF: DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %ld\n", This, pidl, grfHLNF);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_SetNavigateState(iface: *mut IBrowserService, bnstate: BNSTATE) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %d\n", This, bnstate);
     E_NOTIMPL
 }
 unsafe extern "system" fn BrowserService_GetNavigateState(
@@ -369,6 +362,7 @@ unsafe extern "system" fn BrowserService_GetNavigateState(
     pbnstate: *mut BNSTATE,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, pbnstate);
     return E_NOTIMPL;
 }
 
@@ -379,16 +373,19 @@ unsafe extern "system" fn BrowserService_NotifyRedirect(
     pfDidBrowse: *mut BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %p %p\n", This, psv, pidl, pfDidBrowse);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn BrowserService_UpdateWindowList(iface: *mut IBrowserService) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn BrowserService_UpdateBackForwardState(iface: *mut IBrowserService) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p\n", This);
     E_NOTIMPL
 }
 unsafe extern "system" fn BrowserService_SetFlags(
@@ -397,6 +394,7 @@ unsafe extern "system" fn BrowserService_SetFlags(
     dwFlagMask: DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %lx %lx\n", This, dwFlags, dwFlagMask);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_GetFlags(
@@ -404,11 +402,13 @@ unsafe extern "system" fn BrowserService_GetFlags(
     pdwFlags: *mut DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, pdwFlags);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn BrowserService_CanNavigateNow(iface: *mut IBrowserService) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p\n", This);
     DPRINT1!("BrowserService_CanNavigateNow(%p)\n", This);
     return E_NOTIMPL;
 }
@@ -417,6 +417,7 @@ unsafe extern "system" fn BrowserService_GetPidl(
     ppidl: *mut PIDLIST_ABSOLUTE,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, ppidl);
     return E_NOTIMPL;
 }
 
@@ -425,12 +426,14 @@ unsafe extern "system" fn BrowserService_SetReferrer(
     pidl: PCIDLIST_ABSOLUTE,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, pidl);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn BrowserService_GetBrowserIndex(iface: *mut IBrowserService) -> DWORD {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    return E_NOTIMPL;
+    FIXME!("%p\n", This);
+    return (E_NOTIMPL) as DWORD;
 }
 
 unsafe extern "system" fn BrowserService_GetBrowserByIndex(
@@ -439,6 +442,7 @@ unsafe extern "system" fn BrowserService_GetBrowserByIndex(
     ppunk: *mut *mut IUnknown,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %lx %p\n", This, dwID, ppunk);
     return E_NOTIMPL;
 }
 
@@ -449,6 +453,7 @@ unsafe extern "system" fn BrowserService_GetHistoryObject(
     ppbc: *mut *mut IBindCtx,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %p %p\n", This, ppole, pstm, ppbc);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_SetHistoryObject(
@@ -457,6 +462,7 @@ unsafe extern "system" fn BrowserService_SetHistoryObject(
     fIsLocalAnchor: BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p %d\n", This, pole, fIsLocalAnchor);
     return E_NOTIMPL;
 }
 
@@ -465,6 +471,7 @@ unsafe extern "system" fn BrowserService_CacheOLEServer(
     pole: *mut IOleObject,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, pole);
     E_NOTIMPL
 }
 unsafe extern "system" fn BrowserService_GetSetCodePage(
@@ -473,6 +480,7 @@ unsafe extern "system" fn BrowserService_GetSetCodePage(
     pvarOut: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %s %p\n", This, debugstr_variant(pvarIn), pvarOut);
     E_NOTIMPL
 }
 unsafe extern "system" fn BrowserService_OnHttpEquiv(
@@ -483,7 +491,7 @@ unsafe extern "system" fn BrowserService_OnHttpEquiv(
     pvarargOut: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    impl_from_IBrowserService(This);
+    FIXME!("%p %p %d %s %p\n", This, psv, fDone, debugstr_variant(pvarargIn), pvarargOut);
     return E_NOTIMPL;
 }
 
@@ -492,6 +500,7 @@ unsafe extern "system" fn BrowserService_GetPalette(
     hpal: *mut HPALETTE,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %p\n", This, hpal);
     E_NOTIMPL
 }
 
@@ -501,6 +510,7 @@ unsafe extern "system" fn BrowserService_RegisterWindow(
     swc: i32,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
+    FIXME!("%p %d %d\n", This, fForceRegister, swc);
     return E_NOTIMPL;
 }
 
@@ -554,11 +564,11 @@ unsafe extern "system" fn DocObjectService_FireBeforeNavigate2(
     };
     let mut cancel: VARIANT_BOOL = VARIANT_FALSE;
     let mut post_data: *mut SAFEARRAY;
-    let mut file_path: [WCHAR; MAX_PATH] = core::mem::zeroed();
-    let mut file_path_len: DWORD = ARRAY_SIZE(file_path);
+    let mut file_path: [WCHAR; (MAX_PATH) as _] = core::mem::zeroed();
+    let mut file_path_len: DWORD = ARRAY_SIZE!(file_path);
 
     if cbPostData != 0 {
-        post_data = SafeArrayCreateVector(VT_UI1, 0, cbPostData);
+        post_data = SafeArrayCreateVector((VT_UI1 as u16), 0, cbPostData);
         if post_data.is_null() {
             return E_OUTOFMEMORY;
         }
@@ -567,66 +577,66 @@ unsafe extern "system" fn DocObjectService_FireBeforeNavigate2(
         post_data = core::ptr::null_mut();
     }
 
-    V_VT(params.as_mut_ptr()) = (VT_BOOL | VT_BYREF) as _;
-    *V_BOOLREF(params.as_mut_ptr()) = &mut cancel;
+    V_VT!(params.as_mut_ptr()) = (VT_BOOL | (VT_BYREF as u16)) as _;
+    V_BOOLREF!(params.as_mut_ptr()) = &mut cancel;
 
-    V_VT(params.as_mut_ptr().add(1)) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(params.as_mut_ptr().add(1)) = &mut var_headers;
-    V_VT(&mut var_headers) = VT_BSTR as _;
-    *V_BSTR(&mut var_headers) = if !lpszHeaders.is_null() {
+    V_VT!(params.as_mut_ptr().add(1)) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(params.as_mut_ptr().add(1)) = &mut var_headers;
+    V_VT!(&mut var_headers) = VT_BSTR as _;
+    V_BSTR!(&mut var_headers) = if !lpszHeaders.is_null() {
         SysAllocString(lpszHeaders)
     } else {
         core::ptr::null_mut()
     };
 
-    V_VT(params.as_mut_ptr().add(2)) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(params.as_mut_ptr().add(2)) = &mut var_post_data2;
-    V_VT(&mut var_post_data2) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(&mut var_post_data2) = &mut var_post_data;
+    V_VT!(params.as_mut_ptr().add(2)) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(params.as_mut_ptr().add(2)) = &mut var_post_data2;
+    V_VT!(&mut var_post_data2) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(&mut var_post_data2) = &mut var_post_data;
 
     if !post_data.is_null() {
-        V_VT(&mut var_post_data) = (VT_UI1 | VT_ARRAY) as _;
-        *V_ARRAY(&mut var_post_data) = post_data;
+        V_VT!(&mut var_post_data) = (VT_UI1 | (VT_ARRAY as i32)) as _;
+        V_ARRAY!(&mut var_post_data) = post_data;
     } else {
-        V_VT(&mut var_post_data) = VT_EMPTY as _;
+        V_VT!(&mut var_post_data) = VT_EMPTY as _;
     }
 
-    V_VT(params.as_mut_ptr().add(3)) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(params.as_mut_ptr().add(3)) = &mut var_frame_name;
-    V_VT(&mut var_frame_name) = VT_BSTR as _;
-    *V_BSTR(&mut var_frame_name) = if !lpszFrameName.is_null() {
+    V_VT!(params.as_mut_ptr().add(3)) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(params.as_mut_ptr().add(3)) = &mut var_frame_name;
+    V_VT!(&mut var_frame_name) = VT_BSTR as _;
+    V_BSTR!(&mut var_frame_name) = if !lpszFrameName.is_null() {
         SysAllocString(lpszFrameName)
     } else {
         core::ptr::null_mut()
     };
 
-    V_VT(params.as_mut_ptr().add(4)) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(params.as_mut_ptr().add(4)) = &mut var_flags;
-    V_VT(&mut var_flags) = VT_I4 as _;
-    *V_I4(&mut var_flags) = 0;
+    V_VT!(params.as_mut_ptr().add(4)) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(params.as_mut_ptr().add(4)) = &mut var_flags;
+    V_VT!(&mut var_flags) = VT_I4 as _;
+    V_I4!(&mut var_flags) = 0;
 
-    V_VT(params.as_mut_ptr().add(5)) = (VT_BYREF | VT_VARIANT) as _;
-    *V_VARIANTREF(params.as_mut_ptr().add(5)) = &mut var_url;
-    V_VT(&mut var_url) = VT_BSTR as _;
+    V_VT!(params.as_mut_ptr().add(5)) = (VT_BYREF | (VT_VARIANT as i32)) as _;
+    V_VARIANTREF!(params.as_mut_ptr().add(5)) = &mut var_url;
+    V_VT!(&mut var_url) = VT_BSTR as _;
     if PathCreateFromUrlW(lpszUrl, file_path.as_mut_ptr(), &mut file_path_len, 0) == S_OK {
-        *V_BSTR(&mut var_url) = SysAllocString(file_path.as_mut_ptr());
+        V_BSTR!(&mut var_url) = SysAllocString(file_path.as_mut_ptr());
     } else {
-        *V_BSTR(&mut var_url) = SysAllocString(lpszUrl);
+        V_BSTR!(&mut var_url) = SysAllocString(lpszUrl);
     }
 
-    V_VT(params.as_mut_ptr().add(6)) = (VT_DISPATCH) as _;
-    *V_DISPATCH(params.as_mut_ptr().add(6)) = (*(*This).doc_host).wb as *mut IDispatch;
+    V_VT!(params.as_mut_ptr().add(6)) = (VT_DISPATCH) as _;
+    V_DISPATCH!(params.as_mut_ptr().add(6)) = (*(*This).doc_host).wb as *mut IDispatch;
 
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(&mut (*This).IShellBrowser_iface);
 
-    call_sink((*(*This).doc_host).cps.wbe2, DISPID_BEFORENAVIGATE2, &mut dp);
+    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_BEFORENAVIGATE2) as DISPID, &mut dp);
 
     IShellBrowser_Release(&mut (*This).IShellBrowser_iface);
 
-    SysFreeString(*V_BSTR(&mut var_url));
-    SysFreeString(*V_BSTR(&mut var_headers));
-    SysFreeString(*V_BSTR(&mut var_frame_name));
+    SysFreeString(V_BSTR!(&mut var_url));
+    SysFreeString(V_BSTR!(&mut var_headers));
+    SysFreeString(V_BSTR!(&mut var_frame_name));
     SafeArrayDestroy(post_data);
 
     *pfCancel = (cancel != 0) as BOOL;
@@ -639,6 +649,7 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
     dwFlags: DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    TRACE!("%p %p %lx\n", This, pHTMLWindow2, dwFlags);
     let doc_host: *mut DocHost = (*This).doc_host;
     let mut priv_window: *mut IHTMLPrivateWindow = core::ptr::null_mut();
     let mut orig_url: *const WCHAR = core::ptr::null();
@@ -657,7 +668,7 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
 
     if (*doc_host).travellog.loading_pos != -1 {
         WARN!("histupdate not notified\n");
-        (*doc_host).travellog.position = (*doc_host).travellog.loading_pos;
+        (*doc_host).travellog.position = ((*doc_host).travellog.loading_pos) as u32;
         (*doc_host).travellog.loading_pos = -1;
     }
 
@@ -685,19 +696,19 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
         url = tmp;
     }
 
-    V_VT!(params[0]) = (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF!(params[0]) = &mut url_var;
+    V_VT!(&raw mut params[0]) = (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(&raw mut params[0]) = &mut url_var;
 
-    V_VT!(params[1]) = VT_DISPATCH as VARTYPE;
-    V_DISPATCH!(params[1]) = (*doc_host).wb as *mut IDispatch;
+    V_VT!(&raw mut params[1]) = VT_DISPATCH as VARTYPE;
+    V_DISPATCH!(&raw mut params[1]) = (*doc_host).wb as *mut IDispatch;
 
-    V_VT!(url_var) = VT_BSTR as VARTYPE;
-    V_BSTR!(url_var) = url;
+    V_VT!(&raw mut url_var) = VT_BSTR as VARTYPE;
+    V_BSTR!(&raw mut url_var) = url;
 
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(&mut (*This).IShellBrowser_iface);
 
-    call_sink((*(*This).doc_host).cps.wbe2, DISPID_NAVIGATECOMPLETE2, &mut dp);
+    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_NAVIGATECOMPLETE2) as DISPID, &mut dp);
 
     SysFreeString(url);
 
@@ -707,11 +718,13 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
 
 unsafe extern "system" fn DocObjectService_FireDownloadBegin(iface: *mut IDocObjectService) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocObjectService_FireDownloadComplete(iface: *mut IDocObjectService) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn DocObjectService_FireDocumentComplete(
@@ -720,6 +733,7 @@ unsafe extern "system" fn DocObjectService_FireDocumentComplete(
     dwFlags: DWORD,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    TRACE!("%p %p %lx\n", This, pHTMLWindow, dwFlags);
     let mut priv_window: *mut IHTMLPrivateWindow = core::ptr::null_mut();
     let mut orig_url: *const WCHAR = core::ptr::null();
     let mut params: [VARIANTARG; 2] = core::mem::zeroed();
@@ -751,19 +765,19 @@ unsafe extern "system" fn DocObjectService_FireDocumentComplete(
         url = tmp;
     }
 
-    V_VT(params.as_mut_ptr()) = (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_VARIANTREF(params.as_mut_ptr()) = &mut url_var;
+    V_VT!(params.as_mut_ptr()) = (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_VARIANTREF!(params.as_mut_ptr()) = &mut url_var;
 
-    V_VT(params.as_mut_ptr().add(1)) = VT_DISPATCH as VARTYPE;
-    V_DISPATCH(params.as_mut_ptr().add(1)) = (*(*This).doc_host).wb as *mut IDispatch;
+    V_VT!(params.as_mut_ptr().add(1)) = VT_DISPATCH as VARTYPE;
+    V_DISPATCH!(params.as_mut_ptr().add(1)) = (*(*This).doc_host).wb as *mut IDispatch;
 
-    V_VT(&mut url_var) = VT_BSTR as VARTYPE;
-    V_BSTR(&mut url_var) = url;
+    V_VT!(&mut url_var) = VT_BSTR as VARTYPE;
+    V_BSTR!(&mut url_var) = url;
 
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(core::ptr::addr_of_mut!((*This).IShellBrowser_iface));
 
-    call_sink((*(*This).doc_host).cps.wbe2, DISPID_DOCUMENTCOMPLETE, &mut dp);
+    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_DOCUMENTCOMPLETE) as DISPID, &mut dp);
 
     SysFreeString(url);
 
@@ -776,6 +790,7 @@ unsafe extern "system" fn DocObjectService_UpdateDesktopComponent(
     pHTMLWindow: *mut IHTMLWindow2,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    FIXME!("%p %p\n", This, pHTMLWindow);
     E_NOTIMPL
 }
 
@@ -784,6 +799,7 @@ unsafe extern "system" fn DocObjectService_GetPendingUrl(
     pbstrPendingUrl: *mut BSTR,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    FIXME!("%p %p\n", This, pbstrPendingUrl);
     E_NOTIMPL
 }
 unsafe extern "system" fn DocObjectService_ActiveElementChanged(
@@ -791,7 +807,7 @@ unsafe extern "system" fn DocObjectService_ActiveElementChanged(
     pHTMLElement: *mut IHTMLElement,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
-    DPRINT1!("%p %p\n", This, pHTMLElement);
+    FIXME!("%p %p\n", This, pHTMLElement);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn DocObjectService_GetUrlSearchComponent(
@@ -799,6 +815,7 @@ unsafe extern "system" fn DocObjectService_GetUrlSearchComponent(
     pbstrSearch: *mut BSTR,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    FIXME!("%p %p\n", This, pbstrSearch);
     return E_NOTIMPL;
 }
 
@@ -808,6 +825,7 @@ unsafe extern "system" fn DocObjectService_IsErrorUrl(
     pfIsError: *mut BOOL,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
+    TRACE!("(%p)->(%s %p)\n", This, debugstr_w(lpszUrl), pfIsError);
 
     *pfIsError = !error_url_frag(lpszUrl).is_null() as BOOL;
     return S_OK;
@@ -844,9 +862,9 @@ unsafe extern "system" fn NewWindowManager_QueryInterface(
 ) -> HRESULT {
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).INewWindowManager_iface as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_INewWindowManager, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_INewWindowManager, riid) != false {
         *ppv = &raw mut (*This).INewWindowManager_iface as *mut ::core::ffi::c_void;
     } else {
         WARN!(
@@ -865,18 +883,21 @@ unsafe extern "system" fn NewWindowManager_QueryInterface(
 
 unsafe extern "system" fn NewWindowManager_AddRef(iface: *mut INewWindowManager) -> ULONG {
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
+    TRACE!("(%p)\n", This);
 
     return IOleClientSite_AddRef(&raw mut (*(*This).doc_host).IOleClientSite_iface);
 }
 
 unsafe extern "system" fn NewWindowManager_Release(iface: *mut INewWindowManager) -> ULONG {
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
+    TRACE!("(%p)\n", This);
 
     return IOleClientSite_Release(core::ptr::addr_of_mut!((*(*This).doc_host).IOleClientSite_iface));
 }
 
 unsafe extern "system" fn NewWindowManager_EvaluateNewWindow(iface: *mut INewWindowManager, pszUrl: LPCWSTR, pszName: LPCWSTR, pszUrlContext: LPCWSTR, pszFeatures: LPCWSTR, fReplace: BOOL, dwFlags: DWORD, dwUserActionTime: DWORD) -> HRESULT {
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
+    FIXME!("(%p)->(%s %s %s %s %x %lx %ld)\n", This, debugstr_w(pszUrl), debugstr_w(pszName), debugstr_w(pszUrlContext), debugstr_w(pszFeatures), fReplace, dwFlags, dwUserActionTime);
     return S_OK;
 }
 #[no_mangle]

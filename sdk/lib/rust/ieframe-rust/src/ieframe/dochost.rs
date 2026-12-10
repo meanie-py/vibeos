@@ -9,8 +9,7 @@ use crate::ieframe::events::call_sink;
 use crate::ieframe::shelluihelper::create_shell_ui_helper;
 use crate::ieframe::navigate::handle_navigation_error;
 use crate::ieframe::navigate::notify_download_state;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -46,15 +45,9 @@ pub struct ready_state_task_t {
 }
 pub type Pready_state_task_t = *mut ready_state_task_t;
 #[no_mangle]
-pub unsafe extern "C" fn push_dochost_task(
-    This: *mut DocHost,
-    task: *mut task_header_t,
-    proc_: task_proc_t,
-    destr: task_destr_t,
-    send: BOOL,
-) {
+pub unsafe extern "C" fn push_dochost_task(This: *mut DocHost, task: *mut task_header_t, proc_: task_proc_t, destr: task_destr_t, send: BOOL) {
     let mut is_empty: BOOL = 0;
-    (*task).proc_0 = proc_;
+    (*task).proc_ = proc_;
     (*task).destr = destr;
     is_empty = list_empty(&raw mut (*This).task_queue) as BOOL;
     list_add_tail(&raw mut (*This).task_queue, &raw mut (*task).entry);
@@ -83,8 +76,8 @@ pub unsafe extern "C" fn process_dochost_tasks(This: *mut DocHost) -> LRESULT {
             as *mut task_header_t;
         list_remove(&raw mut (*task).entry);
 
-        ((*task).proc_)(This, task);
-        ((*task).destr)(task);
+        (((*task).proc_).unwrap_unchecked())(This, task);
+        (((*task).destr).unwrap_unchecked())(task);
     }
 
     return 0;
@@ -97,9 +90,9 @@ pub unsafe extern "C" fn abort_dochost_tasks(This: *mut DocHost, proc: task_proc
     task = ((*This).task_queue.next as *mut u8).sub(core::mem::offset_of!(task_header_t, entry)) as *mut task_header_t;
     cursor = ((*task).entry.next as *mut u8).sub(core::mem::offset_of!(task_header_t, entry)) as *mut task_header_t;
     while core::ptr::addr_of_mut!((*task).entry) != core::ptr::addr_of_mut!((*This).task_queue) {
-        if !(proc.is_some() && proc != (*task).proc) {
+        if !(proc.is_some() && proc != (*task).proc_) {
             list_remove(core::ptr::addr_of_mut!((*task).entry));
-            ((*task).destr.expect("non-null function pointer"))(task as *mut _);
+            ((*task).destr.unwrap_unchecked())(task as *mut _);
         }
         task = cursor;
         cursor = ((*task).entry.next as *mut u8).sub(core::mem::offset_of!(task_header_t, entry)) as *mut task_header_t;
@@ -108,6 +101,7 @@ pub unsafe extern "C" fn abort_dochost_tasks(This: *mut DocHost, proc: task_proc
 
 #[no_mangle]
 pub unsafe extern "C" fn on_commandstate_change(doc_host: *mut DocHost, command: LONG, enable: BOOL) {
+    TRACE!("command=%ld enable=%d\n", command, enable);
     let mut dispparams: DISPPARAMS = core::mem::zeroed();
     let mut params: [VARIANTARG; 2] = core::mem::zeroed();
 
@@ -116,15 +110,15 @@ pub unsafe extern "C" fn on_commandstate_change(doc_host: *mut DocHost, command:
     dispparams.rgdispidNamedArgs = core::ptr::null_mut();
     dispparams.rgvarg = params.as_mut_ptr();
 
-    V_VT(params.as_mut_ptr()) = VT_BOOL;
-    V_BOOL(params.as_mut_ptr()) = if enable != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
+    V_VT!(params.as_mut_ptr()) = VT_BOOL;
+    V_BOOL!(params.as_mut_ptr()) = if enable != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
 
-    V_VT(params.as_mut_ptr().add(1)) = VT_I4;
-    V_I4(params.as_mut_ptr().add(1)) = command;
+    V_VT!(params.as_mut_ptr().add(1)) = (VT_I4 as u16);
+    V_I4!(params.as_mut_ptr().add(1)) = command;
 
-    call_sink((*doc_host).cps.wbe2, DISPID_COMMANDSTATECHANGE, &mut dispparams as *mut DISPPARAMS);
+    call_sink((*doc_host).cps.wbe2, (DISPID_COMMANDSTATECHANGE) as DISPID, &mut dispparams as *mut DISPPARAMS);
 
-    ((*(*doc_host).container_vtbl).on_command_state_change.unwrap())(doc_host, command, enable);
+    ((*(*doc_host).container_vtbl).on_command_state_change.unwrap_unchecked())(doc_host, command, enable);
 }
 #[no_mangle]
 pub unsafe extern "C" fn update_navigation_commands(dochost: *mut DocHost) {
@@ -157,21 +151,22 @@ unsafe extern "C" fn notif_complete(This: *mut DocHost, dispid: DISPID) {
     dispparams.rgdispidNamedArgs = core::ptr::null_mut();
     dispparams.rgvarg = params.as_mut_ptr();
 
-    V_VT(params.as_mut_ptr()) = (VT_BYREF | VT_VARIANT) as VARTYPE;
-    V_BYREF(params.as_mut_ptr()) = &mut url as *mut VARIANT as PVOID;
+    V_VT!(params.as_mut_ptr()) = (VT_BYREF | (VT_VARIANT as i32)) as VARTYPE;
+    V_BYREF!(params.as_mut_ptr()) = &mut url as *mut VARIANT as PVOID;
 
-    V_VT(params.as_mut_ptr().add(1)) = VT_DISPATCH as VARTYPE;
-    V_DISPATCH(params.as_mut_ptr().add(1)) = (*This).wb as *mut IDispatch;
+    V_VT!(params.as_mut_ptr().add(1)) = VT_DISPATCH as VARTYPE;
+    V_DISPATCH!(params.as_mut_ptr().add(1)) = (*This).wb as *mut IDispatch;
 
-    V_VT(&mut url) = VT_BSTR as VARTYPE;
-    V_BSTR(&mut url) = SysAllocString((*This).url as *const OLECHAR);
+    V_VT!(&mut url) = VT_BSTR as VARTYPE;
+    V_BSTR!(&mut url) = SysAllocString((*This).url as *const OLECHAR);
 
     call_sink((*This).cps.wbe2, dispid, &mut dispparams);
 
-    SysFreeString(V_BSTR(&mut url));
+    SysFreeString(V_BSTR!(&mut url));
 }
 
 unsafe extern "C" fn object_available(This: *mut DocHost) {
+    TRACE!("(%p)\n", This);
     let mut hlink: *mut IHlinkTarget = core::ptr::null_mut::<IHlinkTarget>();
     let mut hres: HRESULT;
 
@@ -208,7 +203,7 @@ unsafe extern "C" fn object_available(This: *mut DocHost) {
         hres = IOleObject_DoVerb(
             ole_object,
             OLEIVERB_SHOW,
-            core::ptr::null(),
+            core::ptr::null_mut(),
             &raw mut (*This).IOleClientSite_iface,
             -1,
             (*This).hwnd,
@@ -259,13 +254,13 @@ unsafe extern "C" fn get_doc_ready_state(This: *mut DocHost, ret: *mut READYSTAT
         return hres;
     }
 
-    if V_VT(&raw mut var) != VT_I4 {
-        WARN!("V_VT(var) = %d\n", V_VT(&raw mut var));
+    if V_VT!(&raw mut var) != (VT_I4 as u16) {
+        WARN!("V_VT(var) = %d\n", V_VT!(&raw mut var) as i32);
         VariantClear(&raw mut var);
         return E_FAIL;
     }
 
-    *ret = V_I4(&raw mut var) as READYSTATE;
+    *ret = V_I4!(&raw mut var) as READYSTATE;
     S_OK
 }
 
@@ -359,12 +354,12 @@ unsafe extern "C" fn push_ready_state_task(This: *mut DocHost, ready_state: READ
         core::ptr::addr_of_mut!((*task).header),
         Some(ready_state_proc as unsafe extern "C" fn(*mut DocHost, *mut task_header_t)),
         Some(ready_state_task_destr as unsafe extern "C" fn(*mut task_header_t)),
-        FALSE,
+        (FALSE) as BOOL,
     );
 }
 
 unsafe extern "C" fn object_available_task_destr(task: *mut task_header_t) {
-    free(task);
+    free((task).cast());
 }
 
 unsafe extern "C" fn object_available_proc(This: *mut DocHost, task: *mut task_header_t) {
@@ -389,8 +384,8 @@ pub unsafe extern "C" fn dochost_object_available(This: *mut DocHost, doc: *mut 
         if hres >= 0 {
             TRACE!(
                 "Got clsid %s\n",
-                if IsEqualGUID(&clsid, &CLSID_HTMLDocument) {
-                    "CLSID_HTMLDocument"
+                if IsEqualGUID!(&clsid, &CLSID_HTMLDocument) {
+                    b"CLSID_HTMLDocument\0".as_ptr() as *const core::ffi::c_char
                 } else {
                     debugstr_guid(&mut clsid)
                 }
@@ -412,9 +407,9 @@ pub unsafe extern "C" fn dochost_object_available(This: *mut DocHost, doc: *mut 
     push_dochost_task(
         This,
         task,
-        object_available_proc,
-        object_available_task_destr,
-        FALSE,
+        Some(object_available_proc),
+        Some(object_available_task_destr),
+        (FALSE) as BOOL,
     );
 
     hres = get_doc_ready_state(This, &mut ready_state);
@@ -423,7 +418,7 @@ pub unsafe extern "C" fn dochost_object_available(This: *mut DocHost, doc: *mut 
             push_ready_state_task(This, READYSTATE_COMPLETE);
         }
         if ready_state != READYSTATE_COMPLETE || !(*This).doc_navigate.is_null() {
-            advise_prop_notif(This, TRUE);
+            advise_prop_notif(This, (TRUE) as BOOL);
         }
     } else if (*This).doc_navigate.is_null() {
         /* If we can't get document's ready state, there is not much we can do.
@@ -435,6 +430,7 @@ pub unsafe extern "C" fn dochost_object_available(This: *mut DocHost, doc: *mut 
 }
 
 unsafe extern "C" fn resize_document(This: *mut DocHost, width: LONG, height: LONG) -> LRESULT {
+    TRACE!("(%p)->(%ld %ld)\n", This, width, height);
     let mut rect: RECT = RECT {
         left: 0,
         top: 0,
@@ -469,8 +465,8 @@ unsafe extern "system" fn doc_view_proc(
         WM_SIZE => {
             return resize_document(
                 This,
-                LOWORD(lParam as usize) as LONG,
-                HIWORD(lParam as usize) as LONG,
+                LOWORD!(lParam as usize) as LONG,
+                HIWORD!(lParam as usize) as LONG,
             );
         }
         _ => {}
@@ -498,7 +494,7 @@ unsafe extern "C" fn get_travellog_stream(This: *mut DocHost) -> *mut IStream {
         return core::ptr::null_mut::<IStream>();
     }
 
-    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE, &raw mut stream);
+    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), (TRUE) as BOOL, &raw mut stream);
     if hres >= 0 {
         hres = IPersistHistory_SaveHistory(persist_history, stream);
     }
@@ -533,7 +529,7 @@ unsafe extern "C" fn update_travellog(This: *mut DocHost) {
     static about_schemeW: [WCHAR; 6] = [0x0061u16, 0x0062, 0x006F, 0x0075, 0x0074, 0x003A];
 
     if !(*This).url.is_null()
-        && wcsnicmp((*This).url, about_schemeW.as_ptr(), ARRAY_SIZE!(about_schemeW)) == 0
+        && wcsnicmp((*This).url, about_schemeW.as_ptr(), (ARRAY_SIZE!(about_schemeW)) as _) == 0
     {
         return;
     }
@@ -627,7 +623,7 @@ pub unsafe extern "C" fn create_doc_view_hwnd(This: *mut DocHost) {
         doc_view_atom = RegisterClassExW(core::ptr::addr_of_mut!(wndclass));
     }
 
-    ((*(*This).container_vtbl).get_docobj_rect.unwrap())(This, core::ptr::addr_of_mut!(rect));
+    ((*(*This).container_vtbl).get_docobj_rect.unwrap_unchecked())(This, core::ptr::addr_of_mut!(rect));
 
     (*This).hwnd = CreateWindowExW(
         0,
@@ -661,11 +657,11 @@ pub unsafe extern "C" fn deactivate_document(This: *mut DocHost) {
     }
 
     if (*This).is_prop_notif != 0 {
-        advise_prop_notif(This, FALSE);
+        advise_prop_notif(This, (FALSE) as BOOL);
     }
 
     if !(*This).view.is_null() {
-        IOleDocumentView_UIActivate((*This).view, FALSE);
+        IOleDocumentView_UIActivate((*This).view, (FALSE) as BOOL);
     }
 
     hres = IUnknown_QueryInterface(
@@ -679,7 +675,7 @@ pub unsafe extern "C" fn deactivate_document(This: *mut DocHost) {
     }
 
     if !(*This).view.is_null() {
-        IOleDocumentView_Show((*This).view, FALSE);
+        IOleDocumentView_Show((*This).view, (FALSE) as BOOL);
         IOleDocumentView_CloseView((*This).view, 0);
         IOleDocumentView_SetInPlaceSite((*This).view, core::ptr::null_mut());
         IOleDocumentView_Release((*This).view);
@@ -729,7 +725,7 @@ pub unsafe extern "C" fn refresh_document(This: *mut DocHost, level: *const VARI
     let mut vout: VARIANT = core::mem::zeroed();
     let mut hres: HRESULT;
 
-    if !level.is_null() && (V_VT(level) != VT_I4 || V_I4(level) != REFRESH_NORMAL) {
+    if !level.is_null() && (V_VT!(level) != (VT_I4 as u16) || (V_I4!(level)) as u32 != REFRESH_NORMAL) {
         FIXME!("Unsupported refresh level %s\n", debugstr_variant(level));
     }
 
@@ -742,8 +738,8 @@ pub unsafe extern "C" fn refresh_document(This: *mut DocHost, level: *const VARI
         return hres;
     }
 
-    V_VT(&mut vin) = VT_EMPTY;
-    V_VT(&mut vout) = VT_EMPTY;
+    V_VT!(&mut vin) = VT_EMPTY;
+    V_VT!(&mut vout) = VT_EMPTY;
     hres = IOleCommandTarget_Exec(cmdtrg, core::ptr::null(), OLECMDID_REFRESH, OLECMDEXECOPT_PROMPTUSER, &mut vin, &mut vout);
     IOleCommandTarget_Release(cmdtrg);
     if ((hres) < 0) {
@@ -785,7 +781,7 @@ pub unsafe extern "C" fn activate_document(This: *mut DocHost) {
             core::ptr::null_mut::<tagMSG>(),
             core::ptr::null_mut::<IOleClientSite>(),
             -(1 as LONG),
-            0,
+            core::ptr::null_mut(),
             core::ptr::null::<RECT>(),
         );
         IOleObject_Release(oleobj);
@@ -794,7 +790,7 @@ pub unsafe extern "C" fn activate_document(This: *mut DocHost) {
     refresh_document(This, core::ptr::null::<VARIANT>());
 
     if !(*This).view.is_null() {
-        IOleDocumentView_UIActivate((*This).view, TRUE);
+        IOleDocumentView_UIActivate((*This).view, (TRUE) as BOOL);
     }
 }
 #[no_mangle]
@@ -873,18 +869,18 @@ unsafe extern "system" fn ClOleCommandTarget_Exec(iface: *mut IOleCommandTarget,
                 return IOleCommandTarget_Exec((*This).olecmd, pguidCmdGroup, nCmdID, nCmdexecopt, pvaIn, pvaOut);
             }
             OLECMDID_SETDOWNLOADSTATE => {
-                if !pvaIn.is_null() && V_VT(pvaIn) == VT_I4 {
-                    (*This).busy = if V_I4(pvaIn) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
+                if !pvaIn.is_null() && V_VT!(pvaIn) == (VT_I4 as u16) {
+                    (*This).busy = if V_I4!(pvaIn) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
                 }
                 if !(*This).olecmd.is_null() {
                     return IOleCommandTarget_Exec((*This).olecmd, pguidCmdGroup, nCmdID, nCmdexecopt, pvaIn, pvaOut);
                 }
 
-                if pvaIn.is_null() || V_VT(pvaIn) != VT_I4 {
+                if pvaIn.is_null() || V_VT!(pvaIn) != (VT_I4 as u16) {
                     return E_INVALIDARG;
                 }
 
-                notify_download_state(This, V_I4(pvaIn));
+                notify_download_state(This, V_I4!(pvaIn));
                 return S_OK;
             }
             _ => {
@@ -894,58 +890,58 @@ unsafe extern "system" fn ClOleCommandTarget_Exec(iface: *mut IOleCommandTarget,
         }
     }
 
-    if IsEqualGUID(pguidCmdGroup, &CGID_DocHostCmdPriv) {
-        match nCmdID {
+    if IsEqualGUID!(pguidCmdGroup, &CGID_DocHostCmdPriv) {
+        match (nCmdID) as i32 {
             DOCHOST_DOCCANNAVIGATE => {
-                if pvaIn.is_null() || V_VT(pvaIn) != VT_UNKNOWN {
+                if pvaIn.is_null() || V_VT!(pvaIn) != VT_UNKNOWN {
                     return E_INVALIDARG;
                 }
 
                 if !(*This).doc_navigate.is_null() {
                     IUnknown_Release((*This).doc_navigate);
                 }
-                IUnknown_AddRef(V_UNKNOWN(pvaIn));
-                (*This).doc_navigate = V_UNKNOWN(pvaIn);
+                IUnknown_AddRef(V_UNKNOWN!(pvaIn));
+                (*This).doc_navigate = V_UNKNOWN!(pvaIn);
                 return S_OK;
             }
 
             1 => {
                 let mut win2: *mut IHTMLWindow2 = core::ptr::null_mut();
-                let sa: *mut SAFEARRAY = V_ARRAY(pvaIn);
+                let sa: *mut SAFEARRAY = V_ARRAY!(pvaIn);
                 let mut status_code: VARIANT = core::mem::zeroed();
                 let mut url: VARIANT = core::mem::zeroed();
                 let mut htmlwindow: VARIANT = core::mem::zeroed();
                 let mut ind: LONG;
                 let mut hres: HRESULT;
 
-                if V_VT(pvaIn) != VT_ARRAY || sa.is_null() || (SafeArrayGetDim(sa) != 1) {
+                if V_VT!(pvaIn) != VT_ARRAY || sa.is_null() || (SafeArrayGetDim(sa) != 1) {
                     return E_INVALIDARG;
                 }
 
                 ind = 0;
                 hres = SafeArrayGetElement(sa, &mut ind, &mut status_code as *mut _ as *mut core::ffi::c_void);
-                if (hres < 0) || V_VT(&mut status_code) != VT_I4 {
+                if (hres < 0) || V_VT!(&mut status_code) != (VT_I4 as u16) {
                     return E_INVALIDARG;
                 }
 
                 ind = 1;
                 hres = SafeArrayGetElement(sa, &mut ind, &mut url as *mut _ as *mut core::ffi::c_void);
-                if (hres < 0) || V_VT(&mut url) != VT_BSTR {
+                if (hres < 0) || V_VT!(&mut url) != (VT_BSTR as u16) {
                     return E_INVALIDARG;
                 }
 
                 ind = 3;
                 hres = SafeArrayGetElement(sa, &mut ind, &mut htmlwindow as *mut _ as *mut core::ffi::c_void);
-                if (hres < 0) || V_VT(&mut htmlwindow) != VT_UNKNOWN || V_UNKNOWN(&mut htmlwindow).is_null() {
+                if (hres < 0) || V_VT!(&mut htmlwindow) != VT_UNKNOWN || V_UNKNOWN!(&mut htmlwindow).is_null() {
                     return E_INVALIDARG;
                 }
 
-                hres = IUnknown_QueryInterface(V_UNKNOWN(&mut htmlwindow), &IID_IHTMLWindow2, &mut win2 as *mut _ as *mut *mut core::ffi::c_void);
+                hres = IUnknown_QueryInterface(V_UNKNOWN!(&mut htmlwindow), &IID_IHTMLWindow2, &mut win2 as *mut _ as *mut *mut core::ffi::c_void);
                 if hres < 0 {
                     return E_INVALIDARG;
                 }
 
-                handle_navigation_error(This, V_I4(&mut status_code), V_BSTR(&mut url), win2);
+                handle_navigation_error(This, V_I4!(&mut status_code), V_BSTR!(&mut url), win2);
                 IHTMLWindow2_Release(win2);
                 return S_OK;
             }
@@ -957,7 +953,7 @@ unsafe extern "system" fn ClOleCommandTarget_Exec(iface: *mut IOleCommandTarget,
         }
     }
 
-    if IsEqualGUID(pguidCmdGroup, &CGID_Explorer) {
+    if IsEqualGUID!(pguidCmdGroup, &CGID_Explorer) {
         match nCmdID {
             CMDID_EXPLORER_UPDATEHISTORY => {
                 update_travellog(This);
@@ -972,7 +968,7 @@ unsafe extern "system" fn ClOleCommandTarget_Exec(iface: *mut IOleCommandTarget,
         }
     }
 
-    if IsEqualGUID(pguidCmdGroup, &CGID_ShellDocView) {
+    if IsEqualGUID!(pguidCmdGroup, &CGID_ShellDocView) {
         match nCmdID {
             _ => {
                 TRACE!("Unimplemented cmdid %ld of CGID_ShellDocView\n", nCmdID);
@@ -981,7 +977,7 @@ unsafe extern "system" fn ClOleCommandTarget_Exec(iface: *mut IOleCommandTarget,
         }
     }
 
-    if IsEqualGUID(&CGID_DocHostCommandHandler, pguidCmdGroup) {
+    if IsEqualGUID!(&CGID_DocHostCommandHandler, pguidCmdGroup) {
         if (*This).olecmd.is_null() {
             return E_NOTIMPL;
         }
@@ -1016,6 +1012,7 @@ unsafe extern "system" fn DocHostUIHandler_Release(iface: *mut IDocHostUIHandler
 
 unsafe extern "system" fn DocHostUIHandler_ShowContextMenu(iface: *mut IDocHostUIHandler2, dwID: DWORD, ppt: *mut POINT, pcmdtReserved: *mut IUnknown, pdispReserved: *mut IDispatch) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%ld %p %p %p)\n", This, dwID, ppt, pcmdtReserved, pdispReserved);
     let mut hres: HRESULT;
 
     if !(*This).hostui.is_null() {
@@ -1030,6 +1027,7 @@ unsafe extern "system" fn DocHostUIHandler_ShowContextMenu(iface: *mut IDocHostU
 
 unsafe extern "system" fn DocHostUIHandler_GetHostInfo(iface: *mut IDocHostUIHandler2, pInfo: *mut DOCHOSTUIINFO) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%p)\n", This, pInfo);
     let mut hres: HRESULT;
 
     if !(*This).hostui.is_null() {
@@ -1047,16 +1045,19 @@ unsafe extern "system" fn DocHostUIHandler_GetHostInfo(iface: *mut IDocHostUIHan
 
 unsafe extern "system" fn DocHostUIHandler_ShowUI(iface: *mut IDocHostUIHandler2, dwID: DWORD, pActiveObject: *mut IOleInPlaceActiveObject, pCommandTarget: *mut IOleCommandTarget, pFrame: *mut IOleInPlaceFrame, pDoc: *mut IOleInPlaceUIWindow) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)->(%ld %p %p %p %p)\n", This, dwID, pActiveObject, pCommandTarget, pFrame, pDoc);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocHostUIHandler_HideUI(iface: *mut IDocHostUIHandler2) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocHostUIHandler_UpdateUI(iface: *mut IDocHostUIHandler2) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)\n", This);
 
     if (*This).hostui.is_null() {
         return S_FALSE;
@@ -1067,17 +1068,19 @@ unsafe extern "system" fn DocHostUIHandler_UpdateUI(iface: *mut IDocHostUIHandle
 
 unsafe extern "system" fn DocHostUIHandler_EnableModeless(iface: *mut IDocHostUIHandler2, fEnable: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)->(%x)\n", This, fEnable);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocHostUIHandler_OnDocWindowActivate(iface: *mut IDocHostUIHandler2, fActivate: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)->(%x)\n", This, fActivate);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn DocHostUIHandler_OnFrameWindowActivate(iface: *mut IDocHostUIHandler2, fActivate: BOOL) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
-    DPRINT1!("(%p)->(%x)\n", This, fActivate);
+    FIXME!("(%p)->(%x)\n", This, fActivate);
     return E_NOTIMPL;
 }
 
@@ -1086,12 +1089,13 @@ unsafe extern "system" fn DocHostUIHandler_ResizeBorder(iface: *mut IDocHostUIHa
     if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        DPRINT1!("(%p)->(%p %p %X)\n", This, prcBorder, pUIWindow, fRameWindow);
+        FIXME!("(%p)->(%p %p %X)\n", This, prcBorder, pUIWindow, fRameWindow);
     }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn DocHostUIHandler_TranslateAccelerator(iface: *mut IDocHostUIHandler2, lpMsg: LPMSG, pguidCmdGroup: *const GUID, nCmdID: DWORD) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%p %p %ld)\n", This, lpMsg, pguidCmdGroup, nCmdID);
     let mut hr: HRESULT = S_FALSE;
     if !(*This).hostui.is_null() {
         hr = IDocHostUIHandler_TranslateAccelerator((*This).hostui, lpMsg, pguidCmdGroup, nCmdID);
@@ -1101,6 +1105,7 @@ unsafe extern "system" fn DocHostUIHandler_TranslateAccelerator(iface: *mut IDoc
 
 unsafe extern "system" fn DocHostUIHandler_GetOptionKeyPath(iface: *mut IDocHostUIHandler2, pchKey: *mut LPOLESTR, dw: DWORD) -> HRESULT {
     let mut This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%p %ld)\n", This, pchKey, dw);
 
     if !(*This).hostui.is_null() {
         return IDocHostUIHandler_GetOptionKeyPath((*This).hostui, pchKey, dw);
@@ -1111,11 +1116,13 @@ unsafe extern "system" fn DocHostUIHandler_GetOptionKeyPath(iface: *mut IDocHost
 
 unsafe extern "system" fn DocHostUIHandler_GetDropTarget(iface: *mut IDocHostUIHandler2, pDropTarget: *mut IDropTarget, ppDropTarget: *mut *mut IDropTarget) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocHostUIHandler_GetExternal(iface: *mut IDocHostUIHandler2, ppDispatch: *mut *mut IDispatch) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%p)\n", This, ppDispatch);
 
     if !(*This).hostui.is_null() {
         return IDocHostUIHandler_GetExternal((*This).hostui, ppDispatch);
@@ -1141,6 +1148,7 @@ unsafe extern "system" fn DocHostUIHandler_TranslateUrl(
     ppchURLOut: *mut *mut OLECHAR,
 ) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%ld %s %p)\n", This, dwTranslate, debugstr_w(pchURLIn), ppchURLOut);
 
     if !(*This).hostui.is_null() {
         return IDocHostUIHandler_TranslateUrl((*This).hostui, dwTranslate, pchURLIn, ppchURLOut);
@@ -1151,11 +1159,13 @@ unsafe extern "system" fn DocHostUIHandler_TranslateUrl(
 
 unsafe extern "system" fn DocHostUIHandler_FilterDataObject(iface: *mut IDocHostUIHandler2, pDO: *mut IDataObject, ppDORet: *mut *mut IDataObject) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    FIXME!("(%p)->(%p %p)\n", This, pDO, ppDORet);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn DocHostUIHandler_GetOverrideKeyPath(iface: *mut IDocHostUIHandler2, pchKey: *mut LPOLESTR, dw: DWORD) -> HRESULT {
     let This: *mut DocHost = impl_from_IDocHostUIHandler2(iface);
+    TRACE!("(%p)->(%p %ld)\n", This, pchKey, dw);
     let mut handler: *mut IDocHostUIHandler2 = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -1198,6 +1208,7 @@ unsafe extern "system" fn PropertyNotifySink_Release(iface: *mut IPropertyNotify
 }
 unsafe extern "system" fn PropertyNotifySink_OnChanged(iface: *mut IPropertyNotifySink, dispID: DISPID) -> HRESULT {
     let This: *mut DocHost = impl_from_IPropertyNotifySink(iface);
+    TRACE!("(%p)->(%ld)\n", This, dispID);
 
     match dispID {
         DISPID_READYSTATE => {
@@ -1210,7 +1221,7 @@ unsafe extern "system" fn PropertyNotifySink_OnChanged(iface: *mut IPropertyNoti
             }
 
             if ready_state == READYSTATE_COMPLETE && (*This).doc_navigate.is_null() {
-                advise_prop_notif(This, FALSE);
+                advise_prop_notif(This, (FALSE) as BOOL);
             }
 
             update_ready_state(This, ready_state);
@@ -1225,14 +1236,11 @@ unsafe extern "system" fn PropertyNotifySink_OnChanged(iface: *mut IPropertyNoti
 }
 unsafe extern "system" fn PropertyNotifySink_OnRequestEdit(iface: *mut IPropertyNotifySink, dispID: DISPID) -> HRESULT {
     let This: *mut DocHost = impl_from_IPropertyNotifySink(iface);
+    FIXME!("(%p)->(%ld)\n", This, dispID);
     return E_NOTIMPL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn DocHost_Init(
-    This: *mut DocHost,
-    wb: *mut IWebBrowser2,
-    container: *const IDocHostContainerVtbl,
-) {
+pub unsafe extern "C" fn DocHost_Init(This: *mut DocHost, wb: *mut IWebBrowser2, container: *const IDocHostContainerVtbl) {
     (*This).IDocHostUIHandler2_iface.lpVtbl = &raw const DocHostUIHandler2Vtbl;
     (*This).IOleCommandTarget_iface.lpVtbl = &raw const OleCommandTargetVtbl;
     (*This).IPropertyNotifySink_iface.lpVtbl = &raw const PropertyNotifySinkVtbl;
