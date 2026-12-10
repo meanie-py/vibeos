@@ -4366,6 +4366,22 @@ UNCOVERED: dict[str, str] = {
         "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
         "the corrected walk and another variable's container arithmetic near the loop."
     ),
+    "scan_list_walk_freed_step": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_freed_step.rs. Its "
+        "fire cases are the shape that shipped (cabinet's free_folder freeing the file and then "
+        "stepping through (*cursor).next) and a HeapFree through a cast; its must-not cases pin "
+        "taking next before the free, freeing a member (ks swenum), and a free in a branch."
+    ),
+    "scan_cmp_polarity_vs_c": (
+        "main() walks the real tree, but the decision is scan()/sites(), pure functions over a "
+        "Rust text and its C twins, driven directly in "
+        "tools/vibeos-lint/src/rules/cmp_polarity_vs_c.rs. Its fire cases are the shape that "
+        "shipped (advpack's file_in_list, `!lstrcmpiA` ported as `!= 0`) and a verbatim "
+        "`!lstrcmpW(..)` (mapi32 FEqualNames, a bitwise not); its must-not cases pin `== 0`, "
+        "`!(.. != 0)`, `(.. != 0) as BOOL ^ 1`, an inverted if with an empty then-arm, a C "
+        "`!!cmp`, a C twin that tests the same operand both ways, and nolint."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "

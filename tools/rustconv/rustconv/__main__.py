@@ -244,6 +244,41 @@ def _strip_vtbl_statics(rust: str) -> str:
     return "\n".join(out)
 
 
+# The stdcall-family conventions a C function pointer can carry. WINAPIV is cdecl, so it is
+# deliberately absent.
+_STDCALL_PTR_CONV = r"(?:WINAPI|CALLBACK|APIENTRY|NTAPI|__stdcall|STDMETHODCALLTYPE|PASCAL)"
+
+
+def _c2rust_fnptr_static_abi(rust: str, c_text: str) -> str:
+    """Give a c2rust function-pointer static the C's own calling convention.
+
+    c2rust runs for a 64-bit target, where `WINAPI` expands to nothing, so it spells every
+    function pointer `unsafe extern "C" fn`. On i386 that is a real ABI bug, not a spelling:
+    advpack's `static HRESULT (WINAPI *pExtract)(SESSION*, LPCSTR)` came out cdecl, and
+    calling cabinet's stdcall `Extract` through it leaves 8 bytes on the stack every call.
+    A static whose C declarator is `(<stdcall-family> *name)` gets `extern "system"`, which is
+    stdcall on i386 and the platform C ABI elsewhere -- exactly what WINAPI means.
+    """
+    names = {
+        m.group(1)
+        for m in re.finditer(rf"\(\s*{_STDCALL_PTR_CONV}\s*\*\s*([A-Za-z_]\w*)\s*\)", c_text)
+    }
+    if not names:
+        return rust
+    out: list[str] = []
+    current: str | None = None
+    for ln in rust.splitlines():
+        m = re.match(r"\s*(?:pub\s+)?static(?:\s+mut)?\s+([A-Za-z_]\w*)\s*:", ln)
+        if m:
+            current = m.group(1) if m.group(1) in names else None
+        if current:
+            ln = ln.replace('extern "C" fn', 'extern "system" fn')
+            if ln.rstrip().endswith(";"):
+                current = None
+        out.append(ln)
+    return "\n".join(out)
+
+
 # A line that can open (or continue) a Rust item at file scope.
 _RUST_ITEM_LINE_RE = re.compile(
     r"^\s*(//|/\*|\*|#!?\[|(pub(\([^)]*\))?\s+)?(unsafe\s+)?(extern|use|const|static|type|"
@@ -4736,6 +4771,9 @@ def cmd_translate(args):
         # 149/149 with our hand-written tables), so let it own them exclusively.
         if c2rust_preamble.strip():
             c2rust_preamble = _strip_vtbl_statics(c2rust_preamble)
+            c2rust_preamble = _c2rust_fnptr_static_abi(
+                c2rust_preamble, c_file.read_text(errors="replace")
+            )
 
         # c2rust DATA preamble wins over the LLM's: prepend the compiler-exact
         # static/const tables, and strip any LLM-emitted item with the same name

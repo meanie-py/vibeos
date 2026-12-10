@@ -1761,6 +1761,14 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
 
+The wine/list.h form is a HANG, not a fault: `LIST_FOR_EACH_ENTRY_SAFE` lowered with the plain
+walk's `cursor = (*cursor).next` after `free_file(fci, file)`. A user-mode heap reuses the freed
+block's first word at once, so the walk follows heap bookkeeping and never returns to the head.
+cabinet's `free_folder` did this, which spun every `FCIFlushCabinet` (advpack's `files`
+winetest timed out under the Rust AND the C advpack, because both build their test cabinet
+through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level call to a
+`*free*` function on the node itself, followed by that step.
+
 ### A datagram socket bound on a thread that then exits never receives again (AFD)
 - **Symptom:** a UDP server that binds in a worker thread which ends (tftpd's init thread) is
   deaf: `select` never fires, `recv` times out. The same socket bound by a thread that is still
@@ -4607,6 +4615,13 @@ arm. Fix: a guard, `x if x == TVGN_CARET | TVSI_NOSINGLEEXPAND =>`. Gated two wa
 `tools/scan_case_bitor_pattern.py` (in `vibeos-cli check`) flags any Rust or-pattern whose
 constants some C `case` ORs together, and rustconv's body checks refuse the shape at
 translation time, so the model retries instead of shipping it.
+FALLTHROUGH labels merge into one arm, and that hid it from both checks: mapi32's
+`case RO|CLEAN: case RO|DIRTY: case RW|CLEAN: case RW|DIRTY:` became
+`RO | CLEAN | RO | DIRTY | RW | CLEAN | RW | DIRTY =>`, whose identifier set equals no single
+label. SetPropAccess then accepted the bare flags and refused every valid combination. Both
+checks now match a label whose members form a contiguous run of the arm's alternatives. Fix:
+name the combinations as `const`s (`const RO_CLEAN: ULONG = IPROP_READONLY | IPROP_CLEAN;`) and
+match those.
 
 **An EMPTY catch-all inside a goto-elimination loop is an infinite spin, not a swallowed case.**
 C `switch`es with no `default:` label are translated as `'work: loop { match .. }`, each
@@ -6681,6 +6696,17 @@ already been met the note is describing a bug, not a plan.
 - **Fix:** match the C: `!f(..)` is `== 0`, a bare truthy `f(..)` is `!= 0`. Gate:
   `scan_strcmp_polarity_vs_c` (vibeos-lint) compares, per C twin and per string literal, how
   often each side tests equal vs not-equal; baseline empty. Found by the modrun tftpd suite.
+- **That gate keys on NARROW literals only, and missed 24 sites in 12 functions** that compare an
+  identifier, a wide literal (ported as a `RUSTCONV_WSTR_*` static) or memory. Among them: advpack
+  `file_in_list` (ExtractFiles extracted exactly the files NOT listed; the advpack `files`
+  winetest found it), d2d1 `d2d_figure_add_vertex` (returned early for every vertex DIFFERENT from
+  the last), wininet `set_content_length` (every non-HEAD response got Content-Length 0), crypt32,
+  msi, apphelp, reactos and winspool. Also a second spelling: C's `!lstrcmpW(..)` kept verbatim.
+  Rust's `!` on an i32 is BITWISE, so it is TRUE for any result but -1 (mapi32 `FEqualNames`).
+  `scan_cmp_polarity_vs_c` covers both: per call site, keyed on callee + first operand, when every
+  C use of that key tests equal. Its must-not shapes are C `!!cmp` (means "differs"),
+  `!(cmp != 0)`, `(cmp != 0) as BOOL ^ 1`, an inverted `if .. {} else`, and a local `-> bool`
+  helper of the same name.
 
 ### A `!` widened over a trailing `&&` operand — wined3d's CS thread slept with the doorbell off
 **Symptom:** `IDirect3D9::CreateDevice` (GL) hung forever on amd64 and arm64. The main thread was

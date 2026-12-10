@@ -4730,7 +4730,7 @@ unsafe extern "C" fn set_content_length(request: *mut http_request_t) -> DWORD {
     let mut size: DWORD;
 
     if (*request).status_code == HTTP_STATUS_NO_CONTENT || (*request).status_code == HTTP_STATUS_NOT_MODIFIED ||
-       wcscmp((*request).verb as *const WCHAR, RUSTCONV_WSTR_243FB8942E24.as_ptr()) != 0
+       wcscmp((*request).verb as *const WCHAR, RUSTCONV_WSTR_243FB8942E24.as_ptr()) == 0
     {
         if HTTP_GetCustomHeaderIndex(request, RUSTCONV_WSTR_ED17B3000797.as_ptr(), 0, (FALSE) as BOOL) == -1 ||
             wcscmp((*request).verb as *const WCHAR, RUSTCONV_WSTR_243FB8942E24.as_ptr()) == 0
