@@ -6,7 +6,8 @@
  * through winmm (DriverProc's device data lives in winmm's device table), so the probe
  * registers one device type (pointing at the DLL under test) under HKLM\...\Windows NT\CurrentVersion\MCI -- winmm's
  * DRIVER_GetLibName reads it and LoadLibrary takes the path -- and sends string commands
- * to an AVI it writes to %TEMP%: 4x4 24-bit BI_RGB, 3 frames at 10 fps, with an idx1 index.
+ * to an AVI it writes to the first writable of %TEMP%, C:\, %USERPROFILE%: 4x4 24-bit
+ * BI_RGB, 3 frames at 10 fps, with an idx1 index.
  * Only the command, its error code and its returned string are printed, so the two runs
  * diff byte for byte.
  *
@@ -149,10 +150,25 @@ int main(void)
         printf("no mciSendStringW\n");
         return 1;
     }
-    /* %TEMP%, not the exe's directory: that is on the read-only boot medium. */
-    GetTempPathW(MAX_PATH, tmp);
-    wsprintfW(avi, L"%lsprobe.avi", tmp);
-    printf("write avi %d\n", write_avi(avi));
+    /* The first writable of %TEMP%, C:\, %USERPROFILE% (zipfldr's probe does the same): the
+     * exe's directory and, under modrun, %TEMP% too are on the read-only boot medium. Both
+     * variants run in one boot, so they pick the same directory and echo the same paths. */
+    {
+        WCHAR cands[3][MAX_PATH];
+        int k, ok = 0;
+        GetTempPathW(MAX_PATH, cands[0]);
+        lstrcpyW(cands[1], L"C:\\");
+        if (!GetEnvironmentVariableW(L"USERPROFILE", cands[2], MAX_PATH - 1)) cands[2][0] = 0;
+        else if (cands[2][lstrlenW(cands[2]) - 1] != L'\\') lstrcatW(cands[2], L"\\");
+        for (k = 0; k < 3 && !ok; k++)
+        {
+            if (!cands[k][0]) continue;
+            lstrcpyW(tmp, cands[k]);
+            wsprintfW(avi, L"%lsprobe.avi", tmp);
+            ok = write_avi(avi);
+        }
+        printf("write avi %d\n", ok);
+    }
 
     /* A file that is not there: the error path. */
     wsprintfW(line, L"open %lsmissing.avi type %ls alias m", tmp, type);

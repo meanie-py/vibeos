@@ -5,9 +5,10 @@ extern "system" {
     fn GetWindowsDirectoryW(lpBuffer: *mut u16, uSize: UINT) -> UINT;
     fn lstrcpyW(lpString1: *mut u16, lpString2: *const u16) -> *mut u16;
 }
-extern "C" {
-    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;
-}
+// No local `swprintf`: the prelude's is `#[link_name = "_snwprintf"]`. The C's four-argument
+// swprintf is a header inline over _vsnwprintf; msvcrt EXPORTS `swprintf` as the legacy
+// (buf, fmt, ...), so a local import of it took MAX_PATH as the format pointer and
+// GetCachePath faulted reading 0x104 (Wine's fusion suite, the `fusion` subtest).
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
