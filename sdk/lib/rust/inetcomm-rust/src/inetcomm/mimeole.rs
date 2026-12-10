@@ -973,7 +973,7 @@ unsafe extern "system" fn sub_stream_Write(
     cb: ULONG,
     pcbWritten: *mut ULONG,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn sub_stream_Seek(
@@ -1015,7 +1015,7 @@ unsafe extern "system" fn sub_stream_SetSize(
     iface: *mut IStream,
     libNewSize: ULARGE_INTEGER,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn sub_stream_CopyTo(
@@ -1089,11 +1089,11 @@ unsafe extern "system" fn sub_stream_Commit(
     iface: *mut IStream,
     grfCommitFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn sub_stream_Revert(iface: *mut IStream) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn sub_stream_LockRegion(
@@ -1102,7 +1102,7 @@ unsafe extern "system" fn sub_stream_LockRegion(
     cb: ULARGE_INTEGER,
     dwLockType: DWORD,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn sub_stream_UnlockRegion(
@@ -1111,7 +1111,7 @@ unsafe extern "system" fn sub_stream_UnlockRegion(
     cb: ULARGE_INTEGER,
     dwLockType: DWORD,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 
@@ -1133,7 +1133,7 @@ unsafe extern "system" fn sub_stream_Clone(
     iface: *mut IStream,
     ppstm: *mut *mut IStream,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 
@@ -1408,6 +1408,7 @@ unsafe extern "C" fn unquote_string(str: *const core::ffi::c_char) -> *mut core:
 }
 
 unsafe extern "C" fn add_param(header: *mut header_t, p: *const ::core::ffi::c_char) {
+    TRACE!("got param %s\n", p);
     let mut key: *const ::core::ffi::c_char = p;
     let mut value: *const ::core::ffi::c_char;
     let mut cp: *const ::core::ffi::c_char = p;
@@ -1687,6 +1688,7 @@ unsafe extern "C" fn find_default_prop(name: *const ::core::ffi::c_char) -> *con
 }
 
 unsafe extern "system" fn MimeBody_QueryInterface(iface: *mut IMimeBody, riid: REFIID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p)->(%s, %p)\n", iface, debugstr_guid(riid), ppvObject);
     *ppvObject = core::ptr::null_mut();
 
     if ((IsEqualIID!(riid, &raw const IID_IUnknown)) != 0)
@@ -2655,6 +2657,7 @@ unsafe extern "C" fn impl_from_IMimeMessage(iface: *mut IMimeMessage) -> *mut Mi
 }
 
 unsafe extern "system" fn MimeMessage_QueryInterface(iface: *mut IMimeMessage, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p)->(%s, %p)\n", iface, debugstr_guid(riid), ppv);
     if ((IsEqualIID!(riid, &raw const IID_IUnknown)) != 0)
         || ((IsEqualIID!(riid, &raw const IID_IPersist)) != 0)
         || ((IsEqualIID!(riid, &raw const IID_IPersistStreamInit)) != 0)
@@ -2716,11 +2719,11 @@ unsafe extern "system" fn MimeMessage_GetClassID(
     iface: *mut IMimeMessage,
     pClassID: *mut CLSID,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, pClassID);
+    FIXME!("(%p)->(%p)\n", iface, pClassID);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_IsDirty(iface: *mut IMimeMessage) -> HRESULT {
-    // FIXME("(%p)->()\n", iface);
+    FIXME!("(%p)->()\n", iface);
     E_NOTIMPL
 }
 
@@ -2980,11 +2983,11 @@ unsafe extern "system" fn MimeMessage_GetSizeMax(
     iface: *mut IMimeMessage,
     pcbSize: *mut ULARGE_INTEGER,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, pcbSize);
+    FIXME!("(%p)->(%p)\n", iface, pcbSize);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_InitNew(iface: *mut IMimeMessage) -> HRESULT {
-    // FIXME("(%p)->()\n", iface);
+    FIXME!("(%p)->()\n", iface);
     E_NOTIMPL
 }
 
@@ -2999,14 +3002,14 @@ unsafe extern "system" fn MimeMessage_GetMessageSize(
     pcbSize: *mut ULONG,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, 0x%lx)\n", iface, pcbSize, dwFlags);
+    FIXME!("(%p)->(%p, 0x%lx)\n", iface, pcbSize, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_LoadOffsetTable(
     iface: *mut IMimeMessage,
     pStream: *mut IStream,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, pStream);
+    FIXME!("(%p)->(%p)\n", iface, pStream);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_SaveOffsetTable(
@@ -3014,25 +3017,25 @@ unsafe extern "system" fn MimeMessage_SaveOffsetTable(
     pStream: *mut IStream,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, 0x%lx)\n", iface, pStream, dwFlags);
+    FIXME!("(%p)->(%p, 0x%lx)\n", iface, pStream, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetFlags(
     iface: *mut IMimeMessage,
     pdwFlags: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, pdwFlags);
+    FIXME!("(%p)->(%p)\n", iface, pdwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_Commit(
     iface: *mut IMimeMessage,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(0x%lx)\n", iface, dwFlags);
+    FIXME!("(%p)->(0x%lx)\n", iface, dwFlags);
     S_OK
 }
 unsafe extern "system" fn MimeMessage_HandsOffStorage(iface: *mut IMimeMessage) -> HRESULT {
-    // FIXME("(%p)->()\n", iface);
+    FIXME!("(%p)->()\n", iface);
     E_NOTIMPL
 }
 
@@ -3101,7 +3104,7 @@ unsafe extern "system" fn MimeMessage_SaveBody(
     dwFlags: DWORD,
     pStream: *mut IStream,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, 0x%lx, %p)\n", iface, hBody, dwFlags, pStream);
+    FIXME!("(%p)->(%p, 0x%lx, %p)\n", iface, hBody, dwFlags, pStream);
     E_NOTIMPL
 }
 
@@ -3183,7 +3186,7 @@ unsafe extern "system" fn MimeMessage_InsertBody(
     hPivot: HBODY,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%d, %p, %p)\n", iface, location, hPivot, phBody);
+    FIXME!("(%p)->(%d, %p, %p)\n", iface, location, hPivot, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetBody(
@@ -3215,7 +3218,7 @@ unsafe extern "system" fn MimeMessage_DeleteBody(
     hBody: HBODY,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %08lx)\n", iface, hBody, dwFlags);
+    FIXME!("(%p)->(%p, %08lx)\n", iface, hBody, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_MoveBody(
@@ -3223,7 +3226,7 @@ unsafe extern "system" fn MimeMessage_MoveBody(
     hBody: HBODY,
     location: BODYLOCATION,
 ) -> HRESULT {
-    // FIXME("(%p)->(%d)\n", iface, location);
+    FIXME!("(%p)->(%d)\n", iface, location);
     E_NOTIMPL
 }
 
@@ -3338,7 +3341,7 @@ unsafe extern "system" fn MimeMessage_ResolveURL(
     dwFlags: DWORD,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %s, %s, 0x%lx, %p)\n", iface, hRelated, pszBase, pszURL, dwFlags, phBody);
+    FIXME!("(%p)->(%p, %s, %s, 0x%lx, %p)\n", iface, hRelated, pszBase, pszURL, dwFlags, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_ToMultipart(
@@ -3347,7 +3350,7 @@ unsafe extern "system" fn MimeMessage_ToMultipart(
     pszSubType: LPCSTR,
     phMultipart: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %s, %p)\n", iface, hBody, pszSubType, phMultipart);
+    FIXME!("(%p)->(%p, %s, %p)\n", iface, hBody, pszSubType, phMultipart);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetBodyOffsets(
@@ -3355,7 +3358,7 @@ unsafe extern "system" fn MimeMessage_GetBodyOffsets(
     hBody: HBODY,
     pOffsets: LPBODYOFFSETS,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %p)\n", iface, hBody, pOffsets);
+    FIXME!("(%p)->(%p, %p)\n", iface, hBody, pOffsets);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetCharset(
@@ -3371,7 +3374,7 @@ unsafe extern "system" fn MimeMessage_SetCharset(
     hCharset: HCHARSET,
     applytype: CSETAPPLYTYPE,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %d)\n", iface, hCharset, applytype);
+    FIXME!("(%p)->(%p, %d)\n", iface, hCharset, applytype);
     E_NOTIMPL
 }
 
@@ -3380,6 +3383,7 @@ unsafe extern "system" fn MimeMessage_IsBodyType(
     hBody: HBODY,
     bodytype: IMSGBODYTYPE,
 ) -> HRESULT {
+    TRACE!("(%p)->(%p, %d)\n", iface, hBody, bodytype);
     let mut hr: HRESULT;
     let mut mime_body: *mut IMimeBody = core::ptr::null_mut();
 
@@ -3399,6 +3403,7 @@ unsafe extern "system" fn MimeMessage_IsContentType(
     pszPriType: LPCSTR,
     pszSubType: LPCSTR,
 ) -> HRESULT {
+    TRACE!("(%p)->(%p, %s, %s)\n", iface, hBody, debugstr_a(pszPriType), debugstr_a(pszSubType));
     let mut hr: HRESULT;
     let mut mime_body: *mut IMimeBody = core::ptr::null_mut();
 
@@ -3435,6 +3440,7 @@ unsafe extern "system" fn MimeMessage_GetBodyProp(
     dwFlags: DWORD,
     pValue: LPPROPVARIANT,
 ) -> HRESULT {
+    TRACE!("(%p)->(%p, %s, 0x%lx, %p)\n", iface, hBody, pszName, dwFlags, pValue);
     let mut hr: HRESULT;
     let mut mime_body: *mut IMimeBody = core::ptr::null_mut();
 
@@ -3455,7 +3461,7 @@ unsafe extern "system" fn MimeMessage_SetBodyProp(
     dwFlags: DWORD,
     pValue: LPCPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %s, 0x%lx, %p)\n", iface, hBody, pszName, dwFlags, pValue);
+    FIXME!("(%p)->(%p, %s, 0x%lx, %p)\n", iface, hBody, pszName, dwFlags, pValue);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_DeleteBodyProp(
@@ -3463,7 +3469,7 @@ unsafe extern "system" fn MimeMessage_DeleteBodyProp(
     hBody: HBODY,
     pszName: LPCSTR,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %s)\n", iface, hBody, pszName);
+    FIXME!("(%p)->(%p, %s)\n", iface, hBody, pszName);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_SetOption(
@@ -3471,6 +3477,7 @@ unsafe extern "system" fn MimeMessage_SetOption(
     oid: TYPEDID,
     pValue: LPCPROPVARIANT,
 ) -> HRESULT {
+    TRACE!("(%p)->(%08lx, %p)\n", iface, oid, pValue);
     let mut hr: HRESULT = S_OK;
 
     /* Message ID is checked before type.
@@ -3514,7 +3521,7 @@ unsafe extern "system" fn MimeMessage_GetOption(
     oid: TYPEDID,
     pValue: LPPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%08lx, %p)\n", iface, oid, pValue);
+    FIXME!("(%p)->(%08lx, %p)\n", iface, oid, pValue);
     E_NOTIMPL
 }
 
@@ -3542,7 +3549,7 @@ unsafe extern "system" fn MimeMessage_GetProp(
     dwFlags: DWORD,
     pValue: LPPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s, 0x%lx, %p)\n", iface, pszName, dwFlags, pValue);
+    FIXME!("(%p)->(%s, 0x%lx, %p)\n", iface, pszName, dwFlags, pValue);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_SetProp(
@@ -3551,14 +3558,14 @@ unsafe extern "system" fn MimeMessage_SetProp(
     dwFlags: DWORD,
     pValue: LPCPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s, 0x%lx, %p)\n", iface, pszName, dwFlags, pValue);
+    FIXME!("(%p)->(%s, 0x%lx, %p)\n", iface, pszName, dwFlags, pValue);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_DeleteProp(
     iface: *mut IMimeMessage,
     pszName: LPCSTR,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s)\n", iface, pszName);
+    FIXME!("(%p)->(%s)\n", iface, pszName);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_QueryProp(
@@ -3579,6 +3586,7 @@ unsafe extern "system" fn MimeMessage_GetTextBody(
     pStream: *mut *mut IStream,
     phBody: LPHBODY,
 ) -> HRESULT {
+    TRACE!("(%p)->(%ld, %d, %p, %p)\n", iface, dwTxtType, ietEncoding, pStream, phBody);
     let mut hr: HRESULT;
     let mut hbody: HBODY = core::mem::zeroed();
     let mut find_struct: FINDBODY = core::mem::zeroed();
@@ -3625,7 +3633,7 @@ unsafe extern "system" fn MimeMessage_SetTextBody(
     pStream: *mut IStream,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%ld, %d, %p, %p, %p)\n", iface, dwTxtType, ietEncoding, hAlternative, pStream, phBody);
+    FIXME!("(%p)->(%ld, %d, %p, %p, %p)\n", iface, dwTxtType, ietEncoding, hAlternative, pStream, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_AttachObject(
@@ -3634,7 +3642,7 @@ unsafe extern "system" fn MimeMessage_AttachObject(
     pvObject: *mut core::ffi::c_void,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s, %p, %p)\n", iface, debugstr_guid(riid), pvObject, phBody);
+    FIXME!("(%p)->(%s, %p, %p)\n", iface, debugstr_guid(riid), pvObject, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_AttachFile(
@@ -3643,7 +3651,7 @@ unsafe extern "system" fn MimeMessage_AttachFile(
     pstmFile: *mut IStream,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s, %p, %p)\n", iface, pszFilePath, pstmFile, phBody);
+    FIXME!("(%p)->(%s, %p, %p)\n", iface, pszFilePath, pstmFile, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_AttachURL(
@@ -3655,7 +3663,7 @@ unsafe extern "system" fn MimeMessage_AttachURL(
     ppszCIDURL: *mut LPSTR,
     phBody: LPHBODY,
 ) -> HRESULT {
-    // FIXME("(%p)->(%s, %s, 0x%lx, %p, %p, %p)\n", iface, pszBase, pszURL, dwFlags, pstmURL, ppszCIDURL, phBody);
+    FIXME!("(%p)->(%s, %s, 0x%lx, %p, %p, %p)\n", iface, pszBase, pszURL, dwFlags, pstmURL, ppszCIDURL, phBody);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetAttachments(
@@ -3663,6 +3671,7 @@ unsafe extern "system" fn MimeMessage_GetAttachments(
     pcAttach: *mut ULONG,
     pprghAttach: *mut LPHBODY,
 ) -> HRESULT {
+    TRACE!("(%p)->(%p, %p)\n", iface, pcAttach, pprghAttach);
     let mut hr: HRESULT;
     let mut find_struct: FINDBODY = core::mem::zeroed();
     let mut hbody: HBODY = core::mem::zeroed();
@@ -3695,14 +3704,14 @@ unsafe extern "system" fn MimeMessage_GetAddressTable(
     iface: *mut IMimeMessage,
     ppTable: *mut *mut IMimeAddressTable,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, ppTable);
+    FIXME!("(%p)->(%p)\n", iface, ppTable);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetSender(
     iface: *mut IMimeMessage,
     pAddress: LPADDRESSPROPS,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, pAddress);
+    FIXME!("(%p)->(%p)\n", iface, pAddress);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetAddressTypes(
@@ -3711,7 +3720,7 @@ unsafe extern "system" fn MimeMessage_GetAddressTypes(
     dwProps: DWORD,
     pList: LPADDRESSLIST,
 ) -> HRESULT {
-    // FIXME("(%p)->(%ld, %ld, %p)\n", iface, dwAdrTypes, dwProps, pList);
+    FIXME!("(%p)->(%ld, %ld, %p)\n", iface, dwAdrTypes, dwProps, pList);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetAddressFormat(
@@ -3720,7 +3729,7 @@ unsafe extern "system" fn MimeMessage_GetAddressFormat(
     format: ADDRESSFORMAT,
     ppszFormat: *mut LPSTR,
 ) -> HRESULT {
-    // FIXME("(%p)->(%ld, %d, %p)\n", iface, dwAdrTypes, format, ppszFormat);
+    FIXME!("(%p)->(%ld, %d, %p)\n", iface, dwAdrTypes, format, ppszFormat);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_EnumAddressTypes(
@@ -3729,7 +3738,7 @@ unsafe extern "system" fn MimeMessage_EnumAddressTypes(
     dwProps: DWORD,
     ppEnum: *mut *mut IMimeEnumAddressTypes,
 ) -> HRESULT {
-    // FIXME("(%p)->(%ld, %ld, %p)\n", iface, dwAdrTypes, dwProps, ppEnum);
+    FIXME!("(%p)->(%ld, %ld, %p)\n", iface, dwAdrTypes, dwProps, ppEnum);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_SplitMessage(
@@ -3737,18 +3746,19 @@ unsafe extern "system" fn MimeMessage_SplitMessage(
     cbMaxPart: ULONG,
     ppParts: *mut *mut IMimeMessageParts,
 ) -> HRESULT {
-    // FIXME("(%p)->(%ld, %p)\n", iface, cbMaxPart, ppParts);
+    FIXME!("(%p)->(%ld, %p)\n", iface, cbMaxPart, ppParts);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeMessage_GetRootMoniker(
     iface: *mut IMimeMessage,
     ppMoniker: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p)\n", iface, ppMoniker);
+    FIXME!("(%p)->(%p)\n", iface, ppMoniker);
     E_NOTIMPL
 }
 #[no_mangle]
 pub unsafe extern "C" fn MimeMessage_create(outer: *mut IUnknown, obj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p, %p)\n", outer, obj);
     let mut This: *mut MimeMessage;
     let mut mime_body: *mut MimeBody;
     let mut root_body: *mut body_t;
@@ -3782,17 +3792,19 @@ pub unsafe extern "C" fn MimeMessage_create(outer: *mut IUnknown, obj: *mut *mut
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleCreateMessage(pUnkOuter: *mut IUnknown, ppMessage: *mut *mut IMimeMessage) -> HRESULT {
+    TRACE!("(%p, %p)\n", pUnkOuter, ppMessage);
     return MimeMessage_create(core::ptr::null_mut(), ppMessage as *mut *mut core::ffi::c_void);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleSetCompatMode(dwMode: DWORD) -> HRESULT {
-    // FIXME("(0x%lx)\n", dwMode);
+    FIXME!("(0x%lx)\n", dwMode);
     S_OK
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleCreateVirtualStream(ppStream: *mut *mut IStream) -> HRESULT {
+    FIXME!("(%p)\n", ppStream);
     let mut hr: HRESULT;
     hr = CreateStreamOnHGlobal(core::ptr::null_mut(), (TRUE) as BOOL, ppStream as *mut LPSTREAM);
     return hr;
@@ -3803,6 +3815,7 @@ unsafe extern "C" fn impl_from_IMimeSecurity(iface: *mut IMimeSecurity) -> *mut 
 }
 
 unsafe extern "system" fn MimeSecurity_QueryInterface(iface: *mut IMimeSecurity, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p)->(%s, %p)\n", iface, debugstr_guid(riid), ppv);
     if ((IsEqualIID!(riid, &raw const IID_IUnknown)) != 0) || ((IsEqualIID!(riid, &raw const IID_IMimeSecurity)) != 0) {
         *ppv = iface as *mut core::ffi::c_void;
         IMimeSecurity_AddRef(iface);
@@ -3831,11 +3844,11 @@ unsafe extern "system" fn MimeSecurity_Release(iface: *mut IMimeSecurity) -> ULO
     return ref_ as ULONG;
 }
 unsafe extern "system" fn MimeSecurity_InitNew(iface: *mut IMimeSecurity) -> HRESULT {
-    // FIXME("(%p)->(): stub\n", iface);
+    FIXME!("(%p)->(): stub\n", iface);
     S_OK
 }
 unsafe extern "system" fn MimeSecurity_CheckInit(iface: *mut IMimeSecurity) -> HRESULT {
-    // FIXME("(%p)->(): stub\n", iface);
+    FIXME!("(%p)->(): stub\n", iface);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_EncodeMessage(
@@ -3843,7 +3856,7 @@ unsafe extern "system" fn MimeSecurity_EncodeMessage(
     pTree: *mut IMimeMessageTree,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %08lx): stub\n", iface, pTree, dwFlags);
+    FIXME!("(%p)->(%p, %08lx): stub\n", iface, pTree, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_EncodeBody(
@@ -3852,7 +3865,7 @@ unsafe extern "system" fn MimeSecurity_EncodeBody(
     hEncodeRoot: HBODY,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %p, %08lx): stub\n", iface, pTree, hEncodeRoot, dwFlags);
+    FIXME!("(%p)->(%p, %p, %08lx): stub\n", iface, pTree, hEncodeRoot, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_DecodeMessage(
@@ -3860,7 +3873,7 @@ unsafe extern "system" fn MimeSecurity_DecodeMessage(
     pTree: *mut IMimeMessageTree,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %08lx): stub\n", iface, pTree, dwFlags);
+    FIXME!("(%p)->(%p, %08lx): stub\n", iface, pTree, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_DecodeBody(
@@ -3869,7 +3882,7 @@ unsafe extern "system" fn MimeSecurity_DecodeBody(
     hDecodeRoot: HBODY,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %p, %08lx): stub\n", iface, pTree, hDecodeRoot, dwFlags);
+    FIXME!("(%p)->(%p, %p, %08lx): stub\n", iface, pTree, hDecodeRoot, dwFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_EnumCertificates(
@@ -3879,7 +3892,7 @@ unsafe extern "system" fn MimeSecurity_EnumCertificates(
     pPrev: PCX509CERT,
     ppCert: *mut PCX509CERT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %08lx, %p, %p): stub\n", iface, hc, dwUsage, pPrev, ppCert);
+    FIXME!("(%p)->(%p, %08lx, %p, %p): stub\n", iface, hc, dwUsage, pPrev, ppCert);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_GetCertificateName(
@@ -3888,7 +3901,7 @@ unsafe extern "system" fn MimeSecurity_GetCertificateName(
     cn: CERTNAMETYPE,
     ppszName: *mut LPSTR,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %08x, %p): stub\n", iface, pX509Cert, cn, ppszName);
+    FIXME!("(%p)->(%p, %08x, %p): stub\n", iface, pX509Cert, cn, ppszName);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_GetMessageType(
@@ -3897,7 +3910,7 @@ unsafe extern "system" fn MimeSecurity_GetMessageType(
     pBody: *mut IMimeBody,
     pdwSecType: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %p, %p): stub\n", iface, hwndParent, pBody, pdwSecType);
+    FIXME!("(%p)->(%p, %p, %p): stub\n", iface, hwndParent, pBody, pdwSecType);
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeSecurity_GetCertData(
@@ -3906,7 +3919,7 @@ unsafe extern "system" fn MimeSecurity_GetCertData(
     dataid: CERTDATAID,
     pValue: LPPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("(%p)->(%p, %x, %p): stub\n", iface, pX509Cert, dataid, pValue);
+    FIXME!("(%p)->(%p, %x, %p): stub\n", iface, pX509Cert, dataid, pValue);
     E_NOTIMPL
 }
 #[no_mangle]
@@ -3941,6 +3954,7 @@ unsafe extern "system" fn MimeAlloc_QueryInterface(
     riid: REFIID,
     obj: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("(%p)->(%s, %p)\n", iface, debugstr_guid(riid), obj);
     if IsEqualIID!(riid, &raw const IID_IUnknown) != 0
         || IsEqualIID!(riid, &raw const IID_IMalloc) != 0
         || IsEqualIID!(riid, &raw const IID_IMimeAllocator) != 0
@@ -3974,15 +3988,15 @@ unsafe extern "system" fn MimeAlloc_Free(iface: *mut IMimeAllocator, pv: LPVOID)
     CoTaskMemFree(pv);
 }
 unsafe extern "system" fn MimeAlloc_GetSize(iface: *mut IMimeAllocator, pv: LPVOID) -> SIZE_T {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     0
 }
 unsafe extern "system" fn MimeAlloc_DidAlloc(iface: *mut IMimeAllocator, pv: LPVOID) -> i32 {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     0
 }
 unsafe extern "system" fn MimeAlloc_HeapMinimize(iface: *mut IMimeAllocator) {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
 }
 unsafe extern "system" fn MimeAlloc_FreeParamInfoArray(
     iface: *mut IMimeAllocator,
@@ -3990,6 +4004,7 @@ unsafe extern "system" fn MimeAlloc_FreeParamInfoArray(
     prgParam: LPMIMEPARAMINFO,
     fFreeArray: boolean,
 ) -> HRESULT {
+    TRACE!("(%p)->(%ld, %p, %d)\n", iface, cParams, prgParam, fFreeArray as core::ffi::c_uint);
     let mut i: ULONG;
     i = 0;
     while i < cParams {
@@ -4006,14 +4021,14 @@ unsafe extern "system" fn MimeAlloc_FreeAddressList(
     iface: *mut IMimeAllocator,
     pList: LPADDRESSLIST,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_FreeAddressProps(
     iface: *mut IMimeAllocator,
     pAddress: LPADDRESSPROPS,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_ReleaseObjects(
@@ -4022,7 +4037,7 @@ unsafe extern "system" fn MimeAlloc_ReleaseObjects(
     prgpUnknown: *mut *mut IUnknown,
     fFreeArray: boolean,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_FreeEnumHeaderRowArray(
@@ -4031,7 +4046,7 @@ unsafe extern "system" fn MimeAlloc_FreeEnumHeaderRowArray(
     prgRow: LPENUMHEADERROW,
     fFreeArray: boolean,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_FreeEnumPropertyArray(
@@ -4040,21 +4055,21 @@ unsafe extern "system" fn MimeAlloc_FreeEnumPropertyArray(
     prgProp: LPENUMPROPERTY,
     fFreeArray: boolean,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_FreeThumbprint(
     iface: *mut IMimeAllocator,
     pthumbprint: *mut THUMBBLOB,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeAlloc_PropVariantClear(
     iface: *mut IMimeAllocator,
     pProp: LPPROPVARIANT,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 #[no_mangle]
@@ -4073,6 +4088,7 @@ pub unsafe extern "system" fn MimeOleGetAllocator(alloc: *mut *mut IMimeAllocato
 }
 #[no_mangle]
 pub unsafe extern "C" fn VirtualStream_create(outer: *mut IUnknown, obj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    FIXME!("(%p, %p)\n", outer, obj);
     *obj = core::ptr::null_mut();
     if !outer.is_null() {
         return CLASS_E_NOAGGREGATION;
@@ -4160,6 +4176,7 @@ unsafe extern "system" fn propschema_RegisterAddressType(iface: *mut IMimeProper
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleGetPropertySchema(schema: *mut *mut IMimePropertySchema) -> HRESULT {
+    TRACE!("(%p) stub\n", schema);
     let mut This: *mut propschema;
 
     This = malloc(core::mem::size_of::<propschema>()) as *mut propschema;
@@ -4183,7 +4200,7 @@ pub unsafe extern "system" fn MimeGetAddressFormatW(
     addr_format: ADDRESSFORMAT,
     address: *mut *mut WCHAR,
 ) -> HRESULT {
-    // FIXME("(%s, %p, %ld, %d, %p) stub\n", debugstr_guid(riid), object, addr_type, addr_format, address);
+    FIXME!("(%s, %p, %ld, %d, %p) stub\n", debugstr_guid(riid), object, addr_type, addr_format, address);
     E_NOTIMPL
 }
 
@@ -4193,11 +4210,11 @@ unsafe extern "system" fn mime_obj_QueryInterface(iface: *mut IUnknown, riid: RE
     E_NOINTERFACE
 }
 unsafe extern "system" fn mime_obj_AddRef(iface: *mut IUnknown) -> ULONG {
-    // TRACE("\n");
+    TRACE!("\n");
     2
 }
 unsafe extern "system" fn mime_obj_Release(iface: *mut IUnknown) -> ULONG {
-    // TRACE("\n");
+    TRACE!("\n");
     1
 }
 

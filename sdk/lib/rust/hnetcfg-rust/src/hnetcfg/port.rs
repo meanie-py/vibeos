@@ -776,6 +776,7 @@ unsafe extern "C" fn get_control_url() -> BOOL {
 }
 
 unsafe extern "C" fn gateway_connection_cleanup() {
+    TRACE!(".\n");
     free_mappings();
     WinHttpCloseHandle(upnp_gateway_connection.connection);
     WinHttpCloseHandle(upnp_gateway_connection.session);
@@ -1674,28 +1675,28 @@ unsafe extern "system" fn static_port_mapping_EditInternalClient(
     iface: *mut IStaticPortMapping,
     value: BSTR,
 ) -> HRESULT {
-    // FIXME( "iface %p, value %s stub.\n", iface, debugstr_w(value) );
+    FIXME!("iface %p, value %s stub.\n", iface, debugstr_w(value));
     E_NOTIMPL
 }
 unsafe extern "system" fn static_port_mapping_Enable(
     iface: *mut IStaticPortMapping,
     value: VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME( "iface %p, value %d stub.\n", iface, value );
+    FIXME!("iface %p, value %d stub.\n", iface, value as core::ffi::c_int);
     E_NOTIMPL
 }
 unsafe extern "system" fn static_port_mapping_EditDescription(
     iface: *mut IStaticPortMapping,
     value: BSTR,
 ) -> HRESULT {
-    // FIXME( "iface %p, value %s stub.\n", iface, debugstr_w(value) );
+    FIXME!("iface %p, value %s stub.\n", iface, debugstr_w(value));
     E_NOTIMPL
 }
 unsafe extern "system" fn static_port_mapping_EditInternalPort(
     iface: *mut IStaticPortMapping,
     value: LONG,
 ) -> HRESULT {
-    // FIXME( "iface %p, value %ld stub.\n", iface, value );
+    FIXME!("iface %p, value %ld stub.\n", iface, value);
     E_NOTIMPL
 }
 
@@ -1997,6 +1998,7 @@ unsafe extern "system" fn static_ports_get_Item(
     protocol: BSTR,
     mapping: *mut *mut IStaticPortMapping,
 ) -> HRESULT {
+    TRACE!("iface %p, port %ld, protocol %s.\n", iface, port, debugstr_w(protocol));
     let mut mapping_data: port_mapping = port_mapping {
         external_ip: core::ptr::null_mut(),
         external: 0,
@@ -2034,6 +2036,7 @@ unsafe extern "system" fn static_ports_get_Count(
     iface: *mut IStaticPortMappingCollection,
     count: *mut LONG,
 ) -> HRESULT {
+    TRACE!("iface %p, count %p.\n", iface, count);
     if count.is_null() {
         return E_POINTER;
     }
@@ -2045,6 +2048,7 @@ unsafe extern "system" fn static_ports_Remove(
     port: LONG,
     protocol: BSTR,
 ) -> HRESULT {
+    TRACE!("iface %p, port %ld, protocol %s.\n", iface, port, debugstr_w(protocol));
     if !(is_valid_protocol(protocol) != 0) {
         return E_INVALIDARG;
     }
@@ -2442,6 +2446,7 @@ unsafe extern "system" fn fw_port_get_BuiltIn(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwOpenPort_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_port = core::ptr::null_mut::<fw_port>();
 
     fp = malloc(core::mem::size_of::<fw_port>() as usize) as *mut fw_port;
@@ -2618,6 +2623,7 @@ unsafe extern "system" fn fw_ports_get__NewEnum(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwOpenPorts_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_ports;
 
     fp = malloc(core::mem::size_of::<fw_ports>()) as *mut fw_ports;
@@ -2736,6 +2742,7 @@ unsafe extern "system" fn upnpnat_get_NATEventManager(iface: *mut IUPnPNAT, mana
 }
 #[no_mangle]
 pub unsafe extern "C" fn IUPnPNAT_create(outer: *mut IUnknown, object: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p,%p)\n", outer, object);
     let mut nat: *mut upnpnat;
 
     nat = malloc(core::mem::size_of::<upnpnat>()) as *mut upnpnat;

@@ -606,7 +606,7 @@ dependencies = [
 name = "bcrypt-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -4286,7 +4286,7 @@ dependencies = [
 name = "hnetcfg-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -4540,7 +4540,7 @@ dependencies = [
 name = "inetcomm-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -11630,7 +11630,7 @@ dependencies = [
 name = "wbemdisp-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 

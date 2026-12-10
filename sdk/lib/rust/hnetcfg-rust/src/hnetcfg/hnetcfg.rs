@@ -153,11 +153,12 @@ unsafe extern "system" fn hnetcfg_cf_LockServer(
     iface: *mut IClassFactory,
     dolock: BOOL,
 ) -> HRESULT {
-    // FIXME("(%p)->(%d)\n", iface, dolock);
+    FIXME!("(%p)->(%d)\n", iface, dolock);
     S_OK
 }
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, reserved: LPVOID) -> BOOL {
+    TRACE!("(0x%p, %ld, %p)\n", hInstDLL, fdwReason, reserved);
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hInstDLL);
@@ -179,6 +180,7 @@ pub unsafe extern "system" fn DllGetClassObject(
     iid: *const IID,
     ppv: *mut LPVOID,
 ) -> HRESULT {
+    TRACE!("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(iid), ppv);
     let mut cf: *mut IClassFactory = core::ptr::null_mut::<IClassFactory>();
 
     if IsEqualGUID!(rclsid, &raw const CLSID_NetFwMgr) {

@@ -207,6 +207,7 @@ unsafe extern "system" fn fw_service_get_GloballyOpenPorts(
 }
 
 unsafe extern "C" fn NetFwService_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_service;
 
     fp = malloc(core::mem::size_of::<fw_service>()) as *mut fw_service;
@@ -334,6 +335,7 @@ unsafe extern "system" fn fw_services_get__NewEnum(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwServices_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_services;
 
     fp = malloc(core::mem::size_of::<fw_services>()) as *mut fw_services;

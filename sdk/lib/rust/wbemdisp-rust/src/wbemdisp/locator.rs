@@ -451,53 +451,54 @@ unsafe extern "system" fn property_put_Value(
     iface: *mut ISWbemProperty,
     varValue: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_Name(
     iface: *mut ISWbemProperty,
     strName: *mut BSTR,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_IsLocal(
     iface: *mut ISWbemProperty,
     bIsLocal: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_Origin(
     iface: *mut ISWbemProperty,
     strOrigin: *mut BSTR,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_CIMType(
     iface: *mut ISWbemProperty,
     iCimType: *mut WbemCimtypeEnum,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_Qualifiers_(
     iface: *mut ISWbemProperty,
     objWbemQualifierSet: *mut *mut ISWbemQualifierSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn property_get_IsArray(
     iface: *mut ISWbemProperty,
     bIsArray: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
 unsafe extern "C" fn SWbemProperty_create(wbem_object: *mut IWbemClassObject, name: BSTR, obj: *mut *mut ISWbemProperty) -> HRESULT {
+    TRACE!("%p, %p\n", obj, wbem_object);
     let mut property: *mut property = core::ptr::null_mut::<property>();
 
     property = heap_alloc((core::mem::size_of::<property>() as SIZE_T) as _) as *mut property;
@@ -628,7 +629,7 @@ unsafe extern "system" fn propertyset_get__NewEnum(
     iface: *mut ISWbemPropertySet,
     unk: *mut *mut IUnknown,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -673,7 +674,7 @@ unsafe extern "system" fn propertyset_Add(
     flags: LONG,
     prop: *mut *mut ISWbemProperty,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn propertyset_Remove(
@@ -681,7 +682,7 @@ unsafe extern "system" fn propertyset_Remove(
     name: BSTR,
     flags: LONG,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -689,6 +690,7 @@ unsafe extern "C" fn SWbemPropertySet_create(
     wbem_object: *mut IWbemClassObject,
     obj: *mut *mut ISWbemPropertySet,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", obj, wbem_object);
     let mut propertyset: *mut propertyset = core::ptr::null_mut();
 
     propertyset = heap_alloc((core::mem::size_of::<propertyset>() as SIZE_T) as _) as *mut propertyset;
@@ -997,7 +999,7 @@ unsafe extern "system" fn object_Put_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectPath: *mut *mut ISWbemObjectPath,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_PutAsync_(
@@ -1007,7 +1009,7 @@ unsafe extern "system" fn object_PutAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_Delete_(
@@ -1015,7 +1017,7 @@ unsafe extern "system" fn object_Delete_(
     iFlags: LONG,
     objWbemNamedValueSet: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_DeleteAsync_(
@@ -1025,7 +1027,7 @@ unsafe extern "system" fn object_DeleteAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_Instances_(
@@ -1034,7 +1036,7 @@ unsafe extern "system" fn object_Instances_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_InstancesAsync_(
@@ -1044,7 +1046,7 @@ unsafe extern "system" fn object_InstancesAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_Subclasses_(
@@ -1053,7 +1055,7 @@ unsafe extern "system" fn object_Subclasses_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_SubclassesAsync_(
@@ -1063,7 +1065,7 @@ unsafe extern "system" fn object_SubclassesAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_Associators_(
@@ -1080,7 +1082,7 @@ unsafe extern "system" fn object_Associators_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_AssociatorsAsync_(
@@ -1098,7 +1100,7 @@ unsafe extern "system" fn object_AssociatorsAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_References_(
@@ -1112,7 +1114,7 @@ unsafe extern "system" fn object_References_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_ReferencesAsync_(
@@ -1127,7 +1129,7 @@ unsafe extern "system" fn object_ReferencesAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_ExecMethod_(
@@ -1138,7 +1140,7 @@ unsafe extern "system" fn object_ExecMethod_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemOutParameters: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_ExecMethodAsync_(
@@ -1150,14 +1152,14 @@ unsafe extern "system" fn object_ExecMethodAsync_(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_Clone_(
     iface: *mut ISWbemObject,
     objWbemObject: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_GetObjectText_(
@@ -1165,7 +1167,7 @@ unsafe extern "system" fn object_GetObjectText_(
     iFlags: LONG,
     strObjectText: *mut BSTR,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_SpawnDerivedClass_(
@@ -1173,7 +1175,7 @@ unsafe extern "system" fn object_SpawnDerivedClass_(
     iFlags: LONG,
     objWbemObject: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_SpawnInstance_(
@@ -1181,7 +1183,7 @@ unsafe extern "system" fn object_SpawnInstance_(
     iFlags: LONG,
     objWbemObject: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_CompareTo_(
@@ -1190,14 +1192,14 @@ unsafe extern "system" fn object_CompareTo_(
     iFlags: LONG,
     bResult: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_get_Qualifiers_(
     iface: *mut ISWbemObject,
     objWbemQualifierSet: *mut *mut ISWbemQualifierSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -1213,28 +1215,28 @@ unsafe extern "system" fn object_get_Methods_(
     iface: *mut ISWbemObject,
     objWbemMethodSet: *mut *mut ISWbemMethodSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_get_Derivation_(
     iface: *mut ISWbemObject,
     strClassNameArray: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_get_Path_(
     iface: *mut ISWbemObject,
     objWbemObjectPath: *mut *mut ISWbemObjectPath,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn object_get_Security_(
     iface: *mut ISWbemObject,
     objWbemSecurity: *mut *mut ISWbemSecurity,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -1242,6 +1244,7 @@ unsafe extern "C" fn SWbemObject_create(
     wbem_object: *mut IWbemClassObject,
     obj: *mut *mut ISWbemObject,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", obj, wbem_object);
     let mut object: *mut object = core::ptr::null_mut::<object>();
 
     object = heap_alloc((core::mem::size_of::<object>() as SIZE_T) as _) as *mut object;
@@ -1401,7 +1404,7 @@ unsafe extern "system" fn objectset_Item(
     iFlags: LONG,
     objWbemObject: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -1418,7 +1421,7 @@ unsafe extern "system" fn objectset_get_Security_(
     iface: *mut ISWbemObjectSet,
     objWbemSecurity: *mut *mut ISWbemSecurity,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn objectset_ItemIndex(
@@ -1479,6 +1482,7 @@ unsafe extern "C" fn SWbemObjectSet_create(
     wbem_objectenum: *mut IEnumWbemClassObject,
     obj: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", obj, wbem_objectenum);
     let mut objectset: *mut objectset;
 
     objectset = heap_alloc((core::mem::size_of::<objectset>() as SIZE_T) as _) as *mut objectset;
@@ -1585,7 +1589,7 @@ unsafe extern "system" fn enumvar_Clone(
     iface: *mut IEnumVARIANT,
     penum: *mut *mut IEnumVARIANT,
 ) -> HRESULT {
-    // FIXME( "%p, %p\n", iface, penum );
+    FIXME!("%p, %p\n", iface, penum);
     E_NOTIMPL
 }
 
@@ -1762,7 +1766,7 @@ unsafe extern "system" fn services_GetAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_Delete(
@@ -1771,7 +1775,7 @@ unsafe extern "system" fn services_Delete(
     iFlags: LONG,
     objWbemNamedValueSet: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_DeleteAsync(
@@ -1782,7 +1786,7 @@ unsafe extern "system" fn services_DeleteAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -1813,6 +1817,7 @@ unsafe extern "system" fn services_InstancesOf(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
+    TRACE!("%p, %s, %x, %p, %p\n", iface, debugstr_w(strClass), iFlags, objWbemNamedValueSet, objWbemObjectSet);
     static wqlW: [u16; 4] = [0x0057u16, 0x0051, 0x004C, 0x0000];
     let mut query: BSTR = core::ptr::null_mut();
     let mut wql: BSTR = SysAllocString(wqlW.as_ptr());
@@ -1836,7 +1841,7 @@ unsafe extern "system" fn services_InstancesOfAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_SubclassesOf(
@@ -1846,7 +1851,7 @@ unsafe extern "system" fn services_SubclassesOf(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_SubclassesOfAsync(
@@ -1857,7 +1862,7 @@ unsafe extern "system" fn services_SubclassesOfAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ExecQuery(
@@ -1901,7 +1906,7 @@ unsafe extern "system" fn services_ExecQueryAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_AssociatorsOf(
@@ -1919,7 +1924,7 @@ unsafe extern "system" fn services_AssociatorsOf(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_AssociatorsOfAsync(
@@ -1938,7 +1943,7 @@ unsafe extern "system" fn services_AssociatorsOfAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ReferencesTo(
@@ -1953,7 +1958,7 @@ unsafe extern "system" fn services_ReferencesTo(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemObjectSet: *mut *mut ISWbemObjectSet,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ReferencesToAsync(
@@ -1969,7 +1974,7 @@ unsafe extern "system" fn services_ReferencesToAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ExecNotificationQuery(
@@ -1980,7 +1985,7 @@ unsafe extern "system" fn services_ExecNotificationQuery(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemEventSource: *mut *mut ISWbemEventSource,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ExecNotificationQueryAsync(
@@ -1992,7 +1997,7 @@ unsafe extern "system" fn services_ExecNotificationQueryAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ExecMethod(
@@ -2004,7 +2009,7 @@ unsafe extern "system" fn services_ExecMethod(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemOutParameters: *mut *mut ISWbemObject,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn services_ExecMethodAsync(
@@ -2017,7 +2022,7 @@ unsafe extern "system" fn services_ExecMethodAsync(
     objWbemNamedValueSet: *mut IDispatch,
     objWbemAsyncContext: *mut IDispatch,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -2025,6 +2030,7 @@ unsafe extern "system" fn services_get_Security_(
     iface: *mut ISWbemServices,
     objWbemSecurity: *mut *mut ISWbemSecurity,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", iface, objWbemSecurity);
     if objWbemSecurity.is_null() {
         return E_INVALIDARG;
     }
@@ -2036,6 +2042,7 @@ unsafe extern "C" fn SWbemServices_create(
     wbem_services: *mut IWbemServices,
     obj: *mut *mut ISWbemServices,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", obj, wbem_services);
     let mut services: *mut services;
 
     services = heap_alloc(core::mem::size_of::<services>()) as *mut services;
@@ -2279,6 +2286,7 @@ unsafe extern "system" fn locator_get_Security_(
     iface: *mut ISWbemLocator,
     objWbemSecurity: *mut *mut ISWbemSecurity,
 ) -> HRESULT {
+    TRACE!("%p, %p\n", iface, objWbemSecurity);
     if objWbemSecurity.is_null() {
         return E_INVALIDARG;
     }
@@ -2287,6 +2295,7 @@ unsafe extern "system" fn locator_get_Security_(
 }
 #[no_mangle]
 pub unsafe extern "C" fn SWbemLocator_create(obj: *mut LPVOID) -> HRESULT {
+    TRACE!("%p\n", obj);
     let mut locator: *mut locator = core::ptr::null_mut();
 
     locator = heap_alloc((core::mem::size_of::<locator>() as SIZE_T) as _) as *mut locator;
@@ -2474,6 +2483,7 @@ unsafe extern "system" fn security_get_Privileges(
 }
 
 unsafe extern "C" fn ISWbemSecurity_create(obj: *mut *mut ISWbemSecurity) -> HRESULT {
+    TRACE!("%p\n", obj);
     let mut security: *mut security = heap_alloc((core::mem::size_of::<security>() as SIZE_T) as _) as *mut security;
     if security.is_null() {
         return E_OUTOFMEMORY;

@@ -86,15 +86,15 @@ unsafe extern "system" fn moniker_GetClassID(
     iface: *mut IMoniker,
     pClassID: *mut CLSID,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_IsDirty(iface: *mut IMoniker) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Load(iface: *mut IMoniker, pStm: *mut IStream) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Save(
@@ -102,14 +102,14 @@ unsafe extern "system" fn moniker_Save(
     pStm: *mut IStream,
     fClearDirty: BOOL,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_GetSizeMax(
     iface: *mut IMoniker,
     pcbSize: *mut ULARGE_INTEGER,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
@@ -131,7 +131,7 @@ unsafe extern "system" fn moniker_BindToStorage(
     riid: REFIID,
     ppvObj: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Reduce(
@@ -141,7 +141,7 @@ unsafe extern "system" fn moniker_Reduce(
     ppmkToLeft: *mut *mut IMoniker,
     ppmkReduced: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_ComposeWith(
@@ -150,7 +150,7 @@ unsafe extern "system" fn moniker_ComposeWith(
     fOnlyIfNotGeneric: BOOL,
     ppmkComposite: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Enum(
@@ -158,18 +158,18 @@ unsafe extern "system" fn moniker_Enum(
     fForward: BOOL,
     ppenumMoniker: *mut *mut IEnumMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_IsEqual(
     iface: *mut IMoniker,
     pmkOtherMoniker: *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Hash(iface: *mut IMoniker, pdwHash: *mut DWORD) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_IsRunning(
@@ -178,7 +178,7 @@ unsafe extern "system" fn moniker_IsRunning(
     pmkToLeft: *mut IMoniker,
     pmkNewlyRunning: *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_GetTimeOfLastChange(
@@ -187,14 +187,14 @@ unsafe extern "system" fn moniker_GetTimeOfLastChange(
     pmkToLeft: *mut IMoniker,
     pFileTime: *mut FILETIME,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_Inverse(
     iface: *mut IMoniker,
     ppmk: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_CommonPrefixWith(
@@ -202,7 +202,7 @@ unsafe extern "system" fn moniker_CommonPrefixWith(
     pmkOther: *mut IMoniker,
     ppmkPrefix: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_RelativePathTo(
@@ -210,7 +210,7 @@ unsafe extern "system" fn moniker_RelativePathTo(
     pmkOther: *mut IMoniker,
     ppmkRelPath: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_GetDisplayName(
@@ -219,7 +219,7 @@ unsafe extern "system" fn moniker_GetDisplayName(
     pmkToLeft: *mut IMoniker,
     ppszDisplayName: *mut LPOLESTR,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_ParseDisplayName(
@@ -230,18 +230,19 @@ unsafe extern "system" fn moniker_ParseDisplayName(
     pchEaten: *mut ULONG,
     ppmkOut: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn moniker_IsSystemMoniker(
     iface: *mut IMoniker,
     pdwMksys: *mut DWORD,
 ) -> HRESULT {
-    // FIXME( "\n" );
+    FIXME!("\n");
     E_NOTIMPL
 }
 
 unsafe extern "C" fn Moniker_create(unk: *mut IUnknown, obj: *mut *mut IMoniker) -> HRESULT {
+    TRACE!("%p, %p\n", unk, obj);
     let mut moniker: *mut moniker;
 
     moniker = heap_alloc((core::mem::size_of::<moniker>() as SIZE_T) as _) as *mut moniker;
@@ -509,7 +510,7 @@ unsafe extern "system" fn factory_LockServer(
     iface: *mut IClassFactory,
     lock: BOOL,
 ) -> HRESULT {
-    // FIXME( "%p, %d\n", iface, lock );
+    FIXME!("%p, %d\n", iface, lock);
     S_OK
 }
 #[no_mangle]
@@ -531,6 +532,7 @@ pub unsafe extern "system" fn DllGetClassObject(
     iid: *const IID,
     obj: *mut LPVOID,
 ) -> HRESULT {
+    TRACE!("%s, %s, %p\n", debugstr_guid(rclsid), debugstr_guid(iid), obj);
     let mut cf: *mut IClassFactory = core::ptr::null_mut::<IClassFactory>();
 
     if IsEqualGUID!(rclsid, &raw const CLSID_SWbemLocator) {

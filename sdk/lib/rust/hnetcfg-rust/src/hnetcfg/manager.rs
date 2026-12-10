@@ -171,6 +171,7 @@ unsafe extern "system" fn fw_manager_IsIcmpTypeAllowed(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwMgr_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fm: *mut fw_manager = core::ptr::null_mut();
 
     fm = (malloc(core::mem::size_of::<fw_manager>())).cast();

@@ -36,7 +36,7 @@ pub unsafe extern "C" fn InternetTransport_GetServerInfo(This: *mut InternetTran
 
 #[no_mangle]
 pub unsafe extern "C" fn InternetTransport_InetServerFromAccount(This: *mut InternetTransport, pAccount: *mut IImnAccount, pInetServer: LPINETSERVER) -> HRESULT {
-    // FIXME("(%p, %p): stub\n", pAccount, pInetServer);
+    FIXME!("(%p, %p): stub\n", pAccount, pInetServer);
     E_NOTIMPL
 }
 #[no_mangle]

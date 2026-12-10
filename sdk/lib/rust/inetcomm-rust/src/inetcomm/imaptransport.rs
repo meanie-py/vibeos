@@ -28,6 +28,7 @@ pub struct IMAPTransport {
 pub type PIMAPTransport = *mut IMAPTransport;
 
 unsafe extern "system" fn IMAPTransport_QueryInterface(iface: *mut IIMAPTransport, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%s, %p)\n", debugstr_guid(riid), ppv);
     if ((IsEqualIID!(riid, &IID_IUnknown)) != 0) || ((IsEqualIID!(riid, &IID_IInternetTransport)) != 0) || ((IsEqualIID!(riid, &IID_IIMAPTransport)) != 0) {
         *ppv = iface as *mut core::ffi::c_void;
         IIMAPTransport_AddRef(iface);
@@ -61,14 +62,14 @@ unsafe extern "system" fn IMAPTransport_GetServerInfo(iface: *mut IIMAPTransport
     return InternetTransport_GetServerInfo(&raw mut (*This).InetTransport, pInetServer);
 }
 unsafe extern "system" fn IMAPTransport_GetIXPType(iface: *mut IIMAPTransport) -> IXPTYPE {
-    // TRACE("()\n");
+    TRACE!("()\n");
     IXP_IMAP
 }
 unsafe extern "system" fn IMAPTransport_IsState(
     iface: *mut IIMAPTransport,
     isstate: IXPISSTATE,
 ) -> HRESULT {
-    // FIXME("(%d): stub\n", isstate);
+    FIXME!("(%d): stub\n", isstate);
     E_NOTIMPL
 }
 
@@ -107,7 +108,7 @@ unsafe extern "system" fn IMAPTransport_HandsOffCallback(iface: *mut IIMAPTransp
     return InternetTransport_HandsOffCallback(core::ptr::addr_of_mut!((*This).InetTransport));
 }
 unsafe extern "system" fn IMAPTransport_Disconnect(iface: *mut IIMAPTransport) -> HRESULT {
-    // FIXME("(): stub\n");
+    FIXME!("(): stub\n");
     E_NOTIMPL
 }
 
@@ -141,14 +142,14 @@ unsafe extern "system" fn IMAPTransport_NewIRangeList(
     iface: *mut IIMAPTransport,
     pprlNewRangeList: *mut *mut IRangeList,
 ) -> HRESULT {
-    // FIXME("(%p): stub\n", pprlNewRangeList);
+    FIXME!("(%p): stub\n", pprlNewRangeList);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Capability(
     iface: *mut IIMAPTransport,
     pdwCapabilityFlags: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%p): stub\n", pdwCapabilityFlags);
+    FIXME!("(%p): stub\n", pdwCapabilityFlags);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Select(
@@ -158,7 +159,7 @@ unsafe extern "system" fn IMAPTransport_Select(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Examine(
@@ -168,7 +169,7 @@ unsafe extern "system" fn IMAPTransport_Examine(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Create(
@@ -178,7 +179,7 @@ unsafe extern "system" fn IMAPTransport_Create(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Delete(
@@ -188,7 +189,7 @@ unsafe extern "system" fn IMAPTransport_Delete(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Rename(
@@ -199,7 +200,7 @@ unsafe extern "system" fn IMAPTransport_Rename(
     lpszMailboxName: LPSTR,
     lpszNewMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName), debugstr_a(lpszNewMailboxName));
+    FIXME!("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName), debugstr_a(lpszNewMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Subscribe(
@@ -209,7 +210,7 @@ unsafe extern "system" fn IMAPTransport_Subscribe(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Unsubscribe(
@@ -219,7 +220,7 @@ unsafe extern "system" fn IMAPTransport_Unsubscribe(
     pCBHandler: *mut IIMAPCallback,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_List(
@@ -230,7 +231,7 @@ unsafe extern "system" fn IMAPTransport_List(
     lpszMailboxNameReference: LPSTR,
     lpszMailboxNamePattern: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxNameReference), debugstr_a(lpszMailboxNamePattern));
+    FIXME!("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxNameReference), debugstr_a(lpszMailboxNamePattern));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Lsub(
@@ -241,7 +242,7 @@ unsafe extern "system" fn IMAPTransport_Lsub(
     lpszMailboxNameReference: LPSTR,
     lpszMailboxNamePattern: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxNameReference), debugstr_a(lpszMailboxNamePattern));
+    FIXME!("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxNameReference), debugstr_a(lpszMailboxNamePattern));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Append(
@@ -254,7 +255,7 @@ unsafe extern "system" fn IMAPTransport_Append(
     ftMessageDateTime: FILETIME,
     lpstmMessageToSave: LPSTREAM,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %s, %p): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName), debugstr_a(lpszMessageFlags), lpstmMessageToSave);
+    FIXME!("(%Id, %Id, %p, %s, %s, %p): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszMailboxName), debugstr_a(lpszMessageFlags), lpstmMessageToSave);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Close(
@@ -263,7 +264,7 @@ unsafe extern "system" fn IMAPTransport_Close(
     lParam: LPARAM,
     pCBHandler: *mut IIMAPCallback,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
+    FIXME!("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Expunge(
@@ -272,7 +273,7 @@ unsafe extern "system" fn IMAPTransport_Expunge(
     lParam: LPARAM,
     pCBHandler: *mut IIMAPCallback,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
+    FIXME!("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Search(
@@ -285,7 +286,7 @@ unsafe extern "system" fn IMAPTransport_Search(
     pMsgRange: *mut IRangeList,
     bUIDRangeList: boolean,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %d, %p, %d): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszSearchCriteria), bReturnUIDs, pMsgRange, bUIDRangeList);
+    FIXME!("(%Id, %Id, %p, %s, %d, %p, %d): stub\n", wParam, lParam, pCBHandler, debugstr_a(lpszSearchCriteria), bReturnUIDs as core::ffi::c_uint, pMsgRange, bUIDRangeList as core::ffi::c_uint);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Fetch(
@@ -297,7 +298,7 @@ unsafe extern "system" fn IMAPTransport_Fetch(
     bUIDMsgRange: boolean,
     lpszFetchArgs: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDMsgRange, debugstr_a(lpszFetchArgs));
+    FIXME!("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDMsgRange as core::ffi::c_uint, debugstr_a(lpszFetchArgs));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Store(
@@ -309,7 +310,7 @@ unsafe extern "system" fn IMAPTransport_Store(
     bUIDRangeList: boolean,
     lpszStoreArgs: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDRangeList, debugstr_a(lpszStoreArgs));
+    FIXME!("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDRangeList as core::ffi::c_uint, debugstr_a(lpszStoreArgs));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Copy(
@@ -321,7 +322,7 @@ unsafe extern "system" fn IMAPTransport_Copy(
     bUIDRangeList: boolean,
     lpszMailboxName: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDRangeList, debugstr_a(lpszMailboxName));
+    FIXME!("(%Id, %Id, %p, %p, %d, %s): stub\n", wParam, lParam, pCBHandler, pMsgRange, bUIDRangeList as core::ffi::c_uint, debugstr_a(lpszMailboxName));
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Noop(
@@ -330,14 +331,14 @@ unsafe extern "system" fn IMAPTransport_Noop(
     lParam: LPARAM,
     pCBHandler: *mut IIMAPCallback,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
+    FIXME!("(%Id, %Id, %p): stub\n", wParam, lParam, pCBHandler);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_ResizeMsgSeqNumTable(
     iface: *mut IIMAPTransport,
     dwSizeOfMbox: DWORD,
 ) -> HRESULT {
-    // FIXME("(%lu): stub\n", dwSizeOfMbox);
+    FIXME!("(%lu): stub\n", dwSizeOfMbox);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_UpdateSeqNumToUID(
@@ -345,14 +346,14 @@ unsafe extern "system" fn IMAPTransport_UpdateSeqNumToUID(
     dwMsgSeqNum: DWORD,
     dwUID: DWORD,
 ) -> HRESULT {
-    // FIXME("(%lu, %lu): stub\n", dwMsgSeqNum, dwUID);
+    FIXME!("(%lu, %lu): stub\n", dwMsgSeqNum, dwUID);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_RemoveSequenceNum(
     iface: *mut IIMAPTransport,
     dwDeletedMsgSeqNum: DWORD,
 ) -> HRESULT {
-    // FIXME("(%lu): stub\n", dwDeletedMsgSeqNum);
+    FIXME!("(%lu): stub\n", dwDeletedMsgSeqNum);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_MsgSeqNumToUID(
@@ -360,7 +361,7 @@ unsafe extern "system" fn IMAPTransport_MsgSeqNumToUID(
     dwMsgSeqNum: DWORD,
     pdwUID: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%lu, %p): stub\n", dwMsgSeqNum, pdwUID);
+    FIXME!("(%lu, %p): stub\n", dwMsgSeqNum, pdwUID);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_GetMsgSeqNumToUIDArray(
@@ -368,27 +369,27 @@ unsafe extern "system" fn IMAPTransport_GetMsgSeqNumToUIDArray(
     ppdwMsgSeqNumToUIDArray: *mut *mut DWORD,
     pdwNumberOfElements: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%p, %p): stub\n", ppdwMsgSeqNumToUIDArray, pdwNumberOfElements);
+    FIXME!("(%p, %p): stub\n", ppdwMsgSeqNumToUIDArray, pdwNumberOfElements);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_GetHighestMsgSeqNum(
     iface: *mut IIMAPTransport,
     pdwHighestMSN: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("(%p): stub\n", pdwHighestMSN);
+    FIXME!("(%p): stub\n", pdwHighestMSN);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_ResetMsgSeqNumToUID(
     iface: *mut IIMAPTransport,
 ) -> HRESULT {
-    // FIXME("(): stub\n");
+    FIXME!("(): stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_SetDefaultCBHandler(
     iface: *mut IIMAPTransport,
     pCBHandler: *mut IIMAPCallback,
 ) -> HRESULT {
-    // FIXME("(%p): stub\n", pCBHandler);
+    FIXME!("(%p): stub\n", pCBHandler);
     E_NOTIMPL
 }
 unsafe extern "system" fn IMAPTransport_Status(
@@ -399,7 +400,7 @@ unsafe extern "system" fn IMAPTransport_Status(
     pszMailboxName: LPSTR,
     pszStatusCmdArgs: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(pszMailboxName), debugstr_a(pszStatusCmdArgs));
+    FIXME!("(%Id, %Id, %p, %s, %s): stub\n", wParam, lParam, pCBHandler, debugstr_a(pszMailboxName), debugstr_a(pszStatusCmdArgs));
     E_NOTIMPL
 }
 
@@ -449,6 +450,7 @@ unsafe extern "system" fn IMAPTransportCF_Release(iface: *mut IClassFactory) -> 
 }
 
 unsafe extern "system" fn IMAPTransportCF_CreateInstance(iface: *mut IClassFactory, pUnk: LPUNKNOWN, riid: *const IID, ppv: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", pUnk, debugstr_guid(riid), ppv);
     let mut hr: HRESULT;
     let mut pImapTransport: *mut IIMAPTransport = core::ptr::null_mut();
 
@@ -472,7 +474,7 @@ unsafe extern "system" fn IMAPTransportCF_LockServer(
     iface: *mut IClassFactory,
     fLock: BOOL,
 ) -> HRESULT {
-    // FIXME("(%d), stub!\n",fLock);
+    FIXME!("(%d), stub!\n", fLock);
     S_OK
 }
 #[no_mangle]

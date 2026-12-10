@@ -24,6 +24,7 @@ unsafe extern "C" fn SMTPTransport_ParseResponse(
     pszResponse: *mut ::core::ffi::c_char,
     pResponse: *mut SMTPRESPONSE,
 ) -> HRESULT {
+    TRACE!("response: %s\n", debugstr_a(pszResponse));
     let mut hrServerError: HRESULT;
     let mut pszResponse = pszResponse;
 
@@ -87,7 +88,7 @@ unsafe extern "C" fn SMTPTransport_CallbackDoNothing(
     pBuffer: *mut i8,
     cbBuffer: i32,
 ) {
-    // TRACE("\n");
+    TRACE!("\n");
 }
 
 unsafe extern "C" fn SMTPTransport_CallbackReadResponseDoNothing(
@@ -503,6 +504,7 @@ unsafe extern "C" fn SMTPTransport_CallbackMessageReadFromResponse(
 }
 
 unsafe extern "system" fn SMTPTransport_QueryInterface(iface: *mut ISMTPTransport2, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%s, %p)\n", debugstr_guid(riid), ppv);
     if (IsEqualIID!(riid, &raw const IID_IUnknown) != 0)
         || (IsEqualIID!(riid, &raw const IID_IInternetTransport) != 0)
         || (IsEqualIID!(riid, &raw const IID_ISMTPTransport) != 0)
@@ -545,14 +547,14 @@ unsafe extern "system" fn SMTPTransport_GetServerInfo(
     return InternetTransport_GetServerInfo(&raw mut (*This).InetTransport, pInetServer);
 }
 unsafe extern "system" fn SMTPTransport_GetIXPType(iface: *mut ISMTPTransport2) -> IXPTYPE {
-    // TRACE("()\n");
+    TRACE!("()\n");
     IXP_SMTP
 }
 unsafe extern "system" fn SMTPTransport_IsState(
     iface: *mut ISMTPTransport2,
     isstate: IXPISSTATE,
 ) -> HRESULT {
-    // FIXME("(%d): stub\n", isstate);
+    FIXME!("(%d): stub\n", isstate);
     E_NOTIMPL
 }
 
@@ -596,7 +598,7 @@ unsafe extern "system" fn SMTPTransport_HandsOffCallback(iface: *mut ISMTPTransp
     return InternetTransport_HandsOffCallback(core::ptr::addr_of_mut!((*This).InetTransport));
 }
 unsafe extern "system" fn SMTPTransport_Disconnect(iface: *mut ISMTPTransport2) -> HRESULT {
-    // TRACE("()\n");
+    TRACE!("()\n");
     ISMTPTransport2_CommandQUIT(iface)
 }
 
@@ -855,7 +857,7 @@ unsafe extern "system" fn SMTPTransport_CommandDATA(iface: *mut ISMTPTransport2)
     );
 }
 unsafe extern "system" fn SMTPTransport_CommandDOT(iface: *mut ISMTPTransport2) -> HRESULT {
-    // FIXME("()\n");
+    FIXME!("()\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn SMTPTransport_SendDataStream(
@@ -863,22 +865,22 @@ unsafe extern "system" fn SMTPTransport_SendDataStream(
     pStream: *mut IStream,
     cbSize: ULONG,
 ) -> HRESULT {
-    // FIXME("(%p, %ld)\n", pStream, cbSize);
+    FIXME!("(%p, %ld)\n", pStream, cbSize);
     E_NOTIMPL
 }
 unsafe extern "system" fn SMTPTransport_SetWindow(iface: *mut ISMTPTransport2) -> HRESULT {
-    // FIXME("()\n");
+    FIXME!("()\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn SMTPTransport_ResetWindow(iface: *mut ISMTPTransport2) -> HRESULT {
-    // FIXME("()\n");
+    FIXME!("()\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn SMTPTransport_SendMessage2(
     iface: *mut ISMTPTransport2,
     pMessage: LPSMTPMESSAGE2,
 ) -> HRESULT {
-    // FIXME("(%p)\n", pMessage);
+    FIXME!("(%p)\n", pMessage);
     E_NOTIMPL
 }
 unsafe extern "system" fn SMTPTransport_CommandRCPT2(
@@ -886,7 +888,7 @@ unsafe extern "system" fn SMTPTransport_CommandRCPT2(
     pszEmailTo: LPSTR,
     atDSN: INETADDRTYPE,
 ) -> HRESULT {
-    // FIXME("(%s, %u)\n", pszEmailTo, atDSN);
+    FIXME!("(%s, %u)\n", pszEmailTo, atDSN);
     E_NOTIMPL
 }
 
@@ -959,7 +961,7 @@ unsafe extern "system" fn SMTPTransportCF_LockServer(
     iface: LPCLASSFACTORY,
     fLock: BOOL,
 ) -> HRESULT {
-    // FIXME("(%d)\n",fLock);
+    FIXME!("(%d)\n", fLock);
     S_OK
 }
 #[no_mangle]

@@ -8,7 +8,7 @@ static mut global_internat: *mut internat_impl =
     ::core::ptr::null::<internat_impl>() as *mut internat_impl;
 
 // WINE_DEFAULT_DEBUG_CHANNEL(inetcomm)
-pub const __wine_dbch___default: &str = "inetcomm";
+// (the channel storage is the prelude's __wine_dbch___default static)
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -138,6 +138,7 @@ unsafe extern "system" fn MimeInternat_GetCodePageCharset(
     ctCsetType: CHARSETTYPE,
     phCharset: LPHCHARSET,
 ) -> HRESULT {
+    TRACE!("(%p)->(%ld, %d, %p)\n", iface, cpiCodePage, ctCsetType, phCharset);
     let mut hr: HRESULT;
     let mut mlang_cp_info: MIMECPINFO = core::mem::zeroed();
 
@@ -349,7 +350,7 @@ unsafe extern "system" fn MimeInternat_GetCodePageInfo(
     cpiCodePage: CODEPAGEID,
     pCodePageInfo: LPCODEPAGEINFO,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 
@@ -358,6 +359,7 @@ unsafe extern "system" fn MimeInternat_CanConvertCodePages(
     cpiSource: CODEPAGEID,
     cpiDest: CODEPAGEID,
 ) -> HRESULT {
+    TRACE!("(%p)->(%ld, %ld)\n", iface, cpiSource, cpiDest);
     let mut hr: HRESULT;
     let mut ml: *mut IMultiLanguage = core::ptr::null_mut();
 
@@ -376,7 +378,7 @@ unsafe extern "system" fn MimeInternat_DecodeHeader(
     pDecoded: LPPROPVARIANT,
     pRfc1522Info: LPRFC1522INFO,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeInternat_EncodeHeader(
@@ -386,11 +388,12 @@ unsafe extern "system" fn MimeInternat_EncodeHeader(
     ppszEncoded: *mut LPSTR,
     pRfc1522Info: LPRFC1522INFO,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 
 unsafe extern "system" fn MimeInternat_ConvertBuffer(iface: *mut IMimeInternational, cpiSource: CODEPAGEID, cpiDest: CODEPAGEID, pIn: LPBLOB, pOut: LPBLOB, pcbRead: *mut ULONG) -> HRESULT {
+    TRACE!("(%p)->(%ld, %ld, %p, %p, %p)\n", iface, cpiSource, cpiDest, pIn, pOut, pcbRead);
     let mut hr: HRESULT;
     let mut ml: *mut IMultiLanguage = core::ptr::null_mut();
 
@@ -434,6 +437,7 @@ unsafe extern "system" fn MimeInternat_ConvertString(
     pIn: LPPROPVARIANT,
     pOut: LPPROPVARIANT,
 ) -> HRESULT {
+    TRACE!("(%p)->(%ld, %ld, %p %p)\n", iface, cpiSource, cpiDest, pIn, pOut);
     let mut hr: HRESULT;
     let mut src_len: i32;
     let mut ml: *mut IMultiLanguage = core::ptr::null_mut();
@@ -516,7 +520,7 @@ unsafe extern "system" fn MimeInternat_ConvertString(
 unsafe extern "system" fn MimeInternat_MLANG_ConvertInetReset(
     iface: *mut IMimeInternational,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeInternat_MLANG_ConvertInetString(
@@ -528,7 +532,7 @@ unsafe extern "system" fn MimeInternat_MLANG_ConvertInetString(
     pDestination: LPSTR,
     pnDstSize: *mut i32,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeInternat_Rfc1522Decode(
@@ -538,7 +542,7 @@ unsafe extern "system" fn MimeInternat_Rfc1522Decode(
     cchmax: ULONG,
     ppszDecoded: *mut LPSTR,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 unsafe extern "system" fn MimeInternat_Rfc1522Encode(
@@ -547,7 +551,7 @@ unsafe extern "system" fn MimeInternat_Rfc1522Encode(
     hCharset: HCHARSET,
     ppszEncoded: *mut LPSTR,
 ) -> HRESULT {
-    // FIXME("stub\n");
+    FIXME!("stub\n");
     E_NOTIMPL
 }
 #[no_mangle]
@@ -570,6 +574,7 @@ pub unsafe extern "C" fn MimeInternational_Construct(internat: *mut *mut IMimeIn
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleGetInternat(internat: *mut *mut IMimeInternational) -> HRESULT {
+    TRACE!("(%p)\n", internat);
     *internat = core::ptr::addr_of_mut!((*global_internat).IMimeInternational_iface);
     IMimeInternational_AddRef(*internat);
     S_OK
@@ -577,6 +582,7 @@ pub unsafe extern "system" fn MimeOleGetInternat(internat: *mut *mut IMimeIntern
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleFindCharset(name: LPCSTR, charset: LPHCHARSET) -> HRESULT {
+    TRACE!("(%s, %p)\n", debugstr_a(name), charset);
     let mut internat: *mut IMimeInternational = ::core::ptr::null_mut::<IMimeInternational>();
     let mut hr: HRESULT = 0;
 
@@ -590,6 +596,7 @@ pub unsafe extern "system" fn MimeOleFindCharset(name: LPCSTR, charset: LPHCHARS
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleGetCharsetInfo(hCharset: HCHARSET, pCsetInfo: LPINETCSETINFO) -> HRESULT {
+    TRACE!("(%p, %p)\n", hCharset, pCsetInfo);
     let mut internat: *mut IMimeInternational = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -603,6 +610,7 @@ pub unsafe extern "system" fn MimeOleGetCharsetInfo(hCharset: HCHARSET, pCsetInf
 
 #[no_mangle]
 pub unsafe extern "system" fn MimeOleGetDefaultCharset(charset: LPHCHARSET) -> HRESULT {
+    TRACE!("(%p)\n", charset);
     let mut internat: *mut IMimeInternational = core::ptr::null_mut::<IMimeInternational>();
     let mut hr: HRESULT;
 

@@ -405,6 +405,7 @@ unsafe extern "system" fn fw_app_put_Enabled(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwAuthorizedApplication_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fa: *mut fw_app = core::ptr::null_mut::<fw_app>();
 
     fa = malloc(core::mem::size_of::<fw_app>() as usize) as *mut fw_app;
@@ -579,6 +580,7 @@ unsafe extern "system" fn fw_apps_get__NewEnum(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwAuthorizedApplications_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fa: *mut fw_apps = core::ptr::null_mut::<fw_apps>();
 
     fa = malloc(core::mem::size_of::<fw_apps>() as usize) as *mut fw_apps;

@@ -245,6 +245,7 @@ unsafe extern "system" fn fw_profile_get_AuthorizedApplications(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwProfile_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_profile;
 
     fp = malloc(core::mem::size_of::<fw_profile>()) as *mut fw_profile;

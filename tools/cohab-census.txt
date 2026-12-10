@@ -1350,6 +1350,7 @@ dll/win32/authz/CMakeLists.txt	1	# clictx.c
 dll/win32/authz/CMakeLists.txt	1	# resman.c
 dll/win32/avicap32/CMakeLists.txt	1	# avicap32.c # replaced by Rust (sdk/lib/rust/avicap32-rust/src/avicap32/avicap32.rs)
 dll/win32/batt/CMakeLists.txt	1	# batt.c # replaced by Rust (sdk/lib/rust/batt-rust/src/batt/batt.rs)
+dll/win32/bcrypt/CMakeLists.txt	1	# bcrypt_main.c # replaced by Rust (sdk/lib/rust/bcrypt-rust/src/bcrypt/bcrypt_main.rs)
 dll/win32/beepmidi/CMakeLists.txt	1	# beepmidi.c # replaced by Rust (sdk/lib/rust/beepmidi-rust/src/beepmidi/beepmidi.rs)
 dll/win32/cabinet/CMakeLists.txt	1	# (reactos-link, ModuleKind::Win32Dll) compiles rust_cohab_stub.c (wine debug
 dll/win32/cards/CMakeLists.txt	1	# cards.c # replaced by Rust (sdk/lib/rust/cards-rust/src/cards/cards.rs)
@@ -1484,6 +1485,13 @@ dll/win32/hlink/CMakeLists.txt	1	# browse_ctx.c # replaced by Rust (sdk/lib/rust
 dll/win32/hlink/CMakeLists.txt	1	# extserv.c # replaced by Rust (sdk/lib/rust/hlink-rust/src/hlink/extserv.rs)
 dll/win32/hlink/CMakeLists.txt	1	# hlink_main.c # replaced by Rust (sdk/lib/rust/hlink-rust/src/hlink/hlink_main.rs)
 dll/win32/hlink/CMakeLists.txt	1	# link.c # replaced by Rust (sdk/lib/rust/hlink-rust/src/hlink/link.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# apps.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/apps.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# hnetcfg.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/hnetcfg.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# manager.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/manager.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# policy.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/policy.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# port.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/port.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/profile.rs)
+dll/win32/hnetcfg/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/service.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/guid.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# ifmon.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/ifmon.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# interface.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/interface.rs)
@@ -1493,6 +1501,15 @@ dll/win32/imagehlp/CMakeLists.txt	1	# access.c # replaced by Rust (sdk/lib/rust/
 dll/win32/imagehlp/CMakeLists.txt	1	# imagehlp_main.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/imagehlp_main.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# integrity.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/integrity.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# modify.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/modify.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/guid.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# imaptransport.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/imaptransport.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# inetcomm_main.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/inetcomm_main.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# internettransport.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/internettransport.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# mimeintl.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/mimeintl.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# mimeole.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/mimeole.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# pop3transport.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/pop3transport.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# protocol.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/protocol.rs)
+dll/win32/inetcomm/CMakeLists.txt	1	# smtptransport.c # replaced by Rust (sdk/lib/rust/inetcomm-rust/src/inetcomm/smtptransport.rs)
 dll/win32/inetmib1/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/inetmib1-rust/src/inetmib1/main.rs)
 dll/win32/iphlpapi/CMakeLists.txt	1	# (DeepSeek V4-pro), except iphlpapi_fakestubs.c whose 16 Pf* bodies are byte-identical stubs
 dll/win32/iphlpapi/CMakeLists.txt	1	# STILL C (correctly): only the generated iphlpapi_stubs.c. `wine` stays linked for
@@ -2340,6 +2357,9 @@ dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/
 dll/win32/version/CMakeLists.txt	1	# version.c — replaced by Rust (sdk/lib/rust/version-rust); cohab-linked
+dll/win32/wbemdisp/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/wbemdisp-rust/src/wbemdisp/guid.rs)
+dll/win32/wbemdisp/CMakeLists.txt	1	# locator.c # replaced by Rust (sdk/lib/rust/wbemdisp-rust/src/wbemdisp/locator.rs)
+dll/win32/wbemdisp/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/wbemdisp-rust/src/wbemdisp/main.rs)
 dll/win32/wbemprox/CMakeLists.txt	1	# builtin.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/builtin.rs)
 dll/win32/wbemprox/CMakeLists.txt	1	# class.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/class.rs)
 dll/win32/wbemprox/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/guid.rs)

@@ -347,6 +347,7 @@ unsafe extern "C" fn POP3Transport_ParseResponse(
     pszResponse: *mut ::core::ffi::c_char,
     pResponse: *mut POP3RESPONSE,
 ) -> HRESULT {
+    TRACE!("response: %s\n", debugstr_a(pszResponse));
     let mut hr: HRESULT;
 
     (*This).response = pszResponse;
@@ -765,6 +766,7 @@ unsafe extern "C" fn POP3Transport_CallbackRecvQUITResp(iface: *mut IInternetTra
     );
 }
 unsafe extern "system" fn POP3Transport_QueryInterface(iface: *mut IPOP3Transport, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("(%s, %p)\n", debugstr_guid(riid), ppv);
     if IsEqualIID!(riid, &raw const IID_IUnknown) != 0
         || IsEqualIID!(riid, &raw const IID_IInternetTransport) != 0
         || IsEqualIID!(riid, &raw const IID_IPOP3Transport) != 0
@@ -800,14 +802,14 @@ unsafe extern "system" fn POP3Transport_GetServerInfo(iface: *mut IPOP3Transport
     return InternetTransport_GetServerInfo(&raw mut (*This).InetTransport, pInetServer);
 }
 unsafe extern "system" fn POP3Transport_GetIXPType(iface: *mut IPOP3Transport) -> IXPTYPE {
-    // TRACE("()\n");
+    TRACE!("()\n");
     IXP_POP3
 }
 unsafe extern "system" fn POP3Transport_IsState(
     iface: *mut IPOP3Transport,
     isstate: IXPISSTATE,
 ) -> HRESULT {
-    // FIXME("(%u)\n", isstate);
+    FIXME!("(%u)\n", isstate);
     E_NOTIMPL
 }
 
@@ -854,7 +856,7 @@ unsafe extern "system" fn POP3Transport_HandsOffCallback(iface: *mut IPOP3Transp
     InternetTransport_HandsOffCallback(core::ptr::addr_of_mut!((*This).InetTransport))
 }
 unsafe extern "system" fn POP3Transport_Disconnect(iface: *mut IPOP3Transport) -> HRESULT {
-    // TRACE("()\n");
+    TRACE!("()\n");
     IPOP3Transport_CommandQUIT(iface)
 }
 
@@ -900,14 +902,14 @@ unsafe extern "system" fn POP3Transport_MarkItem(
     dwPopId: DWORD,
     fMarked: boolean,
 ) -> HRESULT {
-    // FIXME("(%u, %lu, %d)\n", marktype, dwPopId, fMarked);
+    FIXME!("(%u, %lu, %d)\n", marktype, dwPopId, fMarked as core::ffi::c_uint);
     E_NOTIMPL
 }
 unsafe extern "system" fn POP3Transport_CommandAUTH(
     iface: *mut IPOP3Transport,
     pszAuthType: LPSTR,
 ) -> HRESULT {
-    // FIXME("(%s)\n", pszAuthType);
+    FIXME!("(%s)\n", pszAuthType);
     E_NOTIMPL
 }
 unsafe extern "system" fn POP3Transport_CommandUSER(iface: *mut IPOP3Transport, username: LPSTR) -> HRESULT {
@@ -1233,6 +1235,7 @@ unsafe extern "system" fn POP3TransportCF_CreateInstance(
     riid: *const IID,
     ppv: *mut LPVOID,
 ) -> HRESULT {
+    TRACE!("(%p, %s, %p)\n", pUnk, debugstr_guid(riid), ppv);
     let mut hr: HRESULT;
     let mut pPop3Transport: *mut IPOP3Transport = core::ptr::null_mut();
 
@@ -1256,7 +1259,7 @@ unsafe extern "system" fn POP3TransportCF_LockServer(
     iface: LPCLASSFACTORY,
     fLock: BOOL,
 ) -> HRESULT {
-    // FIXME("(%d)\n",fLock);
+    FIXME!("(%d)\n", fLock);
     S_OK
 }
 #[no_mangle]

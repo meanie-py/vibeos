@@ -265,6 +265,7 @@ pub struct cf {
 pub type Pcf = *mut cf;
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpvReserved: LPVOID) -> BOOL {
+    TRACE!("(%p, %ld, %p)\n", hinstDLL, fdwReason, lpvReserved);
     static mut international: *mut IMimeInternational = core::ptr::null_mut();
     match fdwReason {
         DLL_PROCESS_ATTACH => {
@@ -348,12 +349,13 @@ unsafe extern "system" fn cf_CreateInstance(
     r
 }
 unsafe extern "system" fn cf_LockServer(iface: *mut IClassFactory, dolock: BOOL) -> HRESULT {
-    // FIXME("(%p)->(%d),stub!\n",iface,dolock);
+    FIXME!("(%p)->(%d),stub!\n", iface, dolock);
     S_OK
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, iid: REFIID, ppv: *mut LPVOID) -> HRESULT {
+    TRACE!("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(iid), ppv);
     let mut cf: *mut IClassFactory = core::ptr::null_mut();
 
     if ((IsEqualCLSID!(rclsid, &CLSID_ISMTPTransport)) != 0) {

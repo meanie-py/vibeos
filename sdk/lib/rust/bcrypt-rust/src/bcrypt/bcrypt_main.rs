@@ -2080,7 +2080,7 @@ pub unsafe extern "system" fn BCryptAddContextFunction(
     func: *const WCHAR,
     pos: ULONG,
 ) -> NTSTATUS {
-    // FIXME( "%#lx, %s, %#lx, %s, %lu: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), pos );
+    FIXME!("%#lx, %s, %#lx, %s, %lu: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), pos);
     STATUS_SUCCESS
 }
 
@@ -2093,7 +2093,7 @@ pub unsafe extern "system" fn BCryptAddContextFunctionProvider(
     provider: *const WCHAR,
     pos: ULONG,
 ) -> NTSTATUS {
-    // FIXME( "%#lx, %s, %#lx, %s, %s, %lu: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), debugstr_w(provider), pos );
+    FIXME!("%#lx, %s, %#lx, %s, %s, %lu: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), debugstr_w(provider), pos);
     STATUS_SUCCESS
 }
 
@@ -2104,7 +2104,7 @@ pub unsafe extern "system" fn BCryptRemoveContextFunction(
     iface: ULONG,
     func: *const WCHAR,
 ) -> NTSTATUS {
-    // FIXME( "%#lx, %s, %#lx, %s: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func) );
+    FIXME!("%#lx, %s, %#lx, %s: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func));
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2116,7 +2116,7 @@ pub unsafe extern "system" fn BCryptRemoveContextFunctionProvider(
     func: *const WCHAR,
     provider: *const WCHAR,
 ) -> NTSTATUS {
-    // FIXME( "%#lx, %s, %#lx, %s, %s: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), debugstr_w(provider) );
+    FIXME!("%#lx, %s, %#lx, %s, %s: stub\n", table, debugstr_w(ctx), iface, debugstr_w(func), debugstr_w(provider));
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2128,7 +2128,7 @@ pub unsafe extern "system" fn BCryptEnumContextFunctions(
     buflen: *mut ULONG,
     buffer: *mut *mut CRYPT_CONTEXT_FUNCTIONS,
 ) -> NTSTATUS {
-    // FIXME( "%#lx, %s, %#lx, %p, %p\n", table, debugstr_w(ctx), iface, buflen, buffer );
+    FIXME!("%#lx, %s, %#lx, %p, %p\n", table, debugstr_w(ctx), iface, buflen, buffer);
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2143,13 +2143,13 @@ pub unsafe extern "system" fn BCryptRegisterProvider(
     flags: ULONG,
     reg: *mut CRYPT_PROVIDER_REG,
 ) -> NTSTATUS {
-    // FIXME( "%s, %#lx, %p: stub\n", debugstr_w(provider), flags, reg );
+    FIXME!("%s, %#lx, %p: stub\n", debugstr_w(provider), flags, reg);
     STATUS_SUCCESS
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn BCryptUnregisterProvider(provider: *const WCHAR) -> NTSTATUS {
-    // FIXME( "%s: stub\n", debugstr_w(provider) );
+    FIXME!("%s: stub\n", debugstr_w(provider));
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2340,6 +2340,7 @@ pub unsafe extern "system" fn BCryptOpenAlgorithmProvider(
     implementation: *const WCHAR,
     flags: DWORD,
 ) -> NTSTATUS {
+    TRACE!("%p, %s, %s, %#lx\n", handle, wine_dbgstr_w(id), wine_dbgstr_w(implementation), flags);
     let supported_flags: DWORD = BCRYPT_ALG_HANDLE_HMAC_FLAG | BCRYPT_HASH_REUSABLE_FLAG;
     let mut alg: *mut algorithm;
     let mut alg_id: alg_id = core::mem::zeroed();
@@ -2394,6 +2395,7 @@ unsafe extern "C" fn destroy_object(obj: *mut object) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn BCryptCloseAlgorithmProvider(handle: BCRYPT_ALG_HANDLE, flags: DWORD) -> NTSTATUS {
+    TRACE!("%p, %#lx\n", handle, flags);
     let alg: *mut algorithm = handle as *mut algorithm;
 
     if handle.is_null() || is_alg_pseudo_handle(handle) != 0 || (*alg).hdr.magic != MAGIC_ALG {
@@ -2406,6 +2408,7 @@ pub unsafe extern "system" fn BCryptCloseAlgorithmProvider(handle: BCRYPT_ALG_HA
 
 #[no_mangle]
 pub unsafe extern "system" fn BCryptGetFipsAlgorithmMode(enabled: *mut BOOLEAN) -> NTSTATUS {
+    FIXME!("%p - semi-stub\n", enabled);
     if enabled.is_null() {
         return STATUS_INVALID_PARAMETER;
     }
@@ -2625,7 +2628,7 @@ unsafe extern "C" fn get_aes_property(
 }
 
 unsafe extern "C" fn get_rc4_property(prop: *const WCHAR, buf: *mut UCHAR, size: ULONG, ret_size: *mut ULONG) -> NTSTATUS {
-    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) != 0 {
+    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) == 0 {
         return get_dword_property(buf, size, ret_size, BLOCK_LENGTH_RC4);
     }
     STATUS_NOT_IMPLEMENTED
@@ -2685,7 +2688,7 @@ unsafe extern "C" fn get_tls_kdf_property(prop: *const WCHAR, buf: *mut UCHAR, s
 }
 
 unsafe extern "C" fn get_hkdf_property(prop: *const WCHAR, buf: *mut UCHAR, size: ULONG, ret_size: *mut ULONG) -> NTSTATUS {
-    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) != 0 {
+    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) == 0 {
         return STATUS_NOT_SUPPORTED;
     }
     if wcscmp(prop, (BCRYPT_KEY_LENGTHS).as_ptr()) == 0 {
@@ -2710,7 +2713,7 @@ unsafe extern "C" fn get_chacha20_poly1305_property(
     size: ULONG,
     ret_size: *mut ULONG,
 ) -> NTSTATUS {
-    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) != 0 {
+    if wcscmp(prop, (BCRYPT_BLOCK_LENGTH).as_ptr()) == 0 {
         return get_dword_property(buf, size, ret_size, BLOCK_LENGTH_CHACHA20_POLY1305);
     }
 

@@ -450,6 +450,7 @@ unsafe extern "system" fn netfw_rule_put_Action(
 
 #[no_mangle]
 pub unsafe extern "C" fn NetFwRule_create(outer: *mut IUnknown, obj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p)\n", obj);
     let mut rule: *mut fw_rule = core::ptr::null_mut::<fw_rule>();
 
     rule = malloc(core::mem::size_of::<fw_rule>() as usize) as *mut fw_rule;
@@ -627,6 +628,7 @@ unsafe extern "system" fn netfw_rules_get__NewEnum(
 }
 
 unsafe extern "C" fn create_INetFwRules(object: *mut *mut INetFwRules) -> HRESULT {
+    TRACE!("(%p)\n", object);
     let mut rules: *mut fw_rules;
 
     rules = malloc(core::mem::size_of::<fw_rules>()) as *mut fw_rules;
@@ -761,6 +763,7 @@ unsafe extern "system" fn fw_policy_GetProfileByType(
 }
 #[no_mangle]
 pub unsafe extern "C" fn NetFwPolicy_create(pUnkOuter: *mut IUnknown, ppObj: *mut LPVOID) -> HRESULT {
+    TRACE!("(%p,%p)\n", pUnkOuter, ppObj);
     let mut fp: *mut fw_policy;
 
     fp = malloc(core::mem::size_of::<fw_policy>() as usize) as *mut fw_policy;
@@ -1027,6 +1030,7 @@ unsafe extern "system" fn fwpolicy2_get_LocalPolicyModifyState(iface: *mut INetF
 
 #[no_mangle]
 pub unsafe extern "C" fn NetFwPolicy2_create(outer: *mut IUnknown, obj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("(%p,%p)\n", outer, obj);
     let mut fp: *mut fw_policy2 = core::ptr::null_mut();
 
     fp = (malloc(core::mem::size_of::<fw_policy2>())).cast();
