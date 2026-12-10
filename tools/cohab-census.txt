@@ -2073,6 +2073,8 @@ dll/win32/sfc_os/CMakeLists.txt	1	# sfc_os.c # replaced by Rust (sdk/lib/rust/sf
 dll/win32/shcore/CMakeLists.txt	1	# Windows; main.c's Wine versions of those are not exported.
 dll/win32/shcore/CMakeLists.txt	1	# combase is not built here (see dll/win32/CMakeLists.txt): what main.c takes from it
 dll/win32/shcore/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/shcore-rust/src/shcore/main.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# shdocvw_main.c # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shdocvw_main.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# shlinstobj.c # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shlinstobj.rs)
 dll/win32/shell32/CMakeLists.txt	1	# C++ CDefView.cpp and utils.cpp — both declarations are now EXTERN_C.
 dll/win32/shell32/CMakeLists.txt	1	# CActiveDesktop.cpp — replaced by Rust (shell32-rust/src/active_desktop.rs).
 dll/win32/shell32/CMakeLists.txt	1	# CCopyAsPathMenu.cpp — replaced by Rust (shell32-rust/src/copy_as_path_menu.rs); cohab via libshell32_rust.a
