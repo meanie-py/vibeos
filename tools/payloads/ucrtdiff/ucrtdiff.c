@@ -2871,6 +2871,20 @@ static void mbc_leave(void)
     ref__setmbcp(g_mbc_orig_ref);
 }
 
+/* The wide char msvcrt's _ismbc* classify: msvcrt_mbc_to_wc_l (Wine mbcs.c:90) is
+ * MultiByteToWideChar over c's one or two bytes under the current mbcp (20127 in the C
+ * locale, mbcs.c:257), and 0 when that fails. -1 here means it failed. */
+static long mbc_wc(int cp, unsigned c)
+{
+    char b[2];
+    int n = 0;
+    WCHAR w = 0;
+    if (c > 0xff)
+        b[n++] = (char)(c >> 8);
+    b[n++] = (char)c;
+    return MultiByteToWideChar(cp ? (UINT)cp : 20127u, 0, b, n, &w, 1) ? (long)w : -1;
+}
+
 /* One line per code page that differs, so a row's DIFF splits into C / 932 / 936: the
  * C pass carries the declared msvcrt 20127 divergence, a DBCS pass does not. */
 static void mbc_report(const char *fn, int cp, long dll_fail, long rust_fail, const char *first)
@@ -2896,6 +2910,9 @@ static void mbc_report(const char *fn, int cp, long dll_fail, long rust_fail, co
                 const char *lbl = mbc_label(cp, c);                                    \
                 if ((d != f || r != f) && first[0] == '-')                             \
                     lstrcpyA(first, lbl);                                              \
+                if (r != f && rfail < 6)                                               \
+                    DbgPrint("[UCRTDIFF]     mbc %s %s rust=%lld ref=%lld dll=%lld wc=%ld\n", \
+                             #fn, lbl, r, f, d, mbc_wc(cp, c));                         \
                 dfail += d != f;                                                       \
                 rfail += r != f;                                                       \
                 grade(#fn, lbl, d, r, f);                                              \
