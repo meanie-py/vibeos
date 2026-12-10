@@ -98,13 +98,12 @@ pub unsafe extern "system" fn MmMapIoSpace(
 
     TempPte = ValidKernelPte;
     if CacheAttribute == MiNonCached {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     } else if CacheAttribute == MiCached_u32 {
-        // leave defaults
+        // Enable caching (explicitly, as upstream 47cbb082e27 does).
+        MI_MAKE_PTE_CACHED(&mut TempPte);
     } else if CacheAttribute == MiWriteCombined {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else {
         ntkrnl_sys::ASSERT!(false);
     }

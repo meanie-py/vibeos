@@ -61,9 +61,42 @@ pub unsafe extern "system" fn Ki386EnableGlobalPage(Context: ULONG_PTR) -> ULONG
     0
 }
 
+// Caching values for the PAT MSR (ndk/i386/ketypes.h, upstream 47cbb082e27).
+const MSR_PAT: u32 = 0x0277;
+const PAT_UC: u64 = 0;
+const PAT_WC: u64 = 1;
+const PAT_WB: u64 = 6;
+const PAT_UCM: u64 = 7;
+
+// CODE_SEG("INIT")
+/// Keep PAT0/PAT4 WB and PAT2/PAT6 UC-minus; replace the reset WT entries at PAT1/PAT5
+/// with WC. The amd64 kernel programs the same layout (ke/amd64/kiinit.rs), and
+/// MI_MAKE_PTE_WRITE_COMBINE's PWT-only encoding selects PAT1 on both.
+#[no_mangle]
+pub unsafe extern "system" fn Ki386InitializePATTarget(_Context: ULONG_PTR) -> ULONG_PTR {
+    let Pat: u64 = (PAT_WB << 0) | (PAT_WC << 8) | (PAT_UCM << 16) | (PAT_UC << 24)
+        | (PAT_WB << 32) | (PAT_WC << 40) | (PAT_UCM << 48) | (PAT_UC << 56);
+
+    // Invalidate cached translations and data before changing their types.
+    super::cpu::KeFlushCurrentTb();
+    super::cpu::KeInvalidateAllCaches();
+    #[cfg(target_arch = "x86")]
+    core::arch::asm!(
+        "wrmsr",
+        in("ecx") MSR_PAT,
+        in("eax") Pat as u32,
+        in("edx") (Pat >> 32) as u32,
+        options(nostack, preserves_flags)
+    );
+    super::cpu::KeFlushCurrentTb();
+    0
+}
+
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn KiInitializePAT() {
+    // PAT values must be identical on every processor.
+    KeIpiGenericCall(Some(Ki386InitializePATTarget), 0);
 }
 
 // CODE_SEG("INIT")

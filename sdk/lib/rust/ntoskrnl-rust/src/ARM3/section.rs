@@ -518,7 +518,22 @@ pub unsafe extern "system" fn MiMakeProtectionMask(protect: ULONG) -> ULONG {
         if protect_mask == MM_NOACCESS {
             return MM_INVALID_PROTECTION;
         }
-        protect_mask |= MM_NOACCESS;
+        // Select write-combining, or safely fall back if PAT is unavailable (upstream
+        // 47cbb082e27). The old `|= MM_NOACCESS` is the same 0x18 bits as MM_WRITECOMBINE;
+        // what is new is i386's no-PAT fallback, where PWT alone would be write-through.
+        #[cfg(target_arch = "x86")]
+        {
+            const KF_PAT: u64 = 0x0000_0400;
+            if crate::ke::krnlinit::KeFeatureBits & KF_PAT != 0 {
+                protect_mask |= MM_WRITECOMBINE;
+            } else {
+                protect_mask |= MM_NOCACHE;
+            }
+        }
+        #[cfg(not(target_arch = "x86"))]
+        {
+            protect_mask |= MM_WRITECOMBINE;
+        }
     }
     protect_mask
 }
