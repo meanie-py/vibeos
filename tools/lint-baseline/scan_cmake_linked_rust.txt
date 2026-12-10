@@ -1,6 +1,5 @@
 conutils: fully-Rust module still linked by cmake (refused)
 cportlib: fully-Rust module still linked by cmake (refused)
-fusion_common: fully-Rust module still linked by cmake (refused)
 mmc_new-cargo: links cmake-built sdk/include/psdk/libmmc_uuids.a (not engine-buildable)
 shimlib: fully-Rust module still linked by cmake (refused)
 strmbase: fully-Rust module still linked by cmake (refused)

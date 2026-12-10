@@ -1,25 +1,19 @@
 spec2def(fusion.dll fusion.spec)
 
-list(APPEND COMMON_SOURCE
-    # asmcache.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmcache.rs)
-    # asmenum.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmenum.rs)
-    # asmname.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmname.rs)
-    # assembly.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/assembly.rs)
-    # fusion.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/fusion.rs)
-    rust_cohab_stub.c
-    precomp.h
-    ${CMAKE_CURRENT_BINARY_DIR}/fusion_stubs.c)
-
-# Every translation unit is Rust now (fusion-rust, `rustconv port`); the C stays on
-# disk. The target keeps a stub TU and links the Rust archive.
+# Every translation unit is Rust now (fusion-rust, `rustconv port`); the C stays on disk.
+# fusion.dll, fusion_1_1 and fusion_2_0 are cargo cells that link fusion-rust themselves
+# and build the .spec's @stub exports from it (spec_stubs_from), so nothing links
+# fusion_common: it is an INTERFACE library over the Rust archive (setuplib_static's
+# shape), kept so the flipped-TU record below stays the C oracle's source list.
+# asmcache.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmcache.rs)
+# asmenum.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmenum.rs)
+# asmname.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmname.rs)
+# assembly.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/assembly.rs)
+# fusion.c  # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/fusion.rs)
 rust_staticlib_variant(fusion_rust fusion-rust "" TRUE)
-add_library(fusion_common STATIC ${COMMON_SOURCE})
-add_dependencies(fusion_common rust_fusion_rust)
-target_link_libraries(fusion_common ${fusion_rust_LIB})
-target_link_libraries(fusion_common oldnames)
-add_dependencies(fusion_common psdk)
-add_pch(fusion_common precomp.h COMMON_SOURCE)
-set_wine_module_FIXME(fusion_common) # CORE-5743: No ARRAY_SIZE and CONST_VTABLE
+add_library(fusion_common INTERFACE)
+add_dependencies(fusion_common rust_fusion_rust psdk)
+target_link_libraries(fusion_common INTERFACE ${fusion_rust_LIB} oldnames)
 
 add_subdirectory(fusion_1_1)
 add_subdirectory(fusion_2_0)

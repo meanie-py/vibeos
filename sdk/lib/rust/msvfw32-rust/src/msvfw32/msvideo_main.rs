@@ -1312,6 +1312,9 @@ unsafe extern "C" fn enum_compressors(list: HWND, pcv: *mut COMPVARS, enum_all: 
                         (*(*pcv).lpbiIn).bmiHeader.biCompression
                     );
                     ICClose(hic);
+                    // C-faithful: msvideo_main.c's `while` takes this `continue` past its
+                    // trailing `total++` too, so a codec that refuses the input format is
+                    // not counted (scan_dowhile_continue's baseline holds this site).
                     continue;
                 }
             }
