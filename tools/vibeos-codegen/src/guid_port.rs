@@ -519,14 +519,43 @@ pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool),
         out.replace_range(at..close, &format!("{head}{}", kept.join(" ")));
         return Ok((out, false));
     }
-    // Each statement whose first argument is the library goes whole, to its balanced `)`.
+    // Each statement whose first argument is the library goes whole, to its balanced `)`,
+    // except that its compile DEFINITIONS outlive it: they are how the module's C means to be
+    // compiled, and with no C compiled in the directory any more the lint scanners' derived
+    // probe (vibeos-lint `derived_argv`) rebuilds the C twin's command from the CMakeLists
+    // alone. Dropping cdrom's `WDF_DEVICE_NO_WDMSEC_H` made every probe of its C fail.
     let mut out = String::new();
     let mut depth: Option<i32> = None;
+    let mut defs_stmt: Option<String> = None;
+    let carry = |stmt: &str| -> String {
+        let inner =
+            &stmt[stmt.find('(').map_or(0, |i| i + 1)..stmt.rfind(')').unwrap_or(stmt.len())];
+        let words: Vec<&str> = inner
+            .split_whitespace()
+            .skip(1)
+            .filter(|w| !matches!(*w, "PRIVATE" | "PUBLIC" | "INTERFACE"))
+            .collect();
+        let indent = &stmt[..stmt.len() - stmt.trim_start().len()];
+        if words.is_empty() {
+            return String::new();
+        }
+        format!(
+            "{indent}# {shims}'s definitions, kept for the C twin's lint probe (no C compiles here now).\n\
+             {indent}add_compile_definitions({})\n",
+            words.join(" ")
+        )
+    };
     for l in text.split_inclusive('\n') {
         if let Some(d) = depth.as_mut() {
             *d += l.matches('(').count() as i32 - l.matches(')').count() as i32;
+            if let Some(st) = defs_stmt.as_mut() {
+                *st += l;
+            }
             if *d <= 0 {
                 depth = None;
+                if let Some(st) = defs_stmt.take() {
+                    out += &carry(&st);
+                }
             }
             continue;
         }
@@ -547,8 +576,14 @@ pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool),
         });
         if names_lib {
             let d = l.matches('(').count() as i32 - l.matches(')').count() as i32;
+            let defs = t.starts_with("target_compile_definitions(");
             if d > 0 {
                 depth = Some(d);
+                if defs {
+                    defs_stmt = Some(l.to_string());
+                }
+            } else if defs {
+                out += &carry(l);
             }
             continue;
         }
@@ -796,7 +831,11 @@ mod tests {
         let t = "add_library(x_shims OBJECT guid.c)\ntarget_compile_definitions(x_shims PRIVATE A\n    $<$<CONFIG:Debug>:B>)\nset(Y 1)\n";
         let (o, gone) = edit_cmake(t, "x_shims", "guid.c").unwrap();
         assert!(gone);
-        assert_eq!(o, "set(Y 1)\n");
+        assert_eq!(
+            o,
+            "# x_shims's definitions, kept for the C twin's lint probe (no C compiles here now).\n\
+             add_compile_definitions(A $<$<CONFIG:Debug>:B>)\nset(Y 1)\n"
+        );
         let guarded = "add_library(x_shims OBJECT guid.c)\nif(CLANG)\n    target_compile_options(x_shims PRIVATE -w)\nendif()\nset(Y 1)\n";
         assert_eq!(
             edit_cmake(guarded, "x_shims", "guid.c").unwrap().0,
@@ -804,5 +843,25 @@ mod tests {
         );
         let open = "add_library(x_shims OBJECT guid.c)\ntarget_link_libraries(x_shims\n";
         assert!(edit_cmake(open, "x_shims", "guid.c").is_err());
+    }
+
+    /// cdrom: deleting the library with its definitions left the C twin unprobeable
+    /// (`WDF_DEVICE_NO_WDMSEC_H` gone, so wdfdevice.h wanted wdmsec.h).
+    #[test]
+    fn the_last_tus_definitions_outlive_its_library() {
+        let t = "add_library(x_shims OBJECT guid.c)\ntarget_compile_definitions(x_shims PRIVATE UNICODE _UNICODE)\nadd_cargo_module(x x-cargo x.sys)\n";
+        let (o, gone) = edit_cmake(t, "x_shims", "guid.c").unwrap();
+        assert!(gone);
+        assert!(
+            o.contains("add_compile_definitions(UNICODE _UNICODE)\n"),
+            "{o}"
+        );
+        assert!(!o.contains("x_shims PRIVATE"), "{o}");
+        // A definitions statement with nothing but a scope keyword carries nothing.
+        let bare = t.replace("PRIVATE UNICODE _UNICODE", "PRIVATE");
+        assert!(!edit_cmake(&bare, "x_shims", "guid.c")
+            .unwrap()
+            .0
+            .contains("add_compile"));
     }
 }

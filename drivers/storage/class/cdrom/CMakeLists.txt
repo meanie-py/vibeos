@@ -32,6 +32,9 @@ add_driver_inf(cdrom cdrom.inf)
 # `tools/codegen guid-port cdrom-cargo` generated from the compiled object. Inert source.
 # data.c  # replaced by Rust (sdk/lib/rust/cdrom-rust/src/data/mod.rs)
 # rust_dbgprint_shim.c: translated to cdrom-rust/src/cshim.rs (Haiku 5.5, $0.05); inert source.
+# cdrom_shims's definitions, kept for the C twin's lint probe (no C compiles here now).
+add_compile_definitions(DEBUG_USE_KDPRINT
+    WDF_DEVICE_NO_WDMSEC_H _WIN32_WINNT=0x603 NTDDI_VERSION=0x06030000)
 add_cargo_module(cdrom cdrom-cargo cdrom.sys
     KIND kmdfdriver
     BODY_CRATE cdrom-rust
