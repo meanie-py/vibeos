@@ -372,7 +372,8 @@ pub unsafe extern "system" fn FEqualNames(lpName1: LPMAPINAMEID, lpName2: LPMAPI
     }
 
     if (*lpName1).ulKind == MNID_STRING {
-        return !lstrcmpW((*lpName1).Kind.lpwstrName, (*lpName2).Kind.lpwstrName);
+        // C `!lstrcmpW(..)` is a LOGICAL not; Rust `!` on the i32 is bitwise (TRUE for any result).
+        return (lstrcmpW((*lpName1).Kind.lpwstrName, (*lpName2).Kind.lpwstrName) == 0) as BOOL;
     }
 
     ((*lpName1).Kind.lID == (*lpName2).Kind.lID) as BOOL

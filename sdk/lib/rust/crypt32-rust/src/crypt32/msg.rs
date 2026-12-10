@@ -3043,7 +3043,7 @@ unsafe extern "C" fn CDecodeMsg_SaveAlgorithmID(
                 (*id).Parameters.pbData as *const core::ffi::c_void,
                 core::ptr::addr_of!(nullParams) as *const BYTE as *const core::ffi::c_void,
                 core::mem::size_of::<[BYTE; 2]>() as usize,
-            ) != 0
+            ) == 0
         {
             (*copy).Parameters.cbData = 0 as DWORD;
             len = len.wrapping_sub(core::mem::size_of::<[BYTE; 2]>() as DWORD);

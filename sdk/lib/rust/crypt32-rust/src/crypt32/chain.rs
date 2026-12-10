@@ -4870,27 +4870,27 @@ unsafe extern "C" fn dump_netscape_cert_type(mut ext: *const CERT_EXTENSION) {
 unsafe extern "C" fn dump_extension(ext: *const CERT_EXTENSION) {
     WINE_TRACE_!(__wine_dbch_chain, "%s (%scritical)\n", debugstr_a((*ext).pszObjId as *const i8),
      if (*ext).fCritical != 0 { "" } else { "not " });
-    if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME.as_ptr()) != 0 {
+    if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME.as_ptr()) == 0 {
         dump_alt_name(b"subject alt name\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME.as_ptr()) == 0 {
         dump_alt_name(b"issuer alt name\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS.as_ptr()) == 0 {
         dump_basic_constraints(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_KEY_USAGE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_KEY_USAGE.as_ptr()) == 0 {
         dump_key_usage(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME2.as_ptr()) == 0 {
         dump_alt_name(b"subject alt name 2\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME2.as_ptr()) == 0 {
         dump_alt_name(b"issuer alt name 2\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS2.as_ptr()) == 0 {
         dump_basic_constraints2(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_NAME_CONSTRAINTS.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_NAME_CONSTRAINTS.as_ptr()) == 0 {
         dump_name_constraints(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_CERT_POLICIES.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_CERT_POLICIES.as_ptr()) == 0 {
         dump_cert_policies(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ENHANCED_KEY_USAGE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ENHANCED_KEY_USAGE.as_ptr()) == 0 {
         dump_enhanced_key_usage(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_NETSCAPE_CERT_TYPE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_NETSCAPE_CERT_TYPE.as_ptr()) == 0 {
         dump_netscape_cert_type(ext);
     }
 }

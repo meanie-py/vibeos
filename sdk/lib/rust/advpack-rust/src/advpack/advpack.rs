@@ -211,7 +211,7 @@ pub unsafe extern "C" fn set_ldids(hInf: HINF, pszInstallSection: LPCWSTR, pszWo
         }
 
         /* set dest to pszWorkingDir if key is SourceDir */
-        if !pszWorkingDir.is_null() && lstrcmpiW(value as LPCWSTR, RUSTCONV_WSTR_1645A6D77C8B.as_ptr() as LPCWSTR) != 0 {
+        if !pszWorkingDir.is_null() && lstrcmpiW(value as LPCWSTR, RUSTCONV_WSTR_1645A6D77C8B.as_ptr() as LPCWSTR) == 0 {
             lstrcpynW(dest.as_mut_ptr(), pszWorkingDir, MAX_PATH as i32);
         } else {
             get_dest_dir(hInf, value as PCWSTR, dest.as_mut_ptr() as PWSTR, MAX_PATH as DWORD);

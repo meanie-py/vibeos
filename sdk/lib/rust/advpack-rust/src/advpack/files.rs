@@ -559,7 +559,7 @@ unsafe extern "C" fn file_in_list(szFile: LPCSTR, szFileList: LPCSTR) -> BOOL {
         dwTestLen = lstrlenA(szFileList) as DWORD;
 
         if dwTestLen == dwLen {
-            if lstrcmpiA(szFile, szFileList) != 0 {
+            if lstrcmpiA(szFile, szFileList) == 0 {
                 return (TRUE) as BOOL;
             }
         }

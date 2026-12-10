@@ -6683,6 +6683,17 @@ already been met the note is describing a bug, not a plan.
 - **Fix:** match the C: `!f(..)` is `== 0`, a bare truthy `f(..)` is `!= 0`. Gate:
   `scan_strcmp_polarity_vs_c` (vibeos-lint) compares, per C twin and per string literal, how
   often each side tests equal vs not-equal; baseline empty. Found by the modrun tftpd suite.
+- **That gate keys on NARROW literals only, and missed 24 sites in 12 functions** that compare an
+  identifier, a wide literal (ported as a `RUSTCONV_WSTR_*` static) or memory. Among them: advpack
+  `file_in_list` (ExtractFiles extracted exactly the files NOT listed; the advpack `files`
+  winetest found it), d2d1 `d2d_figure_add_vertex` (returned early for every vertex DIFFERENT from
+  the last), wininet `set_content_length` (every non-HEAD response got Content-Length 0), crypt32,
+  msi, apphelp, reactos and winspool. Also a second spelling: C's `!lstrcmpW(..)` kept verbatim.
+  Rust's `!` on an i32 is BITWISE, so it is TRUE for any result but -1 (mapi32 `FEqualNames`).
+  `scan_cmp_polarity_vs_c` covers both: per call site, keyed on callee + first operand, when every
+  C use of that key tests equal. Its must-not shapes are C `!!cmp` (means "differs"),
+  `!(cmp != 0)`, `(cmp != 0) as BOOL ^ 1`, an inverted `if .. {} else`, and a local `-> bool`
+  helper of the same name.
 
 ### A `!` widened over a trailing `&&` operand — wined3d's CS thread slept with the doorbell off
 **Symptom:** `IDirect3D9::CreateDevice` (GL) hung forever on amd64 and arm64. The main thread was
