@@ -60,11 +60,31 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 (`./vibeos-cli lint --arch <a> --rules scan_lost_functions`): the flipped C read with
 `clang -E` under sign_compare's borrowed flags, the TU's own lines only. A review list, not a
 gate. amd64 first run: 1333 flipped TUs, 204 definitions in 38 TUs unnamed by their crate.
-Reviewed so far: samsrv (REAL, above). Still to triage: shell32 shellpath.c (89 of 145),
-shellstring.c, pidl.c, ole32 stg_prop.c, oleaut32 typelib.c, acpi osl.c, ndis config.c,
-freeldr winldr.c/tui.c, ole32 moniker.c DestroyRunningObjectTable, shell32 shellord.c
-SHELL32_RunControlPanel. The appcompat shims (names built by macros), Wine debug dumpers
-and one-caller helpers are expected entries. The Python prototype stays parked at
+Reviewed: samsrv (REAL, above). **Triage of the rest (2026-12-10, amd64 re-run: 202
+definitions in 37 TUs):**
+
+- **Dead in the C itself (59).** No caller, no export: shellpath.c's `Path*AW` helpers (the
+  spec binds `PathCombine` etc. to shlwapi's W forms), typelib's `dump_*`, gdi32's
+  `DumpFamilyInfo`/`DoFontSystemUnittest`. The appcompat shims (names built by macros) are the
+  same class.
+- **"Exported" but only as spec stubs.** `SHGetFolderPathEx`, `SHGetKnownFolderItem`,
+  `DestroyRunningObjectTable` and `Ole32DllGetClassObject` are version-gated `@ stub` entries,
+  absent from the built DLLs' export tables either way.
+- **Unreachable in the C.** shellpath's KnownFolderManager / ApplicationDestinations /
+  ApplicationDocumentLists COM objects: their only registration is shellole.c's
+  `InterfaceTable`, inside `#ifndef __REACTOS__`.
+- **Renamed or inlined (most of the rest).** ole32's property enumerators are
+  `create_EnumSTATPROPSTG` & co. (Wine's older names); `impl_from_*`, user32's
+  `get/set_control_state` / `_icon` / `_font` accessors, crypt.c's `*_from_handle` and ndis's
+  `AllocateConfigurationContext` are folded into their callers.
+- **Owed, to grade.** (1) shell32-rust's `SHGetKnownFolderPath` / `SHGetKnownFolderIDList` are a
+  rewrite over the CSIDL table: a FOLDERID with no CSIDL (Downloads) returns not-found where
+  the C reads the registry's folder descriptions. A modrun probe settles whether that differs
+  here. (2) acpi-rust finds the root table through the registry in `AcpiOsGetRootPointer`, where
+  upstream #8980 (63deca5a962) builds the RSDP from the loader's `AcpiBiosNode` in
+  `AcpiOsInitialize`. It boots under UEFI on all three arches; equivalence is not shown.
+
+The Python prototype stays parked at
 `refs/wip/lost-fn-census` as the history of the method.
 
 ### Spend tally (control-plane's queue of 2026-12-08: shellbars, core residue)
