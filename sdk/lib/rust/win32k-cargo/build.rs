@@ -80,28 +80,27 @@ fn main() {
     // cohab precedence over libwin32k_kernel_rust.a, which the engine emits
     // after this group via rust_staticlib).
     // WS5 cmake-off (2026-06-21): libwin32k_residue.a is now compiled IN-cargo
-    // (the last win32k cmake .a). Its 12 members split by provenance:
-    //   - 4 *_rust_shims.c + (i386) floatobj.c → c_from_compile_db (replay when
-    //     cmake configured; their lines of clibs/<arch>/win32k_residue.recipe when
-    //     cmake-off).
+    // (the last win32k cmake .a). Its members split by provenance:
+    //   - main_rust_shims.c → c_from_compile_db (replay when cmake configured; its
+    //     line of clibs/<arch>/win32k_residue.recipe when cmake-off). It is DATA, not a
+    //     shim: it includes napi.h, which defines the syscall tables Win32kSSPT /
+    //     Win32kServiceTable / Win32kNumberOfSysCalls from the generated w32ksvc32.h.
+    //     The other three *_rust_shims.c (FORCEINLINE wrappers) and i386's floatobj.c
+    //     (FLOATOBJ_GetLong) were retired to Rust 2026-12-10.
     //   - 3 gendib DIB tables (dib{8,16,32}gen.c, GENERATED) → the `.gendib()`
     //     marker: replay finds them under build-<arch>/; cmake-off runs the
     //     self-hosted native-gendib (byte-identical to cmake's) and puts them where
     //     the recipe's commands name them.
     //   - (i386) 4 asm (3 dib*_hline/colorfill.s + floatobj.S) → asm_archive.
-    // amd64/arm64 have only the 4 shims + 3 gendib (no floatobj/asm).
-    let mut residue_c: Vec<&str> = vec![
+    // amd64/arm64 have only main_rust_shims.c + 3 gendib (no asm).
+    let residue_c: Vec<&str> = vec![
         "win32ss/user/ntuser/main_rust_shims.c",
-        "win32ss/gdi/ntgdi/ntbitblt_rust_shims.c",
-        "win32ss/gdi/ntgdi/font_rust_shims.c",
-        "win32ss/gdi/ntgdi/path_rust_shims.c",
         // gendib-generated (build-<arch>-relative; resolved per branch):
         "win32ss/gdi/dib/dib8gen.c",
         "win32ss/gdi/dib/dib16gen.c",
         "win32ss/gdi/dib/dib32gen.c",
     ];
     let residue_asm: &[&str] = if arch == "x86" {
-        residue_c.push("win32ss/gdi/eng/i386/floatobj.c");
         &[
             "win32ss/gdi/dib/i386/dib24bpp_hline.s",
             "win32ss/gdi/dib/i386/dib32bpp_hline.s",

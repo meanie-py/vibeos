@@ -1,4 +1,23 @@
 use win32k_sys::win32k::*;
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_FLOATOBJ_GetLong(pf: *mut FLOATOBJ) -> LONG { crate::floatobj::FLOATOBJ_GetLong(pf as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_MulLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_SetLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Mul(pf: *mut FLOATOBJ, pf2: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Mul(pf as _, pf2 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_AddLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL) { crate::floatobj::FLOATOBJ_SetFloat(pf as _, f as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_DivLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_DivLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Equal(pf: *mut FLOATOBJ, pf2: *mut FLOATOBJ) -> BOOL { crate::floatobj::FLOATOBJ_Equal(pf as _, pf2 as _) as _ }
+#[inline(always)] unsafe fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX { crate::coord::DC_pmxWorldToDevice(pdc as _) as _ }
+#[inline(always)] unsafe fn w32r_TEXTOBJ_LockText(hfont: HFONT) -> PTEXTOBJ { crate::text::TEXTOBJ_LockText(hfont as _) as _ }
+#[inline(always)] unsafe fn w32r_TEXTOBJ_UnlockText(pto: PTEXTOBJ) { crate::text::TEXTOBJ_UnlockText(pto as _); }
+#[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _); }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_iGetXform(pxo: *mut EXFORMOBJ, pxform: *mut XFORML) -> ULONG { crate::coord::XFORMOBJ_iGetXform(pxo as _, pxform as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Equal1(pf: *mut FLOATOBJ) -> BOOL { crate::floatobj::FLOATOBJ_Equal1(pf as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Set1(pf: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Set1(pf as _); }
 use ntkrnl_sys::CONTAINING_RECORD;
 use ntkrnl_sys::ddk::{ExEnterCriticalRegionAndAcquireFastMutexUnsafe, ExReleaseFastMutexUnsafeAndLeaveCriticalRegion};
 use ntkrnl_sys::ddk::{MmCreateSection, MmMapViewInSystemSpace, MmUnmapViewInSystemSpace, ObReferenceObjectByHandle, PsGetCurrentProcessWin32Process, RtlGetDefaultCodePage, ZwClose};
@@ -45,7 +64,6 @@ macro_rules! w {
         __W
     }};
 }
-
 
 // NTSTATUS codes (not in the win32k_sys glob).
 pub const STATUS_SUCCESS: NTSTATUS = 0;
@@ -178,19 +196,8 @@ extern "system" {
     fn ZwQueryObject(Handle: HANDLE, ObjectInformationClass: ULONG, ObjectInformation: PVOID, ObjectInformationLength: ULONG, ReturnLength: *mut ULONG) -> NTSTATUS;
 }
 
-// FLOATOBJ soft-float ops are FORCEINLINE/arch-divergent — reuse path_rust_shims.c's
-// cdecl w32r_FLOATOBJ_* wrappers (+ 3 added there for GetLong/Mul/Equal). Calls below
-// are renamed FLOATOBJ_* -> w32r_FLOATOBJ_*.
-extern "C" {
-    fn w32r_FLOATOBJ_GetLong(pf: *mut FLOATOBJ) -> LONG;
-    fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_SetLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_Mul(pf: *mut FLOATOBJ, pf2: *mut FLOATOBJ);
-    fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL);
-    fn w32r_FLOATOBJ_DivLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_Equal(pf: *mut FLOATOBJ, pf2: *mut FLOATOBJ) -> BOOL;
-}
+// FLOATOBJ soft-float ops are FORCEINLINE/arch-divergent: calls are spelled w32r_FLOATOBJ_*
+// and the forwarders at the top of the file reach crate::floatobj.
 
 // ---- Group A: FORCEINLINE kernel helpers with no exported symbol — inline them ----
 
@@ -227,12 +234,7 @@ unsafe fn RtlInitEmptyUnicodeString(dst: *mut _UNICODE_STRING, buf: *mut u16, le
     (*dst).MaximumLength = len;
 }
 
-// ---- Group B: shim externs (font_rust_shims.c / ntbitblt_rust_shims.c) ----
-extern "C" {
-    fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX;
-    fn w32r_TEXTOBJ_LockText(hfont: HFONT) -> PTEXTOBJ;
-    fn w32r_TEXTOBJ_UnlockText(pto: PTEXTOBJ);
-}
+// ---- Group B: (TEXTOBJ_*/DC_pmxWorldToDevice now forward to crate::text / crate::coord) ----
 
 // ---- Group C: ntstrsafe/ntintsafe are header-inline (FORCEINLINE), so no object defines
 // them: calls go to strsafe-rust's single port of the header (it was a C shim of w32r_*
@@ -329,12 +331,6 @@ extern "C" {
     fn IntSwapEndian(buf: *mut c_void, size: ULONG);
     #[link_name = "_MmCopyFromCaller"] fn MmCopyFromCaller(dest: *mut c_void, src: *const c_void, size: ULONG) -> NTSTATUS;
     fn FT_Done_Library(lib: FT_Library) -> FT_Error;
-    // path_rust_shims.c reuse.
-    fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL;
-    fn w32r_XFORMOBJ_vInit(pxo: *mut XFORMOBJ, pmx: *mut MATRIX);
-    fn w32r_XFORMOBJ_iGetXform(pxo: *mut XFORMOBJ, pxform: *mut XFORML) -> ULONG;
-    fn w32r_FLOATOBJ_Equal1(pf: *mut FLOATOBJ) -> BOOL;
-    fn w32r_FLOATOBJ_Set1(pf: *mut FLOATOBJ);
 }
 
 // PATH_IsPathOpen(dclevel) = hPath && (flPath & DCPATH_ACTIVE).
@@ -4175,7 +4171,6 @@ unsafe fn IntGetFontLocalizedName(
     Status
 }
 
-
 fastcall_fn! {
 #[no_mangle]
 pub unsafe fn FontFamilyFillInfo(
@@ -5339,7 +5334,9 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     let lsb: INT;
     let bbx: INT;
     let mut potm: *mut OUTLINETEXTMETRICW;
-    let mut xo: XFORMOBJ = core::mem::zeroed();
+    // win32k's XFORMOBJ is EXFORMOBJ (a MATRIX*, 8 bytes on 64-bit), not winddi's 4-byte one:
+    // vInit stores the pointer into this local, which overran a 4-byte slot on amd64/arm64.
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
     let mut xform: XFORML = core::mem::zeroed();
     let plf: *mut LOGFONTW;
 
