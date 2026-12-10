@@ -814,8 +814,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `generate_idl_iids` and `add_idl_reg_objects`. Their stale outputs show up as compile
   errors or a stale typelib rather than silent wire corruption. Converting them changes
   every widl command line, so every lane pays one regeneration, which is why it waited.
-- **AFD close vs a completion routine already blocked on the FCB mutex (OPEN, unowned; found
-  2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6; not reproduced).** The race:
+- **AFD close vs a completion routine already blocked on the FCB mutex (FIXED in the Rust
+  2026-12-10, smp-bringup; never reproduced, so the fix is by construction, not by A/B).**
+  `AfdCloseSocket` now drains before it frees (`afd_close_drain`, afd-rust main.rs). It
+  re-takes the FCB mutex every 10 ms and re-cancels any non-null `InFlightRequest`, until
+  all five slots are null under the mutex. Every completion routine clears its slot only
+  after taking the mutex, so that state means none still holds the FCB. A transport that
+  never completes a cancelled IRP now hangs close, loudly every 5 s, instead of a silent
+  use-after-free. Still owed: the probe below, to show the race was real. Original finding
+  (found 2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6). The race:
   1. A TDI IRP is in flight (say the datagram receive); netstack's worker claims it to
      complete it, so netstack's cancel_routine (tditrans.rs:228) can no longer complete it.
   2. The closer, in AfdCloseSocket (afd-rust main.rs ~568-617), takes the FCB mutex and
