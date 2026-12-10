@@ -113,7 +113,8 @@ mediate.** A tool's own account of itself is not evidence about that tool. `scca
 a 10 GiB cap for a 148G directory — it was querying a *different server*, and `/proc/<pid>/environ`
 had the right cap all along; a peer amplified that into nearly deleting a live healthy cache.
 Background tasks died saying "system is running low on memory" with 41G available, no OOM daemon
-installed and zero `oom` in `dmesg` — the killer was naming its own cause. Three separate
+installed then and zero `oom` in `dmesg` — the killer was naming its own cause. (2026-09; since
+2026-12-10 earlyoom IS installed, so for a memory kill read its journal as well as `dmesg`.) Three separate
 "exit 0 having done nothing" reports were `$?` reading a pipeline's last stage or a trailing
 `echo`, never the work (`(exit 7) | tail -1` → `$?`=0, `PIPESTATUS[0]`=7). Each time the
 disconfirming evidence was in hand or one command away. This is not "be skeptical" — it fires on
