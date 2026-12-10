@@ -39,7 +39,7 @@ unsafe extern "C" fn impl_from_ID3DXSkinInfo(iface: *mut ID3DXSkinInfo) -> *mut 
 }
 
 unsafe extern "system" fn d3dx9_skin_info_QueryInterface(iface: *mut ID3DXSkinInfo, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &IID_IUnknown) != 0 || IsEqualGUID!(riid, &IID_ID3DXSkinInfo) != 0
+    if IsEqualGUID!(riid, &IID_IUnknown) != false || IsEqualGUID!(riid, &IID_ID3DXSkinInfo) != false
     {
         IUnknown_AddRef(iface as _);
         *out = iface as *mut core::ffi::c_void;
@@ -535,7 +535,7 @@ unsafe extern "system" fn d3dx9_skin_info_ConvertToBlendedMesh(
     bone_combination_table: *mut *mut ID3DXBuffer,
     mesh_out: *mut *mut ID3DXMesh,
 ) -> HRESULT {
-    FIXME!("iface %p, mesh_in %p, options %#lx, adjacency_in %p, adjacency_out %p, face_remap %p, vertex_remap %p, " "max_face_influences %p, bone_combination_count %p, bone_combination_table %p, mesh_out %p stub!\n", iface, mesh_in, options, adjacency_in, adjacency_out, face_remap, vertex_remap, max_face_influences, bone_combination_count, bone_combination_table, mesh_out);
+    FIXME!("iface %p, mesh_in %p, options %#lx, adjacency_in %p, adjacency_out %p, face_remap %p, vertex_remap %p, max_face_influences %p, bone_combination_count %p, bone_combination_table %p, mesh_out %p stub!\n", iface, mesh_in, options, adjacency_in, adjacency_out, face_remap, vertex_remap, max_face_influences, bone_combination_count, bone_combination_table, mesh_out);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_skin_info_ConvertToIndexedBlendedMesh(
@@ -552,7 +552,7 @@ unsafe extern "system" fn d3dx9_skin_info_ConvertToIndexedBlendedMesh(
     bone_combination_table: *mut *mut ID3DXBuffer,
     mesh_out: *mut *mut ID3DXMesh,
 ) -> HRESULT {
-    FIXME!("iface %p, mesh_in %p, options %#lx, palette_size %lu, adjacency_in %p, adjacency_out %p, " "face_remap %p, vertex_remap %p, max_vertex_influences %p, bone_combination_count %p, " "bone_combination_table %p, mesh_out %p stub!\n", iface, mesh_in, options, palette_size, adjacency_in, adjacency_out, face_remap, vertex_remap, max_vertex_influences, bone_combination_count, bone_combination_table, mesh_out);
+    FIXME!("iface %p, mesh_in %p, options %#lx, palette_size %lu, adjacency_in %p, adjacency_out %p, face_remap %p, vertex_remap %p, max_vertex_influences %p, bone_combination_count %p, bone_combination_table %p, mesh_out %p stub!\n", iface, mesh_in, options, palette_size, adjacency_in, adjacency_out, face_remap, vertex_remap, max_vertex_influences, bone_combination_count, bone_combination_table, mesh_out);
     E_NOTIMPL
 }
 

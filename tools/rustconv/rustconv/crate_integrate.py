@@ -751,6 +751,9 @@ def revive_commented_prints(src: str, macros: set[str]) -> tuple[str, int]:
             if nxt == call:
                 break
             call = nxt
+        # C concatenates adjacent literals (`"a, " "b"`), Rust does not: wine splits long
+        # format strings that way, and d3dx9's revived FIXMEs did not compile.
+        call = re.sub(r'(?<!\\)"\s+"', "", call)
         count += 1
         return f"{m.group(1)}{name}{call}"
 

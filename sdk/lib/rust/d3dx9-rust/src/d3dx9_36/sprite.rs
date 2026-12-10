@@ -56,8 +56,8 @@ unsafe extern "system" fn d3dx9_sprite_QueryInterface(
     riid: REFIID,
     out: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    if IsEqualGUID!(riid, &IID_ID3DXSprite) != 0
-        || IsEqualGUID!(riid, &IID_IUnknown) != 0
+    if IsEqualGUID!(riid, &IID_ID3DXSprite) != false
+        || IsEqualGUID!(riid, &IID_IUnknown) != false
     {
         IUnknown_AddRef(iface as *mut _);
         *out = iface as *mut core::ffi::c_void;
@@ -628,7 +628,7 @@ unsafe extern "system" fn d3dx9_sprite_End(iface: *mut ID3DXSprite) -> HRESULT {
         IDirect3DStateBlock9_Apply((*sprite).stateblock);
     }
 
-    (*sprite).ready = FALSE;
+    (*sprite).ready = (FALSE as i32);
 
     return D3D_OK;
 }
@@ -666,7 +666,7 @@ unsafe extern "system" fn d3dx9_sprite_OnResetDevice(iface: *mut ID3DXSprite) ->
 
     (*sprite).sprite_count = 0;
     (*sprite).flags = 0;
-    (*sprite).ready = FALSE;
+    (*sprite).ready = (FALSE as i32);
 
     return D3D_OK;
 }

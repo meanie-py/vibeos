@@ -291,7 +291,7 @@ unsafe extern "C" fn get_replacement_format(format: D3DFORMAT) -> D3DFORMAT {
         Replacement { format: D3DFMT_CxV8U8, replacement_format: D3DFMT_X8L8V8U8 },
     ];
     let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    while (i as usize) < ARRAY_SIZE!(REPLACEMENTS) {
+    while (i as usize) < (ARRAY_SIZE!(REPLACEMENTS) as usize) {
         if format == REPLACEMENTS[i as usize].format {
             return REPLACEMENTS[i as usize].replacement_format;
         }
@@ -773,7 +773,7 @@ unsafe extern "C" fn get_alpha_replacement_format(format: D3DFORMAT) -> D3DFORMA
     ];
     let mut i: u32 = 0;
 
-    while (i as usize) < ARRAY_SIZE!(replacement_formats) {
+    while (i as usize) < (ARRAY_SIZE!(replacement_formats) as usize) {
         if replacement_formats[i as usize].0 == format {
             return replacement_formats[i as usize].1;
         }
@@ -822,7 +822,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dynamic_texture: BOOL = 0;
-    let mut format_specified: BOOL = FALSE;
+    let mut format_specified: BOOL = (FALSE) as BOOL;
     let mut loaded_miplevels: uint32_t = 0;
     let mut skip_levels: uint32_t = 0;
     let mut i: uint32_t = 0;
@@ -1806,7 +1806,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
     let mut tex: *mut IDirect3DVolumeTexture9 = core::ptr::null_mut();
     let mut staging_tex: *mut IDirect3DVolumeTexture9 = core::ptr::null_mut();
     let mut dynamic_texture: BOOL = 0;
-    let mut format_specified: BOOL = FALSE;
+    let mut format_specified: BOOL = (FALSE) as BOOL;
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
 
@@ -2026,7 +2026,7 @@ pub unsafe extern "system" fn D3DXFillTexture(
             core::ptr::null::<RECT>(),
             &raw mut lock_rect,
             &raw mut temp_surface,
-            TRUE,
+            (TRUE) as BOOL,
         );
         if hr < 0 {
             IDirect3DSurface9_Release(surface);
@@ -2051,7 +2051,7 @@ pub unsafe extern "system" fn D3DXFillTexture(
 
                 coord.x = (x as f32 + 0.5f32) / desc.Width as f32;
 
-                function(
+                (function.unwrap_unchecked())(
                     &raw mut value,
                     &raw mut coord,
                     &raw mut size,
@@ -2074,7 +2074,7 @@ pub unsafe extern "system" fn D3DXFillTexture(
             surface,
             core::ptr::null::<RECT>(),
             temp_surface,
-            TRUE,
+            (TRUE) as BOOL,
         );
         if hr < 0 {
             IDirect3DSurface9_Release(surface);
@@ -2108,7 +2108,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dynamic_texture: BOOL = 0;
-    let mut format_specified: BOOL = FALSE;
+    let mut format_specified: BOOL = (FALSE) as BOOL;
     let mut loaded_miplevels: uint32_t = 0;
     let mut skip_levels: uint32_t = 0;
     let mut i: uint32_t = 0;
@@ -2704,7 +2704,7 @@ pub unsafe extern "system" fn D3DXFillCubeTexture(
                         * 2.0f32
                         - 1.0f32;
 
-                    function(
+                    (function.unwrap_unchecked())(
                         &raw mut value,
                         &raw mut coord,
                         &raw mut size,
@@ -2807,7 +2807,7 @@ pub unsafe extern "system" fn D3DXFillVolumeTexture(
 
                     coord.x = (x as f32 + 0.5f32) / desc.Width as f32;
 
-                    function(&mut value, &mut coord, &mut size, funcdata);
+                    (function.unwrap_unchecked())(&mut value, &mut coord, &mut size, funcdata);
 
                     set_d3dx_color(
                         &mut color,
@@ -3186,7 +3186,7 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileInMemory(
                         core::ptr::null(),
                         &raw mut src_locked_rect,
                         &raw mut tmp_surface,
-                        FALSE,
+                        (FALSE) as BOOL,
                     );
                     if hr < 0 {
                         IDirect3DSurface9_Release(src_surface);
@@ -3226,7 +3226,7 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileInMemory(
                             src_surface,
                             core::ptr::null(),
                             tmp_surface,
-                            FALSE,
+                            (FALSE) as BOOL,
                         );
                         IDirect3DSurface9_Release(src_surface);
                         break 'exit;
@@ -3236,7 +3236,7 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileInMemory(
                         src_surface,
                         core::ptr::null(),
                         tmp_surface,
-                        FALSE,
+                        (FALSE) as BOOL,
                     );
                     IDirect3DSurface9_Release(src_surface);
                     if hr < 0 {

@@ -941,13 +941,13 @@ unsafe extern "C" fn parse_pres_ins(ptr: *mut u32, count: u32, ins: *mut d3dx_pr
     count = count.wrapping_sub(2);
 
     i = 0;
-    while (i as usize) < ARRAY_SIZE!(pres_op_info) {
+    while (i as usize) < (ARRAY_SIZE!(pres_op_info) as usize) {
         if ins_code == pres_op_info[i as usize].opcode && input_count == pres_op_info[i as usize].input_count {
             break;
         }
         i = i.wrapping_add(1);
     }
-    if i as usize == ARRAY_SIZE!(pres_op_info) {
+    if i as usize == (ARRAY_SIZE!(pres_op_info) as usize) {
         FIXME!(
             b"Unknown opcode %#x, input_count %u, raw %#x.\n\0".as_ptr() as PCHAR,
             ins_code,
@@ -958,7 +958,7 @@ unsafe extern "C" fn parse_pres_ins(ptr: *mut u32, count: u32, ins: *mut d3dx_pr
     }
     (*ins).op = i as pres_ops;
 
-    if input_count as usize > ARRAY_SIZE!((*ins).inputs) {
+    if input_count as usize > (ARRAY_SIZE!((*ins).inputs) as usize) {
         FIXME!(
             b"Actual input args count %u exceeds inputs array size, instruction %s.\n\0".as_ptr() as PCHAR,
             input_count,
@@ -1059,7 +1059,7 @@ unsafe extern "C" fn append_const_set(const_tab: *mut d3dx_const_tab, set: *mut 
         let mut new_alloc: *mut d3dx_const_param_eval_output;
 
         if (*const_tab).const_set_size == 0 {
-            new_size = INITIAL_CONST_SET_SIZE;
+            new_size = (INITIAL_CONST_SET_SIZE as u32);
             new_alloc = malloc(core::mem::size_of::<d3dx_const_param_eval_output>().wrapping_mul(new_size as usize)) as *mut d3dx_const_param_eval_output;
             if new_alloc.is_null() {
                 ERR!(b"Out of memory.\n\0".as_ptr() as PCHAR);
@@ -1254,14 +1254,14 @@ unsafe extern "C" fn init_set_constants_param(
     if (*param).element_count != 0 {
         param_count = (*param).element_count;
         const_count = desc.Elements;
-        get_element = TRUE;
+        get_element = (TRUE) as BOOL;
     } else {
         if desc.Elements > 1 {
             return D3DERR_INVALIDCALL;
         }
         param_count = (*param).member_count;
         const_count = desc.StructMembers;
-        get_element = FALSE;
+        get_element = (FALSE) as BOOL;
     }
     if const_count != param_count {
         return D3DERR_INVALIDCALL;
@@ -1302,11 +1302,11 @@ unsafe extern "C" fn init_set_constants_param(
     const_set.element_count = 1;
     const_set.param = param;
     const_set.constant_class = desc.Class;
-    if (desc.RegisterSet as usize) >= ARRAY_SIZE!(shad_regset2table) {
+    if (desc.RegisterSet as usize) >= (ARRAY_SIZE!(shad_regset2table) as usize) {
         return D3DERR_INVALIDCALL;
     }
     const_set.register_index = desc.RegisterIndex;
-    const_set.table = (*const_tab).regset2table[desc.RegisterSet as usize];
+    const_set.table = (*((*const_tab).regset2table).add(desc.RegisterSet as usize));
     if (const_set.table as core::ffi::c_uint) >= PRES_REGTAB_COUNT {
         ERR!(b"Unexpected register set %u.\n\0".as_ptr() as PCHAR, desc.RegisterSet);
         return D3DERR_INVALIDCALL;
@@ -2335,7 +2335,7 @@ pub unsafe extern "C" fn d3dx_create_param_eval(
             i = i.wrapping_add(1);
         }
 
-        if TRACE_ON!(d3dx) {
+        if ((TRACE_ON!(d3dx)) != 0) {
             dump_bytecode(byte_code, byte_code_size);
             dump_preshader(&raw mut (*peval).pres);
             if shader != 0 {
@@ -2347,7 +2347,7 @@ pub unsafe extern "C" fn d3dx_create_param_eval(
     }
 
     WARN!(b"Error creating parameter evaluator.\n\0".as_ptr() as PCHAR);
-    if TRACE_ON!(d3dx) {
+    if ((TRACE_ON!(d3dx)) != 0) {
         dump_bytecode(byte_code, byte_code_size);
     }
 
@@ -2426,7 +2426,7 @@ unsafe extern "C" fn pres_int_from_bool(out: *mut core::ffi::c_void, in_0: *cons
 }
 unsafe extern "C" fn regstore_set_data(rs: *mut d3dx_regstore, table: u32, offset: u32, in_: *const u32, count: u32, param_type: pres_value_type) {
     type conv_func = unsafe extern "C" fn(*mut core::ffi::c_void, *const core::ffi::c_void, u32);
-    static SET_CONST_FUNCS: [[Option<conv_func>; PRES_VT_COUNT]; PRES_VT_COUNT] = [
+    static SET_CONST_FUNCS: [[Option<conv_func>; (PRES_VT_COUNT as _)]; (PRES_VT_COUNT as _)] = [
         [
             None,
             None,
@@ -2838,7 +2838,7 @@ unsafe extern "C" fn execute_preshader(pres: *mut d3dx_preshader) -> HRESULT {
         ins = (*pres).ins.offset(i as isize) as *mut d3dx_pres_ins;
         oi = (&raw const pres_op_info as *const op_info).offset((*ins).op as isize) as *const op_info;
         if (*oi).func_all_comps != 0 {
-            if (*oi).input_count.wrapping_mul((*ins).component_count) > ARGS_ARRAY_SIZE {
+            if (*oi).input_count.wrapping_mul((*ins).component_count) > (ARGS_ARRAY_SIZE as u32) {
                 if (*__wine_dbch___default).flags as ::core::ffi::c_int
                     & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
                     != 0
@@ -2929,11 +2929,11 @@ unsafe extern "C" fn is_const_tab_input_dirty(ctab: *mut d3dx_const_tab, mut upd
             update_version,
         ) != 0
         {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    FALSE
+    (FALSE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn is_param_eval_input_dirty(peval: *mut d3dx_param_eval, update_version: ULONG64) -> BOOL {
@@ -2959,8 +2959,8 @@ pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, pa
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             (*peval).param_type,
-            FALSE,
-            FALSE,
+            (FALSE) as BOOL,
+            (FALSE) as BOOL,
         );
     }
 
@@ -2996,7 +2996,7 @@ pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3D
     let pres: *mut d3dx_preshader = core::ptr::addr_of_mut!((*peval).pres);
     let rs: *mut d3dx_regstore = core::ptr::addr_of_mut!((*pres).regs);
     let new_update_version: ULONG64 = next_update_version((*peval).version_counter);
-    let mut pres_dirty: BOOL = FALSE;
+    let mut pres_dirty: BOOL = (FALSE) as BOOL;
 
     if is_const_tab_input_dirty(core::ptr::addr_of_mut!((*pres).inputs), ULONG64_MAX) != 0 {
         set_constants(
@@ -3006,14 +3006,14 @@ pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3D
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             (*peval).param_type,
-            FALSE,
-            FALSE,
+            (FALSE) as BOOL,
+            (FALSE) as BOOL,
         );
         hr = execute_preshader(pres);
         if hr < 0 {
             return hr;
         }
-        pres_dirty = TRUE;
+        pres_dirty = (TRUE) as BOOL;
     }
 
     return set_constants(

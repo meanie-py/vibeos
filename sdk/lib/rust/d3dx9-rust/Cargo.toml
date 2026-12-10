@@ -14,3 +14,5 @@ crate-type = ["staticlib"]
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+winelist-rust = { path = "../winelist-rust" }
+winerbtree-rust = { path = "../winerbtree-rust" }

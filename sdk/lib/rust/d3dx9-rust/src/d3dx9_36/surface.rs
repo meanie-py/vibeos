@@ -417,7 +417,7 @@ unsafe extern "C" fn d3dx_load_surface_from_memory(
         core::ptr::addr_of_mut!(dst_rect_aligned),
         core::ptr::addr_of_mut!(lock_rect),
         core::ptr::addr_of_mut!(surface),
-        TRUE,
+        (TRUE) as BOOL,
     );
     if hr < 0
     {
@@ -455,7 +455,7 @@ unsafe extern "C" fn d3dx_load_surface_from_memory(
             dst_surface,
             core::ptr::addr_of_mut!(dst_rect_aligned),
             surface,
-            FALSE,
+            (FALSE) as BOOL,
         );
         return hr;
     }
@@ -464,7 +464,7 @@ unsafe extern "C" fn d3dx_load_surface_from_memory(
         dst_surface,
         core::ptr::addr_of_mut!(dst_rect_aligned),
         surface,
-        TRUE,
+        (TRUE) as BOOL,
     );
 }
 #[no_mangle]
@@ -1044,7 +1044,7 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromSurface(
         core::ptr::null(),
         &raw mut lock,
         &raw mut temp_surface,
-        FALSE,
+        (FALSE) as BOOL,
     ) < 0
     {
         return D3DXERR_INVALIDDATA;
@@ -1067,7 +1067,7 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromSurface(
         src_surface,
         core::ptr::null(),
         temp_surface,
-        FALSE,
+        (FALSE) as BOOL,
     ) < 0
     {
         return D3DXERR_INVALIDDATA;
@@ -1224,7 +1224,7 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileInMemory(
         core::ptr::null(),
         &mut locked_rect,
         &mut temp_surface,
-        FALSE,
+        (FALSE) as BOOL,
     );
     if hr < 0 {
         return hr;
@@ -1249,7 +1249,7 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileInMemory(
             src_surface,
             core::ptr::null(),
             temp_surface,
-            FALSE,
+            (FALSE) as BOOL,
         );
         return hr;
     }
@@ -1260,7 +1260,7 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileInMemory(
             src_surface,
             core::ptr::null(),
             temp_surface,
-            FALSE,
+            (FALSE) as BOOL,
         );
         return hr;
     }
@@ -1269,7 +1269,7 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileInMemory(
         src_surface,
         core::ptr::null(),
         temp_surface,
-        FALSE,
+        (FALSE) as BOOL,
     );
     if hr < 0 {
         ID3DXBuffer_Release(buffer);

@@ -16,8 +16,8 @@ unsafe extern "C" fn impl_from_ID3DXLine(iface: *mut ID3DXLine) -> *mut d3dx9_li
 }
 
 unsafe extern "system" fn d3dx9_line_QueryInterface(iface: *mut ID3DXLine, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &IID_ID3DXLine) != 0
-        || IsEqualGUID!(riid, &IID_IUnknown) != 0
+    if IsEqualGUID!(riid, &IID_ID3DXLine) != false
+        || IsEqualGUID!(riid, &IID_IUnknown) != false
     {
         ID3DXLine_AddRef(iface);
         *out = iface as *mut core::ffi::c_void;
@@ -185,7 +185,7 @@ unsafe extern "system" fn d3dx9_line_SetAntialias(
 }
 unsafe extern "system" fn d3dx9_line_GetAntialias(iface: *mut ID3DXLine) -> BOOL {
     FIXME!("iface %p stub!\n", iface);
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "system" fn d3dx9_line_SetGLLines(
     iface: *mut ID3DXLine,
@@ -196,7 +196,7 @@ unsafe extern "system" fn d3dx9_line_SetGLLines(
 }
 unsafe extern "system" fn d3dx9_line_GetGLLines(iface: *mut ID3DXLine) -> BOOL {
     FIXME!("iface %p stub!\n", iface);
-    FALSE
+    (FALSE as i32)
 }
 
 unsafe extern "system" fn d3dx9_line_End(iface: *mut ID3DXLine) -> HRESULT {

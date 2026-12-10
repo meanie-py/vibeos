@@ -32,3 +32,10 @@ def test_prose_comments_and_unknown_macros_stay_comments():
     )
     out, n = revive_commented_prints(src, MACROS)
     assert n == 0 and out == src
+
+
+def test_adjacent_c_literals_are_joined():
+    src = '    // FIXME("iface %p, " "desc %p stub!\\n", iface, desc);\n'
+    out, n = revive_commented_prints(src, MACROS)
+    assert n == 1
+    assert 'FIXME("iface %p, desc %p stub!\\n", iface, desc);' in out

@@ -92,40 +92,40 @@ pub unsafe extern "system" fn D3DXMatrixAffineTransformation(
         temp21 = 2.0f32 * ((*rotation).y * (*rotation).z - (*rotation).x * (*rotation).w);
         temp22 = 1.0f32 - 2.0f32 * ((*rotation).x * (*rotation).x + (*rotation).y * (*rotation).y);
 
-        (*out).m[0][0] = scaling * temp00;
-        (*out).m[0][1] = scaling * temp01;
-        (*out).m[0][2] = scaling * temp02;
-        (*out).m[1][0] = scaling * temp10;
-        (*out).m[1][1] = scaling * temp11;
-        (*out).m[1][2] = scaling * temp12;
-        (*out).m[2][0] = scaling * temp20;
-        (*out).m[2][1] = scaling * temp21;
-        (*out).m[2][2] = scaling * temp22;
+        (*out).__bindgen_anon_1.m[0][0] = scaling * temp00;
+        (*out).__bindgen_anon_1.m[0][1] = scaling * temp01;
+        (*out).__bindgen_anon_1.m[0][2] = scaling * temp02;
+        (*out).__bindgen_anon_1.m[1][0] = scaling * temp10;
+        (*out).__bindgen_anon_1.m[1][1] = scaling * temp11;
+        (*out).__bindgen_anon_1.m[1][2] = scaling * temp12;
+        (*out).__bindgen_anon_1.m[2][0] = scaling * temp20;
+        (*out).__bindgen_anon_1.m[2][1] = scaling * temp21;
+        (*out).__bindgen_anon_1.m[2][2] = scaling * temp22;
 
         if !rotationcenter.is_null() {
-            (*out).m[3][0] =
+            (*out).__bindgen_anon_1.m[3][0] =
                 (*rotationcenter).x * (1.0f32 - temp00)
                 - (*rotationcenter).y * temp10
                 - (*rotationcenter).z * temp20;
-            (*out).m[3][1] =
+            (*out).__bindgen_anon_1.m[3][1] =
                 (*rotationcenter).y * (1.0f32 - temp11)
                 - (*rotationcenter).x * temp01
                 - (*rotationcenter).z * temp21;
-            (*out).m[3][2] =
+            (*out).__bindgen_anon_1.m[3][2] =
                 (*rotationcenter).z * (1.0f32 - temp22)
                 - (*rotationcenter).x * temp02
                 - (*rotationcenter).y * temp12;
         }
     } else {
-        (*out).m[0][0] = scaling;
-        (*out).m[1][1] = scaling;
-        (*out).m[2][2] = scaling;
+        (*out).__bindgen_anon_1.m[0][0] = scaling;
+        (*out).__bindgen_anon_1.m[1][1] = scaling;
+        (*out).__bindgen_anon_1.m[2][2] = scaling;
     }
 
     if !translation.is_null() {
-        (*out).m[3][0] += (*translation).x;
-        (*out).m[3][1] += (*translation).y;
-        (*out).m[3][2] += (*translation).z;
+        (*out).__bindgen_anon_1.m[3][0] += (*translation).x;
+        (*out).__bindgen_anon_1.m[3][1] += (*translation).y;
+        (*out).__bindgen_anon_1.m[3][2] += (*translation).z;
     }
 
     out
@@ -141,10 +141,10 @@ pub unsafe extern "system" fn D3DXMatrixAffineTransformation2D(out: *mut D3DXMAT
     tmp2 = 2.0f32 * s * cosf(rotation / 2.0f32);
 
     D3DXMatrixIdentity(out);
-    (*out).m[0][0] = scaling * tmp1;
-    (*out).m[0][1] = scaling * tmp2;
-    (*out).m[1][0] = -scaling * tmp2;
-    (*out).m[1][1] = scaling * tmp1;
+    (*out).__bindgen_anon_1.m[0][0] = scaling * tmp1;
+    (*out).__bindgen_anon_1.m[0][1] = scaling * tmp2;
+    (*out).__bindgen_anon_1.m[1][0] = -scaling * tmp2;
+    (*out).__bindgen_anon_1.m[1][1] = scaling * tmp1;
 
     if !rotationcenter.is_null() {
         let mut x: FLOAT = 0.0;
@@ -153,13 +153,13 @@ pub unsafe extern "system" fn D3DXMatrixAffineTransformation2D(out: *mut D3DXMAT
         x = (*rotationcenter).x;
         y = (*rotationcenter).y;
 
-        (*out).m[3][0] = y * tmp2 - x * tmp1 + x;
-        (*out).m[3][1] = -x * tmp2 - y * tmp1 + y;
+        (*out).__bindgen_anon_1.m[3][0] = y * tmp2 - x * tmp1 + x;
+        (*out).__bindgen_anon_1.m[3][1] = -x * tmp2 - y * tmp1 + y;
     }
 
     if !translation.is_null() {
-        (*out).m[3][0] += (*translation).x;
-        (*out).m[3][1] += (*translation).y;
+        (*out).__bindgen_anon_1.m[3][0] += (*translation).x;
+        (*out).__bindgen_anon_1.m[3][1] += (*translation).y;
     }
 
     out
@@ -226,20 +226,20 @@ pub unsafe extern "system" fn D3DXMatrixDeterminant(pm: *const D3DXMATRIX) -> FL
     let mut t: [FLOAT; 3] = [0.0; 3];
     let mut v: [FLOAT; 4] = [0.0; 4];
 
-    t[0] = ((*pm).m[2][2] * (*pm).m[3][3] - (*pm).m[2][3] * (*pm).m[3][2]) as FLOAT;
-    t[1] = ((*pm).m[1][2] * (*pm).m[3][3] - (*pm).m[1][3] * (*pm).m[3][2]) as FLOAT;
-    t[2] = ((*pm).m[1][2] * (*pm).m[2][3] - (*pm).m[1][3] * (*pm).m[2][2]) as FLOAT;
-    v[0] = (*pm).m[1][1] * t[0] - (*pm).m[2][1] * t[1] + (*pm).m[3][1] * t[2];
-    v[1] = -(*pm).m[1][0] * t[0] + (*pm).m[2][0] * t[1] - (*pm).m[3][0] * t[2];
+    t[0] = ((*pm).__bindgen_anon_1.m[2][2] * (*pm).__bindgen_anon_1.m[3][3] - (*pm).__bindgen_anon_1.m[2][3] * (*pm).__bindgen_anon_1.m[3][2]) as FLOAT;
+    t[1] = ((*pm).__bindgen_anon_1.m[1][2] * (*pm).__bindgen_anon_1.m[3][3] - (*pm).__bindgen_anon_1.m[1][3] * (*pm).__bindgen_anon_1.m[3][2]) as FLOAT;
+    t[2] = ((*pm).__bindgen_anon_1.m[1][2] * (*pm).__bindgen_anon_1.m[2][3] - (*pm).__bindgen_anon_1.m[1][3] * (*pm).__bindgen_anon_1.m[2][2]) as FLOAT;
+    v[0] = (*pm).__bindgen_anon_1.m[1][1] * t[0] - (*pm).__bindgen_anon_1.m[2][1] * t[1] + (*pm).__bindgen_anon_1.m[3][1] * t[2];
+    v[1] = -(*pm).__bindgen_anon_1.m[1][0] * t[0] + (*pm).__bindgen_anon_1.m[2][0] * t[1] - (*pm).__bindgen_anon_1.m[3][0] * t[2];
 
-    t[0] = ((*pm).m[1][0] * (*pm).m[2][1] - (*pm).m[2][0] * (*pm).m[1][1]) as FLOAT;
-    t[1] = ((*pm).m[1][0] * (*pm).m[3][1] - (*pm).m[3][0] * (*pm).m[1][1]) as FLOAT;
-    t[2] = ((*pm).m[2][0] * (*pm).m[3][1] - (*pm).m[3][0] * (*pm).m[2][1]) as FLOAT;
-    v[2] = (*pm).m[3][3] * t[0] - (*pm).m[2][3] * t[1] + (*pm).m[1][3] * t[2];
-    v[3] = -(*pm).m[3][2] * t[0] + (*pm).m[2][2] * t[1] - (*pm).m[1][2] * t[2];
+    t[0] = ((*pm).__bindgen_anon_1.m[1][0] * (*pm).__bindgen_anon_1.m[2][1] - (*pm).__bindgen_anon_1.m[2][0] * (*pm).__bindgen_anon_1.m[1][1]) as FLOAT;
+    t[1] = ((*pm).__bindgen_anon_1.m[1][0] * (*pm).__bindgen_anon_1.m[3][1] - (*pm).__bindgen_anon_1.m[3][0] * (*pm).__bindgen_anon_1.m[1][1]) as FLOAT;
+    t[2] = ((*pm).__bindgen_anon_1.m[2][0] * (*pm).__bindgen_anon_1.m[3][1] - (*pm).__bindgen_anon_1.m[3][0] * (*pm).__bindgen_anon_1.m[2][1]) as FLOAT;
+    v[2] = (*pm).__bindgen_anon_1.m[3][3] * t[0] - (*pm).__bindgen_anon_1.m[2][3] * t[1] + (*pm).__bindgen_anon_1.m[1][3] * t[2];
+    v[3] = -(*pm).__bindgen_anon_1.m[3][2] * t[0] + (*pm).__bindgen_anon_1.m[2][2] * t[1] - (*pm).__bindgen_anon_1.m[1][2] * t[2];
 
-    return (*pm).m[0][0] * v[0] + (*pm).m[0][1] * v[1] +
-        (*pm).m[0][2] * v[2] + (*pm).m[0][3] * v[3];
+    return (*pm).__bindgen_anon_1.m[0][0] * v[0] + (*pm).__bindgen_anon_1.m[0][1] * v[1] +
+        (*pm).__bindgen_anon_1.m[0][2] * v[2] + (*pm).__bindgen_anon_1.m[0][3] * v[3];
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixInverse(
@@ -344,22 +344,22 @@ pub unsafe extern "system" fn D3DXMatrixLookAtLH(
     D3DXVec3Cross(core::ptr::addr_of_mut!(upn), core::ptr::addr_of_mut!(vec), core::ptr::addr_of_mut!(right));
     D3DXVec3Normalize(core::ptr::addr_of_mut!(right), core::ptr::addr_of_mut!(right));
     D3DXVec3Normalize(core::ptr::addr_of_mut!(upn), core::ptr::addr_of_mut!(upn));
-    (*out).m[0][0] = right.x;
-    (*out).m[1][0] = right.y;
-    (*out).m[2][0] = right.z;
-    (*out).m[3][0] = -D3DXVec3Dot(core::ptr::addr_of_mut!(right), eye);
-    (*out).m[0][1] = upn.x;
-    (*out).m[1][1] = upn.y;
-    (*out).m[2][1] = upn.z;
-    (*out).m[3][1] = -D3DXVec3Dot(core::ptr::addr_of_mut!(upn), eye);
-    (*out).m[0][2] = vec.x;
-    (*out).m[1][2] = vec.y;
-    (*out).m[2][2] = vec.z;
-    (*out).m[3][2] = -D3DXVec3Dot(core::ptr::addr_of_mut!(vec), eye);
-    (*out).m[0][3] = 0.0f32;
-    (*out).m[1][3] = 0.0f32;
-    (*out).m[2][3] = 0.0f32;
-    (*out).m[3][3] = 1.0f32;
+    (*out).__bindgen_anon_1.m[0][0] = right.x;
+    (*out).__bindgen_anon_1.m[1][0] = right.y;
+    (*out).__bindgen_anon_1.m[2][0] = right.z;
+    (*out).__bindgen_anon_1.m[3][0] = -D3DXVec3Dot(core::ptr::addr_of_mut!(right), eye);
+    (*out).__bindgen_anon_1.m[0][1] = upn.x;
+    (*out).__bindgen_anon_1.m[1][1] = upn.y;
+    (*out).__bindgen_anon_1.m[2][1] = upn.z;
+    (*out).__bindgen_anon_1.m[3][1] = -D3DXVec3Dot(core::ptr::addr_of_mut!(upn), eye);
+    (*out).__bindgen_anon_1.m[0][2] = vec.x;
+    (*out).__bindgen_anon_1.m[1][2] = vec.y;
+    (*out).__bindgen_anon_1.m[2][2] = vec.z;
+    (*out).__bindgen_anon_1.m[3][2] = -D3DXVec3Dot(core::ptr::addr_of_mut!(vec), eye);
+    (*out).__bindgen_anon_1.m[0][3] = 0.0f32;
+    (*out).__bindgen_anon_1.m[1][3] = 0.0f32;
+    (*out).__bindgen_anon_1.m[2][3] = 0.0f32;
+    (*out).__bindgen_anon_1.m[3][3] = 1.0f32;
 
     out
 }
@@ -408,14 +408,14 @@ pub unsafe extern "system" fn D3DXMatrixMultiply(
     while i < 4 {
         j = 0;
         while j < 4 {
-            out.m[i as usize][j as usize] = (*pm1).m[i as usize][0 as usize]
-                * (*pm2).m[0 as usize][j as usize]
-                + (*pm1).m[i as usize][1 as usize]
-                    * (*pm2).m[1 as usize][j as usize]
-                + (*pm1).m[i as usize][2 as usize]
-                    * (*pm2).m[2 as usize][j as usize]
-                + (*pm1).m[i as usize][3 as usize]
-                    * (*pm2).m[3 as usize][j as usize];
+            out.__bindgen_anon_1.m[i as usize][j as usize] = (*pm1).__bindgen_anon_1.m[i as usize][0 as usize]
+                * (*pm2).__bindgen_anon_1.m[0 as usize][j as usize]
+                + (*pm1).__bindgen_anon_1.m[i as usize][1 as usize]
+                    * (*pm2).__bindgen_anon_1.m[1 as usize][j as usize]
+                + (*pm1).__bindgen_anon_1.m[i as usize][2 as usize]
+                    * (*pm2).__bindgen_anon_1.m[2 as usize][j as usize]
+                + (*pm1).__bindgen_anon_1.m[i as usize][3 as usize]
+                    * (*pm2).__bindgen_anon_1.m[3 as usize][j as usize];
             j += 1;
         }
         i += 1;
@@ -517,10 +517,10 @@ pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterRH(pout: *mut D3DXMATRIX, 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixOrthoRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0 as usize][0 as usize] = 2.0f32 / w;
-    (*pout).m[1 as usize][1 as usize] = 2.0f32 / h;
-    (*pout).m[2 as usize][2 as usize] = 1.0f32 / (zn - zf);
-    (*pout).m[3 as usize][2 as usize] = zn / (zn - zf);
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / w;
+    (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / h;
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = 1.0f32 / (zn - zf);
+    (*pout).__bindgen_anon_1.m[3 as usize][2 as usize] = zn / (zn - zf);
     return pout;
 }
 
@@ -551,63 +551,63 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveFovRH(
     zf: FLOAT,
 ) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0][0] = 1.0f32 / (aspect * tanf(fovy / 2.0f32));
-    (*pout).m[1][1] = 1.0f32 / tanf(fovy / 2.0f32);
-    (*pout).m[2][2] = zf / (zn - zf);
-    (*pout).m[2][3] = -1.0f32;
-    (*pout).m[3][2] = (zf * zn) / (zn - zf);
-    (*pout).m[3][3] = 0.0f32;
+    (*pout).__bindgen_anon_1.m[0][0] = 1.0f32 / (aspect * tanf(fovy / 2.0f32));
+    (*pout).__bindgen_anon_1.m[1][1] = 1.0f32 / tanf(fovy / 2.0f32);
+    (*pout).__bindgen_anon_1.m[2][2] = zf / (zn - zf);
+    (*pout).__bindgen_anon_1.m[2][3] = -1.0f32;
+    (*pout).__bindgen_anon_1.m[3][2] = (zf * zn) / (zn - zf);
+    (*pout).__bindgen_anon_1.m[3][3] = 0.0f32;
     return pout;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveLH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0][0] = 2.0f32 * zn / w;
-    (*pout).m[1][1] = 2.0f32 * zn / h;
-    (*pout).m[2][2] = zf / (zf - zn);
-    (*pout).m[3][2] = (zn * zf) / (zn - zf);
-    (*pout).m[2][3] = 1.0f32;
-    (*pout).m[3][3] = 0.0f32;
+    (*pout).__bindgen_anon_1.m[0][0] = 2.0f32 * zn / w;
+    (*pout).__bindgen_anon_1.m[1][1] = 2.0f32 * zn / h;
+    (*pout).__bindgen_anon_1.m[2][2] = zf / (zf - zn);
+    (*pout).__bindgen_anon_1.m[3][2] = (zn * zf) / (zn - zf);
+    (*pout).__bindgen_anon_1.m[2][3] = 1.0f32;
+    (*pout).__bindgen_anon_1.m[3][3] = 0.0f32;
     return pout;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterLH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0][0] = 2.0f32 * zn / (r - l);
-    (*pout).m[1][1] = -2.0f32 * zn / (b - t);
-    (*pout).m[2][0] = -1.0f32 - 2.0f32 * l / (r - l);
-    (*pout).m[2][1] = 1.0f32 + 2.0f32 * t / (b - t);
-    (*pout).m[2][2] = -zf / (zn - zf);
-    (*pout).m[3][2] = (zn * zf) / (zn - zf);
-    (*pout).m[2][3] = 1.0f32;
-    (*pout).m[3][3] = 0.0f32;
+    (*pout).__bindgen_anon_1.m[0][0] = 2.0f32 * zn / (r - l);
+    (*pout).__bindgen_anon_1.m[1][1] = -2.0f32 * zn / (b - t);
+    (*pout).__bindgen_anon_1.m[2][0] = -1.0f32 - 2.0f32 * l / (r - l);
+    (*pout).__bindgen_anon_1.m[2][1] = 1.0f32 + 2.0f32 * t / (b - t);
+    (*pout).__bindgen_anon_1.m[2][2] = -zf / (zn - zf);
+    (*pout).__bindgen_anon_1.m[3][2] = (zn * zf) / (zn - zf);
+    (*pout).__bindgen_anon_1.m[2][3] = 1.0f32;
+    (*pout).__bindgen_anon_1.m[3][3] = 0.0f32;
     return pout;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterRH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0 as usize][0 as usize] = 2.0f32 * zn / (r - l);
-    (*pout).m[1 as usize][1 as usize] = -2.0f32 * zn / (b - t);
-    (*pout).m[2 as usize][0 as usize] = 1.0f32 + 2.0f32 * l / (r - l);
-    (*pout).m[2 as usize][1 as usize] = -1.0f32 - 2.0f32 * t / (b - t);
-    (*pout).m[2 as usize][2 as usize] = zf / (zn - zf);
-    (*pout).m[3 as usize][2 as usize] = (zn * zf) / (zn - zf);
-    (*pout).m[2 as usize][3 as usize] = -1.0f32;
-    (*pout).m[3 as usize][3 as usize] = 0.0f32;
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 * zn / (r - l);
+    (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = -2.0f32 * zn / (b - t);
+    (*pout).__bindgen_anon_1.m[2 as usize][0 as usize] = 1.0f32 + 2.0f32 * l / (r - l);
+    (*pout).__bindgen_anon_1.m[2 as usize][1 as usize] = -1.0f32 - 2.0f32 * t / (b - t);
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = zf / (zn - zf);
+    (*pout).__bindgen_anon_1.m[3 as usize][2 as usize] = (zn * zf) / (zn - zf);
+    (*pout).__bindgen_anon_1.m[2 as usize][3 as usize] = -1.0f32;
+    (*pout).__bindgen_anon_1.m[3 as usize][3 as usize] = 0.0f32;
     return pout;
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0][0] = 2.0 * zn / w;
-    (*pout).m[1][1] = 2.0 * zn / h;
-    (*pout).m[2][2] = zf / (zn - zf);
-    (*pout).m[3][2] = (zn * zf) / (zn - zf);
-    (*pout).m[2][3] = -1.0;
-    (*pout).m[3][3] = 0.0;
+    (*pout).__bindgen_anon_1.m[0][0] = 2.0 * zn / w;
+    (*pout).__bindgen_anon_1.m[1][1] = 2.0 * zn / h;
+    (*pout).__bindgen_anon_1.m[2][2] = zf / (zn - zf);
+    (*pout).__bindgen_anon_1.m[3][2] = (zn * zf) / (zn - zf);
+    (*pout).__bindgen_anon_1.m[2][3] = -1.0;
+    (*pout).__bindgen_anon_1.m[3][3] = 0.0;
     pout
 }
 #[no_mangle]
@@ -616,18 +616,18 @@ pub unsafe extern "system" fn D3DXMatrixReflect(pout: *mut D3DXMATRIX, pplane: *
 
     D3DXPlaneNormalize(&raw mut Nplane, pplane);
     D3DXMatrixIdentity(pout);
-    (*pout).m[0 as usize][0 as usize] = 1.0f32 - 2.0f32 * Nplane.a * Nplane.a;
-    (*pout).m[0 as usize][1 as usize] = -2.0f32 * Nplane.a * Nplane.b;
-    (*pout).m[0 as usize][2 as usize] = -2.0f32 * Nplane.a * Nplane.c;
-    (*pout).m[1 as usize][0 as usize] = -2.0f32 * Nplane.a * Nplane.b;
-    (*pout).m[1 as usize][1 as usize] = 1.0f32 - 2.0f32 * Nplane.b * Nplane.b;
-    (*pout).m[1 as usize][2 as usize] = -2.0f32 * Nplane.b * Nplane.c;
-    (*pout).m[2 as usize][0 as usize] = -2.0f32 * Nplane.c * Nplane.a;
-    (*pout).m[2 as usize][1 as usize] = -2.0f32 * Nplane.c * Nplane.b;
-    (*pout).m[2 as usize][2 as usize] = 1.0f32 - 2.0f32 * Nplane.c * Nplane.c;
-    (*pout).m[3 as usize][0 as usize] = -2.0f32 * Nplane.d * Nplane.a;
-    (*pout).m[3 as usize][1 as usize] = -2.0f32 * Nplane.d * Nplane.b;
-    (*pout).m[3 as usize][2 as usize] = -2.0f32 * Nplane.d * Nplane.c;
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 1.0f32 - 2.0f32 * Nplane.a * Nplane.a;
+    (*pout).__bindgen_anon_1.m[0 as usize][1 as usize] = -2.0f32 * Nplane.a * Nplane.b;
+    (*pout).__bindgen_anon_1.m[0 as usize][2 as usize] = -2.0f32 * Nplane.a * Nplane.c;
+    (*pout).__bindgen_anon_1.m[1 as usize][0 as usize] = -2.0f32 * Nplane.a * Nplane.b;
+    (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 1.0f32 - 2.0f32 * Nplane.b * Nplane.b;
+    (*pout).__bindgen_anon_1.m[1 as usize][2 as usize] = -2.0f32 * Nplane.b * Nplane.c;
+    (*pout).__bindgen_anon_1.m[2 as usize][0 as usize] = -2.0f32 * Nplane.c * Nplane.a;
+    (*pout).__bindgen_anon_1.m[2 as usize][1 as usize] = -2.0f32 * Nplane.c * Nplane.b;
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = 1.0f32 - 2.0f32 * Nplane.c * Nplane.c;
+    (*pout).__bindgen_anon_1.m[3 as usize][0 as usize] = -2.0f32 * Nplane.d * Nplane.a;
+    (*pout).__bindgen_anon_1.m[3 as usize][1 as usize] = -2.0f32 * Nplane.d * Nplane.b;
+    (*pout).__bindgen_anon_1.m[3 as usize][2 as usize] = -2.0f32 * Nplane.d * Nplane.c;
     return pout;
 }
 
@@ -665,15 +665,15 @@ pub unsafe extern "system" fn D3DXMatrixRotationAxis(out: *mut D3DXMATRIX, v: *c
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationQuaternion(pout: *mut D3DXMATRIX, pq: *const D3DXQUATERNION) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0 as usize][0 as usize] = 1.0f32 - 2.0f32 * ((*pq).y * (*pq).y + (*pq).z * (*pq).z);
-    (*pout).m[0 as usize][1 as usize] = 2.0f32 * ((*pq).x * (*pq).y + (*pq).z * (*pq).w);
-    (*pout).m[0 as usize][2 as usize] = 2.0f32 * ((*pq).x * (*pq).z - (*pq).y * (*pq).w);
-    (*pout).m[1 as usize][0 as usize] = 2.0f32 * ((*pq).x * (*pq).y - (*pq).z * (*pq).w);
-    (*pout).m[1 as usize][1 as usize] = 1.0f32 - 2.0f32 * ((*pq).x * (*pq).x + (*pq).z * (*pq).z);
-    (*pout).m[1 as usize][2 as usize] = 2.0f32 * ((*pq).y * (*pq).z + (*pq).x * (*pq).w);
-    (*pout).m[2 as usize][0 as usize] = 2.0f32 * ((*pq).x * (*pq).z + (*pq).y * (*pq).w);
-    (*pout).m[2 as usize][1 as usize] = 2.0f32 * ((*pq).y * (*pq).z - (*pq).x * (*pq).w);
-    (*pout).m[2 as usize][2 as usize] = 1.0f32 - 2.0f32 * ((*pq).x * (*pq).x + (*pq).y * (*pq).y);
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 1.0f32 - 2.0f32 * ((*pq).y * (*pq).y + (*pq).z * (*pq).z);
+    (*pout).__bindgen_anon_1.m[0 as usize][1 as usize] = 2.0f32 * ((*pq).x * (*pq).y + (*pq).z * (*pq).w);
+    (*pout).__bindgen_anon_1.m[0 as usize][2 as usize] = 2.0f32 * ((*pq).x * (*pq).z - (*pq).y * (*pq).w);
+    (*pout).__bindgen_anon_1.m[1 as usize][0 as usize] = 2.0f32 * ((*pq).x * (*pq).y - (*pq).z * (*pq).w);
+    (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 1.0f32 - 2.0f32 * ((*pq).x * (*pq).x + (*pq).z * (*pq).z);
+    (*pout).__bindgen_anon_1.m[1 as usize][2 as usize] = 2.0f32 * ((*pq).y * (*pq).z + (*pq).x * (*pq).w);
+    (*pout).__bindgen_anon_1.m[2 as usize][0 as usize] = 2.0f32 * ((*pq).x * (*pq).z + (*pq).y * (*pq).w);
+    (*pout).__bindgen_anon_1.m[2 as usize][1 as usize] = 2.0f32 * ((*pq).y * (*pq).z - (*pq).x * (*pq).w);
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = 1.0f32 - 2.0f32 * ((*pq).x * (*pq).x + (*pq).y * (*pq).y);
     return pout;
 }
 #[no_mangle]
@@ -688,10 +688,10 @@ pub unsafe extern "system" fn D3DXMatrixRotationX(pout: *mut D3DXMATRIX, angle: 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationY(pout: *mut D3DXMATRIX, angle: FLOAT) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[0 as usize][0 as usize] = cosf(angle);
-    (*pout).m[2 as usize][2 as usize] = cosf(angle);
-    (*pout).m[0 as usize][2 as usize] = -sinf(angle);
-    (*pout).m[2 as usize][0 as usize] = sinf(angle);
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = cosf(angle);
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = cosf(angle);
+    (*pout).__bindgen_anon_1.m[0 as usize][2 as usize] = -sinf(angle);
+    (*pout).__bindgen_anon_1.m[2 as usize][0 as usize] = sinf(angle);
     pout
 }
 
@@ -748,22 +748,22 @@ pub unsafe extern "system" fn D3DXMatrixShadow(pout: *mut D3DXMATRIX, plight: *c
 
     D3DXPlaneNormalize(&raw mut Nplane, pplane);
     dot = D3DXPlaneDot(&raw mut Nplane, plight);
-    (*pout).m[0 as usize][0 as usize] = dot - Nplane.a * (*plight).x;
-    (*pout).m[0 as usize][1 as usize] = -Nplane.a * (*plight).y;
-    (*pout).m[0 as usize][2 as usize] = -Nplane.a * (*plight).z;
-    (*pout).m[0 as usize][3 as usize] = -Nplane.a * (*plight).w;
-    (*pout).m[1 as usize][0 as usize] = -Nplane.b * (*plight).x;
-    (*pout).m[1 as usize][1 as usize] = dot - Nplane.b * (*plight).y;
-    (*pout).m[1 as usize][2 as usize] = -Nplane.b * (*plight).z;
-    (*pout).m[1 as usize][3 as usize] = -Nplane.b * (*plight).w;
-    (*pout).m[2 as usize][0 as usize] = -Nplane.c * (*plight).x;
-    (*pout).m[2 as usize][1 as usize] = -Nplane.c * (*plight).y;
-    (*pout).m[2 as usize][2 as usize] = dot - Nplane.c * (*plight).z;
-    (*pout).m[2 as usize][3 as usize] = -Nplane.c * (*plight).w;
-    (*pout).m[3 as usize][0 as usize] = -Nplane.d * (*plight).x;
-    (*pout).m[3 as usize][1 as usize] = -Nplane.d * (*plight).y;
-    (*pout).m[3 as usize][2 as usize] = -Nplane.d * (*plight).z;
-    (*pout).m[3 as usize][3 as usize] = dot - Nplane.d * (*plight).w;
+    (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = dot - Nplane.a * (*plight).x;
+    (*pout).__bindgen_anon_1.m[0 as usize][1 as usize] = -Nplane.a * (*plight).y;
+    (*pout).__bindgen_anon_1.m[0 as usize][2 as usize] = -Nplane.a * (*plight).z;
+    (*pout).__bindgen_anon_1.m[0 as usize][3 as usize] = -Nplane.a * (*plight).w;
+    (*pout).__bindgen_anon_1.m[1 as usize][0 as usize] = -Nplane.b * (*plight).x;
+    (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = dot - Nplane.b * (*plight).y;
+    (*pout).__bindgen_anon_1.m[1 as usize][2 as usize] = -Nplane.b * (*plight).z;
+    (*pout).__bindgen_anon_1.m[1 as usize][3 as usize] = -Nplane.b * (*plight).w;
+    (*pout).__bindgen_anon_1.m[2 as usize][0 as usize] = -Nplane.c * (*plight).x;
+    (*pout).__bindgen_anon_1.m[2 as usize][1 as usize] = -Nplane.c * (*plight).y;
+    (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = dot - Nplane.c * (*plight).z;
+    (*pout).__bindgen_anon_1.m[2 as usize][3 as usize] = -Nplane.c * (*plight).w;
+    (*pout).__bindgen_anon_1.m[3 as usize][0 as usize] = -Nplane.d * (*plight).x;
+    (*pout).__bindgen_anon_1.m[3 as usize][1 as usize] = -Nplane.d * (*plight).y;
+    (*pout).__bindgen_anon_1.m[3 as usize][2 as usize] = -Nplane.d * (*plight).z;
+    (*pout).__bindgen_anon_1.m[3 as usize][3 as usize] = dot - Nplane.d * (*plight).w;
     return pout;
 }
 #[no_mangle]
@@ -1021,9 +1021,9 @@ pub unsafe extern "system" fn D3DXMatrixTranslation(
     z: FLOAT,
 ) -> *mut D3DXMATRIX {
     D3DXMatrixIdentity(pout);
-    (*pout).m[3 as usize][0 as usize] = x;
-    (*pout).m[3 as usize][1 as usize] = y;
-    (*pout).m[3 as usize][2 as usize] = z;
+    (*pout).__bindgen_anon_1.m[3 as usize][0 as usize] = x;
+    (*pout).__bindgen_anon_1.m[3 as usize][1 as usize] = y;
+    (*pout).__bindgen_anon_1.m[3 as usize][2 as usize] = z;
     return pout;
 }
 
@@ -1052,8 +1052,8 @@ unsafe extern "C" fn impl_from_ID3DXMatrixStack(iface: *mut ID3DXMatrixStack) ->
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(ID3DXMatrixStackImpl, ID3DXMatrixStack_iface)) as *mut ID3DXMatrixStackImpl
 }
 unsafe extern "system" fn ID3DXMatrixStackImpl_QueryInterface(iface: *mut ID3DXMatrixStack, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &IID_ID3DXMatrixStack) != 0
-        || IsEqualGUID!(riid, &IID_IUnknown) != 0
+    if IsEqualGUID!(riid, &IID_ID3DXMatrixStack) != false
+        || IsEqualGUID!(riid, &IID_IUnknown) != false
     {
         ID3DXMatrixStack_AddRef(iface);
         *out = iface as *mut core::ffi::c_void;
@@ -1861,10 +1861,10 @@ pub unsafe extern "system" fn D3DXVec2Normalize(pout: *mut D3DXVECTOR2, pv: *con
 pub unsafe extern "system" fn D3DXVec2Transform(pout: *mut D3DXVECTOR4, pv: *const D3DXVECTOR2, pm: *const D3DXMATRIX) -> *mut D3DXVECTOR4 {
     let mut out: D3DXVECTOR4 = core::mem::zeroed();
 
-    out.x = (*pm).m[0][0] * (*pv).x + (*pm).m[1][0] * (*pv).y + (*pm).m[3][0];
-    out.y = (*pm).m[0][1] * (*pv).x + (*pm).m[1][1] * (*pv).y + (*pm).m[3][1];
-    out.z = (*pm).m[0][2] * (*pv).x + (*pm).m[1][2] * (*pv).y + (*pm).m[3][2];
-    out.w = (*pm).m[0][3] * (*pv).x + (*pm).m[1][3] * (*pv).y + (*pm).m[3][3];
+    out.x = (*pm).__bindgen_anon_1.m[0][0] * (*pv).x + (*pm).__bindgen_anon_1.m[1][0] * (*pv).y + (*pm).__bindgen_anon_1.m[3][0];
+    out.y = (*pm).__bindgen_anon_1.m[0][1] * (*pv).x + (*pm).__bindgen_anon_1.m[1][1] * (*pv).y + (*pm).__bindgen_anon_1.m[3][1];
+    out.z = (*pm).__bindgen_anon_1.m[0][2] * (*pv).x + (*pm).__bindgen_anon_1.m[1][2] * (*pv).y + (*pm).__bindgen_anon_1.m[3][2];
+    out.w = (*pm).__bindgen_anon_1.m[0][3] * (*pv).x + (*pm).__bindgen_anon_1.m[1][3] * (*pv).y + (*pm).__bindgen_anon_1.m[3][3];
     *pout = out;
     return pout;
 }
@@ -2140,11 +2140,11 @@ pub unsafe extern "system" fn D3DXVec3TransformCoord(pout: *mut D3DXVECTOR3, pv:
     let mut out: D3DXVECTOR3 = core::mem::zeroed();
     let mut norm: FLOAT;
 
-    norm = (*pm).m[0 as usize][3 as usize] * (*pv).x + (*pm).m[1 as usize][3 as usize] * (*pv).y + (*pm).m[2 as usize][3 as usize] * (*pv).z + (*pm).m[3 as usize][3 as usize];
+    norm = (*pm).__bindgen_anon_1.m[0 as usize][3 as usize] * (*pv).x + (*pm).__bindgen_anon_1.m[1 as usize][3 as usize] * (*pv).y + (*pm).__bindgen_anon_1.m[2 as usize][3 as usize] * (*pv).z + (*pm).__bindgen_anon_1.m[3 as usize][3 as usize];
 
-    out.x = ((*pm).m[0 as usize][0 as usize] * (*pv).x + (*pm).m[1 as usize][0 as usize] * (*pv).y + (*pm).m[2 as usize][0 as usize] * (*pv).z + (*pm).m[3 as usize][0 as usize]) / norm;
-    out.y = ((*pm).m[0 as usize][1 as usize] * (*pv).x + (*pm).m[1 as usize][1 as usize] * (*pv).y + (*pm).m[2 as usize][1 as usize] * (*pv).z + (*pm).m[3 as usize][1 as usize]) / norm;
-    out.z = ((*pm).m[0 as usize][2 as usize] * (*pv).x + (*pm).m[1 as usize][2 as usize] * (*pv).y + (*pm).m[2 as usize][2 as usize] * (*pv).z + (*pm).m[3 as usize][2 as usize]) / norm;
+    out.x = ((*pm).__bindgen_anon_1.m[0 as usize][0 as usize] * (*pv).x + (*pm).__bindgen_anon_1.m[1 as usize][0 as usize] * (*pv).y + (*pm).__bindgen_anon_1.m[2 as usize][0 as usize] * (*pv).z + (*pm).__bindgen_anon_1.m[3 as usize][0 as usize]) / norm;
+    out.y = ((*pm).__bindgen_anon_1.m[0 as usize][1 as usize] * (*pv).x + (*pm).__bindgen_anon_1.m[1 as usize][1 as usize] * (*pv).y + (*pm).__bindgen_anon_1.m[2 as usize][1 as usize] * (*pv).z + (*pm).__bindgen_anon_1.m[3 as usize][1 as usize]) / norm;
+    out.z = ((*pm).__bindgen_anon_1.m[0 as usize][2 as usize] * (*pv).x + (*pm).__bindgen_anon_1.m[1 as usize][2 as usize] * (*pv).y + (*pm).__bindgen_anon_1.m[2 as usize][2 as usize] * (*pv).z + (*pm).__bindgen_anon_1.m[3 as usize][2 as usize]) / norm;
 
     *pout = out;
 
@@ -3499,11 +3499,11 @@ pub unsafe extern "system" fn D3DXIntersectTri(
             if !pdist.is_null() {
                 *pdist = fabsf(vec.z);
             }
-            return TRUE;
+            return (TRUE) as BOOL;
         }
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSphereBoundProbe(center: *const D3DXVECTOR3, radius: f32, ray_position: *const D3DXVECTOR3, ray_direction: *const D3DXVECTOR3) -> BOOL {
@@ -3516,7 +3516,7 @@ pub unsafe extern "system" fn D3DXSphereBoundProbe(center: *const D3DXVECTOR3, r
     D3DXVec3Subtract(&mut difference, ray_position, center);
     c = D3DXVec3LengthSq(&mut difference) - radius * radius;
     if c < 0.0f32 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     a = D3DXVec3LengthSq(ray_direction);
     b = D3DXVec3Dot(&mut difference, ray_direction);
@@ -3549,7 +3549,7 @@ pub unsafe extern "system" fn D3DXBoxBoundProbe(
     }
 
     if tmax < 0.0f32 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     div = 1.0f32 / (*praydirection).y;
@@ -3562,7 +3562,7 @@ pub unsafe extern "system" fn D3DXBoxBoundProbe(
     }
 
     if tymax < 0.0f32 || tmin > tymax || tymin > tmax {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if tymin > tmin {
@@ -3582,10 +3582,10 @@ pub unsafe extern "system" fn D3DXBoxBoundProbe(
     }
 
     if tzmax < 0.0f32 || tmin > tzmax || tzmin > tmax {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]

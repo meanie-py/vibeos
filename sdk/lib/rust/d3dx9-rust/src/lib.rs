@@ -22,7 +22,7 @@ pub mod d3dx9_36 {
     pub mod d3dx_helpers;
     pub mod effect;
     pub mod font;
-    pub mod guid;
+    // guid.c stays C: GUID definitions only, compiled into each cell.
     pub mod line;
     pub mod main;
     pub mod math;

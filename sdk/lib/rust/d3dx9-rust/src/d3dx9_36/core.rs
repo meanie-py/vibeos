@@ -17,7 +17,7 @@ unsafe extern "C" fn impl_from_ID3DXBuffer(iface: *mut ID3DXBuffer) -> *mut ID3D
 }
 
 unsafe extern "system" fn ID3DXBufferImpl_QueryInterface(iface: *mut ID3DXBuffer, riid: *const IID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 || IsEqualGUID!(riid, &raw const IID_ID3DXBuffer) != 0
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false || IsEqualGUID!(riid, &raw const IID_ID3DXBuffer) != false
     {
         IUnknown_AddRef(iface);
         *out = iface as *mut core::ffi::c_void;

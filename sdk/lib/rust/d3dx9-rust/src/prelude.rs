@@ -7,6 +7,9 @@ pub use crate::types::*;
 pub use core::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ushort, c_void};
 // C's `size_t`: bindgen spells it `usize` inline, so no island carries the name the C uses.
 pub type size_t = usize;
+// wine/rbtree.h (sdk/lib/rust/winerbtree-rust), expanded against this island's rb_entry/rb_tree.
+winerbtree_rust::wine_rb_inlines!();
+pub use winerbtree_rust::{RB_ENTRY_VALUE, WINE_RB_ENTRY_VALUE};
 // <stdint.h>/<stddef.h> names: no island allowlists those headers (ddraw used 26 of them).
 // Fixed-width, so identical on every target; an island that does carry one shadows nothing
 // (a glob import never conflicts with an item the prelude defines).

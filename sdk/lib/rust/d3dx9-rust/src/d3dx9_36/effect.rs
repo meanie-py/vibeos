@@ -1147,7 +1147,7 @@ pub struct ID3DXEffectCompilerImpl {
 pub type PID3DXEffectCompilerImpl = *mut ID3DXEffectCompilerImpl;
 
 pub type walk_parameter_dep_func =
-    unsafe extern "C" fn(data: *mut core::ffi::c_void, param: *mut d3dx_parameter) -> BOOL;
+    Option<unsafe extern "C" fn(data: *mut core::ffi::c_void, param: *mut d3dx_parameter) -> BOOL>;
 unsafe extern "C" fn read_u32(ptr: *mut *const core::ffi::c_char) -> u32 {
     let mut u: u32 = 0;
     memcpy(
@@ -1246,7 +1246,7 @@ unsafe extern "C" fn get_valid_parameter_block(handle: D3DXHANDLE) -> *mut d3dx_
     }
 }
 unsafe extern "C" fn free_state(state: *mut d3dx_state) {
-    free_parameter(core::ptr::addr_of_mut!((*state).parameter), FALSE, FALSE);
+    free_parameter(core::ptr::addr_of_mut!((*state).parameter), (FALSE) as BOOL, (FALSE) as BOOL);
 }
 unsafe extern "C" fn free_object(object: *mut d3dx_object) {
     free((*object).data);
@@ -1347,7 +1347,7 @@ unsafe extern "C" fn free_parameter(param: *mut d3dx_parameter, element: BOOL, c
             free_parameter(
                 (*param).members.add(i as usize),
                 ((*param).element_count != 0) as BOOL,
-                TRUE,
+                (TRUE) as BOOL,
             );
             i = i.wrapping_add(1);
         }
@@ -1366,8 +1366,8 @@ unsafe extern "C" fn free_top_level_parameter(param: *mut d3dx_top_level_paramet
         while i < (*param).annotation_count {
             free_parameter(
                 (*param).annotations.offset(i as isize) as *mut d3dx_parameter,
-                FALSE,
-                FALSE,
+                (FALSE) as BOOL,
+                (FALSE) as BOOL,
             );
             i = i.wrapping_add(1);
         }
@@ -1376,8 +1376,8 @@ unsafe extern "C" fn free_top_level_parameter(param: *mut d3dx_top_level_paramet
     d3dx_pool_release_shared_parameter(param);
     free_parameter(
         &raw mut (*param).param,
-        FALSE,
-        FALSE,
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
     );
 }
 unsafe extern "C" fn free_pass(pass: *mut d3dx_pass) {
@@ -1390,7 +1390,7 @@ unsafe extern "C" fn free_pass(pass: *mut d3dx_pass) {
     if !(*pass).annotations.is_null() {
         i = 0;
         while i < (*pass).annotation_count {
-            free_parameter((*pass).annotations.add(i as usize), FALSE, FALSE);
+            free_parameter((*pass).annotations.add(i as usize), (FALSE) as BOOL, (FALSE) as BOOL);
             i = i.wrapping_add(1);
         }
         free((*pass).annotations as *mut core::ffi::c_void);
@@ -1427,8 +1427,8 @@ unsafe extern "C" fn free_technique(technique: *mut d3dx_technique) {
         while i < (*technique).annotation_count {
             free_parameter(
                 (*technique).annotations.add(i as usize),
-                FALSE,
-                FALSE,
+                (FALSE) as BOOL,
+                (FALSE) as BOOL,
             );
             i = i.wrapping_add(1);
         }
@@ -1942,7 +1942,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
     let mut param: *mut d3dx_parameter = &raw mut (*state).parameter;
     *param_value = core::ptr::null_mut();
     *out_param = core::ptr::null_mut();
-    *param_dirty = FALSE;
+    *param_dirty = (FALSE as i32);
     's_290: {
         match (*state).type_ as ::core::ffi::c_uint {
             ST_PARAMETER => {
@@ -1959,7 +1959,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
             }
             ST_ARRAY_SELECTOR => {
                 let mut array_idx: ::core::ffi::c_uint = 0;
-                static array_idx_param: d3dx_parameter = d3dx_parameter {
+                static mut array_idx_param: d3dx_parameter = d3dx_parameter {
                     magic_string: ::core::mem::transmute::<[u8; 4], [::core::ffi::c_char; 4]>(
                         *b"\0\0\0\0",
                     ),
@@ -2032,7 +2032,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
                     if update_all != 0
                         || is_param_eval_input_dirty((*param).param_eval, (*pass).update_version) != 0
                     {
-                        *param_dirty = TRUE;
+                        *param_dirty = (TRUE as i32);
                         return d3dx_evaluate_parameter((*param).param_eval, param, *param_value);
                     } else {
                         return D3D_OK;
@@ -2082,8 +2082,8 @@ unsafe extern "C" fn walk_parameter_tree(
     let mut i: core::ffi::c_uint;
     let member_count: core::ffi::c_uint;
 
-    if param_func(data, param) != 0 {
-        return TRUE;
+    if param_func.unwrap_unchecked()(data, param) != 0 {
+        return (TRUE) as BOOL;
     }
 
     member_count = if (*param).element_count != 0 {
@@ -2094,11 +2094,11 @@ unsafe extern "C" fn walk_parameter_tree(
     i = 0;
     while i < member_count {
         if walk_parameter_tree((*param).members.add(i as usize), param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn get_version_counter_ptr(effect: *mut d3dx_effect) -> *mut ULONG64 {
     if !(*effect).pool.is_null() {
@@ -2428,7 +2428,7 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
         },
     ];
 
-    let mut is_heap_buffer: BOOL = FALSE;
+    let mut is_heap_buffer: BOOL = (FALSE) as BOOL;
     let mut element_count: UINT;
     let mut buffer: *mut ::core::ffi::c_void = value_ptr;
     let mut value: D3DXVECTOR4 = core::mem::zeroed();
@@ -2454,7 +2454,7 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
                 ERR!("Out of memory.\n");
                 return E_OUTOFMEMORY;
             }
-            is_heap_buffer = TRUE;
+            is_heap_buffer = (TRUE) as BOOL;
         } else {
             assert!((const_tbl[op as usize].elem_size as usize) <= core::mem::size_of::<D3DXVECTOR4>());
             buffer = core::ptr::addr_of_mut!(value) as *mut ::core::ffi::c_void;
@@ -2737,7 +2737,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                     effect,
                     pass,
                     param,
-                    TRUE,
+                    (TRUE) as BOOL,
                     (update_all != 0 || param_dirty != 0) as BOOL,
                 );
             }
@@ -2769,7 +2769,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                     effect,
                     pass,
                     param,
-                    FALSE,
+                    (FALSE) as BOOL,
                     (update_all != 0 || param_dirty != 0) as BOOL,
                 );
             }
@@ -2829,7 +2829,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 &raw mut (*effect).current_material,
                 param_value,
             );
-            (*effect).material_updated = TRUE;
+            (*effect).material_updated = (TRUE as i32);
             return D3D_OK;
         }
         SC_NPATCHMODE => {
@@ -2889,7 +2889,7 @@ unsafe extern "C" fn d3dx9_apply_pass_states(effect: *mut d3dx_effect, pass: *mu
 
     if (*effect).light_updated != 0 {
         i = 0;
-        while (i as usize) < ARRAY_SIZE!((*effect).current_light) {
+        while (i as usize) < (ARRAY_SIZE!((*effect).current_light) as usize) {
             if ((*effect).light_updated & (1 << i)) != 0
                 && {
                     hr = SET_D3D_STATE(effect, SetLight, i, &raw mut (*effect).current_light[i as usize]);
@@ -2913,7 +2913,7 @@ unsafe extern "C" fn d3dx9_apply_pass_states(effect: *mut d3dx_effect, pass: *mu
         WARN!(b"Error setting material, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         ret = hr;
     }
-    (*effect).material_updated = FALSE;
+    (*effect).material_updated = (FALSE as i32);
 
     (*pass).update_version = new_update_version;
     ret
@@ -2928,7 +2928,7 @@ unsafe extern "C" fn param_set_data_pointer(param: *mut d3dx_parameter, data: *m
     };
     i = 0;
     while i < count {
-        param_set_data_pointer((*param).members.add(i as usize), member_data, TRUE, free_data);
+        param_set_data_pointer((*param).members.add(i as usize), member_data, (TRUE) as BOOL, free_data);
         if !data.is_null() {
             member_data = member_data.add((*(*param).members.add(i as usize)).bytes as usize);
         }
@@ -2970,11 +2970,11 @@ unsafe extern "C" fn is_same_parameter(param1_: *mut ::core::ffi::c_void, param2
             (*param2).members.add(i as usize),
         ) == 0
         {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn d3dx_pool_sync_shared_parameter(pool: *mut d3dx_effect_pool, param: *mut d3dx_top_level_parameter) -> HRESULT {
     let mut i: ::core::ffi::c_uint = 0;
@@ -3048,8 +3048,8 @@ unsafe extern "C" fn d3dx_pool_sync_shared_parameter(pool: *mut d3dx_effect_pool
             param_set_data_pointer(
                 core::ptr::addr_of_mut!((*param).param),
                 (*(*pool).shared_data.add(i as usize)).data as *mut u8,
-                FALSE,
-                TRUE,
+                (FALSE) as BOOL,
+                (TRUE) as BOOL,
             );
         }
 
@@ -3088,7 +3088,7 @@ unsafe extern "C" fn d3dx_pool_sync_shared_parameter(pool: *mut d3dx_effect_pool
 }
 unsafe extern "C" fn param_zero_data_func(dummy: *mut core::ffi::c_void, param: *mut d3dx_parameter) -> BOOL {
     (*param).data = core::ptr::null_mut();
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn d3dx_pool_release_shared_parameter(param: *mut d3dx_top_level_parameter) {
     let mut new_count: core::ffi::c_uint;
@@ -3119,7 +3119,7 @@ unsafe extern "C" fn d3dx_pool_release_shared_parameter(param: *mut d3dx_top_lev
         }
         walk_parameter_tree(
             core::ptr::addr_of_mut!((*param).param),
-            Some(param_zero_data_func as walk_parameter_dep_func),
+            Some(param_zero_data_func),
             core::ptr::null_mut(),
         );
     } else {
@@ -3142,8 +3142,8 @@ unsafe extern "C" fn impl_from_ID3DXEffect(iface: *mut ID3DXEffect) -> *mut d3dx
 }
 
 unsafe extern "system" fn d3dx_effect_QueryInterface(iface: *mut ID3DXEffect, riid: REFIID, object: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_ID3DXEffect)) != 0
+    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_ID3DXEffect)) != false
     {
         (*(*iface).lpVtbl).AddRef.unwrap_unchecked()(iface);
         *object = iface as *mut core::ffi::c_void;
@@ -3273,7 +3273,7 @@ unsafe extern "system" fn d3dx_effect_GetPassDesc(iface: *mut ID3DXEffect, pass_
                 (*pass).states.offset(i as isize),
                 &raw mut param_value,
                 &raw mut param,
-                FALSE,
+                (FALSE) as BOOL,
                 &raw mut param_dirty,
             );
             if hr < 0 {
@@ -3310,7 +3310,7 @@ unsafe extern "system" fn d3dx_effect_GetParameter(iface: *mut ID3DXEffect, para
 
     if parameter.is_null() {
         if index < (*effect).params.count {
-            return get_parameter_handle(core::ptr::addr_of_mut!((*(*effect).params.parameters.add(index as usize))).param);
+            return get_parameter_handle((*core::ptr::addr_of_mut!((*(*effect).params.parameters.add(index as usize)))).param);
         }
     } else {
         if !param.is_null() && (*param).element_count == 0 && index < (*param).member_count {
@@ -3468,14 +3468,14 @@ unsafe extern "system" fn d3dx_effect_GetFunction(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, index %u stub.\n", iface, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx_effect_GetFunctionByName(
     iface: *mut ID3DXEffect,
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, name %s stub.\n", iface, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 
 unsafe extern "system" fn d3dx_effect_GetAnnotation(iface: *mut ID3DXEffect, object: D3DXHANDLE, index: UINT) -> D3DXHANDLE {
@@ -3529,7 +3529,7 @@ unsafe extern "system" fn d3dx_effect_SetValue(iface: *mut ID3DXEffect, paramete
         return E_FAIL;
     }
     if !data.is_null() && (*param).bytes <= bytes {
-        return set_value(param, data, bytes, param_get_data_and_dirtify(effect, param, (*param).bytes, TRUE));
+        return set_value(param, data, bytes, param_get_data_and_dirtify(effect, param, (*param).bytes, (TRUE) as BOOL));
     }
     WARN!("Invalid argument specified.\n");
     return D3DERR_INVALIDCALL;
@@ -3620,7 +3620,7 @@ unsafe extern "system" fn d3dx_effect_SetBool(iface: *mut ID3DXEffect, parameter
     if !param.is_null() && (*param).element_count == 0 && (*param).rows == 1 && (*param).columns == 1
     {
         set_number(
-            param_get_data_and_dirtify(effect, param, core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, TRUE),
+            param_get_data_and_dirtify(effect, param, core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, (TRUE) as BOOL),
             (*param).type_,
             core::ptr::addr_of_mut!(b) as *const core::ffi::c_void,
             D3DXPT_BOOL,
@@ -3663,7 +3663,7 @@ unsafe extern "system" fn d3dx_effect_SetBoolArray(iface: *mut ID3DXEffect, para
                     effect,
                     param,
                     (size as usize).wrapping_mul(core::mem::size_of::<core::ffi::c_int>()) as core::ffi::c_uint,
-                    TRUE,
+                    (TRUE) as BOOL,
                 ) as *mut DWORD;
                 i = 0 as core::ffi::c_uint;
                 while i < size {
@@ -3911,7 +3911,7 @@ unsafe extern "system" fn d3dx_effect_SetIntArray(iface: *mut ID3DXEffect, param
 
         match (*param).class {
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS => {
-                data = param_get_data_and_dirtify(effect, param, size * core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, TRUE) as *mut DWORD;
+                data = param_get_data_and_dirtify(effect, param, size * core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, (TRUE) as BOOL) as *mut DWORD;
                 i = 0;
                 while i < size {
                     set_number(
@@ -4076,7 +4076,7 @@ unsafe extern "system" fn d3dx_effect_SetFloatArray(iface: *mut ID3DXEffect, par
 
         match (*param).class as core::ffi::c_uint {
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS => {
-                data = param_get_data_and_dirtify(effect, param, (size as usize * core::mem::size_of::<core::ffi::c_float>()) as core::ffi::c_uint, TRUE) as *mut DWORD;
+                data = param_get_data_and_dirtify(effect, param, (size as usize * core::mem::size_of::<core::ffi::c_float>()) as core::ffi::c_uint, (TRUE) as BOOL) as *mut DWORD;
                 i = 0;
                 while i < size {
                     set_number(
@@ -4151,7 +4151,7 @@ unsafe extern "system" fn d3dx_effect_SetVector(iface: *mut ID3DXEffect, paramet
                     tmp = tmp.wrapping_add(((max(min((*vector).x, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 16);
                     tmp = tmp.wrapping_add(((max(min((*vector).w, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 24);
 
-                    *(param_get_data_and_dirtify(effect, param, core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, TRUE) as *mut core::ffi::c_int) = tmp as core::ffi::c_int;
+                    *(param_get_data_and_dirtify(effect, param, core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, (TRUE) as BOOL) as *mut core::ffi::c_int) = tmp as core::ffi::c_int;
                     return D3D_OK;
                 }
                 if (*param).type_ as core::ffi::c_uint == D3DXPT_FLOAT {
@@ -4160,7 +4160,7 @@ unsafe extern "system" fn d3dx_effect_SetVector(iface: *mut ID3DXEffect, paramet
                             effect,
                             param,
                             ((*param).columns as usize).wrapping_mul(core::mem::size_of::<core::ffi::c_float>()) as core::ffi::c_uint,
-                            TRUE,
+                            (TRUE) as BOOL,
                         ),
                         vector as *const core::ffi::c_void,
                         ((*param).columns as usize).wrapping_mul(core::mem::size_of::<core::ffi::c_float>()),
@@ -4175,7 +4175,7 @@ unsafe extern "system" fn d3dx_effect_SetVector(iface: *mut ID3DXEffect, paramet
                         effect,
                         param,
                         ((*param).columns as usize).wrapping_mul(core::mem::size_of::<core::ffi::c_float>()) as core::ffi::c_uint,
-                        TRUE,
+                        (TRUE) as BOOL,
                     ),
                 );
                 return D3D_OK;
@@ -4228,7 +4228,7 @@ unsafe extern "system" fn d3dx_effect_SetVectorArray(iface: *mut ID3DXEffect, pa
 
         match (*param).class as core::ffi::c_uint {
             D3DXPC_VECTOR => {
-                data = param_get_data_and_dirtify(effect, param, count.wrapping_mul((*param).columns).wrapping_mul(core::mem::size_of::<f32>() as UINT), TRUE) as *mut BYTE;
+                data = param_get_data_and_dirtify(effect, param, count.wrapping_mul((*param).columns).wrapping_mul(core::mem::size_of::<f32>() as UINT), (TRUE) as BOOL) as *mut BYTE;
 
                 if (*param).type_ as core::ffi::c_uint == D3DXPT_FLOAT {
                     if (*param).columns == 4 {
@@ -4330,7 +4330,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrix(iface: *mut ID3DXEffect, paramet
                         param,
                         ((*param).rows.wrapping_mul((*param).columns) as usize)
                             .wrapping_mul(core::mem::size_of::<f32>()) as core::ffi::c_uint,
-                        TRUE,
+                        (TRUE) as BOOL,
                     ),
                 );
                 return D3D_OK;
@@ -4354,7 +4354,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrix(iface: *mut ID3DXEffect, paramet
     if !matrix.is_null() && !param.is_null() && (*param).element_count == 0 {
         match (*param).class {
             D3DXPC_MATRIX_ROWS => {
-                get_matrix(param, matrix, FALSE);
+                get_matrix(param, matrix, (FALSE) as BOOL);
                 return D3D_OK;
             }
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_OBJECT | D3DXPC_STRUCT => {}
@@ -4384,7 +4384,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrixArray(iface: *mut ID3DXEffect, pa
                     param,
                     (count.wrapping_mul((*param).rows).wrapping_mul((*param).columns) as usize)
                         .wrapping_mul(core::mem::size_of::<core::ffi::c_float>() as usize) as UINT,
-                    TRUE,
+                    (TRUE) as BOOL,
                 ) as *mut BYTE;
 
                 i = 0;
@@ -4435,7 +4435,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrixArray(iface: *mut ID3DXEffect, pa
                     get_matrix(
                         (*param).members.offset(i as isize) as *mut d3dx_parameter,
                         matrix.offset(i as isize) as *mut D3DXMATRIX,
-                        FALSE,
+                        (FALSE) as BOOL,
                     );
                     i = i.wrapping_add(1);
                 }
@@ -4456,7 +4456,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrixArray(iface: *mut ID3DXEffect, pa
     D3DERR_INVALIDCALL
 }
 
-unsafe extern "system" fn d3dx_effect_SetMatrixPointerArray(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, matrix: *const *const D3DXMATRIX, count: UINT) -> HRESULT {
+unsafe extern "system" fn d3dx_effect_SetMatrixPointerArray(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, matrix: *mut *const D3DXMATRIX, count: UINT) -> HRESULT {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
 
@@ -4470,7 +4470,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrixPointerArray(iface: *mut ID3DXEff
                     effect,
                     param,
                     count * (*param).rows * (*param).columns * core::mem::size_of::<f32>() as core::ffi::c_uint,
-                    TRUE,
+                    (TRUE) as BOOL,
                 ) as *mut BYTE;
 
                 i = 0;
@@ -4515,7 +4515,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrixPointerArray(iface: *mut ID3DXEff
                     get_matrix(
                         core::ptr::addr_of_mut!(*(*param).members.add(i as usize)),
                         *matrix.add(i as usize),
-                        FALSE,
+                        (FALSE) as BOOL,
                     );
                     i = i.wrapping_add(1);
                 }
@@ -4549,7 +4549,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrixTranspose(iface: *mut ID3DXEffect
                         ((*param).rows.wrapping_mul((*param).columns) as usize)
                             .wrapping_mul(core::mem::size_of::<core::ffi::c_float>() as usize)
                             as core::ffi::c_uint,
-                        TRUE,
+                        (TRUE) as BOOL,
                     ),
                 );
                 return D3D_OK;
@@ -4573,11 +4573,11 @@ unsafe extern "system" fn d3dx_effect_GetMatrixTranspose(iface: *mut ID3DXEffect
     if !matrix.is_null() && !param.is_null() && (*param).element_count == 0 {
         match (*param).class {
             D3DXPC_SCALAR | D3DXPC_VECTOR => {
-                get_matrix(param, matrix, FALSE);
+                get_matrix(param, matrix, (FALSE) as BOOL);
                 return D3D_OK;
             }
             D3DXPC_MATRIX_ROWS => {
-                get_matrix(param, matrix, TRUE);
+                get_matrix(param, matrix, (TRUE) as BOOL);
                 return D3D_OK;
             }
             D3DXPC_OBJECT | D3DXPC_STRUCT => {}
@@ -4607,7 +4607,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrixTransposeArray(iface: *mut ID3DXE
                     param,
                     (count.wrapping_mul((*param).rows).wrapping_mul((*param).columns) as usize)
                         .wrapping_mul(core::mem::size_of::<core::ffi::c_float>() as usize) as UINT,
-                    TRUE,
+                    (TRUE) as BOOL,
                 ) as *mut BYTE;
 
                 i = 0;
@@ -4655,7 +4655,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrixTransposeArray(iface: *mut ID3DXE
                     get_matrix(
                         (*param).members.add(i as usize) as *mut d3dx_parameter,
                         matrix.add(i as usize) as *mut D3DXMATRIX,
-                        TRUE,
+                        (TRUE) as BOOL,
                     );
                     i = i.wrapping_add(1);
                 }
@@ -4690,7 +4690,7 @@ unsafe extern "system" fn d3dx_effect_SetMatrixTransposePointerArray(iface: *mut
                         .wrapping_mul((*param).rows)
                         .wrapping_mul((*param).columns) as usize)
                         .wrapping_mul(core::mem::size_of::<core::ffi::c_float>() as usize) as core::ffi::c_uint,
-                    TRUE,
+                    (TRUE) as BOOL,
                 ) as *mut BYTE;
 
                 i = 0;
@@ -4742,7 +4742,7 @@ unsafe extern "system" fn d3dx_effect_GetMatrixTransposePointerArray(iface: *mut
                     get_matrix(
                         core::ptr::addr_of_mut!(*(*param).members.add(i as usize)),
                         *matrix.add(i as usize),
-                        TRUE,
+                        (TRUE) as BOOL,
                     );
                     i = i.wrapping_add(1);
                 }
@@ -4769,7 +4769,7 @@ unsafe extern "system" fn d3dx_effect_SetString(iface: *mut ID3DXEffect, paramet
 
     if !param.is_null() && (*param).type_ == D3DXPT_STRING {
         return set_string(
-            param_get_data_and_dirtify(effect, param, core::mem::size_of::<*mut core::ffi::c_void>() as core::ffi::c_uint, TRUE) as *mut PCHAR,
+            param_get_data_and_dirtify(effect, param, core::mem::size_of::<*mut core::ffi::c_void>() as core::ffi::c_uint, (TRUE) as BOOL) as *mut PCHAR,
             string,
         );
     }
@@ -4960,7 +4960,7 @@ unsafe extern "system" fn d3dx_effect_ValidateTechnique(iface: *mut ID3DXEffect,
                         (*pass).states.offset(j as isize),
                         &raw mut param_value,
                         &raw mut param,
-                        FALSE,
+                        (FALSE) as BOOL,
                         &raw mut param_dirty,
                     );
                     if hr < 0 {
@@ -5023,7 +5023,7 @@ unsafe extern "C" fn walk_param_eval_dep(param_eval: *mut d3dx_param_eval, param
     let mut param_count: u32;
 
     if param_eval.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     params = (*param_eval).shader_inputs.inputs_param;
@@ -5031,7 +5031,7 @@ unsafe extern "C" fn walk_param_eval_dep(param_eval: *mut d3dx_param_eval, param
     i = 0;
     while i < param_count {
         if walk_parameter_dep(*params.add(i as usize), param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
@@ -5041,21 +5041,21 @@ unsafe extern "C" fn walk_param_eval_dep(param_eval: *mut d3dx_param_eval, param
     i = 0;
     while i < param_count {
         if walk_parameter_dep(*params.add(i as usize), param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn walk_state_dep(state: *mut d3dx_state, param_func: walk_parameter_dep_func, data: *mut core::ffi::c_void) -> BOOL {
     if (*state).type_ == ST_CONSTANT && is_param_type_sampler((*state).parameter.type_) != 0 {
         if walk_parameter_dep(core::ptr::addr_of_mut!((*state).parameter), param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
     } else if (*state).type_ == ST_ARRAY_SELECTOR || (*state).type_ == ST_PARAMETER {
         if walk_parameter_dep((*state).referenced_param, param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
     }
     walk_param_eval_dep((*state).parameter.param_eval, param_func, data)
@@ -5065,12 +5065,12 @@ unsafe extern "C" fn walk_parameter_dep(param: *mut d3dx_parameter, param_func: 
     let mut i: core::ffi::c_uint;
     let mut member_count: core::ffi::c_uint;
 
-    if param_func(data, param) != 0 {
-        return TRUE;
+    if param_func.unwrap_unchecked()(data, param) != 0 {
+        return (TRUE) as BOOL;
     }
 
     if walk_param_eval_dep((*param).param_eval, param_func, data) != 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     if (*param).class as core::ffi::c_uint == D3DXPC_OBJECT as core::ffi::c_uint
@@ -5090,13 +5090,13 @@ unsafe extern "C" fn walk_parameter_dep(param: *mut d3dx_parameter, param_func: 
             i = 0;
             while i < (*sampler).state_count {
                 if walk_state_dep((*sampler).states.add(i as usize), param_func, data) != 0 {
-                    return TRUE;
+                    return (TRUE) as BOOL;
                 }
                 i = i.wrapping_add(1);
             }
             sampler_idx = sampler_idx.wrapping_add(1);
         }
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     member_count = if (*param).element_count != 0 {
@@ -5107,12 +5107,12 @@ unsafe extern "C" fn walk_parameter_dep(param: *mut d3dx_parameter, param_func: 
     i = 0;
     while i < member_count {
         if walk_param_eval_dep((*(*param).members.add(i as usize)).param_eval, param_func, data) != 0 {
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn is_parameter_used(param: *mut d3dx_parameter, tech: *mut d3dx_technique) -> BOOL {
     let mut i: core::ffi::c_uint;
@@ -5120,7 +5120,7 @@ unsafe extern "C" fn is_parameter_used(param: *mut d3dx_parameter, tech: *mut d3
     let mut pass: *mut d3dx_pass;
 
     if tech.is_null() || param.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     i = 0;
@@ -5134,13 +5134,13 @@ unsafe extern "C" fn is_parameter_used(param: *mut d3dx_parameter, tech: *mut d3
                 param as *mut core::ffi::c_void,
             ) != 0
             {
-                return TRUE;
+                return (TRUE) as BOOL;
             }
             j = j.wrapping_add(1);
         }
         i = i.wrapping_add(1);
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "system" fn d3dx_effect_IsParameterUsed(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, technique: D3DXHANDLE) -> BOOL {
@@ -5235,7 +5235,7 @@ unsafe extern "system" fn d3dx_effect_BeginPass(iface: *mut ID3DXEffect, pass: U
         hr = d3dx9_apply_pass_states(
             effect,
             (*technique).passes.add(pass as usize),
-            TRUE,
+            (TRUE) as BOOL,
         );
         if hr >= 0 {
             (*effect).active_pass = (*technique).passes.add(pass as usize);
@@ -5254,7 +5254,7 @@ unsafe extern "system" fn d3dx_effect_CommitChanges(iface: *mut ID3DXEffect) -> 
         WARN!("Called without an active pass.\n");
         return D3D_OK;
     }
-    d3dx9_apply_pass_states(effect, (*effect).active_pass, FALSE)
+    d3dx9_apply_pass_states(effect, (*effect).active_pass, (FALSE) as BOOL)
 }
 
 unsafe extern "system" fn d3dx_effect_EndPass(iface: *mut ID3DXEffect) -> HRESULT {
@@ -5292,7 +5292,7 @@ unsafe extern "system" fn d3dx_effect_End(iface: *mut ID3DXEffect) -> HRESULT {
         }
     }
 
-    (*effect).started = FALSE;
+    (*effect).started = (FALSE as i32);
 
     D3D_OK
 }
@@ -5324,29 +5324,29 @@ unsafe extern "C" fn param_on_lost_device(_data: *mut ::core::ffi::c_void, param
         if t == D3DXPT_TEXTURE || t == D3DXPT_TEXTURE1D || t == D3DXPT_TEXTURE2D {
             texture = *((*param).data as *mut *mut IDirect3DTexture9);
             if texture.is_null() {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             IDirect3DTexture9_GetLevelDesc(texture, 0, &mut surface_desc);
             if surface_desc.Pool != D3DPOOL_DEFAULT {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
         } else if t == D3DXPT_TEXTURE3D {
             volume_texture = *((*param).data as *mut *mut IDirect3DVolumeTexture9);
             if volume_texture.is_null() {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             IDirect3DVolumeTexture9_GetLevelDesc(volume_texture, 0, &mut volume_desc);
             if volume_desc.Pool != D3DPOOL_DEFAULT {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
         } else if t == D3DXPT_TEXTURECUBE {
             cube_texture = *((*param).data as *mut *mut IDirect3DCubeTexture9);
             if cube_texture.is_null() {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             IDirect3DCubeTexture9_GetLevelDesc(cube_texture, 0, &mut surface_desc);
             if surface_desc.Pool != D3DPOOL_DEFAULT {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
         } else {
             return FALSE;
@@ -5474,9 +5474,9 @@ unsafe extern "system" fn d3dx_effect_ApplyParameterBlock(iface: *mut ID3DXEffec
     while (record as *mut u8) < (*block).buffer.add((*block).offset as usize) {
         set_value(
             (*record).param,
-            record.add(1),
+            (record.add(1)).cast_const().cast(),
             (*record).bytes,
-            param_get_data_and_dirtify((*block).effect, (*record).param, (*record).bytes, TRUE),
+            param_get_data_and_dirtify((*block).effect, (*record).param, (*record).bytes, (TRUE) as BOOL),
         );
         record = (record as *mut u8).add(get_recorded_parameter_size(record) as usize) as *mut d3dx_recorded_parameter;
     }
@@ -5700,7 +5700,7 @@ unsafe extern "system" fn d3dx_effect_SetRawValue(iface: *mut ID3DXEffect, param
                 effect,
                 param,
                 if byte_offset == 0 { bytes } else { (*param).bytes },
-                TRUE,
+                (TRUE) as BOOL,
             ) as *mut u8;
             memcpy(
                 dst_data.offset(byte_offset as isize) as *mut core::ffi::c_void,
@@ -5733,7 +5733,7 @@ unsafe extern "system" fn d3dx_effect_SetRawValue(iface: *mut ID3DXEffect, param
                 effect,
                 param,
                 if byte_offset == 0 { bytes } else { (*param).bytes },
-                TRUE,
+                (TRUE) as BOOL,
             ) as *mut u8;
             dst_elem = dst_data.offset(byte_offset as isize) as *mut D3DXMATRIX;
             i = 0;
@@ -5833,7 +5833,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameter(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, parameter %p, index %u stub!\n", iface, parameter, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterByName(
     iface: *mut ID3DXEffectCompiler,
@@ -5841,7 +5841,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterByName(
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, parameter %p, name %s stub!\n", iface, parameter, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterBySemantic(
     iface: *mut ID3DXEffectCompiler,
@@ -5849,7 +5849,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterBySemantic(
     semantic: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, parameter %p, semantic %s stub!\n", iface, parameter, debugstr_a(semantic));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterElement(
     iface: *mut ID3DXEffectCompiler,
@@ -5857,21 +5857,21 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetParameterElement(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, parameter %p, index %u stub!\n", iface, parameter, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetTechnique(
     iface: *mut ID3DXEffectCompiler,
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, index %u stub!\n", iface, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetTechniqueByName(
     iface: *mut ID3DXEffectCompiler,
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, name %s stub!\n", iface, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetPass(
     iface: *mut ID3DXEffectCompiler,
@@ -5879,7 +5879,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetPass(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, technique %p, index %u stub!\n", iface, technique, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetPassByName(
     iface: *mut ID3DXEffectCompiler,
@@ -5887,21 +5887,21 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetPassByName(
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, technique %p, name %s stub!\n", iface, technique, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFunction(
     iface: *mut ID3DXEffectCompiler,
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, index %u stub!\n", iface, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFunctionByName(
     iface: *mut ID3DXEffectCompiler,
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, name %s stub!\n", iface, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetAnnotation(
     iface: *mut ID3DXEffectCompiler,
@@ -5909,7 +5909,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetAnnotation(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, object %p, index %u stub!\n", iface, object, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetAnnotationByName(
     iface: *mut ID3DXEffectCompiler,
@@ -5917,7 +5917,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetAnnotationByName(
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, object %p, name %s stub!\n", iface, object, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_SetValue(
     iface: *mut ID3DXEffectCompiler,
@@ -6874,7 +6874,7 @@ unsafe extern "C" fn d3dx_parse_state(
     (*state).type_ = ST_CONSTANT;
 
     (*state).operation = read_u32(ptr);
-    if (*state).operation as usize >= ARRAY_SIZE!(state_table) {
+    if (*state).operation as usize >= (ARRAY_SIZE!(state_table) as usize) {
         WARN!(b"Unknown state operation %u.\n\0".as_ptr() as PCHAR, (*state).operation);
         return D3DERR_INVALIDCALL;
     }
@@ -6945,7 +6945,7 @@ unsafe extern "C" fn d3dx_parse_state(
         return D3D_OK;
     }
 
-    free_parameter(param, FALSE, FALSE);
+    free_parameter(param, (FALSE) as BOOL, (FALSE) as BOOL);
 
     return hr;
 }
@@ -7014,8 +7014,8 @@ unsafe extern "C" fn d3dx_parse_effect_parameter(effect: *mut d3dx_effect, param
             while i < (*param).annotation_count {
                 free_parameter(
                     (*param).annotations.add(i as usize),
-                    FALSE,
-                    FALSE,
+                    (FALSE) as BOOL,
+                    (FALSE) as BOOL,
                 );
                 i = i.wrapping_add(1);
             }
@@ -7111,8 +7111,8 @@ unsafe extern "C" fn d3dx_parse_effect_pass(
         while i < (*pass).annotation_count {
             free_parameter(
                 (*pass).annotations.add(i as usize),
-                FALSE,
-                FALSE,
+                (FALSE) as BOOL,
+                (FALSE) as BOOL,
             );
             i = i.wrapping_add(1);
         }
@@ -7218,8 +7218,8 @@ unsafe extern "C" fn d3dx_parse_effect_technique(effect: *mut d3dx_effect, techn
         while i < (*technique).annotation_count {
             free_parameter(
                 (*technique).annotations.add(i as usize),
-                FALSE,
-                FALSE,
+                (FALSE) as BOOL,
+                (FALSE) as BOOL,
             );
             i = i.wrapping_add(1);
         }
@@ -7262,7 +7262,7 @@ unsafe extern "C" fn d3dx9_create_object(effect: *mut d3dx_effect, object: *mut 
             );
             if hr < 0 {
                 WARN!(b"Failed to create vertex shader.\n\0".as_ptr() as PCHAR);
-                (*object).creation_failed = TRUE;
+                (*object).creation_failed = (TRUE as i32);
             }
         }
         D3DXPT_PIXELSHADER => {
@@ -7273,7 +7273,7 @@ unsafe extern "C" fn d3dx9_create_object(effect: *mut d3dx_effect, object: *mut 
             );
             if hr < 0 {
                 WARN!(b"Failed to create pixel shader.\n\0".as_ptr() as PCHAR);
-                (*object).creation_failed = TRUE;
+                (*object).creation_failed = (TRUE as i32);
             }
         }
         _ => {}
@@ -7594,7 +7594,7 @@ unsafe extern "C" fn d3dx_parse_resource(
 }
 unsafe extern "C" fn param_set_top_level_param(top_level_param: *mut core::ffi::c_void, param: *mut d3dx_parameter) -> BOOL {
     (*param).top_level_param = top_level_param as *mut d3dx_top_level_parameter;
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn d3dx_parse_effect(
     effect: *mut d3dx_effect,
@@ -8198,7 +8198,7 @@ pub unsafe extern "system" fn D3DXCreateEffect(
     effect: *mut *mut ID3DXEffect,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
-    TRACE!("device %p, data %p, data_size %u, defines %p, include %p, flags %#lx, pool %p, " "effect %p, messages %p.\n", device, data, data_size, defines, include, flags, pool, effect, messages);
+    TRACE!("device %p, data %p, data_size %u, defines %p, include %p, flags %#lx, pool %p, effect %p, messages %p.\n", device, data, data_size, defines, include, flags, pool, effect, messages);
     D3DXCreateEffectEx(device, data, data_size, defines, include, core::ptr::null(), flags, pool, effect, messages)
 }
 unsafe extern "C" fn d3dx9_effect_compiler_init(
@@ -8292,8 +8292,8 @@ unsafe extern "C" fn free_effect_pool(pool: *mut d3dx_effect_pool) {
                     (**(*(*pool).shared_data.add(i as usize)).parameters.add(0 as usize)).param
                 ),
                 core::ptr::null_mut(),
-                FALSE,
-                TRUE,
+                (FALSE) as BOOL,
+                (TRUE) as BOOL,
             );
             (**(*(*pool).shared_data.add(i as usize)).parameters.add(0 as usize)).shared_data =
                 core::ptr::null_mut();

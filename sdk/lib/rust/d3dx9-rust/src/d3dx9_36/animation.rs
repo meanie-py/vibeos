@@ -28,8 +28,8 @@ unsafe extern "C" fn impl_from_ID3DXAnimationController(iface: *mut ID3DXAnimati
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3dx9_animation_controller, ID3DXAnimationController_iface)) as *mut d3dx9_animation_controller
 }
 unsafe extern "system" fn d3dx9_animation_controller_QueryInterface(iface: *mut ID3DXAnimationController, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 ||
-        IsEqualGUID!(riid, &raw const IID_ID3DXAnimationController) != 0
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false ||
+        IsEqualGUID!(riid, &raw const IID_ID3DXAnimationController) != false
     {
         (*(*iface).lpVtbl).AddRef.unwrap_unchecked()(iface);
         *out = iface as *mut core::ffi::c_void;

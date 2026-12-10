@@ -2141,6 +2141,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "d3dx9-rust"
+version = "0.1.0"
+dependencies = [
+ "ntdll-sys",
+ "panic-common",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
+]
+
+[[package]]
 name = "d3dx9_24-cargo"
 version = "0.1.0"
 dependencies = [

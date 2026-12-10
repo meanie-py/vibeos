@@ -2473,7 +2473,7 @@ unsafe extern "C" fn d3dx_pixel_format_id_from_wic_pixel_format(guid: *const GUI
     let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
 
     while (i as usize) < ARRAY_SIZE!(wic_pixel_formats) as usize {
-        if IsEqualGUID!(wic_pixel_formats[i as usize].wic_guid, guid) != 0 {
+        if IsEqualGUID!(wic_pixel_formats[i as usize].wic_guid, guid) != false {
             return wic_pixel_formats[i as usize].d3dx_pixel_format;
         }
         i = i.wrapping_add(1);
@@ -2508,13 +2508,13 @@ unsafe extern "C" fn d3dx_pixel_format_id_from_dds_pixel_format(pixel_format: *c
         flags = DDS_PF_FOURCC;
     }
     i = 0;
-    while (i as usize) < ARRAY_SIZE!(dds_pixel_formats) {
+    while (i as usize) < (ARRAY_SIZE!(dds_pixel_formats) as usize) {
         let dds_pf: *const dds_pixel_format = core::ptr::addr_of!(dds_pixel_formats[i as usize].dds_pixel_format);
 
         if flags == (*dds_pf).flags {
             match flags & !(DDS_PF_ALPHA) {
                 DDS_PF_ALPHA_ONLY => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, FALSE, FALSE, FALSE, TRUE) != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (FALSE) as BOOL, (FALSE) as BOOL, (FALSE) as BOOL, (TRUE) as BOOL) != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
@@ -2524,27 +2524,27 @@ unsafe extern "C" fn d3dx_pixel_format_id_from_dds_pixel_format(pixel_format: *c
                     }
                 }
                 DDS_PF_INDEXED => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, FALSE, FALSE, FALSE, (*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (FALSE) as BOOL, (FALSE) as BOOL, (FALSE) as BOOL, ((*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL) as BOOL != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
                 DDS_PF_RGB => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, TRUE, TRUE, TRUE, (*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (TRUE) as BOOL, (TRUE) as BOOL, (TRUE) as BOOL, ((*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL) as BOOL != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
                 DDS_PF_LUMINANCE => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, TRUE, FALSE, FALSE, (*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (TRUE) as BOOL, (FALSE) as BOOL, (FALSE) as BOOL, ((*pixel_format).flags & DDS_PF_ALPHA as DWORD) as BOOL) as BOOL != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
                 DDS_PF_BUMPLUMINANCE => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, TRUE, TRUE, TRUE, FALSE) != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (TRUE) as BOOL, (TRUE) as BOOL, (TRUE) as BOOL, (FALSE) as BOOL) != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
                 DDS_PF_BUMPDUDV => {
-                    if dds_pixel_format_compare(pixel_format, dds_pf, TRUE, TRUE, TRUE, TRUE) != 0 {
+                    if dds_pixel_format_compare(pixel_format, dds_pf, (TRUE) as BOOL, (TRUE) as BOOL, (TRUE) as BOOL, (TRUE) as BOOL) != 0 {
                         return dds_pixel_formats[i as usize].d3dx_pixel_format;
                     }
                 }
@@ -2574,7 +2574,7 @@ unsafe extern "C" fn dds_pixel_format_from_d3dx_pixel_format_id(
 ) -> HRESULT {
     let mut pf: *const dds_pixel_format = core::ptr::null::<dds_pixel_format>();
     let mut i: uint32_t = 0;
-    while (i as usize) < ARRAY_SIZE!(dds_pixel_formats) {
+    while (i as usize) < (ARRAY_SIZE!(dds_pixel_formats) as usize) {
         if dds_pixel_formats[i as usize].d3dx_pixel_format as ::core::ffi::c_uint
             == d3dx_pixel_format as ::core::ffi::c_uint
         {
@@ -2919,7 +2919,7 @@ unsafe extern "C" fn d3dx_pixels_save_wic(
                 break 'exit;
             }
 
-            while i < ARRAY_SIZE!(tmp_palette) {
+            while i < (ARRAY_SIZE!(tmp_palette) as usize) {
                 let pe: *const PALETTEENTRY = (*pixels).palette.add(i) as *const PALETTEENTRY;
                 tmp_palette[i] = (((*pe).peFlags as WICColor) << 24)
                     | (((*pe).peRed as WICColor) << 16)
@@ -3461,11 +3461,11 @@ unsafe extern "C" fn d3dx_get_image_file_format_from_file_signature(src_data: *c
             && memcmp(src_data, (*signature).file_signature as *const core::ffi::c_void, (*signature).file_signature_len as size_t) == 0
         {
             *out_iff = (*signature).image_file_format;
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn dxt10_resource_dimension_to_d3dx_resource_type(resource_dimension: uint32_t) -> d3dx_resource_type {
     match resource_dimension {
@@ -3660,16 +3660,16 @@ unsafe extern "C" fn convert_dib_to_bmp(data: *mut *const core::ffi::c_void, siz
     let mut new_size: UINT;
 
     if *size < 4 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     header_size = *(*data as *const ULONG);
     if *size < header_size {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    if header_size == core::mem::size_of::<BITMAPINFOHEADER>()
-        || header_size == core::mem::size_of::<BITMAPV4HEADER>()
-        || header_size == core::mem::size_of::<BITMAPV5HEADER>()
+    if header_size == (core::mem::size_of::<BITMAPINFOHEADER>()) as u32
+        || header_size == (core::mem::size_of::<BITMAPV4HEADER>()) as u32
+        || header_size == (core::mem::size_of::<BITMAPV5HEADER>()) as u32
         || header_size == 64
     {
         let info_header = *data as *mut BITMAPINFOHEADER;
@@ -3683,12 +3683,12 @@ unsafe extern "C" fn convert_dib_to_bmp(data: *mut *const core::ffi::c_void, siz
             .wrapping_add(header_size)
             .wrapping_add((core::mem::size_of::<RGBQUAD>() as ULONG).wrapping_mul(count));
 
-        if (*info_header).biSize == core::mem::size_of::<BITMAPINFOHEADER>()
+        if (*info_header).biSize == (core::mem::size_of::<BITMAPINFOHEADER>()) as u32
             && (*info_header).biCompression == BI_BITFIELDS
         {
             offset = offset.wrapping_add(3 as ULONG * core::mem::size_of::<DWORD>() as ULONG);
         }
-    } else if header_size == core::mem::size_of::<BITMAPCOREHEADER>() {
+    } else if header_size == (core::mem::size_of::<BITMAPCOREHEADER>()) as u32 {
         let core_header = *data as *mut BITMAPCOREHEADER;
 
         if ((*core_header).bcBitCount as i32) <= 8 {
@@ -3699,13 +3699,13 @@ unsafe extern "C" fn convert_dib_to_bmp(data: *mut *const core::ffi::c_void, siz
             .wrapping_add(header_size)
             .wrapping_add((core::mem::size_of::<RGBTRIPLE>() as ULONG).wrapping_mul(count));
     } else {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    new_size = (*size).wrapping_add(core::mem::size_of::<BITMAPFILEHEADER>()) as UINT;
+    new_size = (*size).wrapping_add((core::mem::size_of::<BITMAPFILEHEADER>()) as _) as UINT;
     new_data = malloc(new_size as usize) as *mut BYTE;
     if new_data.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     CopyMemory!(
         new_data.add(core::mem::size_of::<BITMAPFILEHEADER>() as usize) as *mut core::ffi::c_void,
@@ -3723,7 +3723,7 @@ unsafe extern "C" fn convert_dib_to_bmp(data: *mut *const core::ffi::c_void, siz
     *data = new_data as *const core::ffi::c_void;
     *size = new_size as UINT;
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mut d3dx_image) -> BOOL {
     let mut size: ::core::ffi::c_uint = 0;
@@ -3735,7 +3735,7 @@ unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mu
         || (*image).image_file_format as ::core::ffi::c_uint
             != D3DX_IMAGE_FILE_FORMAT_BMP as ::core::ffi::c_uint
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     size = (*image)
@@ -3745,7 +3745,7 @@ unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mu
         .wrapping_mul(4 as UINT) as ::core::ffi::c_uint;
     buffer = malloc(size as size_t) as *mut BYTE;
     if buffer.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     hr = IWICBitmapFrameDecode_CopyPixels(
@@ -3758,7 +3758,7 @@ unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mu
     if hr < 0 {
         ERR!(b"Failed to copy pixels, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         free(buffer as *mut ::core::ffi::c_void);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     i = 0 as ::core::ffi::c_uint;
@@ -3769,13 +3769,13 @@ unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mu
         ) != 0
         {
             free(buffer as *mut ::core::ffi::c_void);
-            return TRUE;
+            return (TRUE) as BOOL;
         }
         i = i.wrapping_add(1);
     }
 
     free(buffer as *mut ::core::ffi::c_void);
-    FALSE
+    (FALSE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn debug_d3dx_image_file_format(format: d3dx_image_file_format) -> *const core::ffi::c_char {
@@ -4076,9 +4076,9 @@ unsafe extern "C" fn d3dx_image_tga_rle_decode_row(src: *mut *const uint8_t, mut
 unsafe extern "C" fn d3dx_image_tga_decode(src_data: *const ::core::ffi::c_void, src_data_size: uint32_t, src_header_size: uint32_t, image: *mut d3dx_image) -> HRESULT {
     let fmt_desc: *const pixel_format_desc = get_d3dx_pixel_format_info((*image).format);
     let header: *const tga_header = src_data as *const tga_header;
-    let right_to_left: BOOL = ((*header).image_descriptor as ::core::ffi::c_int & TGA_IMAGE_RIGHTTOLEFT != 0) as BOOL;
-    let bottom_to_top: BOOL = ((*header).image_descriptor as ::core::ffi::c_int & TGA_IMAGE_TOPTOBOTTOM == 0) as BOOL;
-    let is_rle: BOOL = ((*header).image_type as ::core::ffi::c_int & TGA_IMAGETYPE_RLE != 0) as BOOL;
+    let right_to_left: BOOL = ((*header).image_descriptor as ::core::ffi::c_int & (TGA_IMAGE_RIGHTTOLEFT as i32) != 0) as BOOL;
+    let bottom_to_top: BOOL = ((*header).image_descriptor as ::core::ffi::c_int & (TGA_IMAGE_TOPTOBOTTOM as i32) == 0) as BOOL;
+    let is_rle: BOOL = ((*header).image_type as ::core::ffi::c_int & (TGA_IMAGETYPE_RLE as i32) != 0) as BOOL;
     let mut img_buf: *mut uint8_t = ::core::ptr::null_mut::<uint8_t>();
     let mut src_row: *mut uint8_t = ::core::ptr::null_mut::<uint8_t>();
     let mut row_pitch: uint32_t = 0;
@@ -5854,7 +5854,7 @@ unsafe extern "C" fn d3dx_pixels_decompress(
                         if is_dst == 0 {
                             let mut block_buf_offset: core::ffi::c_uint = 0;
 
-                            decompress_bcn_block(
+                            (decompress_bcn_block.unwrap_unchecked())(
                                 src_ptr as *const core::ffi::c_void,
                                 block_buf.as_mut_ptr() as *mut core::ffi::c_void,
                                 block_buf_row_pitch as core::ffi::c_int,
@@ -5887,14 +5887,14 @@ unsafe extern "C" fn d3dx_pixels_decompress(
                                             .wrapping_mul((*uncompressed_desc).bytes_per_pixel as uint32_t),
                                     ) as isize,
                             ) as *mut uint8_t;
-                            decompress_bcn_block(
+                            (decompress_bcn_block.unwrap_unchecked())(
                                 src_ptr as *const core::ffi::c_void,
                                 dst_ptr as *mut core::ffi::c_void,
                                 uncompressed_row_pitch as core::ffi::c_int,
                             );
                         }
                     } else if is_dst == 0 {
-                        decompress_bcn_block(
+                        (decompress_bcn_block.unwrap_unchecked())(
                             src_ptr as *const core::ffi::c_void,
                             dst_ptr as *mut core::ffi::c_void,
                             uncompressed_row_pitch as core::ffi::c_int,
@@ -6746,7 +6746,7 @@ pub unsafe extern "C" fn d3dx_load_file(path: *const WCHAR, data: *mut *mut core
         core::ptr::null_mut(),
     );
     if file == INVALID_HANDLE_VALUE {
-        return ERROR_FILE_NOT_FOUND;
+        return (ERROR_FILE_NOT_FOUND) as HRESULT;
     }
 
     *size = GetFileSize(file, core::ptr::null_mut()) as uint32_t;

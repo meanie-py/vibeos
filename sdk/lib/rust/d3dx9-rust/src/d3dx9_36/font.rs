@@ -44,8 +44,8 @@ unsafe extern "C" fn impl_from_ID3DXFont(iface: *mut ID3DXFont) -> *mut d3dx_fon
 }
 
 unsafe extern "system" fn ID3DXFontImpl_QueryInterface(iface: *mut ID3DXFont, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_ID3DXFont)) != 0
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_ID3DXFont)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
     {
         IUnknown_AddRef(iface as *mut _);
         *out = iface as *mut core::ffi::c_void;
@@ -1060,7 +1060,7 @@ pub unsafe extern "system" fn D3DXCreateFontIndirectA(
     memcpy(
         &mut widedesc as *mut D3DXFONT_DESCW as *mut core::ffi::c_void,
         desc as *const core::ffi::c_void,
-        FIELD_OFFSET!(D3DXFONT_DESCA, FaceName),
+        (FIELD_OFFSET!(D3DXFONT_DESCA, FaceName)) as usize,
     );
     MultiByteToWideChar(
         CP_ACP,

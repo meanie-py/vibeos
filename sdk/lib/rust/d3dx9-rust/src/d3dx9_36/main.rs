@@ -5,14 +5,14 @@ use core::ffi::c_void;
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(inst: HINSTANCE, reason: DWORD, reserved: *mut core::ffi::c_void) -> BOOL {
     match reason {
-        DLL_WINE_PREATTACH if false => return FALSE,
+        DLL_WINE_PREATTACH if false => return (FALSE as i32),
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(inst as HMODULE);
         }
         _ => {}
     }
     let _ = reserved;
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]

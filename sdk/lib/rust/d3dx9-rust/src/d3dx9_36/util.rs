@@ -311,7 +311,7 @@ pub unsafe extern "C" fn d3dximage_info_from_d3dx_image(
     let rtype: D3DRESOURCETYPE = d3dresourcetype_from_d3dx_resource_type((*image).resource_type);
 
     if rtype == D3DRTYPE_FORCE_DWORD || iff == D3DXIFF_FORCE_DWORD {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     match (*image).format {
@@ -331,7 +331,7 @@ pub unsafe extern "C" fn d3dximage_info_from_d3dx_image(
         _ => {
             let fmt: D3DFORMAT = d3dformat_from_d3dx_pixel_format_id((*image).format);
             if fmt == D3DFMT_UNKNOWN {
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             (*info).Format = fmt;
         }
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn d3dximage_info_from_d3dx_image(
     (*info).Depth = (*image).size.depth;
     (*info).MipLevels = (*image).mip_levels;
     (*info).ResourceType = rtype;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn d3dx9_buffer_destroy(d3dx_buffer: *mut d3dx_buffer) {
     let buffer_iface: *mut ID3DXBuffer = (*d3dx_buffer).buffer_iface as *mut ID3DXBuffer;
@@ -361,7 +361,7 @@ unsafe extern "C" fn d3dx9_buffer_create(size: ::core::ffi::c_uint, buffer: *mut
         return hr;
     }
 
-    (*buffer).buffer_iface = buffer_iface;
+    (*buffer).buffer_iface = (buffer_iface).cast();
     (*buffer).buffer_data = ID3DXBuffer_GetBufferPointer(buffer_iface);
     return S_OK;
 }
@@ -628,7 +628,7 @@ pub unsafe extern "C" fn debug_d3dxparameter_registerset(r: D3DXREGISTER_SET) ->
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXDebugMute(mute: BOOL) -> BOOL {
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]

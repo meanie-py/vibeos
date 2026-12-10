@@ -346,7 +346,7 @@ unsafe extern "system" fn load_d3dassemble_once(
     *assemble = core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
         GetProcAddress(mod_0 as HINSTANCE, b"D3DAssemble\0".as_ptr() as LPCSTR),
     );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -359,7 +359,7 @@ pub unsafe extern "system" fn D3DXAssembleShader(data: *const core::ffi::c_char,
 
     /* Forward to d3dcompiler: the parameter types aren't really different,
        the actual data types are equivalent */
-    hr = pD3DAssemble(data as *const core::ffi::c_void, data_len as SIZE_T, core::ptr::null(), defines as *const D3D_SHADER_MACRO, include as *mut ID3DInclude, flags as UINT, shader as *mut *mut ID3DBlob, error_messages as *mut *mut ID3DBlob);
+    hr = (pD3DAssemble.unwrap_unchecked())(data as *const core::ffi::c_void, data_len as SIZE_T, core::ptr::null(), defines as *const D3D_SHADER_MACRO, include as *mut ID3DInclude, flags as UINT, shader as *mut *mut ID3DBlob, error_messages as *mut *mut ID3DBlob);
 
     if hr == E_FAIL {
         hr = D3DXERR_INVALIDDATA;
@@ -1269,9 +1269,9 @@ unsafe extern "C" fn get_valid_constant(table: *mut ID3DXConstantTableImpl, hand
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_QueryInterface(iface: *mut ID3DXConstantTable, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0
-        || IsEqualGUID!(riid, &raw const IID_ID3DXBuffer) != 0
-        || IsEqualGUID!(riid, &raw const IID_ID3DXConstantTable) != 0
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false
+        || IsEqualGUID!(riid, &raw const IID_ID3DXBuffer) != false
+        || IsEqualGUID!(riid, &raw const IID_ID3DXConstantTable) != false
     {
         ID3DXConstantTable_AddRef(iface);
         *out = iface as *mut core::ffi::c_void;
@@ -2002,7 +2002,7 @@ unsafe extern "C" fn set_scalar(table: *mut ID3DXConstantTableImpl, device: *mut
 
     match (*c).desc.Class {
         D3DXPC_SCALAR => {
-            set(table, device, c, core::ptr::addr_of_mut!(indata), intype, core::ptr::addr_of_mut!(count), (*c).desc.Columns, D3DXPC_SCALAR, 0, FALSE);
+            set(table, device, c, core::ptr::addr_of_mut!(indata), intype, core::ptr::addr_of_mut!(count), (*c).desc.Columns, D3DXPC_SCALAR, 0, (FALSE) as BOOL);
             return D3D_OK;
         }
 
@@ -2028,7 +2028,7 @@ unsafe extern "C" fn set_scalar_array(table: *mut ID3DXConstantTableImpl, device
 
     match (*c).desc.Class {
         D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS | D3DXPC_MATRIX_COLUMNS | D3DXPC_STRUCT => {
-            set(table, device, c, core::ptr::addr_of_mut!(indata), intype, core::ptr::addr_of_mut!(count), (*c).desc.Columns, D3DXPC_SCALAR, 0, FALSE);
+            set(table, device, c, core::ptr::addr_of_mut!(indata), intype, core::ptr::addr_of_mut!(count), (*c).desc.Columns, D3DXPC_SCALAR, 0, (FALSE) as BOOL);
             return D3D_OK;
         }
         _ => {
@@ -2064,7 +2064,7 @@ unsafe extern "C" fn set_vector(
                 4,
                 D3DXPC_VECTOR,
                 0,
-                FALSE,
+                (FALSE) as BOOL,
             );
             return D3D_OK;
         }
@@ -2091,7 +2091,7 @@ unsafe extern "C" fn set_vector_array(table: *mut ID3DXConstantTableImpl, device
     match (*c).desc.Class {
         D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS | D3DXPC_MATRIX_COLUMNS | D3DXPC_STRUCT => {
             count = count.wrapping_mul(4);
-            set(table, device, c, &raw mut indata, intype, &raw mut count, 4, D3DXPC_VECTOR, 0, FALSE);
+            set(table, device, c, &raw mut indata, intype, &raw mut count, 4, D3DXPC_VECTOR, 0, (FALSE) as BOOL);
             return D3D_OK;
         }
         _ => {
@@ -2122,7 +2122,7 @@ unsafe extern "C" fn set_matrix_array(table: *mut ID3DXConstantTableImpl, device
                 4,
                 if transpose != 0 { D3DXPC_MATRIX_ROWS } else { D3DXPC_MATRIX_COLUMNS },
                 0,
-                FALSE,
+                (FALSE) as BOOL,
             );
             return D3D_OK;
         }
@@ -2154,7 +2154,7 @@ unsafe extern "C" fn set_matrix_pointer_array(table: *mut ID3DXConstantTableImpl
                 4,
                 if transpose != 0 { D3DXPC_MATRIX_ROWS } else { D3DXPC_MATRIX_COLUMNS },
                 0,
-                TRUE,
+                (TRUE) as BOOL,
             );
             return D3D_OK;
         }
@@ -2270,7 +2270,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetValue(iface: *mut ID3DXConst
     match (*desc).Class {
         D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS | D3DXPC_MATRIX_COLUMNS | D3DXPC_STRUCT => {
             bytes = bytes / 4;
-            set(table, device, c, &raw mut data, (*desc).Type, &raw mut bytes, (*desc).Columns, D3DXPC_SCALAR, 0, FALSE);
+            set(table, device, c, &raw mut data, (*desc).Type, &raw mut bytes, (*desc).Columns, D3DXPC_SCALAR, 0, (FALSE) as BOOL);
             return D3D_OK;
         }
         _ => {
@@ -2343,7 +2343,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetVectorArray(
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrix(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX) -> HRESULT {
     let mut This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
-    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, FALSE);
+    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, (FALSE) as BOOL);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX, count: UINT) -> HRESULT {
@@ -2365,7 +2365,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixArray(iface: *mut ID3D
             count,
         );
     }
-    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, FALSE);
+    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, (FALSE) as BOOL);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixPointerArray(
@@ -2383,7 +2383,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixPointerArray(
         constant,
         matrix as *mut *const core::ffi::c_void,
         count,
-        FALSE,
+        (FALSE) as BOOL,
     );
 }
 
@@ -2394,17 +2394,17 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTranspose(
     matrix: *const D3DXMATRIX,
 ) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
-    set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, TRUE)
+    set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, (TRUE) as BOOL)
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTransposeArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX, count: UINT) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
-    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, TRUE);
+    return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, (TRUE) as BOOL);
 }
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTransposePointerArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *mut *const D3DXMATRIX, count: UINT) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
-    return set_matrix_pointer_array(This, device, constant, matrix as *mut *const core::ffi::c_void, count, TRUE);
+    return set_matrix_pointer_array(This, device, constant, matrix as *mut *const core::ffi::c_void, count, (TRUE) as BOOL);
 }
 unsafe extern "C" fn parse_ctab_constant_type(
     ctab: *const ::core::ffi::c_char,
@@ -2516,7 +2516,7 @@ unsafe extern "C" fn parse_ctab_constant_type(
         let cls = (*type_).Class as ::core::ffi::c_int;
         let mut offsetdiff: WORD =
             ((*type_).Columns as ::core::ffi::c_int * (*type_).Rows as ::core::ffi::c_int) as WORD;
-        let mut fail: BOOL = FALSE;
+        let mut fail: BOOL = (FALSE) as BOOL;
 
         size = ((*type_).Columns as ::core::ffi::c_int * (*type_).Rows as ::core::ffi::c_int)
             as WORD;
@@ -2692,7 +2692,7 @@ pub unsafe extern "system" fn D3DXGetShaderConstantTableEx(
             (*object).ctab,
             ci.TypeInfo,
             (*object).constants.offset(i as isize),
-            FALSE,
+            (FALSE) as BOOL,
             ci.RegisterIndex,
             (ci.RegisterIndex as core::ffi::c_int + ci.RegisterCount as core::ffi::c_int) as WORD,
             if offset != 0 {
@@ -2741,8 +2741,8 @@ unsafe extern "C" fn impl_from_ID3DXFragmentLinker(iface: *mut ID3DXFragmentLink
 }
 
 unsafe extern "system" fn d3dx9_fragment_linker_QueryInterface(iface: *mut ID3DXFragmentLinker, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0
-        || IsEqualGUID!(riid, &raw const IID_ID3DXFragmentLinker) != 0
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false
+        || IsEqualGUID!(riid, &raw const IID_ID3DXFragmentLinker) != false
     {
         ((*(*iface).lpVtbl).AddRef).unwrap_unchecked()(iface);
         *out = iface as *mut core::ffi::c_void;
@@ -2797,14 +2797,14 @@ unsafe extern "system" fn d3dx9_fragment_linker_GetFragmentHandleByIndex(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, index %u: stub.\n", iface, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx9_fragment_linker_GetFragmentHandleByName(
     iface: *mut ID3DXFragmentLinker,
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, name %s: stub.\n", iface, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx9_fragment_linker_GetFragmentDesc(
     iface: *mut ID3DXFragmentLinker,
@@ -2991,8 +2991,8 @@ unsafe extern "C" fn impl_from_ID3DXTextureShader(iface: *mut ID3DXTextureShader
 }
 
 unsafe extern "system" fn d3dx9_texture_shader_QueryInterface(iface: *mut ID3DXTextureShader, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(riid, &IID_IUnknown) != 0 ||
-        IsEqualGUID!(riid, &IID_ID3DXTextureShader) != 0
+    if IsEqualGUID!(riid, &IID_IUnknown) != false ||
+        IsEqualGUID!(riid, &IID_ID3DXTextureShader) != false
     {
         ((*(*iface).lpVtbl).AddRef.unwrap_unchecked())(iface);
         *out = iface as *mut core::ffi::c_void;
@@ -3061,7 +3061,7 @@ unsafe extern "system" fn d3dx9_texture_shader_GetConstant(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, constant %p, index %u stub.\n", iface, constant, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx9_texture_shader_GetConstantByName(
     iface: *mut ID3DXTextureShader,
@@ -3069,7 +3069,7 @@ unsafe extern "system" fn d3dx9_texture_shader_GetConstantByName(
     name: *const i8,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, constant %p, name %s stub.\n", iface, constant, debugstr_a(name));
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx9_texture_shader_GetConstantElement(
     iface: *mut ID3DXTextureShader,
@@ -3077,7 +3077,7 @@ unsafe extern "system" fn d3dx9_texture_shader_GetConstantElement(
     index: UINT,
 ) -> D3DXHANDLE {
     FIXME!("iface %p, constant %p, index %u stub.\n", iface, constant, index);
-    NULL
+    (NULL).cast_const().cast()
 }
 unsafe extern "system" fn d3dx9_texture_shader_SetDefaults(
     iface: *mut ID3DXTextureShader,
@@ -3371,7 +3371,7 @@ pub unsafe extern "system" fn D3DXFillTextureTX(texture: *mut IDirect3DTexture9,
 
     return D3DXFillTexture(
         texture,
-        Some(texture_shader_fill_2d as unsafe extern "C" fn(*mut D3DXVECTOR4, *const D3DXVECTOR2, *const D3DXVECTOR2, *mut ::core::ffi::c_void) -> ()),
+        Some(texture_shader_fill_2d),
         shader as *mut ::core::ffi::c_void,
     );
 }
@@ -3381,7 +3381,7 @@ pub unsafe extern "system" fn D3DXFillCubeTextureTX(cube: *mut IDirect3DCubeText
     let shader: *mut d3dx9_texture_shader = unsafe_impl_from_ID3DXTextureShader(texture_shader);
     D3DXFillCubeTexture(
         cube,
-        Some(texture_shader_fill_3d as unsafe extern "C" fn(*mut D3DXVECTOR4, *const D3DXVECTOR3, *const D3DXVECTOR3, *mut core::ffi::c_void)),
+        Some(texture_shader_fill_3d),
         shader as *mut core::ffi::c_void,
     )
 }
@@ -3623,12 +3623,12 @@ unsafe extern "C" fn get_shader_semantics(mut byte_code: *const DWORD, mut seman
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderInputSemantics(byte_code: *const DWORD, semantics: *mut D3DXSEMANTIC, count: *mut UINT) -> HRESULT {
-    return get_shader_semantics(byte_code, semantics, count, FALSE);
+    return get_shader_semantics(byte_code, semantics, count, (FALSE) as BOOL);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderOutputSemantics(byte_code: *const DWORD, semantics: *mut D3DXSEMANTIC, count: *mut UINT) -> HRESULT {
-    get_shader_semantics(byte_code, semantics, count, TRUE)
+    get_shader_semantics(byte_code, semantics, count, (TRUE) as BOOL)
 }
 
 // COM vtable tables — generated from shader.c by vtbl_gen.py

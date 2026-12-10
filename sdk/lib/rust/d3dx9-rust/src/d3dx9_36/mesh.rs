@@ -3427,11 +3427,14 @@ pub struct mesh_data {
 }
 pub type Pmesh_data = *mut mesh_data;
 
-pub type mesh_parse_func = unsafe extern "system" fn(*mut ID3DXFileData, *mut mesh_data, DWORD) -> HRESULT;
+// cdecl, as mesh.c's typedef: `extern "system"` here was stdcall on i386, a mismatch
+// with every extern "C" parse_* it points at.
+pub type mesh_parse_func =
+    Option<unsafe extern "C" fn(*mut ID3DXFileData, *mut mesh_data, DWORD) -> HRESULT>;
 
 #[repr(C)]
 pub struct mesh_container {
-    pub entry: LIST_ENTRY,
+    pub entry: list,
     pub mesh: *mut ID3DXMesh,
     pub adjacency: *mut ID3DXBuffer,
     pub materials: *mut ID3DXBuffer,
@@ -3830,7 +3833,7 @@ unsafe extern "C" fn simple_round(value: FLOAT) -> INT {
     res
 }
 unsafe extern "C" fn convert_float4(dst: *mut BYTE, src: *const D3DXVECTOR4, type_dst: D3DDECLTYPE) {
-    let mut fixme_once: BOOL = FALSE;
+    let mut fixme_once: BOOL = (FALSE) as BOOL;
 
     match type_dst as ::core::ffi::c_uint {
         D3DDECLTYPE_FLOAT1 => {
@@ -3984,7 +3987,7 @@ unsafe extern "C" fn convert_float4(dst: *mut BYTE, src: *const D3DXVECTOR4, typ
     }
 }
 unsafe extern "C" fn convert_component(dst: *mut BYTE, src: *mut BYTE, type_dst: D3DDECLTYPE, type_src: D3DDECLTYPE) {
-    let mut fixme_once: BOOL = FALSE;
+    let mut fixme_once: BOOL = (FALSE) as BOOL;
     match type_src as ::core::ffi::c_uint {
         D3DDECLTYPE_FLOAT1 => {
             let src_ptr: *mut FLOAT = src as *mut FLOAT;
@@ -4303,7 +4306,7 @@ unsafe extern "C" fn declaration_equals(declaration1: *const D3DVERTEXELEMENT9, 
     }
 
     if size1 != size2 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if memcmp(
@@ -4312,10 +4315,10 @@ unsafe extern "C" fn declaration_equals(declaration1: *const D3DVERTEXELEMENT9, 
         (size1 as usize).wrapping_mul(core::mem::size_of::<D3DVERTEXELEMENT9>()),
     ) == 0
     {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    FALSE
+    (FALSE as i32)
 }
 
 unsafe extern "system" fn d3dx9_mesh_CloneMesh(iface: *mut ID3DXMesh, options: DWORD, declaration: *const D3DVERTEXELEMENT9, device: *mut IDirect3DDevice9, clone_mesh_out: *mut *mut ID3DXMesh) -> HRESULT {
@@ -5125,7 +5128,7 @@ unsafe extern "system" fn d3dx9_mesh_GenerateAdjacency(
                         let base_b: DWORD = shared_index_b
                             .wrapping_div(3)
                             .wrapping_mul(3);
-                        let mut adjacent: BOOL = FALSE;
+                        let mut adjacent: BOOL = (FALSE) as BOOL;
                         let mut k: ::core::ffi::c_int;
 
                         k = 0;
@@ -5133,7 +5136,7 @@ unsafe extern "system" fn d3dx9_mesh_GenerateAdjacency(
                             if *adjacency.add(base_b.wrapping_add(k as DWORD) as usize)
                                 == shared_index_a.wrapping_div(3)
                             {
-                                adjacent = TRUE;
+                                adjacent = (TRUE) as BOOL;
                                 break;
                             }
                             k += 1;
@@ -6689,7 +6692,7 @@ unsafe extern "C" fn parse_material(filedata: *mut ID3DXFileData, material: *mut
                 break 'err;
             }
 
-            if IsEqualGUID!(&raw mut type_, &raw const TID_D3DRMTextureFilename) != 0 {
+            if IsEqualGUID!(&raw mut type_, &raw const TID_D3DRMTextureFilename) != false {
                 hr = parse_texture_filename(child, &raw mut (*material).pTextureFilename);
                 if hr < 0 {
                     break 'err;
@@ -6830,7 +6833,7 @@ unsafe extern "C" fn parse_material_list(filedata: *mut ID3DXFileData, mesh: *mu
                 break 'end;
             }
 
-            if IsEqualGUID!(&type_, &TID_D3DRMMaterial) != 0 {
+            if IsEqualGUID!(&type_, &TID_D3DRMMaterial) != false {
                 if (*mesh).num_materials >= material_count {
                     WARN!(
                         b"%u materials defined, only %u declared.\n\0".as_ptr() as PCHAR,
@@ -7214,7 +7217,7 @@ unsafe extern "C" fn parse_skin_mesh_header(filedata: *mut ID3DXFileData, mesh_d
         return E_FAIL;
     }
 
-    hr = ((*(*filedata).lpVtbl).Lock)(
+    hr = (((*(*filedata).lpVtbl).Lock).unwrap_unchecked())(
         filedata,
         core::ptr::addr_of_mut!(data_size),
         &mut data as *mut *const BYTE as *mut *const core::ffi::c_void,
@@ -7223,9 +7226,9 @@ unsafe extern "C" fn parse_skin_mesh_header(filedata: *mut ID3DXFileData, mesh_d
         return hr;
     }
 
-    if data_size < (core::mem::size_of::<WORD>() * 3 as usize) {
+    if data_size < ((core::mem::size_of::<WORD>() * 3 as usize)) as _ {
         WARN!("Truncated data (%Id bytes).\n", data_size);
-        ((*(*filedata).lpVtbl).Unlock)(filedata);
+        (((*(*filedata).lpVtbl).Unlock).unwrap_unchecked())(filedata);
         return E_FAIL;
     }
 
@@ -7451,7 +7454,7 @@ unsafe extern "C" fn parse_mesh(
     hr = E_FAIL;
 
     'end: {
-        if data_size < core::mem::size_of::<uint32_t>() * (2 as usize) {
+        if data_size < (core::mem::size_of::<uint32_t>() * (2 as usize)) as _ {
             WARN!(
                 b"Truncated data (%Id bytes).\n\0".as_ptr() as *const core::ffi::c_char,
                 data_size,
@@ -7460,8 +7463,8 @@ unsafe extern "C" fn parse_mesh(
         }
         (*mesh_data).num_vertices = core::ptr::read_unaligned(in_ptr as *const uint32_t);
         if data_size
-            < core::mem::size_of::<uint32_t>() * (2 as usize)
-                + ((*mesh_data).num_vertices as usize) * (core::mem::size_of::<D3DXVECTOR3>() as usize)
+            < (core::mem::size_of::<uint32_t>() * (2 as usize)
+                + ((*mesh_data).num_vertices as usize) * (core::mem::size_of::<D3DXVECTOR3>() as usize)) as _
         {
             WARN!(
                 b"Truncated data (%Id bytes).\n\0".as_ptr() as *const core::ffi::c_char,
@@ -7483,7 +7486,7 @@ unsafe extern "C" fn parse_mesh(
             let mut poly_vertices_count: u32;
             let mut j: u32;
 
-            if data_size - (in_ptr.offset_from(data) as usize) < core::mem::size_of::<uint32_t>() {
+            if data_size - (((in_ptr.offset_from(data) as usize)) as SIZE_T) < (core::mem::size_of::<uint32_t>()) as _ {
                 WARN!(
                     b"Truncated data (%Id bytes).\n\0".as_ptr() as *const core::ffi::c_char,
                     data_size,
@@ -7492,8 +7495,8 @@ unsafe extern "C" fn parse_mesh(
             }
             poly_vertices_count = core::ptr::read_unaligned(in_ptr as *const uint32_t);
             in_ptr = in_ptr.add(core::mem::size_of::<uint32_t>());
-            if data_size - (in_ptr.offset_from(data) as usize)
-                < (poly_vertices_count as usize) * core::mem::size_of::<uint32_t>()
+            if data_size - (((in_ptr.offset_from(data) as usize)) as SIZE_T)
+                < ((poly_vertices_count as usize) * core::mem::size_of::<uint32_t>()) as _
             {
                 WARN!(
                     b"Truncated data (%Id bytes).\n\0".as_ptr() as *const core::ffi::c_char,
@@ -7612,7 +7615,7 @@ unsafe extern "C" fn parse_mesh(
 
             parse_func = mesh_get_parse_func(&raw mut type_);
             if parse_func.is_some() {
-                hr = parse_func(child, mesh_data, provide_flags);
+                hr = parse_func.unwrap_unchecked()(child, mesh_data, provide_flags);
             }
             if hr < 0 {
                 break 'end;
@@ -7715,10 +7718,10 @@ unsafe extern "C" fn generate_effects(
 
     buffer_size = core::mem::size_of::<D3DXEFFECTINSTANCE>() as DWORD;
     buffer_size = buffer_size.wrapping_add(
-        (core::mem::size_of::<D3DXEFFECTDEFAULT>() * ARRAY_SIZE!(material_effects)) as DWORD,
+        (core::mem::size_of::<D3DXEFFECTDEFAULT>() * (ARRAY_SIZE!(material_effects) as usize)) as DWORD,
     );
     i = 0;
-    while (i as usize) < ARRAY_SIZE!(material_effects) {
+    while (i as usize) < (ARRAY_SIZE!(material_effects) as usize) {
         buffer_size = buffer_size.wrapping_add(material_effects[i as usize].name_size);
         buffer_size = buffer_size.wrapping_add(material_effects[i as usize].num_bytes);
         i = i.wrapping_add(1);
@@ -7759,7 +7762,7 @@ unsafe extern "C" fn generate_effects(
         out_ptr = (*effect_ptr).pDefaults.add((*effect_ptr).NumDefaults as usize) as *mut BYTE;
 
         j = 0;
-        while (j as usize) < ARRAY_SIZE!(material_effects) {
+        while (j as usize) < (ARRAY_SIZE!(material_effects) as usize) {
             (*defaults).pParamName = out_ptr as *mut core::ffi::c_char;
             strcpy(
                 (*defaults).pParamName,
@@ -8759,7 +8762,7 @@ pub unsafe extern "system" fn D3DXLoadMeshHierarchyFromXInMemory(
         hr = ((*(*d3dxfile).lpVtbl).RegisterTemplates.unwrap_unchecked())(
             d3dxfile,
             D3DRM_XTEMPLATES,
-            D3DRM_XTEMPLATE_BYTES,
+            (D3DRM_XTEMPLATE_BYTES as _),
         );
         if hr < 0 {
             break 'body;
@@ -8907,7 +8910,7 @@ pub unsafe extern "system" fn D3DXFrameDestroy(
     alloc_hier: *mut ID3DXAllocateHierarchy,
 ) -> HRESULT {
     let mut hr: HRESULT;
-    let mut last: BOOL = FALSE;
+    let mut last: BOOL = (FALSE) as BOOL;
 
     if frame.is_null() || alloc_hier.is_null() {
         return D3DERR_INVALIDCALL;
@@ -8923,7 +8926,7 @@ pub unsafe extern "system" fn D3DXFrameDestroy(
             (*current_frame).pFrameSibling = core::ptr::null_mut();
         } else {
             current_frame = frame;
-            last = TRUE;
+            last = (TRUE) as BOOL;
         }
 
         if !(*current_frame).pFrameFirstChild.is_null() {
@@ -9318,7 +9321,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
                 &raw mut guid,
             );
             if hr >= 0 {
-                if IsEqualGUID!(&raw mut guid, &raw const TID_D3DRMMesh) != 0 {
+                if IsEqualGUID!(&raw mut guid, &raw const TID_D3DRMMesh) != false {
                     container_ptr = calloc(
                         1 as size_t,
                         core::mem::size_of::<mesh_container>() as size_t,
@@ -9356,7 +9359,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
                     } else {
                         free(container_ptr as *mut core::ffi::c_void);
                     }
-                } else if IsEqualGUID!(&raw mut guid, &raw const TID_D3DRMFrame) != 0 {
+                } else if IsEqualGUID!(&raw mut guid, &raw const TID_D3DRMFrame) != false {
                     hr = parse_frame(
                         filedata,
                         options,
@@ -10187,12 +10190,12 @@ unsafe extern "C" fn compute_sincos_table(sincos_table: *mut sincos_table, angle
     let mut i: i32;
     (*sincos_table).sin = malloc((n as usize) * core::mem::size_of::<f32>()) as *mut f32;
     if (*sincos_table).sin.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     (*sincos_table).cos = malloc((n as usize) * core::mem::size_of::<f32>()) as *mut f32;
     if (*sincos_table).cos.is_null() {
         free((*sincos_table).sin as *mut core::ffi::c_void);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     angle = angle_start;
@@ -10204,7 +10207,7 @@ unsafe extern "C" fn compute_sincos_table(sincos_table: *mut sincos_table, angle
         i += 1;
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn vertex_index(slices: UINT, slice: i32, stack: i32) -> WORD {
     (stack as UINT)
@@ -11149,12 +11152,12 @@ unsafe extern "C" fn reserve(array: *mut dynamic_array, count: core::ffi::c_int,
         let new_capacity: core::ffi::c_int = max(if (*array).capacity != 0 { (*array).capacity * 2 } else { 16 }, count);
         let new_buffer: *mut core::ffi::c_void = realloc((*array).items, (new_capacity * itemsize) as usize);
         if new_buffer.is_null() {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         (*array).items = new_buffer;
         (*array).capacity = new_capacity;
     }
-    TRUE
+    (TRUE as i32)
 }
 unsafe extern "C" fn add_points(array: *mut outline, num: core::ffi::c_int) -> *mut point2d {
     let mut item: *mut point2d = core::ptr::null_mut();
@@ -11232,8 +11235,8 @@ unsafe extern "C" fn convert_fixed_to_float(mut pt: *mut POINTFX, mut count: i32
     ret
 }
 unsafe extern "C" fn add_bezier_points(outline: *mut outline, p1: *const D3DXVECTOR2, p2: *const D3DXVECTOR2, p3: *const D3DXVECTOR2, max_deviation_sq: core::ffi::c_float) -> HRESULT {
-    let mut split1: D3DXVECTOR2 = D3DXVECTOR2 { x: 0, y: 0 };
-    let mut split2: D3DXVECTOR2 = D3DXVECTOR2 { x: 0, y: 0 };
+    let mut split1: D3DXVECTOR2 = D3DXVECTOR2 { x: 0.0, y: 0.0 };
+    let mut split2: D3DXVECTOR2 = D3DXVECTOR2 { x: 0.0, y: 0.0 };
     let mut middle: D3DXVECTOR2 = core::mem::zeroed();
     let mut vec: D3DXVECTOR2 = core::mem::zeroed();
     let mut deviation_sq: core::ffi::c_float;
@@ -11312,7 +11315,7 @@ unsafe extern "C" fn attempt_line_merge(
     let mut lastdir: D3DXVECTOR2 = D3DXVECTOR2 { x: 0., y: 0. };
     let mut prevpt: *mut point2d = core::ptr::null_mut::<point2d>();
     let mut pt: *mut point2d = core::ptr::null_mut::<point2d>();
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     pt = (*outline).items.offset(pt_index as isize) as *mut point2d;
     pt_index = (pt_index - 1 + (*outline).count) % (*outline).count;
     prevpt = (*outline).items.offset(pt_index as isize) as *mut point2d;
@@ -11326,7 +11329,7 @@ unsafe extern "C" fn attempt_line_merge(
         }) as pointtype;
     }
     if (*outline).count < 2 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     unit_vec2(&raw mut lastdir, &raw mut (*prevpt).pos, &raw mut (*pt).pos);
     unit_vec2(&raw mut curdir, &raw mut (*pt).pos, nextpt);
@@ -11344,7 +11347,7 @@ unsafe extern "C" fn attempt_line_merge(
             (*prevpt).corner = POINTTYPE_CURVE_MIDDLE;
         }
         pt = prevpt;
-        ret = TRUE;
+        ret = (TRUE) as BOOL;
         if (*outline).count < 2 {
             return ret;
         }
@@ -11569,7 +11572,7 @@ unsafe extern "C" fn create_outline(
                 .offset(((j + 1 as ::core::ffi::c_int) % (*outline).count) as isize)
                 as *mut point2d;
             unit_vec2(&raw mut curdir, &raw mut (*lastpt).pos, &raw mut (*pt).pos);
-            match (*lastpt).corner as ::core::ffi::c_uint {
+            match ((*lastpt).corner as ::core::ffi::c_uint) as i32 {
                 POINTTYPE_CURVE_START | POINTTYPE_CURVE_END => {
                     if is_direction_similar(&raw mut lastdir, &raw mut curdir, (*cos_table).cos_45)
                         == 0
@@ -11602,8 +11605,8 @@ unsafe extern "C" fn get_line_to_point_y_distance(
     point: *mut D3DXVECTOR2,
 ) -> f32 {
     let mut line_vec = D3DXVECTOR2 {
-        x: 0,
-        y: 0,
+        x: 0.0,
+        y: 0.0,
     };
     let mut line_pt_dx: f32;
     let mut line_y: f32;
@@ -11814,7 +11817,7 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
         let outline: *mut outline = (*glyph).outlines.items;
         let base: *mut D3DXVECTOR2 = &raw mut (*(*outline).items.offset(0 as isize)).pos;
         let mut last: *mut D3DXVECTOR2 = &raw mut (*(*outline).items.offset(1 as isize)).pos;
-        let mut ccw: f32 = 0;
+        let mut ccw: f32 = 0.0;
 
         i = 2;
         while i < (*outline).count {
@@ -11832,7 +11835,7 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
             last = next;
             i += 1;
         }
-        if ccw <= 0 {
+        if ccw <= 0.0 {
             let _ = 0;
             (*glyph).faces.items = malloc(
                 (((*outline).count - 2) as usize) * ::core::mem::size_of::<face>(),
@@ -11888,47 +11891,47 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
             let sweep_vtx: *mut D3DXVECTOR2 = get_ordered_vertex(glyph, sweep_idx as WORD);
             let current: i32 = (start + end) / 2;
             let mut t: *mut triangulation = (*triangulations).items.offset(current as isize);
-            let mut on_top_outline: BOOL = FALSE;
+            let mut on_top_outline: BOOL = (FALSE) as BOOL;
             let top_next: *mut D3DXVECTOR2;
             let bottom_next: *mut D3DXVECTOR2;
             let top_idx: WORD;
             let bottom_idx: WORD;
 
             if (*t).merging != 0 && (*t).last_on_top != 0 {
-                top_next = triangulation_get_next_point(t.offset(1 as isize), glyph, TRUE);
+                top_next = triangulation_get_next_point(t.offset(1 as isize), glyph, (TRUE) as BOOL);
             } else {
-                top_next = triangulation_get_next_point(t, glyph, TRUE);
+                top_next = triangulation_get_next_point(t, glyph, (TRUE) as BOOL);
             }
             if sweep_vtx == top_next {
                 if (*t).merging != 0 && (*t).last_on_top != 0 {
                     t = t.offset(1);
                 }
-                hr = triangulation_add_point(&raw mut t, triangulations, sweep_idx as WORD, TRUE);
+                hr = triangulation_add_point(&raw mut t, triangulations, sweep_idx as WORD, (TRUE) as BOOL);
                 if hr != S_OK {
                     return hr;
                 }
 
                 if t.offset(1 as isize)
                     < (*triangulations).items.offset((*triangulations).count as isize)
-                    && triangulation_get_next_point(t.offset(1 as isize), glyph, FALSE) == sweep_vtx
+                    && triangulation_get_next_point(t.offset(1 as isize), glyph, (FALSE) as BOOL) == sweep_vtx
                 {
                     /* point also on bottom outline of higher triangulation */
                     let mut t2: *mut triangulation = t.offset(1 as isize);
-                    hr = triangulation_add_point(&raw mut t2, triangulations, sweep_idx as WORD, FALSE);
+                    hr = triangulation_add_point(&raw mut t2, triangulations, sweep_idx as WORD, (FALSE) as BOOL);
                     if hr != S_OK {
                         return hr;
                     }
 
-                    (*t).merging = TRUE;
-                    (*t2).merging = TRUE;
+                    (*t).merging = (TRUE as i32);
+                    (*t2).merging = (TRUE as i32);
                 }
-                on_top_outline = TRUE;
+                on_top_outline = (TRUE) as BOOL;
             }
 
             if (*t).merging != 0 && (*t).last_on_top == 0 {
-                bottom_next = triangulation_get_next_point(t.offset(-(1 as isize)), glyph, FALSE);
+                bottom_next = triangulation_get_next_point(t.offset(-(1 as isize)), glyph, (FALSE) as BOOL);
             } else {
-                bottom_next = triangulation_get_next_point(t, glyph, FALSE);
+                bottom_next = triangulation_get_next_point(t, glyph, (FALSE) as BOOL);
             }
             if sweep_vtx == bottom_next {
                 if (*t).merging != 0 && (*t).last_on_top == 0 {
@@ -11940,24 +11943,24 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
                     break;
                 }
 
-                hr = triangulation_add_point(&raw mut t, triangulations, sweep_idx as WORD, FALSE);
+                hr = triangulation_add_point(&raw mut t, triangulations, sweep_idx as WORD, (FALSE) as BOOL);
                 if hr != S_OK {
                     return hr;
                 }
 
                 if t > (*triangulations).items
-                    && triangulation_get_next_point(t.offset(-(1 as isize)), glyph, TRUE) == sweep_vtx
+                    && triangulation_get_next_point(t.offset(-(1 as isize)), glyph, (TRUE) as BOOL) == sweep_vtx
                 {
                     let mut t2: *mut triangulation = t.offset(-(1 as isize));
                     /* point also on top outline of lower triangulation */
-                    hr = triangulation_add_point(&raw mut t2, triangulations, sweep_idx as WORD, TRUE);
+                    hr = triangulation_add_point(&raw mut t2, triangulations, sweep_idx as WORD, (TRUE) as BOOL);
                     if hr != S_OK {
                         return hr;
                     }
                     t = t2.offset(1 as isize); /* t may be invalidated by triangulation merging */
 
-                    (*t).merging = TRUE;
-                    (*t2).merging = TRUE;
+                    (*t).merging = (TRUE as i32);
+                    (*t2).merging = (TRUE as i32);
                 }
                 break;
             }
@@ -11987,8 +11990,8 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
                 } else {
                     t.offset(-(1 as isize))
                 };
-                (*t).merging = FALSE;
-                (*t2).merging = FALSE;
+                (*t).merging = (FALSE as i32);
+                (*t2).merging = (FALSE as i32);
                 hr = triangulation_add_point(&raw mut t, triangulations, sweep_idx as WORD, (*t).last_on_top);
                 if hr != S_OK {
                     return hr;
@@ -12667,9 +12670,9 @@ unsafe extern "C" fn weld_float1(to: *mut ::core::ffi::c_void, from: *mut ::core
     let v2: *mut FLOAT = from as *mut FLOAT;
     if fabsf(*v1 - *v2) <= epsilon {
         *v1 = *v2;
-        return TRUE;
+        return (TRUE) as BOOL;
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_float2(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let v1: *mut D3DXVECTOR2 = to as *mut D3DXVECTOR2;
@@ -12681,10 +12684,10 @@ unsafe extern "C" fn weld_float2(to: *mut core::ffi::c_void, from: *mut core::ff
     if max_abs_diff <= epsilon {
         memcpy(to, from, core::mem::size_of::<D3DXVECTOR2>());
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_float3(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let v1: *mut D3DXVECTOR3 = to as *mut D3DXVECTOR3;
@@ -12698,10 +12701,10 @@ unsafe extern "C" fn weld_float3(to: *mut core::ffi::c_void, from: *mut core::ff
     if max_abs_diff <= epsilon {
         memcpy(to, from, core::mem::size_of::<D3DXVECTOR3>());
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn weld_float4(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let v1: *mut D3DXVECTOR4 = to as *mut D3DXVECTOR4;
@@ -12717,10 +12720,10 @@ unsafe extern "C" fn weld_float4(to: *mut core::ffi::c_void, from: *mut core::ff
     if max_abs_diff <= epsilon {
         memcpy(to, from, ::core::mem::size_of::<D3DXVECTOR4>() as size_t);
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_ubyte4(to: *mut ::core::ffi::c_void, from: *mut ::core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let b1 = to as *mut BYTE;
@@ -12753,10 +12756,10 @@ unsafe extern "C" fn weld_ubyte4(to: *mut ::core::ffi::c_void, from: *mut ::core
     if max_diff <= truncated_epsilon {
         memcpy(to, from, (4 as usize) * ::core::mem::size_of::<BYTE>());
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_ubyte4n(to: *mut ::core::ffi::c_void, from: *mut ::core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     weld_ubyte4(to, from, epsilon * UCHAR_MAX as FLOAT)
@@ -12790,10 +12793,10 @@ unsafe extern "C" fn weld_short2(to: *mut core::ffi::c_void, from: *mut core::ff
             2 * core::mem::size_of::<SHORT>(),
         );
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn weld_short2n(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     return weld_short2(to, from, epsilon * SHRT_MAX as FLOAT);
@@ -12829,10 +12832,10 @@ unsafe extern "C" fn weld_short4(to: *mut core::ffi::c_void, from: *mut core::ff
             (4 * core::mem::size_of::<SHORT>()) as usize,
         );
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn weld_short4n(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     return weld_short4(to, from, epsilon * SHRT_MAX as FLOAT);
@@ -12860,10 +12863,10 @@ unsafe extern "C" fn weld_ushort2n(to: *mut core::ffi::c_void, from: *mut core::
             (2 as size_t).wrapping_mul(::core::mem::size_of::<USHORT>() as size_t),
         );
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_ushort4n(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let s1 = to as *mut USHORT;
@@ -12896,10 +12899,10 @@ unsafe extern "C" fn weld_ushort4n(to: *mut core::ffi::c_void, from: *mut core::
     if max_diff <= scaled_epsilon {
         memcpy(to, from, (4 as usize) * core::mem::size_of::<USHORT>());
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    FALSE
+    (FALSE as i32)
 }
 unsafe extern "C" fn dword_to_udec3(d: DWORD) -> udec3 {
     let mut v: udec3 = udec3 {
@@ -12933,10 +12936,10 @@ unsafe extern "C" fn weld_udec3(to: *mut core::ffi::c_void, from: *mut core::ffi
     if max_diff <= truncated_epsilon {
         memcpy(to, from, core::mem::size_of::<DWORD>() as size_t);
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn dword_to_dec3n(d: DWORD) -> dec3n {
     let mut v: dec3n = dec3n {
@@ -12999,10 +13002,10 @@ unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core:
             (2 as size_t).wrapping_mul(core::mem::size_of::<D3DXFLOAT16>() as size_t),
         );
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::core::ffi::c_void, epsilon: FLOAT) -> BOOL {
     let v1_float16: *mut D3DXFLOAT16 = to as *mut D3DXFLOAT16;
@@ -13029,10 +13032,10 @@ unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::c
     if max_abs_diff <= epsilon {
         memcpy(to, from, 4 * ::core::mem::size_of::<D3DXFLOAT16>());
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_component(
     to: *mut ::core::ffi::c_void,
@@ -13040,8 +13043,8 @@ unsafe extern "C" fn weld_component(
     type_: D3DDECLTYPE,
     epsilon: FLOAT,
 ) -> BOOL {
-    let mut fixme_once_unused: BOOL = FALSE;
-    let mut fixme_once_unknown: BOOL = FALSE;
+    let mut fixme_once_unused: BOOL = (FALSE) as BOOL;
+    let mut fixme_once_unknown: BOOL = (FALSE) as BOOL;
 
     match type_ as ::core::ffi::c_uint {
         D3DDECLTYPE_FLOAT1 => return weld_float1(to, from, epsilon),
@@ -13110,19 +13113,19 @@ unsafe extern "C" fn weld_component(
         }
     }
 
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 unsafe extern "C" fn get_component_epsilon(
     decl_ptr: *const D3DVERTEXELEMENT9,
     epsilons: *const D3DXWELDEPSILONS,
 ) -> FLOAT {
     let mut epsilon: FLOAT = 0.0f32;
-    static mut fixme_once_blendindices: BOOL = FALSE;
-    static mut fixme_once_positiont: BOOL = FALSE;
-    static mut fixme_once_fog: BOOL = FALSE;
-    static mut fixme_once_depth: BOOL = FALSE;
-    static mut fixme_once_sample: BOOL = FALSE;
-    static mut fixme_once_unknown: BOOL = FALSE;
+    static mut fixme_once_blendindices: BOOL = (FALSE as i32);
+    static mut fixme_once_positiont: BOOL = (FALSE as i32);
+    static mut fixme_once_fog: BOOL = (FALSE as i32);
+    static mut fixme_once_depth: BOOL = (FALSE as i32);
+    static mut fixme_once_sample: BOOL = (FALSE as i32);
+    static mut fixme_once_unknown: BOOL = (FALSE as i32);
 
     match (*decl_ptr).Usage as ::core::ffi::c_int {
         D3DDECLUSAGE_POSITION => {
@@ -14020,7 +14023,7 @@ unsafe extern "C" fn d3dx_intersect(
     let mut face_start: DWORD = 0;
     let mut face_end: DWORD = 0;
     let mut i: DWORD = 0;
-    let mut found_position: BOOL = FALSE;
+    let mut found_position: BOOL = (FALSE) as BOOL;
     let mut indices_32bit: BOOL = 0;
     let mut buffer: *mut ID3DXBuffer = core::ptr::null_mut();
     let mut vertices: *const BYTE = core::ptr::null();
@@ -14054,7 +14057,7 @@ unsafe extern "C" fn d3dx_intersect(
             && declaration[i as usize].Type as core::ffi::c_int == D3DDECLTYPE_FLOAT3
         {
             pos_offset = declaration[i as usize].Offset as DWORD;
-            found_position = TRUE;
+            found_position = (TRUE) as BOOL;
             break;
         }
         i = i.wrapping_add(1);
@@ -14134,7 +14137,7 @@ unsafe extern "C" fn d3dx_intersect(
         }
 
         if i == attrib_table_size {
-            *hit = FALSE;
+            *hit = (FALSE as i32);
             return D3D_OK;
         }
     }
@@ -14310,7 +14313,7 @@ pub unsafe extern "system" fn D3DXIntersect(
     all_hits: *mut *mut ID3DXBuffer,
     count_of_hits: *mut DWORD,
 ) -> HRESULT {
-    return d3dx_intersect(mesh, FALSE, 0, ray_pos, ray_dir, hit, face_index, u, v, distance, all_hits, count_of_hits);
+    return d3dx_intersect(mesh, (FALSE) as BOOL, 0, ray_pos, ray_dir, hit, face_index, u, v, distance, all_hits, count_of_hits);
 }
 
 #[no_mangle]
@@ -14329,7 +14332,7 @@ pub unsafe extern "system" fn D3DXIntersectSubset(
 ) -> HRESULT {
     d3dx_intersect(
         mesh,
-        TRUE,
+        (TRUE) as BOOL,
         attrib_id,
         ray_pos,
         ray_dir,
@@ -14370,15 +14373,15 @@ pub unsafe extern "system" fn D3DXConvertMeshSubsetToSingleStrip(
 unsafe extern "C" fn queue_frame_node(queue: *mut list, frame: *mut D3DXFRAME) -> BOOL {
     let mut node: *mut frame_node = core::ptr::null_mut::<frame_node>();
     if (*frame).pFrameFirstChild.is_null() {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     node = malloc(core::mem::size_of::<frame_node>() as size_t) as *mut frame_node;
     if node.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     (*node).frame = frame;
     list_add_tail(queue, core::ptr::addr_of_mut!((*node).entry));
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 unsafe extern "C" fn empty_frame_queue(queue: *mut LIST_ENTRY) {
     let mut cur: *mut frame_node = CONTAINING_RECORD!((*queue).Flink, frame_node, entry);
