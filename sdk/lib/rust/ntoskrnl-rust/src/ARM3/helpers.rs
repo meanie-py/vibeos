@@ -264,16 +264,19 @@ pub const PTE_ENABLE_CACHE: ULONG_PTR = 0x0;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_ENABLE_CACHE: ULONG_PTR = 0x0;
 
-// PTE_DISABLE_CACHE — disable cache (PWT+PCD on x86; AttrIndx 1 = Device on arm64).
+// PTE_DISABLE_CACHE — strong UC: PCD|PWT selects PAT3 = UC (miarm.h after upstream
+// 47cbb082e27; PCD alone was UC-minus). AttrIndx 1 = Device on arm64.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x10;
+pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x18;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x4;
 
-// PTE_WRITECOMBINED_CACHE — write-combined (same as disable on x86; AttrIndx 2 =
-// Normal-NC on arm64).
+// PTE_WRITECOMBINED_CACHE — PWT alone selects PAT1, which KiInitializePAT programs as WC
+// (it was PCD, i.e. uncached, before upstream 47cbb082e27). Without a PAT this would be
+// write-through, so MiMakeProtectionMask asks for MM_NOCACHE there instead.
+// AttrIndx 2 = Normal-NC on arm64.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x10;
+pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x08;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x8;
 

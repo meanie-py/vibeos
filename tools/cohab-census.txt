@@ -1021,6 +1021,10 @@ dll/directx/wine/d3drm/CMakeLists.txt	1	# meshbuilder.c # replaced by Rust (sdk/
 dll/directx/wine/d3drm/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/texture.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# viewport.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/viewport.rs)
 dll/directx/wine/d3dx9_36/d3dx9.cmake	1	# math.c wants M_PI, which <math.h> only exposes on request here.
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# d3dxof.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/d3dxof.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/main.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# mszip.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/mszip.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# parsing.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/parsing.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# clipper.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/clipper.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# ddraw.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/ddraw.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/device.rs)
@@ -2507,6 +2511,7 @@ dll/win32/xmllite/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/xml
 dll/win32/xmllite/CMakeLists.txt	1	# reader.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/reader.rs)
 dll/win32/xmllite/CMakeLists.txt	1	# writer.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/writer.rs)
 drivers/base/beep/CMakeLists.txt	1	# beep.c is translated to Rust (sdk/lib/rust/beep-rust, kept on disk per the
+drivers/base/bootvid/CMakeLists.txt	1	# (framebuf/bootvid.c, console.c, common.c, fontdata.c under the definitions above)
 drivers/base/bootvid/CMakeLists.txt	1	# framebuf/bootvid.c (+ included <drivers/bootvid/framebuf.c>) and the
 drivers/base/bootvid/CMakeLists.txt	1	# shared common.c/console.c/fontdata.c are translated to Rust
 drivers/base/condrv/CMakeLists.txt	1	# condrv.c/control.c/dispatch.c are translated to Rust (sdk/lib/rust/condrv-rust,
@@ -2892,6 +2897,7 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# service_group.cpp # replace
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# undoc.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/undoc_cpp_h.rs)
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# unregister.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/unregister_cpp_h.rs)
 drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# version.cpp # replaced by Rust (sdk/lib/rust/portcls-rust/src/portcls/version_cpp_h.rs)
+drivers/wdm/audio/drm/drmk/CMakeLists.txt	1	# stubs.cpp (seven UNIMPLEMENTED stubs) is Rust since 2026-12-10: sdk/lib/rust/drmk-rust,
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)

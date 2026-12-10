@@ -20,6 +20,7 @@ pub mod extern_to_use;
 pub mod global_barrier;
 pub mod guidlib;
 pub mod layout_checks;
+pub mod module_offsets;
 pub mod marshal;
 pub mod messages;
 pub mod module_facts;
