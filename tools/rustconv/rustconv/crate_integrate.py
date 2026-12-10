@@ -719,6 +719,44 @@ _LITERAL_OR_COMMENT = re.compile(
 )
 
 
+_PRINT_MACRO = re.compile(r"(?:WINE_)?(?:TRACE|WARN|FIXME|ERR)(?:_\w+)?")
+_COMMENTED_PRINT = re.compile(r'^([ \t]*)//[ \t]*([A-Z_]+)(\(".*\);)[ \t]*$', re.M)
+
+
+def revive_commented_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Uncomment a debug print the model commented out: `// FIXME("... stub!\\n", iface);`.
+
+    Bought wine bodies do this to prints whose arguments they did not want to translate.
+    The C's FIXME is how a stub announces itself at runtime, so losing it hides every
+    unimplemented path (wine-11.23 dxgi: 65 of them, d3d11: 46; `scan_dropped_prints`
+    caught d3d11's and missed dxgi's). Only a whole-line comment of a print macro the
+    prelude HAS is revived; `fix_macro_calls` then adds the `!`. C's `a->b` becomes
+    `(*a).b`; anything else C-shaped is left for the compiler to reject, never guessed.
+    Never touches the appended original-C block.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut != -1:
+        head, n = revive_commented_prints(src[:cut], macros)
+        return head + src[cut:], n
+    count = 0
+
+    def revive(m: re.Match) -> str:
+        nonlocal count
+        name = m.group(2)
+        if name not in macros or not _PRINT_MACRO.fullmatch(name):
+            return m.group(0)
+        call = m.group(3)
+        while True:
+            nxt = re.sub(r"(\(\*[^()]*\)\.\w+|\b\w+)->(\w+)", r"(*\1).\2", call, count=1)
+            if nxt == call:
+                break
+            call = nxt
+        count += 1
+        return f"{m.group(1)}{name}{call}"
+
+    return _COMMENTED_PRINT.sub(revive, src), count
+
+
 def fix_macro_calls(src: str, macros: set[str], defined: set[str]) -> tuple[str, list[str]]:
     """Turn `NAME(args)` into `NAME!(args)` for every prelude macro. Returns (src, fixed).
 
@@ -785,6 +823,7 @@ class Report:
     kept_statics: list[str] = field(default_factory=list)  # e.g. IID_* link symbols
     promoted_pub: list[str] = field(default_factory=list)
     macro_calls_fixed: list[str] = field(default_factory=list)  # `NAME(x)` -> `NAME!(x)`
+    prints_revived: int = 0  # `// FIXME("..", x);` the model commented out -> live again
     multichar_folded: list[str] = field(default_factory=list)  # C `'PedI'` -> 0x50656449
     dropped_bad_imports: list[str] = field(default_factory=list)  # `use sys::m::{Nope}`
     dropped_shadowing_imports: list[str] = field(
@@ -806,6 +845,7 @@ class Report:
             or self.dropped_self
             or self.promoted_pub
             or self.macro_calls_fixed
+            or self.prints_revived
         )
 
     def summary(self) -> str:
@@ -817,6 +857,7 @@ class Report:
             f"?{len(self.kept_unprovided)} unprovided  "
             f"+{len(self.promoted_pub)} pub"
             + (f"  !{','.join(self.macro_calls_fixed)}" if self.macro_calls_fixed else "")
+            + (f"  ~{self.prints_revived} print(s) revived" if self.prints_revived else "")
         )
 
 
@@ -1313,6 +1354,7 @@ def integrate(
     macros = prelude_macros(crate)
     src, report.noop_macro_fns = drop_noop_macro_fns(src, macros)
     defined -= set(report.noop_macro_fns)
+    src, report.prints_revived = revive_commented_prints(src, macros)
     src, report.macro_calls_fixed = fix_macro_calls(src, macros, defined)
     # ...and the other way: a name the prelude defines as a FUNCTION and not as a macro is a
     # plain call. dxdiag's `IDirectSound8_Release!(p)` was right while the SDK macro was
