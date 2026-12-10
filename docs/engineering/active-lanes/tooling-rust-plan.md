@@ -136,10 +136,9 @@ against the Python on a real corpus before the Python was deleted.
   outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
   lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
   at 18:00, until merged.
-- **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
-  export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
-  the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
-  is the widl-to-rust-native lane's.
+- **(a) done, both items of the 12-08 NEXT:** fix_cc_mismatch.py's fixer is
+  `vibeos-lint --fix-cc-mismatch` (13a3e0af168), and ucrt_tier2_refset.py is
+  `tools/codegen ucrt-refset` (below). widl_to_rust.py is the widl-to-rust-native lane's.
 - **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
   an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
   difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
@@ -147,6 +146,31 @@ against the Python on a real corpus before the Python was deleted.
   the gap.
 - **Pre-existing flake, unowned:** vibeos-build `trim::tests::apply_leaves_a_profile_a_cargo_build_holds`
   failed once under host load, 3/3 alone.
+- **(a) done (2026-12-08):** ucrt_tier2_refset.py -> `tools/codegen ucrt-refset`, and
+  RE-TARGETED at the same time (CRT's decision (b)): the Python could not run since
+  sdk/lib/ucrt was deleted. The reference is now Microsoft's C at Tier 1's REFERENCE_REV,
+  compiled in `.cache/ucrt-ref/<rev>/` with that rev's own CMake flags. The two Rust sides
+  are cargo-built from the cells' crate and RUSTFLAGS, because nothing had produced them
+  since the cargo-cell cutover, so every Tier 2 run since 12-04 graded 11-21 bodies.
+  ucrt-cases reads the refset's `.exports` manifest, not the (now empty) burn-down, under
+  a per-arch floor (`tools/payloads/ucrtdiff/graded-floor`). Proof: the Python run over the
+  SAME reference objects, through a scratch root, gives sha256-identical libucrt_ref.a on
+  all three arches, and libucrt_rust.a / libucrt_ours.a / .refalias / the rerouted ref on
+  i386. export_census.py lost `parse_spec` (its last importer) and is a pure facade.
+  Graded end to end on arm64 (2026-12-09, after 7534da34b18 fixed the LdrShutdownThread
+  FLS walk that had crashed every shard at thread exit): 8 shards, 711 exports, 674 MATCH /
+  31 DIFF / 2 FAULT (the same two _ismbclegal rows as before) / 4 NORUST, 0 NOCASES.
+- **(a) NEXT:** rust_storage_report.py: port its standalone CLI into native `inventory`
+  (`--arch` scope with root_kind "build", bounded stdout summary, exit 2 on incomplete),
+  repoint disk-optimization.md, retire it with test_rust_storage_report.py,
+  test_rust_storage.py, test_artifact_economics.py and artifact_store.py's
+  inventory_command. Then scan_sibling_drift.py. tools/verify_offsets.py is already gone
+  (`tools/codegen layout-checks`, 3fa57aac8bb). Its older in-crate cousin
+  sdk/lib/rust/ntoskrnl-rust/verify_offsets.py, which wrote the `BEGIN OFFSET CHECKS`
+  blocks in cc/fsrtl/inbv/kd64, has no caller left (2026-12-09 grep): survey whether
+  those blocks need a regenerator before retiring it.
+- **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
+  not 4.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

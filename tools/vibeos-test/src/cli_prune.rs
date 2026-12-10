@@ -146,22 +146,25 @@ impl Fleet<'_> {
         Ok(held)
     }
 
-    /// `prune._select`.
-    fn select(worktrees: Vec<PathBuf>, only: &[String]) -> Result<Vec<PathBuf>> {
-        if only.is_empty() {
-            return Ok(worktrees);
-        }
+    /// `prune._select`, plus `--exclude`: the `--only` worktrees (all when unset) minus
+    /// the excluded ones. A name in either list that matches no worktree is REFUSED: an
+    /// exclusion is how a tree is kept out of a delete, so a typo must stop the run, not
+    /// quietly let it act on the tree it was meant to protect.
+    fn select(worktrees: Vec<PathBuf>, only: &[String], exclude: &[String]) -> Result<Vec<PathBuf>> {
         let names: std::collections::BTreeMap<String, PathBuf> = worktrees.iter().map(|w| (name(w), w.clone())).collect();
-        let mut unknown: Vec<&String> = only.iter().filter(|n| !names.contains_key(*n)).collect();
-        unknown.sort();
-        unknown.dedup();
-        if !unknown.is_empty() {
-            let have: Vec<&String> = names.keys().collect();
-            return Err(refused(format!("--only names no worktree: {} (have: {})",
-                unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
-                have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+        for (flag, list) in [("--only", only), ("--exclude", exclude)] {
+            let mut unknown: Vec<&String> = list.iter().filter(|n| !names.contains_key(*n)).collect();
+            unknown.sort();
+            unknown.dedup();
+            if !unknown.is_empty() {
+                let have: Vec<&String> = names.keys().collect();
+                return Err(refused(format!("{flag} names no worktree: {} (have: {})",
+                    unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
+                    have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+            }
         }
-        Ok(only.iter().map(|n| names[n].clone()).collect())
+        let chosen: Vec<PathBuf> = if only.is_empty() { worktrees } else { only.iter().map(|n| names[n].clone()).collect() };
+        Ok(chosen.into_iter().filter(|w| !exclude.contains(&name(w))).collect())
     }
 
     /// `retention.verify_fleet`: every lane's CLI honours the interlock; optionally a quiet
@@ -209,6 +212,7 @@ struct Opts {
     min_free_gib: Option<f64>,
     idle_hours: f64,
     only: Vec<String>,
+    exclude: Vec<String>,
 }
 
 /// `prune._prune`: plan, print, and (with apply) delete the eligible trees.
@@ -218,7 +222,7 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let worktrees = Fleet::select(all, &o.only)?;
+    let worktrees = Fleet::select(all, &o.only, &o.exclude)?;
     if o.apply {
         let control = resolve(&f.hostlock);
         if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
@@ -351,8 +355,8 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
 }
 
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
-fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> {
-    let worktrees = Fleet::select(f.git_worktrees()?, only)?;
+fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[String]) -> Result<u8> {
+    let worktrees = Fleet::select(f.git_worktrees()?, only, exclude)?;
     if worktrees.is_empty() {
         println!("prune: no git worktrees found");
         return Ok(1);
@@ -502,8 +506,10 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 fn unhonoured(args: &Value) -> Option<String> {
     let mode = ["pin_owner", "unpin_owner", "runs", "trim"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
-    if args["only"].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
-        return Some(format!("--only selects worktrees, and {flag} does not act on worktrees"));
+    for sel in ["only", "exclude"] {
+        if args[sel].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
+            return Some(format!("--{sel} selects worktrees, and {flag} does not act on worktrees"));
+        }
     }
     for knob in ["retain_gib", "min_free_gib"] {
         if !args[knob].is_null() && matches!(mode, "trim" | "runs") {
@@ -520,7 +526,10 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         println!("PRUNE_REFUSED: {r}");
         return Ok(2);
     }
-    let only: Vec<String> = args["only"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+    let names = |k: &str| -> Vec<String> {
+        args[k].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+    };
+    let (only, exclude) = (names("only"), names("exclude"));
     let apply = args["apply"] == true;
     let result = (|| -> Result<u8> {
         if args["pin_owner"] == true || args["unpin_owner"] == true {
@@ -530,7 +539,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             return runs(&f, apply, args["max_age_days"].as_f64());
         }
         if args["trim"] == true {
-            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only);
+            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
         }
         let o = Opts {
             apply,
@@ -540,6 +549,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: args["min_free_gib"].as_f64(),
             idle_hours: args["idle_hours"].as_f64().unwrap_or(0.0),
             only: only.clone(),
+            exclude: exclude.clone(),
         };
         if !apply {
             return full_prune(&f, &o);
@@ -688,6 +698,7 @@ pub fn retention(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: policy["min_free_gib"].as_f64(),
             idle_hours: policy["idle_hours"].as_f64().unwrap_or(0.0),
             only: Vec::new(),
+            exclude: Vec::new(),
         })
     })();
     match result {
@@ -717,5 +728,21 @@ mod tests {
         assert!(unhonoured(&json!({"runs": true, "only": ["a"]})).unwrap().contains("--runs does not act"));
         assert!(unhonoured(&json!({"trim": true, "retain_gib": 5.0})).unwrap().starts_with("--retain-gib"));
         assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
+        assert_eq!(unhonoured(&json!({"trim": true, "exclude": ["a"]})), None);
+        assert!(unhonoured(&json!({"runs": true, "exclude": ["a"]})).unwrap().starts_with("--exclude selects"));
+    }
+    #[test]
+    fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
+        let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let names = |r: Vec<PathBuf>| r.iter().map(|p| name(p)).collect::<Vec<_>>();
+        // --trim with no --only: every tree but the excluded one
+        assert_eq!(names(Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv3"])).unwrap()), ["vibeos", "vibeos-fex"]);
+        // an --only that names the excluded tree still leaves it out
+        assert_eq!(names(Fleet::select(fleet.clone(), &s(&["vibeos-gicv3", "vibeos-fex"]), &s(&["vibeos-gicv3"])).unwrap()), ["vibeos-fex"]);
+        // a typo would otherwise trim the very tree it meant to protect
+        let e = Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv"])).unwrap_err();
+        assert!(e.message.contains("--exclude names no worktree: vibeos-gicv"), "{}", e.message);
+        assert_eq!(Fleet::select(fleet.clone(), &[], &[]).unwrap(), fleet);
     }
 }

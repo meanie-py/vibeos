@@ -68,7 +68,7 @@ Compiler commands: ctype-tables, msvcrt-consts, seh-layout, ucrt-cases.
   CRT probes require local generated headers: build --arch ARCH --headers-only.
   ucrt-cases requires --arch; --ast-json inspects compiler declarations.
 
-Resource commands: hal-res, ntdll-res, ntoskrnl-res, win32k-res, committed-res.
+Resource commands: hal-res, ntdll-res, ntoskrnl-res, win32k-res.
 --all selects the text recipes above; resources require an explicit command/arch.
 
 Without --check/--stdout, write changed outputs. All rendering succeeds before writes.
@@ -257,31 +257,18 @@ fn run(args: Args) -> Result<u8, String> {
 fn run_resources(root: &Path, args: &Args) -> Result<u8, String> {
     let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let name = args.name.as_deref().unwrap();
-    if args.jobs_json && name == "committed-res" {
-        if args.arches.len() != 1 || !args.modules.is_empty() {
-            return Err(
-                "committed-res --jobs-json requires exactly one --arch and no --module".into(),
-            );
-        }
-        println!(
-            "{}",
-            resources::committed_jobs(&root, &args.arches[0])?.json()
-        );
-        return Ok(0);
-    }
     let tmp = resources::TempDir::new()?;
     let work = if args.jobs_json {
         Path::new("{WORK}")
     } else {
         tmp.path()
     };
-    let (jobs, messages) = resources::selection(
+    let jobs = resources::selection(
         &root,
         name,
         &args.arches,
         &args.modules,
         work,
-        !args.jobs_json,
     )?;
     if (args.stdout || args.output.is_some()) && jobs.len() != 1 {
         return Err("resource output overrides require exactly one selected output".into());
@@ -298,7 +285,7 @@ fn run_resources(root: &Path, args: &Args) -> Result<u8, String> {
                 )
             })
             .collect();
-        println!("{}", serde_json::json!({"jobs":raw,"messages":messages}));
+        println!("{}", serde_json::json!({"jobs":raw}));
         return Ok(0);
     }
     let mut outputs = Vec::new();

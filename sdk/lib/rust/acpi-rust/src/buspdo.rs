@@ -354,11 +354,13 @@ pub static mut GUID_DEVICE_FAN: GUID = GUID {
 // states (PowerDeviceD0.., PowerSystemWorking..) come from the ddk imports.
 use crate::shared::*;
 
-pub const ACPI_D_STATE_COUNT: ULONG = 4;
+// acpi_bus.h's `power.states[4]`: the C loops to ACPI_D_STATE_COUNT, which the vendored
+// ACPICA makes 5 (D3_COLD), one past that array. Named for the array, not the macro.
+pub const ACPI_BUS_D_STATES: ULONG = 4;
 pub const ACPI_STATE_D0: ULONG = 0;
 pub const ACPI_STATE_D1: ULONG = 1;
 pub const ACPI_STATE_D2: ULONG = 2;
-pub const ACPI_STATE_D3: ULONG = 3;
+pub const ACPI_STATE_D3_HOT: ULONG = 3;
 
 // Values match acpica/include/acrestyp.h (LEVEL_SENSITIVE/POS_DECODE/
 // READ_ONLY_MEMORY are the 0-valued members of their pairs; TYPE_A/B/F are
@@ -773,7 +775,7 @@ pub unsafe extern "C" fn Bus_PDO_QueryDeviceCaps(
     (*deviceCapabilities).DeviceState[PowerSystemSleeping3 as usize] = PowerDeviceD3;
 
     i = 0;
-    while i < ACPI_D_STATE_COUNT && !device.is_null() {
+    while i < ACPI_BUS_D_STATES && !device.is_null() {
         if (*device).power.states[i as usize].flags.valid() != 0 {
             match i {
                 0 => {
