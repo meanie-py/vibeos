@@ -2005,7 +2005,23 @@ fn untag_paths(args: &Value) -> Value {
     }
 }
 
+/// The job class a command run in `repo` defaults to when the caller set none. The
+/// integration worktree is the one session that lands on master, so everything it runs is
+/// integration work. Before this, `land`'s children got the class from cli_land but the
+/// integrator's own standalone `check` ran as "interactive": on 2026-12-10 it queued 30
+/// min for admission behind lane jobs (job-metrics-kept.jsonl, 06:15:08) where the same
+/// check inside a land queued about 1 min.
+fn default_job_class(repo: &Path, current: Option<&str>) -> Option<&'static str> {
+    let integration = repo.file_name().is_some_and(|n| n == "vibeos-integration");
+    (current.is_none() && integration).then_some("integration")
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
+    // Set in the process env, so every child (host-jobs tickets, boot permits, the build
+    // door) inherits it exactly as if the caller had exported it.
+    if let Some(class) = default_job_class(repo, std::env::var("VIBEOS_JOB_CLASS").ok().as_deref()) {
+        std::env::set_var("VIBEOS_JOB_CLASS", class);
+    }
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
     heal(repo, &policy_dir, &hostlock_dir(&env));
@@ -2119,6 +2135,16 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_integration_worktree_defaults_to_the_integration_class() {
+        let lane = Path::new("/home/x/vibeos-lint");
+        let integ = Path::new("/home/x/vibeos-integration");
+        assert_eq!(default_job_class(integ, None), Some("integration"));
+        assert_eq!(default_job_class(integ, Some("background")), None, "an explicit class wins");
+        assert_eq!(default_job_class(lane, None), None, "a lane keeps the broker's default");
+        assert_eq!(default_job_class(Path::new("/home/x/vibeos-integration-old"), None), None);
+    }
+
     #[test]
     fn policy_blockers_see_both_front_doors_by_exact_argv() {
         let a = |v: &[&'static str]| v.iter().map(|s| s.as_bytes()).collect::<Vec<&[u8]>>();

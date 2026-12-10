@@ -239,12 +239,16 @@ fn squash(s: &str) -> String {
 }
 
 /// The `#[cfg(...)]` attributes directly above a declaration (`before` ends at it).
+/// Comment lines between an attribute and its item do not detach it: ntoskrnl's 64-bit
+/// `PDE_TOP` has a `#[cfg(any(x86_64, aarch64))]`, then two lines of comment, then the
+/// const. Stopping at the comment judged that const on i386 too, where its 512^3*8 wraps a
+/// 32-bit usize to 0xC02FFFFF, and reported a mismatch the Rust does not have.
 fn cfg_of(before: &str) -> (Option<BTreeSet<&'static str>>, bool) {
     let mut set: Option<BTreeSet<&'static str>> = None;
     let mut unknown = false;
     for line in before.lines().rev() {
         let t = line.trim();
-        if t.is_empty() {
+        if t.is_empty() || t.starts_with("//") {
             continue;
         }
         if !t.starts_with("#[") {
@@ -981,7 +985,12 @@ fn c_sources_in(root: &Path, dir: &Path) -> Vec<PathBuf> {
 /// static.c, the `_` only dodging a Rust keyword.
 fn c_stem(rs: &Path) -> Option<String> {
     let s = rs.file_stem()?.to_string_lossy();
-    Some(s.strip_suffix('_').filter(|t| !t.is_empty()).unwrap_or(&s).to_owned())
+    Some(
+        s.strip_suffix('_')
+            .filter(|t| !t.is_empty())
+            .unwrap_or(&s)
+            .to_owned(),
+    )
 }
 
 fn rs_stems(dir: &Path, out: &mut BTreeSet<String>) {
@@ -1010,7 +1019,8 @@ fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<Unit>, Stri
         // carried FILE_READ_ACCESS where the header says READ|WRITE, and that broke every
         // user-mode pass-through to a USB disk (2026-12-09).
         .filter(|p| {
-            p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-rust"))
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with("-rust"))
                 && p.join("src").is_dir()
                 && p.join("Cargo.toml").is_file()
         })
@@ -1145,13 +1155,15 @@ impl Scope {
 /// attributes are found in `blank` (a comment that QUOTES `#![cfg(..)]` is not one), and only
 /// a `path = ".."` value is read back from `attrs` at the same offsets.
 fn attrs_scope(attrs: &str, blank: &str) -> (Option<BTreeSet<&'static str>>, bool, Option<String>) {
-    static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#!?\[\s*(cfg_attr|cfg|path)\b").unwrap());
+    static HEAD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"#!?\[\s*(cfg_attr|cfg|path)\b").unwrap());
     static PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^=\s*"([^"]+)""#).unwrap());
     let (mut set, mut unknown, mut path) = (None::<BTreeSet<&'static str>>, false, None);
     let bytes = blank.as_bytes();
     for m in HEAD.captures_iter(blank) {
         // The attribute's body runs to the `]` matching its `[` (strings are blanked).
-        let open = m.get(0).unwrap().start() + blank[m.get(0).unwrap().start()..].find('[').unwrap();
+        let open =
+            m.get(0).unwrap().start() + blank[m.get(0).unwrap().start()..].find('[').unwrap();
         let mut depth = 0i32;
         let mut close = None;
         for (i, &c) in bytes.iter().enumerate().skip(open) {
@@ -1181,7 +1193,11 @@ fn attrs_scope(attrs: &str, blank: &str) -> (Option<BTreeSet<&'static str>>, boo
             "cfg_attr" if body.contains("path") || body.contains("cfg(") => unknown = true,
             "cfg_attr" => {}
             "path" => path = PATH.captures(body).map(|c| c[1].to_owned()),
-            _ => match body.strip_prefix('(').and_then(|b| b.strip_suffix(')')).map(scope_eval) {
+            _ => match body
+                .strip_prefix('(')
+                .and_then(|b| b.strip_suffix(')'))
+                .map(scope_eval)
+            {
                 Some(Ok(Some(a))) => {
                     set = Some(match set {
                         Some(s) => s.intersection(&a).copied().collect(),
@@ -1205,7 +1221,11 @@ fn scope_eval(pred: &str) -> Result<Option<BTreeSet<&'static str>>, ()> {
     let p = pred.trim();
     let all: BTreeSet<&'static str> = ARCHES.into_iter().collect();
     let args = |rest: &str| -> Result<Vec<String>, ()> {
-        let s = rest.trim().strip_prefix('(').and_then(|s| s.strip_suffix(')')).ok_or(())?;
+        let s = rest
+            .trim()
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .ok_or(())?;
         let (mut out, mut cur, mut d) = (Vec::new(), String::new(), 0);
         for ch in s.chars() {
             match ch {
@@ -1247,7 +1267,9 @@ fn scope_eval(pred: &str) -> Result<Option<BTreeSet<&'static str>>, ()> {
         }
         return Ok(acc);
     }
-    if p.split_once('=').is_some_and(|(k, _)| k.trim() == "feature") {
+    if p.split_once('=')
+        .is_some_and(|(k, _)| k.trim() == "feature")
+    {
         return Ok(None);
     }
     // The shipping build is never `cfg(test)`: a test-only module is compiled on no arch.
@@ -1257,7 +1279,11 @@ fn scope_eval(pred: &str) -> Result<Option<BTreeSet<&'static str>>, ()> {
     // Every target this tree builds is Windows.
     if let Some((k, v)) = p.split_once('=') {
         if k.trim() == "target_os" {
-            return Ok(Some(if v.trim().trim_matches('"') == "windows" { all } else { BTreeSet::new() }));
+            return Ok(Some(if v.trim().trim_matches('"') == "windows" {
+                all
+            } else {
+                BTreeSet::new()
+            }));
         }
     }
     cfg_eval(p).map(Some).ok_or(())
@@ -1271,9 +1297,8 @@ fn scope_eval(pred: &str) -> Result<Option<BTreeSet<&'static str>>, ()> {
 /// Files the tree never reaches are not compiled and get no entry.
 pub fn module_scopes(src: &Path) -> HashMap<PathBuf, Scope> {
     // Events in source order: `mod x;`, `mod x {`, and every other brace.
-    static EVENT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\bmod\s+(?:r#)?([A-Za-z_]\w*)\s*([;{])|[{}]").unwrap()
-    });
+    static EVENT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bmod\s+(?:r#)?([A-Za-z_]\w*)\s*([;{])|[{}]").unwrap());
     // One brace frame: an inline `mod name { .. }` (its path segment and scope) or anything else.
     enum Frame {
         Inline(String, Scope),
@@ -1285,7 +1310,9 @@ pub fn module_scopes(src: &Path) -> HashMap<PathBuf, Scope> {
         if out.contains_key(&file) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
         let blank = crate::twins::blank_rust(&text);
         // The file's own inner attributes, before its first item.
         let inner_end = blank
@@ -1310,7 +1337,9 @@ pub fn module_scopes(src: &Path) -> HashMap<PathBuf, Scope> {
                 (None, _) => frames.push(Frame::Other),
                 (Some(name), Some(term)) => {
                     // Attributes: back from `mod` (and any `pub(..)`) to the previous item's end.
-                    let lo = blank[..whole.start()].rfind([';', '}', '{']).map_or(0, |i| i + 1);
+                    let lo = blank[..whole.start()]
+                        .rfind([';', '}', '{'])
+                        .map_or(0, |i| i + 1);
                     let span = lo.max(inner_end.min(whole.start()))..whole.start();
                     let (a, u, path) = attrs_scope(&text[span.clone()], &blank[span]);
                     let mut here = scope.clone();
@@ -1337,11 +1366,21 @@ pub fn module_scopes(src: &Path) -> HashMap<PathBuf, Scope> {
                         Some(p) => segs.iter().fold(dir.clone(), |d, s| d.join(s)).join(p),
                         None => {
                             let flat = base.join(format!("{}.rs", name.as_str()));
-                            if flat.is_file() { flat } else { base.join(name.as_str()).join("mod.rs") }
+                            if flat.is_file() {
+                                flat
+                            } else {
+                                base.join(name.as_str()).join("mod.rs")
+                            }
                         }
                     };
                     // The frames' scopes were folded into `here` already: pass it whole.
-                    stack.push((target, Scope { arches: here.arches, unknown: here.unknown }));
+                    stack.push((
+                        target,
+                        Scope {
+                            arches: here.arches,
+                            unknown: here.unknown,
+                        },
+                    ));
                 }
                 _ => {}
             }
@@ -1982,14 +2021,9 @@ impl CompileDbs {
             .collect();
         chain.reverse();
         for dir in chain {
-            let Ok(t) = std::fs::read_to_string(self.root.join(&dir).join("CMakeLists.txt")) else {
+            let Some(t) = cmake_text(&self.root, &dir, &dir.join("CMakeLists.txt"), 0) else {
                 continue;
             };
-            let t: String = t
-                .lines()
-                .map(|l| l.split('#').next().unwrap_or(""))
-                .collect::<Vec<_>>()
-                .join("\n");
             for call in CMAKE_CALL.captures_iter(&t) {
                 let cmd = call[1].to_ascii_lowercase();
                 let mut toks: Vec<String> = call[2]
@@ -2865,16 +2899,28 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     if mismatches.is_empty() {
         return rep;
     }
-    // Name the header each mismatching name is defined in (one preprocess per TU).
-    let mut by_tu: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
-    for (h, _, tu) in &mismatches {
-        by_tu.entry(tu.clone()).or_default().insert(h.name.clone());
-    }
-    let mut sites: HashMap<String, String> = HashMap::new();
-    for (tu, ns) in &by_tu {
-        if let Some((arch, argv)) = dbs
+    // Name the header each mismatching name is defined in: one preprocess per (TU, arch), under
+    // the first arch that MISMATCHES. Preprocessing under whichever arch had a command first
+    // (i386) labelled an arm64-only MI_HIGHEST_USER_ADDRESS row "defined in ndk/i386/mmtypes.h"
+    // while its value was ndk/arm64's, and a reader inferred a mis-scoped probe from the label.
+    let mut by_tu: BTreeMap<(&'static str, PathBuf), BTreeSet<String>> = BTreeMap::new();
+    for (h, bad, tu) in &mismatches {
+        // In probe-arch order, so a row that mismatches everywhere keeps its i386 label.
+        let first = dbs
             .arches
             .iter()
+            .copied()
+            .find(|a| bad.iter().any(|b| b.0 == *a))
+            .unwrap_or(bad[0].0);
+        by_tu
+            .entry((first, tu.clone()))
+            .or_default()
+            .insert(h.name.clone());
+    }
+    let mut sites: HashMap<String, String> = HashMap::new();
+    for ((first, tu), ns) in &by_tu {
+        if let Some((arch, argv)) = std::iter::once(first)
+            .chain(dbs.arches.iter())
             .find_map(|&a| argv_of.get(&(a, tu.clone())).map(|v| (a, v)))
         {
             sites.extend(definition_sites(&dbs.root, arch, argv, tu, ns));
@@ -2893,19 +2939,26 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     let mismatches: Vec<_> = mismatches
         .into_iter()
         .filter(|(h, _, _)| {
-            let Some(site) = sites.get(&h.name) else { return true };
+            let Some(site) = sites.get(&h.name) else {
+                return true;
+            };
             let is_source = Path::new(site)
                 .extension()
                 .is_some_and(|e| matches!(e.to_str(), Some("c" | "cpp" | "cc" | "cxx")));
             // The twin may also sit on disk beside the defining file without being a TU the
             // derived flags built: kdgdb's amd64_sup.rs was judged against i386_sup.c's enum.
             let sibling_twin = || {
-                let (Some(cs), Some(dir)) = (h.file.as_deref().and_then(c_stem), Path::new(site).parent())
+                let (Some(cs), Some(dir)) =
+                    (h.file.as_deref().and_then(c_stem), Path::new(site).parent())
                 else {
                     return false;
                 };
-                Path::new(site).file_stem().is_some_and(|s| s.to_string_lossy() != cs)
-                    && ["c", "cpp", "cc"].iter().any(|e| dbs.root.join(dir).join(format!("{cs}.{e}")).is_file())
+                Path::new(site)
+                    .file_stem()
+                    .is_some_and(|s| s.to_string_lossy() != cs)
+                    && ["c", "cpp", "cc"]
+                        .iter()
+                        .any(|e| dbs.root.join(dir).join(format!("{cs}.{e}")).is_file())
             };
             let foreign = is_source
                 && (own_tu(h).is_some_and(|t| Path::new(site) != t.as_path()) || sibling_twin());
@@ -2917,7 +2970,10 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
                     "{} {}: only {site} defines it, file-locally; {} has its own twin",
                     u.krate,
                     h.name,
-                    h.file.as_ref().map(|f| f.display().to_string()).unwrap_or_default()
+                    h.file
+                        .as_ref()
+                        .map(|f| f.display().to_string())
+                        .unwrap_or_default()
                 ));
             }
             !foreign
@@ -3193,14 +3249,22 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
     );
     let mut outside: Vec<String> = reports
         .iter()
-        .flat_map(|r| r.outside.iter().map(|p| format!("const-vs-clang outside module tree: {}", p.display())))
+        .flat_map(|r| {
+            r.outside
+                .iter()
+                .map(|p| format!("const-vs-clang outside module tree: {}", p.display()))
+        })
         .collect();
     outside.sort();
     let n_outside = outside.len();
     out.extend(outside);
     let mut undecided: Vec<String> = reports
         .iter()
-        .flat_map(|r| r.undecided.iter().map(|p| format!("const-vs-clang undecidable arch scope: {}", p.display())))
+        .flat_map(|r| {
+            r.undecided
+                .iter()
+                .map(|p| format!("const-vs-clang undecidable arch scope: {}", p.display()))
+        })
         .collect();
     undecided.sort();
     out.extend(undecided);
@@ -3276,9 +3340,86 @@ fn derived_base<'a>(
         .or_else(|| stubs().min_by(|a, b| a.file.cmp(&b.file)))
 }
 
+/// A CMake file's text with `#` comments stripped and every `include(<file>)` it makes
+/// spliced in where it stands, as CMake evaluates it: ntoskrnl's CMakeLists does
+/// `include(ntos.cmake)`, whose `add_definitions(-DNTDDI_VERSION=0x05020400)` is the
+/// kernel's real NTDDI. Read without it, derived_argv probed ntoskrnl at the base TU's NTDDI,
+/// and extypes.h gave MaximumWorkQueue 7 where the kernel's C has 3 (batch 320). `include()`
+/// does not change CMAKE_CURRENT_SOURCE_DIR, so a relative path resolves against the
+/// INCLUDING directory `dir`. A file that does not exist in the tree (a module name such as
+/// `include(CheckCSourceCompiles)`, or a path with an unexpanded variable) is skipped.
+fn cmake_text(root: &Path, dir: &Path, rel: &Path, depth: usize) -> Option<String> {
+    let raw = std::fs::read_to_string(root.join(rel)).ok()?;
+    let mut out = String::new();
+    for line in raw.lines() {
+        let code = line.split('#').next().unwrap_or("");
+        out.push_str(code);
+        out.push('\n');
+        if depth >= 4 {
+            continue;
+        }
+        let Some(c) = CMAKE_INCLUDE.captures(code) else {
+            continue;
+        };
+        let arg = c[1].trim_matches('"');
+        let arg = arg
+            .replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
+            .replace("${CMAKE_CURRENT_LIST_DIR}/", "");
+        let target = if let Some(r) = arg.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+            PathBuf::from(r)
+        } else if arg.contains('$') || !arg.ends_with(".cmake") {
+            continue;
+        } else {
+            dir.join(&arg)
+        };
+        if let Some(inner) = cmake_text(root, dir, &target, depth + 1) {
+            out.push_str(&inner);
+        }
+    }
+    Some(out)
+}
+
+static CMAKE_INCLUDE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^\s*include\s*\(\s*([^)\s]+)[^)]*\)").unwrap());
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cmake_include_is_read_where_it_stands() {
+        // ntoskrnl's NTDDI lives in `include(ntos.cmake)`, not its CMakeLists (batch 320's
+        // MaximumWorkQueue 7-vs-3 false row).
+        let root = std::env::temp_dir().join(format!("cvc-include-{}", std::process::id()));
+        let k = root.join("ntoskrnl");
+        std::fs::create_dir_all(k.join("sub")).unwrap();
+        std::fs::write(
+            k.join("CMakeLists.txt"),
+            "add_definitions(-DA) # include(nope.cmake)\ninclude(ntos.cmake)\ninclude(CheckCSourceCompiles)\nadd_definitions(-DZ)\n",
+        )
+        .unwrap();
+        std::fs::write(
+            k.join("ntos.cmake"),
+            "add_definitions(\n    -DNTDDI_VERSION=0x05020400)\ninclude(${CMAKE_CURRENT_SOURCE_DIR}/sub/inner.cmake)\n",
+        )
+        .unwrap();
+        // Relative to the INCLUDING dir (ntoskrnl/), not to ntos.cmake's own location.
+        std::fs::write(k.join("sub/inner.cmake"), "add_definitions(-DINNER)\n").unwrap();
+        let dir = Path::new("ntoskrnl");
+        let t = cmake_text(&root, dir, &dir.join("CMakeLists.txt"), 0).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        let at = |n: &str| {
+            t.find(n)
+                .unwrap_or_else(|| panic!("{n} missing from {t:?}"))
+        };
+        assert!(at("-DA") < at("NTDDI_VERSION=0x05020400"));
+        assert!(at("NTDDI_VERSION=0x05020400") < at("-DINNER"));
+        assert!(at("-DINNER") < at("-DZ"));
+        assert!(
+            !t.contains("nope.cmake"),
+            "a commented include is not followed"
+        );
+    }
 
     #[test]
     fn a_ported_derived_base_falls_back_to_a_cohab_stub() {
@@ -3335,8 +3476,14 @@ mod tests {
 
     #[test]
     fn a_keyword_escaped_module_file_answers_to_its_c_twin() {
-        assert_eq!(c_stem(Path::new("src/controls/static_.rs")).as_deref(), Some("static"));
-        assert_eq!(c_stem(Path::new("src/region.rs")).as_deref(), Some("region"));
+        assert_eq!(
+            c_stem(Path::new("src/controls/static_.rs")).as_deref(),
+            Some("static")
+        );
+        assert_eq!(
+            c_stem(Path::new("src/region.rs")).as_deref(),
+            Some("region")
+        );
         assert_eq!(c_stem(Path::new("src/_.rs")).as_deref(), Some("_"));
     }
 
@@ -3355,10 +3502,16 @@ mod tests {
     fn cfg_scopes_are_three_valued() {
         let all = |v: &[&'static str]| Ok(Some(v.iter().copied().collect::<BTreeSet<_>>()));
         assert_eq!(scope_eval(r#"target_arch = "x86""#), all(&["i386"]));
-        assert_eq!(scope_eval(r#"not(target_arch = "x86")"#), all(&["amd64", "arm64"]));
+        assert_eq!(
+            scope_eval(r#"not(target_arch = "x86")"#),
+            all(&["amd64", "arm64"])
+        );
         assert_eq!(scope_eval(r#"feature = "uefi""#), Ok(None));
         assert_eq!(scope_eval("test"), all(&[]));
-        assert_eq!(scope_eval(r#"target_os = "windows""#), all(&["i386", "amd64", "arm64"]));
+        assert_eq!(
+            scope_eval(r#"target_os = "windows""#),
+            all(&["i386", "amd64", "arm64"])
+        );
         assert!(scope_eval(r#"target_vendor = "pc""#).is_err());
     }
 
@@ -3383,7 +3536,10 @@ mod tests {
         );
         w("x86only.rs", "");
         w("move.rs", "");
-        w("elsewhere/moved.rs", "#![cfg(not(target_arch = \"x86\"))]\n");
+        w(
+            "elsewhere/moved.rs",
+            "#![cfg(not(target_arch = \"x86\"))]\n",
+        );
         w("outer/inner.rs", "");
         w("hidden.rs", "");
         let m = module_scopes(&src);
@@ -3392,7 +3548,10 @@ mod tests {
         assert_eq!(arches("lib.rs"), Some((None, false)));
         assert_eq!(arches("x86only.rs"), Some((set(&["i386"]), false)));
         assert_eq!(arches("move.rs"), Some((None, false)));
-        assert_eq!(arches("elsewhere/moved.rs"), Some((set(&["amd64", "arm64"]), false)));
+        assert_eq!(
+            arches("elsewhere/moved.rs"),
+            Some((set(&["amd64", "arm64"]), false))
+        );
         assert_eq!(arches("outer/inner.rs"), Some((set(&["arm64"]), false)));
         assert_eq!(arches("hidden.rs").map(|a| a.1), Some(true));
         let _ = std::fs::remove_dir_all(&root);
@@ -3595,6 +3754,20 @@ pub const GEN_C: u32 = 3;
         assert!(hand[5].cfg_unknown);
         let all: Vec<_> = consts(text, true).into_iter().map(|h| h.name).collect();
         assert!(all.contains(&"GEN_B".to_string()) && all.contains(&"GEN_C".to_string()));
+    }
+
+    #[test]
+    fn a_cfg_above_a_comment_still_scopes_the_const() {
+        let (a, unknown) = cfg_of(
+            "#[cfg(any(target_arch = \"x86_64\", target_arch = \"aarch64\"))]\n\
+             // The PDE region spans all 512 PML4 slots.\n\
+             /// doc line\n",
+        );
+        assert!(!unknown);
+        assert_eq!(a, Some(["amd64", "arm64"].into_iter().collect()));
+        // A non-attribute item between still ends the scan.
+        let (a, _) = cfg_of("#[cfg(target_arch = \"x86\")]\nconst X: u32 = 1;\n");
+        assert_eq!(a, None);
     }
 
     #[test]

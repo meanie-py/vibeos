@@ -1,6 +1,6 @@
 # Sibling-drift scan: findings
 
-Tool: `tools/codegen scan-sibling-drift` (was `tools/scan_sibling_drift.py`, now its facade). No upstream oracle — it never reads ReactOS. It looks for
+Tool: `tools/codegen scan-sibling-drift` (was `tools/scan_sibling_drift.py`, since retired). No upstream oracle — it never reads ReactOS. It looks for
 pairs of Rust functions **in the same file** that are conventionally paired (naming or
 `#[cfg(target_arch/target_pointer_width)]` twins, or two loops adjacent inside one function),
 normalises away the tokens that are SUPPOSED to differ between the pair, and reports whatever
@@ -45,7 +45,7 @@ name-pairing rules — see false-positive class 1.
 | After requiring ratio ≥0.85 + a whole one-sided guard for adjacent-loop pairs | 137 |
 | After excluding nested loops from "adjacent" pairing (a real bug in the first version of the tool — see class 4) | **65** |
 
-Final run: `./tools/scan_sibling_drift.py --top 300` (repo root) → **65 candidates**
+Final run: `tools/codegen scan-sibling-drift --top 300` (repo root; then the Python original) → **65 candidates**
 (33 name-pair, 23 arch-gate, 9 adjacent-loop). Scan time: ~50s over the whole `sdk/lib/rust`
 tree (7000+ generated-file functions skipped; ~50k hand-written functions scanned).
 

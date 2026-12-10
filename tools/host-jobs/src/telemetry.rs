@@ -127,10 +127,13 @@ pub fn execute(
     if let Some(e) = error {
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
+    let mut profile = (None, None);
     if observed > 0 {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
-        profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        let (before, after) =
+            profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        profile = (before, Some(after));
         profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
@@ -146,8 +149,8 @@ pub fn execute(
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib);
-    append(root, &record)?;
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
+    append(root, &record, kept(&ticket.meta, profile))?;
     Ok(exit)
 }
 fn atomic_live(path: &Path, contents: &str) -> io::Result<()> {
@@ -155,12 +158,43 @@ fn atomic_live(path: &Path, contents: &str) -> io::Result<()> {
     fs::write(&temp, contents)?;
     fs::rename(temp, path)
 }
-fn append(root: &Path, record: &str) -> io::Result<()> {
+fn json_opt(v: Option<usize>) -> String {
+    v.map_or_else(|| "null".into(), |n| n.to_string())
+}
+
+/// Whether a record also goes to the long-lived `job-metrics-kept.jsonl`. The main log
+/// turns over in minutes (64 MiB is ~6 min of a busy fleet's compiles), so a profile
+/// reading could not be traced to its job an hour later. Kept: every job that is not a
+/// per-unit compile or link (lint, test, gate checks…: a few hundred a day), and any job
+/// that MOVED an existing profile. A key's first recording is not a move; that is every
+/// one-shot compile.
+pub(crate) fn kept(meta: &str, profile: (Option<usize>, Option<usize>)) -> bool {
+    let per_unit = meta.contains("\"kind\":\"compile\"") || meta.contains("\"kind\":\"link\"");
+    let moved = matches!(profile, (Some(before), Some(after)) if before != after);
+    !per_unit || moved
+}
+
+const MAIN_CAP: u64 = 64 * 1024 * 1024;
+/// About a week: 2026-12-10's first hours wrote ~1.1 MB per 3 h (675 records), so 48 MiB
+/// holds 5 days in the live file plus up to as much again in `.previous`.
+const KEPT_CAP: u64 = 48 * 1024 * 1024;
+
+fn append(root: &Path, record: &str, keep: bool) -> io::Result<()> {
     let guard = open(&root.join("job-metrics.lock"))?;
     lock(&guard, false)?;
-    let path = root.join("job-metrics.jsonl");
-    if fs::metadata(&path).is_ok_and(|m| m.len() >= 64 * 1024 * 1024) {
-        fs::rename(&path, root.join("job-metrics.previous.jsonl"))?;
+    append_rotating(root, "job-metrics", MAIN_CAP, record)?;
+    if keep {
+        append_rotating(root, "job-metrics-kept", KEPT_CAP, record)?;
+    }
+    Ok(())
+}
+
+/// Append to `<stem>.jsonl`, first moving it to `<stem>.previous.jsonl` once it reaches
+/// `cap`: at most 2x cap on disk, and never less than one full file of history.
+fn append_rotating(root: &Path, stem: &str, cap: u64, record: &str) -> io::Result<()> {
+    let path = root.join(format!("{stem}.jsonl"));
+    if fs::metadata(&path).is_ok_and(|m| m.len() >= cap) {
+        fs::rename(&path, root.join(format!("{stem}.previous.jsonl")))?;
     }
     let mut file = fs::OpenOptions::new()
         .create(true)
@@ -176,5 +210,36 @@ fn pressure() -> io::Result<String> {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok("unavailable".into()),
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_unit_jobs_and_profile_moves_are_kept_first_recordings_are_not() {
+        let lint = "\"kind\":\"lint\"";
+        let compile = "\"kind\":\"compile\"";
+        let link = "\"kind\":\"link\"";
+        assert!(kept(lint, (None, Some(5))));
+        assert!(kept(lint, (None, None)), "even with no peak recorded");
+        assert!(!kept(compile, (None, Some(5))), "a one-shot unit's first recording");
+        assert!(!kept(link, (Some(5), Some(5))), "an unchanged profile");
+        assert!(kept(compile, (Some(5), Some(9))), "a move is kept whatever the kind");
+        assert!(kept(link, (Some(9), Some(7))));
+    }
+
+    #[test]
+    fn rotation_keeps_one_full_previous_file() {
+        let dir = std::env::temp_dir().join(format!("telemetry-rot-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..5 {
+            append_rotating(&dir, "m", 10, &format!("record{i}\n")).unwrap();
+        }
+        // 8 bytes each, cap 10: rotated before records 2 and 4.
+        assert_eq!(fs::read_to_string(dir.join("m.previous.jsonl")).unwrap(), "record2\nrecord3\n");
+        assert_eq!(fs::read_to_string(dir.join("m.jsonl")).unwrap(), "record4\n");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -1,0 +1,32 @@
+# d3dxof (dll/directx/wine/d3dxof -> d3dxof-rust). The DirectX .x file parser: text and binary
+# tokenizers, the template registry, the object/member/child tree, and the MSZIP inflater. One
+# object tree in text, in binary, and compressed with stored, fixed- and dynamic-Huffman
+# deflate blocks; header validation; and malformed input (bad signature, reserved block type,
+# truncation, unknown template, dangling reference). Every object is dumped -- name, id, type,
+# each member's bytes, children, resolved references.
+# One probe (probes/d3dxof.c), staged twice: as d3dxof_c.exe it loads the pre-flip C
+# (d3dxof_c.dll, from c_oracle.cmake) beside it, under any other name the system d3dxof.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: d3dxof
+variants:
+  c: '%SystemRoot%\bin\modrun\d3dxof_c.exe'
+  rust: '%SystemRoot%\bin\modrun\d3dxof_probe.exe'
+ninja: [d3dxof_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/d3dxof-{arch}.exe', dest: bin/modrun/d3dxof_c.exe}
+  - {src: 'tools/payloads/modrun/probes/d3dxof-{arch}.exe', dest: bin/modrun/d3dxof_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/d3dxof/d3dxof_c.dll', dest: bin/modrun/d3dxof_c.dll}
+cases:
+  - id: logic
+    expect: ['register templates hr=00000000', '[txt] object 0 hr=00000000', '[bin] object 0 hr=00000000', '[tzip-dyn] object 0 hr=00000000', '[bzip-stored] object 0 hr=00000000', 'probe done']
+    timeout: 180
+  # Looking members up by name on a Shape with points. Each element of `array Vec3 pts[n]` is
+  # parsed with parse_object_parts on the Shape's own xobject, and the C lets that overwrite
+  # the Shape's member table: nb_members becomes 3 and members[0..3] become x/y/z, so
+  # GetData("kind") on `first` is DXFILEERR_BADDATAREFERENCE (and a later variable-length
+  # array would size itself from the wrong member). The Rust restores the table.
+  - id: members
+    args: members
+    expect: ['txt/0 kind hr=00000000 size 2', 'bin/0 kind hr=00000000 size 2', 'probe done']
+    timeout: 180
+    xfail: "the C clobbers an object's member table while parsing a template-typed array member (parse_object_members_list), so GetData by name fails on it"

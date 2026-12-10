@@ -160,17 +160,39 @@ against the Python on a real corpus before the Python was deleted.
   Graded end to end on arm64 (2026-12-09, after 7534da34b18 fixed the LdrShutdownThread
   FLS walk that had crashed every shard at thread exit): 8 shards, 711 exports, 674 MATCH /
   31 DIFF / 2 FAULT (the same two _ismbclegal rows as before) / 4 NORUST, 0 NOCASES.
-- **(a) NEXT:** rust_storage_report.py: port its standalone CLI into native `inventory`
-  (`--arch` scope with root_kind "build", bounded stdout summary, exit 2 on incomplete),
-  repoint disk-optimization.md, retire it with test_rust_storage_report.py,
-  test_rust_storage.py, test_artifact_economics.py and artifact_store.py's
-  inventory_command. Then scan_sibling_drift.py. tools/verify_offsets.py is already gone
-  (`tools/codegen layout-checks`, 3fa57aac8bb). Its older in-crate cousin
-  sdk/lib/rust/ntoskrnl-rust/verify_offsets.py, which wrote the `BEGIN OFFSET CHECKS`
-  blocks in cc/fsrtl/inbv/kd64, has no caller left (2026-12-09 grep): survey whether
-  those blocks need a regenerator before retiring it.
+- **(a) DONE:** rust_storage_report.py is retired. The native `inventory` already had the
+  CLI (`--arch` build scope, bounded summary, exit 2 on incomplete) and disk-optimization.md
+  already pointed at it. The facade's 11 tests, test_rust_storage.py's inventory test and all
+  9 of test_artifact_economics.py now run in Rust (cli_inventory.rs, with economics over a
+  real inventory). The `inventory_measure` op went with its last caller, and the Python
+  door's `inventory` refuses (native-only). scan_sibling_drift.py (an exec facade over
+  `tools/codegen scan-sibling-drift`) is retired with it; its one control is a Rust test.
+- **(a) DONE: ntoskrnl-rust/verify_offsets.py retired, its blocks gated again.** It had
+  not worked for months: the manifest named pre-crate-split paths (every one missing) and it
+  read `build-<arch>` from outside the worktree. `tools/codegen layout-checks` now renders
+  the 15 generated `BEGIN OFFSET CHECKS` blocks from this tree's C too
+  (vibeos_codegen::module_offsets, manifest tools/vibeos-codegen/src/module_offsets.toml).
+  The drift check has a `layout module_offsets` row. Oracle: 14 of 15 committed blocks
+  matched byte for byte. The 15th, fsrtl filelock.rs, had been hand-edited for
+  LOCK_SHARED_RANGE's deliberate `FileObject` extension; that is now `rust_only` in the
+  manifest, with its two asserts hand-written after the block. The Python's silent paths
+  now fail loudly: a manifest struct the file lost, an arm64/amd64 disagreement, and a
+  marker block nobody generates. mm/section.rs's block is `hand_written` (its C type is
+  gone).
+- **(a) NEXT:** widl_to_rust.py is the widl-to-rust-native lane's; nothing else is queued here.
 - **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
   not 4.
+- **Owed: host-jobs cannot see the rustc that sccache runs (measured 2026-12-10).**
+  Every rustc job in job-metrics had a cache worker the sampler only reached after it
+  exited (EACCES on /proc/<pid>/environ for a zombie, not a permission problem), so the
+  recorded peaks are the CLIENT: <=45 MiB compile, ~200 MiB link. Real wait4 maxrss for the
+  same production compiles without sccache: shell32_rust 1439 MiB, ntkrnl_sys 1222 MiB,
+  ntoskrnl_rust 408, wininet_rust 387. So admission.rs is right to keep the 4 GiB rust
+  floor over a learned profile. Learned crate-class profiles (simulated: ~20x less rust
+  reservation) need exact server-side accounting first: a compiler shim that waits on
+  rustc and records RUSAGE_CHILDREN maxrss by request marker, proven not to perturb
+  sccache's cache key. The profile store itself is fine (bounded, pruned at 7 days), and
+  argv near-duplicates only cost ~0.3 points of hit rate.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

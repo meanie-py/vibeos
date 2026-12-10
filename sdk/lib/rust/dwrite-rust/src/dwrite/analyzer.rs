@@ -3637,6 +3637,14 @@ static mut system_fallback_config: [fallback_description; 88] = unsafe {
     ]
 };
 
+/// The C marks the system fallback with `data.count = ~0u` and tests `count == ~0u`. `count`
+/// is a size_t and `~0u` a 32-bit unsigned, so on 64-bit both ends mean 0x0000_0000_FFFF_FFFF.
+/// The translation stored that but compared with `!0`, inferred as usize::MAX, so the test never
+/// held: the system fallback read its own empty `data` as ~4 billion mappings, and the first
+/// MapCharacters (windowed Chrome's first UI string) dereferenced garbage family names. One
+/// constant for both ends.
+const SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t;
+
 static mut system_fallback: fallback_data = fallback_data {
         mappings: ::core::ptr::null_mut::<fallback_mapping>(),
         count: 0,
@@ -6226,7 +6234,7 @@ unsafe extern "C" fn fallback_map_characters(
     let mut hr: HRESULT;
 
     /* ~0u is a marker for system fallback data */
-    data = if (*fallback).data.count == !0 {
+    data = if (*fallback).data.count == SYSTEM_FALLBACK_COUNT {
         &raw const system_fallback
     } else {
         &raw const (*fallback).data
@@ -7083,7 +7091,7 @@ pub unsafe extern "C" fn create_system_fontfallback(factory: *mut IDWriteFactory
 
     (*fallback).IDWriteFontFallback1_iface.lpVtbl = core::ptr::addr_of!(fontfallbackvtbl);
     (*fallback).factory = factory;
-    (*fallback).data.count = !(0 as core::ffi::c_uint) as size_t;
+    (*fallback).data.count = SYSTEM_FALLBACK_COUNT;
     IDWriteFactory_GetSystemFontCollection(
         (*fallback).factory as *mut IDWriteFactory,
         core::ptr::addr_of_mut!((*fallback).systemcollection),

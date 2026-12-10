@@ -1861,6 +1861,9 @@ extern "C" {
 
     // Protection to PTE mask table
     pub static MmProtectToPteMask: [ULONG_PTR; 32];
+
+    // KF_* processor feature bits (ke/krnlinit.rs); MI_MAKE_PTE_WRITE_COMBINE reads KF_PAT.
+    pub static KeFeatureBits: u64;
     pub static MmProtectToValue: [ULONG; 32];
 }
 
@@ -2233,19 +2236,6 @@ pub fn ADDRESS_AND_SIZE_TO_SPAN_PAGES(va: PVOID, size: SIZE_T) -> PFN_NUMBER {
     ((va_addr & (PAGE_SIZE - 1)) + size + (PAGE_SIZE - 1)) / PAGE_SIZE
 }
 
-/// MI_PAGE_DISABLE_CACHE — set cache-disable bit on a PTE
-#[inline]
-pub fn MI_PAGE_DISABLE_CACHE(pte: &mut MMPTE) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        pte.Long |= 1 << 4; // PCD bit
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        pte.Long = (pte.Long & !ARM64_PTE_ATTRINDX_MASK) | ARM64_PTE_ATTR_DEVICE;
-    }
-}
-
 // PTE AttrIndx (bits [4:2]) selects a MAIR_EL1 slot. freeldr programs
 // MAIR_EL1 = 0x004400FF (WinLdrSetProcessorContext): slot 0 = Normal write-back,
 // slot 1 = Device-nGnRnE, slot 2 = Normal non-cacheable. This helper used to
@@ -2261,28 +2251,56 @@ const ARM64_PTE_ATTRINDX_MASK: ULONG_PTR = 0x7 << 2;
 const ARM64_PTE_ATTR_DEVICE: ULONG_PTR = 1 << 2;
 #[cfg(target_arch = "aarch64")]
 const ARM64_PTE_ATTR_NORMAL_NC: ULONG_PTR = 2 << 2;
+#[cfg(target_arch = "aarch64")]
+const ARM64_PTE_ATTR_NORMAL_WB: ULONG_PTR = 0 << 2;
 
-/// MI_PAGE_WRITE_THROUGH — set write-through bit on a PTE
+// Portable PTE caching, as upstream 47cbb082e27's internal/x86x64/mm.h (which replaced
+// MI_PAGE_DISABLE_CACHE / _WRITE_THROUGH / _WRITE_COMBINED). On x86/x64 the PCD/PWT pair
+// indexes the PAT, which KiInitializePAT (i386) / KiInitializeCpu (amd64) program as
+// 0=WB 1=WC 2=UC- 3=UC: so CACHED clears both, NON_CACHED sets both (UC, not UC-minus),
+// and WRITE_COMBINE sets PWT only, adding PCD (falling back to UC) when there is no PAT.
+// On arm64 the same three intents pick MAIR slots: Normal-WB, Device, Normal-NC.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const PTE_PWT: ULONG_PTR = 1 << 3;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const PTE_PCD: ULONG_PTR = 1 << 4;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const KF_PAT: u64 = 0x0000_0400;
+
+/// MI_MAKE_PTE_CACHED — ordinary write-back memory.
 #[inline]
-pub fn MI_PAGE_WRITE_THROUGH(pte: &mut MMPTE) {
+pub fn MI_MAKE_PTE_CACHED(pte: &mut MMPTE) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        pte.Long |= 1 << 3; // PWT bit
+        pte.Long &= !(PTE_PCD | PTE_PWT);
     }
     #[cfg(target_arch = "aarch64")]
     {
-        // ARM64: write-through via MAIR
-        let _ = pte; // architecture-specific handling
+        pte.Long = (pte.Long & !ARM64_PTE_ATTRINDX_MASK) | ARM64_PTE_ATTR_NORMAL_WB;
     }
 }
 
-/// MI_PAGE_WRITE_COMBINED — set write-combined caching on a PTE
+/// MI_MAKE_PTE_NON_CACHED — strong uncached (device registers, MmNonCached).
 #[inline]
-pub fn MI_PAGE_WRITE_COMBINED(pte: &mut MMPTE) {
-    // On x86/x86_64: PCD + PWT
+pub fn MI_MAKE_PTE_NON_CACHED(pte: &mut MMPTE) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        pte.Long |= (1 << 4) | (1 << 3); // PCD + PWT
+        pte.Long |= PTE_PCD | PTE_PWT;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        pte.Long = (pte.Long & !ARM64_PTE_ATTRINDX_MASK) | ARM64_PTE_ATTR_DEVICE;
+    }
+}
+
+/// MI_MAKE_PTE_WRITE_COMBINE — write-combined (framebuffers, MmWriteCombined).
+#[inline]
+pub fn MI_MAKE_PTE_WRITE_COMBINE(pte: &mut MMPTE) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        // SAFETY: a u64 the kernel writes once, during processor feature detection.
+        let pat = unsafe { core::ptr::addr_of!(KeFeatureBits).read() } & KF_PAT != 0;
+        pte.Long = (pte.Long & !PTE_PCD) | PTE_PWT | if pat { 0 } else { PTE_PCD };
     }
     #[cfg(target_arch = "aarch64")]
     {

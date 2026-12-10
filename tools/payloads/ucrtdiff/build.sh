@@ -62,6 +62,14 @@ for A in $ARCHES; do
         for f in "$REF" "$RUST" "$OURS" "$HERE/generated.inc" "$HERE/generated-refs.h"; do
             [ -s "$f" ] || { echo "[ucrtdiff] FAIL($A): UCRTDIFF_REUSE_INPUTS=1 but $f is missing"; exit 1; }
         done
+        # Frozen against the BUILD, not against the generator: a case list written by an
+        # older ucrt-cases is not "frozen", it is stale. A GRADE_MBC change once booted the
+        # old int sweep under REUSE and read as a clean result (2026-12-09).
+        newer=$(find "$ROOT/tools/vibeos-codegen/src/ucrt_cases" -newer "$HERE/generated.inc" -print -quit)
+        if [ -n "$newer" ]; then
+            echo "[ucrtdiff] FAIL($A): $newer is newer than the frozen generated.inc -- the case generator changed; rebuild without UCRTDIFF_REUSE_INPUTS"
+            exit 1
+        fi
         echo "[ucrtdiff] $A: REUSING the reference set, rust set and case list (frozen)"
     else
     echo "[ucrtdiff] building the $A reference set"
