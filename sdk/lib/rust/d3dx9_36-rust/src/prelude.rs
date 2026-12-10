@@ -321,6 +321,14 @@ pub use crate::isinf;
 #[macro_export] macro_rules! isnan { ($p0:expr $(,)?) => { ((_isnan((($p0) as f64)) != 0) as c_int) }; }
 pub use crate::isnan;
 
+// msvcrt has no `_recalloc` export: <malloc.h> makes it dllimport, satisfied by msvcrtex's
+// recalloc.c `__imp__recalloc` pointer to its own `recalloc` (d3dwine-rust's prelude does the
+// same). The tree-consensus extern named `_recalloc` itself and did not link (effect.c pool).
+extern "C" {
+    #[link_name = "recalloc"]
+    pub fn _recalloc(p: *mut c_void, n: usize, size: usize) -> *mut c_void;
+}
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { (((((($p0) as D3DCOLOR & 0xff) << 24) | ((($p1) as D3DCOLOR & 0xff) << 16)) | ((($p2) as D3DCOLOR & 0xff) << 8)) | (($p3) as D3DCOLOR & 0xff)) }; } // hand: C shifts in int and casts the result; 0xff << 24 overflows i32, so widen first
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE1 { ($p0:expr $(,)?) => { (3 << (($p0 * 2) + 16)) }; } // gen:ce999672b588
@@ -1284,7 +1292,6 @@ extern "C" {
     pub fn _assert(message: *const i8, file: *const i8, line: u32); // comctl32-rust/src/prelude.rs // gen:babfe4f9f3dc
     pub fn _finite(x: f64) -> i32; // calc-rust/src/prelude.rs // gen:fbba3be37245
     pub fn _isnan(x: f64) -> i32; // calc-rust/src/prelude.rs // gen:0c9c3fe9a2cb
-    pub fn _recalloc( _Memory: *mut ::core::ffi::c_void, _Count: usize, _Size: usize, ) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:3c23b2bbb227
     pub fn abs(_X: ::core::ffi::c_int) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a913ac49f5b9
     pub fn acos(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:3ef33e3182dd
     pub fn asin(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:3cfaf5f9a6d3

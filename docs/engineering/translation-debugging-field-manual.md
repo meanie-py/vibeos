@@ -1464,6 +1464,20 @@ before d3d12.h, and vkd3d (linked into d3dwine) needs 38 IIDs only that TU defin
 `initguid_storage` now also gives storage to the GUIDs the target's linked archives leave
 undefined (`llvm-nm --undefined-only`), alongside the ones the Rust names.
 
+### A flipped `<initguid.h>` TU's GUIDs resolve to dxguid's DIFFERENT values, silently
+**Symptom.** The flipped DLL links and boots; `QueryInterface` answers E_NOINTERFACE for
+an interface it implements. Nothing fails at build time. **Cause.** The C TU (d3dx9's
+main.c) defined every GUID its headers declare as selectany storage, and the cell's own
+objects linked ahead of dxguid, so the module's values won. `dxguid-rust` carries mingw's
+values for the same names, and they differ: `IID_ID3DXMesh` is 0xccae5c3b in dxguid and
+0x4020e5c2 in the Wine header the C compiled against; `IID_ID3DXEffect` differs per SDK
+version and dxguid's matches none of them. A Rust extern, or a body linked behind
+`engine:dxguid`, quietly binds dxguid's. **Fix.** Give the module's GUIDs the precedence its
+C objects had. d3dx9 keeps the version-gated ones in a per-cell C file
+(`sdk_version.c`), and links `"body"` ahead of `engine:dxguid`. The link guard's "two local
+definitions, kept by link order" is what surfaces the strong-definition half of this. Check
+the shipped bytes (`struct.pack('<I', data1) in dll`) and don't trust the link.
+
 ### `raw-dylib` on a stdcall FUNCTION imports the decorated name on i386
 
 **Symptom:** a boot driver silently missing on i386 only — FreeLDR logs `Did not find export

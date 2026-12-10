@@ -14,10 +14,14 @@ fn main() {
         o => panic!("d3dx9_28-cargo: unsupported arch {o}"),
     };
 
+    // The body links ahead of dxguid, where the C objects it replaces stood: d3dx9 defines
+    // its GUIDs from Wine's headers, and dxguid carries mingw's DIFFERENT values for the
+    // same names (IID_ID3DXMesh 0x4020e5c2 vs 0xccae5c3b, IID_ID3DXEffect). The C's
+    // selectany definitions won by coming first; behind dxguid the link took dxguid's.
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "body", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "body", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
