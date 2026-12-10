@@ -5529,7 +5529,7 @@ unsafe extern "C" fn wined3d_deferred_context_issue_query(
 }
 
 unsafe extern "C" fn wined3d_deferred_context_flush(context: *mut wined3d_device_context) {
-    // FIXME("context %p, stub!\n", context);
+    FIXME!("context %p, stub!\n", context);
 }
 
 unsafe extern "C" fn wined3d_deferred_context_reference_resource(context: *mut wined3d_device_context, resource: *mut wined3d_resource) {

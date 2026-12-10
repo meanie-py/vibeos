@@ -42,7 +42,7 @@ pub unsafe extern "C" fn wined3d_sampler_decref(sampler: *mut wined3d_sampler) -
 pub unsafe extern "C" fn wined3d_sampler_get_parent(
     sampler: *const wined3d_sampler,
 ) -> *mut core::ffi::c_void {
-    // TRACE("sampler %p.\n", sampler);
+    TRACE!("sampler %p.\n", sampler);
     (*sampler).parent
 }
 

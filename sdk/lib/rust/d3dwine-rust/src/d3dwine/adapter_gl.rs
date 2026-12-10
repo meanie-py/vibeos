@@ -8296,7 +8296,7 @@ unsafe extern "C" fn adapter_gl_create_query(
     parent_ops: *const wined3d_parent_ops,
     query: *mut *mut wined3d_query,
 ) -> HRESULT {
-    // TRACE("device %p, type %#x, parent %p, parent_ops %p, query %p.\n", device, type, parent, parent_ops, query);
+    TRACE!("device %p, r#type %#x, parent %p, parent_ops %p, query %p.\n", device, r#type, parent, parent_ops, query);
     wined3d_query_gl_create(device, r#type, parent, parent_ops, query)
 }
 
@@ -9139,5 +9139,5 @@ unsafe extern "C" fn adapter_gl_create_video_decoder_output_view(
 unsafe extern "C" fn adapter_gl_destroy_video_decoder_output_view(
     view: *mut wined3d_decoder_output_view,
 ) {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
 }

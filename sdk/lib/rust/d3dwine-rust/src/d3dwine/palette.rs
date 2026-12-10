@@ -10,7 +10,7 @@ pub unsafe extern "C" fn wined3d_palette_incref(palette: *mut wined3d_palette) -
 }
 
 unsafe extern "C" fn wined3d_palette_destroy_object(object: *mut core::ffi::c_void) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]

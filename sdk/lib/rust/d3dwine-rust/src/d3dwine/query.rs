@@ -702,7 +702,7 @@ pub unsafe extern "C" fn wined3d_query_get_data(
 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_query_get_data_size(query: *const wined3d_query) -> UINT {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).data_size
 }
 #[no_mangle]
@@ -781,7 +781,7 @@ unsafe extern "C" fn wined3d_event_query_ops_poll(query: *mut wined3d_query, fla
 pub unsafe extern "C" fn wined3d_query_get_parent(
     query: *const wined3d_query,
 ) -> *mut core::ffi::c_void {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).parent
 }
 
@@ -789,7 +789,7 @@ pub unsafe extern "C" fn wined3d_query_get_parent(
 pub unsafe extern "C" fn wined3d_query_get_type(
     query: *const wined3d_query,
 ) -> wined3d_query_type {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).type_
 }
 
@@ -932,7 +932,7 @@ unsafe extern "C" fn wined3d_timestamp_disjoint_query_ops_poll(
     query: *mut wined3d_query,
     flags: uint32_t,
 ) -> BOOL {
-    // TRACE("query %p, flags %#x.\n", query, flags);
+    TRACE!("query %p, flags %#x.\n", query, flags);
     (TRUE as i32)
 }
 
@@ -940,7 +940,7 @@ unsafe extern "C" fn wined3d_timestamp_disjoint_query_ops_issue(
     query: *mut wined3d_query,
     flags: uint32_t,
 ) -> BOOL {
-    // TRACE("query %p, flags %#x.\n", query, flags);
+    TRACE!("query %p, flags %#x.\n", query, flags);
     (FALSE as i32)
 }
 

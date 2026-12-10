@@ -255,7 +255,7 @@ unsafe extern "system" fn dxgi_factory_CreateSoftwareAdapter(
     swrast: HMODULE,
     adapter: *mut *mut IDXGIAdapter,
 ) -> HRESULT {
-    // FIXME("iface %p, swrast %p, adapter %p stub!\n", iface, swrast, adapter);
+    FIXME!("iface %p, swrast %p, adapter %p stub!\n", iface, swrast, adapter);
     E_NOTIMPL
 }
 
@@ -275,7 +275,7 @@ unsafe extern "system" fn dxgi_factory_IsCurrent(iface: *mut IWineDXGIFactory) -
 unsafe extern "system" fn dxgi_factory_IsWindowedStereoEnabled(
     iface: *mut IWineDXGIFactory,
 ) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
 pub unsafe extern "system" fn dxgi_factory_CreateSwapChainForHwnd(iface: *mut IWineDXGIFactory, device: *mut IUnknown, window: HWND, desc: *const DXGI_SWAP_CHAIN_DESC1, mut fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC, output: *mut IDXGIOutput, swapchain: *mut *mut IDXGISwapChain1) -> HRESULT {
@@ -351,7 +351,7 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForCoreWindow(
     output: *mut IDXGIOutput,
     swapchain: *mut *mut IDXGISwapChain1,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n", iface, device, window, desc, output, swapchain);
+    FIXME!("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n", iface, device, window, desc, output, swapchain);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_GetSharedResourceAdapterLuid(
@@ -359,7 +359,7 @@ unsafe extern "system" fn dxgi_factory_GetSharedResourceAdapterLuid(
     resource: HANDLE,
     luid: *mut LUID,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, luid %p stub!\n", iface, resource, luid);
+    FIXME!("iface %p, resource %p, luid %p stub!\n", iface, resource, luid);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusWindow(
@@ -368,7 +368,7 @@ unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusWindow(
     message: UINT,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
+    FIXME!("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterStereoStatusEvent(
@@ -376,14 +376,14 @@ unsafe extern "system" fn dxgi_factory_RegisterStereoStatusEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterStereoStatus(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 unsafe extern "system" fn dxgi_factory_RegisterStereoStatusWindow(
     iface: *mut IWineDXGIFactory,
@@ -391,7 +391,7 @@ unsafe extern "system" fn dxgi_factory_RegisterStereoStatusWindow(
     message: UINT,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
+    FIXME!("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusEvent(
@@ -399,14 +399,14 @@ unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterOcclusionStatus(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 unsafe extern "system" fn dxgi_factory_CreateSwapChainForComposition(
     iface: *mut IWineDXGIFactory,
@@ -415,11 +415,11 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForComposition(
     output: *mut IDXGIOutput,
     swapchain: *mut *mut IDXGISwapChain1,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n", iface, device, desc, output, swapchain);
+    FIXME!("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n", iface, device, desc, output, swapchain);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_GetCreationFlags(iface: *mut IWineDXGIFactory) -> UINT {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     0
 }
 unsafe extern "system" fn dxgi_factory_EnumAdapterByLuid(iface: *mut IWineDXGIFactory, luid: LUID, iid: *const IID, adapter: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -538,14 +538,14 @@ unsafe extern "system" fn dxgi_factory_RegisterAdaptersChangedEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterAdaptersChangedEvent(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
     E_NOTIMPL
 }
 #[no_mangle]

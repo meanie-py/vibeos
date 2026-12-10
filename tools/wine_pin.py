@@ -720,6 +720,15 @@ def residue(base_c: dict[str, str], c: dict[str, str], rust: dict[str, str]) -> 
     return {"removed": removed, "tables": tables}
 
 
+def _rust_sources(root: Path) -> list[Path]:
+    """Every .rs under `root`, never descending into a cargo `target/` (pruned BEFORE descent)."""
+    out = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x != "target"]
+        out += [Path(d) / f for f in files if f.endswith(".rs")]
+    return out
+
+
 def cmd_residue(args) -> int:
     rel = args.module.resolve().relative_to(REPO)
 
@@ -743,11 +752,7 @@ def cmd_residue(args) -> int:
         }
 
     c = {p.name: p.read_text(errors="replace") for p in sorted(args.module.glob("*.[ch]"))}
-    rust = {
-        str(p): p.read_text(errors="replace")
-        for p in sorted(args.rust.rglob("*.rs"))
-        if "target" not in p.parts
-    }
+    rust = {str(p): p.read_text(errors="replace") for p in sorted(_rust_sources(args.rust))}
     out = residue(at(args.base), c, rust)
     if args.json:
         print(json.dumps(out, indent=1))

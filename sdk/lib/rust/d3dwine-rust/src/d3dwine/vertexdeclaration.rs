@@ -71,7 +71,7 @@ pub unsafe extern "C" fn wined3d_vertex_declaration_decref(
 pub unsafe extern "C" fn wined3d_vertex_declaration_get_parent(
     declaration: *const wined3d_vertex_declaration,
 ) -> *mut core::ffi::c_void {
-    // TRACE("declaration %p.\n", declaration);
+    TRACE!("declaration %p.\n", declaration);
     (*declaration).parent
 }
 

@@ -3744,7 +3744,7 @@ unsafe extern "C" fn adapter_vk_acquire_context(
 }
 
 unsafe extern "C" fn adapter_vk_release_context(context: *mut wined3d_context) {
-    // TRACE("context %p.\n", context);
+    TRACE!("context %p.\n", context);
 }
 
 unsafe extern "C" fn adapter_vk_get_wined3d_caps(adapter: *const wined3d_adapter, caps: *mut wined3d_caps) {
@@ -5159,7 +5159,7 @@ unsafe extern "C" fn adapter_vk_create_query(
     parent_ops: *const wined3d_parent_ops,
     query: *mut *mut wined3d_query,
 ) -> HRESULT {
-    // TRACE("device %p, type %#x, parent %p, parent_ops %p, query %p.\n", device, type, parent, parent_ops, query);
+    TRACE!("device %p, r#type %#x, parent %p, parent_ops %p, query %p.\n", device, r#type, parent, parent_ops, query);
     wined3d_query_vk_create(device, r#type, parent, parent_ops, query)
 }
 

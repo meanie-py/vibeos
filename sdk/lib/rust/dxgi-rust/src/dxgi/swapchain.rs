@@ -764,7 +764,7 @@ unsafe extern "system" fn d3d11_swapchain_GetFrameStatistics(
     iface: *mut IDXGISwapChain4,
     stats: *mut DXGI_FRAME_STATISTICS,
 ) -> HRESULT {
-    // FIXME("iface %p, stats %p stub!\n", iface, stats);
+    FIXME!("iface %p, stats %p stub!\n", iface, stats);
     E_NOTIMPL
 }
 
@@ -876,7 +876,7 @@ unsafe extern "system" fn d3d11_swapchain_Present1(
 unsafe extern "system" fn d3d11_swapchain_IsTemporaryMonoSupported(
     iface: *mut IDXGISwapChain4,
 ) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
 unsafe extern "system" fn d3d11_swapchain_GetRestrictToOutput(iface: *mut IDXGISwapChain4, output: *mut *mut IDXGIOutput) -> HRESULT {
@@ -893,28 +893,28 @@ unsafe extern "system" fn d3d11_swapchain_SetBackgroundColor(
     iface: *mut IDXGISwapChain4,
     color: *const DXGI_RGBA,
 ) -> HRESULT {
-    // FIXME("iface %p, color %p stub!\n", iface, color);
+    FIXME!("iface %p, color %p stub!\n", iface, color);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_GetBackgroundColor(
     iface: *mut IDXGISwapChain4,
     color: *mut DXGI_RGBA,
 ) -> HRESULT {
-    // FIXME("iface %p, color %p stub!\n", iface, color);
+    FIXME!("iface %p, color %p stub!\n", iface, color);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_SetRotation(
     iface: *mut IDXGISwapChain4,
     rotation: DXGI_MODE_ROTATION,
 ) -> HRESULT {
-    // FIXME("iface %p, rotation %#x stub!\n", iface, rotation);
+    FIXME!("iface %p, rotation %#x stub!\n", iface, rotation);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_GetRotation(
     iface: *mut IDXGISwapChain4,
     rotation: *mut DXGI_MODE_ROTATION,
 ) -> HRESULT {
-    // FIXME("iface %p, rotation %p stub!\n", iface, rotation);
+    FIXME!("iface %p, rotation %p stub!\n", iface, rotation);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_SetSourceSize(
@@ -922,7 +922,7 @@ unsafe extern "system" fn d3d11_swapchain_SetSourceSize(
     width: UINT,
     height: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, width %u, height %u stub!\n", iface, width, height);
+    FIXME!("iface %p, width %u, height %u stub!\n", iface, width, height);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_GetSourceSize(
@@ -930,7 +930,7 @@ unsafe extern "system" fn d3d11_swapchain_GetSourceSize(
     width: *mut UINT,
     height: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, width %p, height %p stub!\n", iface, width, height);
+    FIXME!("iface %p, width %p, height %p stub!\n", iface, width, height);
     E_NOTIMPL
 }
 pub unsafe extern "system" fn d3d11_swapchain_SetMaximumFrameLatency(iface: *mut IDXGISwapChain4, max_latency: UINT) -> HRESULT {
@@ -960,20 +960,20 @@ unsafe extern "system" fn d3d11_swapchain_SetMatrixTransform(
     iface: *mut IDXGISwapChain4,
     matrix: *const DXGI_MATRIX_3X2_F,
 ) -> HRESULT {
-    // FIXME("iface %p, matrix %p stub!\n", iface, matrix);
+    FIXME!("iface %p, matrix %p stub!\n", iface, matrix);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_GetMatrixTransform(
     iface: *mut IDXGISwapChain4,
     matrix: *mut DXGI_MATRIX_3X2_F,
 ) -> HRESULT {
-    // FIXME("iface %p, matrix %p stub!\n", iface, matrix);
+    FIXME!("iface %p, matrix %p stub!\n", iface, matrix);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_GetCurrentBackBufferIndex(
     iface: *mut IDXGISwapChain4,
 ) -> UINT {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     0
 }
 unsafe extern "system" fn d3d11_swapchain_CheckColorSpaceSupport(
@@ -981,14 +981,14 @@ unsafe extern "system" fn d3d11_swapchain_CheckColorSpaceSupport(
     colour_space: DXGI_COLOR_SPACE_TYPE,
     colour_space_support: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, colour_space %#x, colour_space_support %p stub!\n", iface, colour_space, colour_space_support);
+    FIXME!("iface %p, colour_space %#x, colour_space_support %p stub!\n", iface, colour_space, colour_space_support);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_SetColorSpace1(
     iface: *mut IDXGISwapChain4,
     colour_space: DXGI_COLOR_SPACE_TYPE,
 ) -> HRESULT {
-    // FIXME("iface %p, colour_space %#x stub!\n", iface, colour_space);
+    FIXME!("iface %p, colour_space %#x stub!\n", iface, colour_space);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_ResizeBuffers1(
@@ -1021,7 +1021,7 @@ unsafe extern "system" fn d3d11_swapchain_SetHDRMetaData(
     size: UINT,
     metadata: *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, type %#x, size %#x, metadata %p stub!\n", iface, type, size, metadata);
+    FIXME!("iface %p, r#type %#x, size %#x, metadata %p stub!\n", iface, r#type, size, metadata);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_swapchain_wined3d_object_released(parent: *mut core::ffi::c_void) {
@@ -3041,7 +3041,7 @@ unsafe extern "system" fn d3d12_swapchain_GetFrameStatistics(
     iface: *mut IDXGISwapChain4,
     stats: *mut DXGI_FRAME_STATISTICS,
 ) -> HRESULT {
-    // FIXME("iface %p, stats %p stub!\n", iface, stats);
+    FIXME!("iface %p, stats %p stub!\n", iface, stats);
     E_NOTIMPL
 }
 
@@ -3135,7 +3135,7 @@ unsafe extern "system" fn d3d12_swapchain_Present1(
 unsafe extern "system" fn d3d12_swapchain_IsTemporaryMonoSupported(
     iface: *mut IDXGISwapChain4,
 ) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
 
@@ -3154,28 +3154,28 @@ unsafe extern "system" fn d3d12_swapchain_SetBackgroundColor(
     iface: *mut IDXGISwapChain4,
     color: *const DXGI_RGBA,
 ) -> HRESULT {
-    // FIXME("iface %p, color %p stub!\n", iface, color);
+    FIXME!("iface %p, color %p stub!\n", iface, color);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_GetBackgroundColor(
     iface: *mut IDXGISwapChain4,
     color: *mut DXGI_RGBA,
 ) -> HRESULT {
-    // FIXME("iface %p, color %p stub!\n", iface, color);
+    FIXME!("iface %p, color %p stub!\n", iface, color);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_SetRotation(
     iface: *mut IDXGISwapChain4,
     rotation: DXGI_MODE_ROTATION,
 ) -> HRESULT {
-    // FIXME("iface %p, rotation %#x stub!\n", iface, rotation);
+    FIXME!("iface %p, rotation %#x stub!\n", iface, rotation);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_GetRotation(
     iface: *mut IDXGISwapChain4,
     rotation: *mut DXGI_MODE_ROTATION,
 ) -> HRESULT {
-    // FIXME("iface %p, rotation %p stub!\n", iface, rotation);
+    FIXME!("iface %p, rotation %p stub!\n", iface, rotation);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_SetSourceSize(
@@ -3183,7 +3183,7 @@ unsafe extern "system" fn d3d12_swapchain_SetSourceSize(
     width: UINT,
     height: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, width %u, height %u stub!\n", iface, width, height);
+    FIXME!("iface %p, width %u, height %u stub!\n", iface, width, height);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_GetSourceSize(
@@ -3191,7 +3191,7 @@ unsafe extern "system" fn d3d12_swapchain_GetSourceSize(
     width: *mut UINT,
     height: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, width %p, height %p stub!\n", iface, width, height);
+    FIXME!("iface %p, width %p, height %p stub!\n", iface, width, height);
     E_NOTIMPL
 }
 
@@ -3269,14 +3269,14 @@ unsafe extern "system" fn d3d12_swapchain_SetMatrixTransform(
     iface: *mut IDXGISwapChain4,
     matrix: *const DXGI_MATRIX_3X2_F,
 ) -> HRESULT {
-    // FIXME("iface %p, matrix %p stub!\n", iface, matrix);
+    FIXME!("iface %p, matrix %p stub!\n", iface, matrix);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_GetMatrixTransform(
     iface: *mut IDXGISwapChain4,
     matrix: *mut DXGI_MATRIX_3X2_F,
 ) -> HRESULT {
-    // FIXME("iface %p, matrix %p stub!\n", iface, matrix);
+    FIXME!("iface %p, matrix %p stub!\n", iface, matrix);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d12_swapchain_GetCurrentBackBufferIndex(iface: *mut IDXGISwapChain4) -> UINT {
@@ -3374,7 +3374,7 @@ unsafe extern "system" fn d3d12_swapchain_SetHDRMetaData(
     size: UINT,
     metadata: *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, type %#x, size %#x, metadata %p stub!\n", iface, type, size, metadata);
+    FIXME!("iface %p, r#type %#x, size %#x, metadata %p stub!\n", iface, r#type, size, metadata);
     E_NOTIMPL
 }
 

@@ -4960,7 +4960,7 @@ pub unsafe extern "C" fn wined3d_get_adapter(
 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_get_adapter_count(wined3d: *const wined3d) -> UINT {
-    // TRACE("wined3d %p, reporting %u adapters.\n", wined3d, wined3d->adapter_count);
+    TRACE!("wined3d %p, reporting %u adapters.\n", wined3d, (*wined3d).adapter_count);
     (*wined3d).adapter_count
 }
 #[no_mangle]
@@ -4979,7 +4979,7 @@ pub unsafe extern "C" fn wined3d_adapter_get_output(
 pub unsafe extern "C" fn wined3d_adapter_get_output_count(
     adapter: *const wined3d_adapter,
 ) -> u32 {
-    // TRACE("adapter %p, reporting %Iu outputs.\n", adapter, adapter->output_count);
+    TRACE!("adapter %p, reporting %Iu outputs.\n", adapter, (*adapter).output_count);
     ((*adapter).output_count) as u32
 }
 #[no_mangle]
@@ -5247,7 +5247,7 @@ pub unsafe extern "C" fn wined3d_register_software_device(
     wined3d: *mut wined3d,
     init_function: *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("wined3d %p, init_function %p stub!\n", wined3d, init_function);
+    FIXME!("wined3d %p, init_function %p stub!\n", wined3d, init_function);
     WINED3D_OK
 }
 
@@ -5616,7 +5616,7 @@ pub unsafe extern "C" fn wined3d_output_find_closest_matching_mode(
 pub unsafe extern "C" fn wined3d_output_get_adapter(
     output: *const wined3d_output,
 ) -> *mut wined3d_adapter {
-    // TRACE("output %p.\n", output);
+    TRACE!("output %p.\n", output);
     (*output).adapter
 }
 #[no_mangle]
@@ -7206,7 +7206,7 @@ unsafe extern "C" fn adapter_no3d_acquire_context(
 }
 
 unsafe extern "C" fn adapter_no3d_release_context(context: *mut wined3d_context) {
-    // TRACE("context %p.\n", context);
+    TRACE!("context %p.\n", context);
 }
 
 unsafe extern "C" fn adapter_no3d_get_wined3d_caps(
@@ -7555,7 +7555,7 @@ unsafe extern "C" fn adapter_no3d_create_shader_resource_view(
 unsafe extern "C" fn adapter_no3d_destroy_shader_resource_view(
     view: *mut wined3d_shader_resource_view,
 ) {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
 }
 
 unsafe extern "C" fn adapter_no3d_create_unordered_access_view(
@@ -7580,7 +7580,7 @@ unsafe extern "C" fn adapter_no3d_create_unordered_access_view(
 unsafe extern "C" fn adapter_no3d_destroy_unordered_access_view(
     view: *mut wined3d_unordered_access_view,
 ) {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
 }
 
 unsafe extern "C" fn adapter_no3d_create_sampler(
@@ -7590,12 +7590,12 @@ unsafe extern "C" fn adapter_no3d_create_sampler(
     parent_ops: *const wined3d_parent_ops,
     sampler: *mut *mut wined3d_sampler,
 ) -> HRESULT {
-    // TRACE("device %p, desc %p, parent %p, parent_ops %p, sampler %p.\n", device, desc, parent, parent_ops, sampler);
+    TRACE!("device %p, desc %p, parent %p, parent_ops %p, sampler %p.\n", device, desc, parent, parent_ops, sampler);
     E_NOTIMPL
 }
 
 unsafe extern "C" fn adapter_no3d_destroy_sampler(sampler: *mut wined3d_sampler) {
-    // TRACE("sampler %p.\n", sampler);
+    TRACE!("sampler %p.\n", sampler);
 }
 
 unsafe extern "C" fn adapter_no3d_create_query(
@@ -7605,16 +7605,16 @@ unsafe extern "C" fn adapter_no3d_create_query(
     parent_ops: *const wined3d_parent_ops,
     query: *mut *mut wined3d_query,
 ) -> HRESULT {
-    // TRACE("device %p, type %#x, parent %p, parent_ops %p, query %p.\n", device, type, parent, parent_ops, query);
+    TRACE!("device %p, r#type %#x, parent %p, parent_ops %p, query %p.\n", device, r#type, parent, parent_ops, query);
     WINED3DERR_NOTAVAILABLE
 }
 
 unsafe extern "C" fn adapter_no3d_destroy_query(query: *mut wined3d_query) {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
 }
 
 unsafe extern "C" fn adapter_no3d_flush_context(context: *mut wined3d_context) {
-    // TRACE("context %p.\n", context);
+    TRACE!("context %p.\n", context);
 }
 
 unsafe extern "C" fn adapter_no3d_draw_primitive(
@@ -7963,5 +7963,5 @@ unsafe extern "C" fn adapter_no3d_create_video_decoder_output_view(
 unsafe extern "C" fn adapter_no3d_destroy_video_decoder_output_view(
     view: *mut wined3d_decoder_output_view,
 ) {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
 }

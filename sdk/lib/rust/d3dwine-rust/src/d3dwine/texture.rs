@@ -1168,7 +1168,7 @@ pub unsafe extern "C" fn wined3d_texture_get_pitch(
 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_texture_get_lod(texture: *const wined3d_texture) -> u32 {
-    // TRACE("texture %p, returning %u.\n", texture, texture->lod);
+    TRACE!("texture %p, returning %u.\n", texture, (*texture).lod);
     (*texture).lod
 }
 #[no_mangle]
@@ -1190,7 +1190,7 @@ pub unsafe extern "C" fn wined3d_texture_set_lod(texture: *mut wined3d_texture, 
 pub unsafe extern "C" fn wined3d_texture_get_level_count(
     texture: *const wined3d_texture,
 ) -> UINT {
-    // TRACE("texture %p, returning %u.\n", texture, texture->level_count);
+    TRACE!("texture %p, returning %u.\n", texture, (*texture).level_count);
     (*texture).level_count
 }
 #[no_mangle]
@@ -3163,7 +3163,7 @@ unsafe extern "C" fn wined3d_texture_no3d_upload_data(
     dst_y: u32,
     dst_z: u32,
 ) {
-    // FIXME("Not implemented.\n");
+    FIXME!("Not implemented.\n");
 }
 
 unsafe extern "C" fn wined3d_texture_no3d_download_data(
@@ -3180,7 +3180,7 @@ unsafe extern "C" fn wined3d_texture_no3d_download_data(
     dst_row_pitch: u32,
     dst_slice_pitch: u32,
 ) {
-    // FIXME("Not implemented.\n");
+    FIXME!("Not implemented.\n");
 }
 
 unsafe extern "C" fn wined3d_texture_no3d_prepare_location(

@@ -5380,7 +5380,9 @@ pub unsafe fn wined3d_rendertarget_view_vk_barrier(
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn wined3d_resource_access_is_managed(access: u32) -> BOOL {
-    (!(!access & (WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_CPU)) == 0) as BOOL
+    // C `!(~access & (GPU | CPU))`: a LOGICAL not. The bought `!(..) == 0` was bitwise,
+    // true only for an all-ones mask, so every managed access read as unmanaged.
+    ((!access & (WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_CPU)) == 0) as BOOL
 }
 // dll/directx/wine/wined3d/wined3d_private.h:3318: header-inline `wined3d_resource_decref` // gen:5802802e3c30
 #[allow(dead_code)]

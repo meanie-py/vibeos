@@ -5797,7 +5797,7 @@ unsafe extern "C" fn state_shader_resource_binding(
     state: *const wined3d_state,
     state_id: DWORD,
 ) {
-    // TRACE("context %p, state %p, state_id %#lx.\n", context, state, state_id);
+    TRACE!("context %p, state %p, state_id %#lx.\n", context, state, state_id);
     (*context).set_update_shader_resource_bindings((1) as _);
 }
 
@@ -5806,7 +5806,7 @@ unsafe extern "C" fn state_cs_resource_binding(
     state: *const wined3d_state,
     state_id: DWORD,
 ) {
-    // TRACE("context %p, state %p, state_id %#lx.\n", context, state, state_id);
+    TRACE!("context %p, state %p, state_id %#lx.\n", context, state, state_id);
     (*context).set_update_compute_shader_resource_bindings((1) as _);
 }
 
@@ -5815,7 +5815,7 @@ unsafe extern "C" fn state_uav_binding(
     state: *const wined3d_state,
     state_id: DWORD,
 ) {
-    // TRACE("context %p, state %p, state_id %#lx.\n", context, state, state_id);
+    TRACE!("context %p, state %p, state_id %#lx.\n", context, state, state_id);
     (*context).set_update_unordered_access_view_bindings((1) as _);
 }
 
@@ -5824,7 +5824,7 @@ unsafe extern "C" fn state_cs_uav_binding(
     state: *const wined3d_state,
     state_id: DWORD,
 ) {
-    // TRACE("context %p, state %p, state_id %#lx.\n", context, state, state_id);
+    TRACE!("context %p, state %p, state_id %#lx.\n", context, state, state_id);
     (*context).set_update_compute_unordered_access_view_bindings((1) as _);
 }
 

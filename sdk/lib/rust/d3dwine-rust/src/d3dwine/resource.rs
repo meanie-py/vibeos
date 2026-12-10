@@ -268,7 +268,7 @@ pub unsafe extern "C" fn wined3d_resource_set_priority(
 pub unsafe extern "C" fn wined3d_resource_get_priority(
     resource: *const wined3d_resource,
 ) -> u32 {
-    // TRACE("resource %p, returning %u.\n", resource, resource->priority);
+    TRACE!("resource %p, returning %u.\n", resource, (*resource).priority);
     (*resource).priority
 }
 

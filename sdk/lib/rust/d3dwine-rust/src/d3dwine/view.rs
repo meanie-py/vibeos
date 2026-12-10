@@ -540,7 +540,7 @@ pub unsafe extern "C" fn wined3d_rendertarget_view_decref(
 pub unsafe extern "C" fn wined3d_rendertarget_view_get_parent(
     view: *const wined3d_rendertarget_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]
@@ -570,7 +570,7 @@ pub unsafe extern "C" fn wined3d_rendertarget_view_set_parent(
 pub unsafe extern "C" fn wined3d_rendertarget_view_get_resource(
     view: *const wined3d_rendertarget_view,
 ) -> *mut wined3d_resource {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).resource
 }
 #[no_mangle]
@@ -1301,7 +1301,7 @@ pub unsafe extern "C" fn wined3d_shader_resource_view_decref(
 pub unsafe extern "C" fn wined3d_shader_resource_view_get_parent(
     view: *const wined3d_shader_resource_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]
@@ -2114,7 +2114,7 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_decref(
 pub unsafe extern "C" fn wined3d_unordered_access_view_get_parent(
     view: *const wined3d_unordered_access_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]

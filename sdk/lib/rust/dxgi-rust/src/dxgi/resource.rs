@@ -260,7 +260,7 @@ pub unsafe extern "system" fn dxgi_resource_GetSharedHandle(
     iface: *mut IDXGIResource1,
     shared_handle: *mut HANDLE,
 ) -> HRESULT {
-    // FIXME("iface %p, shared_handle %p stub!\n", iface, shared_handle);
+    FIXME!("iface %p, shared_handle %p stub!\n", iface, shared_handle);
     E_NOTIMPL
 }
 
@@ -298,14 +298,14 @@ pub unsafe extern "system" fn dxgi_resource_SetEvictionPriority(
     iface: *mut IDXGIResource1,
     eviction_priority: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, eviction_priority %u stub!\n", iface, eviction_priority);
+    FIXME!("iface %p, eviction_priority %u stub!\n", iface, eviction_priority);
     E_NOTIMPL
 }
 pub unsafe extern "system" fn dxgi_resource_GetEvictionPriority(
     iface: *mut IDXGIResource1,
     eviction_priority: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, eviction_priority %p stub!\n", iface, eviction_priority);
+    FIXME!("iface %p, eviction_priority %p stub!\n", iface, eviction_priority);
     E_NOTIMPL
 }
 #[no_mangle]
@@ -625,6 +625,6 @@ pub unsafe extern "system" fn dxgi_resource_CreateSharedHandle(
     name: *const WCHAR,
     handle: *mut HANDLE,
 ) -> HRESULT {
-    // FIXME("iface %p, attributes %p, access %#lx, name %s, handle %p stub!\n", iface, attributes, access, wine_dbgstr_w(name), handle);
+    FIXME!("iface %p, attributes %p, access %#lx, name %s, handle %p stub!\n", iface, attributes, access, wine_dbgstr_w(name), handle);
     E_NOTIMPL
 }

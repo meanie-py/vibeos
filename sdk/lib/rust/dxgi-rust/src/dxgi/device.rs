@@ -232,21 +232,21 @@ unsafe extern "system" fn dxgi_device_QueryResourceResidency(
     residency: *mut DXGI_RESIDENCY,
     resource_count: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, resources %p, residency %p, resource_count %u stub!\n", iface, resources, residency, resource_count);
+    FIXME!("iface %p, resources %p, residency %p, resource_count %u stub!\n", iface, resources, residency, resource_count);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_SetGPUThreadPriority(
     iface: *mut IWineDXGIDevice,
     priority: INT,
 ) -> HRESULT {
-    // FIXME("iface %p, priority %d stub!\n", iface, priority);
+    FIXME!("iface %p, priority %d stub!\n", iface, priority);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_GetGPUThreadPriority(
     iface: *mut IWineDXGIDevice,
     priority: *mut INT,
 ) -> HRESULT {
-    // FIXME("iface %p, priority %p stub!\n", iface, priority);
+    FIXME!("iface %p, priority %p stub!\n", iface, priority);
     E_NOTIMPL
 }
 
@@ -283,7 +283,7 @@ unsafe extern "system" fn dxgi_device_OfferResources(
     resources: *const *mut IDXGIResource,
     priority: DXGI_OFFER_RESOURCE_PRIORITY,
 ) -> HRESULT {
-    // FIXME("iface %p, resource_count %u, resources %p, priority %u stub!\n", iface, resource_count, resources, priority);
+    FIXME!("iface %p, resource_count %u, resources %p, priority %u stub!\n", iface, resource_count, resources, priority);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_ReclaimResources(
@@ -292,18 +292,18 @@ unsafe extern "system" fn dxgi_device_ReclaimResources(
     resources: *const *mut IDXGIResource,
     discarded: *mut BOOL,
 ) -> HRESULT {
-    // FIXME("iface %p, resource_count %u, resources %p, discarded %p stub!\n", iface, resource_count, resources, discarded);
+    FIXME!("iface %p, resource_count %u, resources %p, discarded %p stub!\n", iface, resource_count, resources, discarded);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_EnqueueSetEvent(
     iface: *mut IWineDXGIDevice,
     event: HANDLE,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p stub!\n", iface, event);
+    FIXME!("iface %p, event %p stub!\n", iface, event);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_Trim(iface: *mut IWineDXGIDevice) {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
 }
 
 pub unsafe extern "system" fn dxgi_device_create_resource(

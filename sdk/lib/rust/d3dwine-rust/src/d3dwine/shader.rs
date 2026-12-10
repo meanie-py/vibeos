@@ -3330,7 +3330,7 @@ pub unsafe extern "C" fn wined3d_shader_decref(shader: *mut wined3d_shader) -> U
 pub unsafe extern "C" fn wined3d_shader_get_parent(
     shader: *const wined3d_shader,
 ) -> *mut core::ffi::c_void {
-    // TRACE("shader %p.\n", shader);
+    TRACE!("shader %p.\n", shader);
     (*shader).parent
 }
 #[no_mangle]

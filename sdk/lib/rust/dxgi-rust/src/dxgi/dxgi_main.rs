@@ -286,7 +286,7 @@ pub unsafe extern "system" fn DXGIGetDebugInterface1(
     iid: REFIID,
     debug: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // TRACE("flags %#x, iid %s, debug %p.\n", flags, debugstr_guid(iid), debug);
+    TRACE!("flags %#x, iid %s, debug %p.\n", flags, debugstr_guid(iid), debug);
     WARN!("Returning DXGI_ERROR_SDK_COMPONENT_MISSING.\n");
     DXGI_ERROR_SDK_COMPONENT_MISSING
 }

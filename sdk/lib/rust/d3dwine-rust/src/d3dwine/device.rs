@@ -803,7 +803,7 @@ pub unsafe extern "C" fn wined3d_blend_state_incref(state: *mut wined3d_blend_st
 }
 
 unsafe extern "C" fn wined3d_blend_state_destroy_object(object: *mut core::ffi::c_void) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -833,7 +833,7 @@ pub unsafe extern "C" fn wined3d_blend_state_decref(state: *mut wined3d_blend_st
 pub unsafe extern "C" fn wined3d_blend_state_get_parent(
     state: *const wined3d_blend_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("state %p.\n", state);
+    TRACE!("state %p.\n", state);
     (*state).parent
 }
 
@@ -898,7 +898,7 @@ pub unsafe extern "C" fn wined3d_depth_stencil_state_incref(
 unsafe extern "C" fn wined3d_depth_stencil_state_destroy_object(
     object: *mut core::ffi::c_void,
 ) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -932,7 +932,7 @@ pub unsafe extern "C" fn wined3d_depth_stencil_state_decref(state: *mut wined3d_
 pub unsafe extern "C" fn wined3d_depth_stencil_state_get_parent(
     state: *const wined3d_depth_stencil_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("state %p.\n", state);
+    TRACE!("state %p.\n", state);
     (*state).parent
 }
 
@@ -997,7 +997,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_incref(
 }
 
 unsafe extern "C" fn wined3d_rasterizer_state_destroy_object(object: *mut core::ffi::c_void) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -1025,7 +1025,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_decref(state: *mut wined3d_ras
 pub unsafe extern "C" fn wined3d_rasterizer_state_get_parent(
     state: *const wined3d_rasterizer_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("rasterizer_state %p.\n", state);
+    TRACE!("rasterizer_state %p.\n", state);
     (*state).parent
 }
 #[no_mangle]
@@ -1058,7 +1058,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_create(
 pub unsafe extern "C" fn wined3d_device_get_swapchain_count(
     device: *const wined3d_device,
 ) -> UINT {
-    // TRACE("device %p.\n", device);
+    TRACE!("device %p.\n", device);
     (*device).swapchain_count
 }
 #[no_mangle]
@@ -2160,8 +2160,7 @@ pub unsafe extern "C" fn wined3d_device_acquire_focus_window(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_release_focus_window(device: *mut wined3d_device) {
-    // TRACE("device %p.\n", device);
-
+    TRACE!("device %p.\n", device);
     if !(*device).focus_window.is_null() {
         wined3d_unregister_window((*device).focus_window);
     }
@@ -7710,7 +7709,7 @@ pub unsafe extern "C" fn wined3d_device_get_creation_parameters(
 pub unsafe extern "C" fn wined3d_device_get_wined3d(
     device: *const wined3d_device,
 ) -> *mut wined3d {
-    // TRACE("device %p.\n", device);
+    TRACE!("device %p.\n", device);
     (*device).wined3d
 }
 #[no_mangle]

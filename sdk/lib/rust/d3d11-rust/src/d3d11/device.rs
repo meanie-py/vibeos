@@ -1242,7 +1242,7 @@ unsafe extern "system" fn d3d11_device_context_SOSetTargets(iface: *mut ID3D11De
     wined3d_device_context_set_stream_outputs((*context).wined3d_context, outputs.as_ptr());
 }
 unsafe extern "system" fn d3d11_device_context_DrawAuto(iface: *mut ID3D11DeviceContext4) {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
 }
 
 unsafe extern "system" fn d3d11_device_context_DrawIndexedInstancedIndirect(
@@ -1539,7 +1539,7 @@ unsafe extern "system" fn d3d11_device_context_SetResourceMinLOD(
     resource: *mut ID3D11Resource,
     min_lod: FLOAT,
 ) {
-    // FIXME("iface %p, resource %p, min_lod %f stub!\n", iface, resource, min_lod);
+    FIXME!("iface %p, resource %p, min_lod %f stub!\n", iface, resource, min_lod as f64);
 }
 unsafe extern "system" fn d3d11_device_context_GetResourceMinLOD(
     iface: *mut ID3D11DeviceContext4,
@@ -2686,7 +2686,7 @@ unsafe extern "system" fn d3d11_device_context_GetType(iface: *mut ID3D11DeviceC
 unsafe extern "system" fn d3d11_device_context_GetContextFlags(
     iface: *mut ID3D11DeviceContext4,
 ) -> UINT {
-    // TRACE("iface %p.\n", iface);
+    TRACE!("iface %p.\n", iface);
     0
 }
 
@@ -2963,7 +2963,7 @@ unsafe extern "system" fn d3d11_device_context_DiscardView1(
     rects: *const D3D11_RECT,
     num_rects: UINT,
 ) {
-    // FIXME("iface %p, view %p, rects %p, num_rects %u stub!\n", iface, view, rects, num_rects);
+    FIXME!("iface %p, view %p, rects %p, num_rects %u stub!\n", iface, view, rects, num_rects);
 }
 unsafe extern "C" fn impl_from_ID3D11VideoContext(iface: *mut ID3D11VideoContext) -> *mut d3d11_device_context {
     (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3d11_device_context, ID3D11VideoContext_iface)) as *mut d3d11_device_context
@@ -3169,7 +3169,7 @@ unsafe extern "system" fn d3d11_video_context_VideoProcessorSetOutputBackgroundC
     yuv: BOOL,
     color: *const D3D11_VIDEO_COLOR,
 ) {
-    // FIXME("iface %p, processor %p, yuv %d, color {%.8e, %.8e, %.8e, %.8e}, stub!\n", iface, processor, yuv, color->RGBA.R, color->RGBA.G, color->RGBA.B, color->RGBA.A);
+    FIXME!("iface %p, processor %p, yuv %d, color {%.8e, %.8e, %.8e, %.8e}, stub!\n", iface, processor, yuv, (*color).__bindgen_anon_1.RGBA.R as f64, (*color).__bindgen_anon_1.RGBA.G as f64, (*color).__bindgen_anon_1.RGBA.B as f64, (*color).__bindgen_anon_1.RGBA.A as f64);
 }
 unsafe extern "system" fn d3d11_video_context_VideoProcessorSetOutputColorSpace(
     iface: *mut ID3D11VideoContext,
@@ -4323,7 +4323,7 @@ unsafe extern "system" fn d3d11_device_CreateCounter(
     desc: *const D3D11_COUNTER_DESC,
     counter: *mut *mut ID3D11Counter,
 ) -> HRESULT {
-    // FIXME("iface %p, desc %p, counter %p stub!\n", iface, desc, counter);
+    FIXME!("iface %p, desc %p, counter %p stub!\n", iface, desc, counter);
     E_NOTIMPL
 }
 unsafe extern "C" fn d3d11_deferred_context_create(
@@ -4377,7 +4377,7 @@ unsafe extern "system" fn d3d11_device_OpenSharedResource(
     iid: REFIID,
     out: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, iid %s, out %p stub!\n", iface, resource, debugstr_guid(iid), out);
+    FIXME!("iface %p, resource %p, iid %s, out %p stub!\n", iface, resource, debugstr_guid(iid), out);
     E_NOTIMPL
 }
 
@@ -4571,7 +4571,7 @@ unsafe extern "system" fn d3d11_device_CheckCounterInfo(
     iface: *mut ID3D11Device5,
     info: *mut D3D11_COUNTER_INFO,
 ) {
-    // FIXME("iface %p, info %p stub!\n", iface, info);
+    FIXME!("iface %p, info %p stub!\n", iface, info);
 }
 unsafe extern "system" fn d3d11_device_CheckCounter(
     iface: *mut ID3D11Device5,
@@ -4585,7 +4585,7 @@ unsafe extern "system" fn d3d11_device_CheckCounter(
     description: *mut i8,
     description_length: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, desc %p, type %p, active_counter_count %p, name %p, name_length %p, units %p, units_length %p, description %p, description_length %p stub!\n", iface, desc, type, active_counter_count, name, name_length, units, units_length, description, description_length);
+    FIXME!("iface %p, desc %p, r#type %p, active_counter_count %p, name %p, name_length %p, units %p, units_length %p, description %p, description_length %p stub!\n", iface, desc, r#type, active_counter_count, name, name_length, units, units_length, description, description_length);
     E_NOTIMPL
 }
 
@@ -4878,7 +4878,7 @@ unsafe extern "system" fn d3d11_device_GetFeatureLevel(iface: *mut ID3D11Device5
     return (*(*device).state).feature_level;
 }
 unsafe extern "system" fn d3d11_device_GetCreationFlags(iface: *mut ID3D11Device5) -> UINT {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     0
 }
 unsafe extern "system" fn d3d11_device_GetDeviceRemovedReason(
@@ -4898,11 +4898,11 @@ unsafe extern "system" fn d3d11_device_SetExceptionMode(
     iface: *mut ID3D11Device5,
     flags: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, flags %#x stub!\n", iface, flags);
+    FIXME!("iface %p, flags %#x stub!\n", iface, flags);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_GetExceptionMode(iface: *mut ID3D11Device5) -> UINT {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     0
 }
 
@@ -5046,7 +5046,7 @@ unsafe extern "system" fn d3d11_device_OpenSharedResource1(
     iid: REFIID,
     resource: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, handle %p, iid %s, resource %p stub!\n", iface, handle, debugstr_guid(iid), resource);
+    FIXME!("iface %p, handle %p, iid %s, resource %p stub!\n", iface, handle, debugstr_guid(iid), resource);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_OpenSharedResourceByName(
@@ -5056,21 +5056,21 @@ unsafe extern "system" fn d3d11_device_OpenSharedResourceByName(
     iid: REFIID,
     resource: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, name %s, access %#lx, iid %s, resource %p stub!\n", iface, debugstr_w(name), access, debugstr_guid(iid), resource);
+    FIXME!("iface %p, name %s, access %#lx, iid %s, resource %p stub!\n", iface, debugstr_w(name), access, debugstr_guid(iid), resource);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_GetImmediateContext2(
     iface: *mut ID3D11Device5,
     context: *mut *mut ID3D11DeviceContext2,
 ) {
-    // FIXME("iface %p, context %p stub!\n", iface, context);
+    FIXME!("iface %p, context %p stub!\n", iface, context);
 }
 unsafe extern "system" fn d3d11_device_CreateDeferredContext2(
     iface: *mut ID3D11Device5,
     flags: UINT,
     context: *mut *mut ID3D11DeviceContext2,
 ) -> HRESULT {
-    // FIXME("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
+    FIXME!("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_device_GetResourceTiling(
@@ -5083,7 +5083,7 @@ unsafe extern "system" fn d3d11_device_GetResourceTiling(
     first_subresource_tiling: UINT,
     subresource_tiling: *mut D3D11_SUBRESOURCE_TILING,
 ) {
-    // FIXME("iface %p, resource %p, tile_count %p, mip_desc %p, tile_shape %p, subresource_tiling_count %p, first_subresource_tiling %u, subresource_tiling %p stub!\n", iface, resource, tile_count, mip_desc, tile_shape, subresource_tiling_count, first_subresource_tiling, subresource_tiling);
+    FIXME!("iface %p, resource %p, tile_count %p, mip_desc %p, tile_shape %p, subresource_tiling_count %p, first_subresource_tiling %u, subresource_tiling %p stub!\n", iface, resource, tile_count, mip_desc, tile_shape, subresource_tiling_count, first_subresource_tiling, subresource_tiling);
 }
 unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels1(
     iface: *mut ID3D11Device5,
@@ -5092,7 +5092,7 @@ unsafe extern "system" fn d3d11_device_CheckMultisampleQualityLevels1(
     flags: UINT,
     quality_level_count: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, format %#x, sample_count %u, flags %#x, quality_level_count %p stub!\n", iface, format, sample_count, flags, quality_level_count);
+    FIXME!("iface %p, format %#x, sample_count %u, flags %#x, quality_level_count %p stub!\n", iface, format, sample_count, flags, quality_level_count);
     E_NOTIMPL
 }
 unsafe extern "C" fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut d3d_device {
@@ -6486,7 +6486,7 @@ unsafe extern "system" fn d3d10_device_SetExceptionMode(
     iface: *mut ID3D10Device1,
     flags: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, flags %#x stub!\n", iface, flags);
+    FIXME!("iface %p, flags %#x stub!\n", iface, flags);
     S_OK
 }
 unsafe extern "system" fn d3d10_device_GetExceptionMode(iface: *mut ID3D10Device1) -> UINT {
@@ -17623,7 +17623,7 @@ unsafe extern "system" fn d3d11_device_context_UpdateTileMappings(
     range_tile_counts: *const UINT,
     flags: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, region_count %u, region_start_coordinates %p, region_sizes %p, pool %p, range_count %u, range_flags %p, pool_start_offsets %p, range_tile_counts %p, flags %#x stub!\n", iface, resource, region_count, region_start_coordinates, region_sizes, pool, range_count, range_flags, pool_start_offsets, range_tile_counts, flags);
+    FIXME!("iface %p, resource %p, region_count %u, region_start_coordinates %p, region_sizes %p, pool %p, range_count %u, range_flags %p, pool_start_offsets %p, range_tile_counts %p, flags %#x stub!\n", iface, resource, region_count, region_start_coordinates, region_sizes, pool, range_count, range_flags, pool_start_offsets, range_tile_counts, flags);
     E_NOTIMPL
 }
 
@@ -17636,7 +17636,7 @@ unsafe extern "system" fn d3d11_device_context_CopyTileMappings(
     region_size: *const D3D11_TILE_REGION_SIZE,
     flags: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, dst_resource %p, dst_start_coordinate %p, src_resource %p, src_start_coordinate %p, region_size %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, src_resource, src_start_coordinate, region_size, flags);
+    FIXME!("iface %p, dst_resource %p, dst_start_coordinate %p, src_resource %p, src_start_coordinate %p, region_size %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, src_resource, src_start_coordinate, region_size, flags);
     E_NOTIMPL
 }
 
@@ -17649,7 +17649,7 @@ unsafe extern "system" fn d3d11_device_context_CopyTiles(
     start_offset: UINT64,
     flags: UINT,
 ) {
-    // FIXME("iface %p, resource %p, start_coordinate %p, size %p, buffer %p, start_offset %I64x, flags %#x stub!\n", iface, resource, start_coordinate, size, buffer, start_offset, flags);
+    FIXME!("iface %p, resource %p, start_coordinate %p, size %p, buffer %p, start_offset %I64x, flags %#x stub!\n", iface, resource, start_coordinate, size, buffer, start_offset, flags);
 }
 
 unsafe extern "system" fn d3d11_device_context_UpdateTiles(
@@ -17660,7 +17660,7 @@ unsafe extern "system" fn d3d11_device_context_UpdateTiles(
     src_data: *const core::ffi::c_void,
     flags: UINT,
 ) {
-    // FIXME("iface %p, dst_resource %p, dst_start_coordinate %p, dst_region_size %p, src_data %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, dst_region_size, src_data, flags);
+    FIXME!("iface %p, dst_resource %p, dst_start_coordinate %p, dst_region_size %p, src_data %p, flags %#x stub!\n", iface, dst_resource, dst_start_coordinate, dst_region_size, src_data, flags);
 }
 
 unsafe extern "system" fn d3d11_device_context_ResizeTilePool(
@@ -17668,7 +17668,7 @@ unsafe extern "system" fn d3d11_device_context_ResizeTilePool(
     pool: *mut ID3D11Buffer,
     size: UINT64,
 ) -> HRESULT {
-    // FIXME("iface %p, pool %p, size %I64x stub!\n", iface, pool, size);
+    FIXME!("iface %p, pool %p, size %I64x stub!\n", iface, pool, size);
     E_NOTIMPL
 }
 
@@ -17677,13 +17677,13 @@ unsafe extern "system" fn d3d11_device_context_TiledResourceBarrier(
     before_barrier: *mut ID3D11DeviceChild,
     after_barrier: *mut ID3D11DeviceChild,
 ) {
-    // FIXME("iface %p before_barrier %p after_barrier %p stub!\n", iface, before_barrier, after_barrier);
+    FIXME!("iface %p before_barrier %p after_barrier %p stub!\n", iface, before_barrier, after_barrier);
 }
 
 unsafe extern "system" fn d3d11_device_context_IsAnnotationEnabled(
     iface: *mut ID3D11DeviceContext4,
 ) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
 
@@ -17692,7 +17692,7 @@ unsafe extern "system" fn d3d11_device_context_SetMarkerInt(
     label: *const WCHAR,
     data: i32,
 ) {
-    // FIXME("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
+    FIXME!("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
 }
 
 unsafe extern "system" fn d3d11_device_context_BeginEventInt(
@@ -17700,11 +17700,11 @@ unsafe extern "system" fn d3d11_device_context_BeginEventInt(
     label: *const WCHAR,
     data: i32,
 ) {
-    // FIXME("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
+    FIXME!("iface %p label %s data %d stub!\n", iface, wine_dbgstr_w(label), data);
 }
 
 unsafe extern "system" fn d3d11_device_context_EndEvent(iface: *mut ID3D11DeviceContext4) {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
 }
 
 unsafe extern "system" fn d3d11_device_context_Flush1(
@@ -17712,14 +17712,14 @@ unsafe extern "system" fn d3d11_device_context_Flush1(
     r#type: D3D11_CONTEXT_TYPE,
     event: HANDLE,
 ) {
-    // FIXME("iface %p, type %d, event %p stub!\n", iface, type, event);
+    FIXME!("iface %p, r#type %d, event %p stub!\n", iface, r#type, event);
 }
 
 unsafe extern "system" fn d3d11_device_context_SetHardwareProtectionState(
     iface: *mut ID3D11DeviceContext4,
     enable: BOOL,
 ) {
-    // FIXME("iface %p, enable %d stub!\n", iface, enable);
+    FIXME!("iface %p, enable %d stub!\n", iface, enable);
 }
 
 unsafe extern "system" fn d3d11_device_context_GetHardwareProtectionState(iface: *mut ID3D11DeviceContext4, enable: *mut BOOL) {
@@ -17733,7 +17733,7 @@ unsafe extern "system" fn d3d11_device_context_Signal(
     fence: *mut ID3D11Fence,
     value: UINT64,
 ) -> HRESULT {
-    // FIXME("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
+    FIXME!("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
     E_NOTIMPL
 }
 
@@ -17742,7 +17742,7 @@ unsafe extern "system" fn d3d11_device_context_Wait(
     fence: *mut ID3D11Fence,
     value: UINT64,
 ) -> HRESULT {
-    // FIXME("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
+    FIXME!("iface %p, fence %p, value %I64x stub!\n", iface, fence, value);
     E_NOTIMPL
 }
 
@@ -17752,7 +17752,7 @@ unsafe extern "system" fn d3d11_device_CreateTexture2D1(
     initial_data: *const D3D11_SUBRESOURCE_DATA,
     texture: *mut *mut ID3D11Texture2D1,
 ) -> HRESULT {
-    // FIXME("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
+    FIXME!("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
     E_NOTIMPL
 }
 
@@ -17762,7 +17762,7 @@ unsafe extern "system" fn d3d11_device_CreateTexture3D1(
     initial_data: *const D3D11_SUBRESOURCE_DATA,
     texture: *mut *mut ID3D11Texture3D1,
 ) -> HRESULT {
-    // FIXME("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
+    FIXME!("iface %p, desc %p, initial_data %p, texture %p stub!\n", iface, desc, initial_data, texture);
     E_NOTIMPL
 }
 
@@ -17791,7 +17791,7 @@ unsafe extern "system" fn d3d11_device_CreateShaderResourceView1(
     desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC1,
     view: *mut *mut ID3D11ShaderResourceView1,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    FIXME!("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
     E_NOTIMPL
 }
 
@@ -17801,7 +17801,7 @@ unsafe extern "system" fn d3d11_device_CreateUnorderedAccessView1(
     desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC1,
     view: *mut *mut ID3D11UnorderedAccessView1,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    FIXME!("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
     E_NOTIMPL
 }
 
@@ -17811,7 +17811,7 @@ unsafe extern "system" fn d3d11_device_CreateRenderTargetView1(
     desc: *const D3D11_RENDER_TARGET_VIEW_DESC1,
     view: *mut *mut ID3D11RenderTargetView1,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
+    FIXME!("iface %p, resource %p, desc %p, view %p stub!\n", iface, resource, desc, view);
     E_NOTIMPL
 }
 
@@ -17820,7 +17820,7 @@ unsafe extern "system" fn d3d11_device_CreateQuery1(
     desc: *const D3D11_QUERY_DESC1,
     query: *mut *mut ID3D11Query1,
 ) -> HRESULT {
-    // FIXME("iface %p, desc %p, query %p stub!\n", iface, desc, query);
+    FIXME!("iface %p, desc %p, query %p stub!\n", iface, desc, query);
     E_NOTIMPL
 }
 
@@ -17828,7 +17828,7 @@ unsafe extern "system" fn d3d11_device_GetImmediateContext3(
     iface: *mut ID3D11Device5,
     context: *mut *mut ID3D11DeviceContext3,
 ) {
-    // FIXME("iface %p, context %p stub!\n", iface, context);
+    FIXME!("iface %p, context %p stub!\n", iface, context);
 }
 
 unsafe extern "system" fn d3d11_device_CreateDeferredContext3(
@@ -17836,7 +17836,7 @@ unsafe extern "system" fn d3d11_device_CreateDeferredContext3(
     flags: UINT,
     context: *mut *mut ID3D11DeviceContext3,
 ) -> HRESULT {
-    // FIXME("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
+    FIXME!("iface %p, flags %#x, context %p stub!\n", iface, flags, context);
     E_NOTIMPL
 }
 
@@ -17849,7 +17849,7 @@ unsafe extern "system" fn d3d11_device_WriteToSubresource(
     src_row_pitch: UINT,
     src_depth_pitch: UINT,
 ) {
-    // FIXME("iface %p, dst_resource %p, dst_subresource %u, dst_box %p, src_data %p, src_row_pitch %u, src_depth_pitch %u stub!\n", iface, dst_resource, dst_subresource, dst_box, src_data, src_row_pitch, src_depth_pitch);
+    FIXME!("iface %p, dst_resource %p, dst_subresource %u, dst_box %p, src_data %p, src_row_pitch %u, src_depth_pitch %u stub!\n", iface, dst_resource, dst_subresource, dst_box, src_data, src_row_pitch, src_depth_pitch);
 }
 
 unsafe extern "system" fn d3d11_device_ReadFromSubresource(
@@ -17861,7 +17861,7 @@ unsafe extern "system" fn d3d11_device_ReadFromSubresource(
     src_subresource: UINT,
     src_box: *const D3D11_BOX,
 ) {
-    // FIXME("iface %p, dst_data %p, dst_row_pitch %u, dst_depth_pitch %u, src_resource %p, src_subresource %u, src_box %p stub!\n", iface, dst_data, dst_row_pitch, dst_depth_pitch, src_resource, src_subresource, src_box);
+    FIXME!("iface %p, dst_data %p, dst_row_pitch %u, dst_depth_pitch %u, src_resource %p, src_subresource %u, src_box %p stub!\n", iface, dst_data, dst_row_pitch, dst_depth_pitch, src_resource, src_subresource, src_box);
 }
 
 unsafe extern "system" fn d3d11_device_RegisterDeviceRemovedEvent(iface: *mut ID3D11Device5, event: HANDLE, cookie: *mut DWORD) -> HRESULT {
@@ -17873,7 +17873,7 @@ unsafe extern "system" fn d3d11_device_UnregisterDeviceRemoved(
     iface: *mut ID3D11Device5,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 
 unsafe extern "system" fn d3d11_device_OpenSharedFence(
@@ -17882,7 +17882,7 @@ unsafe extern "system" fn d3d11_device_OpenSharedFence(
     iid: REFIID,
     fence: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, handle %p, iid %s, fence %p stub!\n", iface, handle, debugstr_guid(iid), fence);
+    FIXME!("iface %p, handle %p, iid %s, fence %p stub!\n", iface, handle, debugstr_guid(iid), fence);
     E_NOTIMPL
 }
 
@@ -17893,6 +17893,6 @@ unsafe extern "system" fn d3d11_device_CreateFence(
     iid: REFIID,
     fence: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, initial_value %I64x, flags %d, iid %s, fence %p stub!\n", iface, initial_value, flags, debugstr_guid(iid), fence);
+    FIXME!("iface %p, initial_value %I64x, flags %d, iid %s, fence %p stub!\n", iface, initial_value, flags, debugstr_guid(iid), fence);
     E_NOTIMPL
 }

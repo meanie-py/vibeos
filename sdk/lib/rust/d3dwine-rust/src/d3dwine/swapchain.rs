@@ -272,7 +272,7 @@ pub unsafe extern "C" fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapch
 pub unsafe extern "C" fn wined3d_swapchain_get_parent(
     swapchain: *const wined3d_swapchain,
 ) -> *mut core::ffi::c_void {
-    // TRACE("swapchain %p.\n", swapchain);
+    TRACE!("swapchain %p.\n", swapchain);
     (*swapchain).parent
 }
 #[no_mangle]
@@ -449,7 +449,7 @@ pub unsafe extern "C" fn wined3d_swapchain_get_back_buffer(
 pub unsafe extern "C" fn wined3d_swapchain_get_front_buffer(
     swapchain: *const wined3d_swapchain,
 ) -> *mut wined3d_texture {
-    // TRACE("swapchain %p.\n", swapchain);
+    TRACE!("swapchain %p.\n", swapchain);
     (*swapchain).front_buffer
 }
 
@@ -504,7 +504,7 @@ pub unsafe extern "C" fn wined3d_swapchain_get_display_mode(
 pub unsafe extern "C" fn wined3d_swapchain_get_device(
     swapchain: *const wined3d_swapchain,
 ) -> *mut wined3d_device {
-    // TRACE("swapchain %p.\n", swapchain);
+    TRACE!("swapchain %p.\n", swapchain);
     (*swapchain).device
 }
 #[no_mangle]

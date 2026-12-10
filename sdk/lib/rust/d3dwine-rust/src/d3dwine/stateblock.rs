@@ -339,10 +339,10 @@ pub unsafe extern "C" fn wined3d_stateblock_primary_dirtify_all_states(
 
     list_init(&raw mut (*stateblock).changed.changed_lights);
     light = (rb_head((*lights_tree).root) as *mut core::ffi::c_char)
-        .offset(-(232 as core::ffi::c_ulonglong as isize)) as *mut wined3d_light_info;
+        .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     while light
         != core::ptr::null_mut::<core::ffi::c_char>()
-            .offset(-(232 as core::ffi::c_ulonglong as isize)) as *mut wined3d_light_info
+            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info
     {
         (*light).changed = true;
         list_add_tail(
@@ -350,7 +350,7 @@ pub unsafe extern "C" fn wined3d_stateblock_primary_dirtify_all_states(
             &raw mut (*light).changed_entry,
         );
         light = (rb_next(&raw mut (*light).entry) as *mut core::ffi::c_char)
-            .offset(-(232 as core::ffi::c_ulonglong as isize)) as *mut wined3d_light_info;
+            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     }
 }
 
@@ -3371,7 +3371,7 @@ pub unsafe extern "C" fn wined3d_state_create(
 pub unsafe extern "C" fn wined3d_state_get_feature_level(
     state: *const wined3d_state,
 ) -> wined3d_feature_level {
-    // TRACE("state %p.\n", state);
+    TRACE!("state %p.\n", state);
     (*state).feature_level
 }
 #[no_mangle]
