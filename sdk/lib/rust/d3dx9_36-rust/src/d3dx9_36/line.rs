@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_line {
     pub ID3DXLine_iface: ID3DXLine,
     pub ref_: LONG,
@@ -153,7 +154,7 @@ unsafe extern "system" fn d3dx9_line_GetPattern(iface: *mut ID3DXLine) -> DWORD 
 }
 unsafe extern "system" fn d3dx9_line_SetPatternScale(
     iface: *mut ID3DXLine,
-    scale: float,
+    scale: f32,
 ) -> HRESULT {
     FIXME!("iface %p, scale %.8e stub!\n", iface, scale);
     E_NOTIMPL

@@ -69,25 +69,7 @@ pub unsafe extern "C" fn d3dformat_from_d3dx_pixel_format_id(format: d3dx_pixel_
         _ => {
             let mut fmt_desc: *const pixel_format_desc = get_d3dx_pixel_format_info(format);
             if is_internal_format(fmt_desc) == 0 && is_dxgi_format(fmt_desc) == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/util.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"d3dformat_from_d3dx_pixel_format_id\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        79 as ::core::ffi::c_int,
-                        b"Unknown d3dx_pixel_format_id %u.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        format as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Unknown d3dx_pixel_format_id %u.\n", format as ::core::ffi::c_uint);
             }
             return D3DFMT_UNKNOWN;
         }
@@ -142,25 +124,7 @@ pub unsafe extern "C" fn d3dx_pixel_format_id_from_d3dformat(format: D3DFORMAT) 
         D3DFMT_UYVY => return D3DX_PIXEL_FORMAT_UYVY,
         D3DFMT_YUY2 => return D3DX_PIXEL_FORMAT_YUY2,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dx_pixel_format_id_from_d3dformat\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    135 as ::core::ffi::c_int,
-                    b"No d3dx_pixel_format_id for D3DFORMAT %s.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    debugstr_fourcc(format as ::core::ffi::c_uint),
-                );
-            }
+            WINE_FIXME!("No d3dx_pixel_format_id for D3DFORMAT %s.\n", debugstr_fourcc(format as ::core::ffi::c_uint));
             return D3DX_PIXEL_FORMAT_COUNT;
         }
     };
@@ -176,25 +140,7 @@ pub unsafe extern "C" fn d3dx_resource_type_from_d3dresourcetype(type_0: D3DRESO
     if (type_0 as ::core::ffi::c_uint) == D3DRTYPE_CUBETEXTURE {
         return D3DX_RESOURCE_TYPE_CUBE_TEXTURE;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/util.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_resource_type_from_d3dresourcetype\0" as *const u8
-                as *const ::core::ffi::c_char,
-            148 as ::core::ffi::c_int,
-            b"No d3dx_resource_type for D3DRESOURCETYPE %d.\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            type_0 as ::core::ffi::c_uint,
-        );
-    }
+    WINE_FIXME!("No d3dx_resource_type for D3DRESOURCETYPE %d.\n", type_0 as ::core::ffi::c_uint);
     return D3DX_RESOURCE_TYPE_COUNT;
 }
 unsafe extern "C" fn d3dresourcetype_from_d3dx_resource_type(type_: d3dx_resource_type) -> D3DRESOURCETYPE {
@@ -203,25 +149,7 @@ unsafe extern "C" fn d3dresourcetype_from_d3dx_resource_type(type_: d3dx_resourc
         D3DX_RESOURCE_TYPE_TEXTURE_3D => return D3DRTYPE_VOLUMETEXTURE,
         D3DX_RESOURCE_TYPE_CUBE_TEXTURE => return D3DRTYPE_CUBETEXTURE,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dresourcetype_from_d3dx_resource_type\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    161 as ::core::ffi::c_int,
-                    b"No D3DRESOURCETYPE for d3dx_resource_type %d.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    type_ as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("No D3DRESOURCETYPE for d3dx_resource_type %d.\n", type_ as ::core::ffi::c_uint);
             return D3DRTYPE_FORCE_DWORD;
         }
     }
@@ -241,25 +169,7 @@ pub unsafe extern "C" fn d3dx_image_file_format_from_d3dximage_fileformat(
         D3DXIFF_HDR => return D3DX_IMAGE_FILE_FORMAT_HDR,
         D3DXIFF_PFM => return D3DX_IMAGE_FILE_FORMAT_PFM,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dx_image_file_format_from_d3dximage_fileformat\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    180 as ::core::ffi::c_int,
-                    b"No d3dx_image_file_format for D3DXIMAGE_FILEFORMAT %d.\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    iff as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("No d3dx_image_file_format for D3DXIMAGE_FILEFORMAT %d.\n", iff as ::core::ffi::c_uint);
             return D3DX_IMAGE_FILE_FORMAT_FORCE_DWORD;
         }
     }
@@ -279,25 +189,7 @@ pub unsafe extern "C" fn d3dximage_fileformat_from_d3dx_image_file_format(
         D3DX_IMAGE_FILE_FORMAT_HDR => return D3DXIFF_HDR,
         D3DX_IMAGE_FILE_FORMAT_PFM => return D3DXIFF_PFM,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dximage_fileformat_from_d3dx_image_file_format\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    199 as ::core::ffi::c_int,
-                    b"No D3DXIMAGE_FILEFORMAT for d3dx_image_file_format %d.\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    iff as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("No D3DXIMAGE_FILEFORMAT for d3dx_image_file_format %d.\n", iff as ::core::ffi::c_uint);
             return D3DXIFF_FORCE_DWORD;
         }
     }
@@ -490,23 +382,7 @@ pub unsafe extern "C" fn get_format_info(format: D3DFORMAT) -> *const pixel_form
         get_d3dx_pixel_format_info(d3dx_pixel_format_id_from_d3dformat(format));
 
     if is_unknown_format(fmt_desc) != 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/util.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"get_format_info\0" as *const u8 as *const ::core::ffi::c_char,
-                414 as ::core::ffi::c_int,
-                b"Unknown format %s.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debugstr_fourcc(format as ::core::ffi::c_uint),
-            );
-        }
+        WINE_FIXME!("Unknown format %s.\n", debugstr_fourcc(format as ::core::ffi::c_uint));
     }
     return fmt_desc;
 }
@@ -528,23 +404,7 @@ pub unsafe extern "C" fn debug_d3dxparameter_class(c: D3DXPARAMETER_CLASS) -> *c
         D3DXPC_OBJECT => return b"D3DXPC_OBJECT\0".as_ptr() as *const core::ffi::c_char,
         D3DXPC_STRUCT => return b"D3DXPC_STRUCT\0".as_ptr() as *const core::ffi::c_char,
         _ => {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        .as_ptr() as *const core::ffi::c_char,
-                    b"debug_d3dxparameter_class\0".as_ptr() as *const core::ffi::c_char,
-                    436 as core::ffi::c_int,
-                    b"Unrecognized D3DXPARAMETER_CLASS %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                    c as core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unrecognized D3DXPARAMETER_CLASS %#x.\n", c as core::ffi::c_uint);
             return b"unrecognized\0".as_ptr() as *const core::ffi::c_char;
         }
     }
@@ -573,25 +433,7 @@ pub unsafe extern "C" fn debug_d3dxparameter_type(t: D3DXPARAMETER_TYPE) -> *con
         D3DXPT_VERTEXFRAGMENT => return concat!(stringify!(D3DXPT_VERTEXFRAGMENT), "\0").as_ptr() as *const ::core::ffi::c_char,
         D3DXPT_UNSUPPORTED => return concat!(stringify!(D3DXPT_UNSUPPORTED), "\0").as_ptr() as *const ::core::ffi::c_char,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"debug_d3dxparameter_type\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    466 as ::core::ffi::c_int,
-                    b"Unrecognized D3DXPARAMETER_TYP %#x.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    t as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unrecognized D3DXPARAMETER_TYP %#x.\n", t as ::core::ffi::c_uint);
             return b"unrecognized\0" as *const u8 as *const ::core::ffi::c_char;
         }
     }
@@ -604,23 +446,7 @@ pub unsafe extern "C" fn debug_d3dxparameter_registerset(r: D3DXREGISTER_SET) ->
         D3DXRS_FLOAT4 => return b"D3DXRS_FLOAT4\0".as_ptr() as *const ::core::ffi::c_char,
         D3DXRS_SAMPLER => return b"D3DXRS_SAMPLER\0".as_ptr() as *const ::core::ffi::c_char,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/util.c\0"
-                        .as_ptr() as *const ::core::ffi::c_char,
-                    b"debug_d3dxparameter_registerset\0".as_ptr() as *const ::core::ffi::c_char,
-                    480 as ::core::ffi::c_int,
-                    b"Unrecognized D3DXREGISTER_SET %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-                    r as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unrecognized D3DXREGISTER_SET %#x.\n", r as ::core::ffi::c_uint);
             return b"unrecognized\0".as_ptr() as *const ::core::ffi::c_char;
         }
     }

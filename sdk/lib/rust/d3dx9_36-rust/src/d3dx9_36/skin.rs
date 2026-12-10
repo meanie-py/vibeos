@@ -10,6 +10,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct bone {
     pub name: PCHAR,
     pub transform: D3DXMATRIX,
@@ -34,7 +35,7 @@ pub struct d3dx9_skin_info {
 pub type Pd3dx9_skin_info = *mut d3dx9_skin_info;
 unsafe extern "C" fn impl_from_ID3DXSkinInfo(iface: *mut ID3DXSkinInfo) -> *mut d3dx9_skin_info {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<d3dx9_skin_info>()).ID3DXSkinInfo_iface) as usize,
+        core::mem::offset_of!(d3dx9_skin_info, ID3DXSkinInfo_iface) as usize,
     ) as *mut d3dx9_skin_info
 }
 
@@ -130,7 +131,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneVertexInfluence(
     iface: *mut ID3DXSkinInfo,
     bone_idx: DWORD,
     influence_idx: DWORD,
-    weight: float,
+    weight: f32,
 ) -> HRESULT {
     FIXME!("iface %p, bone_idx %lu, influence_idx %lu, weight %.8e stub!\n", iface, bone_idx, influence_idx, weight);
     E_NOTIMPL
@@ -181,7 +182,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetBoneVertexInfluence(
     iface: *mut ID3DXSkinInfo,
     bone_idx: DWORD,
     influence_idx: DWORD,
-    weight: *mut float,
+    weight: *mut f32,
     vertex_idx: *mut DWORD,
 ) -> HRESULT {
     FIXME!("iface %p, bone_idx %lu, influence_idx %lu, weight %p, vertex_idx %p stub!\n", iface, bone_idx, influence_idx, weight, vertex_idx);
@@ -220,30 +221,14 @@ unsafe extern "system" fn d3dx9_skin_info_GetMaxFaceInfluences(
 }
 unsafe extern "system" fn d3dx9_skin_info_SetMinBoneInfluence(
     iface: *mut ID3DXSkinInfo,
-    min_influence: float,
+    min_influence: f32,
 ) -> HRESULT {
     FIXME!("iface %p, min_influence %.8e stub!\n", iface, min_influence);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn d3dx9_skin_info_GetMinBoneInfluence(mut iface: *mut ID3DXSkinInfo) -> FLOAT {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/skin.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx9_skin_info_GetMinBoneInfluence\0" as *const u8 as *const ::core::ffi::c_char,
-            235 as ::core::ffi::c_int,
-            b"iface %p stub!\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-        );
-    }
+    WINE_FIXME!("iface %p stub!\n", iface);
     return 0.0f32;
 }
 

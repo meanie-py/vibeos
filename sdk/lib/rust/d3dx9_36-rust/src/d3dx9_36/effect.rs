@@ -1034,6 +1034,7 @@ pub const INITIAL_SHARED_DATA_SIZE: u32 = 4;
 pub const INITIAL_CONST_NAMES_SIZE: u32 = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_object {
     pub size: u32,
     pub data: *mut core::ffi::c_void,
@@ -1043,16 +1044,18 @@ pub struct d3dx_object {
 pub type Pd3dx_object = *mut d3dx_object;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_state {
     pub operation: u32,
     pub index: u32,
-    pub r#type: STATE_TYPE,
+    pub type_: STATE_TYPE,
     pub parameter: d3dx_parameter,
     pub referenced_param: *mut d3dx_parameter,
 }
 pub type Pd3dx_state = *mut d3dx_state;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_sampler {
     pub state_count: UINT,
     pub states: *mut d3dx_state,
@@ -1060,6 +1063,7 @@ pub struct d3dx_sampler {
 pub type Pd3dx_sampler = *mut d3dx_sampler;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_pass {
     pub name: *mut i8,
     pub state_count: u32,
@@ -1071,6 +1075,7 @@ pub struct d3dx_pass {
 pub type Pd3dx_pass = *mut d3dx_pass;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_technique {
     pub name: *mut i8,
     pub pass_count: u32,
@@ -1082,6 +1087,7 @@ pub struct d3dx_technique {
 pub type Pd3dx_technique = *mut d3dx_technique;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_parameter_block {
     pub magic_string: [i8; PARAMETER_BLOCK_MAGIC_STRING_LEN],
     pub effect: *mut d3dx_effect,
@@ -1093,6 +1099,7 @@ pub struct d3dx_parameter_block {
 pub type Pd3dx_parameter_block = *mut d3dx_parameter_block;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_recorded_parameter {
     pub param: *mut d3dx_parameter,
     pub bytes: u32,
@@ -1100,9 +1107,10 @@ pub struct d3dx_recorded_parameter {
 pub type Pd3dx_recorded_parameter = *mut d3dx_recorded_parameter;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_effect {
     pub ID3DXEffect_iface: ID3DXEffect,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub technique_count: u32,
     pub object_count: u32,
     pub techniques: *mut d3dx_technique,
@@ -1130,6 +1138,7 @@ pub struct d3dx_effect {
 pub type Pd3dx_effect = *mut d3dx_effect;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_effect_pool {
     pub ID3DXEffectPool_iface: ID3DXEffectPool,
     pub refcount: LONG,
@@ -1140,9 +1149,10 @@ pub struct d3dx_effect_pool {
 pub type Pd3dx_effect_pool = *mut d3dx_effect_pool;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ID3DXEffectCompilerImpl {
     pub ID3DXEffectCompiler_iface: ID3DXEffectCompiler,
-    pub r#ref: LONG,
+    pub ref_: LONG,
 }
 pub type PID3DXEffectCompilerImpl = *mut ID3DXEffectCompilerImpl;
 
@@ -1511,11 +1521,11 @@ unsafe extern "C" fn d3dx_effect_cleanup(effect: *mut d3dx_effect) {
 
     free_parameter_block((*effect).current_parameter_block);
     block = ((*effect).parameter_block_list.next as *mut ::core::ffi::c_char).offset(
-        -(&raw mut (*core::ptr::null_mut::<d3dx_parameter_block>()).entry
+        -(core::mem::offset_of!(d3dx_parameter_block, entry)
             as ::core::ffi::c_ulonglong as isize),
     ) as *mut d3dx_parameter_block;
     cursor = ((*block).entry.next as *mut ::core::ffi::c_char).offset(
-        -(&raw mut (*core::ptr::null_mut::<d3dx_parameter_block>()).entry
+        -(core::mem::offset_of!(d3dx_parameter_block, entry)
             as ::core::ffi::c_ulonglong as isize),
     ) as *mut d3dx_parameter_block;
     while &raw mut (*block).entry != &raw mut (*effect).parameter_block_list {
@@ -1523,7 +1533,7 @@ unsafe extern "C" fn d3dx_effect_cleanup(effect: *mut d3dx_effect) {
         free_parameter_block(block);
         block = cursor;
         cursor = ((*block).entry.next as *mut ::core::ffi::c_char).offset(
-            -(&raw mut (*core::ptr::null_mut::<d3dx_parameter_block>()).entry
+            -(core::mem::offset_of!(d3dx_parameter_block, entry)
                 as ::core::ffi::c_ulonglong as isize),
         ) as *mut d3dx_parameter_block;
     }
@@ -2198,116 +2208,28 @@ unsafe extern "C" fn d3dx9_set_light_parameter(op: LIGHT_TYPE, light: *mut D3DLI
     ];
     match op as u32 {
         LT_TYPE => {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx9_set_light_parameter\0" as *const u8 as *const core::ffi::c_char,
-                    1386 as core::ffi::c_int,
-                    b"LT_TYPE %u.\n\0" as *const u8 as *const core::ffi::c_char,
-                    *(value as *mut D3DLIGHTTYPE) as core::ffi::c_uint,
-                );
-            }
+            WINE_TRACE!("LT_TYPE %u.\n", *(value as *mut D3DLIGHTTYPE) as core::ffi::c_uint);
             (*light).Type = *(value as *mut D3DLIGHTTYPE);
         }
         LT_DIFFUSE | LT_SPECULAR | LT_AMBIENT => {
             let c: D3DCOLORVALUE = *(value as *mut D3DCOLORVALUE);
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx9_set_light_parameter\0" as *const u8 as *const core::ffi::c_char,
-                    1395 as core::ffi::c_int,
-                    b"%s (%.8e %.8e %.8e %.8e).\n\0" as *const u8 as *const core::ffi::c_char,
-                    LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char,
-                    c.r as core::ffi::c_double,
-                    c.g as core::ffi::c_double,
-                    c.b as core::ffi::c_double,
-                    c.a as core::ffi::c_double,
-                );
-            }
+            WINE_TRACE!("%s (%.8e %.8e %.8e %.8e).\n", LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char, c.r as core::ffi::c_double, c.g as core::ffi::c_double, c.b as core::ffi::c_double, c.a as core::ffi::c_double);
             *((light as *mut BYTE).add(LIGHT_TBL[op as usize].0 as usize) as *mut D3DCOLORVALUE) = c;
         }
         LT_POSITION | LT_DIRECTION => {
             let v: D3DVECTOR = *(value as *mut D3DVECTOR);
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx9_set_light_parameter\0" as *const u8 as *const core::ffi::c_char,
-                    1404 as core::ffi::c_int,
-                    b"%s (%.8e %.8e %.8e).\n\0" as *const u8 as *const core::ffi::c_char,
-                    LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char,
-                    v.x as core::ffi::c_double,
-                    v.y as core::ffi::c_double,
-                    v.z as core::ffi::c_double,
-                );
-            }
+            WINE_TRACE!("%s (%.8e %.8e %.8e).\n", LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char, v.x as core::ffi::c_double, v.y as core::ffi::c_double, v.z as core::ffi::c_double);
             *((light as *mut BYTE).add(LIGHT_TBL[op as usize].0 as usize) as *mut D3DVECTOR) = v;
         }
         LT_RANGE | LT_FALLOFF | LT_ATTENUATION0
         | LT_ATTENUATION1 | LT_ATTENUATION2 | LT_THETA
         | LT_PHI => {
             let v_0: core::ffi::c_float = *(value as *mut core::ffi::c_float);
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_2,
-                    __dbch_2,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx9_set_light_parameter\0" as *const u8 as *const core::ffi::c_char,
-                    1417 as core::ffi::c_int,
-                    b"%s %.8e.\n\0" as *const u8 as *const core::ffi::c_char,
-                    LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char,
-                    v_0 as core::ffi::c_double,
-                );
-            }
+            WINE_TRACE!("%s %.8e.\n", LIGHT_TBL[op as usize].1.as_ptr() as *const core::ffi::c_char, v_0 as core::ffi::c_double);
             *((light as *mut BYTE).add(LIGHT_TBL[op as usize].0 as usize) as *mut core::ffi::c_float) = v_0;
         }
         _ => {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
-                != 0
-            {
-                let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_3: __wine_debug_class = __WINE_DBCL_WARN;
-                ros_dbg_log(
-                    __dbcl_3,
-                    __dbch_3,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx9_set_light_parameter\0" as *const u8 as *const core::ffi::c_char,
-                    1422 as core::ffi::c_int,
-                    b"Unknown light parameter %u.\n\0" as *const u8 as *const core::ffi::c_char,
-                    op as core::ffi::c_uint,
-                );
-            }
+            WINE_WARN!("Unknown light parameter %u.\n", op as core::ffi::c_uint);
         }
     }
 }
@@ -2434,7 +2356,7 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
     let mut value: D3DXVECTOR4 = core::mem::zeroed();
     let mut ret: HRESULT;
 
-    assert!((op as usize) < ARRAY_SIZE!(const_tbl));
+    assert!((op as usize) < ARRAY_SIZE!(const_tbl) as usize);
     element_count = (*param).bytes as UINT / const_tbl[op as usize].elem_size;
 
     if (*param).type_ != const_tbl[op as usize].type_ {
@@ -3131,13 +3053,13 @@ unsafe extern "C" fn d3dx_pool_release_shared_parameter(param: *mut d3dx_top_lev
 }
 unsafe extern "C" fn impl_from_ID3DXEffectPool(iface: *mut ID3DXEffectPool) -> *mut d3dx_effect_pool {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<d3dx_effect_pool>()).ID3DXEffectPool_iface)
+        core::mem::offset_of!(d3dx_effect_pool, ID3DXEffectPool_iface)
             as usize,
     ) as *mut d3dx_effect_pool
 }
 unsafe extern "C" fn impl_from_ID3DXEffect(iface: *mut ID3DXEffect) -> *mut d3dx_effect {
     (iface as usize).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<d3dx_effect>()).ID3DXEffect_iface) as usize,
+        core::mem::offset_of!(d3dx_effect, ID3DXEffect_iface) as usize,
     ) as *mut d3dx_effect
 }
 
@@ -3698,27 +3620,7 @@ unsafe extern "system" fn d3dx_effect_GetBoolArray(
 ) -> HRESULT {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_effect_GetBoolArray\0" as *const u8 as *const ::core::ffi::c_char,
-            2613 as ::core::ffi::c_int,
-            b"iface %p, parameter %p, b %p, count %u.\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            iface,
-            parameter,
-            b,
-            count,
-        );
-    }
+    WINE_TRACE!("iface %p, parameter %p, b %p, count %u.\n", iface, parameter, b, count);
     if !b.is_null()
         && !param.is_null()
         && ((*param).class as ::core::ffi::c_uint
@@ -3746,22 +3648,7 @@ unsafe extern "system" fn d3dx_effect_GetBoolArray(
         }
         return D3D_OK;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_WARN;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_effect_GetBoolArray\0" as *const u8 as *const ::core::ffi::c_char,
-            2629 as ::core::ffi::c_int,
-            b"Parameter not found.\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_WARN!("Parameter not found.\n");
     return D3DERR_INVALIDCALL;
 }
 
@@ -3828,22 +3715,7 @@ unsafe extern "system" fn d3dx_effect_SetInt(iface: *mut ID3DXEffect, parameter:
         }
     }
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
-        != 0
-    {
-        let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_1: __wine_debug_class = __WINE_DBCL_WARN;
-        ros_dbg_log(
-            __dbcl_1,
-            __dbch_1,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"d3dx_effect_SetInt\0" as *const u8 as *const core::ffi::c_char,
-            2675 as core::ffi::c_int,
-            b"Parameter not found.\n\0" as *const u8 as *const core::ffi::c_char,
-        );
-    }
+    WINE_WARN!("Parameter not found.\n");
 
     return D3DERR_INVALIDCALL as HRESULT;
 }
@@ -3996,25 +3868,7 @@ unsafe extern "system" fn d3dx_effect_GetFloat(
 ) -> HRESULT {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_effect_GetFloat\0" as *const u8 as *const ::core::ffi::c_char,
-            2808 as ::core::ffi::c_int,
-            b"iface %p, parameter %p, f %p.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            parameter,
-            f,
-        );
-    }
+    WINE_TRACE!("iface %p, parameter %p, f %p.\n", iface, parameter, f);
     if !f.is_null()
         && !param.is_null()
         && (*param).element_count == 0
@@ -4027,41 +3881,10 @@ unsafe extern "system" fn d3dx_effect_GetFloat(
             (*param).data as *mut DWORD as *const ::core::ffi::c_void,
             (*param).type_,
         );
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/effect.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"d3dx_effect_GetFloat\0" as *const u8 as *const ::core::ffi::c_char,
-                2813 as ::core::ffi::c_int,
-                b"Returning %f.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                *f as ::core::ffi::c_double,
-            );
-        }
+        WINE_TRACE!("Returning %f.\n", *f as ::core::ffi::c_double);
         return D3D_OK;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_1: __wine_debug_class = __WINE_DBCL_WARN;
-        ros_dbg_log(
-            __dbcl_1,
-            __dbch_1,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_effect_GetFloat\0" as *const u8 as *const ::core::ffi::c_char,
-            2817 as ::core::ffi::c_int,
-            b"Parameter not found.\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_WARN!("Parameter not found.\n");
     return D3DERR_INVALIDCALL;
 }
 
@@ -5550,23 +5373,7 @@ unsafe extern "C" fn copy_parameter(
         D3DXPT_SAMPLER | D3DXPT_SAMPLER1D | D3DXPT_SAMPLER2D | D3DXPT_SAMPLER3D
         | D3DXPT_SAMPLERCUBE => {}
         _ => {
-            if (*__wine_dbch___default).flags as c_int
-                & (1 as c_int) << __WINE_DBCL_FIXME as c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/effect.c\0"
-                        as *const u8 as *const c_char,
-                    b"copy_parameter\0" as *const u8 as *const c_char,
-                    4375 as c_int,
-                    b"Unhandled parameter type %#x.\n\0" as *const u8 as *const c_char,
-                    (*src).type_ as c_uint,
-                );
-            }
+            WINE_FIXME!("Unhandled parameter type %#x.\n", (*src).type_ as c_uint);
         }
     }
 
@@ -6008,7 +5815,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetIntArray(
 unsafe extern "system" fn ID3DXEffectCompilerImpl_SetFloat(
     iface: *mut ID3DXEffectCompiler,
     parameter: D3DXHANDLE,
-    f: float,
+    f: f32,
 ) -> HRESULT {
     FIXME!("iface %p, parameter %p, f %.8e stub!\n", iface, parameter, f);
     E_NOTIMPL
@@ -6016,7 +5823,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_SetFloat(
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFloat(
     iface: *mut ID3DXEffectCompiler,
     parameter: D3DXHANDLE,
-    f: *mut float,
+    f: *mut f32,
 ) -> HRESULT {
     FIXME!("iface %p, parameter %p, f %p stub!\n", iface, parameter, f);
     E_NOTIMPL
@@ -6024,7 +5831,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFloat(
 unsafe extern "system" fn ID3DXEffectCompilerImpl_SetFloatArray(
     iface: *mut ID3DXEffectCompiler,
     parameter: D3DXHANDLE,
-    f: *const float,
+    f: *const f32,
     count: UINT,
 ) -> HRESULT {
     FIXME!("iface %p, parameter %p, f %p, count %u stub!\n", iface, parameter, f, count);
@@ -6033,7 +5840,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_SetFloatArray(
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFloatArray(
     iface: *mut ID3DXEffectCompiler,
     parameter: D3DXHANDLE,
-    f: *mut float,
+    f: *mut f32,
     count: UINT,
 ) -> HRESULT {
     FIXME!("iface %p, parameter %p, f %p, count %u stub!\n", iface, parameter, f, count);
@@ -8711,26 +8518,7 @@ pub unsafe extern "system" fn D3DXCreateEffectCompilerFromFileA(
     let mut ret: HRESULT = 0;
     let mut len: DWORD = 0;
 
-    if ((*__wine_dbch___default).flags as c_int & ((1 as c_int) << __WINE_DBCL_TRACE as c_int)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/effect.c\0"
-                as *const u8 as *const c_char,
-            b"D3DXCreateEffectCompilerFromFileA\0" as *const u8 as *const c_char,
-            7179 as c_int,
-            b"srcfile %s, defines %p, include %p, flags %#lx, compiler %p, messages %p.\n\0"
-                as *const u8 as *const c_char,
-            debugstr_a(srcfile),
-            defines,
-            include,
-            flags,
-            compiler,
-            messages,
-        );
-    }
+    WINE_TRACE!("srcfile %s, defines %p, include %p, flags %#lx, compiler %p, messages %p.\n", debugstr_a(srcfile), defines, include, flags, compiler, messages);
 
     if srcfile.is_null() {
         return D3DERR_INVALIDCALL;

@@ -14,6 +14,7 @@ pub struct sprite_vertex {
 pub type Psprite_vertex = *mut sprite_vertex;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct sprite {
     pub texture: *mut IDirect3DTexture9,
     pub texw: UINT,
@@ -27,6 +28,7 @@ pub struct sprite {
 pub type Psprite = *mut sprite;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_sprite {
     pub ID3DXSprite_iface: ID3DXSprite,
     pub ref_: LONG,
@@ -259,24 +261,7 @@ unsafe extern "system" fn d3dx9_sprite_Begin(iface: *mut ID3DXSprite, flags: DWO
     let This: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let mut hr: HRESULT;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/sprite.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx9_sprite_Begin\0" as *const u8 as *const ::core::ffi::c_char,
-            282 as ::core::ffi::c_int,
-            b"iface %p, flags %#lx.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            iface,
-            flags,
-        );
-    }
+    WINE_TRACE!("iface %p, flags %#lx.\n", iface, flags);
 
     if flags > (D3DXSPRITE_FLAGLIMIT as DWORD) || (*This).ready != 0 {
         return D3DERR_INVALIDCALL;
@@ -289,44 +274,12 @@ unsafe extern "system" fn d3dx9_sprite_Begin(iface: *mut ID3DXSprite, flags: DWO
             | (D3DXSPRITE_SORT_DEPTH_BACKTOFRONT as DWORD)))
         != 0
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/sprite.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"d3dx9_sprite_Begin\0" as *const u8 as *const ::core::ffi::c_char,
-                298 as ::core::ffi::c_int,
-                b"Flags unsupported: %#lx.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                flags,
-            );
-        }
+        WINE_FIXME!("Flags unsupported: %#lx.\n", flags);
     } else if (flags
         & ((D3DXSPRITE_SORT_DEPTH_FRONTTOBACK as DWORD) | (D3DXSPRITE_SORT_TEXTURE as DWORD)))
         != 0
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/directx/wine/d3dx9_36/sprite.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"d3dx9_sprite_Begin\0" as *const u8 as *const ::core::ffi::c_char,
-                301 as ::core::ffi::c_int,
-                b"Flags unsupported: %#lx.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                flags,
-            );
-        }
+        WINE_TRACE!("Flags unsupported: %#lx.\n", flags);
     }
 
     if (*This).vdecl.is_null() {

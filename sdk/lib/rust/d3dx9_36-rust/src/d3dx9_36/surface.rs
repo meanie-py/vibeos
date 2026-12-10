@@ -64,30 +64,7 @@ pub unsafe extern "C" fn lock_surface(
             )
         };
         if hr < 0 {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/surface.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"lock_surface\0" as *const u8 as *const ::core::ffi::c_char,
-                    63 as ::core::ffi::c_int,
-                    b"Failed to create temporary surface, surface %p, format %#x, usage %#lx, pool %#x, write %#x, width %u, height %u.\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    surface,
-                    desc.Format as ::core::ffi::c_uint,
-                    desc.Usage,
-                    desc.Pool as ::core::ffi::c_uint,
-                    write,
-                    width,
-                    height,
-                );
-            }
+            WINE_WARN!("Failed to create temporary surface, surface %p, format %#x, usage %#lx, pool %#x, write %#x, width %u, height %u.\n", surface, desc.Format as ::core::ffi::c_uint, desc.Usage, desc.Pool as ::core::ffi::c_uint, write, width, height);
             IDirect3DDevice9_Release(device);
             return hr;
         }
@@ -108,27 +85,7 @@ pub unsafe extern "C" fn lock_surface(
 
         IDirect3DDevice9_Release(device);
         if hr < 0 {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_0: __wine_debug_class = __WINE_DBCL_WARN;
-                ros_dbg_log(
-                    __dbcl_0,
-                    __dbch_0,
-                    b"dll/directx/wine/d3dx9_36/surface.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"lock_surface\0" as *const u8 as *const ::core::ffi::c_char,
-                    76 as ::core::ffi::c_int,
-                    b"Failed to lock surface %p, write %#x, usage %#lx, pool %#x.\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    surface,
-                    write,
-                    desc.Usage,
-                    desc.Pool as ::core::ffi::c_uint,
-                );
-            }
+            WINE_WARN!("Failed to lock surface %p, write %#x, usage %#lx, pool %#x.\n", surface, write, desc.Usage, desc.Pool as ::core::ffi::c_uint);
             IDirect3DSurface9_Release(*temp_surface);
             *temp_surface = core::ptr::null_mut();
             return hr;
@@ -170,26 +127,7 @@ pub unsafe extern "C" fn unlock_surface(
             &mut surface_point,
         );
         if hr < 0 {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/surface.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"unlock_surface\0" as *const u8 as *const core::ffi::c_char,
-                    115 as core::ffi::c_int,
-                    b"Updating surface failed, hr %#lx, surface %p, temp_surface %p.\n\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    hr,
-                    surface,
-                    temp_surface,
-                );
-            }
+            WINE_WARN!("Updating surface failed, hr %#lx, surface %p, temp_surface %p.\n", hr, surface, temp_surface);
         }
         IDirect3DDevice9_Release(device);
     }
@@ -295,25 +233,7 @@ pub unsafe extern "system" fn D3DXGetImageInfoFromResourceW(
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/surface.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"D3DXGetImageInfoFromResourceW\0" as *const u8 as *const core::ffi::c_char,
-            253 as core::ffi::c_int,
-            b"module %p, resource %s, info %p.\n\0" as *const u8 as *const core::ffi::c_char,
-            module,
-            debugstr_w(resource),
-            info,
-        );
-    }
+    WINE_TRACE!("module %p, resource %s, info %p.\n", module, debugstr_w(resource), info);
     resinfo = FindResourceW(module, resource, RT_RCDATA as LPCWSTR);
     if resinfo.is_null() {
         resinfo = FindResourceW(module, resource, RT_BITMAP as LPCWSTR);
@@ -530,33 +450,7 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromFileInMemory(
     };
     let mut hr: HRESULT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/surface.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXLoadSurfaceFromFileInMemory\0" as *const u8
-                as *const ::core::ffi::c_char,
-            369 as ::core::ffi::c_int,
-            b"dst_surface %p, dst_palette %p, dst_rect %s, src_data %p, src_data_size %u, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            pDestSurface,
-            pDestPalette,
-            wine_dbgstr_rect(pDestRect),
-            pSrcData,
-            SrcDataSize,
-            wine_dbgstr_rect(pSrcRect),
-            dwFilter,
-            Colorkey,
-            pSrcInfo,
-        );
-    }
+    WINE_TRACE!("dst_surface %p, dst_palette %p, dst_rect %s, src_data %p, src_data_size %u, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n", pDestSurface, pDestPalette, wine_dbgstr_rect(pDestRect), pSrcData, SrcDataSize, wine_dbgstr_rect(pSrcRect), dwFilter, Colorkey, pSrcInfo);
 
     if pDestSurface.is_null() || pSrcData.is_null() || SrcDataSize == 0 {
         return D3DERR_INVALIDCALL;

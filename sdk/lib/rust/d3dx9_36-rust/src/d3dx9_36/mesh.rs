@@ -3362,7 +3362,7 @@ pub static mut d3dx_decltype_size: [::core::ffi::c_uint; 17] = [
 #[repr(C)]
 pub struct d3dx9_mesh {
     pub ID3DXMesh_iface: ID3DXMesh,
-    pub r#ref: LONG,
+    pub ref_: LONG,
     pub numfaces: DWORD,
     pub numvertices: DWORD,
     pub options: DWORD,
@@ -3382,21 +3382,24 @@ pub struct d3dx9_mesh {
 pub type Pd3dx9_mesh = *mut d3dx9_mesh;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct edge_face {
-    pub entry: LIST_ENTRY,
+    pub entry: list,
     pub v2: DWORD,
     pub face: DWORD,
 }
 pub type Pedge_face = *mut edge_face;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct edge_face_map {
-    pub lists: *mut LIST_ENTRY,
+    pub lists: *mut list,
     pub entries: *mut edge_face,
 }
 pub type Pedge_face_map = *mut edge_face_map;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct vertex_metadata {
     pub key: f32,
     pub vertex_index: DWORD,
@@ -3405,6 +3408,7 @@ pub struct vertex_metadata {
 pub type Pvertex_metadata = *mut vertex_metadata;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct mesh_data {
     pub num_vertices: core::ffi::c_uint,
     pub num_poly_faces: core::ffi::c_uint,
@@ -3433,6 +3437,7 @@ pub type mesh_parse_func =
     Option<unsafe extern "C" fn(*mut ID3DXFileData, *mut mesh_data, DWORD) -> HRESULT>;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct mesh_container {
     pub entry: list,
     pub mesh: *mut ID3DXMesh,
@@ -3445,6 +3450,7 @@ pub struct mesh_container {
 pub type Pmesh_container = *mut mesh_container;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct vertex {
     pub position: D3DXVECTOR3,
     pub normal: D3DXVECTOR3,
@@ -3454,6 +3460,7 @@ pub type Pvertex = *mut vertex;
 pub type face = [WORD; 3];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct sincos_table {
     pub sin: *mut f32,
     pub cos: *mut f32,
@@ -3475,6 +3482,7 @@ pub struct point2d {
 pub type Ppoint2d = *mut point2d;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dynamic_array {
     pub count: core::ffi::c_int,
     pub capacity: core::ffi::c_int,
@@ -3483,6 +3491,7 @@ pub struct dynamic_array {
 pub type Pdynamic_array = *mut dynamic_array;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct outline {
     pub count: core::ffi::c_int,
     pub capacity: core::ffi::c_int,
@@ -3491,6 +3500,7 @@ pub struct outline {
 pub type Poutline = *mut outline;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct outline_array {
     pub count: core::ffi::c_int,
     pub capacity: core::ffi::c_int,
@@ -3499,6 +3509,7 @@ pub struct outline_array {
 pub type Poutline_array = *mut outline_array;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct face_array {
     pub count: core::ffi::c_int,
     pub items: *mut face,
@@ -3506,6 +3517,7 @@ pub struct face_array {
 pub type Pface_array = *mut face_array;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct point2d_index {
     pub outline: *mut outline,
     pub vertex: core::ffi::c_int,
@@ -3513,6 +3525,7 @@ pub struct point2d_index {
 pub type Ppoint2d_index = *mut point2d_index;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct point2d_index_array {
     pub count: core::ffi::c_int,
     pub items: *mut point2d_index,
@@ -3520,6 +3533,7 @@ pub struct point2d_index_array {
 pub type Ppoint2d_index_array = *mut point2d_index_array;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct glyphinfo {
     pub outlines: outline_array,
     pub faces: face_array,
@@ -3529,6 +3543,7 @@ pub struct glyphinfo {
 pub type Pglyphinfo = *mut glyphinfo;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct word_array {
     pub count: core::ffi::c_int,
     pub capacity: core::ffi::c_int,
@@ -3537,6 +3552,7 @@ pub struct word_array {
 pub type Pword_array = *mut word_array;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct triangulation {
     pub vertex_stack: word_array,
     pub last_on_top: BOOL,
@@ -3545,6 +3561,7 @@ pub struct triangulation {
 pub type Ptriangulation = *mut triangulation;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct triangulation_array {
     pub count: core::ffi::c_int,
     pub capacity: core::ffi::c_int,
@@ -3557,6 +3574,7 @@ const _: () = assert!(core::mem::size_of::<FIXED>() == core::mem::size_of::<f32>
 const _: () = assert!(core::mem::size_of::<POINTFX>() == core::mem::size_of::<D3DXVECTOR2>());
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct cos_table {
     pub cos_half: f32,
     pub cos_45: f32,
@@ -3565,6 +3583,7 @@ pub struct cos_table {
 pub type Pcos_table = *mut cos_table;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct udec3 {
     pub x: UINT,
     pub y: UINT,
@@ -3574,6 +3593,7 @@ pub struct udec3 {
 pub type Pudec3 = *mut udec3;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dec3n {
     pub x: core::ffi::c_int,
     pub y: core::ffi::c_int,
@@ -3583,8 +3603,9 @@ pub struct dec3n {
 pub type Pdec3n = *mut dec3n;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct frame_node {
-    pub entry: LIST_ENTRY,
+    pub entry: list,
     pub frame: *mut D3DXFRAME,
 }
 pub type Pframe_node = *mut frame_node;
@@ -3964,24 +3985,7 @@ unsafe extern "C" fn convert_float4(dst: *mut BYTE, src: *const D3DXVECTOR4, typ
             let fresh = fixme_once;
             fixme_once = fixme_once + 1;
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"convert_float4\0" as *const u8 as *const ::core::ffi::c_char,
-                        464 as ::core::ffi::c_int,
-                        b"Conversion from D3DDECLTYPE_FLOAT4 to %d not implemented.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        type_dst as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Conversion from D3DDECLTYPE_FLOAT4 to %d not implemented.\n", type_dst as ::core::ffi::c_uint);
             }
         }
     }
@@ -4123,26 +4127,7 @@ unsafe extern "C" fn convert_component(dst: *mut BYTE, src: *mut BYTE, type_dst:
             let fresh31 = fixme_once;
             fixme_once = fixme_once.wrapping_add(1);
             if fresh31 == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"convert_component\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        583 as ::core::ffi::c_int,
-                        b"Conversion of D3DDECLTYPE %d to %d not implemented.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        type_src as ::core::ffi::c_uint,
-                        type_dst as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Conversion of D3DDECLTYPE %d to %d not implemented.\n", type_src as ::core::ffi::c_uint, type_dst as ::core::ffi::c_uint);
             }
         }
     }
@@ -4787,25 +4772,7 @@ unsafe extern "C" fn propagate_face_vertices(
         let mut i: core::ffi::c_uint = 0;
         if !(adj_face == !(0 as core::ffi::c_uint)) {
             if adj_face >= face_count {
-                if ((*__wine_dbch___default).flags as core::ffi::c_int
-                    & ((1 as core::ffi::c_int) << (__WINE_DBCL_WARN as core::ffi::c_int)))
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const core::ffi::c_char,
-                        b"propagate_face_vertices\0" as *const u8 as *const core::ffi::c_char,
-                        1071 as core::ffi::c_int,
-                        b"Index out of bounds. Got %u, expected less than %u.\n\0" as *const u8
-                            as *const core::ffi::c_char,
-                        adj_face,
-                        face_count,
-                    );
-                }
+                WINE_WARN!("Index out of bounds. Got %u, expected less than %u.\n", adj_face, face_count);
                 return D3DERR_INVALIDCALL;
             }
             adj_face_base = (3 as core::ffi::c_uint).wrapping_mul(adj_face);
@@ -7260,23 +7227,7 @@ unsafe extern "C" fn parse_skin_weights_info(
     }
 
     if (*mesh_data).skin_info.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_skin_weights_info\0" as *const u8 as *const ::core::ffi::c_char,
-                2992 as ::core::ffi::c_int,
-                b"Skin weights found but skin mesh header not encountered yet.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Skin weights found but skin mesh header not encountered yet.\n");
         return E_FAIL;
     }
 
@@ -7295,23 +7246,7 @@ unsafe extern "C" fn parse_skin_weights_info(
         < (::core::mem::size_of::<*const ::core::ffi::c_char>() as usize)
             .wrapping_add(::core::mem::size_of::<uint32_t>() as usize)
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_skin_weights_info\0" as *const u8 as *const ::core::ffi::c_char,
-                3001 as ::core::ffi::c_int,
-                b"Truncated data (%Id bytes).\n\0" as *const u8 as *const ::core::ffi::c_char,
-                data_size,
-            );
-        }
+        WINE_WARN!("Truncated data (%Id bytes).\n", data_size);
         (*(*filedata).lpVtbl)
             .Unlock
             .unwrap_unchecked()(filedata);
@@ -7338,23 +7273,7 @@ unsafe extern "C" fn parse_skin_weights_info(
                     .wrapping_mul(::core::mem::size_of::<::core::ffi::c_float>() as usize),
             )
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_2: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_2,
-                __dbch_2,
-                b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_skin_weights_info\0" as *const u8 as *const ::core::ffi::c_char,
-                3017 as ::core::ffi::c_int,
-                b"Truncated data (%Id bytes).\n\0" as *const u8 as *const ::core::ffi::c_char,
-                data_size,
-            );
-        }
+        WINE_WARN!("Truncated data (%Id bytes).\n", data_size);
         (*(*filedata).lpVtbl)
             .Unlock
             .unwrap_unchecked()(filedata);
@@ -7911,7 +7830,7 @@ pub unsafe extern "system" fn D3DXLoadSkinMeshFromXof(
                 } else {
                     let new_normal: *mut D3DXVECTOR3 =
                         mesh_data.normals.add(normal_index as usize);
-                    let dup_list: *mut LIST_ENTRY = &raw mut (*dup_ptr).entry;
+                    let dup_list: *mut list = &raw mut (*dup_ptr).entry;
                     loop {
                         let cur_normal: *mut D3DXVECTOR3 =
                             mesh_data.normals.add((*dup_ptr).normal_index as usize);
@@ -8001,7 +7920,7 @@ pub unsafe extern "system" fn D3DXLoadSkinMeshFromXof(
             out_ptr = vertices as *mut BYTE;
             i = 0;
             while i < mesh_data.num_vertices {
-                let list_head: *mut LIST_ENTRY = &raw mut (*duplications.add(i as usize)).entry;
+                let list_head: *mut list = &raw mut (*duplications.add(i as usize)).entry;
                 let mut dup_ptr: *mut vertex_duplication = ((*list_head).next as *mut u8)
                     .sub(core::mem::offset_of!(vertex_duplication, entry))
                     as *mut vertex_duplication;
@@ -8279,30 +8198,7 @@ pub unsafe extern "system" fn D3DXLoadMeshHierarchyFromXA(
     let mut filenameW: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
     let mut hr: HRESULT = 0;
     let mut len: ::core::ffi::c_int = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXLoadMeshHierarchyFromXA\0" as *const u8 as *const ::core::ffi::c_char,
-            3588 as ::core::ffi::c_int,
-            b"filename %s, options %#lx, device %p, alloc_hier %p, load_user_data %p, frame_hierarchy %p, anim_controller %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            debugstr_a(filename),
-            options,
-            device,
-            alloc_hier,
-            load_user_data,
-            frame_hierarchy,
-            anim_controller,
-        );
-    }
+    WINE_TRACE!("filename %s, options %#lx, device %p, alloc_hier %p, load_user_data %p, frame_hierarchy %p, anim_controller %p.\n", debugstr_a(filename), options, device, alloc_hier, load_user_data, frame_hierarchy, anim_controller);
     if filename.is_null() {
         return D3DERR_INVALIDCALL;
     }
@@ -8356,30 +8252,7 @@ pub unsafe extern "system" fn D3DXLoadMeshHierarchyFromXW(
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
     let mut size: DWORD = 0;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"D3DXLoadMeshHierarchyFromXW\0" as *const u8 as *const core::ffi::c_char,
-            3616 as core::ffi::c_int,
-            b"filename %s, options %#lx, device %p, alloc_hier %p, load_user_data %p, frame_hierarchy %p, anim_controller %p.\n\0"
-                as *const u8 as *const core::ffi::c_char,
-            debugstr_w(filename),
-            options,
-            device,
-            alloc_hier,
-            load_user_data,
-            frame_hierarchy,
-            anim_controller,
-        );
-    }
+    WINE_TRACE!("filename %s, options %#lx, device %p, alloc_hier %p, load_user_data %p, frame_hierarchy %p, anim_controller %p.\n", debugstr_w(filename), options, device, alloc_hier, load_user_data, frame_hierarchy, anim_controller);
     if filename.is_null() {
         return D3DERR_INVALIDCALL;
     }
@@ -11393,24 +11266,7 @@ unsafe extern "C" fn create_outline(
         (*pt).pos = *pt_flt;
         (*pt).corner = POINTTYPE_CORNER;
         if (*header).dwType != TT_POLYGON_TYPE as DWORD {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"create_outline\0" as *const u8 as *const ::core::ffi::c_char,
-                    5533 as ::core::ffi::c_int,
-                    b"Unknown header type %lu.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    (*header).dwType,
-                );
-            }
+            WINE_FIXME!("Unknown header type %lu.\n", (*header).dwType);
         }
         while (curve as *mut ::core::ffi::c_char)
             < (header as *mut ::core::ffi::c_char).offset((*header).cb as isize)
@@ -13068,47 +12924,14 @@ unsafe extern "C" fn weld_component(
             let fresh70 = fixme_once_unused;
             fixme_once_unused = fixme_once_unused + 1;
             if fresh70 == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"weld_component\0" as *const u8 as *const ::core::ffi::c_char,
-                        6793 as ::core::ffi::c_int,
-                        b"D3DDECLTYPE_UNUSED welding not implemented.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLTYPE_UNUSED welding not implemented.\n");
             }
         }
         _ => {
             let fresh71 = fixme_once_unknown;
             fixme_once_unknown = fixme_once_unknown + 1;
             if fresh71 == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_0,
-                        __dbch_0,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"weld_component\0" as *const u8 as *const ::core::ffi::c_char,
-                        6798 as ::core::ffi::c_int,
-                        b"Welding of unknown declaration type %d is not implemented.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        type_ as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Welding of unknown declaration type %d is not implemented.\n", type_ as ::core::ffi::c_uint);
             }
         }
     }
@@ -13169,138 +12992,42 @@ unsafe extern "C" fn get_component_epsilon(
             let fresh = fixme_once_blendindices;
             fixme_once_blendindices = fixme_once_blendindices.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6857 as ::core::ffi::c_int,
-                        b"D3DDECLUSAGE_BLENDINDICES welding not implemented.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLUSAGE_BLENDINDICES welding not implemented.\n");
             }
         }
         D3DDECLUSAGE_POSITIONT => {
             let fresh = fixme_once_positiont;
             fixme_once_positiont = fixme_once_positiont.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6861 as ::core::ffi::c_int,
-                        b"D3DDECLUSAGE_POSITIONT welding not implemented.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLUSAGE_POSITIONT welding not implemented.\n");
             }
         }
         D3DDECLUSAGE_FOG => {
             let fresh = fixme_once_fog;
             fixme_once_fog = fixme_once_fog.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6865 as ::core::ffi::c_int,
-                        b"D3DDECLUSAGE_FOG welding not implemented.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLUSAGE_FOG welding not implemented.\n");
             }
         }
         D3DDECLUSAGE_DEPTH => {
             let fresh = fixme_once_depth;
             fixme_once_depth = fixme_once_depth.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6869 as ::core::ffi::c_int,
-                        b"D3DDECLUSAGE_DEPTH welding not implemented.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLUSAGE_DEPTH welding not implemented.\n");
             }
         }
         D3DDECLUSAGE_SAMPLE => {
             let fresh = fixme_once_sample;
             fixme_once_sample = fixme_once_sample.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6873 as ::core::ffi::c_int,
-                        b"D3DDECLUSAGE_SAMPLE welding not implemented.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                    );
-                }
+                WINE_FIXME!("D3DDECLUSAGE_SAMPLE welding not implemented.\n");
             }
         }
         _ => {
             let fresh = fixme_once_unknown;
             fixme_once_unknown = fixme_once_unknown.wrapping_add(1);
             if fresh == 0 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"get_component_epsilon\0" as *const u8 as *const ::core::ffi::c_char,
-                        6877 as ::core::ffi::c_int,
-                        b"Unknown usage %x\n\0" as *const u8 as *const ::core::ffi::c_char,
-                        (*decl_ptr).Usage as ::core::ffi::c_int,
-                    );
-                }
+                WINE_FIXME!("Unknown usage %x\n", (*decl_ptr).Usage as ::core::ffi::c_int);
             }
         }
     }
@@ -13615,67 +13342,14 @@ pub unsafe extern "system" fn D3DXOptimizeFaces(
     let mut j: UINT = num_faces.wrapping_sub(1);
     let limit_16_bit: UINT = (2 << 15) as UINT;
     let mut hr: HRESULT = D3D_OK;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXOptimizeFaces\0" as *const u8 as *const ::core::ffi::c_char,
-            7157 as ::core::ffi::c_int,
-            b"indices %p, num_faces %u, num_vertices %u, indices_are_32bit %#x, face_remap %p semi-stub. Face order will not be optimal.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            indices,
-            num_faces,
-            num_vertices,
-            indices_are_32bit,
-            face_remap,
-        );
-    }
+    WINE_FIXME!("indices %p, num_faces %u, num_vertices %u, indices_are_32bit %#x, face_remap %p semi-stub. Face order will not be optimal.\n", indices, num_faces, num_vertices, indices_are_32bit, face_remap);
     if indices_are_32bit == 0 && num_faces >= limit_16_bit {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"D3DXOptimizeFaces\0" as *const u8 as *const ::core::ffi::c_char,
-                7162 as ::core::ffi::c_int,
-                b"Number of faces must be less than %d when using 16-bit indices.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                limit_16_bit,
-            );
-        }
+        WINE_WARN!("Number of faces must be less than %d when using 16-bit indices.\n", limit_16_bit);
         hr = D3DERR_INVALIDCALL;
         return hr;
     }
     if face_remap.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/directx/wine/d3dx9_36/mesh.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"D3DXOptimizeFaces\0" as *const u8 as *const ::core::ffi::c_char,
-                7169 as ::core::ffi::c_int,
-                b"Face remap pointer is NULL.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Face remap pointer is NULL.\n");
         hr = D3DERR_INVALIDCALL;
         return hr;
     }
@@ -14350,7 +14024,7 @@ pub unsafe extern "system" fn D3DXIntersectSubset(
 pub unsafe extern "system" fn D3DXTessellateNPatches(
     mesh: *mut ID3DXMesh,
     adjacency_in: *const DWORD,
-    num_segs: float,
+    num_segs: f32,
     quadratic_normals: BOOL,
     mesh_out: *mut *mut ID3DXMesh,
     adjacency_out: *mut *mut ID3DXBuffer,
@@ -14383,7 +14057,7 @@ unsafe extern "C" fn queue_frame_node(queue: *mut list, frame: *mut D3DXFRAME) -
     list_add_tail(queue, core::ptr::addr_of_mut!((*node).entry));
     return (TRUE) as BOOL;
 }
-unsafe extern "C" fn empty_frame_queue(queue: *mut LIST_ENTRY) {
+unsafe extern "C" fn empty_frame_queue(queue: *mut list) {
     let mut cur: *mut frame_node = CONTAINING_RECORD!((*queue).Flink, frame_node, entry);
     let mut cur2: *mut frame_node = CONTAINING_RECORD!((*cur).entry.Flink, frame_node, entry);
     while core::ptr::addr_of_mut!((*cur).entry) != queue {
@@ -14497,7 +14171,7 @@ pub static D3DXMesh_Vtbl: ID3DXMeshVtbl = ID3DXMeshVtbl {
 //
 //
 // #include <assert.h>
-// #include <float.h>
+// #include <f32.h>
 //
 // #include "d3dx9_private.h"
 // #undef MAKE_DDHRESULT
@@ -17702,7 +17376,7 @@ pub static D3DXMesh_Vtbl: ID3DXMeshVtbl = ID3DXMeshVtbl {
 //         DWORD value_offset;
 //     } material_effects[] = {
 // #define EFFECT_TABLE_ENTRY(str, field) \
-//     {str, sizeof(str), sizeof(material_ptr->MatD3D.field), offsetof(D3DXMATERIAL, MatD3D.field)}
+//     {str, sizeof(str), sizeof(material_ptr->MatD3D.field), core::mem::offset_of!(D3DXMATERIAL, MatD3D.field)}
 //         EFFECT_TABLE_ENTRY("Diffuse", Diffuse),
 //         EFFECT_TABLE_ENTRY("Power", Power),
 //         EFFECT_TABLE_ENTRY("Specular", Specular),
@@ -17876,7 +17550,7 @@ pub static D3DXMesh_Vtbl: ID3DXMeshVtbl = ID3DXMeshVtbl {
 //                         mesh_data.indices[i] = dup_ptr - duplications;
 //                         break;
 //                     } else {
-//                         dup_ptr = LIST_ENTRY(list_next(dup_list, &dup_ptr->entry),
+//                         dup_ptr = LIST_ENTRY!(list_next(dup_list, &dup_ptr->entry),
 //                                              struct vertex_duplication, entry);
 //                     }
 //                 }
@@ -18913,7 +18587,7 @@ pub static D3DXMesh_Vtbl: ID3DXMeshVtbl = ID3DXMeshVtbl {
 //
 //     if (adjacency_out) {
 //         if (!list_next(&container_list, list_head(&container_list))) {
-//             container_ptr = LIST_ENTRY(list_head(&container_list), struct mesh_container, entry);
+//             container_ptr = LIST_ENTRY!(list_head(&container_list), struct mesh_container, entry);
 //             adjacency = container_ptr->adjacency;
 //             container_ptr->adjacency = NULL;
 //         } else {
@@ -22250,7 +21924,7 @@ pub static D3DXMesh_Vtbl: ID3DXMeshVtbl = ID3DXMeshVtbl {
 //         if (list_empty(&queue))
 //             break;
 //
-//         node = LIST_ENTRY(list_head(&queue), struct frame_node, entry);
+//         node = LIST_ENTRY!(list_head(&queue), struct frame_node, entry);
 //         list_remove(&node->entry);
 //         frame = node->frame->pFrameFirstChild;
 //         free(node);

@@ -482,6 +482,7 @@ pub const FOURCC_PRSI: u32 = 0x49535250;
 pub const PRES_SIGN: u32 = 0x46580000;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct op_info {
     pub opcode: u32,
     pub mnem: [core::ffi::c_char; 16],
@@ -498,12 +499,14 @@ pub const PRES_VT_BOOL: pres_value_type = 3;
 pub const PRES_VT_COUNT: pres_value_type = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_pres_reg {
     pub table: pres_reg_tables,
     pub offset: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_pres_operand {
     pub reg: d3dx_pres_reg,
     pub index_reg: d3dx_pres_reg,
@@ -512,6 +515,7 @@ pub struct d3dx_pres_operand {
 pub const MAX_INPUTS_COUNT: usize = 8;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_pres_ins {
     pub op: pres_ops,
     pub scalar_op: i32,
@@ -521,6 +525,7 @@ pub struct d3dx_pres_ins {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct const_upload_info {
     pub transpose: i32,
     pub major: u32,
@@ -651,25 +656,7 @@ unsafe extern "C" fn table_type_from_param_type(type_0: D3DXPARAMETER_TYPE) -> p
         D3DXPT_INT => return PRES_VT_INT,
         D3DXPT_BOOL => return PRES_VT_BOOL,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"table_type_from_param_type\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    282 as ::core::ffi::c_int,
-                    b"Unsupported type %u.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    type_0 as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unsupported type %u.\n", type_0 as ::core::ffi::c_uint);
             return PRES_VT_COUNT;
         }
     }
@@ -732,24 +719,7 @@ unsafe extern "C" fn regstore_get_double(rs: *mut d3dx_regstore, table: ::core::
         PRES_VT_FLOAT => return *(p as *mut ::core::ffi::c_float) as ::core::ffi::c_double,
         PRES_VT_DOUBLE => return *(p as *mut ::core::ffi::c_double),
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"regstore_get_double\0" as *const u8 as *const ::core::ffi::c_char,
-                    353 as ::core::ffi::c_int,
-                    b"Unexpected preshader input from table %u.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    table,
-                );
-            }
+            WINE_FIXME!("Unexpected preshader input from table %u.\n", table);
             return NAN;
         }
     }
@@ -775,23 +745,7 @@ unsafe extern "C" fn regstore_set_double(rs: *mut d3dx_regstore, table: ::core::
             *(p as *mut BOOL) = (v != 0.) as ::core::ffi::c_int as BOOL;
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"regstore_set_double\0" as *const u8 as *const ::core::ffi::c_char,
-                    370 as ::core::ffi::c_int,
-                    b"Bad type %u.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    table_info[table as usize].type_ as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Bad type %u.\n", table_info[table as usize].type_ as ::core::ffi::c_uint);
         }
     }
 }
@@ -806,42 +760,11 @@ unsafe extern "C" fn dump_bytecode(data: *mut core::ffi::c_void, mut size: core:
         n = min(size.wrapping_sub(i), 8);
         j = 0;
         while j < n {
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"dump_bytecode\0" as *const u8 as *const core::ffi::c_char,
-                    386 as core::ffi::c_int,
-                    b"0x%08x,\0" as *const u8 as *const core::ffi::c_char,
-                    *bytecode.offset(i.wrapping_add(j) as isize),
-                );
-            }
+            WINE_TRACE!("0x%08x,", *bytecode.offset(i.wrapping_add(j) as isize));
             j = j.wrapping_add(1);
         }
         i = i.wrapping_add(n);
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"dump_bytecode\0" as *const u8 as *const core::ffi::c_char,
-                388 as core::ffi::c_int,
-                b"\n\0" as *const u8 as *const core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("\n");
     }
 }
 unsafe extern "C" fn find_bytecode_comment(
@@ -1638,18 +1561,7 @@ unsafe extern "C" fn dump_arg(rs: *mut d3dx_regstore, arg: *const d3dx_pres_oper
 
     table = (*arg).reg.table as ::core::ffi::c_uint;
     if table == PRES_REGTAB_IMMED && (*arg).index_reg.table as ::core::ffi::c_uint == PRES_REGTAB_COUNT {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                1026 as ::core::ffi::c_int,
-                b"(\0".as_ptr() as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("(");
         i = 0 as ::core::ffi::c_uint;
         while i < component_count as ::core::ffi::c_uint {
             if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
@@ -1672,96 +1584,23 @@ unsafe extern "C" fn dump_arg(rs: *mut d3dx_regstore, arg: *const d3dx_pres_oper
             }
             i = i.wrapping_add(1);
         }
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                1030 as ::core::ffi::c_int,
-                b")\0".as_ptr() as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!(")");
     } else {
         reg_offset = get_reg_offset(table, (*arg).reg.offset);
 
         if (*arg).index_reg.table as ::core::ffi::c_uint == PRES_REGTAB_COUNT {
             if table == PRES_REGTAB_INPUT && reg_offset < 2 {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-                    let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-                    ros_dbg_log(
-                        __dbcl_2,
-                        __dbch_2,
-                        b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                        b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                        1039 as ::core::ffi::c_int,
-                        b"%s%s.\0".as_ptr() as *const ::core::ffi::c_char,
-                        table_symbol[table as usize],
-                        if reg_offset != 0 {
-                            b"PSize\0".as_ptr() as *const ::core::ffi::c_char
-                        } else {
-                            b"Pos\0".as_ptr() as *const ::core::ffi::c_char
-                        },
-                    );
-                }
-            } else if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-                let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_3: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_3,
-                    __dbch_3,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                    b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                    1041 as ::core::ffi::c_int,
-                    b"%s%u.\0".as_ptr() as *const ::core::ffi::c_char,
-                    table_symbol[table as usize],
-                    reg_offset,
-                );
-            }
+                WINE_TRACE!("%s%s.", table_symbol[table as usize], if reg_offset != 0 { b"PSize\0".as_ptr() as *const ::core::ffi::c_char } else { b"Pos\0".as_ptr() as *const ::core::ffi::c_char });
+            } else { WINE_TRACE!("%s%u.", table_symbol[table as usize], reg_offset); }
         } else {
             let mut index_reg: ::core::ffi::c_uint = 0;
             index_reg = get_reg_offset((*arg).index_reg.table as ::core::ffi::c_uint, (*arg).index_reg.offset);
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-                let __dbch_4: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_4: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_4,
-                    __dbch_4,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                    b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                    1050 as ::core::ffi::c_int,
-                    b"%s[%u + %s%u.%c].\0".as_ptr() as *const ::core::ffi::c_char,
-                    table_symbol[table as usize],
-                    reg_offset,
-                    table_symbol[(*arg).index_reg.table as usize],
-                    index_reg,
-                    *xyzw_str.offset(
-                        (*arg).index_reg.offset.wrapping_sub(get_offset_reg((*arg).index_reg.table as ::core::ffi::c_uint, index_reg)) as isize,
-                    ) as ::core::ffi::c_int,
-                );
-            }
+            WINE_TRACE!("%s[%u + %s%u.%c].", table_symbol[table as usize], reg_offset, table_symbol[(*arg).index_reg.table as usize], index_reg, *xyzw_str.offset( (*arg).index_reg.offset.wrapping_sub(get_offset_reg((*arg).index_reg.table as ::core::ffi::c_uint, index_reg)) as isize, ) as ::core::ffi::c_int);
         }
 
         i = 0 as ::core::ffi::c_uint;
         while i < component_count as ::core::ffi::c_uint {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-                let __dbch_5: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_5: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl_5,
-                    __dbch_5,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0".as_ptr() as *const ::core::ffi::c_char,
-                    b"dump_arg\0".as_ptr() as *const ::core::ffi::c_char,
-                    1053 as ::core::ffi::c_int,
-                    b"%c\0".as_ptr() as *const ::core::ffi::c_char,
-                    *xyzw_str.offset(
-                        (*arg).reg.offset.wrapping_add(i).wrapping_rem(4 as ::core::ffi::c_uint) as isize,
-                    ) as ::core::ffi::c_int,
-                );
-            }
+            WINE_TRACE!("%c", *xyzw_str.offset( (*arg).reg.offset.wrapping_add(i).wrapping_rem(4 as ::core::ffi::c_uint) as isize, ) as ::core::ffi::c_int);
             i = i.wrapping_add(1);
         }
     }
@@ -1883,42 +1722,10 @@ unsafe extern "C" fn parse_preshader(
 
     magic = *ptr;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-            1119 as ::core::ffi::c_int,
-            b"Preshader version %#x.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            *ptr,
-        );
-    }
+    WINE_TRACE!("Preshader version %#x.\n", *ptr);
 
     if count == 0 {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                1123 as ::core::ffi::c_int,
-                b"Unexpected end of byte code buffer.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Unexpected end of byte code buffer.\n");
         return D3DXERR_INVALIDDATA as HRESULT;
     }
 
@@ -1938,23 +1745,7 @@ unsafe extern "C" fn parse_preshader(
                     .wrapping_div(::core::mem::size_of::<::core::ffi::c_uint>() as usize),
             )
         {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl_1: __wine_debug_class = __WINE_DBCL_WARN;
-                ros_dbg_log(
-                    __dbcl_1,
-                    __dbch_1,
-                    b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                    1133 as ::core::ffi::c_int,
-                    b"Byte code buffer ends unexpectedly.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_WARN!("Byte code buffer ends unexpectedly.\n");
             return D3DXERR_INVALIDDATA as HRESULT;
         }
         dconst = p as *mut ::core::ffi::c_double;
@@ -1963,23 +1754,7 @@ unsafe extern "C" fn parse_preshader(
         dconst = ::core::ptr::null_mut::<::core::ffi::c_double>();
     }
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_2,
-            __dbch_2,
-            b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-            1143 as ::core::ffi::c_int,
-            b"%u double constants.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            const_count,
-        );
-    }
+    WINE_TRACE!("%u double constants.\n", const_count);
 
     p = find_bytecode_comment(
         ptr.offset(1 as isize),
@@ -1988,23 +1763,7 @@ unsafe extern "C" fn parse_preshader(
         &raw mut section_size,
     );
     if p.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_3: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_3,
-                __dbch_3,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                1148 as ::core::ffi::c_int,
-                b"Could not find preshader code.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Could not find preshader code.\n");
         return D3D_OK as HRESULT;
     }
     let fresh18 = p;
@@ -2014,44 +1773,11 @@ unsafe extern "C" fn parse_preshader(
     if (*pres).ins_count as usize
         > (UINT_MAX as usize).wrapping_div(::core::mem::size_of::<d3dx_pres_ins>() as usize)
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_4: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_4: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_4,
-                __dbch_4,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                1155 as ::core::ffi::c_int,
-                b"Invalid instruction count %u.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                (*pres).ins_count,
-            );
-        }
+        WINE_WARN!("Invalid instruction count %u.\n", (*pres).ins_count);
         return D3DXERR_INVALIDDATA as HRESULT;
     }
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_5: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_5: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_5,
-            __dbch_5,
-            b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-            1158 as ::core::ffi::c_int,
-            b"%u instructions.\n\0" as *const u8 as *const ::core::ffi::c_char,
-            (*pres).ins_count,
-        );
-    }
+    WINE_TRACE!("%u instructions.\n", (*pres).ins_count);
 
     (*pres).ins = calloc(
         (*pres).ins_count as usize,
@@ -2100,25 +1826,7 @@ unsafe extern "C" fn parse_preshader(
         PRES_REGTAB_IMMED as ::core::ffi::c_uint,
     )) != 0
     {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_6: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_6: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_6,
-                __dbch_6,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                1185 as ::core::ffi::c_int,
-                b"const_count %u is not a multiple of %u.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                const_count,
-                get_reg_components(PRES_REGTAB_IMMED as ::core::ffi::c_uint),
-            );
-        }
+        WINE_FIXME!("const_count %u is not a multiple of %u.\n", const_count, get_reg_components(PRES_REGTAB_IMMED as ::core::ffi::c_uint));
         return D3DXERR_INVALIDDATA as HRESULT;
     }
 
@@ -2178,27 +1886,7 @@ unsafe extern "C" fn parse_preshader(
                 );
             }
             if reg_idx >= (*pres).regs.table_sizes[table as usize] {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_7: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_7: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_7,
-                        __dbch_7,
-                        b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"parse_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                        1218 as ::core::ffi::c_int,
-                        b"Out of bounds register index, i %u, j %u, table %u, reg_idx %u, preshader parsing failed.\n\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        i,
-                        j,
-                        table as ::core::ffi::c_uint,
-                        reg_idx,
-                    );
-                }
+                WINE_FIXME!("Out of bounds register index, i %u, j %u, table %u, reg_idx %u, preshader parsing failed.\n", i, j, table as ::core::ffi::c_uint, reg_idx);
                 return D3DXERR_INVALIDDATA as HRESULT;
             }
             j = j.wrapping_add(1);
@@ -2335,7 +2023,7 @@ pub unsafe extern "C" fn d3dx_create_param_eval(
             i = i.wrapping_add(1);
         }
 
-        if ((TRACE_ON!(d3dx)) != 0) {
+        if ((TRACE_ON!(__wine_dbch_d3dx)) != 0) {
             dump_bytecode(byte_code, byte_code_size);
             dump_preshader(&raw mut (*peval).pres);
             if shader != 0 {
@@ -2347,7 +2035,7 @@ pub unsafe extern "C" fn d3dx_create_param_eval(
     }
 
     WARN!(b"Error creating parameter evaluator.\n\0".as_ptr() as PCHAR);
-    if ((TRACE_ON!(d3dx)) != 0) {
+    if ((TRACE_ON!(__wine_dbch_d3dx)) != 0) {
         dump_bytecode(byte_code, byte_code_size);
     }
 
@@ -2481,25 +2169,7 @@ unsafe extern "C" fn set_constants_device(
                 return SET_D3D_STATE_(manager, device, SetVertexShaderConstantB, start, ptr, count);
             }
             _ => {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"set_constants_device\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        1456 as ::core::ffi::c_int,
-                        b"Unexpected register table %u.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        table as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);
                 return D3DERR_INVALIDCALL;
             }
         }
@@ -2515,47 +2185,12 @@ unsafe extern "C" fn set_constants_device(
                 return SET_D3D_STATE_(manager, device, SetPixelShaderConstantB, start, ptr, count);
             }
             _ => {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_0: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl_0,
-                        __dbch_0,
-                        b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"set_constants_device\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        1471 as ::core::ffi::c_int,
-                        b"Unexpected register table %u.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        table as ::core::ffi::c_uint,
-                    );
-                }
+                WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);
                 return D3DERR_INVALIDCALL;
             }
         }
     } else {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"set_constants_device\0" as *const u8 as *const ::core::ffi::c_char,
-                1477 as ::core::ffi::c_int,
-                b"Unexpected parameter type %u.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                type_ as ::core::ffi::c_uint,
-            );
-        }
+        WINE_FIXME!("Unexpected parameter type %u.\n", type_ as ::core::ffi::c_uint);
         return D3DERR_INVALIDCALL;
     }
 }
@@ -2768,7 +2403,7 @@ unsafe extern "C" fn exec_get_reg_value(
     rs: *mut d3dx_regstore,
     table: pres_reg_tables,
     offset: u32,
-) -> double {
+) -> f64 {
     regstore_get_double(rs, table, offset)
 }
 unsafe extern "C" fn exec_get_arg(rs: *mut d3dx_regstore, opr: *const d3dx_pres_operand, comp: core::ffi::c_uint) -> core::ffi::c_double {
@@ -2839,24 +2474,7 @@ unsafe extern "C" fn execute_preshader(pres: *mut d3dx_preshader) -> HRESULT {
         oi = (&raw const pres_op_info as *const op_info).offset((*ins).op as isize) as *const op_info;
         if (*oi).func_all_comps != 0 {
             if (*oi).input_count.wrapping_mul((*ins).component_count) > (ARGS_ARRAY_SIZE as u32) {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                    ros_dbg_log(
-                        __dbcl,
-                        __dbch,
-                        b"dll/directx/wine/d3dx9_36/preshader.c\0"
-                            as *const u8 as *const ::core::ffi::c_char,
-                        b"execute_preshader\0" as *const u8 as *const ::core::ffi::c_char,
-                        1675 as ::core::ffi::c_int,
-                        b"Too many arguments (%u) for one instruction.\n\0" as *const u8
-                            as *const ::core::ffi::c_char,
-                        (*oi).input_count.wrapping_mul((*ins).component_count),
-                    );
-                }
+                WINE_FIXME!("Too many arguments (%u) for one instruction.\n", (*oi).input_count.wrapping_mul((*ins).component_count));
                 return E_FAIL;
             }
             k = 0;
@@ -3054,7 +2672,7 @@ pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3D
 //
 // #include "d3dx9_private.h"
 //
-// #include <float.h>
+// #include <f32.h>
 // #include <math.h>
 // #include <assert.h>
 //
@@ -4350,7 +3968,7 @@ pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3D
 //             goto err_out;
 //     }
 //
-//     if (TRACE_ON(d3dx))
+//     if (TRACE_ON!(__wine_dbch_d3dx))
 //     {
 //         dump_bytecode(byte_code, byte_code_size);
 //         dump_preshader(&peval->pres);
@@ -4366,7 +3984,7 @@ pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3D
 //
 // err_out:
 //     WARN("Error creating parameter evaluator.\n");
-//     if (TRACE_ON(d3dx))
+//     if (TRACE_ON!(__wine_dbch_d3dx))
 //         dump_bytecode(byte_code, byte_code_size);
 //
 //     d3dx_free_param_eval(peval);

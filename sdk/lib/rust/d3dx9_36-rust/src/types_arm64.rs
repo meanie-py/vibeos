@@ -1361,28 +1361,6 @@ pub const DDS_PF_BUMPLUMINANCE: u32 = 262144;
 pub const DDS_PF_BUMPDUDV: u32 = 524288;
 pub const D3DX_IMAGE_INFO_ONLY: u32 = 1;
 pub const D3DX_IMAGE_SUPPORT_DXT10: u32 = 2;
-pub const STGM_DIRECT: u32 = 0;
-pub const STGM_TRANSACTED: u32 = 65536;
-pub const STGM_SIMPLE: u32 = 134217728;
-pub const STGM_READ: u32 = 0;
-pub const STGM_WRITE: u32 = 1;
-pub const STGM_READWRITE: u32 = 2;
-pub const STGM_SHARE_DENY_NONE: u32 = 64;
-pub const STGM_SHARE_DENY_READ: u32 = 48;
-pub const STGM_SHARE_DENY_WRITE: u32 = 32;
-pub const STGM_SHARE_EXCLUSIVE: u32 = 16;
-pub const STGM_PRIORITY: u32 = 262144;
-pub const STGM_DELETEONRELEASE: u32 = 67108864;
-pub const STGM_CREATE: u32 = 4096;
-pub const STGM_CONVERT: u32 = 131072;
-pub const STGM_FAILIFTHERE: u32 = 0;
-pub const STGM_NOSCRATCH: u32 = 1048576;
-pub const STGM_NOSNAPSHOT: u32 = 2097152;
-pub const STGM_DIRECT_SWMR: u32 = 4194304;
-pub const STGFMT_STORAGE: u32 = 0;
-pub const STGFMT_FILE: u32 = 3;
-pub const STGFMT_ANY: u32 = 4;
-pub const STGFMT_DOCFILE: u32 = 5;
 pub const OLEIVERB_PRIMARY: u32 = 0;
 pub const OLEIVERB_SHOW: i32 = -1;
 pub const OLEIVERB_OPEN: i32 = -2;
@@ -4432,8 +4410,6 @@ pub struct d3dx_subresource_data {
     pub slice_pitch: UINT,
 }
 pub type I_RPC_HANDLE = *mut ::core::ffi::c_void;
-pub type RPC_AUTH_IDENTITY_HANDLE = *mut ::core::ffi::c_void;
-pub type RPC_AUTHZ_HANDLE = *mut ::core::ffi::c_void;
 pub type RPC_BINDING_HANDLE = I_RPC_HANDLE;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -4744,110 +4720,6 @@ pub struct _COSERVERINFO {
     pub dwReserved2: DWORD,
 }
 pub type COSERVERINFO = _COSERVERINFO;
-pub type LPMARSHAL = *mut IMarshal;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMarshalVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal) -> ULONG>,
-    pub GetUnmarshalClass: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-            pCid: *mut CLSID,
-        ) -> HRESULT,
-    >,
-    pub GetMarshalSizeMax: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-            pSize: *mut DWORD,
-        ) -> HRESULT,
-    >,
-    pub MarshalInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            pStm: *mut IStream,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-        ) -> HRESULT,
-    >,
-    pub UnmarshalInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            pStm: *mut IStream,
-            riid: *const IID,
-            ppv: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub ReleaseMarshalData: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMarshal, pStm: *mut IStream) -> HRESULT,
-    >,
-    pub DisconnectObject: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMarshal, dwReserved: DWORD) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMarshal {
-    pub lpVtbl: *const IMarshalVtbl,
-}
-#[repr(C)]
-pub struct tagMULTI_QI {
-    pub pIID: *const IID,
-    pub pItf: *mut IUnknown,
-    pub hr: HRESULT,
-}
-pub type MULTI_QI = tagMULTI_QI;
-pub type LPMALLOC = *mut IMalloc;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMallocVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMalloc,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
-    pub Alloc:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, cb: SIZE_T) -> LPVOID>,
-    pub Realloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID, cb: SIZE_T) -> LPVOID,
-    >,
-    pub Free: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID)>,
-    pub GetSize:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> SIZE_T>,
-    pub DidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> ::core::ffi::c_int,
-    >,
-    pub HeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc)>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMalloc {
-    pub lpVtbl: *const IMallocVtbl,
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumUnknownVtbl {
@@ -4880,30 +4752,6 @@ pub struct IEnumUnknownVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumUnknown {
     pub lpVtbl: *const IEnumUnknownVtbl,
-}
-pub type LPSURROGATE = *mut ISurrogate;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ISurrogateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ISurrogate,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> ULONG>,
-    pub LoadDllServer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ISurrogate, Clsid: *const CLSID) -> HRESULT,
-    >,
-    pub FreeSurrogate:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> HRESULT>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ISurrogate {
-    pub lpVtbl: *const ISurrogateVtbl,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5137,106 +4985,6 @@ pub struct IRpcStubBufferVtbl {
 pub struct IRpcStubBuffer {
     pub lpVtbl: *const IRpcStubBufferVtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IChannelHookVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IChannelHook) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IChannelHook) -> ULONG>,
-    pub ClientGetSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-        ),
-    >,
-    pub ClientFillBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-        ),
-    >,
-    pub ClientNotify: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            cbDataSize: ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            lDataRep: DWORD,
-            hrFault: HRESULT,
-        ),
-    >,
-    pub ServerNotify: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            cbDataSize: ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            lDataRep: DWORD,
-        ),
-    >,
-    pub ServerGetSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            hrFault: HRESULT,
-            pDataSize: *mut ULONG,
-        ),
-    >,
-    pub ServerFillBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            hrFault: HRESULT,
-        ),
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IChannelHook {
-    pub lpVtbl: *const IChannelHookVtbl,
-}
-#[repr(C)]
-pub struct tagSOLE_AUTHENTICATION_SERVICE {
-    pub dwAuthnSvc: DWORD,
-    pub dwAuthzSvc: DWORD,
-    pub pPrincipalName: *mut OLECHAR,
-    pub hr: HRESULT,
-}
-pub type SOLE_AUTHENTICATION_SERVICE = tagSOLE_AUTHENTICATION_SERVICE;
-pub const _APTTYPE_APTTYPE_CURRENT: _APTTYPE = -1;
-pub const _APTTYPE_APTTYPE_STA: _APTTYPE = 0;
-pub const _APTTYPE_APTTYPE_MTA: _APTTYPE = 1;
-pub const _APTTYPE_APTTYPE_NA: _APTTYPE = 2;
-pub const _APTTYPE_APTTYPE_MAINSTA: _APTTYPE = 3;
-pub type _APTTYPE = ::core::ffi::c_int;
-pub use self::_APTTYPE as APTTYPE;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_NONE: _APTTYPEQUALIFIER = 0;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_IMPLICIT_MTA: _APTTYPEQUALIFIER = 1;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_NA_ON_MTA: _APTTYPEQUALIFIER = 2;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_NA_ON_STA: _APTTYPEQUALIFIER = 3;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_NA_ON_IMPLICIT_MTA: _APTTYPEQUALIFIER = 4;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_NA_ON_MAINSTA: _APTTYPEQUALIFIER = 5;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_APPLICATION_STA: _APTTYPEQUALIFIER = 6;
-pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_RESERVED_1: _APTTYPEQUALIFIER = 7;
-pub type _APTTYPEQUALIFIER = ::core::ffi::c_uint;
-pub use self::_APTTYPEQUALIFIER as APTTYPEQUALIFIER;
 pub type LPMALLOCSPY = *mut IMallocSpy;
 unsafe extern "C" {
     pub static IID_IMallocSpy: GUID;
@@ -7108,39 +6856,6 @@ pub struct IApartmentShutdownVtbl {
 pub struct IApartmentShutdown {
     pub lpVtbl: *const IApartmentShutdownVtbl,
 }
-pub const tagCOINIT_COINIT_APARTMENTTHREADED: tagCOINIT = 2;
-pub const tagCOINIT_COINIT_MULTITHREADED: tagCOINIT = 0;
-pub const tagCOINIT_COINIT_DISABLE_OLE1DDE: tagCOINIT = 4;
-pub const tagCOINIT_COINIT_SPEED_OVER_MEMORY: tagCOINIT = 8;
-pub type tagCOINIT = ::core::ffi::c_uint;
-pub use self::tagCOINIT as COINIT;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct CO_MTA_USAGE_COOKIE__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type CO_MTA_USAGE_COOKIE = *mut CO_MTA_USAGE_COOKIE__;
-pub const tagREGCLS_REGCLS_SINGLEUSE: tagREGCLS = 0;
-pub const tagREGCLS_REGCLS_MULTIPLEUSE: tagREGCLS = 1;
-pub const tagREGCLS_REGCLS_MULTI_SEPARATE: tagREGCLS = 2;
-pub const tagREGCLS_REGCLS_SUSPENDED: tagREGCLS = 4;
-pub const tagREGCLS_REGCLS_SURROGATE: tagREGCLS = 8;
-pub type tagREGCLS = ::core::ffi::c_uint;
-pub use self::tagREGCLS as REGCLS;
-pub const tagCOWAIT_FLAGS_COWAIT_DEFAULT: tagCOWAIT_FLAGS = 0;
-pub const tagCOWAIT_FLAGS_COWAIT_WAITALL: tagCOWAIT_FLAGS = 1;
-pub const tagCOWAIT_FLAGS_COWAIT_ALERTABLE: tagCOWAIT_FLAGS = 2;
-pub const tagCOWAIT_FLAGS_COWAIT_INPUTAVAILABLE: tagCOWAIT_FLAGS = 4;
-pub type tagCOWAIT_FLAGS = ::core::ffi::c_uint;
-pub use self::tagCOWAIT_FLAGS as COWAIT_FLAGS;
-#[repr(C)]
-pub struct tagSTGOPTIONS {
-    pub usVersion: USHORT,
-    pub reserved: USHORT,
-    pub ulSectorSize: ULONG,
-    pub pwcsTemplateFile: *const WCHAR,
-}
-pub type STGOPTIONS = tagSTGOPTIONS;
 #[repr(C)]
 pub struct tagSAFEARRAYBOUND {
     pub cElements: ULONG,
@@ -28517,4 +28232,3 @@ pub struct NLS_LOCALE_HEADER {
 pub struct _LDRP_LOAD_CONTEXT {
     pub _address: u8,
 }
-pub type __builtin_ms_va_list = *mut ::core::ffi::c_char;

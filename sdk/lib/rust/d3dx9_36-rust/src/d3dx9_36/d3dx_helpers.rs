@@ -379,12 +379,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -401,12 +396,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -445,12 +435,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 2 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -489,12 +474,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -555,12 +535,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -577,12 +552,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 2 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -593,18 +563,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_DXT1_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -615,18 +575,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_DXT2_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -638,18 +588,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_DXT3_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -660,18 +600,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_DXT4_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -683,18 +613,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_DXT5_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -705,18 +625,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_BC4_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -728,18 +638,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_BC4_SNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -751,18 +651,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_BC5_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -774,18 +664,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_BC5_SNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 4 as UINT,
@@ -803,12 +683,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 2 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -869,12 +744,7 @@ static mut formats: [pixel_format_desc; 59] = [
             0 as ::core::ffi::c_int as BYTE,
             0 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 4 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -957,12 +827,7 @@ static mut formats: [pixel_format_desc; 59] = [
             8 as ::core::ffi::c_int as BYTE,
             8 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 8 as UINT,
         block_height: 1 as UINT,
@@ -979,12 +844,7 @@ static mut formats: [pixel_format_desc; 59] = [
             8 as ::core::ffi::c_int as BYTE,
             8 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 4 as UINT,
         block_height: 1 as UINT,
@@ -1001,12 +861,7 @@ static mut formats: [pixel_format_desc; 59] = [
             8 as ::core::ffi::c_int as BYTE,
             8 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 2 as UINT,
         block_height: 1 as UINT,
@@ -1023,12 +878,7 @@ static mut formats: [pixel_format_desc; 59] = [
             8 as ::core::ffi::c_int as BYTE,
             8 as ::core::ffi::c_int as BYTE,
         ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -1215,18 +1065,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_R8G8_B8G8_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 2 as UINT,
         block_height: 1 as UINT,
@@ -1237,18 +1077,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_G8R8_G8B8_UNORM,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 2 as UINT,
         block_height: 1 as UINT,
@@ -1259,18 +1089,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_UYVY,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 2 as UINT,
         block_height: 1 as UINT,
@@ -1281,18 +1101,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_YUY2,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 1 as UINT,
         block_width: 2 as UINT,
         block_height: 1 as UINT,
@@ -1303,18 +1113,8 @@ static mut formats: [pixel_format_desc; 59] = [
     },
     pixel_format_desc {
         format: D3DX_PIXEL_FORMAT_COUNT,
-        bits: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
-        shift: [
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-            0 as ::core::ffi::c_int as BYTE,
-        ],
+        bits: unsafe { ::core::mem::zeroed() },
+        shift: unsafe { ::core::mem::zeroed() },
         bytes_per_pixel: 0 as UINT,
         block_width: 1 as UINT,
         block_height: 1 as UINT,
@@ -2304,37 +2104,22 @@ static mut file_format_signatures: [d3dx_file_format_signature; 15] = unsafe {
 
 pub const D3DERR_INVALIDCALL: HRESULT = 0x8876086c_u32 as HRESULT;
 
-pub const D3DXERR_INVALIDDATA: HRESULT = 0x88760b59_u32 as HRESULT;
 
 pub const D3D_OK: HRESULT = 0;
 
-pub const D3DX_FILTER_NONE: u32 = 0x00000001;
 
-pub const D3DX_FILTER_POINT: u32 = 0x00000002;
 
-pub const D3DX_FILTER_LINEAR: u32 = 0x00000003;
 
-pub const D3DX_FILTER_TRIANGLE: u32 = 0x00000004;
 
-pub const D3DX_FILTER_BOX: u32 = 0x00000005;
 
-pub const D3DX_FILTER_MIRROR_U: u32 = 0x00010000;
 
-pub const D3DX_FILTER_MIRROR_V: u32 = 0x00020000;
 
-pub const D3DX_FILTER_MIRROR_W: u32 = 0x00040000;
 
-pub const D3DX_FILTER_MIRROR: u32 = 0x00070000;
 
-pub const D3DX_FILTER_DITHER: u32 = 0x00080000;
 
-pub const D3DX_FILTER_DITHER_DIFFUSION: u32 = 0x00100000;
 
-pub const D3DX_FILTER_SRGB_IN: u32 = 0x00200000;
 
-pub const D3DX_FILTER_SRGB_OUT: u32 = 0x00400000;
 
-pub const D3DX_FILTER_SRGB: u32 = 0x00600000;
 
 pub const D3DX_FILTER_PMA_IN: u32 = 0x00800000;
 
@@ -2345,6 +2130,7 @@ pub const D3DX_FILTER_PMA: u32 = 0x01800000;
 pub const D3DX_FILTER_INVALID_BITS: u32 = 0xff80fff8;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wic_pixel_format_entry {
     pub wic_guid: *const GUID,
     pub d3dx_pixel_format: d3dx_pixel_format_id,
@@ -2367,6 +2153,7 @@ pub const TGA_IMAGE_RIGHTTOLEFT: u8 = 0x10;
 pub const TGA_IMAGE_TOPTOBOTTOM: u8 = 0x20;
 
 #[repr(C, packed)]
+#[derive(Copy, Clone)]
 pub struct tga_header {
     pub id_length: u8,
     pub color_map_type: u8,
@@ -2397,6 +2184,7 @@ pub const DDS_RESOURCE_DIMENSION_TEXTURE2D: u32 = 3;
 pub const DDS_RESOURCE_DIMENSION_TEXTURE3D: u32 = 4;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dds_header_dxt10 {
     pub dxgi_format: u32,
     pub resource_dimension: u32,
@@ -2406,6 +2194,7 @@ pub struct dds_header_dxt10 {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_file_format_signature {
     pub file_signature: *const u8,
     pub file_signature_len: u32,
@@ -2413,6 +2202,7 @@ pub struct d3dx_file_format_signature {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct argb_conversion_info {
     pub srcformat: *const pixel_format_desc,
     pub destformat: *const pixel_format_desc,
@@ -2425,6 +2215,7 @@ pub struct argb_conversion_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx_color_key {
     pub color_key_min: [u8; 4],
     pub color_key_max: [u8; 4],
@@ -2584,24 +2375,7 @@ unsafe extern "C" fn dds_pixel_format_from_d3dx_pixel_format_id(
         i = i.wrapping_add(1);
     }
     if pf.is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"dds_pixel_format_from_d3dx_pixel_format_id\0" as *const u8
-                    as *const ::core::ffi::c_char,
-                403 as ::core::ffi::c_int,
-                b"Unhandled format %#x.\n\0" as *const u8 as *const ::core::ffi::c_char,
-                d3dx_pixel_format as ::core::ffi::c_uint,
-            );
-        }
+        WINE_WARN!("Unhandled format %#x.\n", d3dx_pixel_format as ::core::ffi::c_uint);
         return E_NOTIMPL;
     }
     if !pixel_format.is_null() {
@@ -2649,25 +2423,7 @@ pub unsafe extern "C" fn d3dx_pixel_format_id_from_dxgi_format(
         DXGI_FORMAT_R16G16_SNORM => return D3DX_PIXEL_FORMAT_R16G16_SNORM,
         DXGI_FORMAT_R16G16B16A16_SNORM => return D3DX_PIXEL_FORMAT_R16G16B16A16_SNORM,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dx_pixel_format_id_from_dxgi_format\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    453 as ::core::ffi::c_int,
-                    b"Unhandled DXGI format %#x.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    format,
-                );
-            }
+            WINE_FIXME!("Unhandled DXGI format %#x.\n", format);
             return D3DX_PIXEL_FORMAT_COUNT;
         }
     }
@@ -3043,24 +2799,7 @@ unsafe extern "C" fn d3dx_get_closest_d3dx_pixel_format_id(
         }
         i += 1;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_get_closest_d3dx_pixel_format_id\0" as *const u8
-                as *const ::core::ffi::c_char,
-            815 as ::core::ffi::c_int,
-            b"Requested format is not directly supported, looking for the best alternative.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_TRACE!("Requested format is not directly supported, looking for the best alternative.\n");
     match format_id as ::core::ffi::c_uint {
         D3DX_PIXEL_FORMAT_P8_UINT | D3DX_PIXEL_FORMAT_P8_UINT_A8_UNORM | D3DX_PIXEL_FORMAT_DXT1_UNORM
         | D3DX_PIXEL_FORMAT_DXT2_UNORM | D3DX_PIXEL_FORMAT_DXT3_UNORM | D3DX_PIXEL_FORMAT_DXT4_UNORM
@@ -4005,25 +3744,7 @@ unsafe extern "C" fn d3dx_get_tga_format_for_bpp(bpp: uint8_t) -> d3dx_pixel_for
     if bpp_c == 32 {
         return D3DX_PIXEL_FORMAT_B8G8R8A8_UNORM;
     }
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"d3dx_get_tga_format_for_bpp\0" as *const u8
-                as *const core::ffi::c_char,
-            1617 as core::ffi::c_int,
-            b"Unhandled bpp %u for targa.\n\0" as *const u8
-                as *const core::ffi::c_char,
-            bpp_c,
-        );
-    }
+    WINE_WARN!("Unhandled bpp %u for targa.\n", bpp_c);
     D3DX_PIXEL_FORMAT_COUNT
 }
 unsafe extern "C" fn d3dx_image_tga_rle_decode_row(src: *mut *const uint8_t, mut src_bytes_left: uint32_t, row_width: uint32_t, bytes_per_pixel: uint32_t, dst_row: *mut uint8_t) -> HRESULT {
@@ -4420,44 +4141,12 @@ pub unsafe extern "C" fn d3dx_image_get_pixels(image: *mut d3dx_image, layer: ui
     let mut hr: HRESULT = S_OK;
 
     if mip_level >= (*image).mip_levels {
-        if ((*__wine_dbch___default).flags as core::ffi::c_int)
-            & ((1 as core::ffi::c_int) << __WINE_DBCL_ERR as core::ffi::c_int)
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_ERR;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0".as_ptr() as *const core::ffi::c_char,
-                b"d3dx_image_get_pixels\0".as_ptr() as *const core::ffi::c_char,
-                1925 as core::ffi::c_int,
-                b"Tried to retrieve mip level %u, but image only has %u mip levels.\n\0".as_ptr() as *const core::ffi::c_char,
-                mip_level,
-                (*image).mip_levels,
-            );
-        }
+        WINE_ERR!("Tried to retrieve mip level %u, but image only has %u mip levels.\n", mip_level, (*image).mip_levels);
         return E_FAIL;
     }
 
     if layer >= (*image).layer_count {
-        if ((*__wine_dbch___default).flags as core::ffi::c_int)
-            & ((1 as core::ffi::c_int) << __WINE_DBCL_ERR as core::ffi::c_int)
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_ERR;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0".as_ptr() as *const core::ffi::c_char,
-                b"d3dx_image_get_pixels\0".as_ptr() as *const core::ffi::c_char,
-                1931 as core::ffi::c_int,
-                b"Tried to retrieve layer %u, but image only has %u layers.\n\0".as_ptr() as *const core::ffi::c_char,
-                layer,
-                (*image).layer_count,
-            );
-        }
+        WINE_ERR!("Tried to retrieve layer %u, but image only has %u layers.\n", layer, (*image).layer_count);
         return E_FAIL;
     }
 
@@ -5329,35 +5018,7 @@ unsafe extern "C" fn point_filter_argb_pixels(
     let mut y: UINT = 0;
     let mut z: UINT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"point_filter_argb_pixels\0" as *const u8 as *const ::core::ffi::c_char,
-            2673 as ::core::ffi::c_int,
-            b"src %p, src_row_pitch %u, src_slice_pitch %u, src_size %p, src_format %p, dst %p, dst_row_pitch %u, dst_slice_pitch %u, dst_size %p, dst_format %p, color_key %s, palette %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            src,
-            src_row_pitch,
-            src_slice_pitch,
-            src_size,
-            src_format,
-            dst,
-            dst_row_pitch,
-            dst_slice_pitch,
-            dst_size,
-            dst_format,
-            debug_d3dx_color_key(color_key),
-            palette,
-        );
-    }
+    WINE_TRACE!("src %p, src_row_pitch %u, src_slice_pitch %u, src_size %p, src_format %p, dst %p, dst_row_pitch %u, dst_slice_pitch %u, dst_size %p, dst_format %p, color_key %s, palette %p.\n", src, src_row_pitch, src_slice_pitch, src_size, src_format, dst, dst_row_pitch, dst_slice_pitch, dst_size, dst_format, debug_d3dx_color_key(color_key), palette);
 
     init_argb_conversion_info(src_format, dst_format, &raw mut conv_info);
 
@@ -5452,35 +5113,7 @@ unsafe extern "C" fn box_filter_argb_pixels(
     let mut y: UINT = 0;
     let mut z: UINT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"box_filter_argb_pixels\0" as *const u8 as *const ::core::ffi::c_char,
-            2733 as ::core::ffi::c_int,
-            b"src %p, src_row_pitch %u, src_slice_pitch %u, src_size %p, src_format %p, dst %p, dst_row_pitch %u, dst_slice_pitch %u, dst_size %p, dst_format %p, color_key %s, palette %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            src,
-            src_row_pitch,
-            src_slice_pitch,
-            src_size,
-            src_format,
-            dst,
-            dst_row_pitch,
-            dst_slice_pitch,
-            dst_size,
-            dst_format,
-            debug_d3dx_color_key(color_key),
-            palette,
-        );
-    }
+    WINE_TRACE!("src %p, src_row_pitch %u, src_slice_pitch %u, src_size %p, src_format %p, dst %p, dst_row_pitch %u, dst_slice_pitch %u, dst_size %p, dst_format %p, color_key %s, palette %p.\n", src, src_row_pitch, src_slice_pitch, src_size, src_format, dst, dst_row_pitch, dst_slice_pitch, dst_size, dst_format, debug_d3dx_color_key(color_key), palette);
 
     init_argb_conversion_info(src_format, dst_format, &raw mut conv_info);
 
@@ -5694,24 +5327,7 @@ unsafe extern "C" fn d3dx_pixels_decompress(
             );
         }
         _ => {
-            if ((*__wine_dbch___default).flags as core::ffi::c_int
-                & ((1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int))
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"d3dx_pixels_decompress\0" as *const u8 as *const core::ffi::c_char,
-                    2837 as core::ffi::c_int,
-                    b"Unexpected compressed texture format %u.\n\0" as *const u8
-                        as *const core::ffi::c_char,
-                    (*desc).format as core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unexpected compressed texture format %u.\n", (*desc).format as core::ffi::c_uint);
             return E_NOTIMPL;
         }
     }
@@ -5760,22 +5376,7 @@ unsafe extern "C" fn d3dx_pixels_decompress(
             );
         }
 
-        if ((*__wine_dbch___default).flags as core::ffi::c_int
-            & ((1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int))
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"d3dx_pixels_decompress\0" as *const u8 as *const core::ffi::c_char,
-                2877 as core::ffi::c_int,
-                b"Decompressing pixels.\n\0" as *const u8 as *const core::ffi::c_char,
-            );
-        }
+        WINE_TRACE!("Decompressing pixels.\n");
 
         z = 0;
         while z < (*size).depth {
@@ -5940,25 +5541,7 @@ unsafe extern "C" fn d3dx_pixels_unpack_index(
             unpacked_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_P8_UINT);
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"d3dx_pixels_unpack_index\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    2962 as ::core::ffi::c_int,
-                    b"Unexpected format %u.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    (*desc).format as ::core::ffi::c_uint,
-                );
-            }
+            WINE_FIXME!("Unexpected format %u.\n", (*desc).format as ::core::ffi::c_uint);
             return E_NOTIMPL;
         }
     }
@@ -5976,22 +5559,7 @@ unsafe extern "C" fn d3dx_pixels_unpack_index(
     mask = ((1 as ::core::ffi::c_uint) << shift as ::core::ffi::c_int)
         .wrapping_sub(1 as ::core::ffi::c_uint) as uint8_t;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx_pixels_unpack_index\0" as *const u8 as *const ::core::ffi::c_char,
-            2974 as ::core::ffi::c_int,
-            b"Unpacking pixels.\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_TRACE!("Unpacking pixels.\n");
 
     z = 0 as uint32_t;
     while z < (*size).depth as uint32_t {
@@ -6779,18 +6347,7 @@ pub unsafe extern "C" fn d3dx_load_resource_init_a(module: HMODULE, resource: *c
         *rsrc = FindResourceA(module, resource as LPCSTR, RT_BITMAP as LPCSTR);
     }
     if (*rsrc).is_null() {
-        if (*__wine_dbch___default).flags as core::ffi::c_int & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int != 0 {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0".as_ptr() as *const core::ffi::c_char,
-                b"d3dx_load_resource_init_a\0".as_ptr() as *const core::ffi::c_char,
-                3493 as core::ffi::c_int,
-                b"Failed to find resource.\n\0".as_ptr() as *const core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Failed to find resource.\n");
         return D3DXERR_INVALIDDATA as HRESULT;
     }
     return S_OK as HRESULT;
@@ -6802,22 +6359,7 @@ pub unsafe extern "C" fn d3dx_load_resource_init_w(module: HMODULE, resource: *c
         *rsrc = FindResourceW(module, resource as LPCWSTR, RT_BITMAP as LPCWSTR);
     }
     if (*rsrc).is_null() {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_WARN as ::core::ffi::c_int)
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/d3dx_helpers.c\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-                b"d3dx_load_resource_init_w\0".as_ptr() as *const ::core::ffi::c_char,
-                3505 as ::core::ffi::c_int,
-                b"Failed to find resource.\n\0".as_ptr() as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Failed to find resource.\n");
         return D3DXERR_INVALIDDATA as HRESULT;
     }
     return S_OK as HRESULT;

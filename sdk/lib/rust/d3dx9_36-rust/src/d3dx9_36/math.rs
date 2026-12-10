@@ -9,6 +9,7 @@ use core::ffi::c_void;
 static mut INITIAL_STACK_SIZE: ::core::ffi::c_uint = 32 as ::core::ffi::c_uint;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ID3DXMatrixStackImpl {
     pub ID3DXMatrixStack_iface: ID3DXMatrixStack,
     pub ref_: LONG,
@@ -433,25 +434,7 @@ pub unsafe extern "system" fn D3DXMatrixMultiplyTranspose(
     let mut i: ::core::ffi::c_int;
     let mut j: ::core::ffi::c_int;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/math.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXMatrixMultiplyTranspose\0" as *const u8 as *const ::core::ffi::c_char,
-            417 as ::core::ffi::c_int,
-            b"pout %p, pm1 %p, pm2 %p\n\0" as *const u8 as *const ::core::ffi::c_char,
-            pout,
-            pm1,
-            pm2,
-        );
-    }
+    WINE_TRACE!("pout %p, pm1 %p, pm2 %p\n", pout, pm1, pm2);
 
     i = 0;
     while i < 4 {
@@ -793,30 +776,7 @@ pub unsafe extern "system" fn D3DXMatrixTransformation(
     let mut sc: D3DXVECTOR3 = core::mem::zeroed();
     let mut rc: D3DXVECTOR3 = core::mem::zeroed();
     let mut q: D3DXQUATERNION = core::mem::zeroed();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/math.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXMatrixTransformation\0" as *const u8 as *const ::core::ffi::c_char,
-            759 as ::core::ffi::c_int,
-            b"out %p, scaling_center %p, scaling_rotation %p, scaling %p, rotation_center %p, rotation %p, translation %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            out,
-            scaling_center,
-            scaling_rotation,
-            scaling,
-            rotation_center,
-            rotation,
-            translation,
-        );
-    }
+    WINE_TRACE!("out %p, scaling_center %p, scaling_rotation %p, scaling %p, rotation_center %p, rotation %p, translation %p.\n", out, scaling_center, scaling_rotation, scaling, rotation_center, rotation, translation);
     if !scaling.is_null() {
         sc = if !scaling_center.is_null() {
             *scaling_center
@@ -935,30 +895,7 @@ pub unsafe extern "system" fn D3DXMatrixTransformation2D(
         z: 0.,
         w: 0.,
     };
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/math.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXMatrixTransformation2D\0" as *const u8 as *const ::core::ffi::c_char,
-            832 as ::core::ffi::c_int,
-            b"out %p, scaling_center %p, scaling_rotation %.8e, scaling %p, rotation_center %p, rotation %.8e, translation %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            out,
-            scaling_center,
-            scaling_rotation as ::core::ffi::c_double,
-            scaling,
-            rotation_center,
-            rotation as ::core::ffi::c_double,
-            translation,
-        );
-    }
+    WINE_TRACE!("out %p, scaling_center %p, scaling_rotation %.8e, scaling %p, rotation_center %p, rotation %.8e, translation %p.\n", out, scaling_center, scaling_rotation as ::core::ffi::c_double, scaling, rotation_center, rotation as ::core::ffi::c_double, translation);
     vec3_from_vec2(&raw mut s_c, scaling_center);
     vec3_from_vec2(&raw mut s, scaling);
     if !scaling.is_null() {
@@ -2223,29 +2160,7 @@ pub unsafe extern "system" fn D3DXVec3Unproject(
     world: *const D3DXMATRIX,
 ) -> *mut D3DXVECTOR3 {
     let mut m: D3DXMATRIX = core::mem::zeroed();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/math.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXVec3Unproject\0" as *const u8 as *const ::core::ffi::c_char,
-            1963 as ::core::ffi::c_int,
-            b"out %p, v %p, viewport %p, projection %p, view %p, world %p.\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            out,
-            v,
-            viewport,
-            projection,
-            view,
-            world,
-        );
-    }
+    WINE_TRACE!("out %p, v %p, viewport %p, projection %p, view %p, world %p.\n", out, v, viewport, projection, view, world);
     D3DXMatrixIdentity(&raw mut m);
     if !world.is_null() {
         D3DXMatrixMultiply(&raw mut m, &raw mut m, world);
@@ -3749,7 +3664,7 @@ pub static ID3DXMatrixStack_Vtbl: ID3DXMatrixStackVtbl = ID3DXMatrixStackVtbl {
 //  */
 //
 //
-// #include <float.h>
+// #include <f32.h>
 //
 // #include "d3dx9_private.h"
 //

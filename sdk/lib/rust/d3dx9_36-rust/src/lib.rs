@@ -1,8 +1,8 @@
-//! d3dx9 — Rust translation of dll/directx/wine/d3dx9_36, shared by the 20 d3dx9_NN cells.
-//! staticlib → libd3dx9_rust.a, cohab-linked into each d3dx9_NN cargo cell (D3DX_SDK_VERSION per cell).
+//! d3dx9_36 — Rust translation of dll/directx/wine/d3dx9_36.
+//! staticlib → libd3dx9_36_rust.a, cohab-linked into the cmake-built d3dx9_36_shims
 //! (usermode module type `None`).
 //!
-//! Module map mirrors the CMakeLists source list exactly — the 20 TU(s)
+//! Module map mirrors the CMakeLists source list exactly — the 19 TU(s)
 //! the build actually compiles. Generated sources (none)
 //! stay C and link alongside.
 #![cfg_attr(not(test), no_std)]
@@ -11,7 +11,7 @@
 #![allow(unused_assignments, static_mut_refs)]
 #![allow(clippy::all)]
 
-pub mod types; // bindgen island, per arch (gen_driver_types.sh d3dx9)
+pub mod types; // bindgen island, per arch (gen_driver_types.sh d3dx9_36)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
 
@@ -22,7 +22,6 @@ pub mod d3dx9_36 {
     pub mod d3dx_helpers;
     pub mod effect;
     pub mod font;
-    // guid.c stays C: GUID definitions only, compiled into each cell.
     pub mod line;
     pub mod main;
     pub mod math;

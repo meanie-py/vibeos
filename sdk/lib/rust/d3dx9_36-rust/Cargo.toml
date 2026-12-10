@@ -1,18 +1,17 @@
-# d3dx9-rust — see src/lib.rs for the module map.
+# d3dx9_36-rust — see src/lib.rs for the module map.
 [package]
-name = "d3dx9-rust"
+name = "d3dx9_36-rust"
 version = "0.1.0"
 edition = "2021"
 autobins = false
 
 [lib]
-name = "d3dx9_rust"
+name = "d3dx9_36_rust"
 path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+winelist-rust = { path = "../winelist-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
-winelist-rust = { path = "../winelist-rust" }
-winerbtree-rust = { path = "../winerbtree-rust" }

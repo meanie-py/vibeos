@@ -45,7 +45,7 @@ pub const D3DCOMPILER_DLL_W: [::core::ffi::c_ushort; 19] = unsafe {
 
 static mut main_file_data: *const ::core::ffi::c_void = ::core::ptr::null::<::core::ffi::c_void>();
 
-static mut from_file_mutex_debug: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_DEBUG {
+static mut from_file_mutex_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
         CreatorBackTraceIndex: 0 as WORD,
         CriticalSection: &raw mut from_file_mutex,
@@ -55,11 +55,8 @@ static mut from_file_mutex_debug: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_3 {
-            WineDebugString: b"dll/directx/wine/d3dx9_36/shader.c: from_file_mutex\0"
-                as *const u8 as *const ::core::ffi::c_char as DWORD_PTR,
-        },
-    };
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
+    }};
 
 #[no_mangle]
 pub static mut from_file_mutex: CRITICAL_SECTION = unsafe {
@@ -85,6 +82,7 @@ pub struct ID3DXConstantTableImpl {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_fragment_linker {
     pub ID3DXFragmentLinker_iface: ID3DXFragmentLinker,
     pub ref_: LONG,
@@ -93,6 +91,7 @@ pub struct d3dx9_fragment_linker {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_texture_shader {
     pub ID3DXTextureShader_iface: ID3DXTextureShader,
     pub ref_: LONG,
@@ -218,27 +217,7 @@ pub unsafe extern "system" fn D3DXFindShaderComment(
 ) -> HRESULT {
     let mut ptr: *const DWORD = byte_code;
     let mut version: DWORD;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"D3DXFindShaderComment\0" as *const u8 as *const core::ffi::c_char,
-            146 as core::ffi::c_int,
-            b"byte_code %p, fourcc %#lx, data %p, size %p.\n\0" as *const u8
-                as *const core::ffi::c_char,
-            byte_code,
-            fourcc,
-            data,
-            size,
-        );
-    }
+    WINE_TRACE!("byte_code %p, fourcc %#lx, data %p, size %p.\n", byte_code, fourcc, data, size);
     if !data.is_null() {
         *data = core::ptr::null::<core::ffi::c_void>();
     }
@@ -256,22 +235,7 @@ pub unsafe extern "system" fn D3DXFindShaderComment(
         && version != 0xfffe as DWORD
         && version != 0xffff as DWORD
     {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_WARN as core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_WARN;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/directx/wine/d3dx9_36/shader.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"D3DXFindShaderComment\0" as *const u8 as *const core::ffi::c_char,
-                161 as core::ffi::c_int,
-                b"Invalid data supplied\n\0" as *const u8 as *const core::ffi::c_char,
-            );
-        }
+        WINE_WARN!("Invalid data supplied\n");
         return D3DXERR_INVALIDDATA;
     }
     loop {
@@ -294,26 +258,7 @@ pub unsafe extern "system" fn D3DXFindShaderComment(
                 if !data.is_null() {
                     *data = ctab_data;
                 }
-                if (*__wine_dbch___default).flags as core::ffi::c_int
-                    & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                    != 0
-                {
-                    let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                    let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-                    ros_dbg_log(
-                        __dbcl_1,
-                        __dbch_1,
-                        b"dll/directx/wine/d3dx9_36/shader.c\0"
-                            as *const u8 as *const core::ffi::c_char,
-                        b"D3DXFindShaderComment\0" as *const u8
-                            as *const core::ffi::c_char,
-                        181 as core::ffi::c_int,
-                        b"Returning comment data at %p with size %d\n\0" as *const u8
-                            as *const core::ffi::c_char,
-                        ctab_data,
-                        ctab_size,
-                    );
-                }
+                WINE_TRACE!("Returning comment data at %p with size %d\n", ctab_data, ctab_size);
                 return D3D_OK;
             }
             ptr = ptr.offset(comment_size as isize);
@@ -1045,7 +990,7 @@ unsafe extern "C" fn free_constant_table(table: *mut ID3DXConstantTableImpl) {
 }
 unsafe extern "C" fn impl_from_ID3DXConstantTable(iface: *mut ID3DXConstantTable) -> *mut ID3DXConstantTableImpl {
     (iface as ULONG_PTR).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<ID3DXConstantTableImpl>()).ID3DXConstantTable_iface)
+        core::mem::offset_of!(ID3DXConstantTableImpl, ID3DXConstantTable_iface)
             as ULONG_PTR,
     ) as *mut ID3DXConstantTableImpl
 }
@@ -1110,25 +1055,7 @@ unsafe extern "C" fn get_constant_by_name(
     let mut handles: *mut ctab_constant;
     let mut part: *const core::ffi::c_char;
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"get_constant_by_name\0" as *const u8 as *const core::ffi::c_char,
-            818 as core::ffi::c_int,
-            b"table %p, constant %p, name %s\n\0" as *const u8 as *const core::ffi::c_char,
-            table,
-            constant,
-            debugstr_a(name),
-        );
-    }
+    WINE_TRACE!("table %p, constant %p, name %s\n", table, constant, debugstr_a(name));
 
     if name.is_null() || *name == 0 {
         return core::ptr::null_mut();
@@ -1167,23 +1094,7 @@ unsafe extern "C" fn get_constant_by_name(
                     return get_constant_element_by_name(handles.add(i as usize), part);
                 }
                 _ => {
-                    if (*__wine_dbch___default).flags as core::ffi::c_int
-                        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                        != 0
-                    {
-                        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-                        ros_dbg_log(
-                            __dbcl_0,
-                            __dbch_0,
-                            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                                as *const u8 as *const core::ffi::c_char,
-                            b"get_constant_by_name\0" as *const u8 as *const core::ffi::c_char,
-                            849 as core::ffi::c_int,
-                            b"Returning parameter %p\n\0" as *const u8 as *const core::ffi::c_char,
-                            handles.add(i as usize),
-                        );
-                    }
+                    WINE_TRACE!("Returning parameter %p\n", handles.add(i as usize));
                     return handles.add(i as usize);
                 }
             }
@@ -1191,22 +1102,7 @@ unsafe extern "C" fn get_constant_by_name(
         i = i.wrapping_add(1);
     }
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_1,
-            __dbch_1,
-            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"get_constant_by_name\0" as *const u8 as *const core::ffi::c_char,
-            855 as core::ffi::c_int,
-            b"Constant not found\n\0" as *const u8 as *const core::ffi::c_char,
-        );
-    }
+    WINE_TRACE!("Constant not found\n");
 
     core::ptr::null_mut()
 }
@@ -1391,45 +1287,11 @@ unsafe extern "system" fn ID3DXConstantTableImpl_GetConstantByName(
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     let mut c: *mut ctab_constant = get_valid_constant(This, constant);
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                .as_ptr() as *const core::ffi::c_char,
-            b"ID3DXConstantTableImpl_GetConstantByName\0".as_ptr() as *const core::ffi::c_char,
-            1062 as core::ffi::c_int,
-            b"iface %p, constant %p, name %s.\n\0".as_ptr() as *const core::ffi::c_char,
-            iface,
-            constant,
-            debugstr_a(name),
-        );
-    }
+    WINE_TRACE!("iface %p, constant %p, name %s.\n", iface, constant, debugstr_a(name));
 
     c = get_constant_by_name(This, c, name);
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_0,
-            __dbch_0,
-            b"dll/directx/wine/d3dx9_36/shader.c\0"
-                .as_ptr() as *const core::ffi::c_char,
-            b"ID3DXConstantTableImpl_GetConstantByName\0".as_ptr() as *const core::ffi::c_char,
-            1065 as core::ffi::c_int,
-            b"Returning constant %p\n\0".as_ptr() as *const core::ffi::c_char,
-            c,
-        );
-    }
+    WINE_TRACE!("Returning constant %p\n", c);
 
     return handle_from_constant(c);
 }
@@ -1685,21 +1547,7 @@ unsafe extern "C" fn set(
         }
         regsize = (*desc).Rows;
     } else {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            ros_dbg_log(
-                __WINE_DBCL_FIXME,
-                __wine_dbch___default,
-                b"dll/directx/wine/d3dx9_36/shader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                1233 as ::core::ffi::c_int,
-                b"Unhandled variable class %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debug_d3dxparameter_class((*desc).Class),
-            );
-        }
+        WINE_FIXME!("Unhandled variable class %s\n", debug_d3dxparameter_class((*desc).Class));
         return 0;
     }
 
@@ -1725,21 +1573,7 @@ unsafe extern "C" fn set(
             ret = 4;
             *size = (*size).wrapping_sub(ret);
         } else {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                ros_dbg_log(
-                    __WINE_DBCL_FIXME,
-                    __wine_dbch___default,
-                    b"dll/directx/wine/d3dx9_36/shader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                    1274 as ::core::ffi::c_int,
-                    b"Unhandled variable class %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    debug_d3dxparameter_class((*desc).Class),
-                );
-            }
+            WINE_FIXME!("Unhandled variable class %s\n", debug_d3dxparameter_class((*desc).Class));
             return 0;
         }
     } else if inc == D3DXPC_MATRIX_ROWS {
@@ -1754,21 +1588,7 @@ unsafe extern "C" fn set(
         } else if cls == D3DXPC_VECTOR {
             ret = 1;
         } else {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                ros_dbg_log(
-                    __WINE_DBCL_FIXME,
-                    __wine_dbch___default,
-                    b"dll/directx/wine/d3dx9_36/shader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                    1301 as ::core::ffi::c_int,
-                    b"Unhandled variable class %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    debug_d3dxparameter_class((*desc).Class),
-                );
-            }
+            WINE_FIXME!("Unhandled variable class %s\n", debug_d3dxparameter_class((*desc).Class));
             return 0;
         }
         *size = (*size).wrapping_sub(ret);
@@ -1784,40 +1604,12 @@ unsafe extern "C" fn set(
         } else if cls == D3DXPC_VECTOR {
             ret = 4;
         } else {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                ros_dbg_log(
-                    __WINE_DBCL_FIXME,
-                    __wine_dbch___default,
-                    b"dll/directx/wine/d3dx9_36/shader.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                    1329 as ::core::ffi::c_int,
-                    b"Unhandled variable class %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                    debug_d3dxparameter_class((*desc).Class),
-                );
-            }
+            WINE_FIXME!("Unhandled variable class %s\n", debug_d3dxparameter_class((*desc).Class));
             return 0;
         }
         *size = (*size).wrapping_sub(ret);
     } else {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            ros_dbg_log(
-                __WINE_DBCL_FIXME,
-                __wine_dbch___default,
-                b"dll/directx/wine/d3dx9_36/shader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                1336 as ::core::ffi::c_int,
-                b"Unhandled variable class %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debug_d3dxparameter_class(inclass),
-            );
-        }
+        WINE_FIXME!("Unhandled variable class %s\n", debug_d3dxparameter_class(inclass));
         return 0;
     }
 
@@ -1973,21 +1765,7 @@ unsafe extern "C" fn set(
         }
         return ret;
     } else {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            ros_dbg_log(
-                __WINE_DBCL_FIXME,
-                __wine_dbch___default,
-                b"dll/directx/wine/d3dx9_36/shader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"set\0" as *const u8 as *const ::core::ffi::c_char,
-                1401 as ::core::ffi::c_int,
-                b"Unhandled register set %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-                debug_d3dxparameter_registerset((*desc).RegisterSet),
-            );
-        }
+        WINE_FIXME!("Unhandled register set %s\n", debug_d3dxparameter_registerset((*desc).RegisterSet));
         return 0;
     }
 }
@@ -2348,23 +2126,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrix(iface: *mut ID3DXCons
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX, count: UINT) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/shader.c\0".as_ptr() as *const ::core::ffi::c_char,
-            b"ID3DXConstantTableImpl_SetMatrixArray\0".as_ptr() as *const ::core::ffi::c_char,
-            1772 as ::core::ffi::c_int,
-            b"iface %p, device %p, constant %p, matrix %p, count %u\n\0".as_ptr() as *const ::core::ffi::c_char,
-            iface,
-            device,
-            constant,
-            matrix,
-            count,
-        );
-    }
+    WINE_TRACE!("iface %p, device %p, constant %p, matrix %p, count %u\n", iface, device, constant, matrix, count);
     return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, (FALSE) as BOOL);
 }
 
@@ -2737,7 +2499,7 @@ pub unsafe extern "system" fn D3DXGetShaderConstantTable(
     D3DXGetShaderConstantTableEx(byte_code, 0 as DWORD, constant_table)
 }
 unsafe extern "C" fn impl_from_ID3DXFragmentLinker(iface: *mut ID3DXFragmentLinker) -> *mut d3dx9_fragment_linker {
-    (iface as usize).wrapping_sub(core::ptr::addr_of_mut!((*core::ptr::null_mut::<d3dx9_fragment_linker>()).ID3DXFragmentLinker_iface) as usize) as *mut d3dx9_fragment_linker
+    (iface as usize).wrapping_sub(core::mem::offset_of!(d3dx9_fragment_linker, ID3DXFragmentLinker_iface) as usize) as *mut d3dx9_fragment_linker
 }
 
 unsafe extern "system" fn d3dx9_fragment_linker_QueryInterface(iface: *mut ID3DXFragmentLinker, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -3395,23 +3157,7 @@ unsafe extern "C" fn get_instr_length(mut byte_code: *const DWORD, major: ::core
         return ((*byte_code & D3DSI_INSTLENGTH_MASK as DWORD) >> D3DSI_INSTLENGTH_SHIFT as DWORD) as ::core::ffi::c_uint;
     }
     if opcode == D3DSIO_END as DWORD {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_ERR as ::core::ffi::c_int)
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_ERR;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/directx/wine/d3dx9_36/shader.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"get_instr_length\0" as *const u8 as *const ::core::ffi::c_char,
-                2784 as ::core::ffi::c_int,
-                b"Unexpected END token.\n\0" as *const u8
-                    as *const ::core::ffi::c_char,
-            );
-        }
+        WINE_ERR!("Unexpected END token.\n");
         return 0 as ::core::ffi::c_uint;
     } else if opcode == D3DSIO_DEF as DWORD || opcode == D3DSIO_DEFI as DWORD {
         return 5 as ::core::ffi::c_uint;
@@ -3633,6 +3379,7 @@ pub unsafe extern "system" fn D3DXGetShaderOutputSemantics(byte_code: *const DWO
 
 // COM vtable tables — generated from shader.c by vtbl_gen.py
 /// shader.c:334 `static const ID3DXIncludeVtbl d3dx_include_from_file_vtbl`  (slot order: rust:types_amd64.rs)
+#[no_mangle]
 pub static d3dx_include_from_file_vtbl: ID3DXIncludeVtbl = ID3DXIncludeVtbl {
     Open: Some(d3dx_include_from_file_open),
     Close: Some(d3dx_include_from_file_close),
@@ -5596,7 +5343,7 @@ pub static d3dx9_texture_shader_vtbl: ID3DXTextureShaderVtbl = ID3DXTextureShade
 //     TRACE("name %s, elements %u, index %u, defaultvalue %p, regset %s\n", constant->desc.Name,
 //             constant->desc.Elements, index, constant->desc.DefaultValue,
 //             debug_d3dxparameter_registerset(regset));
-//     TRACE("class %s, type %s, rows %d, columns %d, elements %d, struct_members %d\n",
+//     TRACE("class %s, type %s, rows %d, columns %d, elements %d, members %d\n",
 //             debug_d3dxparameter_class(type->Class), debug_d3dxparameter_type(type->Type),
 //             type->Rows, type->Columns, type->Elements, type->StructMembers);
 //

@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_file {
     pub ID3DXFile_iface: ID3DXFile,
     pub ref_: LONG,
@@ -11,6 +12,7 @@ pub struct d3dx9_file {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_file_enum_object {
     pub ID3DXFileEnumObject_iface: ID3DXFileEnumObject,
     pub ref_: LONG,
@@ -19,6 +21,7 @@ pub struct d3dx9_file_enum_object {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_file_data {
     pub ID3DXFileData_iface: ID3DXFileData,
     pub ref_: LONG,
@@ -35,25 +38,7 @@ unsafe extern "C" fn error_dxfile_to_d3dxfile(mut error: HRESULT) -> HRESULT {
         DXFILEERR_PARSEERROR => return D3DXFERR_PARSEERROR,
         DXFILEERR_BADVALUE => return D3DXFERR_BADVALUE,
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/xfile.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"error_dxfile_to_d3dxfile\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    43 as ::core::ffi::c_int,
-                    b"Cannot map error %#lx.\n\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    error,
-                );
-            }
+            WINE_FIXME!("Cannot map error %#lx.\n", error);
             return E_FAIL;
         }
     }

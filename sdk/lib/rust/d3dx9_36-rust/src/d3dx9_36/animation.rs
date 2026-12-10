@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dx9_animation_controller {
     pub ID3DXAnimationController_iface: ID3DXAnimationController,
     pub ref_: LONG,
@@ -131,7 +132,7 @@ unsafe extern "system" fn d3dx9_animation_controller_GetAnimationSetByName(
 }
 unsafe extern "system" fn d3dx9_animation_controller_AdvanceTime(
     iface: *mut ID3DXAnimationController,
-    time_delta: double,
+    time_delta: f64,
     callback_handler: *mut ID3DXAnimationCallbackHandler,
 ) -> HRESULT {
     FIXME!("iface %p, time_delta %.16e, callback_handler %p stub.\n", iface, time_delta, callback_handler);
@@ -174,7 +175,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetTrackPriority(
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackSpeed(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    speed: float,
+    speed: f32,
 ) -> HRESULT {
     FIXME!("iface %p, track %u, speed %.8e stub.\n", iface, track, speed);
     E_NOTIMPL
@@ -182,7 +183,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetTrackSpeed(
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackWeight(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    weight: float,
+    weight: f32,
 ) -> HRESULT {
     FIXME!("iface %p, track %u, weight %.8e stub.\n", iface, track, weight);
     E_NOTIMPL
@@ -190,7 +191,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetTrackWeight(
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackPosition(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    position: double,
+    position: f64,
 ) -> HRESULT {
     FIXME!("iface %p, track %u, position %.16e stub.\n", iface, track, position);
     E_NOTIMPL
@@ -221,7 +222,7 @@ unsafe extern "system" fn d3dx9_animation_controller_GetTrackDesc(
 }
 unsafe extern "system" fn d3dx9_animation_controller_SetPriorityBlend(
     iface: *mut ID3DXAnimationController,
-    blend_weight: float,
+    blend_weight: f32,
 ) -> HRESULT {
     FIXME!("iface %p, blend_weight %.8e stub.\n", iface, blend_weight);
     E_NOTIMPL
@@ -232,9 +233,9 @@ unsafe extern "system" fn d3dx9_animation_controller_GetPriorityBlend(iface: *mu
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackSpeed(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    new_speed: float,
-    start_time: double,
-    duration: double,
+    new_speed: f32,
+    start_time: f64,
+    duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
     FIXME!("iface %p, track %u, new_speed %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_speed, start_time, duration, transition);
@@ -243,9 +244,9 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackSpeed(
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackWeight(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    new_weight: float,
-    start_time: double,
-    duration: double,
+    new_weight: f32,
+    start_time: f64,
+    duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
     FIXME!("iface %p, track %u, new_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_weight, start_time, duration, transition);
@@ -254,8 +255,8 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackWeight(
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackPosition(
     iface: *mut ID3DXAnimationController,
     track: UINT,
-    new_position: double,
-    start_time: double,
+    new_position: f64,
+    start_time: f64,
 ) -> D3DXEVENTHANDLE {
     FIXME!("iface %p, track %u, new_position %.16e, start_time %.16e stub.\n", iface, track, new_position, start_time);
     0
@@ -264,16 +265,16 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackEnable(
     iface: *mut ID3DXAnimationController,
     track: UINT,
     new_enable: BOOL,
-    start_time: double,
+    start_time: f64,
 ) -> D3DXEVENTHANDLE {
     FIXME!("iface %p, track %u, new_enable %#x, start_time %.16e stub.\n", iface, track, new_enable, start_time);
     0
 }
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackBlend(
     iface: *mut ID3DXAnimationController,
-    new_blend_weight: float,
-    start_time: double,
-    duration: double,
+    new_blend_weight: f32,
+    start_time: f64,
+    duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
     FIXME!("iface %p, new_blend_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, new_blend_weight, start_time, duration, transition);
@@ -596,33 +597,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_RegisterAnimationSRTKeys(
     animation_index: *mut DWORD,
 ) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/animation.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"d3dx9_keyframed_animation_RegisterAnimationSRTKeys\0" as *const u8
-                as *const ::core::ffi::c_char,
-            797 as ::core::ffi::c_int,
-            b"set %p, name %s, scale_keys_count %u, rotation_keys_count %u, translation_keys_count %u, scale_keys %p, rotation_keys %p, translation_keys %p, animation_index %p stub.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            set,
-            debugstr_a(name),
-            scale_keys_count,
-            rotation_keys_count,
-            translation_keys_count,
-            scale_keys,
-            rotation_keys,
-            translation_keys,
-            animation_index,
-        );
-    }
+    WINE_FIXME!("set %p, name %s, scale_keys_count %u, rotation_keys_count %u, translation_keys_count %u, scale_keys %p, rotation_keys %p, translation_keys %p, animation_index %p stub.\n", set, debugstr_a(name), scale_keys_count, rotation_keys_count, translation_keys_count, scale_keys, rotation_keys, translation_keys, animation_index);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_Compress(
@@ -633,25 +608,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_Compress(
     compressed_data: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/animation.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"d3dx9_keyframed_animation_Compress\0" as *const u8 as *const core::ffi::c_char,
-            807 as core::ffi::c_int,
-            b"set %p, flags %#lx, lossiness %.8e, hierarchy %p, compressed_data %p stub.\n\0"
-                as *const u8 as *const core::ffi::c_char,
-            set,
-            flags,
-            lossiness as core::ffi::c_double,
-            hierarchy,
-            compressed_data,
-        );
-    }
+    WINE_FIXME!("set %p, flags %#lx, lossiness %.8e, hierarchy %p, compressed_data %p stub.\n", set, flags, lossiness as core::ffi::c_double, hierarchy, compressed_data);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterAnimation(iface: *mut ID3DXKeyframedAnimationSet, index: UINT) -> HRESULT {

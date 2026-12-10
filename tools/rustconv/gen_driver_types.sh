@@ -11033,9 +11033,9 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_SHLWAPI_ -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
-  d3dx9)
+  d3dx9_36)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-12-10 from dll/directx/wine/d3dx9_36/CMakeLists.txt
-    # (20 compiled TU(s), 185 headers in the include closure, 335 switch constant(s)).
+    # (19 compiled TU(s), 184 headers in the include closure, 335 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
@@ -11058,7 +11058,6 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]dxfile\.h'
                   --allowlist-file '.*[/\\]dxgiformat\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
-                  --allowlist-file '.*[/\\]objbase\.h'
                   --allowlist-file '.*[/\\]objidl\.h'
                   --allowlist-file '.*[/\\]ole2\.h'
                   --allowlist-file '.*[/\\]rmxfguid\.h'
@@ -11066,7 +11065,6 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]usp10\.h'
                   --allowlist-file '.*[/\\]wincodec\.h'
-                  --allowlist-file '.*[/\\]wincodecsdk\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
                   --allowlist-file '.*d3dx9_36[/\\].*\.h' )
@@ -11077,7 +11075,7 @@ case "$DRIVER" in
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
     EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
-    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d3dx9_36" -I"${SRC}/build-amd64/dll/directx/wine/d3dx9_36" -I"${SRC}/sdk/include/wine" )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d3dx9_36" -I"${SRC}/build-i386/dll/directx/wine/d3dx9_36" -I"${SRC}/sdk/include/wine" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )

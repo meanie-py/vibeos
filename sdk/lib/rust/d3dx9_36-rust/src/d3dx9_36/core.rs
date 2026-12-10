@@ -4,6 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ID3DXBufferImpl {
     pub ID3DXBuffer_iface: ID3DXBuffer,
     pub ref_: LONG,

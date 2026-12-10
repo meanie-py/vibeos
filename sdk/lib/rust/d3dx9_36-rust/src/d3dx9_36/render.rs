@@ -127,7 +127,7 @@ unsafe extern "C" fn device_state_release(state: *mut device_state) {
 }
 unsafe extern "C" fn impl_from_ID3DXRenderToSurface(iface: *mut ID3DXRenderToSurface) -> *mut render_to_surface {
     (iface as ULONG_PTR).wrapping_sub(
-        core::ptr::addr_of_mut!((*core::ptr::null_mut::<render_to_surface>()).ID3DXRenderToSurface_iface)
+        core::mem::offset_of!(render_to_surface, ID3DXRenderToSurface_iface)
             as ULONG_PTR,
     ) as *mut render_to_surface
 }
@@ -465,7 +465,7 @@ unsafe extern "C" fn copy_render_target_to_cube_texture_face(cube_texture: *mut 
     IDirect3DSurface9_Release(cube_surface);
 }
 unsafe extern "C" fn impl_from_ID3DXRenderToEnvMap(iface: *mut ID3DXRenderToEnvMap) -> *mut render_to_envmap {
-    (iface as usize).wrapping_sub(core::ptr::addr_of!((*core::ptr::null::<render_to_envmap>()).ID3DXRenderToEnvMap_iface) as usize) as *mut render_to_envmap
+    (iface as usize).wrapping_sub(core::mem::offset_of!(render_to_envmap, ID3DXRenderToEnvMap_iface) as usize) as *mut render_to_envmap
 }
 unsafe extern "system" fn D3DXRenderToEnvMap_QueryInterface(
     iface: *mut ID3DXRenderToEnvMap,

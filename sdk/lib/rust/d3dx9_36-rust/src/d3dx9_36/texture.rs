@@ -48,22 +48,7 @@ unsafe extern "C" fn get_surface(
             );
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_ERR as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_ERR;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/directx/wine/d3dx9_36/texture.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"get_surface\0" as *const u8 as *const ::core::ffi::c_char,
-                    37 as ::core::ffi::c_int,
-                    b"Unexpected texture type\n\0" as *const u8 as *const ::core::ffi::c_char,
-                );
-            }
+            WINE_ERR!("Unexpected texture type\n");
             return E_NOTIMPL;
         }
     }
@@ -1280,38 +1265,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromResourceExA(
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
 
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/texture.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"D3DXCreateTextureFromResourceExA\0" as *const u8 as *const core::ffi::c_char,
-            859 as core::ffi::c_int,
-            b"device %p, srcmodule %p, resource %s, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, texture %p.\n\0"
-                as *const u8 as *const core::ffi::c_char,
-            device,
-            srcmodule,
-            debugstr_a(resource),
-            width,
-            height,
-            miplevels,
-            usage,
-            format as core::ffi::c_uint,
-            pool as core::ffi::c_uint,
-            filter,
-            mipfilter,
-            colorkey,
-            srcinfo,
-            palette,
-            texture,
-        );
-    }
+    WINE_TRACE!("device %p, srcmodule %p, resource %s, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, texture %p.\n", device, srcmodule, debugstr_a(resource), width, height, miplevels, usage, format as core::ffi::c_uint, pool as core::ffi::c_uint, filter, mipfilter, colorkey, srcinfo, palette, texture);
 
     if device.is_null() || texture.is_null() {
         return D3DERR_INVALIDCALL;
@@ -1688,39 +1642,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileExW(
     let mut hr: HRESULT;
     let mut data: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
     let mut data_size: DWORD = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/texture.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXCreateVolumeTextureFromFileExW\0" as *const u8
-                as *const ::core::ffi::c_char,
-            1083 as ::core::ffi::c_int,
-            b"device %p, filename %s, width %u, height %u, depth %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, src_info %p, palette %p, volume_texture %p.\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            device,
-            debugstr_w(filename),
-            width,
-            height,
-            depth,
-            mip_levels,
-            usage,
-            format as ::core::ffi::c_uint,
-            pool as ::core::ffi::c_uint,
-            filter,
-            mip_filter,
-            color_key,
-            src_info,
-            palette,
-            volume_texture,
-        );
-    }
+    WINE_TRACE!("device %p, filename %s, width %u, height %u, depth %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, src_info %p, palette %p, volume_texture %p.\n", device, debugstr_w(filename), width, height, depth, mip_levels, usage, format as ::core::ffi::c_uint, pool as ::core::ffi::c_uint, filter, mip_filter, color_key, src_info, palette, volume_texture);
     if filename.is_null() {
         return D3DERR_INVALIDCALL;
     }
@@ -2569,23 +2491,7 @@ unsafe extern "C" fn get_cube_coord(
     } else if c == ONE {
         return size as ::core::ffi::c_float;
     }
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_ERR as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_ERR;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/texture.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"get_cube_coord\0" as *const u8 as *const ::core::ffi::c_char,
-            1661 as ::core::ffi::c_int,
-            b"Unexpected coordinate value\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-        );
-    }
+    WINE_ERR!("Unexpected coordinate value\n");
     0.0f32
 }
 
@@ -2930,27 +2836,7 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileInMemory(
     let mut size: volume = core::mem::zeroed();
     let mut hr: HRESULT = 0;
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/directx/wine/d3dx9_36/texture.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"D3DXSaveTextureToFileInMemory\0" as *const u8 as *const ::core::ffi::c_char,
-            1877 as ::core::ffi::c_int,
-            b"dst_buffer %p, file_format %u, src_texture %p, src_palette %p.\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            dst_buffer,
-            file_format as ::core::ffi::c_uint,
-            src_texture,
-            src_palette,
-        );
-    }
+    WINE_TRACE!("dst_buffer %p, file_format %u, src_texture %p, src_palette %p.\n", dst_buffer, file_format as ::core::ffi::c_uint, src_texture, src_palette);
 
     if dst_buffer.is_null()
         || src_texture.is_null()
@@ -3338,7 +3224,7 @@ pub unsafe extern "system" fn D3DXComputeNormalMap(
     src_palette: *const PALETTEENTRY,
     flags: DWORD,
     channel: DWORD,
-    amplitude: float,
+    amplitude: f32,
 ) -> HRESULT {
     FIXME!("texture %p, src_texture %p, src_palette %p, flags %#lx, channel %lu, amplitude %.8e stub.\n", texture, src_texture, src_palette, flags, channel, amplitude);
     D3D_OK
