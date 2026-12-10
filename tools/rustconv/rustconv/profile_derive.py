@@ -530,8 +530,10 @@ class DerivedProfile:
 # it has), the first time each call site runs. One generated line in every prelude.
 UNIMPLEMENTED_ONCE_LINE = (
     "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ "
-    "static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); "
-    "if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }"
+    "static __WARNED: ::core::sync::atomic::AtomicBool = "
+    "::core::sync::atomic::AtomicBool::new(false); "
+    "if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) "
+    "{ $crate::UNIMPLEMENTED!() } }}; }"
 )
 
 
@@ -5842,7 +5844,9 @@ pub extern "C" fn rust_eh_personality() {{}}
     # `FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`. It was a no-op here until 2026-12-09,
     # which silenced every scaffolded module's warnings; scan_dropped_prints now refuses that.
     unimplemented = (
-        "::win32macros_rust::WINE_UNIMPLEMENTED!()" if uses_wine else "::win32macros_rust::UNIMPLEMENTED!()"
+        "::win32macros_rust::WINE_UNIMPLEMENTED!()"
+        if uses_wine
+        else "::win32macros_rust::UNIMPLEMENTED!()"
     )
     reactos_debug = f"""// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py

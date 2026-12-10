@@ -54,10 +54,13 @@ fn line_of(text: &str, at: usize) -> usize {
     text[..at].bytes().filter(|&b| b == b'\n').count() + 1
 }
 
+/// `nolint: silent-unimplemented` on the line itself or on the line above it (the line above
+/// keeps the flagged line byte-identical for rules that key on its text).
 fn suppressed(text: &str, line: usize) -> bool {
-    text.lines()
-        .nth(line - 1)
-        .is_some_and(|l| l.contains("nolint: silent-unimplemented"))
+    let tag = |n: usize| {
+        n >= 1 && text.lines().nth(n - 1).is_some_and(|l| l.contains("nolint: silent-unimplemented"))
+    };
+    tag(line) || tag(line - 1)
 }
 
 /// The text between the `{` that ends at `open` and its matching `}`.
@@ -139,6 +142,7 @@ mod tests {
             "macro_rules! UNIMPLEMENTED { () => {{ let mut b = [0u8; 128]; DbgPrint(x, b) }}; }\n",
             "// a comment naming unimplemented!() is not a call\n",
             "unimplemented!(); // nolint: silent-unimplemented (C: ASSERT(FALSE))\n",
+            "// nolint: silent-unimplemented (C: ASSERT(FALSE))\nunimplemented!();\n",
             "macro_rules! UNIMPLEMENTED_DBGBREAK { ($($t:tt)*) => {{ }}; }\n",
             "    DbgPrint(b\"WARNING:  %s at %s:%d is UNIMPLEMENTED!()\\n\\0\".as_ptr());\n",
             "    DbgPrint(b\"x is unimplemented!()\\n\\0\".as_ptr());\n",
