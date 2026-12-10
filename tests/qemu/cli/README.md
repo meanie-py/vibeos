@@ -505,6 +505,11 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOSTLOCK_DIR` (default `/tmp/vibeos-qemu-locks/host`). The log records
   command/owner, queue and execution duration, exit code, 100 ms process-tree RSS
   samples, kernel `wait4` peak RSS, CPU time, and host memory PSI before/after.
+  Each record also names its memory-profile key and the profile before/after the
+  run. That log turns over in minutes on a busy fleet, so `job-metrics-kept.jsonl`
+  beside it keeps, for days, every job that is not a per-unit compile/link (lints,
+  tests, gate checks) and any job that moved an existing profile: a profile reading
+  can always be traced to the run, tree and argv that wrote it.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
