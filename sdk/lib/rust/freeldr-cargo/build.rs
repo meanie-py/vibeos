@@ -52,8 +52,8 @@ fn main() {
 
     // libcntpr (cntpr C floor, sdk/lib/crt/libcntpr.cmake) compiled in-cargo via
     // c_from_compile_db — was the reused cmake liblibcntpr.a (cmake-off WS1 DEEP).
-    // The common C set (math _invoke_matherr/exp2f, mbstring, misc fltused, the 12
-    // printf shells, string atol/wctype/winesup, scanf_trampoline); i386 adds the
+    // The common C set (math _invoke_matherr/exp2f, mbstring, misc fltused, the C
+    // printf shells (the six va_list ones are cnt-rust cabi/printf_shells.rs), string atol/wctype/winesup, scanf_trampoline); i386 adds the
     // x87 math wrappers (ci*/libm_sse2/nexttowardf), amd64 adds ehandler.c. Source
     // list is a subset of the cmake `libcntpr` target's objects (with no cmake build,
     // their lines of clibs/<arch>/libcntpr.recipe). asm intrinsics are
@@ -66,15 +66,9 @@ fn main() {
         "sdk/lib/crt/printf/_snprintf.c",
         "sdk/lib/crt/printf/_snwprintf.c",
         "sdk/lib/crt/printf/_swprintf.c",
-        "sdk/lib/crt/printf/_vscprintf.c",
-        "sdk/lib/crt/printf/_vscwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
         "sdk/lib/crt/printf/sprintf.c",
         "sdk/lib/crt/printf/swprintf.c",
         "sdk/lib/crt/printf/vprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
-        "sdk/lib/crt/printf/vswprintf.c",
         "sdk/lib/crt/string/atol.c",
         "sdk/lib/crt/string/wctype.c",
         "sdk/lib/crt/string/winesup.c",
