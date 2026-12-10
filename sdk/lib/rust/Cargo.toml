@@ -1483,6 +1483,7 @@ members = [
     "dxgi-rust",
     "dpnet-rust",
     "d2d1-rust",
+    "dpwsockx-rust",
     "dwrite-rust",
     "usbhub3-rust",
     "lpk-rust",
@@ -1490,7 +1491,9 @@ members = [
     "ntlanman-rust",
     "verifier-rust",
     "profmap-rust",
+    "dpvoice-rust",
     "wintrust-rust",
+    "itss-rust",
 ]
 resolver = "2"
 

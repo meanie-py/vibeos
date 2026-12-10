@@ -957,7 +957,7 @@ impl Vm {
                 c.arg(op);
                 c
             } else {
-                let mut c = Command::new(std::env::current_exe()?);
+                let mut c = Command::new(vibeos_build::process::self_exe()?);
                 c.args(["--diagnostic-worker", op]);
                 c
             };

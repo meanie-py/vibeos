@@ -51,10 +51,21 @@ def add_parser(sub) -> None:
     inventory = commands.add_parser(
         "inventory", help="inventory physical outputs and content reuse"
     )
-    inventory.add_argument("--root", type=Path, help="workspace Cargo target directory")
+    scope = inventory.add_mutually_exclusive_group()
+    scope.add_argument("--root", type=Path, help="workspace Cargo target directory")
+    scope.add_argument(
+        "--arch",
+        choices=("i386", "amd64", "arm64"),
+        help="survey build-ARCH as a build tree instead",
+    )
     inventory.add_argument("--build-root", type=Path, action="append", default=[])
     inventory.add_argument("--no-hash", action="store_true", help="allocated bytes only")
-    inventory.add_argument("--output", type=Path, required=True, help="durable JSON report")
+    inventory.add_argument(
+        "--output",
+        type=Path,
+        help="write the full detailed JSON report here (outside every surveyed root); "
+        "without it a bounded summary goes to stdout",
+    )
     inventory.set_defaults(fn=inventory_command)
     plan = commands.add_parser(
         "plan", help="compare eligible body input projections across worktrees"
@@ -337,13 +348,34 @@ def _write(path: Path, report: dict) -> None:
 
 
 def inventory_command(args, repo: Path) -> int:
-    from tools.rust_storage_report import measure
+    from tools.rust_storage_report import measure, summary
 
-    root = args.root if args.root is not None else repo / "sdk/lib/rust/target"
+    if args.arch:
+        root, kind = repo / f"build-{args.arch}", "build"
+    else:
+        root = args.root if args.root is not None else repo / "sdk/lib/rust/target"
+        kind = "workspace"
+    if args.output is not None:
+        out = args.output.resolve()
+        for surveyed in [root, *args.build_root]:
+            source = surveyed.resolve()
+            if out == source or source in out.parents:
+                print(
+                    "artifact inventory failed: --output must be outside every surveyed "
+                    f"root ({source})"
+                )
+                return 2
     try:
         report = measure(
-            root, hash_content=not args.no_hash, build_roots=args.build_root, detailed=True
+            root,
+            hash_content=not args.no_hash,
+            build_roots=args.build_root,
+            detailed=args.output is not None,
+            root_kind=kind,
         )
+        if args.output is None:
+            print(json.dumps(summary(report), indent=2))
+            return 0 if report["coverage"]["complete"] else 2
         _write(args.output, report)
     except (OSError, ValueError) as exc:
         print(f"artifact inventory failed: {exc}")

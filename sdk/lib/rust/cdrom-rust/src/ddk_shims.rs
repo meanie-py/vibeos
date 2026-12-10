@@ -212,6 +212,21 @@ pub static CDROM_REQUEST_CONTEXT: CtxTypeInfo = CtxTypeInfo(WDF_OBJECT_CONTEXT_T
     UniqueType: &CDROM_REQUEST_CONTEXT_TYPE_INFO as *const CtxTypeInfo as PCWDF_OBJECT_CONTEXT_TYPE_INFO,
     EvtDriverGetUniqueContextType: None,
 });
+// The macro's OWN name for it: cdrom.h's WDF_DECLARE_CONTEXT_TYPE_WITH_NAME emits
+// `__declspec(selectany) const WDF_OBJECT_CONTEXT_TYPE_INFO _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO
+// = { .., UniqueType = &itself }` in every TU that includes it -- ONE object in C, so one
+// identity. mmc.rs registers the capabilities request with it. It was supplied by the C glue
+// (rust_dbgprint_shim.c) until that was translated; it was then a link error. While the C
+// supplied it, its UniqueType was its own address, NOT the canonical one RequestGetContext looks
+// up -- a registration/lookup identity split the C never had. Same canonical UniqueType here.
+#[no_mangle]
+pub static _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO: CtxTypeInfo = CtxTypeInfo(WDF_OBJECT_CONTEXT_TYPE_INFO {
+    Size: core::mem::size_of::<WDF_OBJECT_CONTEXT_TYPE_INFO>() as u32,
+    ContextName: b"CDROM_REQUEST_CONTEXT\0".as_ptr() as PCHAR,
+    ContextSize: core::mem::size_of::<CDROM_REQUEST_CONTEXT>(),
+    UniqueType: &CDROM_REQUEST_CONTEXT_TYPE_INFO as *const CtxTypeInfo as PCWDF_OBJECT_CONTEXT_TYPE_INFO,
+    EvtDriverGetUniqueContextType: None,
+});
 #[no_mangle]
 pub static FILE_OBJECT_CONTEXT_TYPE_INFO: CtxTypeInfo = CtxTypeInfo(WDF_OBJECT_CONTEXT_TYPE_INFO {
     Size: core::mem::size_of::<WDF_OBJECT_CONTEXT_TYPE_INFO>() as u32,
