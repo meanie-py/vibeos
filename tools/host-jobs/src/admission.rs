@@ -35,6 +35,17 @@ impl Policy {
     }
 }
 pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Result<usize> {
+    estimate_with(kind, args, root, key, true)
+}
+
+/// `estimate`, optionally ignoring the learned profile (the kind's default alone).
+pub fn estimate_with(
+    kind: &str,
+    args: &[OsString],
+    root: &Path,
+    key: &str,
+    use_profile: bool,
+) -> io::Result<usize> {
     let rust = args
         .iter()
         .any(|a| a == "--crate-name" || a == "tools.artifact_executor")
@@ -55,8 +66,12 @@ pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Re
     if explicit {
         return Ok(floor);
     }
-    let learned = profiles::load_peak(&root.join("memory-profiles"), key)?
-        .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
+    let learned = if use_profile {
+        profiles::load_peak(&root.join("memory-profiles"), key)?
+    } else {
+        None
+    }
+    .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
     // A matched profile is this command's own measured peak over its last runs, so it
     // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
     // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and

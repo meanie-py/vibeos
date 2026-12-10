@@ -134,6 +134,13 @@ pub fn execute(
         let (before, after) =
             profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
         profile = (before, Some(after));
+        // Which build wrote this reading: an oversize head whose tool has changed since may
+        // be re-estimated without it (main.rs reestimate).
+        let argv: Vec<std::ffi::OsString> = std::iter::once(cmd.get_program())
+            .chain(cmd.get_args())
+            .map(ToOwned::to_owned)
+            .collect();
+        profiles::record_tool(&root.join("memory-profiles"), key, &argv)?;
         profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
