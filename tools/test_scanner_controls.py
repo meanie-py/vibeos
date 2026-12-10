@@ -2737,6 +2737,14 @@ pub unsafe extern "C" fn _vsnwprintf(b: *mut u16, n: usize, fmt: *const u16, ap:
 _SWALLOWING_DEBUG_MACRO_BAD = """\
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => {{}}; }
 """
+_SILENT_UNIMPLEMENTED_BAD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
+fn f() { unimplemented!(); }
+"""
+_SILENT_UNIMPLEMENTED_GOOD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+fn f() { UNIMPLEMENTED!(); }
+"""
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
@@ -3677,6 +3685,13 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _BYTE_STEP_ONE_BAD},
         good={"good.rs": _BYTE_STEP_ONE_GOOD},
+    ),
+    Control(
+        name="scan_silent_unimplemented",
+        script="tools/scan_silent_unimplemented.py",
+        argv=["--lint"],
+        bad={"bad.rs": _SILENT_UNIMPLEMENTED_BAD},
+        good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
     ),
     Control(
         name="scan_swallowing_debug_macro",

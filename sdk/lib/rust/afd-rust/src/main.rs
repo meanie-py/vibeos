@@ -1239,15 +1239,15 @@ unsafe extern "system" fn AfdDispatch(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -
                 }
 
                 IOCTL_AFD_DEFER_ACCEPT => {
-                    DbgPrint(b"IOCTL_AFD_DEFER_ACCEPT is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_DEFER_ACCEPT is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 IOCTL_AFD_GET_PENDING_CONNECT_DATA => {
-                    DbgPrint(b"IOCTL_AFD_GET_PENDING_CONNECT_DATA is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_GET_PENDING_CONNECT_DATA is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 IOCTL_AFD_VALIDATE_GROUP => {
-                    DbgPrint(b"IOCTL_AFD_VALIDATE_GROUP is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_VALIDATE_GROUP is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 _ => {

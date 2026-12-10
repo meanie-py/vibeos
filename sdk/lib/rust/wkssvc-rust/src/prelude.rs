@@ -49,14 +49,16 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 
 // ================= UNIMPLEMENTED ================================================================
-// reactos/debug.h `UNIMPLEMENTED` is __NOTICE(WARNING, "is UNIMPLEMENTED!\n") — a DbgPrint that
-// FALLS THROUGH (it neither blocks nor returns). A no-op MACRO, never an out-of-line no-op fn
-// (field manual §9.65). The translation rendered these as `eprintln!("...stub")`, which is both
-// std-only (this is no_std) and unfaithful — the C prints to the debug channel and continues.
-#[macro_export]
-macro_rules! UNIMPLEMENTED {
-    ($($arg:tt)*) => {{}};
-}
+// The translation rendered these as `eprintln!("...stub")`: std-only (this is no_std) and
+// unfaithful. The C prints to the debug channel and continues.
+// wine/debug.h's UNIMPLEMENTED (the C includes only <wine/debug.h>):
+// `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`, through this crate's own WINE_FIXME,
+// whose channel is still a no-op here (owed: wire the wine channel).
+#[macro_export] macro_rules! UNIMPLEMENTED { () => {{
+    let mut __unimpl_fn = [0u8; 128];
+    let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+    $crate::WINE_FIXME!("%s is UNIMPLEMENTED!\n", __unimpl_name);
+}}; }
 pub use crate::UNIMPLEMENTED;
 
 // ================= wide string literals =========================================================

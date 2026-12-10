@@ -27,7 +27,7 @@ pub unsafe extern "system" fn AcceptSecurityContext(
     mut ptsExpiry: PTimeStamp,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"AcceptSecurityContext\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -50,7 +50,7 @@ pub unsafe extern "system" fn AcquireCredentialsHandleW(
     ptsExpiry: PTimeStamp,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"AcquireCredentialsHandleW\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -72,7 +72,7 @@ pub unsafe extern "system" fn AddCredentialsW(
     mut ptsExpiry: PTimeStamp,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"AddCredentialsW\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -88,7 +88,7 @@ pub unsafe extern "system" fn ApplyControlToken(
     mut pInput: PSecBufferDesc,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"ApplyControlToken\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -101,7 +101,7 @@ pub unsafe extern "system" fn ApplyControlToken(
 #[no_mangle]
 pub unsafe extern "system" fn CredMarshalTargetInfo() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"CredMarshalTargetInfo\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -113,7 +113,7 @@ pub unsafe extern "system" fn CredMarshalTargetInfo() {
 #[no_mangle]
 pub unsafe extern "system" fn DeleteSecurityContext(mut phContext: PCtxtHandle) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"DeleteSecurityContext\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         92 as i32,
@@ -125,7 +125,7 @@ pub unsafe extern "system" fn DeleteSecurityContext(mut phContext: PCtxtHandle) 
 #[no_mangle]
 pub unsafe extern "system" fn EfsDecryptFek() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"EfsDecryptFek\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         100 as i32,
@@ -136,7 +136,7 @@ pub unsafe extern "system" fn EfsDecryptFek() {
 #[no_mangle]
 pub unsafe extern "system" fn EfsGenerateKey() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"EfsGenerateKey\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -151,7 +151,7 @@ pub unsafe extern "system" fn EnumerateSecurityPackagesW(
     ppPackageInfo: *mut PSecPkgInfoW,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"EnumerateSecurityPackagesW\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const core::ffi::c_char,
@@ -169,7 +169,7 @@ pub unsafe extern "system" fn ExportSecurityContext(
     mut pToken: *mut PVOID,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"ExportSecurityContext\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const core::ffi::c_char,
@@ -182,7 +182,7 @@ pub unsafe extern "system" fn ExportSecurityContext(
 #[no_mangle]
 pub unsafe extern "system" fn FreeContextBuffer(mut pvContextBuffer: PVOID) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"FreeContextBuffer\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -195,7 +195,7 @@ pub unsafe extern "system" fn FreeContextBuffer(mut pvContextBuffer: PVOID) -> S
 #[no_mangle]
 pub unsafe extern "system" fn FreeCredentialsHandle(mut phCredential: PCredHandle) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"FreeCredentialsHandle\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         146 as core::ffi::c_int,
@@ -207,7 +207,7 @@ pub unsafe extern "system" fn FreeCredentialsHandle(mut phCredential: PCredHandl
 #[no_mangle]
 pub unsafe extern "system" fn GenerateDirEfs() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"GenerateDirEfs\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         154 as i32,
@@ -218,7 +218,7 @@ pub unsafe extern "system" fn GenerateDirEfs() {
 #[no_mangle]
 pub unsafe extern "system" fn GenerateSessionKey() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"GenerateSessionKey\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         161 as i32,
@@ -233,7 +233,7 @@ pub unsafe extern "system" fn GetSecurityUserInfo(
     mut UserInformation: *mut PSecurityUserData,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"GetSecurityUserInfo\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         171 as i32,
@@ -246,7 +246,7 @@ pub unsafe extern "system" fn ImpersonateSecurityContext(
     mut phContext: PCtxtHandle,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"ImpersonateSecurityContext\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -264,7 +264,7 @@ pub unsafe extern "system" fn ImportSecurityContextW(
     mut phContext: PCtxtHandle,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"ImportSecurityContextW\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const core::ffi::c_char,
@@ -290,7 +290,7 @@ pub unsafe extern "system" fn InitializeSecurityContextW(
     ptsExpiry: PTimeStamp,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"InitializeSecurityContextW\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         213 as core::ffi::c_int,
@@ -302,7 +302,7 @@ pub unsafe extern "system" fn InitializeSecurityContextW(
 #[no_mangle]
 pub unsafe extern "system" fn InitSecurityInterfaceW() -> PSecurityFunctionTableW {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
         b"InitSecurityInterfaceW\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -315,7 +315,7 @@ pub unsafe extern "system" fn InitSecurityInterfaceW() -> PSecurityFunctionTable
 #[no_mangle]
 pub unsafe extern "system" fn KSecRegisterSecurityProvider() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"KSecRegisterSecurityProvider\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         230 as i32,
@@ -326,7 +326,7 @@ pub unsafe extern "system" fn KSecRegisterSecurityProvider() {
 #[no_mangle]
 pub unsafe extern "system" fn KSecValidateBuffer() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"KSecValidateBuffer\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         237 as i32,
@@ -337,7 +337,7 @@ pub unsafe extern "system" fn KSecValidateBuffer() {
 #[no_mangle]
 pub unsafe extern "system" fn LsaEnumerateLogonSessions() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"LsaEnumerateLogonSessions\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -349,7 +349,7 @@ pub unsafe extern "system" fn LsaEnumerateLogonSessions() {
 #[no_mangle]
 pub unsafe extern "system" fn LsaGetLogonSessionData() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"LsaGetLogonSessionData\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -366,7 +366,7 @@ pub unsafe extern "system" fn MakeSignature(
     mut MessageSeqNo: ULONG,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"MakeSignature\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -379,7 +379,7 @@ pub unsafe extern "system" fn MakeSignature(
 #[no_mangle]
 pub unsafe extern "system" fn MapSecurityError() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"MapSecurityError\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -395,7 +395,7 @@ pub unsafe extern "system" fn QueryContextAttributesW(
     mut pBuffer: PVOID,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"QueryContextAttributesW\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -412,7 +412,7 @@ pub unsafe extern "system" fn QueryCredentialsAttributesW(
     mut pBuffer: PVOID,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"QueryCredentialsAttributesW\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -428,7 +428,7 @@ pub unsafe extern "system" fn QuerySecurityContextToken(
     mut Token: *mut PVOID,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"QuerySecurityContextToken\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const core::ffi::c_char,
@@ -444,7 +444,7 @@ pub unsafe extern "system" fn QuerySecurityPackageInfoW(
     ppPackageInfo: *mut PSecPkgInfoW,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"QuerySecurityPackageInfoW\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         311 as i32,
@@ -456,7 +456,7 @@ pub unsafe extern "system" fn QuerySecurityPackageInfoW(
 #[no_mangle]
 pub unsafe extern "system" fn RevertSecurityContext(mut phContext: PCtxtHandle) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"RevertSecurityContext\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -469,7 +469,7 @@ pub unsafe extern "system" fn RevertSecurityContext(mut phContext: PCtxtHandle) 
 #[no_mangle]
 pub unsafe extern "system" fn SealMessage() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"SealMessage\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,
@@ -488,7 +488,7 @@ pub unsafe extern "system" fn SecLookupAccountName(
     mut ReferencedDomain: PUNICODE_STRING,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"SecLookupAccountName\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -508,7 +508,7 @@ pub unsafe extern "system" fn SecLookupAccountSid(
     mut NameUse: PSID_NAME_USE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"SecLookupAccountSid\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -526,7 +526,7 @@ pub unsafe extern "system" fn SecLookupWellKnownSid(
     mut SidSize: PULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"SecLookupWellKnownSid\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         367 as i32,
@@ -548,7 +548,7 @@ pub unsafe extern "system" fn SecMakeSPN(
     mut Allocate: BOOLEAN,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"SecMakeSPN\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -572,7 +572,7 @@ pub unsafe extern "system" fn SecMakeSPNEx(
     mut Allocate: BOOLEAN,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"SecMakeSPNEx\0" as *const u8 as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             as *const u8 as *const i8,
@@ -585,7 +585,7 @@ pub unsafe extern "system" fn SecMakeSPNEx(
 #[no_mangle]
 pub unsafe extern "system" fn SecSetPagingMode() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"SecSetPagingMode\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         408 as i32,
@@ -596,7 +596,7 @@ pub unsafe extern "system" fn SecSetPagingMode() {
 #[no_mangle]
 pub unsafe extern "system" fn UnsealMessage() {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"UnsealMessage\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0".as_ptr() as *const i8,
         414 as i32,
@@ -612,7 +612,7 @@ pub unsafe extern "system" fn VerifySignature(
     mut pfQOP: PULONG,
 ) -> SECURITY_STATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"VerifySignature\0".as_ptr() as *const i8,
         b"drivers/crypto/ksecdd/stubs.c\0"
             .as_ptr() as *const i8,

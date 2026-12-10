@@ -526,6 +526,15 @@ class DerivedProfile:
 # ---------------------------------------------------------------------------
 
 
+# reactos/debug.h's `UNIMPLEMENTED_ONCE`: the crate's own UNIMPLEMENTED (whichever debug.h form
+# it has), the first time each call site runs. One generated line in every prelude.
+UNIMPLEMENTED_ONCE_LINE = (
+    "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ "
+    "static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); "
+    "if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }"
+)
+
+
 def _is_within(path: Path, root: Path) -> bool:
     try:
         path.relative_to(root)
@@ -5828,19 +5837,26 @@ pub extern "C" fn rust_eh_personality() {{}}
             "\npub use kmdf_sys::*;"
         )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
-    reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+    # UNIMPLEMENTED PRINTS under DBG=1, in the form of whichever debug.h the module includes:
+    # reactos/debug.h's `WARNING:  %s at %s:%d is UNIMPLEMENTED!` or wine/debug.h's
+    # `FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`. It was a no-op here until 2026-12-09,
+    # which silenced every scaffolded module's warnings; scan_dropped_prints now refuses that.
+    unimplemented = (
+        "::win32macros_rust::WINE_UNIMPLEMENTED!()" if uses_wine else "::win32macros_rust::UNIMPLEMENTED!()"
+    )
+    reactos_debug = f"""// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
-// win32macros-rust with the other macros. DPRINT is off, but its arguments still
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: they come
+// from win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
-#[macro_export] macro_rules! DPRINT {
-    ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
-}
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
-pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};"""
+#[macro_export] macro_rules! DPRINT {{
+    ($($arg:tt)*) => {{ ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }};
+}}
+#[macro_export] macro_rules! UNIMPLEMENTED {{ () => {{ {unimplemented} }}; }}
+{UNIMPLEMENTED_ONCE_LINE}
+pub use crate::{{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}};"""
     debug_block = (
         """// The wine/debug.h channel (TRACE/ERR/WARN/FIXME): wine's own flag test on the default
 // channel, then ros_dbg_log -- win32macros-rust's WINE_*! macros, which expand HERE (the

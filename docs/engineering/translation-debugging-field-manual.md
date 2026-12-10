@@ -2580,6 +2580,19 @@ Three kinds of divergence hide in that, and they are not equally serious:
   itself: beepmidi.c calls `CallClient(.., MOM_OPEN, ..)` inside a DPRINT, so with NDEBUG the
   client is never told. `scan_swallowing_debug_macro` gates the form, and profile_derive emits the
   checking DPRINT.
+- **`UNIMPLEMENTED` prints under DBG=1, and in some modules it is not a print at all.**
+  reactos/debug.h makes it `DbgPrint("WARNING:  %s at %s:%d is UNIMPLEMENTED!\n", ..)` and
+  wine/debug.h makes it a FIXME, and both fall through. The `rustconv port` prelude template
+  emitted it as a no-op, so 297 crates went quiet (193 call sites). Nine sites were Rust's
+  `unimplemented!()`, which PANICS: usbaudio's unknown-descriptor path, three Cc entry points,
+  and ks. A blind `UNIMPLEMENTED` -> `unimplemented!()` rewrite had also reached into 253
+  already-lowered DbgPrint strings ("is unimplemented!()"). Check which definition the TU really
+  sees, because modules redefine it: serialui.h's is `return ERROR_CALL_NOT_IMPLEMENTED;`, and
+  the Rust returned 0 (`ERROR_SUCCESS`) from four entry points; acledit, ndis and freeldr print
+  their own text; freeldr's ntoskrnl.c makes it `ASSERT(FALSE)`. `clang -dM -E` with a live
+  neighbour's flags prints the winning `#define`. Use `win32macros_rust::UNIMPLEMENTED!` /
+  `WINE_UNIMPLEMENTED!` (which recover `__FUNCTION__` at the call site);
+  `scan_silent_unimplemented` gates both shapes.
 - **The module's own header redefines the macro, and the port took the SDK's spelling.**
   `winddi.h:2816` says `FLOATOBJ_GetFloat(pf)` is `(*(PULONG)(pf))` (the bits, for an i386
   kernel where `FLOATL` is `DWORD`); `win32ss/pch.h:90` redefines it as `(*(pf))` for win32k.

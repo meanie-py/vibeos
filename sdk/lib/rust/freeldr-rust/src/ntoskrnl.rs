@@ -158,7 +158,7 @@ pub unsafe extern "fastcall" fn IoReadPartitionTable(
 
         if (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_EXTENDED ||
            (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_XINT13_EXTENDED {
-            unimplemented!();
+            unimplemented!(); // nolint: silent-unimplemented (ntoskrnl.c: `#define UNIMPLEMENTED ASSERT(FALSE)`)
         }
         i += 1;
     }
@@ -194,7 +194,7 @@ pub unsafe extern "fastcall" fn IoReadPartitionTable(
 
         if (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_EXTENDED ||
            (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_XINT13_EXTENDED {
-            unimplemented!();
+            unimplemented!(); // nolint: silent-unimplemented (ntoskrnl.c: `#define UNIMPLEMENTED ASSERT(FALSE)`)
         }
         i += 1;
     }
@@ -252,7 +252,7 @@ pub unsafe extern "C" fn IoReadPartitionTable(
 
         if (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_EXTENDED ||
            (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_XINT13_EXTENDED {
-            unimplemented!();
+            unimplemented!(); // nolint: silent-unimplemented (ntoskrnl.c: `#define UNIMPLEMENTED ASSERT(FALSE)`)
         }
         i += 1;
     }
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn IoReadPartitionTable(
 
         if (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_EXTENDED ||
            (*MasterBootRecord).PartitionTable[i as usize].SystemIndicator == PARTITION_XINT13_EXTENDED {
-            unimplemented!();
+            unimplemented!(); // nolint: silent-unimplemented (ntoskrnl.c: `#define UNIMPLEMENTED ASSERT(FALSE)`)
         }
         i += 1;
     }

@@ -51,7 +51,14 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 // UNREFERENCED_PARAMETER / UNIMPLEMENTED are winnt.h/debug.h MACROS. Same rule as the debug
 // channel above: a no-op must stay a macro, never an out-of-line fn (field manual §9.65).
 #[macro_export] macro_rules! UNREFERENCED_PARAMETER { ($e:expr) => { let _ = &$e; }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { () => {{}}; ($($arg:tt)*) => {{}}; }
+// wine/debug.h's UNIMPLEMENTED (the C includes only <wine/debug.h>):
+// `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`, through this crate's own WINE_FIXME,
+// whose channel is still a no-op here (owed: wire the wine channel).
+#[macro_export] macro_rules! UNIMPLEMENTED { () => {{
+    let mut __unimpl_fn = [0u8; 128];
+    let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+    $crate::WINE_FIXME!("%s is UNIMPLEMENTED!\n", __unimpl_name);
+}}; }
 pub use crate::{UNIMPLEMENTED, UNREFERENCED_PARAMETER};
 
 // ================= service control manager (psdk/winsvc.h) ======================================

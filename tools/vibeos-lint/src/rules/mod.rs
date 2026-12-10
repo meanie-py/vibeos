@@ -49,6 +49,7 @@ pub mod byteptr_stride;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod silent_unimplemented;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;
 pub mod containing_record_null;
@@ -817,6 +818,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // An off debug macro written `($($t:tt)*) => {{}}` compiles none of its arguments, so they
         // rot (65 stale calls behind one shared TRACE). Off forms forward to DBG_TYPECHECK.
         Box::new(swallowing_debug_macro::SwallowingDebugMacro),
+        // debug.h's UNIMPLEMENTED PRINTS under DBG=1 (and serialui's returns). 308 scaffolded
+        // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
+        // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
+        Box::new(silent_unimplemented::SilentUnimplemented),
         Box::new(variant_outptr::VariantOutptr),
         // `(*(x as *mut PFOO).read()).F` for the C's `((PFOO)x)->F`: the cast form of
         // scan_ptr_typedef_indirection. usetup's unattended language lookup used L"0000" as a

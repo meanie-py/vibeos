@@ -121,7 +121,7 @@ pub unsafe extern "C" fn USBCCGP_PdoHandleQueryDeviceText(
     // FIXME use GenericCompositeUSBDeviceString
     //
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBCCGP_PdoHandleQueryDeviceText\0".as_ptr() as *const i8,
         b"pdo.c\0".as_ptr() as *const i8,
         78,
