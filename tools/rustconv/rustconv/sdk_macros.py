@@ -725,10 +725,16 @@ def _emit(node: Node) -> tuple[str, str | None]:
                 # 64-bit operand on i386 would be wider than size_t, and macros pass counts.
                 # `usize`, the type size_of RETURNS: bindgen's SIZE_T is `c_ulonglong` on
                 # amd64, a different Rust type, and casting to it was `usize * u64`.
+                # But a SIZE_T that came from an explicit `(SIZE_T)` cast IS bindgen's SIZE_T:
+                # symcrypt's SYMCRYPT_ASYM_ALIGN_UP is `((SIZE_T)(p) + 16 - 1) & ~(16 - 1)`,
+                # and casting the mask to usize was `u32 & usize` / `u64 & usize` (E0277) on
+                # every arch. Match the typed side's own Rust type.
+                typed = ta if pa else tb
+                rust_ty = "usize" if "size_of" in typed else "SIZE_T"
                 if pa is None and not _is_integer_literal(a):
-                    ta = _cast_to(ta, None, "usize")
+                    ta = _cast_to(ta, None, rust_ty)
                 if pb is None and not _is_integer_literal(b):
-                    tb = _cast_to(tb, None, "usize")
+                    tb = _cast_to(tb, None, rust_ty)
             return f"({ta} {op} {tb})", known
         return f"({ta} {op} {tb})", None
     if k == "ternary":

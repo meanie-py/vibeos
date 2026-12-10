@@ -582,6 +582,9 @@ def drop_token_use_items(rust: str) -> str:
     return _USE_OF_TOKEN_RE.sub("", rust)
 
 
+_FACT_AS_RETURN_TYPE_RE = re.compile(r"->\s*(__RUSTCONV_FACT_\d+__)")
+
+
 def unseal_facts(
     rust: str,
     sealed: SealedSource,
@@ -602,6 +605,16 @@ def unseal_facts(
     it never relaxes quietly. See the RESCUE_FLOOR block for what is being given up.
     """
     rust = drop_token_use_items(rust)
+    # A sealed fact is a VALUE; a token where a TYPE belongs is a misplacement no closed-set
+    # check sees. qmgr's EnumBackgroundCopyJobs_QueryInterface came back
+    # `-> __RUSTCONV_FACT_0000__ {` and unsealed to `-> S_OK {`: every token present, the
+    # signature's HRESULT gone, and resolve then classified S_OK as a type.
+    as_type = _FACT_AS_RETURN_TYPE_RE.search(_code_mask(rust))
+    if as_type:
+        raise FactSealError(
+            f"model used sealed fact {as_type.group(1)} as a return TYPE; facts are values "
+            f"(the C's return type is not sealed -- keep it)"
+        )
     expected = {fact.placeholder for fact in sealed.facts}
     present = _PLACEHOLDER_RE.findall(rust)
     unknown = sorted(set(present) - expected)

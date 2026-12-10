@@ -4378,6 +4378,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ieframe-rust"
+version = "0.1.0"
+dependencies = [
+ "ntdll-sys",
+ "panic-common",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "ieproxy-cargo"
 version = "0.1.0"
 dependencies = [
@@ -9509,6 +9519,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "shdocvw-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
