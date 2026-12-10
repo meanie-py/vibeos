@@ -2905,6 +2905,12 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
         // behind the channel it still holds and runs it from IoFreeAdapterChannel's loop.
         // A flusher that finds the flag set leaves: the owner's chain will see its transfer,
         // because the flag and the list are both under MapTransferSpinLock.
+        // Upstream ReactOS's usbport.c has the same loop: it issues one AllocateAdapterChannel
+        // per popped transfer on the same FdoDevice without waiting for the callback. That only
+        // holds on a uniprocessor, where a bus-master adapter calls back synchronously inside
+        // the call; one outstanding allocation per device object is the Windows contract (the
+        // block lives in the DEVICE_OBJECT), so this serializes in the driver, not the I/O
+        // manager.
         if (*FdoExtension).MapTransferBusy != 0
             || IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList))
         {
