@@ -49,3 +49,4 @@ pub mod wine_list;
 pub mod winemacros;
 
 pub mod ring;
+pub mod guid_data; // generated: tools/codegen guid-port ole32-cargo

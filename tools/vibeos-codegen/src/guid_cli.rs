@@ -8,14 +8,20 @@
 //! Several SPECs merge into one output. Every arch must have the archive and agree byte for byte
 //! with the others: GUID data has no reason to differ by arch, so a difference is a bug in a
 //! source, never something to choose between.
+//!
+//! `tools/codegen guid-port (--survey | CELL... [--write]) [--root DIR] [--arches A,B,C]`: retire
+//! a cargo cell's `guid.c` (vibeos_codegen::guid_port). Without `--write` it prints the plan.
 use std::path::PathBuf;
 use vibeos_codegen::guidlib::{
     defs_path, drift, format_guid, generate, read, render, Layout, CRATES,
 };
 
-pub const NAMES: &[&str] = &["guid-lib"];
+pub const NAMES: &[&str] = &["guid-lib", "guid-port"];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
+    if args.iter().any(|a| a == "guid-port") {
+        return run_port(args);
+    }
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
     let (mut specs, mut out, mut check, mut dump) = (Vec::new(), None, None, false);
@@ -118,4 +124,97 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     println!("guid-lib: wrote {} ({} GUIDs)", path.display(), map.len());
     Ok(0)
+}
+
+fn run_port(args: Vec<String>) -> Result<u8, String> {
+    use vibeos_codegen::guid_port;
+    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
+    let (mut cells, mut write, mut survey) = (Vec::new(), false, false);
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "guid-port" => {}
+            "--root" => root = it.next().ok_or("--root requires DIR")?.into(),
+            "--arches" => {
+                arches = it
+                    .next()
+                    .ok_or("--arches requires a list")?
+                    .split(',')
+                    .map(String::from)
+                    .collect()
+            }
+            "--write" => write = true,
+            "--survey" => survey = true,
+            s if s.starts_with('-') => return Err(format!("unexpected guid-port argument: {s}")),
+            c => cells.push(c.to_string()),
+        }
+    }
+    let arches: Vec<&str> = arches.iter().map(String::as_str).collect();
+    if survey {
+        if write || !cells.is_empty() {
+            return Err("usage: guid-port --survey [--root DIR] [--arches A,B]".into());
+        }
+        cells = guid_port::survey(&root)?;
+    } else if cells.is_empty() {
+        return Err(
+            "usage: guid-port (--survey | CELL... [--write]) [--root DIR] [--arches A,B]".into(),
+        );
+    }
+    let mut failed = 0u8;
+    for cell in &cells {
+        match guid_port::plan(&root, &arches, cell) {
+            Ok(p) => {
+                let engine: Vec<String> = p
+                    .engine
+                    .iter()
+                    .map(|(l, n)| format!("engine:{l} ({})", n.len()))
+                    .collect();
+                println!(
+                    "{cell}: {} defines {} GUIDs; keeps {} via {} + {} local{}{}",
+                    p.tu,
+                    p.defined,
+                    p.engine.values().map(|n| n.len()).sum::<usize>() + p.local.len(),
+                    if engine.is_empty() {
+                        "no engine library".into()
+                    } else {
+                        engine.join(", ")
+                    },
+                    p.local.len(),
+                    if p.local.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            " ({})",
+                            p.local.keys().cloned().collect::<Vec<_>>().join(", ")
+                        )
+                    },
+                    if p.other_tus.is_empty() {
+                        "; last TU of ".to_string() + &p.shims
+                    } else {
+                        format!("; {} keeps {}", p.shims, p.other_tus.join(", "))
+                    }
+                );
+                if write {
+                    // A cell the edits cannot read is reported and skipped; the rest still go.
+                    match guid_port::write(&root, &p) {
+                        Ok(files) => {
+                            for f in files {
+                                println!("  wrote {}", f.display());
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("{cell}: not written: {e}");
+                            failed = 1;
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("{cell}: {e}");
+                failed = 1;
+            }
+        }
+    }
+    Ok(failed)
 }

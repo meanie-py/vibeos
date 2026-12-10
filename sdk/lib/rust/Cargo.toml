@@ -1496,6 +1496,7 @@ members = [
     "wintrust-rust",
     "itss-rust",
     "d3dxof-rust",
+    "dxdiagn-rust",
 ]
 resolver = "2"
 

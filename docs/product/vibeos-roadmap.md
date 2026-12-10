@@ -683,6 +683,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
   shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
   case is the xfail that flips.
+- **wbemprox's Win32_Processor is EMPTY under QEMU's SMBIOS 2.8 tables (OPEN, found 2026-12-10
+  by fsaudit-2; observed on i386 and amd64. arm64's firmware does yield a row).** `fill_processor` skips any SMBIOS type-4 entry shorter than
+  `sizeof(struct smbios_processor)`. That packed struct is 48 bytes because it ends in the
+  SMBIOS 3.0 `core_count2`/`enabled_core_count2`/`thread_count2`. QEMU's tables are SMBIOS
+  2.8, whose type-4 entry is 0x2A (42) bytes, so the guest's one processor
+  (`rsmb types 1 3 4 16 17 19 32 0 127`, printed by the dxdiagn modrun probe in
+  `20261210-033713-SY4bxF-smoke-amd64`) produces no row. This is identical in the C
+  (`dll/win32/wbemprox/builtin.c:4020`) and the Rust, so it is upstream Wine behaviour: Wine
+  synthesizes its own 3.0 tables on Linux and never meets a 2.x entry. Fix in the Rust as an
+  exceed-the-C divergence: accept a 2.x entry (≥ 0x28 bytes) and fall back to the byte-wide
+  `core_count`/`thread_count` when `core_count2` is absent. `get_physical_processor_count`
+  already counts the entry, so only the row gate and the two `*2` reads need it. Downstream:
+  dxdiagn's Initialize took `Next`'s WBEM_S_FALSE for an object and crashed in the C. The Rust
+  now fails Initialize instead, so `dxdiagn.tree-noprocessor` (i386/amd64) stays XFAIL until
+  this lands.
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
@@ -690,6 +705,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
+  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+  compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
+  `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
+  then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
+  WARP to the hardware adapter (E_FAIL here), and `dll/win32/dcomp` is Wine's stub (E_NOTIMPL).
+  The GPU process dies on the CHECK three times and the browser exits "GPU process isn't
+  usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
+  meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
+  fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
 
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
@@ -2595,8 +2620,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   passes on arm64; `fsprobe` (renames of each kind, 52 live long names) on arm64 and amd64.
   `UCRTDIFF_FASTFAT_OPLOCK_BUGCHECKS` is now 0: rename/_wrename/_mktemp/_wmktemp/_mktemp_s/
   _wmktemp_s all grade MATCH. The plain arm64 ucrtdiff build stops at pecheck
-  (`__doserrno`/`_open_osfhandle` graded but not imported); grade through
-  `ucrt_tier2_sweep.py --takeover-from d888eadd919^`, narrowed with `UCRTDIFF_ONLY=`.
+  (`__doserrno`/`_open_osfhandle` graded but not imported); they were graded through
+  `ucrt_tier2_sweep.py --takeover-from d888eadd919^`, narrowed with `UCRTDIFF_ONLY=`. That
+  flag was removed 2026-12-10 (it rewrote CMakeLists and pre-built Microsoft's C into the
+  real build dir). Re-grade on the host with `sdk/lib/rust/ucrt-difftest`, which extracts
+  the genuine UCRT from git at its `REFERENCE_REV`.
+  **Owed, if ever needed: an in-guest ucrt re-grade** goes through `python -m
+  rustconv.c_oracle` plus a `tools/payloads/modrun` suite. That builds the C as a separate
+  `<target>_c` beside the Rust, with no build-dir rewrite. There is no in-guest Microsoft-C
+  reference until then.
 - **fastfat's `NTDDI >= WIN7` blocks are still translated ungated — OPEN (audit owed)**
   (2026-10-03). The WIN8 audit above does not cover them. Ten are oplock calls on FILE FCBs
   (valid storage, so no corruption; a behaviour divergence: key checks, `FsRtlOplockBreakH`,
@@ -3556,7 +3588,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   2026-10-03: `sdk/include/ucrt` is deleted, so "the headers the DLL is built against" is
   now sdk/include/crt, which declares less, not more. The honest source of the export
   list is `ucrtbase.spec`; the declarations for the ones mingw lacks come from git
-  history at the `--takeover-from` revision, the same place the reference C now lives.
+  history at ucrt-difftest's `REFERENCE_REV` (af738a3b14e, which still carries
+  `sdk/include/ucrt`), the same place the reference C now lives.
 
 - **`test_payload_launched` misses a launch marker that IS in its own serial log.
   ROOT-CAUSED + FIXED 2026-09-26: `restore_snapshot`'s flush ate it.** A fast payload

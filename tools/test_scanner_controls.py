@@ -4256,6 +4256,10 @@ UNCOVERED: dict[str, str] = {
     "py-syntax": "stdlib compileall; liveness is not in question",
     "ruff": "third-party linter over our python; check-tooling runs the same roots",
     "scan_nightly_surface": "no positional path arg; scans a fixed workspace root",
+    "scan_cache_key_env": (
+        "fixed workspace roots; flag/no-flag fixtures are unit tests in "
+        "tools/vibeos-lint/src/rules/cache_key_env.rs"
+    ),
     "verify_conv_macros": "needs a populated sdk/include header tree",
     "verify_lost_exports": "needs matching .spec + crate layout",
     "verify_ffi": "needs the whole workspace to resolve cross-crate ABI",

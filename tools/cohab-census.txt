@@ -869,7 +869,7 @@ dll/cpl/desk/CMakeLists.txt	1	# dibitmap.c
 dll/cpl/desk/CMakeLists.txt	1	# draw.c
 dll/cpl/desk/CMakeLists.txt	1	# effappdlg.c
 dll/cpl/desk/CMakeLists.txt	1	# general.c
-dll/cpl/desk/CMakeLists.txt	1	# guid.c stays C. It is an `initguid.h` translation unit whose whole job is EMITTING the CLSIDs
+dll/cpl/desk/CMakeLists.txt	1	# guid.c is an `initguid.h` translation unit whose whole job is EMITTING the CLSIDs as data.
 dll/cpl/desk/CMakeLists.txt	1	# misc.c
 dll/cpl/desk/CMakeLists.txt	1	# monslctl.c
 dll/cpl/desk/CMakeLists.txt	1	# muireg.c)
@@ -1164,6 +1164,9 @@ dll/directx/wine/dwrite/CMakeLists.txt	1	# scripts.c # replaced by Rust (sdk/lib
 dll/directx/wine/dwrite/CMakeLists.txt	1	# shape.c # replaced by Rust (sdk/lib/rust/dwrite-rust/src/dwrite/shape.rs)
 dll/directx/wine/dwrite/CMakeLists.txt	1	# shapers/arabic.c # replaced by Rust (sdk/lib/rust/dwrite-rust/src/dwrite/arabic.rs)
 dll/directx/wine/dwrite/CMakeLists.txt	1	# shapers/arabic_table.c # replaced by Rust (sdk/lib/rust/dwrite-rust/src/dwrite/arabic_table.rs)
+dll/directx/wine/dxdiagn/CMakeLists.txt	1	# container.c # replaced by Rust (sdk/lib/rust/dxdiagn-rust/src/dxdiagn/container.rs)
+dll/directx/wine/dxdiagn/CMakeLists.txt	1	# dxdiag_main.c # replaced by Rust (sdk/lib/rust/dxdiagn-rust/src/dxdiagn/dxdiag_main.rs)
+dll/directx/wine/dxdiagn/CMakeLists.txt	1	# provider.c # replaced by Rust (sdk/lib/rust/dxdiagn-rust/src/dxdiagn/provider.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# adapter.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/adapter.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/device.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# dxgi_main.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/dxgi_main.rs)
@@ -1304,12 +1307,12 @@ dll/shellext/zipfldr/CMakeLists.txt	1	# zippidl.cpp # replaced by Rust (sdk/lib/
 dll/win32/CMakeLists.txt	1	# exports instead of forwarding to kernelbase_ros. combase.c externs
 dll/win32/acledit/CMakeLists.txt	1	# acledit.c # replaced by Rust (sdk/lib/rust/acledit-rust/src/acledit/acledit.rs)
 dll/win32/acledit/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/acledit-rust/src/acledit/stubs.rs)
-dll/win32/aclui/CMakeLists.txt	1	# (rust_varargs_shim.c and the generated aclui_stubs.c) do not include precomp.h.
+dll/win32/aclui/CMakeLists.txt	1	# (rust_varargs_shim.c) does not include precomp.h.
 dll/win32/aclui/CMakeLists.txt	1	# aclui.c
 dll/win32/aclui/CMakeLists.txt	1	# aclui.c checklist.c misc.c sidcache.c → aclui-rust
-dll/win32/aclui/CMakeLists.txt	1	# add_pch dropped with the C: guid.c was already PCH_SKIP, and the two TUs left
+dll/win32/aclui/CMakeLists.txt	1	# add_pch dropped with the C: guid.c was already PCH_SKIP, and the TU left
 dll/win32/aclui/CMakeLists.txt	1	# checklist.c
-dll/win32/aclui/CMakeLists.txt	1	# guid.c stays C ON PURPOSE and is NOT a translation left behind. It is `#include <initguid.h>`
+dll/win32/aclui/CMakeLists.txt	1	# guid.c is `#include <initguid.h>` and nothing else: the DEFINE_GUIDs of aclui.h/objsel.h.
 dll/win32/aclui/CMakeLists.txt	1	# misc.c
 dll/win32/aclui/CMakeLists.txt	1	# rust_varargs_shim.c is a C-language gap filler, not a translation left in C: misc.c's
 dll/win32/aclui/CMakeLists.txt	1	# sidcache.c)
@@ -1878,6 +1881,7 @@ dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/
 dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
+dll/win32/ole32/CMakeLists.txt	1	# SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
 dll/win32/ole32/CMakeLists.txt	1	# antimoniker.c — replaced by Rust (ole32-rust ring/antimoniker.rs — IMoniker/IPersistStream/IROTData)
 dll/win32/ole32/CMakeLists.txt	1	# bindctx.c — replaced by Rust (ole32-rust ring/bindctx.rs — IBindCtx + bind options)
 dll/win32/ole32/CMakeLists.txt	1	# classmoniker.c — replaced by Rust (ole32-rust ring/classmoniker.rs — IMoniker over a CLSID)
@@ -2570,11 +2574,12 @@ drivers/bus/acpi/CMakeLists.txt	1	# power.c -> power.rs (Phase 3b)
 drivers/bus/pci/CMakeLists.txt	1	# Replaces add_library(pci MODULE rust_cohab_stub.c pci.rc) + set_module_type +
 drivers/bus/pci/CMakeLists.txt	1	# pci.c/fdo.c/pdo.c are translated to Rust (sdk/lib/rust/pci-rust, kept on disk
 drivers/bus/pcix/CMakeLists.txt	1	# debug.c device.c dispatch.c enum.c fdo.c hookhal.c init.c pcivrify.c pdo.c power.c utils.c
-drivers/bus/pcix/CMakeLists.txt	1	# guid.c (GUID data) + the 4 empty stub TUs stay C:
+drivers/bus/pcix/CMakeLists.txt	1	# guid.c: its GUIDs come from engine:uuid, and the two in no GUID crate
 drivers/bus/pcix/CMakeLists.txt	1	# intrface/ideintrf.c, pci/devhere.c, pci/romimage.c: no code at all (includes only), dropped.
 drivers/bus/pcix/CMakeLists.txt	1	# pcix-rust builds on PLAIN STABLE rustc. pci/id.rs faithfully translates id.c's C-variadic
-drivers/bus/pcix/CMakeLists.txt	1	# rule). 31 .c bodies are replaced by libpcix_rust.a; guid.c (GUID data instantiation,
-drivers/bus/pcix/CMakeLists.txt	1	# rust_varargs_shim.c stays C (va_arg/variadic, which stable Rust cannot define); guid.c stays C
+drivers/bus/pcix/CMakeLists.txt	1	# rule). 31 .c bodies are replaced by libpcix_rust.a, and usage.c and guid.c are Rust
+drivers/bus/pcix/CMakeLists.txt	1	# rust_varargs_shim.c stays C (va_arg/variadic, which stable Rust cannot define).
+drivers/bus/pcix/CMakeLists.txt	1	# too (below). Only rust_varargs_shim.c stays C. pcix is NOT loaded at boot (pci.sys is the live
 drivers/bus/pcix/CMakeLists.txt	1	# trampolines in rust_varargs_shim.c below, calling the fixed-arity `*_v` twins in
 drivers/bus/pcix/CMakeLists.txt	1	# usage.c: translated to pcix-rust/src/usage.rs (Haiku 5.5); inert source.
 drivers/filesystems/cdfs/CMakeLists.txt	1	# (cdfs-rust/src/filobsup.rs). cdprocssrc.c is dropped: it only #includes cdprocs.h,
@@ -2692,14 +2697,14 @@ drivers/serial/pl011/CMakeLists.txt	1	# add_library(pl011 MODULE pl011.c) # body
 drivers/serial/pl011/CMakeLists.txt	1	# pl011.c (the minimal ARM64 PL011 UART driver) is translated to Rust
 drivers/serial/pl011/CMakeLists.txt	1	# pl011.sys — Rust cohabitation flip (pl011.c -> sdk/lib/rust/pl011-rust)
 drivers/serial/serial/CMakeLists.txt	1	# circularbuffer/cleanup/close/create/devctrl/info/legacy/misc/pnp/power/rw/serial.c
-drivers/serial/serial/CMakeLists.txt	1	# replaced by Rust (serial-rust); guid.c stays C (GUID data TU). NOT boot-loaded in smoke
+drivers/serial/serial/CMakeLists.txt	1	# replaced by Rust (serial-rust); guid.c's two GUIDs come from engine:uuid
 drivers/setup/blue/CMakeLists.txt	1	# blue.c # replaced by Rust (sdk/lib/rust/blue-rust/src/blue/blue.rs)
 drivers/setup/blue/CMakeLists.txt	1	# font.c # replaced by Rust (sdk/lib/rust/blue-rust/src/blue/font.rs)
 drivers/storage/class/cdrom/CMakeLists.txt	1	# aacs.c autorun.c cdrom.c common.c init.c ioctl.c mmc.c pnppower.c scratch.c sense.c zpodd.c
 drivers/storage/class/cdrom/CMakeLists.txt	1	# data.c # replaced by Rust (sdk/lib/rust/cdrom-rust/src/data/mod.rs)
-drivers/storage/class/cdrom/CMakeLists.txt	1	# data.c (the CDROM data tables the Rust modules reference) + guid.c (GUID data
 drivers/storage/class/cdrom/CMakeLists.txt	1	# data.c's tables are Rust too (cdrom-rust/src/data, generated by `rustconv data-port`).
-drivers/storage/class/cdrom/CMakeLists.txt	1	# guid.c stays C: its GUIDs are DEFINE_GUIDs in the headers it includes under INITGUID,
+drivers/storage/class/cdrom/CMakeLists.txt	1	# data.c's tables are Rust too, and guid.c's GUIDs are linked from the engine GUID
+drivers/storage/class/cdrom/CMakeLists.txt	1	# guid.c: its GUIDs (DEFINE_GUIDs and DEVPROPKEYs of the headers it includes under
 drivers/storage/class/cdrom/CMakeLists.txt	1	# rust_dbgprint_shim.c: translated to cdrom-rust/src/cshim.rs (Haiku 5.5, $0.05); inert source.
 drivers/storage/class/classpnp/CMakeLists.txt	1	# dummy.c + ntoskrnl-vista-rust + compiler-builtins-mem (memcmp) + clang_rt
 drivers/storage/class/disk/CMakeLists.txt	1	# data.c disk.c diskwmi.c geometry.c pnp.c # all replaced by Rust (disk-rust); kept on disk
@@ -2756,8 +2761,8 @@ drivers/storage/ide/uniata/CMakeLists.txt	1	# rust_varargs_shim.c stays: it is o
 drivers/storage/mountmgr/CMakeLists.txt	1	# database.c device.c mountmgr.c notify.c point.c symlink.c uniqueid.c # all replaced by Rust (mountmgr-rust); kept on disk
 drivers/storage/partmgr/CMakeLists.txt	1	# DriverEntry + FDO PnP/power/layout IOCTLs, utils.c ForwardIrpAndForget +
 drivers/storage/partmgr/CMakeLists.txt	1	# The partition manager (partition.c PartitionCreateDevice + PDO PnP/IOCTL, partmgr.c
-drivers/storage/partmgr/CMakeLists.txt	1	# disk per the never-delete rule. guid.c (GUID data + the C TU) stays C.
-drivers/storage/partmgr/CMakeLists.txt	1	# guid.c (the DEFINE_GUID data the Rust modules reference as extern statics, and the C
+drivers/storage/partmgr/CMakeLists.txt	1	# disk per the never-delete rule. guid.c too (inert; see above).
+drivers/storage/partmgr/CMakeLists.txt	1	# guid.c's GUIDs come from engine:ioevent/wdmguid and partmgr-rust/src/guid_data.rs
 drivers/storage/partmgr/CMakeLists.txt	1	# list(APPEND SOURCE partition.c partmgr.c utils.c) # replaced by Rust (partmgr-rust)
 drivers/storage/partmgr/CMakeLists.txt	1	# partition.c / partmgr.c / utils.c bodies replaced by Rust (partmgr-rust), kept on
 drivers/storage/partmgr/CMakeLists.txt	1	# partmgr.sys — Rust cohabitation flip (partition.c/partmgr.c/utils.c -> partmgr-rust)
