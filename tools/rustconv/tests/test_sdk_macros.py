@@ -541,13 +541,14 @@ def test_widl_struct_return_wrapper_hides_the_ret_out_param():
         "GetPixelFormat",
         ([("__ret", "*mut D2D1_PIXEL_FORMAT")], "*mut D2D1_PIXEL_FORMAT"),
     )
-    assert "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT" in got
+    assert (
+        "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT"
+        in got
+    )
     assert "let mut __ret: D2D1_PIXEL_FORMAT = core::mem::zeroed();" in got
     assert "*((*(*This).lpVtbl).GetPixelFormat.unwrap_unchecked())(This, &mut __ret)" in got
     # An ordinary method keeps the vtable's signature verbatim.
-    plain = _render_wrapper(
-        "IUnknown_Release", "IUnknown", "Release", ([], "ULONG")
-    )
+    plain = _render_wrapper("IUnknown_Release", "IUnknown", "Release", ([], "ULONG"))
     assert "fn IUnknown_Release(This: *mut IUnknown) -> ULONG" in plain
     assert "__ret" not in plain
 
@@ -577,8 +578,9 @@ pub struct IFoo2 {
 
 def test_a_void_pointer_slot_takes_a_reference(monkeypatch):
     """guiddef.h's IsEqualIID is `!memcmp(riid1, riid2, sizeof(GUID))` and callers pass
-    `&IID_IUnknown`: inetcomm had 39 E0606 from `(&IID_X) as _` into memcmp's `void *`. The
-    reference casts to a pointer to its own type first; a literal NULL still infers in one step.
+    `&IID_IUnknown`: inetcomm hit E0606 at its 43 call sites from `(&IID_X) as _` into
+    memcmp's `void *`. The reference casts to a pointer to its own type first; a literal NULL
+    still infers in one step.
     """
     monkeypatch.setattr(
         sdk_macros,

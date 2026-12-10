@@ -29,7 +29,7 @@ def test_token_spent_on_another_call_is_rejected():
     rust = (
         "fn f(iface: *mut I, psz: *const i8) {\n"
         "    let This = impl_from_IMimeBody(iface);\n"
-        "    FIXME!(\"%p %s\", This, __RUSTCONV_CALL_0000__(psz));\n}"
+        '    FIXME!("%p %s", This, __RUSTCONV_CALL_0000__(psz));\n}'
     )
     with pytest.raises(CallSealError, match="also written by NAME.*impl_from_IMimeBody"):
         unseal_calls(rust, _sealed("impl_from_IMimeBody"))

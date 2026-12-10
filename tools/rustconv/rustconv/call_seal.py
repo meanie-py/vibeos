@@ -1147,11 +1147,11 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         findings.append("not exactly once: " + ", ".join(duplicates))
     if unknown:
         findings.append("invented: " + ", ".join(unknown))
-    extra = _extra_calls_by_name(
-        exec_text, sealed, replicable, allowed_duplicates
-    )
+    extra = _extra_calls_by_name(exec_text, sealed, replicable, allowed_duplicates)
     if extra:
-        findings.append("callee also written by NAME (one call more than the C): " + ", ".join(extra))
+        findings.append(
+            "callee also written by NAME (one call more than the C): " + ", ".join(extra)
+        )
     shifted = _arity_disagreements(exec_text, sealed)
     if shifted:
         findings.append("wrong call site (argument count): " + ", ".join(shifted))
