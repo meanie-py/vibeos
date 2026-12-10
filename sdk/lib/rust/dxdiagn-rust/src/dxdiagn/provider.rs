@@ -3330,7 +3330,9 @@ unsafe extern "C" fn build_directshowfilters_tree(node: *mut IDxDiagContainerImp
                 continue;
             }
 
-            while IEnumMoniker_Next(
+            // The C is this same `while` with `i++` last in the body, so a skipped invalid filter
+            // does not use up an index: continuing past the increment is the C's behaviour.
+            while IEnumMoniker_Next( // nolint: dowhile-continue (C is a while with i++ last; the skip is intended)
                 pEnum,
                 1,
                 &raw mut pMoniker,
