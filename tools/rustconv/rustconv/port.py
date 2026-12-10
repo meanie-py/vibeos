@@ -3399,9 +3399,7 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
         count=1,
         flags=re.M,
     )
-    m = re.search(
-        rf"^\s*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S
-    )
+    m = re.search(rf"^\s*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S)
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
@@ -3894,8 +3892,10 @@ def _flip_template_cells(state: dict, t: _CellTemplate, started: float) -> None:
         if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
             cargo_toml.write_text(toml_new)
             main_rs.write_text(main_new)
-    print(f"flip: {len(t.instances)} cell(s) now link {state['crate']}: "
-          + ", ".join(t.prefix + i for i in t.instances))
+    print(
+        f"flip: {len(t.instances)} cell(s) now link {state['crate']}: "
+        + ", ".join(t.prefix + i for i in t.instances)
+    )
     _record(state, "flip", started, changed=changed, cells=len(t.instances))
     _refresh_clib_recipes()
     print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")

@@ -987,7 +987,8 @@ def restore_leading_prints(src: str, macros: set[str]) -> tuple[str, int]:
             rendered.append(r)
         if not ok:
             continue
-        indent = re.match(r"\n?([ \t]*)", head[open_ + 1 :]).group(1) or "    "
+        lead = re.match(r"\n?([ \t]*)", head[open_ + 1 :])
+        indent = (lead.group(1) if lead else "") or "    "
         if at == open_ + 1:
             text = "\n" + "".join(f"{indent}{r}\n" for r in rendered)
             text = text.rstrip("\n")

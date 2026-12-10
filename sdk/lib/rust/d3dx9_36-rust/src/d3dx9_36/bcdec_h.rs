@@ -1538,8 +1538,7 @@ pub unsafe extern "C" fn bcdec_bc5(
     bcdec__smooth_alpha_block(compressedBlock, decompressedBlock, destinationPitch, 2);
     bcdec__smooth_alpha_block(
         (compressedBlock as *const u8).add(8) as *const core::ffi::c_void,
-        // C: ((char*)decompressedBlock) + 1 -- the green channel, one BYTE on.
-        decompressedBlock.byte_add(1),
+        decompressedBlock.byte_add(1), // nolint: magic-offset (C: ((char*)decompressedBlock) + 1, the green channel byte)
         destinationPitch,
         2,
     );

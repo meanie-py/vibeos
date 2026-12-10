@@ -36,6 +36,23 @@ is a lead.
 
 ---
 
+## RESUME HERE (2026-12-10; branch `upstream-sync-d3dx9`, worktree `vibeos-d3dx9`)
+
+- **d3dx9_36 is FLIPPED at wine-11.23.** All 20 cells (`d3dx9_24`..`d3dx9_43`) link one `d3dx9_36-rust` body. Per-cell behaviour comes from `__d3dx9_sdk_version` in `sdk_version.c`: D3DXCheckVersion, shader compile flags, the vkd3d path, and the effect vtable (`ID3DXEffectVtbl_v24` for versions below 26).
+  - `sdk_version.c` also defines the version-gated IIDs. dxguid's mingw values differ (field manual: "A flipped `<initguid.h>` TU's GUIDs resolve to dxguid's DIFFERENT values"), so the cells link `body` before `engine:dxguid`.
+  - Built on all three arches. Smoke x3 green on each: amd64 `20261210-143130-AtiaEl`, i386 `20261210-143130-SX1KxH`, arm64 `20261210-144521-2xCZDd`.
+  - It sits on top of the DX tip `0bc7723a7da`, still queued at the integrator. If that tip bounces, fix it here: the dxsync worktree's build outputs were pruned 2026-12-10.
+- **Spend:** d3dx9 about $1.55 (Haiku). The DX/msxml3 line stands at about $3.91 of $60.
+- **Tooling done on this lane:**
+  - `port flip` handles template cells (one body, N cells).
+  - `integrate` restores LEADING prints the model dropped: 400 restored.
+  - `win32macros`' `__wine_dprintf` promotes varargs the way C does: f32 becomes f64, narrow ints become c_int.
+- **Owed:**
+  1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
+  2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
+  3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
+  4. An arm64 build panicked once in host-jobs while running spec2def for amstream ("comparison function does not correctly implement a total order"). The rerun passed. host-jobs has no `sort_by`; the comparator is still unfound.
+
 ## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
 
 - **Landing:** `upstream-sync-dx @ 73b8de1dff2` was sent to merge-integrator on 2026-12-09. It is the DirectX re-intake at wine-11.23: C sync, vkd3d 2.2, and the Rust for d3d8, d3d9, d3d10, d3d11, dxgi, ddraw and d3dwine, with origin/master 12b77dac953 merged in. Check it with `./vibeos-cli land-status --tip 73b8de1dff2`.
