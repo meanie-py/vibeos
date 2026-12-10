@@ -162,7 +162,7 @@ pub fn execute(
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
     let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
-    append(root, &record, kept(&ticket.meta, profile))?;
+    append(root, &record, kept(&ticket.meta, profile, &observation))?;
     Ok(exit)
 }
 /// What the sampler saw of a cached request's daemon side. A cache HIT runs no worker,
@@ -192,14 +192,34 @@ fn json_opt(v: Option<usize>) -> String {
 /// Whether a record also goes to the long-lived `job-metrics-kept.jsonl`. The main log
 /// turns over in minutes (64 MiB is ~6 min of a busy fleet's compiles), so a profile
 /// reading could not be traced to its job an hour later. Kept: every job that is not a
-/// per-unit compile or link (lint, test, gate checks…: a few hundred a day), and any job
-/// that MOVED an existing profile. A key's first recording is not a move; that is every
-/// one-shot compile.
-pub(crate) fn kept(meta: &str, profile: (Option<usize>, Option<usize>)) -> bool {
+/// per-unit compile or link (lint, rust, test, gate checks…: a few hundred a day), and a
+/// per-unit job that moved its profile MATERIALLY.
+///
+/// "Moved at all" was the first rule, and it kept the whole fleet. A unit's key is
+/// shared by every worktree that compiles that file, so it is NOT recorded once: each
+/// lane's rebuild re-records it and the max-of-5 window shifts by a hair. On
+/// 2026-12-10 that was 4,801 compile "moves" in five minutes, median 0.2%, and the
+/// 48 MiB file held five minutes instead of a week. A move that changes the
+/// reservation by less than `MATERIAL_KIB` or a quarter is not one admission can feel.
+///
+/// Also kept: a cached request whose daemon side was seen COMPILING (`cache_observation`
+/// worker / exited / none_long). Those are the server-side rustc peaks the 4 GiB rust
+/// floor must be judged against, and they are a few per busy half-hour, while keeping
+/// every rustc record would be 75-315 MiB a day. Hits (`none_short`) say nothing about
+/// a compiler's peak.
+pub(crate) fn kept(
+    meta: &str,
+    profile: (Option<usize>, Option<usize>),
+    observation: &str,
+) -> bool {
     let per_unit = meta.contains("\"kind\":\"compile\"") || meta.contains("\"kind\":\"link\"");
-    let moved = matches!(profile, (Some(before), Some(after)) if before != after);
-    !per_unit || moved
+    let material = matches!(profile, (Some(before), Some(after))
+        if before.abs_diff(after) >= (before / 4).max(MATERIAL_KIB));
+    let compiled = matches!(observation, "\"worker\"" | "\"exited\"" | "\"none_long\"");
+    !per_unit || material || compiled
 }
+
+const MATERIAL_KIB: usize = 128 * 1024;
 
 const MAIN_CAP: u64 = 64 * 1024 * 1024;
 /// About a week: 2026-12-10's first hours wrote ~1.1 MB per 3 h (675 records), so 48 MiB
@@ -258,12 +278,21 @@ mod tests {
         let lint = "\"kind\":\"lint\"";
         let compile = "\"kind\":\"compile\"";
         let link = "\"kind\":\"link\"";
-        assert!(kept(lint, (None, Some(5))));
-        assert!(kept(lint, (None, None)), "even with no peak recorded");
-        assert!(!kept(compile, (None, Some(5))), "a one-shot unit's first recording");
-        assert!(!kept(link, (Some(5), Some(5))), "an unchanged profile");
-        assert!(kept(compile, (Some(5), Some(9))), "a move is kept whatever the kind");
-        assert!(kept(link, (Some(9), Some(7))));
+        assert!(kept(lint, (None, Some(5)), "null"));
+        assert!(kept(lint, (None, None), "null"), "even with no peak recorded");
+        assert!(!kept(compile, (None, Some(5)), "null"), "a one-shot unit's first recording");
+        assert!(!kept(link, (Some(5), Some(5)), "null"), "an unchanged profile");
+        let g = 1024 * 1024;
+        assert!(kept(compile, (Some(g), Some(2 * g)), "null"), "a material move is kept whatever the kind");
+        assert!(kept(link, (Some(2 * g), Some(g)), "null"));
+        assert!(!kept(compile, (Some(g), Some(g + 2048)), "null"), "a fleet re-record's hair-shift");
+        assert!(!kept(link, (Some(100 * 1024), Some(200 * 1024)), "null"), "doubled, but under 128 MiB");
+        assert!(!kept(compile, (Some(8 * g), Some(9 * g)), "null"), "1 GiB on 8 is under a quarter");
+        // A cache miss that ran a compiler is kept for the rust-floor evidence; a hit is not.
+        for seen in ["\"worker\"", "\"exited\"", "\"none_long\""] {
+            assert!(kept(compile, (Some(g), Some(g)), seen), "{seen}");
+        }
+        assert!(!kept(compile, (Some(g), Some(g)), "\"none_short\""), "a cache hit");
     }
 
     #[test]
