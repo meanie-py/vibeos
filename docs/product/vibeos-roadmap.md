@@ -657,6 +657,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
+  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
+  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
+  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
+  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
+  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
+  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
+  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
+  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
+  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
+  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
+  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
+  case is the xfail that flips.
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
