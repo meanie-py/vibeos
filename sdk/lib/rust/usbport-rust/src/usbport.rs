@@ -1218,12 +1218,10 @@ pub unsafe extern "system" fn USBPORT_IsrDpc(
     InterruptEnable = (((*FdoExtension).Flags as u32 & USBPORT_FLAG_INTERRUPT_ENABLED as u32)
         == USBPORT_FLAG_INTERRUPT_ENABLED as u32) as i32 as BOOLEAN;
 
-    crate::epstats::interrupt_dpc(true);
     ((*Packet).InterruptDpc.expect("non-null function pointer"))(
         (*FdoExtension).MiniPortExt,
         InterruptEnable,
     );
-    crate::epstats::interrupt_dpc(false);
 
     KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*FdoExtension).MiniportInterruptsSpinLock) as *mut usize);
 
@@ -2512,7 +2510,6 @@ pub unsafe extern "system" fn USBPORT_InvalidateEndpoint(
     Endpoint = (MiniPortEndpoint as usize)
         .wrapping_sub(core::mem::size_of::<USBPORT_ENDPOINT>())
         as PUSBPORT_ENDPOINT;
-    crate::epstats::invalidated(Endpoint);
 
     USBPORT_InvalidateEndpointHandler(
         FdoDevice,

@@ -1,17 +1,17 @@
 //! Opt-in per-endpoint service counters, for "why does this endpoint crawl?".
 //!
 //! Tripwire token `USBPORT_EPSTATS=1`. Off, every hook is one relaxed load. On, usbport counts,
-//! per endpoint, how it was told about completions (the miniport's InvalidateEndpoint callback
-//! from inside the interrupt DPC, or from anywhere else -- the 500 ms timer's CheckController
-//! poll, chiefly) and how it then serviced them (the DPC's endpoint walk did the work, or skipped
-//! it as locked or not ACTIVE; the worker thread did it, or found it busy), and the timer prints
-//! a line per endpoint every ~10 s with that and the endpoint's live state.
+//! per endpoint, how it serviced work (the DPC's endpoint walk did it, or skipped it as locked or
+//! not ACTIVE; the worker thread did it, or found it busy), and the timer prints a line per
+//! endpoint every ~10 s with that and the endpoint's live state, plus the FDO's DMA map queue.
+//! (Not counted: which path reported a completion. Our xHCI miniport always invalidates with a
+//! NULL endpoint, so a per-endpoint count of that could only read zero.)
 //!
 //! Built for the -smp 2 second-disk starvation (usbstorm, 2026-12-10): one usb-storage disk ran
 //! ~900 reads/s and the other ~0.5 on the same xHCI, at -smp 2 only. ~1.5 s per read is three
 //! phases at the timer's 500 ms, i.e. that disk's endpoints looked serviced only by the timer.
 
-use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 
 use crate::types::*;
 use ntkrnl_sys::driver_ddk::DbgPrint;
@@ -19,24 +19,18 @@ use ntkrnl_sys::ke::{KeAcquireSpinLockAtDpcLevel, KeReleaseSpinLockFromDpcLevel}
 use ntkrnl_sys::ddk::LIST_ENTRY;
 
 static ON: AtomicBool = AtomicBool::new(false);
-/// Depth of the miniport's InterruptDpc call: an invalidation inside it is interrupt-driven.
-/// One global, not per CPU: a timer-path invalidation on the other CPU during that window is
-/// miscounted as interrupt-driven, which is rare and only blurs, never invents, a starvation.
-static IN_INTERRUPT_DPC: AtomicI32 = AtomicI32::new(0);
 static TICKS: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub enum Kind {
-    InvalidatedInInterrupt,
-    InvalidatedElsewhere,
     DpcWorked,
     DpcSkippedLocked,
     DpcSkippedState,
     ThreadWorked,
     ThreadBusy,
 }
-const KINDS: usize = 7;
+const KINDS: usize = 5;
 const SLOTS: usize = 16;
 
 struct Slot {
@@ -67,25 +61,6 @@ pub unsafe fn init() {
 #[inline]
 pub fn on() -> bool {
     ON.load(Relaxed)
-}
-
-pub fn interrupt_dpc(enter: bool) {
-    if on() {
-        IN_INTERRUPT_DPC.fetch_add(if enter { 1 } else { -1 }, Relaxed);
-    }
-}
-
-pub fn invalidated(endpoint: PUSBPORT_ENDPOINT) {
-    if on() {
-        note(
-            endpoint,
-            if IN_INTERRUPT_DPC.load(Relaxed) > 0 {
-                Kind::InvalidatedInInterrupt
-            } else {
-                Kind::InvalidatedElsewhere
-            },
-        );
-    }
 }
 
 pub fn note(endpoint: PUSBPORT_ENDPOINT, kind: Kind) {
@@ -128,7 +103,7 @@ pub unsafe fn tick(fdo: PUSBPORT_DEVICE_EXTENSION) {
         let c = |k: Kind| slot.counts[k as usize].load(Relaxed);
         let nonempty = |l: *mut LIST_ENTRY| ((*l).Flink != l) as u32;
         DbgPrint(
-            b"[EPSTATS] ep %p flags %x state %u/%u lock %d lists p%u t%u c%u worker %u | inv intr %u other %u | dpc work %u locked %u state %u | thread work %u busy %u\n\0"
+            b"[EPSTATS] ep %p flags %x state %u/%u lock %d lists p%u t%u c%u worker %u | dpc work %u locked %u state %u | thread work %u busy %u\n\0"
                 .as_ptr()
                 .cast(),
             ep,
@@ -140,8 +115,6 @@ pub unsafe fn tick(fdo: PUSBPORT_DEVICE_EXTENSION) {
             nonempty(core::ptr::addr_of_mut!((*ep).TransferList)),
             nonempty(core::ptr::addr_of_mut!((*ep).CancelList)),
             (!(*ep).WorkerLink.Flink.is_null()) as u32,
-            c(Kind::InvalidatedInInterrupt),
-            c(Kind::InvalidatedElsewhere),
             c(Kind::DpcWorked),
             c(Kind::DpcSkippedLocked),
             c(Kind::DpcSkippedState),
@@ -150,4 +123,13 @@ pub unsafe fn tick(fdo: PUSBPORT_DEVICE_EXTENSION) {
         );
     }
     KeReleaseSpinLockFromDpcLevel(lock);
+    // A transfer waiting for a DMA adapter channel sits on the FDO's MapTransferList, on no
+    // endpoint list, so the lines above cannot see it.
+    let map = core::ptr::addr_of_mut!((*fdo).MapTransferList) as *mut LIST_ENTRY;
+    DbgPrint(
+        b"[EPSTATS] fdo %p map list %u busy %d\n\0".as_ptr().cast(),
+        fdo,
+        ((*map).Flink != map) as u32,
+        (*fdo).MapTransferBusy,
+    );
 }
