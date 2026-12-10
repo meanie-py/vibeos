@@ -15,7 +15,10 @@ use crate::mscoree::corruntimehost::runtimehost_uninit;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
+// rpcproxy.h under USE_NEW_WINE_REGISTER_RESOURCES (this module's CMakeLists defines it):
+// `#define __wine_register_resources __wine_register_resources_new`, declared `__cdecl`.
+// The translation said "system", which on i386 is the undefined `___wine_register_resources_new@0`.
+extern "C" {
     #[link_name = "__wine_register_resources_new"]
     fn __wine_register_resources() -> HRESULT;
 }

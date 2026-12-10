@@ -612,6 +612,30 @@ def lower_c_enums(src: str) -> tuple[str, list[str]]:
     return src, lowered
 
 
+def drop_enum_alias_globs(src: str) -> tuple[str, list[str]]:
+    """`pub use parse_state::*;` beside `pub type parse_state = c_uint;` -> gone.
+
+    The model writes the Rust-enum idiom (`use E::*` to bring variants into scope) after it has
+    already lowered the C enum to an integer alias plus bare consts. A type alias is not a
+    module, so the glob fails (E0432) -- and a failed glob import makes rustc hide EVERY
+    unresolved-name error in the file: mscoree's config.rs reported 27 errors with 447 behind
+    it, and `port macros` then lowered nothing because it saw no missing names.
+    """
+    aliases = set(re.findall(r"(?m)^\s*pub type (\w+)\s*=\s*[\w:]+\s*;", src))
+    if not aliases:
+        return src, []
+    dropped: list[str] = []
+
+    def repl(m: re.Match[str]) -> str:
+        if m.group(1) not in aliases:
+            return m.group(0)
+        dropped.append(m.group(1))
+        return ""
+
+    src = re.sub(r"(?m)^[ \t]*(?:pub(?:\(crate\))? )?use (?:self::)?(\w+)::\*;[ \t]*\n", repl, src)
+    return src, dropped
+
+
 _CONST_OF_TYPE = re.compile(r"^pub const (\w+): (\w+) = ", re.M)
 
 
@@ -1279,6 +1303,7 @@ def integrate(
     src, report.dropped_bad_imports = drop_unknown_substrate_imports(src, crate.parent)
     src, report.indexed_offsets = route_indexed_offset_of(src)
     src, report.enums_lowered = lower_c_enums(src)
+    src, _alias_globs = drop_enum_alias_globs(src)
     src, report.enum_paths = resolve_enum_paths(src, crate_enum_consts(crate))
     src, _self_imports = drop_self_imports(src, module)
     src, report.dropped_shadowing_imports = drop_shadowing_crate_imports(

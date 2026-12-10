@@ -13247,6 +13247,7 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winternl\.h'
                       --allowlist-file '.*combase[/\\].*\.h'
+                      --allowlist-file '.*[/\\]combaseapi\.h'
                       --allowlist-file '.*[/\\]propidl\.h'
                       --allowlist-file '.*[/\\]rpcdce\.h'
                       --allowlist-file '.*[/\\]rpcdcep\.h'
@@ -13273,6 +13274,7 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winternl\.h'
                       --allowlist-file '.*combase[/\\].*\.h'
+                      --allowlist-file '.*[/\\]combaseapi\.h'
                       --allowlist-file '.*[/\\]propidl\.h'
                       --allowlist-file '.*[/\\]rpcdce\.h'
                       --allowlist-file '.*[/\\]rpcdcep\.h'
@@ -13305,6 +13307,10 @@ case "$DRIVER" in
     # only adds declarations, so it is safe for every TU of the group.
     if [ "$DRIVER" = combase ]; then
       WRAPPER_INC=$'#define USE_COM_CONTEXT_DEF\n'"$WRAPPER_INC"
+      # objidl.h includes the GENERATED objidlbase.h, home of IMultiQI, IClientSecurity,
+      # IServerSecurity, IGlobalOptions, IComThreadingInfo, IPSFactoryBuffer and
+      # IRpcProxyBuffer, which combase implements and calls (derive allowlisted only objidl.h).
+      ALLOW_FILES+=( --allowlist-file '.*[/\\]objidlbase\.h' )
     fi
     # rpc.c includes <wine/irot.h> (the generated IROT client: IrotHandle, IrotCookie,
     # MonikerComparisonData, InterfaceData/List), but the derived allowlist only named irpcss.h.
@@ -13313,6 +13319,14 @@ case "$DRIVER" in
     fi
     # <<< hand
     ;;
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh combase
+  #   TYPES_STEM=types_1 gen_driver_types.sh combase-types_1
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
   # generate one pass per group — all into the same crate:
@@ -13367,7 +13381,8 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]uiautomationcoreapi\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]wine[/\\]iaccessible2\.h'
-                  --allowlist-file '.*uiautomationcore[/\\].*\.h' )
+                  --allowlist-file '.*uiautomationcore[/\\].*\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     EXTRA_BL_ITEMS=( list )
