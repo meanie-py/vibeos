@@ -1,0 +1,42 @@
+# dxdiagn (dll/directx/wine/dxdiagn -> dxdiagn-rust). The provider builds a tree describing the
+# machine (system info, display devices, sound, DirectShow filters, DirectX files) and its
+# containers walk it by index and by dotted path. This dumps the whole tree -- every property's
+# VARIANT type and value -- and grades Initialize's checks and the container API's edges
+# (index past the end, short buffers, NULLs, dotted paths). The clock and the page file move
+# between the two runs, so those properties print their type only.
+# One probe (probes/dxdiagn.c), staged twice: as dxdiagn_c.exe it loads the pre-flip C
+# (dxdiagn_c.dll, from c_oracle.cmake) beside it, under any other name the system dxdiagn.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dxdiagn
+variants:
+  c: '%SystemRoot%\bin\modrun\dxdiagn_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dxdiagn_probe.exe'
+ninja: [dxdiagn_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dxdiagn-{arch}.exe', dest: bin/modrun/dxdiagn_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dxdiagn-{arch}.exe', dest: bin/modrun/dxdiagn_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dxdiagn/dxdiagn_c.dll', dest: bin/modrun/dxdiagn_c.dll}
+cases:
+  - id: logic
+    expect: ['factory hr=00000000', 'create hr=00000000', 'init version hr=80070057', 'rsmb size', 'probe done']
+    timeout: 180
+  # The real Initialize and the whole tree: every container and property, compared line for
+  # line. arm64's firmware gives wbemprox a Win32_Processor, so both variants build it -- this
+  # is where the tree is graded (it found the Rust's inverted `!lstrcmpW(L"conf.exe", ..)`,
+  # which reported NetMeeting running whenever any other process was).
+  - id: tree
+    args: tree
+    arches: [arm64]
+    expect: ['init hr=00000000', 'root hr=00000000', 'path "DxDiag_SystemInfo" hr=00000000', 'probe done']
+    timeout: 300
+  # The same on x86, where QEMU's SMBIOS 2.8 processor entry is shorter than wbemprox's
+  # SMBIOS 3.0 struct and Win32_Processor is EMPTY (roadmap: "wbemprox's Win32_Processor is
+  # EMPTY"). fill_processor_information takes Next's WBEM_S_FALSE for an object and the C calls
+  # IWbemClassObject_Get on NULL; the Rust fails Initialize instead, as for every other WMI
+  # failure there. When wbemprox accepts 2.x entries this XPASSes: fold it into `tree` then.
+  - id: tree-noprocessor
+    args: tree
+    arches: [i386, amd64]
+    expect: ['probe done']
+    timeout: 300
+    xfail: "the C calls IWbemClassObject_Get on a NULL object when wbemprox's Win32_Processor view is empty (fill_processor_information)"

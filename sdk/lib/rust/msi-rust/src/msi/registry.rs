@@ -2487,7 +2487,7 @@ unsafe extern "C" fn fetch_user_component(
         {
             if (wcscmp(usersid, RUSTCONV_WSTR_32E57A026F28.as_ptr()) != 0
                 && wcscmp(usersid, user.as_mut_ptr()) != 0)
-                || wcscmp(RUSTCONV_WSTR_AB2E5497B5D9.as_ptr(), user.as_mut_ptr()) != 0
+                || wcscmp(RUSTCONV_WSTR_AB2E5497B5D9.as_ptr(), user.as_mut_ptr()) == 0
             {
                 i = i.wrapping_add(1);
                 len_user = ARRAY_SIZE!(user) as DWORD;
