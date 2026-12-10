@@ -146,12 +146,14 @@ const STATUS_NOT_LOCKED: NTSTATUS = 0xC000002Au32 as i32;
 const MAP_PROCESS: ULONG = 1;
 const MAP_SYSTEM: ULONG = 2;
 const VadWriteWatch: u32 = 4;
-// internal/{i386,arm64}/mm.h: 21; internal/amd64/mm.h: 53. A single 21 made amd64 reject
-// ZeroBits 22..=53 that its C accepts.
-#[cfg(target_arch = "x86_64")]
-const MI_MAX_ZERO_BITS: u32 = 53;
-#[cfg(not(target_arch = "x86_64"))]
-const MI_MAX_ZERO_BITS: u32 = 21;
+// The raw ZeroBits COUNT is capped at 21 on every arch, diverging from ReactOS's amd64 C.
+// internal/amd64/mm.h's 53 is the cap on the EFFECTIVE count: 64-bit Windows adds 32 to a
+// nonzero count ("the upper (32 + ZeroBits) bits must be zero", apitests/ntdll/
+// NtMapViewOfSection.c:111), and 32 + 21 = 53. virtual.c:4518 compares the raw count with 53
+// and so accepts 22..=53, which Windows rejects with STATUS_INVALID_PARAMETER_3: kmtest
+// ZwAllocateVirtualMemory.c:124 asserts it (batch 326 went red on amd64 when this was 53).
+// Counts >= 32 are a mask on x64 Windows 8.1+; that is not implemented here.
+const MI_MAX_ZERO_BITS: u32 = 21; // nolint: const-vs-clang (raw-count cap, not amd64 mm.h's effective 53; see above)
 const MEM_RESET: ULONG = 0x00080000;
 const MEM_PHYSICAL: ULONG = 0x00400000;
 const MEM_WRITE_WATCH: ULONG = 0x00200000;
