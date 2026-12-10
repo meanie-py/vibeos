@@ -31,10 +31,9 @@ add_pch(services_c services.h "")
 # The Rust-cohab stub is self-contained — keep the PCH out of it.
 set_source_files_properties(services_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
-# services.rc is LOAD-BEARING (localized STRINGTABLEs + version info). Keep
-# cmake compiling it via a resource-only OBJECT library; the cargo link reuses
-# the .res through reactos-link .resource_built() (the userinit/winlogon .res
-# pattern). services is win32gui UNICODE, so — like userinit_res — UNICODE.
+# services.rc is LOAD-BEARING (localized STRINGTABLEs + version info).
+# services-cargo compiles it in-cargo through reactos-link's .rc(), UNICODE like
+# userinit.
 
 # --- Rust cohabitation (services-rust) ------------------------------------
 # The 8 flipped SCM .c (config/controlset/database/driver/groupdb/lock/
@@ -46,7 +45,7 @@ set_source_files_properties(services_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEAD
 # The CRT/libpseh statics + oldnames the cargo link reuses live in sdk/lib
 # (configured after base/), so DEPENDS on their .a FILE paths for parallel-build
 # ordering. The 8 import libs are generated in-cargo from .spec. The residue
-# (services_c) + the .res (services_res) are in-scope target names.
+# (services_c) is an in-scope target name.
 
 add_cargo_module(services services-cargo services.exe
     KIND win32exe
