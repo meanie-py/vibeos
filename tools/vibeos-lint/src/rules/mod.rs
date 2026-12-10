@@ -144,6 +144,7 @@ pub mod varargs_shim_parity;
 pub mod const_contradictions;
 pub mod const_vs_island;
 pub mod const_vs_own_island;
+pub mod cache_key_env;
 pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
@@ -553,6 +554,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // baseline above while it stopped GUI setup on every install, so this half is gated
         // against a short reviewed baseline of per-file meanings only.
         Box::new(const_within_crate::ConstWithinCrate),
+        // A compile-time read of host-jobs' per-request marker would enter sccache's key and
+        // turn every cached compile into a miss (native Rust rule, rules/cache_key_env.rs).
+        Box::new(cache_key_env::CacheKeyEnv),
         // The ORACLE-BEARING half, and the half the above is blind to by construction:
         // a constant with exactly ONE definition in the tree cannot contradict itself,
         // so a lone wrong value is invisible there forever. This one needs no inference
