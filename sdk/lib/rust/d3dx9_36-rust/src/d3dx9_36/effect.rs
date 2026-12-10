@@ -7670,7 +7670,11 @@ unsafe extern "C" fn d3dx9_effect_init_from_binary(
     let mut j: core::ffi::c_uint = 0;
     let mut hr: HRESULT = 0;
 
-    (*effect).ID3DXEffect_iface.lpVtbl = &raw const ID3DXEffect_Vtbl as *const ID3DXEffectVtbl;
+    (*effect).ID3DXEffect_iface.lpVtbl = if d3dx_sdk_version() >= 26 {
+        &raw const ID3DXEffect_Vtbl as *const ID3DXEffectVtbl
+    } else {
+        &raw const ID3DXEffect_Vtbl_v24 as *const ID3DXEffectVtbl
+    };
     (*effect).ref_ = 1;
 
     (*effect).flags = flags as DWORD;
@@ -7828,10 +7832,11 @@ unsafe extern "C" fn d3dx9_effect_init(
     pool: *mut ID3DXEffectPool,
     skip_constants_string: *const core::ffi::c_char,
 ) -> HRESULT {
-    let mut compile_flags: UINT = if false {
-        0
-    } else {
+    // C: `#if D3DX_SDK_VERSION <= 36` BACKWARDS_COMPATIBILITY `#else` 0 -- the cell's version.
+    let mut compile_flags: UINT = if d3dx_sdk_version() <= 36 {
         D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY
+    } else {
+        0
     };
     let mut bytecode: *mut ID3DBlob = core::ptr::null_mut();
     let mut temp_errors: *mut ID3DBlob = core::ptr::null_mut();
@@ -8712,6 +8717,97 @@ pub static ID3DXEffect_Vtbl: ID3DXEffectVtbl = ID3DXEffectVtbl {
     CloneEffect: Some(d3dx_effect_CloneEffect),
     SetRawValue: Some(d3dx_effect_SetRawValue),
 };
+
+/// d3dx9_24/25's ID3DXEffect vtable. effect.c's table is `#if D3DX_SDK_VERSION >= 26`
+/// DeleteParameterBlock (mid-table, so every later slot shifts) and `>= 27` SetRawValue (the
+/// last slot); the 26 cell takes the full table, whose extra trailing slot it never reads.
+/// Generated from ID3DXEffect_Vtbl above, index for index, minus those two slots.
+#[repr(transparent)]
+pub struct ID3DXEffectVtbl_v24([*const core::ffi::c_void; 77]);
+// Function addresses only, never written.
+unsafe impl Sync for ID3DXEffectVtbl_v24 {}
+const _: () = core::assert!(
+    core::mem::size_of::<ID3DXEffectVtbl>() == 79 * core::mem::size_of::<*const core::ffi::c_void>()
+);
+pub static ID3DXEffect_Vtbl_v24: ID3DXEffectVtbl_v24 = ID3DXEffectVtbl_v24([
+    d3dx_effect_QueryInterface as *const core::ffi::c_void,
+    d3dx_effect_AddRef as *const core::ffi::c_void,
+    d3dx_effect_Release as *const core::ffi::c_void,
+    d3dx_effect_GetDesc as *const core::ffi::c_void,
+    d3dx_effect_GetParameterDesc as *const core::ffi::c_void,
+    d3dx_effect_GetTechniqueDesc as *const core::ffi::c_void,
+    d3dx_effect_GetPassDesc as *const core::ffi::c_void,
+    d3dx_effect_GetFunctionDesc as *const core::ffi::c_void,
+    d3dx_effect_GetParameter as *const core::ffi::c_void,
+    d3dx_effect_GetParameterByName as *const core::ffi::c_void,
+    d3dx_effect_GetParameterBySemantic as *const core::ffi::c_void,
+    d3dx_effect_GetParameterElement as *const core::ffi::c_void,
+    d3dx_effect_GetTechnique as *const core::ffi::c_void,
+    d3dx_effect_GetTechniqueByName as *const core::ffi::c_void,
+    d3dx_effect_GetPass as *const core::ffi::c_void,
+    d3dx_effect_GetPassByName as *const core::ffi::c_void,
+    d3dx_effect_GetFunction as *const core::ffi::c_void,
+    d3dx_effect_GetFunctionByName as *const core::ffi::c_void,
+    d3dx_effect_GetAnnotation as *const core::ffi::c_void,
+    d3dx_effect_GetAnnotationByName as *const core::ffi::c_void,
+    d3dx_effect_SetValue as *const core::ffi::c_void,
+    d3dx_effect_GetValue as *const core::ffi::c_void,
+    d3dx_effect_SetBool as *const core::ffi::c_void,
+    d3dx_effect_GetBool as *const core::ffi::c_void,
+    d3dx_effect_SetBoolArray as *const core::ffi::c_void,
+    d3dx_effect_GetBoolArray as *const core::ffi::c_void,
+    d3dx_effect_SetInt as *const core::ffi::c_void,
+    d3dx_effect_GetInt as *const core::ffi::c_void,
+    d3dx_effect_SetIntArray as *const core::ffi::c_void,
+    d3dx_effect_GetIntArray as *const core::ffi::c_void,
+    d3dx_effect_SetFloat as *const core::ffi::c_void,
+    d3dx_effect_GetFloat as *const core::ffi::c_void,
+    d3dx_effect_SetFloatArray as *const core::ffi::c_void,
+    d3dx_effect_GetFloatArray as *const core::ffi::c_void,
+    d3dx_effect_SetVector as *const core::ffi::c_void,
+    d3dx_effect_GetVector as *const core::ffi::c_void,
+    d3dx_effect_SetVectorArray as *const core::ffi::c_void,
+    d3dx_effect_GetVectorArray as *const core::ffi::c_void,
+    d3dx_effect_SetMatrix as *const core::ffi::c_void,
+    d3dx_effect_GetMatrix as *const core::ffi::c_void,
+    d3dx_effect_SetMatrixArray as *const core::ffi::c_void,
+    d3dx_effect_GetMatrixArray as *const core::ffi::c_void,
+    d3dx_effect_SetMatrixPointerArray as *const core::ffi::c_void,
+    d3dx_effect_GetMatrixPointerArray as *const core::ffi::c_void,
+    d3dx_effect_SetMatrixTranspose as *const core::ffi::c_void,
+    d3dx_effect_GetMatrixTranspose as *const core::ffi::c_void,
+    d3dx_effect_SetMatrixTransposeArray as *const core::ffi::c_void,
+    d3dx_effect_GetMatrixTransposeArray as *const core::ffi::c_void,
+    d3dx_effect_SetMatrixTransposePointerArray as *const core::ffi::c_void,
+    d3dx_effect_GetMatrixTransposePointerArray as *const core::ffi::c_void,
+    d3dx_effect_SetString as *const core::ffi::c_void,
+    d3dx_effect_GetString as *const core::ffi::c_void,
+    d3dx_effect_SetTexture as *const core::ffi::c_void,
+    d3dx_effect_GetTexture as *const core::ffi::c_void,
+    d3dx_effect_GetPixelShader as *const core::ffi::c_void,
+    d3dx_effect_GetVertexShader as *const core::ffi::c_void,
+    d3dx_effect_SetArrayRange as *const core::ffi::c_void,
+    d3dx_effect_GetPool as *const core::ffi::c_void,
+    d3dx_effect_SetTechnique as *const core::ffi::c_void,
+    d3dx_effect_GetCurrentTechnique as *const core::ffi::c_void,
+    d3dx_effect_ValidateTechnique as *const core::ffi::c_void,
+    d3dx_effect_FindNextValidTechnique as *const core::ffi::c_void,
+    d3dx_effect_IsParameterUsed as *const core::ffi::c_void,
+    d3dx_effect_Begin as *const core::ffi::c_void,
+    d3dx_effect_BeginPass as *const core::ffi::c_void,
+    d3dx_effect_CommitChanges as *const core::ffi::c_void,
+    d3dx_effect_EndPass as *const core::ffi::c_void,
+    d3dx_effect_End as *const core::ffi::c_void,
+    d3dx_effect_GetDevice as *const core::ffi::c_void,
+    d3dx_effect_OnLostDevice as *const core::ffi::c_void,
+    d3dx_effect_OnResetDevice as *const core::ffi::c_void,
+    d3dx_effect_SetStateManager as *const core::ffi::c_void,
+    d3dx_effect_GetStateManager as *const core::ffi::c_void,
+    d3dx_effect_BeginParameterBlock as *const core::ffi::c_void,
+    d3dx_effect_EndParameterBlock as *const core::ffi::c_void,
+    d3dx_effect_ApplyParameterBlock as *const core::ffi::c_void,
+    d3dx_effect_CloneEffect as *const core::ffi::c_void,
+]);
 
 /// effect.c:5113 `static const ID3DXEffectCompilerVtbl ID3DXEffectCompiler_Vtbl`  (slot order: rust:types_amd64.rs)
 pub static ID3DXEffectCompiler_Vtbl: ID3DXEffectCompilerVtbl = ID3DXEffectCompilerVtbl {

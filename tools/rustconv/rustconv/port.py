@@ -36,6 +36,7 @@ import itertools
 import json
 import os
 import re
+from dataclasses import dataclass
 import subprocess
 import sys
 import time
@@ -3165,11 +3166,16 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     target's own call (logonui's whole CMakeLists is four lines) had no line to comment and
     the flip refused. Only a one-line call is rewritten; a multi-line one is left alone.
     """
+    # Indented and `${_target}`-named inside a cmake function TEMPLATE (d3dx9.cmake), where
+    # `\b` never matches after the `}`.
     m = re.search(
-        rf"^add_(?:executable|library)\(\s*{re.escape(target)}\b[^\n()]*\)[ \t]*$", cml, re.M
+        rf"^([ \t]*)add_(?:executable|library)\(\s*{re.escape(target)}(?!\w)[^\n()]*\)[ \t]*$",
+        cml,
+        re.M,
     )
     if m is None:
         return cml
+    indent = m.group(1)
     call = m.group(0)
     head, args = call[: call.index("(") + 1], call[call.index("(") + 1 : call.rindex(")")].split()
     if not any(a.endswith((".c", ".cpp")) for a in args[1:]):
@@ -3177,7 +3183,7 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     keep = [a for a in args[1:] if a.upper() in ("WIN32", "MODULE", "SHARED", "STATIC", "OBJECT")]
     rest = [a for a in args[1:] if a not in keep]
     first = " ".join([head + args[0], *keep])
-    body = "".join(f"\n    {a}" for a in rest)
+    body = "".join(f"\n{indent}    {a}" for a in rest)
     return cml[: m.start()] + f"{first}{body})" + cml[m.end() :]
 
 
@@ -3196,11 +3202,12 @@ def _cxx_lane_tus(state: dict) -> list[str]:
     ]
 
 
-def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
+def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = "") -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
     both flip layouts; `list_target` is the target whose source list holds the TUs. A TU
-    missing from the source list is an error, never a skip."""
+    missing from the source list is an error, never a skip. `src_prefix` is how a cmake
+    function TEMPLATE spells the module dir (d3dx9.cmake: `${_srcdir}/effect.c`)."""
     module = REPO / state["module_dir"]
     lines = _explode_inline_sources(cml, list_target).split("\n")
     last = None
@@ -3210,7 +3217,7 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
             continue
         # `../marshalling.c` (spoolss): a TU shared upward is listed relative to the module,
         # which `relative_to` cannot express.
-        rel = os.path.relpath(REPO / tu, module)
+        rel = src_prefix + os.path.relpath(REPO / tu, module)
         rs = _flip_output(state, tu).relative_to(REPO)
         pat = re.compile(rf"^(\s*){re.escape(rel)}(\s*\)?)\s*$")
         # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
@@ -3253,7 +3260,7 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
         if (module / "rust_varargs_shim.c").is_file() and "rust_varargs_shim.c" not in text:
             extra.append("rust_varargs_shim.c")
         for k, name in enumerate(extra):
-            lines.insert(last + 1 + k, f"{indent}{name}")
+            lines.insert(last + 1 + k, f"{indent}{src_prefix}{name}")
         text = "\n".join(lines)
     # The variadic stage's C trampolines (variadic_shim): without them in the source list
     # every caller of the C-variadic entry links nothing (fontview's ErrorMsgBox, mmc's
@@ -3384,15 +3391,17 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     BODY_CRATE (what gcc.cmake's DEPENDS closure and the cell generator both read). The
     shape mstask reached the other way round (flipped first, made body-less after)."""
     target, crate = state["target"], state["crate"]
-    text = _comment_out_tus(cml, state, f"{target}_shims")
+    text = _comment_out_tus(cml, state, f"{target}_shims", state.get("_src_prefix", ""))
     text = re.sub(
-        r"^# (\S+) is C, and cargo compiles and links it:$",
-        rf"# \1 is all Rust ({crate}) and cargo links it:",
+        r"^(\s*)# (\S+) is C, and cargo compiles and links it:$",
+        rf"\1# \2 is all Rust ({crate}) and cargo links it:",
         text,
         count=1,
         flags=re.M,
     )
-    m = re.search(rf"^add_cargo_module\(\s*{re.escape(target)}\b[^)]*\)", text, re.M | re.S)
+    m = re.search(
+        rf"^\s*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S
+    )
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
@@ -3786,6 +3795,106 @@ def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) 
     )
 
 
+@dataclass(frozen=True)
+class _CellTemplate:
+    """A module whose cargo cells come from one cmake FUNCTION, instantiated per version:
+    d3dx9.cmake's `add_d3dx9_target(NN)` makes d3dx9_24..d3dx9_43 from d3dx9_36's sources."""
+
+    cmake: Path
+    func: str
+    prefix: str  # the instance target is prefix + the argument (`d3dx9_` + `24`)
+    target_var: str  # `_target`
+    src_var: str | None  # `_srcdir`, the variable naming the module dir, if any
+    instances: tuple[str, ...]  # the arguments of every call, e.g. ("24", .., "43")
+
+
+def _cell_template(module: Path) -> _CellTemplate | None:
+    """The module's cell template, or None for an ordinary one-target module. The calls are
+    looked for in every CMakeLists.txt beside the module (d3dx9_24/CMakeLists.txt is
+    `add_d3dx9_target(24)`)."""
+    for f in sorted(module.glob("*.cmake")):
+        text = f.read_text(errors="replace")
+        for fm in re.finditer(
+            r"^function\(\s*(\w+)\s+(\w+)\s*\)(.*?)^endfunction\(\)", text, re.M | re.S
+        ):
+            func, arg, body = fm.group(1), fm.group(2), fm.group(3)
+            tm = re.search(rf"\bset\(\s*(\w+)\s+(\w*)\$\{{{arg}\}}\s*\)", body)
+            if tm is None or not re.search(rf"add_cargo_module\(\s*\$\{{{tm.group(1)}\}}", body):
+                continue
+            sm = re.search(
+                rf"\bset\(\s*(\w+)\s+\$\{{CMAKE_CURRENT_SOURCE_DIR\}}/\.\./{re.escape(module.name)}\s*\)",
+                body,
+            )
+            calls = sorted(
+                {
+                    c
+                    for cml in module.parent.glob("*/CMakeLists.txt")
+                    for c in re.findall(rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M)
+                }
+            )
+            return _CellTemplate(f, func, tm.group(2), tm.group(1), sm.group(1) if sm else None, tuple(calls))
+    return None
+
+
+def _flip_template_cells(state: dict, t: _CellTemplate, started: float) -> None:
+    """`port flip` for a cell TEMPLATE: the cmake half once, on the function's text (its
+    `${_target}` and `${_srcdir}/x.c` spellings), then every instance's cell half -- its
+    build.rs and panic handler -- against the function expanded for that instance. One Rust
+    archive serves every instance; what differs per instance is the C it keeps compiling
+    (d3dx9: sdk_version.c, which carries the instance's D3DX_SDK_VERSION to the Rust)."""
+    if not t.instances:
+        raise PortError(f"flip: {t.cmake.name} defines {t.func}() but nothing calls it")
+    module = REPO / state["module_dir"]
+    tstate = {
+        **state,
+        "target": f"${{{t.target_var}}}",
+        "_src_prefix": f"${{{t.src_var}}}/" if t.src_var else "",
+    }
+    text = t.cmake.read_text()
+    new = _flip_cell_cmake(text, tstate)
+    stub = module / _stub_name(state)
+    if not stub.exists() or cohab_stub.is_generated(stub.read_text(), state["stem"], state["crate"]):
+        stub.write_text(
+            cohab_stub.stub_text(state["stem"], state["crate"], cohab_stub.module_spec(module))
+        )
+    changed = new != text
+    if changed:
+        t.cmake.write_text(new)
+        subprocess.run(
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"], cwd=REPO, check=True
+        )
+    print(f"flip: {t.cmake.relative_to(REPO)} {'rewritten' if changed else 'already flipped'}")
+    for inst in t.instances:
+        target = t.prefix + inst
+        expanded = new.replace(f"${{{t.target_var}}}", target)
+        if t.src_var:
+            expanded = expanded.replace(
+                f"${{{t.src_var}}}/", f"${{REACTOS_SOURCE_DIR}}/{state['module_dir']}/"
+            )
+        # The cell helpers read column-0 commands; the function body is indented.
+        expanded = re.sub(r"(?m)^[ \t]+", "", expanded)
+        cell = REPO / "sdk" / "lib" / "rust" / f"{target}-cargo"
+        build_rs = cell / "build.rs"
+        if not build_rs.is_file():
+            raise PortError(f"flip: {target} has no cargo cell at {cell.relative_to(REPO)}")
+        rs_old = build_rs.read_text()
+        rs_new = _flip_cell_build_rs(rs_old, {**state, "target": target}, expanded)
+        if rs_new != rs_old:
+            build_rs.write_text(rs_new)
+        cargo_toml, main_rs = cell / "Cargo.toml", cell / "src" / "main.rs"
+        toml_new, main_new = _flip_cell_panic_handler(
+            cargo_toml.read_text(), main_rs.read_text(), state.get("usermode", True) is not False
+        )
+        if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
+            cargo_toml.write_text(toml_new)
+            main_rs.write_text(main_new)
+    print(f"flip: {len(t.instances)} cell(s) now link {state['crate']}: "
+          + ", ".join(t.prefix + i for i in t.instances))
+    _record(state, "flip", started, changed=changed, cells=len(t.instances))
+    _refresh_clib_recipes()
+    print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
+
+
 def _target_cmake_file(module: Path, target: str) -> Path:
     """The cmake file whose `add_library`/`add_executable`/`add_cargo_module` defines `target`:
     the module's CMakeLists.txt, else a `.cmake` it includes. sdk/lib/crt defines getopt in
@@ -3841,6 +3950,10 @@ def stage_flip(stem: str) -> None:
             f"flip: {stem}: no Rust for {', '.join(missing)} -- translate it (or `port data`) first"
         )
     module = REPO / state["module_dir"]
+    template = _cell_template(module)
+    if template is not None:
+        _flip_template_cells(state, template, started)
+        return
     cml = _target_cmake_file(module, state.get("target") or state["stem"])
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line

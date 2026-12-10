@@ -269,9 +269,9 @@ unsafe extern "system" fn load_d3dassemble_once(
     param: *mut core::ffi::c_void,
     context: *mut *mut core::ffi::c_void,
 ) -> BOOL {
-    let mod_0: HMODULE = if false {
+    let mod_0: HMODULE = if d3dx_sdk_version() == 42 {
         GetModuleHandleW(RUSTCONV_WSTR_7FCCEE675A95.as_ptr())
-    } else if false {
+    } else if d3dx_sdk_version() == 43 {
         GetModuleHandleW(RUSTCONV_WSTR_ECA4A02FEFE9.as_ptr())
     } else {
         GetModuleHandleW((D3DCOMPILER_DLL_W).as_ptr())
@@ -532,11 +532,11 @@ pub unsafe extern "system" fn D3DXCompileShader(
 ) -> HRESULT {
     let mut hr: HRESULT = 0;
 
-    if D3DX_SDK_VERSION <= 36 {
+    if d3dx_sdk_version() <= 36 {
         flags |= D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY as DWORD;
     }
 
-    if D3DX_SDK_VERSION < 42 {
+    if d3dx_sdk_version() < 42 {
         if !shader.is_null() {
             *shader = core::ptr::null_mut::<ID3DXBuffer>();
         }
@@ -556,7 +556,7 @@ pub unsafe extern "system" fn D3DXCompileShader(
             0 as SIZE_T,
             shader as *mut *mut ID3DBlob,
             error_msgs as *mut *mut ID3DBlob,
-            D3DX_SDK_VERSION as core::ffi::c_uint,
+            d3dx_sdk_version(),
         );
     } else {
         hr = D3DCompile(

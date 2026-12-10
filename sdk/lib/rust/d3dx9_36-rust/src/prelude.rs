@@ -104,6 +104,18 @@ macro_rules! assert {
 // header's `#define wine_rb_get rb_get` renames are `port resolve`'s (SDK aliases block).
 winerbtree_rust::wine_rb_inlines!();
 pub use winerbtree_rust::{RB_ENTRY_VALUE, WINE_RB_ENTRY_VALUE};
+// The CELL's D3DX_SDK_VERSION. This one archive is linked into d3dx9_24.dll .. d3dx9_43.dll,
+// whose C chose behaviour per version at compile time (shader compiler, compile flags, the
+// ID3DXEffect vtable). Each cell compiles dll/directx/wine/d3dx9_36/sdk_version.c with its own
+// -DD3DX_SDK_VERSION; every version arm reads it here. The island's D3DX_SDK_VERSION is the
+// 36 the crate was translated at, never the cell's: `vibeos-cli check` should not see it used.
+extern "C" {
+    static __d3dx9_sdk_version: c_uint;
+}
+#[inline(always)]
+pub fn d3dx_sdk_version() -> u32 {
+    unsafe { __d3dx9_sdk_version }
+}
 // math.h: `#define INFINITY ((float)(1e+300 * 1e+300))`, `#define NAN (__builtin_nanf(""))` --
 // the quiet NaN 0x7fc00000, which is f32::NAN's bit pattern.
 pub const INFINITY: f32 = f32::INFINITY;
