@@ -96,7 +96,7 @@ fn re(cell: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
 }
 
 /// Python's `repr()` of a str, for messages that print a list.
-fn py_repr(s: &str) -> String {
+pub(crate) fn py_repr(s: &str) -> String {
     if s.contains('\'') && !s.contains('"') {
         format!("\"{s}\"")
     } else {
@@ -601,13 +601,13 @@ pub fn census(root: &Path, module_name: &str, arch: &str) -> Result<Census, Stri
 
 // --- argparse ------------------------------------------------------------------------------
 
-struct Opt {
-    name: &'static str,
-    value: bool,
-    choices: &'static [&'static str],
+pub(crate) struct Opt {
+    pub(crate) name: &'static str,
+    pub(crate) value: bool,
+    pub(crate) choices: &'static [&'static str],
 }
 
-enum Parsed {
+pub(crate) enum Parsed {
     Run(HashMap<&'static str, String>),
     Help,
 }
@@ -627,7 +627,7 @@ fn is_option(arg: &str, opts: &[Opt]) -> bool {
 
 /// argparse for a flat parser: options by unique prefix, `--opt=value`, choices, `-h`, and
 /// every unrecognized word reported together at the end.
-fn argparse(opts: &[Opt], argv: &[String]) -> Result<Parsed, String> {
+pub(crate) fn argparse(opts: &[Opt], argv: &[String]) -> Result<Parsed, String> {
     let mut got = HashMap::new();
     let mut extras: Vec<&str> = vec![];
     let mut i = 0;

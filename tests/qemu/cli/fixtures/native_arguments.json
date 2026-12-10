@@ -1615,7 +1615,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1640,7 +1641,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1677,7 +1679,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1709,7 +1712,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1732,7 +1736,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1752,6 +1757,97 @@
       "--output",
       "fixture",
       "--unknown-fixture"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": null,
+      "build_root": [],
+      "no_hash": false,
+      "output": null,
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "i386"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": "i386",
+      "build_root": [],
+      "no_hash": false,
+      "output": null,
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "arm64",
+      "--no-hash",
+      "--output",
+      "fixture"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": "arm64",
+      "build_root": [],
+      "no_hash": true,
+      "output": {
+        "path": "fixture"
+      },
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "x86"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "i386",
+      "--root",
+      "fixture"
     ],
     "code": 2
   },

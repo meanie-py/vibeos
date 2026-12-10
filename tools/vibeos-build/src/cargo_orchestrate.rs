@@ -826,7 +826,7 @@ pub fn configure_sdk(root: &Path, arch: &str, gen: &Path) -> Result<()> {
     #[cfg(not(test))]
     {
         let args = vec![
-            std::env::current_exe()?.to_string_lossy().into_owned(),
+            crate::process::self_exe()?.to_string_lossy().into_owned(),
             "--root".into(),
             root.to_string_lossy().into_owned(),
             "sdk-recipe".into(),
@@ -2162,7 +2162,7 @@ fn cargo_worker_command(root: &Path, argv: &[String]) -> Result<std::process::Co
     }
     #[cfg(not(test))]
     {
-        let mut cmd = std::process::Command::new(std::env::current_exe()?);
+        let mut cmd = std::process::Command::new(crate::process::self_exe()?);
         cmd.arg("--root")
             .arg(root)
             .arg("cargo-orchestrate-worker")

@@ -142,6 +142,37 @@ def load_state(stem: str) -> dict:
     return state
 
 
+def _refresh_clib_recipes() -> None:
+    """Re-derive the cargo cells' `<target>_shims` recipes after a flip.
+
+    The flipped cell's recipes still list the C the flip commented out, and they derive from
+    build-<arch>'s compile database, so each existing tree is reconfigured first (`ninja
+    build.ninja` re-runs cmake on the new CMakeLists). This was a printed "next:" step, and
+    it was missed on wintrust, xmllite and itss in one day: clib_recipes_fresh failed each
+    gate. An arch with no build-<arch> is configured by its first build; say so."""
+    missing = []
+    for arch in ("i386", "amd64", "arm64"):
+        bdir = REPO / f"build-{arch}"
+        if not (bdir / "build.ninja").is_file():
+            missing.append(arch)
+            continue
+        subprocess.run(
+            ["bash", str(REPO / "tools" / "canon-run.sh"), "ninja", "build.ninja"],
+            cwd=bdir,
+            check=True,
+        )
+    subprocess.run(
+        [str(REPO / "tools" / "codegen"), "cargo-cell", "--clib-recipes"], cwd=REPO, check=True
+    )
+    print("flip: shim clib recipes re-derived (tools/codegen cargo-cell --clib-recipes)")
+    if missing:
+        print(
+            f"flip: no build-{{{','.join(missing)}}}: after their first configure, re-run "
+            "`tools/codegen cargo-cell --clib-recipes` and build them AGAIN (that first build "
+            "compiled the flipped-out C into the shims)"
+        )
+
+
 def _record(state: dict, stage: str, started: float, **result) -> None:
     state["stages"].append(
         {
@@ -3850,15 +3881,13 @@ def stage_flip(stem: str) -> None:
                 cargo_toml.write_text(toml_new)
                 main_rs.write_text(main_new)
                 print(f"flip: {own_cell} now reports panics through panic_common")
-        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
-        # derive from build-<arch>'s compile database, so only a reconfigured tree can
-        # re-derive them (clib_recipes_fresh fails until then). And the FIRST build after the
-        # flip still compiled that C into the shims, so a smoke before the rebuild boots a
-        # DLL carrying both the C and the Rust (d3d10/d3d11, 2026-12-06).
-        print(
-            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
-            "--clib-recipes, then build each arch AGAIN, then ./vibeos-cli gate"
-        )
+        # The cell's `<target>_shims` recipes still list the C the flip commented out, and a
+        # build from them compiles that C into the shims: a smoke then boots a DLL carrying
+        # both the C and the Rust (d3d10/d3d11, 2026-12-06). Re-derived here, before any
+        # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
+        # needs the codegen and a second build after its first configure.
+        _refresh_clib_recipes()
+        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -7797,9 +7826,18 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 if _links_oldnames(REPO / state["module_dir"]) and f"_{name}" in exported_anywhere:
                     res.undefined.append(name)  # the extern pass aliases it to `_{name}`
                     continue
+                unbuilt = prelude_resolve.unbuilt_static_libs(REPO / state["module_dir"], REPO)
                 res.conflicting[name] = (
                     "no import library this module links exports it -- a header inline "
                     "(port it, or import it from a shared crate), not an extern"
+                    + (
+                        f"; OR it is in a static lib not built in any build-<arch> "
+                        f"({', '.join(unbuilt)}): build their archives "
+                        "(`grep '^build .*lib<name>.a' build.ninja` names the ninja target) "
+                        "and re-run resolve"
+                        if unbuilt
+                        else ""
+                    )
                 )
                 continue
             copied[name] = pick
@@ -9852,7 +9890,7 @@ def stage_hand(stem: str, specs: list[str], drop: bool = False) -> None:
             lo, hi = hand_span(text, name, where=f"hand: {spec}")
             body = text[lo:hi]
         bank = {"file": fname, "name": replaces, "text": body, "added": added}
-        origin = None if added or name == "*" else _c_origin(state, fname, replaces)
+        origin = None if added else _c_origin(state, fname, replaces)
         if origin is not None:
             bank["c_sha"] = origin
         entry.write_text(json.dumps(bank, indent=1))
@@ -9897,7 +9935,12 @@ def _legacy_verdict(state: dict, entry: Path, h: dict) -> tuple[str, str]:
         # simplification drops the merges that brought the change in.
         rev = _git("rev-list", "-1", "--first-parent", f"--before={when}", "HEAD").strip()
         old_text = _git("show", f"{rev}:{rel}") if rev else ""
-        span = _c_definition_span(old_text, h["name"]) if old_text else None
+        if not old_text:
+            span = None
+        elif h["name"] == "*":
+            span = (0, len(old_text))
+        else:
+            span = _c_definition_span(old_text, h["name"])
         if span is None and h["name"].endswith("_v") and old_text:
             span = _c_definition_span(old_text, h["name"][:-2])
         if span is None:
@@ -9948,7 +9991,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"pinned": [], "stale": [], "undetermined": []}
     for entry in sorted(_hand_dir(stem).glob("*.json")):
         h = json.loads(entry.read_text())
-        if h.get("c_sha") or h.get("added") or h["name"] == "*":
+        if h.get("c_sha") or h.get("added"):
             continue
         tag = f"{h['file']}:{h['name']}"
         verdict, why = _legacy_verdict(state, entry, h)
@@ -9976,10 +10019,13 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
     names = {name, name[:-2]} if name.endswith("_v") else {name}
     for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
         for n in names:
-            for body in run.glob(f"*_{n}.rs"):
+            # A whole-module bank (`*`) covers every function of the unit: ANY newer purchase.
+            for body in run.glob("*.rs" if n == "*" else f"*_{n}.rs"):
                 # `<cache key>_<name>.rs`: the key is digits, so `Foo_Name.rs` is not Name's.
                 if (
-                    re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name)
+                    re.fullmatch(
+                        r"\d+_\w+\.rs" if n == "*" else rf"\d+_{re.escape(n)}\.rs", body.name
+                    )
                     and body.stat().st_mtime > since
                 ):
                     return str(body.relative_to(REPO)) if body.is_relative_to(REPO) else str(body)
@@ -10030,7 +10076,9 @@ def _c_origin(state: dict, fname: str, name: str) -> str | None:
     if not path.is_file():
         return None
     text = path.read_text(errors="replace")
-    span = _c_definition_span(text, name)
+    # A WHOLE-MODULE bank (`f.rs:*`) is pinned to the whole unit: replayed, it replaces every
+    # item in the file, so any change to the C behind any of them makes it stale.
+    span = (0, len(text)) if name == "*" else _c_definition_span(text, name)
     if span is None and name.endswith("_v"):
         # A C-variadic F's hand twin F_v (storport's StorPortNotification_v) is pinned to F.
         span = _c_definition_span(text, name[:-2])
@@ -10218,7 +10266,9 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         # proven ones are pinned on the spot); for the rest a purchase NEWER than the bank is
         # the only evidence. A purchase alone is not proof: cicero's banks were re-bought by
         # cppapp re-renders with no C change, which is why the history check comes first.
-        elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
+        # A whole-module bank (`*`) is judged too: it was exempt, and d3dwine's 29 banks from
+        # 2026-10 would have put the wine-11.19 text of every module back over the 11.23 sync.
+        elif not h.get("c_sha") and not h.get("added"):
             verdict, why = _legacy_verdict(state, entry, h)
             if verdict == "pinned":
                 _pin_bank(entry, h, why)

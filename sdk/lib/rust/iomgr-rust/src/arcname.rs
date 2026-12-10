@@ -603,6 +603,15 @@ pub unsafe extern "system" fn IopCreateArcNames(LoaderBlock: PLOADER_PARAMETER_B
     SingleDisk = ((*(*ArcDiskInfo).DiskSignatureListHead.Flink).Flink
         == core::ptr::addr_of_mut!((*ArcDiskInfo).DiskSignatureListHead) as *mut _) as BOOLEAN;
 
+    // IopMarkBootPartition calls this again while it waits for a boot device that is still
+    // enumerating (upstream 2b15735e98c), so drop the previous pass's names first.
+    RtlFreeUnicodeString(core::ptr::addr_of_mut!(IoArcHalDeviceName));
+    RtlFreeUnicodeString(core::ptr::addr_of_mut!(IoArcBootDeviceName));
+    if !IoLoaderArcBootDeviceName.is_null() {
+        ExFreePoolWithTag(IoLoaderArcBootDeviceName as PVOID, TAG_IO);
+        IoLoaderArcBootDeviceName = core::ptr::null_mut();
+    }
+
     // Create the global HAL partition name
     sprintf(
         Buffer.as_mut_ptr(),
