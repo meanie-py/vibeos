@@ -669,6 +669,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
+  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+  compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
+  `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
+  then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
+  WARP to the hardware adapter (E_FAIL here), and `dll/win32/dcomp` is Wine's stub (E_NOTIMPL).
+  The GPU process dies on the CHECK three times and the browser exits "GPU process isn't
+  usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
+  meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
+  fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
 
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
