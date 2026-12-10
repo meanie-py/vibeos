@@ -1689,14 +1689,9 @@ impl CompileDbs {
             .collect();
         chain.reverse();
         for dir in chain {
-            let Ok(t) = std::fs::read_to_string(self.root.join(&dir).join("CMakeLists.txt")) else {
+            let Some(t) = cmake_text(&self.root, &dir, &dir.join("CMakeLists.txt"), 0) else {
                 continue;
             };
-            let t: String = t
-                .lines()
-                .map(|l| l.split('#').next().unwrap_or(""))
-                .collect::<Vec<_>>()
-                .join("\n");
             for call in CMAKE_CALL.captures_iter(&t) {
                 let cmd = call[1].to_ascii_lowercase();
                 let mut toks: Vec<String> = call[2]
@@ -2919,9 +2914,86 @@ fn derived_base<'a>(
         .or_else(|| stubs().min_by(|a, b| a.file.cmp(&b.file)))
 }
 
+/// A CMake file's text with `#` comments stripped and every `include(<file>)` it makes
+/// spliced in where it stands, as CMake evaluates it: ntoskrnl's CMakeLists does
+/// `include(ntos.cmake)`, whose `add_definitions(-DNTDDI_VERSION=0x05020400)` is the
+/// kernel's real NTDDI. Read without it, derived_argv probed ntoskrnl at the base TU's NTDDI,
+/// and extypes.h gave MaximumWorkQueue 7 where the kernel's C has 3 (batch 320). `include()`
+/// does not change CMAKE_CURRENT_SOURCE_DIR, so a relative path resolves against the
+/// INCLUDING directory `dir`. A file that does not exist in the tree (a module name such as
+/// `include(CheckCSourceCompiles)`, or a path with an unexpanded variable) is skipped.
+fn cmake_text(root: &Path, dir: &Path, rel: &Path, depth: usize) -> Option<String> {
+    let raw = std::fs::read_to_string(root.join(rel)).ok()?;
+    let mut out = String::new();
+    for line in raw.lines() {
+        let code = line.split('#').next().unwrap_or("");
+        out.push_str(code);
+        out.push('\n');
+        if depth >= 4 {
+            continue;
+        }
+        let Some(c) = CMAKE_INCLUDE.captures(code) else {
+            continue;
+        };
+        let arg = c[1].trim_matches('"');
+        let arg = arg
+            .replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
+            .replace("${CMAKE_CURRENT_LIST_DIR}/", "");
+        let target = if let Some(r) = arg.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+            PathBuf::from(r)
+        } else if arg.contains('$') || !arg.ends_with(".cmake") {
+            continue;
+        } else {
+            dir.join(&arg)
+        };
+        if let Some(inner) = cmake_text(root, dir, &target, depth + 1) {
+            out.push_str(&inner);
+        }
+    }
+    Some(out)
+}
+
+static CMAKE_INCLUDE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^\s*include\s*\(\s*([^)\s]+)[^)]*\)").unwrap());
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cmake_include_is_read_where_it_stands() {
+        // ntoskrnl's NTDDI lives in `include(ntos.cmake)`, not its CMakeLists (batch 320's
+        // MaximumWorkQueue 7-vs-3 false row).
+        let root = std::env::temp_dir().join(format!("cvc-include-{}", std::process::id()));
+        let k = root.join("ntoskrnl");
+        std::fs::create_dir_all(k.join("sub")).unwrap();
+        std::fs::write(
+            k.join("CMakeLists.txt"),
+            "add_definitions(-DA) # include(nope.cmake)\ninclude(ntos.cmake)\ninclude(CheckCSourceCompiles)\nadd_definitions(-DZ)\n",
+        )
+        .unwrap();
+        std::fs::write(
+            k.join("ntos.cmake"),
+            "add_definitions(\n    -DNTDDI_VERSION=0x05020400)\ninclude(${CMAKE_CURRENT_SOURCE_DIR}/sub/inner.cmake)\n",
+        )
+        .unwrap();
+        // Relative to the INCLUDING dir (ntoskrnl/), not to ntos.cmake's own location.
+        std::fs::write(k.join("sub/inner.cmake"), "add_definitions(-DINNER)\n").unwrap();
+        let dir = Path::new("ntoskrnl");
+        let t = cmake_text(&root, dir, &dir.join("CMakeLists.txt"), 0).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        let at = |n: &str| {
+            t.find(n)
+                .unwrap_or_else(|| panic!("{n} missing from {t:?}"))
+        };
+        assert!(at("-DA") < at("NTDDI_VERSION=0x05020400"));
+        assert!(at("NTDDI_VERSION=0x05020400") < at("-DINNER"));
+        assert!(at("-DINNER") < at("-DZ"));
+        assert!(
+            !t.contains("nope.cmake"),
+            "a commented include is not followed"
+        );
+    }
 
     #[test]
     fn a_ported_derived_base_falls_back_to_a_cohab_stub() {
