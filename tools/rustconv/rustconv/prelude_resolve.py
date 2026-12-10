@@ -1871,7 +1871,9 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
-_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+# Delay imports count here too: cryptui's cell delay-imports wintrust and urlmon, and resolve
+# refused WinVerifyTrust / HlinkSimpleNavigateToString as "no import library this module links".
+_CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
 def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
