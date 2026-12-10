@@ -3368,7 +3368,7 @@ pub struct d3dx9_mesh {
     pub options: DWORD,
     pub fvf: DWORD,
     pub device: *mut IDirect3DDevice9,
-    pub cached_declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE],
+    pub cached_declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _],
     pub vertex_declaration: *mut IDirect3DVertexDeclaration9,
     pub vertex_declaration_size: UINT,
     pub num_elem: UINT,
@@ -3570,8 +3570,8 @@ pub struct triangulation_array {
 }
 pub type Ptriangulation_array = *mut triangulation_array;
 
-const _: () = assert!(core::mem::size_of::<FIXED>() == core::mem::size_of::<f32>());
-const _: () = assert!(core::mem::size_of::<POINTFX>() == core::mem::size_of::<D3DXVECTOR2>());
+const _: () = core::assert!(core::mem::size_of::<FIXED>() == core::mem::size_of::<f32>());
+const _: () = core::assert!(core::mem::size_of::<POINTFX>() == core::mem::size_of::<D3DXVECTOR2>());
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -3797,7 +3797,7 @@ unsafe extern "system" fn d3dx9_mesh_CloneMeshFVF(
     clone_mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
     let mut hr: HRESULT;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
     hr = D3DXDeclaratorFromFVF(fvf, declaration.as_mut_ptr());
     if hr < 0 {
@@ -4148,13 +4148,13 @@ unsafe extern "C" fn get_equivalent_declaration_index(orig_declaration: D3DVERTE
 }
 unsafe extern "C" fn convert_vertex_buffer(mesh_dst: *mut ID3DXMesh, mesh_src: *mut ID3DXMesh) -> HRESULT {
     let mut hr: HRESULT = 0;
-    let mut orig_declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = {
-        let mut a: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut orig_declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = {
+        let mut a: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
         a[0] = D3DDECL_END();
         a
     };
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = {
-        let mut a: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = {
+        let mut a: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
         a[0] = D3DDECL_END();
         a
     };
@@ -4310,7 +4310,7 @@ unsafe extern "system" fn d3dx9_mesh_CloneMesh(iface: *mut ID3DXMesh, options: D
     let This: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let mut cloned_this: *mut d3dx9_mesh = core::ptr::null_mut();
     let mut clone_mesh: *mut ID3DXMesh = core::ptr::null_mut();
-    let mut orig_declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut orig_declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
     orig_declaration[0] = D3DDECL_END();
     let mut data_in: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut data_out: *mut core::ffi::c_void = core::ptr::null_mut();
@@ -4487,7 +4487,7 @@ unsafe extern "system" fn d3dx9_mesh_CloneMesh(iface: *mut ID3DXMesh, options: D
 
         return D3D_OK;
     }
-    IUnknown_Release(clone_mesh);
+    IUnknown_Release((clone_mesh).cast());
     return hr;
 }
 
@@ -5334,8 +5334,8 @@ unsafe extern "system" fn d3dx9_mesh_Optimize(
 ) -> HRESULT {
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let mut hr: HRESULT;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = {
-        let mut d: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = {
+        let mut d: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
         d[0] = D3DDECL_END();
         d
     };
@@ -5380,7 +5380,7 @@ unsafe extern "system" fn d3dx9_mesh_Optimize(
     if hr >= 0 {
         *opt_mesh = optimized_mesh;
     } else {
-        IUnknown_Release(optimized_mesh);
+        IUnknown_Release((optimized_mesh).cast());
     }
     return hr;
 }
@@ -6086,7 +6086,7 @@ pub unsafe extern "system" fn D3DXFVFFromDeclarator(
                 } else {
                     *fvf |= D3DFVF_LASTBETA_D3DCOLOR as DWORD;
                 }
-                match (*declaration.offset(1 as isize)).Type as ::core::ffi::c_int {
+                match ((*declaration.offset(1 as isize)).Type as ::core::ffi::c_int) as u32 {
                     D3DDECLTYPE_FLOAT1 => { *fvf |= D3DFVF_XYZB2 as DWORD; }
                     D3DDECLTYPE_FLOAT2 => { *fvf |= D3DFVF_XYZB3 as DWORD; }
                     D3DDECLTYPE_FLOAT3 => { *fvf |= D3DFVF_XYZB4 as DWORD; }
@@ -6095,7 +6095,7 @@ pub unsafe extern "system" fn D3DXFVFFromDeclarator(
                 }
                 i = 3 as ::core::ffi::c_uint;
             } else {
-                match (*declaration.offset(1 as isize)).Type as ::core::ffi::c_int {
+                match ((*declaration.offset(1 as isize)).Type as ::core::ffi::c_int) as u32 {
                     D3DDECLTYPE_FLOAT1 => { *fvf |= D3DFVF_XYZB1 as DWORD; }
                     D3DDECLTYPE_FLOAT2 => { *fvf |= D3DFVF_XYZB2 as DWORD; }
                     D3DDECLTYPE_FLOAT3 => { *fvf |= D3DFVF_XYZB3 as DWORD; }
@@ -6349,7 +6349,7 @@ pub unsafe extern "system" fn D3DXCreateMesh(
         return D3DERR_INVALIDCALL;
     }
     i = 0;
-    while i < MAX_FVF_DECL_SIZE - 1
+    while ((i) as u32) < MAX_FVF_DECL_SIZE - 1
         && (*declaration.offset(i as isize)).Stream != 0xff
     {
         if (*declaration.offset(i as isize)).Stream != 0 {
@@ -6522,7 +6522,7 @@ pub unsafe extern "system" fn D3DXCreateMeshFVF(
     mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
     let mut hr: HRESULT;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
     hr = D3DXDeclaratorFromFVF(fvf, declaration.as_mut_ptr());
     if hr < 0 {
@@ -6665,13 +6665,13 @@ unsafe extern "C" fn parse_material(filedata: *mut ID3DXFileData, material: *mut
                     break 'err;
                 }
             }
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             i = i.wrapping_add(1);
         }
         return D3D_OK;
     }
 
-    IUnknown_Release(child);
+    IUnknown_Release((child).cast());
     return hr;
 }
 unsafe extern "C" fn destroy_materials(mesh: *mut mesh_data) {
@@ -6818,7 +6818,7 @@ unsafe extern "C" fn parse_material_list(filedata: *mut ID3DXFileData, mesh: *mu
                 }
             }
 
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             child = core::ptr::null_mut();
             i += 1;
         }
@@ -6833,7 +6833,7 @@ unsafe extern "C" fn parse_material_list(filedata: *mut ID3DXFileData, mesh: *mu
     }
 
     if !child.is_null() {
-        IUnknown_Release(child);
+        IUnknown_Release((child).cast());
     }
     (*(*filedata).lpVtbl)
         .Unlock
@@ -7540,7 +7540,7 @@ unsafe extern "C" fn parse_mesh(
                 break 'end;
             }
 
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             child = core::ptr::null_mut();
             i = i.wrapping_add(1);
         }
@@ -7576,7 +7576,7 @@ unsafe extern "C" fn parse_mesh(
     }
 
     if !child.is_null() {
-        IUnknown_Release(child);
+        IUnknown_Release((child).cast());
     }
     (*(*filedata).lpVtbl).Unlock.unwrap_unchecked()(filedata);
     return hr;
@@ -7599,7 +7599,7 @@ unsafe extern "C" fn generate_effects(
         value_offset: DWORD,
     }
 
-    let material_effects: [MaterialEffect; 5] = [
+    let material_effects_local: [MaterialEffect; 5] = [
         MaterialEffect {
             param_name: b"Diffuse\0".as_ptr() as *const core::ffi::c_char,
             name_size: 8,
@@ -7637,12 +7637,12 @@ unsafe extern "C" fn generate_effects(
 
     buffer_size = core::mem::size_of::<D3DXEFFECTINSTANCE>() as DWORD;
     buffer_size = buffer_size.wrapping_add(
-        (core::mem::size_of::<D3DXEFFECTDEFAULT>() * (ARRAY_SIZE!(material_effects) as usize)) as DWORD,
+        (core::mem::size_of::<D3DXEFFECTDEFAULT>() * (ARRAY_SIZE!(material_effects_local) as usize)) as DWORD,
     );
     i = 0;
-    while (i as usize) < (ARRAY_SIZE!(material_effects) as usize) {
-        buffer_size = buffer_size.wrapping_add(material_effects[i as usize].name_size);
-        buffer_size = buffer_size.wrapping_add(material_effects[i as usize].num_bytes);
+    while (i as usize) < (ARRAY_SIZE!(material_effects_local) as usize) {
+        buffer_size = buffer_size.wrapping_add(material_effects_local[i as usize].name_size);
+        buffer_size = buffer_size.wrapping_add(material_effects_local[i as usize].num_bytes);
         i = i.wrapping_add(1);
     }
     buffer_size = buffer_size.wrapping_mul(num_materials);
@@ -7681,21 +7681,21 @@ unsafe extern "C" fn generate_effects(
         out_ptr = (*effect_ptr).pDefaults.add((*effect_ptr).NumDefaults as usize) as *mut BYTE;
 
         j = 0;
-        while (j as usize) < (ARRAY_SIZE!(material_effects) as usize) {
+        while (j as usize) < (ARRAY_SIZE!(material_effects_local) as usize) {
             (*defaults).pParamName = out_ptr as *mut core::ffi::c_char;
             strcpy(
                 (*defaults).pParamName,
-                material_effects[j as usize].param_name,
+                material_effects_local[j as usize].param_name,
             );
             (*defaults).pValue = (*defaults)
                 .pParamName
-                .add(material_effects[j as usize].name_size as usize)
+                .add(material_effects_local[j as usize].name_size as usize)
                 as *mut core::ffi::c_void;
             (*defaults).Type = D3DXEDT_FLOATS;
-            (*defaults).NumBytes = material_effects[j as usize].num_bytes;
+            (*defaults).NumBytes = material_effects_local[j as usize].num_bytes;
             memcpy(
                 (*defaults).pValue,
-                (material_ptr as *const BYTE).add(material_effects[j as usize].value_offset as usize)
+                (material_ptr as *const BYTE).add(material_effects_local[j as usize].value_offset as usize)
                     as *const core::ffi::c_void,
                 (*defaults).NumBytes as usize,
             );
@@ -8153,7 +8153,7 @@ pub unsafe extern "system" fn D3DXLoadSkinMeshFromXof(
 
     if hr < 0 {
         if !d3dxmesh.is_null() {
-            IUnknown_Release(d3dxmesh);
+            IUnknown_Release((d3dxmesh).cast());
         }
         if !adjacency.is_null() {
             ID3DXBuffer_Release(adjacency);
@@ -8426,14 +8426,14 @@ unsafe extern "C" fn load_mesh_container(
                 break 'body;
             }
 
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             child = core::ptr::null_mut();
             i = i.wrapping_add(1);
         }
     }
 
     if !child.is_null() {
-        IUnknown_Release(child);
+        IUnknown_Release((child).cast());
     }
     if !materials.is_null() {
         ID3DXBuffer_Release(materials);
@@ -8445,10 +8445,10 @@ unsafe extern "C" fn load_mesh_container(
         ID3DXBuffer_Release(adjacency);
     }
     if !skin_info.is_null() {
-        IUnknown_Release(skin_info);
+        IUnknown_Release((skin_info).cast());
     }
     if !mesh_data.__bindgen_anon_1.pMesh.is_null() {
-        IUnknown_Release(mesh_data.__bindgen_anon_1.pMesh);
+        IUnknown_Release((mesh_data.__bindgen_anon_1.pMesh).cast());
     }
     free(name as *mut ::core::ffi::c_void);
     hr
@@ -8585,13 +8585,13 @@ unsafe extern "C" fn load_frame(
                 break 'err hr;
             }
 
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             i += 1;
         }
         return D3D_OK;
     };
 
-    IUnknown_Release(child);
+    IUnknown_Release((child).cast());
     result
 }
 
@@ -9075,14 +9075,14 @@ unsafe extern "C" fn parse_frame(
                 break 'body true;
             }
 
-            IUnknown_Release(child);
+            IUnknown_Release((child).cast());
             i = i.wrapping_add(1);
         }
         return D3D_OK;
     };
 
     if failed {
-        IUnknown_Release(child);
+        IUnknown_Release((child).cast());
         return hr;
     }
     hr
@@ -9112,7 +9112,8 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
         next: core::ptr::null_mut(),
         prev: core::ptr::null_mut(),
     };
-    LIST_INIT(&raw mut container_list);
+    // C: `struct list container_list = LIST_INIT(container_list);` -- next = prev = itself.
+    list_init(&raw mut container_list);
     let mut container_ptr: *mut mesh_container = core::ptr::null_mut();
     let mut next_container_ptr: *mut mesh_container = core::ptr::null_mut();
     let mut num_materials: DWORD = 0;
@@ -9122,7 +9123,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
     let mut provide_flags: DWORD = 0;
     let mut fvf: DWORD = 0;
     let mut concat_mesh: *mut ID3DXMesh = core::ptr::null_mut();
-    let mut concat_decl: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut concat_decl: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
     let mut concat_vertices: *mut BYTE = core::ptr::null_mut();
     let mut concat_indices: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut index_offset: DWORD = 0;
@@ -9321,7 +9322,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
         container_ptr = (container_list.next as *mut u8)
             .sub(core::mem::offset_of!(mesh_container, entry)) as *mut mesh_container;
         while &raw mut (*container_ptr).entry != &raw mut container_list {
-            let mut mesh_decl: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+            let mut mesh_decl: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
             let mesh: *mut ID3DXMesh = (*container_ptr).mesh;
             let num_mesh_vertices: DWORD =
                 (*(*mesh).lpVtbl).GetNumVertices.unwrap_unchecked()(mesh);
@@ -9712,7 +9713,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
     }
     if hr < 0 {
         if !concat_mesh.is_null() {
-            IUnknown_Release(concat_mesh);
+            IUnknown_Release((concat_mesh).cast());
         }
         if !materials.is_null() {
             ID3DXBuffer_Release(materials);
@@ -9731,7 +9732,7 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
         .sub(core::mem::offset_of!(mesh_container, entry)) as *mut mesh_container;
     while &raw mut (*container_ptr).entry != &raw mut container_list {
         if !(*container_ptr).mesh.is_null() {
-            IUnknown_Release((*container_ptr).mesh);
+            IUnknown_Release(((*container_ptr).mesh).cast());
         }
         if !(*container_ptr).adjacency.is_null() {
             ID3DXBuffer_Release((*container_ptr).adjacency);
@@ -9901,9 +9902,9 @@ pub unsafe extern "system" fn D3DXCreateBox(
     adjacency: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
     let mut hr: HRESULT;
-    let mut box_0: *mut ID3DXMesh;
-    let mut vertices: *mut vertex;
-    let mut faces: *mut [WORD; 3];
+    let mut box_0: *mut ID3DXMesh = core::mem::zeroed();
+    let mut vertices: *mut vertex = core::mem::zeroed();
+    let mut faces: *mut [WORD; 3] = core::mem::zeroed();
     let mut adjacency_buf: *mut DWORD;
     let mut i: ::core::ffi::c_uint;
     let mut face: ::core::ffi::c_uint;
@@ -12836,6 +12837,7 @@ unsafe extern "C" fn weld_dec3n(to: *mut core::ffi::c_void, from: *mut core::ffi
     return FALSE as BOOL;
 }
 unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
+    const NUM_ELEM: usize = 2; // C: #define NUM_ELEM 2 ... #undef, local to this function
     let v1_float16: *mut D3DXFLOAT16 = to as *mut D3DXFLOAT16;
     let v2_float16: *mut D3DXFLOAT16 = from as *mut D3DXFLOAT16;
     let mut diff_x: FLOAT;
@@ -12864,6 +12866,7 @@ unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core:
     return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::core::ffi::c_void, epsilon: FLOAT) -> BOOL {
+    const NUM_ELEM: usize = 4; // C: #define NUM_ELEM 4 ... #undef, local to this function
     let v1_float16: *mut D3DXFLOAT16 = to as *mut D3DXFLOAT16;
     let v2_float16: *mut D3DXFLOAT16 = from as *mut D3DXFLOAT16;
     let mut diff_x: FLOAT;
@@ -12874,8 +12877,8 @@ unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::c
     let mut v1: [FLOAT; NUM_ELEM] = [0.0; NUM_ELEM];
     let mut v2: [FLOAT; NUM_ELEM] = [0.0; NUM_ELEM];
 
-    D3DXFloat16To32Array(v1.as_mut_ptr(), v1_float16, NUM_ELEM);
-    D3DXFloat16To32Array(v2.as_mut_ptr(), v2_float16, NUM_ELEM);
+    D3DXFloat16To32Array(v1.as_mut_ptr(), v1_float16, NUM_ELEM as UINT);
+    D3DXFloat16To32Array(v2.as_mut_ptr(), v2_float16, NUM_ELEM as UINT);
 
     diff_x = fabsf(v1[0] - v2[0]);
     diff_y = fabsf(v1[1] - v2[1]);
@@ -12950,7 +12953,7 @@ unsafe extern "C" fn get_component_epsilon(
     static mut fixme_once_sample: BOOL = (FALSE as i32);
     static mut fixme_once_unknown: BOOL = (FALSE as i32);
 
-    match (*decl_ptr).Usage as ::core::ffi::c_int {
+    match ((*decl_ptr).Usage as ::core::ffi::c_int) as u32 {
         D3DDECLUSAGE_POSITION => {
             epsilon = (*epsilons).Position;
         }
@@ -13397,7 +13400,7 @@ unsafe extern "C" fn read_vec3(
     let src: *const D3DXVECTOR3 =
         vertex_element_vec3(vertices, declaration, vertex_stride, index);
 
-    match (*declaration).Type as core::ffi::c_int {
+    match ((*declaration).Type as core::ffi::c_int) as u32 {
         D3DDECLTYPE_FLOAT1 => {
             vec3.x = (*src).x;
         }
@@ -13428,8 +13431,8 @@ pub unsafe extern "system" fn D3DXComputeTangentFrameEx(mesh: *mut ID3DXMesh, te
     let mut num_faces: DWORD = 0;
     let mut num_vertices: DWORD = 0;
     let mut vertex_stride: DWORD = 0;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = {
-        let mut d: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = {
+        let mut d: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
         d[0] = D3DDECL_END();
         d
     };
@@ -13474,7 +13477,7 @@ pub unsafe extern "system" fn D3DXComputeTangentFrameEx(mesh: *mut ID3DXMesh, te
 
     i = 0;
     while declaration[i as usize].Stream != 0xff {
-        if declaration[i as usize].Usage == D3DDECLUSAGE_POSITION && declaration[i as usize].UsageIndex == 0 {
+        if (declaration[i as usize].Usage) as u32 == D3DDECLUSAGE_POSITION && declaration[i as usize].UsageIndex == 0 {
             position_declaration = core::ptr::addr_of_mut!(declaration[i as usize]);
         }
         if declaration[i as usize].Usage as DWORD == normal_out_semantic && declaration[i as usize].UsageIndex as DWORD == normal_out_index {
@@ -13487,9 +13490,9 @@ pub unsafe extern "system" fn D3DXComputeTangentFrameEx(mesh: *mut ID3DXMesh, te
         return D3DERR_INVALIDCALL;
     }
 
-    if (*normal_declaration).Type == D3DDECLTYPE_FLOAT3 {
+    if ((*normal_declaration).Type) as u32 == D3DDECLTYPE_FLOAT3 {
         normal_size = core::mem::size_of::<D3DXVECTOR3>() as usize;
-    } else if (*normal_declaration).Type == D3DDECLTYPE_FLOAT4 {
+    } else if ((*normal_declaration).Type) as u32 == D3DDECLTYPE_FLOAT4 {
         normal_size = core::mem::size_of::<D3DXVECTOR4>() as usize;
     } else {
         WARN!(b"unsupported normals type %u\n\0".as_ptr() as PCHAR, (*normal_declaration).Type as DWORD);
@@ -13687,7 +13690,7 @@ unsafe extern "C" fn d3dx_intersect(
     all_hits: *mut *mut ID3DXBuffer,
     count_of_hits: *mut DWORD,
 ) -> HRESULT {
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
     let mut pos_offset: DWORD = 0;
     let mut vertex_size: DWORD = 0;
     let mut num_faces: DWORD = 0;
@@ -13726,9 +13729,9 @@ unsafe extern "C" fn d3dx_intersect(
     while i < MAX_FVF_DECL_SIZE
         && declaration[i as usize].Stream as core::ffi::c_int != 0xff
     {
-        if declaration[i as usize].Usage as core::ffi::c_int == D3DDECLUSAGE_POSITION
+        if (declaration[i as usize].Usage as core::ffi::c_int) as u32 == D3DDECLUSAGE_POSITION
             && declaration[i as usize].UsageIndex == 0
-            && declaration[i as usize].Type as core::ffi::c_int == D3DDECLTYPE_FLOAT3
+            && (declaration[i as usize].Type as core::ffi::c_int) as u32 == D3DDECLTYPE_FLOAT3
         {
             pos_offset = declaration[i as usize].Offset as DWORD;
             found_position = (TRUE) as BOOL;
@@ -14029,7 +14032,7 @@ pub unsafe extern "system" fn D3DXTessellateNPatches(
     mesh_out: *mut *mut ID3DXMesh,
     adjacency_out: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
-    FIXME!("mesh %p, adjacency_in %p, num_segs %f, quadratic_normals %d, mesh_out %p, adjacency_out %p stub.\n", mesh, adjacency_in, num_segs, quadratic_normals, mesh_out, adjacency_out);
+    FIXME!("mesh %p, adjacency_in %p, num_segs %f, quadratic_normals %d, mesh_out %p, adjacency_out %p stub.\n", mesh, adjacency_in, num_segs as core::ffi::c_double, quadratic_normals, mesh_out, adjacency_out);
     E_NOTIMPL
 }
 
@@ -14058,13 +14061,13 @@ unsafe extern "C" fn queue_frame_node(queue: *mut list, frame: *mut D3DXFRAME) -
     return (TRUE) as BOOL;
 }
 unsafe extern "C" fn empty_frame_queue(queue: *mut list) {
-    let mut cur: *mut frame_node = CONTAINING_RECORD!((*queue).Flink, frame_node, entry);
-    let mut cur2: *mut frame_node = CONTAINING_RECORD!((*cur).entry.Flink, frame_node, entry);
+    let mut cur: *mut frame_node = CONTAINING_RECORD!((*queue).next, frame_node, entry);
+    let mut cur2: *mut frame_node = CONTAINING_RECORD!((*cur).entry.next, frame_node, entry);
     while core::ptr::addr_of_mut!((*cur).entry) != queue {
         list_remove(core::ptr::addr_of_mut!((*cur).entry));
         free(cur as *mut core::ffi::c_void);
         cur = cur2;
-        cur2 = CONTAINING_RECORD!((*cur).entry.Flink, frame_node, entry);
+        cur2 = CONTAINING_RECORD!((*cur).entry.next, frame_node, entry);
     }
 }
 #[no_mangle]

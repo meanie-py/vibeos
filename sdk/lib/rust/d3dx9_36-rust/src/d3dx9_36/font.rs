@@ -27,7 +27,7 @@ unsafe extern "C" fn glyph_rb_compare(key: *const core::ffi::c_void, entry: *con
     id.wrapping_sub((*glyph).id) as core::ffi::c_int
 }
 unsafe extern "C" fn glyph_rb_free(entry: *mut rb_entry, context: *mut core::ffi::c_void) {
-    let glyph: *mut d3dx_glyph = WINE_RB_ENTRY_VALUE(entry, d3dx_glyph, entry);
+    let glyph: *mut d3dx_glyph = WINE_RB_ENTRY_VALUE!(entry, d3dx_glyph, entry);
 
     free(glyph as *mut core::ffi::c_void);
 }
@@ -150,7 +150,7 @@ unsafe extern "system" fn ID3DXFontImpl_GetGlyphData(iface: *mut ID3DXFont, glyp
 
     entry = wine_rb_get(&raw mut (*font).glyph_tree, ULongToPtr!(glyph as core::ffi::c_ulong));
     if !entry.is_null() {
-        let current_glyph: *mut d3dx_glyph = WINE_RB_ENTRY_VALUE(entry, d3dx_glyph, entry);
+        let current_glyph: *mut d3dx_glyph = WINE_RB_ENTRY_VALUE!(entry, d3dx_glyph, entry);
 
         if !cell_inc.is_null() {
             *cell_inc = (*current_glyph).cell_inc;
@@ -715,7 +715,7 @@ unsafe extern "C" fn compute_rect(font: *mut d3dx_font, mut string: *const WCHAR
 unsafe extern "system" fn ID3DXFontImpl_DrawTextW(
     iface: *mut ID3DXFont,
     sprite: *mut ID3DXSprite,
-    string: *const WCHAR,
+    mut string: *const WCHAR,
     in_count: INT,
     mut rect: *mut RECT,
     mut format: DWORD,
@@ -1118,10 +1118,10 @@ pub unsafe extern "system" fn D3DXCreateFontIndirectW(
 
     (*object).hfont = CreateFontW(
         (*desc).Height,
-        (*desc).Width,
+        ((*desc).Width) as i32,
         0,
         0,
-        (*desc).Weight,
+        ((*desc).Weight) as i32,
         (*desc).Italic as _,
         FALSE,
         FALSE,

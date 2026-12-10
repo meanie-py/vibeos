@@ -1,7 +1,6 @@
 // rustconv-assembly: whole-tu
 use crate::prelude::*;
 use crate::d3dx9_36::core::D3DXCreateBuffer;
-use crate::d3dx9_36::surface::D3DXLoadSurfaceFromSurface;
 use crate::d3dx9_36::math::D3DXSHEvalDirection;
 use crate::d3dx9_36::math::D3DXSHScale;
 use crate::d3dx9_36::surface::D3DXSaveSurfaceToFileInMemory;
@@ -12,7 +11,6 @@ use crate::d3dx9_36::d3dx_helpers::d3dx_image_get_pixels;
 use crate::d3dx9_36::d3dx_helpers::d3dx_image_init;
 use crate::d3dx9_36::d3dx_helpers::d3dx_init_dds_header;
 use crate::d3dx9_36::d3dx_helpers::d3dx_load_pixels_from_pixels;
-use crate::d3dx9_36::d3dx_helpers::d3dx_validate_filter;
 use crate::d3dx9_36::mesh::face;
 use crate::d3dx9_36::d3dx_helpers::format_from_d3dx_color;
 use crate::d3dx9_36::d3dx_helpers::format_to_d3dx_color;
@@ -494,7 +492,7 @@ unsafe extern "C" fn check_texture_requirements(
             *height = h;
         }
 
-        if !miplevels.is_null() && (usage & D3DUSAGE_AUTOGENMIPMAP) != 0 {
+        if !miplevels.is_null() && (usage & (D3DUSAGE_AUTOGENMIPMAP as DWORD)) != 0 {
             if *miplevels > 1 {
                 *miplevels = 0;
             }
@@ -670,7 +668,7 @@ pub unsafe extern "system" fn D3DXCheckVolumeTextureRequirements(
     if !miplevels.is_null() {
         if (caps.TextureCaps & D3DPTEXTURECAPS_MIPVOLUMEMAP) == 0 {
             *miplevels = 1;
-        } else if (usage & D3DUSAGE_AUTOGENMIPMAP) != 0 {
+        } else if (usage & (D3DUSAGE_AUTOGENMIPMAP as DWORD)) != 0 {
             if *miplevels > 1 {
                 *miplevels = 0;
             }
@@ -1732,7 +1730,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
 
-    if device.is_null() || data.is_null() || data_size == D3DERR_INVALIDCALL || volume_texture.is_null() {
+    if device.is_null() || data.is_null() || data_size == (D3DERR_INVALIDCALL) as u32 || volume_texture.is_null() {
         return D3DERR_INVALIDCALL;
     }
 
@@ -2478,17 +2476,17 @@ unsafe extern "C" fn get_cube_coord(
     size: ::core::ffi::c_uint,
 ) -> ::core::ffi::c_float {
     let c = coord as ::core::ffi::c_uint;
-    if c == XCOORD {
+    if c == (XCOORD as u32) {
         return x as ::core::ffi::c_float + 0.5f32;
-    } else if c == XCOORDINV {
+    } else if c == (XCOORDINV as u32) {
         return size.wrapping_sub(x) as ::core::ffi::c_float - 0.5f32;
-    } else if c == YCOORD {
+    } else if c == (YCOORD as u32) {
         return y as ::core::ffi::c_float + 0.5f32;
-    } else if c == YCOORDINV {
+    } else if c == (YCOORDINV as u32) {
         return size.wrapping_sub(y) as ::core::ffi::c_float - 0.5f32;
-    } else if c == ZERO {
+    } else if c == (ZERO as u32) {
         return 0.0f32;
-    } else if c == ONE {
+    } else if c == (ONE as u32) {
         return size as ::core::ffi::c_float;
     }
     WINE_ERR!("Unexpected coordinate value\n");
@@ -2514,12 +2512,12 @@ pub unsafe extern "system" fn D3DXFillCubeTexture(
     let mut format: *const pixel_format_desc;
     let mut data: *mut BYTE;
     static COORDMAP: [[cube_coord; 3]; 6] = [
-        [ONE, YCOORDINV, XCOORDINV],
-        [ZERO, YCOORDINV, XCOORD],
-        [XCOORD, ONE, YCOORD],
-        [XCOORD, ZERO, YCOORDINV],
-        [XCOORD, YCOORDINV, ONE],
-        [XCOORDINV, YCOORDINV, ZERO],
+        [(ONE as u32), (YCOORDINV as u32), (XCOORDINV as u32)],
+        [(ZERO as u32), (YCOORDINV as u32), (XCOORD as u32)],
+        [(XCOORD as u32), (ONE as u32), (YCOORD as u32)],
+        [(XCOORD as u32), (ZERO as u32), (YCOORDINV as u32)],
+        [(XCOORD as u32), (YCOORDINV as u32), (ONE as u32)],
+        [(XCOORDINV as u32), (YCOORDINV as u32), (ZERO as u32)],
     ];
 
     if texture.is_null() || function.is_none() {
@@ -2877,7 +2875,7 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileInMemory(
             hr = get_surface(
                 type_0,
                 src_texture,
-                D3DCUBEMAP_FACE_POSITIVE_X,
+                (D3DCUBEMAP_FACE_POSITIVE_X) as i32,
                 0,
                 &raw mut surface,
             );
@@ -3226,7 +3224,7 @@ pub unsafe extern "system" fn D3DXComputeNormalMap(
     channel: DWORD,
     amplitude: f32,
 ) -> HRESULT {
-    FIXME!("texture %p, src_texture %p, src_palette %p, flags %#lx, channel %lu, amplitude %.8e stub.\n", texture, src_texture, src_palette, flags, channel, amplitude);
+    FIXME!("texture %p, src_texture %p, src_palette %p, flags %#lx, channel %lu, amplitude %.8e stub.\n", texture, src_texture, src_palette, flags, channel, amplitude as core::ffi::c_double);
     D3D_OK
 }
 unsafe extern "C" fn set_vec3(v: *mut D3DXVECTOR3, x: f32, y: f32, z: f32) {

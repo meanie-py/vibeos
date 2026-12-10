@@ -1,10 +1,6 @@
 // rustconv-assembly: whole-tu
 use crate::prelude::*;
 use crate::d3dx9_36::core::D3DXCreateBuffer;
-use crate::d3dx9_36::math::D3DXMatrixTranspose;
-use crate::d3dx9_36::preshader::d3dx_create_param_eval;
-use crate::d3dx9_36::preshader::d3dx_evaluate_parameter;
-use crate::d3dx9_36::preshader::d3dx_free_param_eval;
 use crate::d3dx9_36::effect::d3dx_init_parameters_store;
 use crate::d3dx9_36::effect::d3dx_parameters_store_cleanup;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
@@ -37,7 +33,7 @@ pub union C2RustUnnamed_3 {
     pub c2rust_unnamed: C2RustUnnamed_4,
 }
 
-pub const D3DCOMPILER_DLL_W: [::core::ffi::c_ushort; 19] = unsafe {
+pub static D3DCOMPILER_DLL_W: [::core::ffi::c_ushort; 19] = unsafe {
     ::core::mem::transmute::<[u8; 38], [::core::ffi::c_ushort; 19]>(
         *b"d\x003\0d\0c\0o\0m\0p\0i\0l\0e\0r\0_\x004\x007\0.\0d\0l\0l\0\0\0",
     )
@@ -277,7 +273,7 @@ unsafe extern "system" fn load_d3dassemble_once(
     } else if false {
         GetModuleHandleW(RUSTCONV_WSTR_ECA4A02FEFE9.as_ptr())
     } else {
-        GetModuleHandleW(D3DCOMPILER_DLL_W)
+        GetModuleHandleW((D3DCOMPILER_DLL_W).as_ptr())
     };
     let assemble: *mut *mut core::ffi::c_void = param as *mut *mut core::ffi::c_void;
 
@@ -565,7 +561,7 @@ pub unsafe extern "system" fn D3DXCompileShader(
         hr = D3DCompile(
             data as *const core::ffi::c_void,
             length as SIZE_T,
-            core::ptr::null::<core::ffi::c_void>(),
+            (core::ptr::null::<core::ffi::c_void>()).cast(),
             defines as *mut D3D_SHADER_MACRO,
             include as *mut ID3DInclude,
             function,
@@ -1620,7 +1616,7 @@ unsafe extern "C" fn set(
         i = 0;
         while i < regcount {
             let mut out: BOOL = 0;
-            let t: DWORD = get_index(
+            let mut t: DWORD = get_index(
                 indata,
                 index
                     .wrapping_add(i.wrapping_div(regsize).wrapping_mul(rin))
@@ -1675,7 +1671,7 @@ unsafe extern "C" fn set(
 
             l = 0;
             while l < regsize {
-                let t: DWORD = get_index(
+                let mut t: DWORD = get_index(
                     indata,
                     index
                         .wrapping_add(i.wrapping_mul(rin))
@@ -1723,7 +1719,7 @@ unsafe extern "C" fn set(
 
             l = 0;
             while l < regsize {
-                let t: DWORD = get_index(
+                let mut t: DWORD = get_index(
                     indata,
                     index
                         .wrapping_add(i.wrapping_mul(rin))
@@ -2080,7 +2076,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetIntArray(iface: *mut ID3DXCo
     return set_scalar_array(This, device, constant, n as *const ::core::ffi::c_void, count, D3DXPT_INT);
 }
 
-unsafe extern "system" fn ID3DXConstantTableImpl_SetFloat(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, f: f32) -> HRESULT {
+unsafe extern "system" fn ID3DXConstantTableImpl_SetFloat(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, mut f: f32) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_scalar(This, device, constant, core::ptr::addr_of_mut!(f) as *const ::core::ffi::c_void, D3DXPT_FLOAT);
@@ -2552,7 +2548,7 @@ unsafe extern "system" fn d3dx9_fragment_linker_GetNumberOfFragments(
     iface: *mut ID3DXFragmentLinker,
 ) -> UINT {
     FIXME!("iface %p: stub.\n", iface);
-    E_NOTIMPL
+    (E_NOTIMPL) as u32
 }
 unsafe extern "system" fn d3dx9_fragment_linker_GetFragmentHandleByIndex(
     iface: *mut ID3DXFragmentLinker,
@@ -2721,11 +2717,11 @@ pub unsafe extern "system" fn D3DXGetShaderSamplers(
 
         type_ = data.add((*constant_info.add(i as usize)).TypeInfo as usize) as *const D3DXSHADER_TYPEINFO;
 
-        if (*type_).Type == D3DXPT_SAMPLER
-            || (*type_).Type == D3DXPT_SAMPLER1D
-            || (*type_).Type == D3DXPT_SAMPLER2D
-            || (*type_).Type == D3DXPT_SAMPLER3D
-            || (*type_).Type == D3DXPT_SAMPLERCUBE
+        if ((*type_).Type) as u32 == D3DXPT_SAMPLER
+            || ((*type_).Type) as u32 == D3DXPT_SAMPLER1D
+            || ((*type_).Type) as u32 == D3DXPT_SAMPLER2D
+            || ((*type_).Type) as u32 == D3DXPT_SAMPLER3D
+            || ((*type_).Type) as u32 == D3DXPT_SAMPLERCUBE
         {
             if !samplers.is_null() {
                 *samplers.add(sampler_count as usize) =
@@ -2895,7 +2891,7 @@ unsafe extern "system" fn d3dx9_texture_shader_SetFloat(
     constant: D3DXHANDLE,
     f: FLOAT,
 ) -> HRESULT {
-    FIXME!("iface %p, constant %p, f %f stub.\n", iface, constant, f);
+    FIXME!("iface %p, constant %p, f %f stub.\n", iface, constant, f as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_texture_shader_SetFloatArray(

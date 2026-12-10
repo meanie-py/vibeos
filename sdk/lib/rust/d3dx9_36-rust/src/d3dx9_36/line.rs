@@ -156,7 +156,7 @@ unsafe extern "system" fn d3dx9_line_SetPatternScale(
     iface: *mut ID3DXLine,
     scale: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, scale %.8e stub!\n", iface, scale);
+    FIXME!("iface %p, scale %.8e stub!\n", iface, scale as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_line_GetPatternScale(iface: *mut ID3DXLine) -> FLOAT {

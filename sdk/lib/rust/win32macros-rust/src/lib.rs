@@ -2581,6 +2581,10 @@ pub fn lrintf(x: f32) -> i32 {
     }
 }
 
+// math.h's float/C99 inlines (sqrtf, roundf, fmin...): crt_math.rs says why they are not imports.
+mod crt_math;
+pub use crt_math::*;
+
 #[cfg(test)]
 mod header_inline_tests {
     use super::*;

@@ -2141,17 +2141,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "d3dx9-rust"
-version = "0.1.0"
-dependencies = [
- "ntdll-sys",
- "panic-common",
- "win32macros-rust",
- "winelist-rust",
- "winerbtree-rust",
-]
-
-[[package]]
 name = "d3dx9_24-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2253,6 +2242,19 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "d3dx9_36-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]

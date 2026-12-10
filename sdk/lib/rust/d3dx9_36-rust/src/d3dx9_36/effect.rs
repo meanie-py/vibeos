@@ -73,897 +73,897 @@ static mut parameter_block_magic_string: [::core::ffi::c_char; 4] = [
 
 static mut state_table: [C2RustUnnamed_31; 179] = [
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ZENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ZENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FILLMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FILLMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SHADEMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SHADEMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ZWRITEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ZWRITEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ALPHATESTENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ALPHATESTENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_LASTPIXEL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_LASTPIXEL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SRCBLEND as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SRCBLEND\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DESTBLEND as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DESTBLEND\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CULLMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CULLMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ZFUNC as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ZFUNC\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ALPHAREF as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ALPHAREF\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ALPHAFUNC as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ALPHAFUNC\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DITHERENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DITHERENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ALPHABLENDENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ALPHABLENDENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SPECULARENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SPECULARENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGCOLOR as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGCOLOR\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGTABLEMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGTABLEMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGSTART as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGSTART\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGEND as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGEND\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGDENSITY as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGDENSITY\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_RANGEFOGENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_RANGEFOGENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILFAIL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILFAIL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILZFAIL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILZFAIL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILPASS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILPASS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILFUNC as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILFUNC\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILREF as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILREF\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILMASK as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILMASK\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_STENCILWRITEMASK as ::core::ffi::c_int as UINT,
         name: b"D3DRS_STENCILWRITEMASK\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_TEXTUREFACTOR as ::core::ffi::c_int as UINT,
         name: b"D3DRS_TEXTUREFACTOR\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP0 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP0\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP1 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP2 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP3 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP3\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP4 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP4\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP5 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP5\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP6 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP6\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP7 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP7\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP8 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP8\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP9 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP9\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP10 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP10\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP11 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP11\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP12 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP12\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP13 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP13\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP14 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP14\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_WRAP15 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_WRAP15\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CLIPPING as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CLIPPING\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_LIGHTING as ::core::ffi::c_int as UINT,
         name: b"D3DRS_LIGHTING\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_AMBIENT as ::core::ffi::c_int as UINT,
         name: b"D3DRS_AMBIENT\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_FOGVERTEXMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_FOGVERTEXMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_COLORVERTEX as ::core::ffi::c_int as UINT,
         name: b"D3DRS_COLORVERTEX\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_LOCALVIEWER as ::core::ffi::c_int as UINT,
         name: b"D3DRS_LOCALVIEWER\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_NORMALIZENORMALS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_NORMALIZENORMALS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DIFFUSEMATERIALSOURCE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DIFFUSEMATERIALSOURCE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SPECULARMATERIALSOURCE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SPECULARMATERIALSOURCE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_AMBIENTMATERIALSOURCE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_AMBIENTMATERIALSOURCE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_EMISSIVEMATERIALSOURCE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_EMISSIVEMATERIALSOURCE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_VERTEXBLEND as ::core::ffi::c_int as UINT,
         name: b"D3DRS_VERTEXBLEND\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CLIPPLANEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CLIPPLANEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSIZE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSIZE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSIZE_MIN as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSIZE_MIN\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSIZE_MAX as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSIZE_MAX\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSPRITEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSPRITEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSCALEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSCALEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSCALE_A as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSCALE_A\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSCALE_B as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSCALE_B\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POINTSCALE_C as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POINTSCALE_C\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_MULTISAMPLEANTIALIAS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_MULTISAMPLEANTIALIAS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_MULTISAMPLEMASK as ::core::ffi::c_int as UINT,
         name: b"D3DRS_MULTISAMPLEMASK\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_PATCHEDGESTYLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_PATCHEDGESTYLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DEBUGMONITORTOKEN as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DEBUGMONITORTOKEN\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_INDEXEDVERTEXBLENDENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_INDEXEDVERTEXBLENDENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_COLORWRITEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_COLORWRITEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_TWEENFACTOR as ::core::ffi::c_int as UINT,
         name: b"D3DRS_TWEENFACTOR\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_BLENDOP as ::core::ffi::c_int as UINT,
         name: b"D3DRS_BLENDOP\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_POSITIONDEGREE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_POSITIONDEGREE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_NORMALDEGREE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_NORMALDEGREE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SCISSORTESTENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SCISSORTESTENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SLOPESCALEDEPTHBIAS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SLOPESCALEDEPTHBIAS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ANTIALIASEDLINEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ANTIALIASEDLINEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_MINTESSELLATIONLEVEL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_MINTESSELLATIONLEVEL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_MAXTESSELLATIONLEVEL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_MAXTESSELLATIONLEVEL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ADAPTIVETESS_X as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ADAPTIVETESS_X\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ADAPTIVETESS_Y as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ADAPTIVETESS_Y\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ADAPTIVETESS_Z as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ADAPTIVETESS_Z\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ADAPTIVETESS_W as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ADAPTIVETESS_W\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_ENABLEADAPTIVETESSELLATION as ::core::ffi::c_int as UINT,
         name: b"D3DRS_ENABLEADAPTIVETESSELLATION\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_TWOSIDEDSTENCILMODE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_TWOSIDEDSTENCILMODE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CCW_STENCILFAIL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CCW_STENCILFAIL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CCW_STENCILZFAIL as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CCW_STENCILZFAIL\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CCW_STENCILPASS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CCW_STENCILPASS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_CCW_STENCILFUNC as ::core::ffi::c_int as UINT,
         name: b"D3DRS_CCW_STENCILFUNC\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_COLORWRITEENABLE1 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_COLORWRITEENABLE1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_COLORWRITEENABLE2 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_COLORWRITEENABLE2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_COLORWRITEENABLE3 as ::core::ffi::c_int as UINT,
         name: b"D3DRS_COLORWRITEENABLE3\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_BLENDFACTOR as ::core::ffi::c_int as UINT,
         name: b"D3DRS_BLENDFACTOR\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SRGBWRITEENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SRGBWRITEENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DEPTHBIAS as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DEPTHBIAS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SEPARATEALPHABLENDENABLE as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SEPARATEALPHABLENDENABLE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_SRCBLENDALPHA as ::core::ffi::c_int as UINT,
         name: b"D3DRS_SRCBLENDALPHA\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_DESTBLENDALPHA as ::core::ffi::c_int as UINT,
         name: b"D3DRS_DESTBLENDALPHA\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_RENDERSTATE,
+        class: (SC_RENDERSTATE as u32),
         op: D3DRS_BLENDOPALPHA as ::core::ffi::c_int as UINT,
         name: b"D3DRS_BLENDOPALPHA\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_COLOROP as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_COLOROP\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_COLORARG0 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_COLORARG0\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_COLORARG1 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_COLORARG1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_COLORARG2 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_COLORARG2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_ALPHAOP as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_ALPHAOP\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_ALPHAARG0 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_ALPHAARG0\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_ALPHAARG1 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_ALPHAARG1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_ALPHAARG2 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_ALPHAARG2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_RESULTARG as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_RESULTARG\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVMAT00 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVMAT00\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVMAT01 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVMAT01\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVMAT10 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVMAT10\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVMAT11 as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVMAT11\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_TEXCOORDINDEX as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_TEXCOORDINDEX\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVLSCALE as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVLSCALE\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_BUMPENVLOFFSET as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_BUMPENVLOFFSET\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_TEXTURETRANSFORMFLAGS as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_TEXTURETRANSFORMFLAGS\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURESTAGE,
+        class: (SC_TEXTURESTAGE as u32),
         op: D3DTSS_CONSTANT as ::core::ffi::c_int as UINT,
         name: b"D3DTSS_CONSTANT\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_NPATCHMODE,
+        class: (SC_NPATCHMODE as u32),
         op: 0 as UINT,
         name: b"NPatchMode\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_FVF,
+        class: (SC_FVF as u32),
         op: 0 as UINT,
         name: b"FVF\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TRANSFORM,
+        class: (SC_TRANSFORM as u32),
         op: D3DTS_PROJECTION as ::core::ffi::c_int as UINT,
         name: b"D3DTS_PROJECTION\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TRANSFORM,
+        class: (SC_TRANSFORM as u32),
         op: D3DTS_VIEW as ::core::ffi::c_int as UINT,
         name: b"D3DTS_VIEW\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TRANSFORM,
+        class: (SC_TRANSFORM as u32),
         op: D3DTS_WORLD as UINT,
         name: b"D3DTS_WORLD\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TRANSFORM,
+        class: (SC_TRANSFORM as u32),
         op: D3DTS_TEXTURE0 as ::core::ffi::c_int as UINT,
         name: b"D3DTS_TEXTURE0\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_MATERIAL,
+        class: (SC_MATERIAL as u32),
         op: MT_DIFFUSE as ::core::ffi::c_int as UINT,
         name: b"MaterialDiffuse\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_MATERIAL,
+        class: (SC_MATERIAL as u32),
         op: MT_AMBIENT as ::core::ffi::c_int as UINT,
         name: b"MaterialAmbient\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_MATERIAL,
+        class: (SC_MATERIAL as u32),
         op: MT_SPECULAR as ::core::ffi::c_int as UINT,
         name: b"MaterialSpecular\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_MATERIAL,
+        class: (SC_MATERIAL as u32),
         op: MT_EMISSIVE as ::core::ffi::c_int as UINT,
         name: b"MaterialEmissive\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_MATERIAL,
+        class: (SC_MATERIAL as u32),
         op: MT_POWER as ::core::ffi::c_int as UINT,
         name: b"MaterialPower\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_TYPE as ::core::ffi::c_int as UINT,
         name: b"LightType\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_DIFFUSE as ::core::ffi::c_int as UINT,
         name: b"LightDiffuse\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_SPECULAR as ::core::ffi::c_int as UINT,
         name: b"LightSpecular\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_AMBIENT as ::core::ffi::c_int as UINT,
         name: b"LightAmbient\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_POSITION as ::core::ffi::c_int as UINT,
         name: b"LightPosition\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_DIRECTION as ::core::ffi::c_int as UINT,
         name: b"LightDirection\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_RANGE as ::core::ffi::c_int as UINT,
         name: b"LightRange\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_FALLOFF as ::core::ffi::c_int as UINT,
         name: b"LightFallOff\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_ATTENUATION0 as ::core::ffi::c_int as UINT,
         name: b"LightAttenuation0\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_ATTENUATION1 as ::core::ffi::c_int as UINT,
         name: b"LightAttenuation1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_ATTENUATION2 as ::core::ffi::c_int as UINT,
         name: b"LightAttenuation2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_THETA as ::core::ffi::c_int as UINT,
         name: b"LightTheta\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHT,
+        class: (SC_LIGHT as u32),
         op: LT_PHI as ::core::ffi::c_int as UINT,
         name: b"LightPhi\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_LIGHTENABLE,
+        class: (SC_LIGHTENABLE as u32),
         op: 0 as UINT,
         name: b"LightEnable\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_VERTEXSHADER,
+        class: (SC_VERTEXSHADER as u32),
         op: 0 as UINT,
         name: b"Vertexshader\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_PIXELSHADER,
+        class: (SC_PIXELSHADER as u32),
         op: 0 as UINT,
         name: b"Pixelshader\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstantF\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSBOOL as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstantB\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSINT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstantI\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstant\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstant1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstant2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstant3\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_VSFLOAT as ::core::ffi::c_int as UINT,
         name: b"VertexShaderConstant4\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstantF\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSBOOL as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstantB\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSINT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstantI\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstant\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstant1\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstant2\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstant3\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SHADERCONST,
+        class: (SC_SHADERCONST as u32),
         op: SCT_PSFLOAT as ::core::ffi::c_int as UINT,
         name: b"PixelShaderConstant4\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_TEXTURE,
+        class: (SC_TEXTURE as u32),
         op: 0 as UINT,
         name: b"Texture\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_ADDRESSU as ::core::ffi::c_int as UINT,
         name: b"AddressU\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_ADDRESSV as ::core::ffi::c_int as UINT,
         name: b"AddressV\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_ADDRESSW as ::core::ffi::c_int as UINT,
         name: b"AddressW\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_BORDERCOLOR as ::core::ffi::c_int as UINT,
         name: b"BorderColor\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MAGFILTER as ::core::ffi::c_int as UINT,
         name: b"MagFilter\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MINFILTER as ::core::ffi::c_int as UINT,
         name: b"MinFilter\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MIPFILTER as ::core::ffi::c_int as UINT,
         name: b"MipFilter\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MIPMAPLODBIAS as ::core::ffi::c_int as UINT,
         name: b"MipMapLodBias\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MAXMIPLEVEL as ::core::ffi::c_int as UINT,
         name: b"MaxMipLevel\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_MAXANISOTROPY as ::core::ffi::c_int as UINT,
         name: b"MaxAnisotropy\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_SRGBTEXTURE as ::core::ffi::c_int as UINT,
         name: b"SRGBTexture\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_ELEMENTINDEX as ::core::ffi::c_int as UINT,
         name: b"ElementIndex\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SAMPLERSTATE,
+        class: (SC_SAMPLERSTATE as u32),
         op: D3DSAMP_DMAPOFFSET as ::core::ffi::c_int as UINT,
         name: b"DMAPOffset\0" as *const u8 as *const ::core::ffi::c_char,
     },
     C2RustUnnamed_31 {
-        class: SC_SETSAMPLER,
+        class: (SC_SETSAMPLER as u32),
         op: 0 as UINT,
         name: b"Sampler\0" as *const u8 as *const ::core::ffi::c_char,
     },
@@ -1089,7 +1089,7 @@ pub type Pd3dx_technique = *mut d3dx_technique;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct d3dx_parameter_block {
-    pub magic_string: [i8; PARAMETER_BLOCK_MAGIC_STRING_LEN],
+    pub magic_string: [i8; 4], // C: ARRAY_SIZE(parameter_block_magic_string), a char[4]
     pub effect: *mut d3dx_effect,
     pub entry: list,
     pub size: usize,
@@ -1950,7 +1950,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
     *out_param = core::ptr::null_mut();
     *param_dirty = (FALSE as i32);
     's_290: {
-        match (*state).type_ as ::core::ffi::c_uint {
+        match ((*state).type_ as ::core::ffi::c_uint) as i32 {
             ST_PARAMETER => {
                 param = (*state).referenced_param;
                 *param_dirty = is_param_dirty(param, (*pass).update_version);
@@ -1975,7 +1975,7 @@ unsafe extern "C" fn d3dx9_get_param_value_ptr(pass: *mut d3dx_pass, state: *mut
                     name: ::core::ptr::null::<::core::ffi::c_char>() as *mut ::core::ffi::c_char,
                     data: core::ptr::null_mut(),
                     class: D3DXPC_SCALAR,
-                    type_0: D3DXPT_INT,
+                    type_: D3DXPT_INT,
                     rows: 1,
                     columns: 1,
                     element_count: 0,
@@ -2202,7 +2202,7 @@ unsafe extern "C" fn d3dx9_set_light_parameter(op: LIGHT_TYPE, light: *mut D3DLI
         (FIELD_OFFSET!(D3DLIGHT9, Theta) as u32, b"LT_THETA\0"),
         (FIELD_OFFSET!(D3DLIGHT9, Phi) as u32, b"LT_PHI\0"),
     ];
-    match op as u32 {
+    match (op as u32) as i32 {
         LT_TYPE => {
             WINE_TRACE!("LT_TYPE %u.\n", *(value as *mut D3DLIGHTTYPE) as core::ffi::c_uint);
             (*light).Type = *(value as *mut D3DLIGHTTYPE);
@@ -2238,7 +2238,7 @@ unsafe extern "C" fn d3dx9_set_material_parameter(op: MATERIAL_TYPE, material: *
         (FIELD_OFFSET!(D3DMATERIAL9, Power) as u32, b"MT_POWER\0".as_ptr() as PCHAR),
     ];
 
-    match op {
+    match (op) as i32 {
         MT_POWER => {
             let v: f32 = *(value as *mut f32);
             if ((*__wine_dbch___default).flags as core::ffi::c_int
@@ -2381,7 +2381,7 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
         memcpy(buffer, value_ptr, param_data_size as usize);
     }
 
-    match op as UINT {
+    match (op as UINT) as i32 {
         SCT_VSFLOAT => {
             ret = SET_D3D_STATE!(effect, SetVertexShaderConstantF, index, buffer as *const FLOAT, element_count);
         }
@@ -2525,14 +2525,14 @@ unsafe extern "C" fn d3dx9_apply_state(
     let class: u32 = state_table[(*state).operation as usize].class as u32;
     if !(update_all != 0
         || param_dirty != 0
-        || class == SC_VERTEXSHADER
-        || class == SC_PIXELSHADER
-        || class == SC_SETSAMPLER)
+        || class == (SC_VERTEXSHADER as u32)
+        || class == (SC_PIXELSHADER as u32)
+        || class == (SC_SETSAMPLER as u32))
     {
         return D3D_OK;
     }
 
-    match class {
+    match (class) as i32 {
         SC_RENDERSTATE => {
             TRACE!(
                 b"%s, operation %u, value %lu.\n\0".as_ptr() as *const core::ffi::c_char,
@@ -3531,7 +3531,7 @@ unsafe extern "system" fn d3dx_effect_GetValue(
     D3DERR_INVALIDCALL
 }
 
-unsafe extern "system" fn d3dx_effect_SetBool(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, b: BOOL) -> HRESULT {
+unsafe extern "system" fn d3dx_effect_SetBool(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, mut b: BOOL) -> HRESULT {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
 
@@ -3648,7 +3648,7 @@ unsafe extern "system" fn d3dx_effect_GetBoolArray(
     return D3DERR_INVALIDCALL;
 }
 
-unsafe extern "system" fn d3dx_effect_SetInt(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, n: INT) -> HRESULT {
+unsafe extern "system" fn d3dx_effect_SetInt(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, mut n: INT) -> HRESULT {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
 
@@ -5168,12 +5168,12 @@ unsafe extern "C" fn param_on_lost_device(_data: *mut ::core::ffi::c_void, param
                 return (FALSE) as BOOL;
             }
         } else {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
         IUnknown_Release(*((*param).data as *mut *mut IUnknown));
         *((*param).data as *mut *mut IUnknown) = core::ptr::null_mut();
     }
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 unsafe extern "system" fn d3dx_effect_OnLostDevice(iface: *mut ID3DXEffect) -> HRESULT {
@@ -5813,7 +5813,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_SetFloat(
     parameter: D3DXHANDLE,
     f: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, parameter %p, f %.8e stub!\n", iface, parameter, f);
+    FIXME!("iface %p, parameter %p, f %.8e stub!\n", iface, parameter, f as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn ID3DXEffectCompilerImpl_GetFloat(
@@ -6341,7 +6341,7 @@ unsafe extern "C" fn add_param_to_tree(effect: *mut d3dx_effect, param: *mut d3d
     };
     let mut i: ::core::ffi::c_uint = 0;
 
-    TRACE!("Adding parameter %p (%s - parent %p, element %u) to the rbtree.\n", param, __RUSTCONV_CALL_0001_DEBUG__, parent, element);
+    TRACE!("Adding parameter %p (%s - parent %p, element %u) to the rbtree.\n", param, debugstr_a((*param).name), parent, element);
 
     if !parent_name.is_null() {
         let parent_name_len: ::core::ffi::c_uint = strlen(parent_name) as ::core::ffi::c_uint;
@@ -6708,9 +6708,9 @@ unsafe extern "C" fn d3dx_parse_state(
         }
 
         state_class = state_table[(*state).operation as usize].class;
-        if (state_class == SC_VERTEXSHADER
-            || state_class == SC_PIXELSHADER
-            || state_class == SC_TEXTURE)
+        if (state_class == (SC_VERTEXSHADER as STATE_CLASS)
+            || state_class == (SC_PIXELSHADER as STATE_CLASS)
+            || state_class == (SC_TEXTURE as STATE_CLASS))
             && ((*param).bytes as usize) < core::mem::size_of::<*mut core::ffi::c_void>()
         {
             if (*param).type_ != D3DXPT_INT
@@ -7718,7 +7718,7 @@ unsafe extern "C" fn d3dx9_effect_init_from_binary(
 
             skip_constants = parse_skip_constants_string(skip_constants_buffer, &mut skip_constants_count);
             if skip_constants.is_null() {
-                free(skip_constants_buffer);
+                free((skip_constants_buffer).cast());
                 hr = E_OUTOFMEMORY;
                 break 'fail;
             }
@@ -7735,8 +7735,8 @@ unsafe extern "C" fn d3dx9_effect_init_from_binary(
             skip_constants_count,
         );
         if hr != D3D_OK {
-            free(skip_constants_buffer);
-            free(skip_constants);
+            free((skip_constants_buffer).cast());
+            free((skip_constants).cast());
             break 'fail;
         }
 
@@ -7758,8 +7758,8 @@ unsafe extern "C" fn d3dx9_effect_init_from_binary(
                             debugstr_a(*skip_constants.offset(i as isize)),
                             j,
                         );
-                        free(skip_constants_buffer);
-                        free(skip_constants);
+                        free((skip_constants_buffer).cast());
+                        free((skip_constants).cast());
                         hr = D3DERR_INVALIDCALL;
                         break 'fail;
                     }
@@ -7769,8 +7769,8 @@ unsafe extern "C" fn d3dx9_effect_init_from_binary(
             i = i.wrapping_add(1);
         }
 
-        free(skip_constants_buffer);
-        free(skip_constants);
+        free((skip_constants_buffer).cast());
+        free((skip_constants).cast());
 
         /* initialize defaults - check because of unsupported ascii effects */
         if !(*effect).techniques.is_null() {
@@ -8040,7 +8040,7 @@ pub unsafe extern "system" fn D3DXCreateEffectCompiler(
 
     object = calloc(
         1,
-        core::mem::size_of::<ID3DXEffectCompilerImpl>() as SIZE_T,
+        (core::mem::size_of::<ID3DXEffectCompilerImpl>() as SIZE_T) as _,
     ) as *mut ID3DXEffectCompilerImpl;
     if object.is_null() {
         return E_OUTOFMEMORY;
@@ -8475,7 +8475,7 @@ pub unsafe extern "system" fn D3DXCreateEffectCompilerFromFileW(
 ) -> HRESULT {
     let mut buffer: *mut ::core::ffi::c_void = core::ptr::null_mut();
     let mut ret: HRESULT;
-    let mut size: DWORD;
+    let mut size: DWORD = core::mem::zeroed();
 
     if srcfile.is_null() {
         return D3DERR_INVALIDCALL;

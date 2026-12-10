@@ -90,13 +90,217 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _copysignf, _countof, acosf, asinf, atan2f, atanf, ceilf, copysignf, cosf, coshf, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, expf, fabsf, floorf, fmax, fmaxf, fmin, fminf, fmodf, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, log10f, log2, log2f, logf, lrint, lrintf, powf, rint, rintf, round, roundf, sinf, sinhf, sqrtf, strlenW, tanf, tanhf, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
 // <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
 macro_rules! assert {
     ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
 }
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
+
+// ================= hand-ported (resolve/macros: "hand-port it") ===============================
+// wine/rbtree.h (sdk/lib/rust/winerbtree-rust): every function is `static inline`, so it is a
+// macro expanded HERE, against this island's own rb_entry/rb_tree/rb_compare_func_t. The
+// header's `#define wine_rb_get rb_get` renames are `port resolve`'s (SDK aliases block).
+winerbtree_rust::wine_rb_inlines!();
+pub use winerbtree_rust::{RB_ENTRY_VALUE, WINE_RB_ENTRY_VALUE};
+// math.h: `#define INFINITY ((float)(1e+300 * 1e+300))`, `#define NAN (__builtin_nanf(""))` --
+// the quiet NaN 0x7fc00000, which is f32::NAN's bit pattern.
+pub const INFINITY: f32 = f32::INFINITY;
+pub const NAN: f32 = f32::NAN;
+// winbase.h: `#define INIT_ONCE_STATIC_INIT RTL_RUN_ONCE_INIT`, which is `{0}`.
+pub const INIT_ONCE_STATIC_INIT: INIT_ONCE = unsafe { core::mem::zeroed() };
+// winnt.h: `#define BitScanReverse _BitScanReverse` -- the index of the highest set bit; returns
+// 0 and leaves *Index unwritten when Mask is 0.
+#[inline(always)]
+pub unsafe fn BitScanReverse(index: *mut DWORD, mask: DWORD) -> BOOLEAN {
+    if mask == 0 {
+        return 0;
+    }
+    *index = 31 - mask.leading_zeros();
+    1
+}
+// d3d9types.h: `#define D3DDECL_END() {0xFF,0,D3DDECLTYPE_UNUSED,0,0,0}`.
+#[inline(always)]
+pub const fn D3DDECL_END() -> D3DVERTEXELEMENT9 {
+    D3DVERTEXELEMENT9 { Stream: 0xFF, Offset: 0, Type: D3DDECLTYPE_UNUSED as BYTE, Method: 0, Usage: 0, UsageIndex: 0 }
+}
+// d3dx9math.h: `#define D3DXToRadian(degree) ((degree) * (D3DX_PI / 180.0f))`, with
+// `D3DX_PI ((FLOAT)3.141592654)`: a float expression.
+#[inline(always)]
+pub fn D3DXToRadian(degree: f32) -> f32 {
+    degree * (3.141592654f64 as f32 / 180.0f32)
+}
+// d3dx9math.inl: the `static inline` vector helpers this module calls, transcribed. Each keeps
+// the header's NULL checks (returning NULL or 0.0f).
+#[inline]
+pub unsafe fn D3DXMatrixIdentity(pout: *mut D3DXMATRIX) -> *mut D3DXMATRIX {
+    if pout.is_null() {
+        return core::ptr::null_mut();
+    }
+    let m = &mut (*pout).__bindgen_anon_1.m;
+    for (i, row) in m.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = if i == j { 1.0 } else { 0.0 };
+        }
+    }
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec2Add(pout: *mut D3DXVECTOR2, pv1: *const D3DXVECTOR2, pv2: *const D3DXVECTOR2) -> *mut D3DXVECTOR2 {
+    if pout.is_null() || pv1.is_null() || pv2.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = (*pv1).x + (*pv2).x;
+    (*pout).y = (*pv1).y + (*pv2).y;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec2CCW(pv1: *const D3DXVECTOR2, pv2: *const D3DXVECTOR2) -> FLOAT {
+    if pv1.is_null() || pv2.is_null() {
+        return 0.0;
+    }
+    (*pv1).x * (*pv2).y - (*pv1).y * (*pv2).x
+}
+#[inline]
+pub unsafe fn D3DXVec2Dot(pv1: *const D3DXVECTOR2, pv2: *const D3DXVECTOR2) -> FLOAT {
+    if pv1.is_null() || pv2.is_null() {
+        return 0.0;
+    }
+    (*pv1).x * (*pv2).x + (*pv1).y * (*pv2).y
+}
+#[inline]
+pub unsafe fn D3DXVec2Length(pv: *const D3DXVECTOR2) -> FLOAT {
+    if pv.is_null() {
+        return 0.0;
+    }
+    sqrtf((*pv).x * (*pv).x + (*pv).y * (*pv).y)
+}
+#[inline]
+pub unsafe fn D3DXVec2LengthSq(pv: *const D3DXVECTOR2) -> FLOAT {
+    if pv.is_null() {
+        return 0.0;
+    }
+    (*pv).x * (*pv).x + (*pv).y * (*pv).y
+}
+#[inline]
+pub unsafe fn D3DXVec2Scale(pout: *mut D3DXVECTOR2, pv: *const D3DXVECTOR2, s: FLOAT) -> *mut D3DXVECTOR2 {
+    if pout.is_null() || pv.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = s * (*pv).x;
+    (*pout).y = s * (*pv).y;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec2Subtract(pout: *mut D3DXVECTOR2, pv1: *const D3DXVECTOR2, pv2: *const D3DXVECTOR2) -> *mut D3DXVECTOR2 {
+    if pout.is_null() || pv1.is_null() || pv2.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = (*pv1).x - (*pv2).x;
+    (*pout).y = (*pv1).y - (*pv2).y;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec3Add(pout: *mut D3DXVECTOR3, pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3) -> *mut D3DXVECTOR3 {
+    if pout.is_null() || pv1.is_null() || pv2.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = (*pv1).x + (*pv2).x;
+    (*pout).y = (*pv1).y + (*pv2).y;
+    (*pout).z = (*pv1).z + (*pv2).z;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec3Cross(pout: *mut D3DXVECTOR3, pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3) -> *mut D3DXVECTOR3 {
+    if pout.is_null() || pv1.is_null() || pv2.is_null() {
+        return core::ptr::null_mut();
+    }
+    // Through a temporary, as the header does: pout may alias pv1 or pv2.
+    let x = (*pv1).y * (*pv2).z - (*pv1).z * (*pv2).y;
+    let y = (*pv1).z * (*pv2).x - (*pv1).x * (*pv2).z;
+    let z = (*pv1).x * (*pv2).y - (*pv1).y * (*pv2).x;
+    (*pout).x = x;
+    (*pout).y = y;
+    (*pout).z = z;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec3Dot(pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3) -> FLOAT {
+    if pv1.is_null() || pv2.is_null() {
+        return 0.0;
+    }
+    (*pv1).x * (*pv2).x + (*pv1).y * (*pv2).y + (*pv1).z * (*pv2).z
+}
+#[inline]
+pub unsafe fn D3DXVec3Length(pv: *const D3DXVECTOR3) -> FLOAT {
+    if pv.is_null() {
+        return 0.0;
+    }
+    sqrtf((*pv).x * (*pv).x + (*pv).y * (*pv).y + (*pv).z * (*pv).z)
+}
+#[inline]
+pub unsafe fn D3DXVec3LengthSq(pv: *const D3DXVECTOR3) -> FLOAT {
+    if pv.is_null() {
+        return 0.0;
+    }
+    (*pv).x * (*pv).x + (*pv).y * (*pv).y + (*pv).z * (*pv).z
+}
+#[inline]
+pub unsafe fn D3DXVec3Scale(pout: *mut D3DXVECTOR3, pv: *const D3DXVECTOR3, s: FLOAT) -> *mut D3DXVECTOR3 {
+    if pout.is_null() || pv.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = s * (*pv).x;
+    (*pout).y = s * (*pv).y;
+    (*pout).z = s * (*pv).z;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec3Subtract(pout: *mut D3DXVECTOR3, pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3) -> *mut D3DXVECTOR3 {
+    if pout.is_null() || pv1.is_null() || pv2.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*pout).x = (*pv1).x - (*pv2).x;
+    (*pout).y = (*pv1).y - (*pv2).y;
+    (*pout).z = (*pv1).z - (*pv2).z;
+    pout
+}
+#[inline]
+pub unsafe fn D3DXVec4Length(pv: *const D3DXVECTOR4) -> FLOAT {
+    if pv.is_null() {
+        return 0.0;
+    }
+    sqrtf((*pv).x * (*pv).x + (*pv).y * (*pv).y + (*pv).z * (*pv).z + (*pv).w * (*pv).w)
+}
+#[inline]
+pub unsafe fn D3DXQuaternionDot(pq1: *const D3DXQUATERNION, pq2: *const D3DXQUATERNION) -> FLOAT {
+    if pq1.is_null() || pq2.is_null() {
+        return 0.0;
+    }
+    (*pq1).x * (*pq2).x + (*pq1).y * (*pq2).y + (*pq1).z * (*pq2).z + (*pq1).w * (*pq2).w
+}
+#[inline]
+pub unsafe fn D3DXQuaternionLength(pq: *const D3DXQUATERNION) -> FLOAT {
+    if pq.is_null() {
+        return 0.0;
+    }
+    sqrtf((*pq).x * (*pq).x + (*pq).y * (*pq).y + (*pq).z * (*pq).z + (*pq).w * (*pq).w)
+}
+#[inline]
+pub unsafe fn D3DXQuaternionLengthSq(pq: *const D3DXQUATERNION) -> FLOAT {
+    if pq.is_null() {
+        return 0.0;
+    }
+    (*pq).x * (*pq).x + (*pq).y * (*pq).y + (*pq).z * (*pq).z + (*pq).w * (*pq).w
+}
+#[inline]
+pub unsafe fn D3DXPlaneDot(pp: *const D3DXPLANE, pv: *const D3DXVECTOR4) -> FLOAT {
+    if pp.is_null() || pv.is_null() {
+        return 0.0;
+    }
+    (*pp).a * (*pv).x + (*pp).b * (*pv).y + (*pp).c * (*pv).z + (*pp).d * (*pv).w
+}
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0 & 0xff) << 24) | (($p1 & 0xff) << 16)) | (($p2 & 0xff) << 8)) | ($p3 & 0xff))) as D3DCOLOR) }; } // gen:f7ef217dd018
@@ -612,15 +816,15 @@ pub unsafe fn d3dx9_handle_load_filter(filter: *mut DWORD) -> HRESULT {
 #[inline]
 pub unsafe fn format_types_match(src: *const pixel_format_desc, dst: *const pixel_format_desc) -> BOOL {
     if ((*src).a_type != 0 && (*dst).a_type != 0) && ((*src).a_type != (*dst).a_type) {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if ((*src).rgb_type != 0 && (*dst).rgb_type != 0) && ((*src).rgb_type != (*dst).rgb_type) {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if (*src).flags != (*dst).flags {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     return (((*src).rgb_type == (*dst).rgb_type) || ((*src).a_type == (*dst).a_type)) as BOOL;
@@ -1372,27 +1576,21 @@ extern "C" {
     pub fn asin(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:3cfaf5f9a6d3
     pub fn atan(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:0fd416a7f094
     pub fn atan2(y: f64, x: f64) -> f64; // atan2-rust/src/lib.rs // gen:fb3152175afe
-    pub fn atan2f(y: f32, x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:e0a87812b2ed
     pub fn atoi(_Str: *const ::core::ffi::c_char) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:8bb93231ce47
     pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:ac9fcfaa03b4
     pub fn cos(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:dc973bb6d849
-    pub fn cosf(x: f32) -> f32; // d2d1-rust/src/prelude.rs // gen:9b4e44e0a382
     pub fn fabs(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:e1ed7df7f860
-    pub fn fabsf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:8d2f26542941
     pub fn floor(x: f64) -> f64; // cnt-rust/src/cabi/math.rs // gen:76be2167a6a3
     pub fn free(_Memory: *mut ::core::ffi::c_void); // tftpd-rust/src/types_i386.rs // gen:129efe726342
     pub fn isalpha(c: i32) -> i32; // cmd-rust/src/prelude.rs // gen:81307123678d
     pub fn isdigit(c: i32) -> i32; // arp-rust/src/prelude.rs // gen:98c05ad9bc93
     pub fn malloc(_Size: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:0a85876e0f04
     pub fn pow(x: f64, y: f64) -> f64; // beepmidi-rust/src/prelude.rs // gen:8218403ae7c2
-    pub fn powf(x: f32, y: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:31d5752c31bc
     pub fn qsort( _Base: *mut ::core::ffi::c_void, _NumOfElements: usize, _SizeOfElements: usize, _PtFuncCompare: ::core::option::Option< unsafe extern "C" fn( arg1: *const ::core::ffi::c_void, arg2: *const ::core::ffi::c_void, ) -> ::core::ffi::c_int, >, ); // tftpd-rust/src/types_i386.rs // gen:d097b5aa8efd
     pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:005a307f30f1
     pub fn sin(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:bb7374f0a882
-    pub fn sinf(x: f32) -> f32; // d2d1-rust/src/prelude.rs // gen:baa1b8a3c4d0
     pub fn sprintf( _Dest: *mut ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:511e7f039c95
     pub fn sqrt(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:c7f92507f753
-    pub fn sqrtf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:dc284b279d22
     pub fn strchr( _Str: *const ::core::ffi::c_char, _Val: ::core::ffi::c_int, ) -> *const ::core::ffi::c_char; // tftpd-rust/src/types_i386.rs // gen:7dc86cb66122
     pub fn strcmp( _Str1: *const ::core::ffi::c_char, _Str2: *const ::core::ffi::c_char, ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a2142618ede5
     pub fn strcpy( _Dest: *mut ::core::ffi::c_char, _Source: *const ::core::ffi::c_char, ) -> *mut ::core::ffi::c_char; // tftpd-rust/src/types_i386.rs // gen:754d59edd197
@@ -1402,7 +1600,6 @@ extern "C" {
     pub fn strlen(_Str: *const ::core::ffi::c_char) -> usize; // tftpd-rust/src/types_i386.rs // gen:94aae5f3c72f
     pub fn strncmp( _Str1: *const ::core::ffi::c_char, _Str2: *const ::core::ffi::c_char, _MaxCount: usize, ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a59498802d20
     pub fn strrchr( _Str: *const ::core::ffi::c_char, _Ch: ::core::ffi::c_int, ) -> *const ::core::ffi::c_char; // tftpd-rust/src/types_i386.rs // gen:974115e27719
-    pub fn tanf(x: f32) -> f32; // d2d1-rust/src/prelude.rs // gen:eb7bc81bb673
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
 }
 extern "system" {
@@ -1473,6 +1670,10 @@ pub use crate::d3dx9_36::volume::D3DXLoadVolumeFromVolume;
 pub use crate::d3dx9_36::math::D3DXMatrixOrthoOffCenterLH;
 pub use crate::d3dx9_36::math::D3DXMatrixTranspose;
 pub use crate::d3dx9_36::volume::D3DXSaveVolumeToFileInMemory;
+pub use crate::d3dx9_36::d3dx9_private_h::ULONG64_MAX;
+pub use crate::d3dx9_36::bcdec_h::bcdec__color_block;
+pub use crate::d3dx9_36::bcdec_h::bcdec__sharp_alpha_block;
+pub use crate::d3dx9_36::bcdec_h::bcdec__smooth_alpha_block;
 pub use crate::d3dx9_36::util::d3dformat_from_d3dx_pixel_format_id;
 pub use crate::d3dx9_36::util::d3dx9_save_pixels_to_memory;
 pub use crate::d3dx9_36::preshader::d3dx_create_param_eval;
@@ -1488,9 +1689,14 @@ pub use crate::d3dx9_36::util::d3dximage_info_from_d3dx_image;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_class;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_registerset;
 pub use crate::d3dx9_36::util::debug_d3dxparameter_type;
+pub use crate::d3dx9_36::d3dx9_private_h::get_bool;
+pub use crate::d3dx9_36::d3dx9_private_h::get_float;
 pub use crate::d3dx9_36::util::get_format_info;
 pub use crate::d3dx9_36::util::get_format_info_idx;
+pub use crate::d3dx9_36::d3dx9_private_h::get_int;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_packed_format;
 pub use crate::d3dx9_36::preshader::is_param_eval_input_dirty;
+pub use crate::d3dx9_36::d3dx_helpers_h::is_signed_hilo_format;
 pub use crate::d3dx9_36::util::load_resource_into_memory;
 pub use crate::d3dx9_36::util::map_view_of_file;
 pub use crate::d3dx9_36::util::write_buffer_to_file;
@@ -1524,7 +1730,6 @@ pub const DXFILELOAD_FROMRESOURCE: i32 = 1; // clang, xfile.c
 pub const INT_MIN: i32 = 0x80000000_u32 as i32; // clang, d3dx_helpers.c
 pub const M_PI: f64 = 3.14159265358979323846; // clang, texture.c
 pub const SHRT_MIN: i32 = 0xFFFF8000_u32 as i32; // clang, mesh.c
-pub const ULONG64_MAX: ULONG64 = -1; // clang, preshader.c
 // ==== end port facts ====
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====

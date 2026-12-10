@@ -43,8 +43,8 @@ pub struct render_to_envmap {
     pub dst_cube_texture: *mut IDirect3DCubeTexture9,
 }
 unsafe extern "C" fn device_state_init(device: *mut IDirect3DDevice9, state: *mut device_state) -> HRESULT {
-    let hr: HRESULT = IDirect3DDevice9_GetDeviceCaps(device, &raw mut caps);
     let mut caps: D3DCAPS9 = core::mem::zeroed();
+    let hr: HRESULT = IDirect3DDevice9_GetDeviceCaps(device, &raw mut caps);
     let mut i: ::core::ffi::c_uint = 0;
     let hr: HRESULT = IDirect3DDevice9_GetDeviceCaps(device, &raw mut caps);
     if hr < 0 {
@@ -140,7 +140,7 @@ unsafe extern "system" fn D3DXRenderToSurface_QueryInterface(
     if IsEqualGUID!(riid, core::ptr::addr_of!(IID_ID3DXRenderToSurface))
         || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown))
     {
-        IUnknown_AddRef(iface as *mut core::ffi::c_void);
+        IUnknown_AddRef((iface as *mut core::ffi::c_void).cast());
         *out = iface as *mut core::ffi::c_void;
         return S_OK;
     }
@@ -270,7 +270,7 @@ unsafe extern "system" fn D3DXRenderToSurface_BeginScene(
                 (*render).desc.Format,
                 multi_sample_type,
                 multi_sample_quality,
-                FALSE,
+                (FALSE) as BOOL,
                 core::ptr::addr_of_mut!((*render).render_target),
                 core::ptr::null_mut(),
             );
@@ -296,7 +296,7 @@ unsafe extern "system" fn D3DXRenderToSurface_BeginScene(
                 (*render).desc.DepthStencilFormat,
                 multi_sample_type,
                 multi_sample_quality,
-                TRUE,
+                (TRUE) as BOOL,
                 core::ptr::addr_of_mut!((*render).depth_stencil),
                 core::ptr::null_mut(),
             );
@@ -475,7 +475,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_QueryInterface(
     if IsEqualGUID!(riid, &IID_ID3DXRenderToEnvMap)
         || IsEqualGUID!(riid, &IID_IUnknown)
     {
-        IUnknown_AddRef(iface as *mut core::ffi::c_void);
+        IUnknown_AddRef((iface as *mut core::ffi::c_void).cast());
         *out = iface as *mut core::ffi::c_void;
         return S_OK;
     }
@@ -574,7 +574,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_BeginCube(
                 level_desc.Format,
                 level_desc.MultiSampleType,
                 level_desc.MultiSampleQuality,
-                TRUE,
+                (TRUE) as BOOL,
                 &raw mut (*render).render_target,
                 core::ptr::null_mut(),
             );
@@ -592,7 +592,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_BeginCube(
                 (*render).desc.DepthStencilFormat,
                 level_desc.MultiSampleType,
                 level_desc.MultiSampleQuality,
-                TRUE,
+                (TRUE) as BOOL,
                 &raw mut (*render).depth_stencil,
                 core::ptr::null_mut(),
             );

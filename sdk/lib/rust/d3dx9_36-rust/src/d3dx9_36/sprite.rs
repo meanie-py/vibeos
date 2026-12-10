@@ -1,6 +1,5 @@
 // rustconv-assembly: whole-tu
 use crate::prelude::*;
-use crate::d3dx9_36::math::D3DXMatrixOrthoOffCenterLH;
 use crate::d3dx9_36::math::D3DXVec3TransformCoordArray;
 use core::ffi::c_void;
 
@@ -182,7 +181,7 @@ unsafe extern "C" fn set_states(object: *mut d3dx9_sprite) {
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_CLIPPING, TRUE);
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_CLIPPLANEENABLE, 0);
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_COLORWRITEENABLE, (D3DCOLORWRITEENABLE_ALPHA | D3DCOLORWRITEENABLE_BLUE |
-                                    D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_RED));
+                                    D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_RED) as DWORD);
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_CULLMODE, D3DCULL_NONE);
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     IDirect3DDevice9_SetRenderState((*object).device, D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_COLOR1);
@@ -647,7 +646,7 @@ pub unsafe extern "system" fn D3DXCreateSprite(
     (*object).ID3DXSprite_iface.lpVtbl = &raw const d3dx9_sprite_vtbl as *const ID3DXSpriteVtbl;
     (*object).ref_ = 1;
     (*object).device = device;
-    IUnknown_AddRef(device);
+    IUnknown_AddRef((device).cast());
 
     (*object).vdecl = core::ptr::null_mut();
     (*object).stateblock = core::ptr::null_mut();

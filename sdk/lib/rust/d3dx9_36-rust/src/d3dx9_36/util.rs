@@ -276,7 +276,7 @@ pub unsafe extern "C" fn map_view_of_file(filename: *const WCHAR, buffer: *mut *
     let mut hfile: HANDLE = core::ptr::null_mut();
     let mut hmapping: HANDLE = core::ptr::null_mut();
     'error: {
-        hfile = CreateFileW(filename, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+        hfile = CreateFileW(filename, GENERIC_READ, FILE_SHARE_READ, core::ptr::null_mut(), OPEN_EXISTING, 0, core::ptr::null_mut());
         if hfile == INVALID_HANDLE_VALUE {
             break 'error;
         }

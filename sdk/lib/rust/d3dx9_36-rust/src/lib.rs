@@ -36,6 +36,9 @@ pub mod d3dx9_36 {
     pub mod util;
     pub mod volume;
     pub mod xfile;
+    pub mod bcdec_h;
+    pub mod d3dx9_private_h;
+    pub mod d3dx_helpers_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

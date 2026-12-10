@@ -1,19 +1,14 @@
 // rustconv-assembly: whole-tu
 use crate::prelude::*;
-use crate::d3dx9_36::util::d3dx9_save_pixels_to_memory;
 use crate::d3dx9_36::d3dx_helpers::d3dx_image_cleanup;
 use crate::d3dx9_36::util::d3dx_image_file_format_from_d3dximage_fileformat;
 use crate::d3dx9_36::d3dx_helpers::d3dx_image_get_pixels;
 use crate::d3dx9_36::d3dx_helpers::d3dx_image_init;
 use crate::d3dx9_36::d3dx_helpers::d3dx_load_pixels_from_pixels;
 use crate::d3dx9_36::d3dx_helpers::d3dx_pixels_init;
-use crate::d3dx9_36::util::d3dximage_info_from_d3dx_image;
 use crate::d3dx9_36::d3dx_helpers::debug_d3dx_image_file_format;
 use crate::d3dx9_36::d3dx_helpers::get_aligned_rect;
 use crate::d3dx9_36::d3dx_helpers::get_d3dx_pixel_format_info;
-use crate::d3dx9_36::util::get_format_info;
-use crate::d3dx9_36::util::map_view_of_file;
-use crate::d3dx9_36::util::write_buffer_to_file;
 use core::ffi::c_void;
 
 #[no_mangle]

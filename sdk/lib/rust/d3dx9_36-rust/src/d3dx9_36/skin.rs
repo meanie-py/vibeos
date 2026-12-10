@@ -133,7 +133,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneVertexInfluence(
     influence_idx: DWORD,
     weight: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, bone_idx %lu, influence_idx %lu, weight %.8e stub!\n", iface, bone_idx, influence_idx, weight);
+    FIXME!("iface %p, bone_idx %lu, influence_idx %lu, weight %.8e stub!\n", iface, bone_idx, influence_idx, weight as core::ffi::c_double);
     E_NOTIMPL
 }
 
@@ -223,7 +223,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetMinBoneInfluence(
     iface: *mut ID3DXSkinInfo,
     min_influence: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, min_influence %.8e stub!\n", iface, min_influence);
+    FIXME!("iface %p, min_influence %.8e stub!\n", iface, min_influence as core::ffi::c_double);
     E_NOTIMPL
 }
 
@@ -345,7 +345,7 @@ unsafe extern "system" fn d3dx9_skin_info_Remap(
 
 unsafe extern "system" fn d3dx9_skin_info_SetFVF(iface: *mut ID3DXSkinInfo, fvf: DWORD) -> HRESULT {
     let mut hr: HRESULT;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
     hr = D3DXDeclaratorFromFVF(fvf, declaration.as_mut_ptr());
     if hr < 0 {
@@ -364,7 +364,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetDeclaration(iface: *mut ID3DXSkinIn
         return D3DERR_INVALIDCALL;
     }
     count = 0;
-    while count < MAX_FVF_DECL_SIZE - 1 && (*declaration.offset(count as isize)).Stream as core::ffi::c_int != 0xff {
+    while ((count) as u32) < MAX_FVF_DECL_SIZE - 1 && (*declaration.offset(count as isize)).Stream as core::ffi::c_int != 0xff {
         if (*declaration.offset(count as isize)).Stream as core::ffi::c_int != 0 {
             WARN!(
                 b"Invalid vertex element %u; contains non-zero stream %u\n\0".as_ptr() as PCHAR,
@@ -376,7 +376,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetDeclaration(iface: *mut ID3DXSkinIn
         count += 1;
     }
     count += 1;
-    if count >= MAX_FVF_DECL_SIZE {
+    if (count) as u32 >= MAX_FVF_DECL_SIZE {
         WARN!(b"Declaration is too long, ignoring.\n\0".as_ptr() as PCHAR);
         return D3D_OK;
     }
@@ -609,7 +609,7 @@ pub unsafe extern "system" fn D3DXCreateSkinInfoFVF(
     skin_info: *mut *mut ID3DXSkinInfo,
 ) -> HRESULT {
     let mut hr: HRESULT;
-    let mut declaration: [D3DVERTEXELEMENT9; MAX_FVF_DECL_SIZE] = core::mem::zeroed();
+    let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
     hr = D3DXDeclaratorFromFVF(fvf, declaration.as_mut_ptr());
     if hr < 0 {

@@ -2411,16 +2411,16 @@ pub unsafe extern "C" fn d3dx_pixel_format_id_from_dxgi_format(
         DXGI_FORMAT_R32G32B32A32_FLOAT => return D3DX_PIXEL_FORMAT_R32G32B32A32_FLOAT,
         DXGI_FORMAT_G8R8_G8B8_UNORM => return D3DX_PIXEL_FORMAT_G8R8_G8B8_UNORM,
         DXGI_FORMAT_R8G8_B8G8_UNORM => return D3DX_PIXEL_FORMAT_R8G8_B8G8_UNORM,
-        DXGI_FORMAT_BC1_UNORM => return D3DX_PIXEL_FORMAT_BC1_UNORM,
-        DXGI_FORMAT_BC2_UNORM => return D3DX_PIXEL_FORMAT_BC2_UNORM,
-        DXGI_FORMAT_BC3_UNORM => return D3DX_PIXEL_FORMAT_BC3_UNORM,
+        DXGI_FORMAT_BC1_UNORM => return (D3DX_PIXEL_FORMAT_BC1_UNORM as u32),
+        DXGI_FORMAT_BC2_UNORM => return (D3DX_PIXEL_FORMAT_BC2_UNORM as u32),
+        DXGI_FORMAT_BC3_UNORM => return (D3DX_PIXEL_FORMAT_BC3_UNORM as u32),
         DXGI_FORMAT_BC4_UNORM => return D3DX_PIXEL_FORMAT_BC4_UNORM,
         DXGI_FORMAT_BC4_SNORM => return D3DX_PIXEL_FORMAT_BC4_SNORM,
         DXGI_FORMAT_BC5_UNORM => return D3DX_PIXEL_FORMAT_BC5_UNORM,
         DXGI_FORMAT_BC5_SNORM => return D3DX_PIXEL_FORMAT_BC5_SNORM,
-        DXGI_FORMAT_R8G8B8A8_SNORM => return D3DX_PIXEL_FORMAT_R8G8B8A8_SNORM,
-        DXGI_FORMAT_R8G8_SNORM => return D3DX_PIXEL_FORMAT_R8G8_SNORM,
-        DXGI_FORMAT_R16G16_SNORM => return D3DX_PIXEL_FORMAT_R16G16_SNORM,
+        DXGI_FORMAT_R8G8B8A8_SNORM => return (D3DX_PIXEL_FORMAT_R8G8B8A8_SNORM as u32),
+        DXGI_FORMAT_R8G8_SNORM => return (D3DX_PIXEL_FORMAT_R8G8_SNORM as u32),
+        DXGI_FORMAT_R16G16_SNORM => return (D3DX_PIXEL_FORMAT_R16G16_SNORM as u32),
         DXGI_FORMAT_R16G16B16A16_SNORM => return D3DX_PIXEL_FORMAT_R16G16B16A16_SNORM,
         _ => {
             WINE_FIXME!("Unhandled DXGI format %#x.\n", format);
@@ -2631,7 +2631,7 @@ unsafe extern "C" fn d3dx_pixels_save_wic(
             break 'exit;
         }
 
-        hr = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE, &raw mut stream);
+        hr = CreateStreamOnHGlobal(core::ptr::null_mut(), (TRUE) as BOOL, &raw mut stream);
         if hr < 0 {
             break 'exit;
         }
@@ -3222,7 +3222,7 @@ unsafe extern "C" fn d3dx_initialize_image_from_dds(src_data: *const core::ffi::
 
     is_indexed_fmt = (((*header).pixel_format.flags & DDS_PF_INDEXED) != 0) as BOOL;
     header_size = if is_indexed_fmt != 0 {
-        (core::mem::size_of::<dds_header>() as uint32_t).wrapping_add(DDS_PALETTE_SIZE)
+        (core::mem::size_of::<dds_header>() as uint32_t).wrapping_add((DDS_PALETTE_SIZE) as _)
     } else {
         core::mem::size_of::<dds_header>() as uint32_t
     };
@@ -4284,12 +4284,12 @@ pub unsafe extern "C" fn float_16_to_32(in_0: ::core::ffi::c_ushort) -> ::core::
             return sgn * 0.0f32;
         } else {
             return sgn
-                * powf(2, -14.0f32)
+                * powf(2.0, -14.0f32)
                 * (m as f32 / 1024.0f32);
         }
     } else {
         return sgn
-            * powf(2, e as f32 - 15.0f32)
+            * powf(2.0, e as f32 - 15.0f32)
             * (1.0f32 + (m as f32 / 1024.0f32));
     }
 }
@@ -5254,34 +5254,19 @@ unsafe extern "C" fn d3dx_pixels_decompress(
         D3DX_PIXEL_FORMAT_DXT1_UNORM => {
             uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8G8B8A8_UNORM);
             decompress_bcn_block = Some(
-                bcdec_bc1
-                    as unsafe extern "C" fn(
-                        *const core::ffi::c_void,
-                        *mut core::ffi::c_void,
-                        core::ffi::c_int,
-                    ),
+                bcdec_bc1,
             );
         }
         D3DX_PIXEL_FORMAT_DXT2_UNORM | D3DX_PIXEL_FORMAT_DXT3_UNORM => {
             uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8G8B8A8_UNORM);
             decompress_bcn_block = Some(
-                bcdec_bc2
-                    as unsafe extern "C" fn(
-                        *const core::ffi::c_void,
-                        *mut core::ffi::c_void,
-                        core::ffi::c_int,
-                    ),
+                bcdec_bc2,
             );
         }
         D3DX_PIXEL_FORMAT_DXT4_UNORM | D3DX_PIXEL_FORMAT_DXT5_UNORM => {
             uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8G8B8A8_UNORM);
             decompress_bcn_block = Some(
-                bcdec_bc3
-                    as unsafe extern "C" fn(
-                        *const core::ffi::c_void,
-                        *mut core::ffi::c_void,
-                        core::ffi::c_int,
-                    ),
+                bcdec_bc3,
             );
         }
         D3DX_PIXEL_FORMAT_BC4_UNORM | D3DX_PIXEL_FORMAT_BC4_SNORM => {
@@ -5291,27 +5276,17 @@ unsafe extern "C" fn d3dx_pixels_decompress(
                 uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8_SNORM);
             }
             decompress_bcn_block = Some(
-                bcdec_bc4
-                    as unsafe extern "C" fn(
-                        *const core::ffi::c_void,
-                        *mut core::ffi::c_void,
-                        core::ffi::c_int,
-                    ),
+                bcdec_bc4,
             );
         }
         D3DX_PIXEL_FORMAT_BC5_UNORM | D3DX_PIXEL_FORMAT_BC5_SNORM => {
             if (*desc).rgb_type as core::ffi::c_uint == CTYPE_UNORM as core::ffi::c_uint {
                 uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8G8_UNORM);
             } else {
-                uncompressed_desc = get_d3dx_pixel_format_info(D3DX_PIXEL_FORMAT_R8G8_SNORM);
+                uncompressed_desc = get_d3dx_pixel_format_info((D3DX_PIXEL_FORMAT_R8G8_SNORM) as d3dx_pixel_format_id);
             }
             decompress_bcn_block = Some(
-                bcdec_bc5
-                    as unsafe extern "C" fn(
-                        *const core::ffi::c_void,
-                        *mut core::ffi::c_void,
-                        core::ffi::c_int,
-                    ),
+                bcdec_bc5,
             );
         }
         _ => {
@@ -5604,7 +5579,7 @@ unsafe extern "C" fn d3dx_pixels_unpack_index(
 unsafe extern "C" fn d3dx_compress_block(fmt: d3dx_pixel_format_id, block_buf: *mut uint8_t, dst_buf: *mut ::core::ffi::c_void) {
     match fmt {
         D3DX_PIXEL_FORMAT_DXT1_UNORM => {
-            stb_compress_dxt_block(dst_buf as *mut uint8_t, block_buf, FALSE, 0);
+            stb_compress_dxt_block(dst_buf as *mut uint8_t, block_buf, (FALSE as i32), 0);
         }
         D3DX_PIXEL_FORMAT_DXT2_UNORM | D3DX_PIXEL_FORMAT_DXT3_UNORM => {
             let mut dst_data_offset: *mut uint8_t = dst_buf as *mut uint8_t;
@@ -5632,10 +5607,10 @@ unsafe extern "C" fn d3dx_compress_block(fmt: d3dx_pixel_format_id, block_buf: *
                 dst_data_offset = dst_data_offset.add(2 as usize);
                 y += 1;
             }
-            stb_compress_dxt_block(dst_data_offset, block_buf, FALSE, 0);
+            stb_compress_dxt_block(dst_data_offset, block_buf, (FALSE as i32), 0);
         }
         D3DX_PIXEL_FORMAT_DXT4_UNORM | D3DX_PIXEL_FORMAT_DXT5_UNORM => {
-            stb_compress_dxt_block(dst_buf as *mut uint8_t, block_buf, TRUE, 0);
+            stb_compress_dxt_block(dst_buf as *mut uint8_t, block_buf, (TRUE as i32), 0);
         }
         D3DX_PIXEL_FORMAT_BC4_UNORM | D3DX_PIXEL_FORMAT_BC4_SNORM => {
             stb_compress_bc4_block(dst_buf as *mut uint8_t, block_buf);
@@ -5674,7 +5649,7 @@ unsafe extern "C" fn d3dx_pixels_compress(
             assert!((*src_desc).format == D3DX_PIXEL_FORMAT_R8G8_UNORM);
         }
         D3DX_PIXEL_FORMAT_BC5_SNORM => {
-            assert!((*src_desc).format == D3DX_PIXEL_FORMAT_R8G8_SNORM);
+            assert!((*src_desc).format == (D3DX_PIXEL_FORMAT_R8G8_SNORM as d3dx_image_file_format));
         }
         _ => {
             FIXME!(

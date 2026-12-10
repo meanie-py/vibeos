@@ -11039,6 +11039,7 @@ case "$DRIVER" in
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
+    REAL_UNIONS=1
     # BLOCKLIST_FUNCS, MEASURED: 180 external prototype(s) declared by the include closure, 60 called but declared nowhere in it.
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
@@ -11058,7 +11059,6 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]dxfile\.h'
                   --allowlist-file '.*[/\\]dxgiformat\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
-                  --allowlist-file '.*[/\\]objidl\.h'
                   --allowlist-file '.*[/\\]ole2\.h'
                   --allowlist-file '.*[/\\]rmxfguid\.h'
                   --allowlist-file '.*[/\\]rmxftmpl\.h'
@@ -11067,7 +11067,9 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]wincodec\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
-                  --allowlist-file '.*d3dx9_36[/\\].*\.h' )
+                  --allowlist-file '.*d3dx9_36[/\\].*\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]stb_dxt\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
     UNBLOCK="IStream PIStream IStreamVtbl tagSTATSTG STATSTG PSTATSTG"

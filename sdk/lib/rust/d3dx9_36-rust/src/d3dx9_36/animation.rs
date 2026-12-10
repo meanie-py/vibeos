@@ -177,7 +177,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetTrackSpeed(
     track: UINT,
     speed: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, track %u, speed %.8e stub.\n", iface, track, speed);
+    FIXME!("iface %p, track %u, speed %.8e stub.\n", iface, track, speed as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackWeight(
@@ -185,7 +185,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetTrackWeight(
     track: UINT,
     weight: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, track %u, weight %.8e stub.\n", iface, track, weight);
+    FIXME!("iface %p, track %u, weight %.8e stub.\n", iface, track, weight as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackPosition(
@@ -224,7 +224,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetPriorityBlend(
     iface: *mut ID3DXAnimationController,
     blend_weight: f32,
 ) -> HRESULT {
-    FIXME!("iface %p, blend_weight %.8e stub.\n", iface, blend_weight);
+    FIXME!("iface %p, blend_weight %.8e stub.\n", iface, blend_weight as core::ffi::c_double);
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_animation_controller_GetPriorityBlend(iface: *mut ID3DXAnimationController) -> f32 {
@@ -238,7 +238,7 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackSpeed(
     duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
-    FIXME!("iface %p, track %u, new_speed %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_speed, start_time, duration, transition);
+    FIXME!("iface %p, track %u, new_speed %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_speed as core::ffi::c_double, start_time, duration, transition);
     0
 }
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackWeight(
@@ -249,7 +249,7 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackWeight(
     duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
-    FIXME!("iface %p, track %u, new_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_weight, start_time, duration, transition);
+    FIXME!("iface %p, track %u, new_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_weight as core::ffi::c_double, start_time, duration, transition);
     0
 }
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackPosition(
@@ -277,7 +277,7 @@ unsafe extern "system" fn d3dx9_animation_controller_KeyTrackBlend(
     duration: f64,
     transition: D3DXTRANSITION_TYPE,
 ) -> D3DXEVENTHANDLE {
-    FIXME!("iface %p, new_blend_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, new_blend_weight, start_time, duration, transition);
+    FIXME!("iface %p, new_blend_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, new_blend_weight as core::ffi::c_double, start_time, duration, transition);
     0
 }
 unsafe extern "system" fn d3dx9_animation_controller_UnkeyEvent(
@@ -522,7 +522,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_SetRotationKey(iface: *mut I
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
 
-    return E_NOTIMPL;
+    return (E_NOTIMPL) as UINT;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, translation_keys: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
@@ -544,7 +544,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_SetTranslationKey(iface: *mu
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
     let _ = set;
-    return E_NOTIMPL;
+    return (E_NOTIMPL) as UINT;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet, callback_keys: *mut D3DXKEY_CALLBACK) -> HRESULT {

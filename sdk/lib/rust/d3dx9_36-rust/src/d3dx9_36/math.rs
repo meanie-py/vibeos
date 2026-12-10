@@ -1259,7 +1259,7 @@ pub unsafe extern "system" fn D3DXPlaneFromPointNormal(pout: *mut D3DXPLANE, pvp
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneFromPoints(pout: *mut D3DXPLANE, pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3, pv3: *const D3DXVECTOR3) -> *mut D3DXPLANE {
-    let _rustconv_fact = D3DXPLANE;
+    let _rustconv_fact = core::mem::size_of::<D3DXPLANE>();
     let mut edge1: D3DXVECTOR3 = core::mem::zeroed();
     let mut edge2: D3DXVECTOR3 = core::mem::zeroed();
     let mut normal: D3DXVECTOR3 = core::mem::zeroed();
@@ -2260,7 +2260,7 @@ pub unsafe extern "system" fn D3DXVec4Cross(
     pv3: *const D3DXVECTOR4,
 ) -> *mut D3DXVECTOR4 {
     let mut out: D3DXVECTOR4 = core::mem::zeroed();
-    (*out.as_mut_ptr_placeholder()) = 0;
+    TRACE!("pout %p, pv1 %p, pv2 %p, pv3 %p\n", pout, pv1, pv2, pv3);
     out.x = (*pv1).y * ((*pv2).z * (*pv3).w - (*pv3).z * (*pv2).w)
         - (*pv1).z * ((*pv2).y * (*pv3).w - (*pv3).y * (*pv2).w)
         + (*pv1).w * ((*pv2).y * (*pv3).z - (*pv2).z * (*pv3).y);

@@ -16,7 +16,7 @@ pub unsafe extern "system" fn DllMain(inst: HINSTANCE, reason: DWORD, reserved: 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXCheckVersion(d3d_sdk_ver: UINT, d3dx_sdk_ver: UINT) -> BOOL {
-    (d3d_sdk_ver == D3D_SDK_VERSION && d3dx_sdk_ver == D3DX_SDK_VERSION) as BOOL
+    (d3d_sdk_ver == (D3D_SDK_VERSION as UINT) && d3dx_sdk_ver == (D3DX_SDK_VERSION as UINT)) as BOOL
 }
 
 #[no_mangle]

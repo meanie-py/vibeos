@@ -234,7 +234,7 @@ unsafe extern "C" fn d3dx9_file_data_create(dxfile_object: *mut IDirectXFileObje
         ret = IDirectXFileObject_QueryInterface(dxfile_object, &raw const IID_IDirectXFileDataReference, &raw mut reference as *mut *mut core::ffi::c_void);
         if ret >= 0 {
             ret = IDirectXFileDataReference_Resolve(reference, &raw mut (*object).dxfile_data);
-            IUnknown_Release(reference);
+            IUnknown_Release((reference).cast());
             if ret < 0 {
                 free(object as *mut core::ffi::c_void);
                 return E_FAIL;
@@ -274,7 +274,7 @@ unsafe extern "C" fn d3dx9_file_data_create(dxfile_object: *mut IDirectXFileObje
             data_object,
             (*object).children.offset((*object).child_count as isize),
         );
-        IUnknown_Release(data_object);
+        IUnknown_Release((data_object).cast());
         if ret < 0 {
             break;
         }
@@ -448,7 +448,7 @@ unsafe extern "system" fn d3dx9_file_CreateEnumObject(iface: *mut ID3DXFile, sou
 
     if options == D3DXF_FILELOAD_FROMFILE {
         dxfile_source = source as *mut core::ffi::c_void;
-        dxfile_options = DXFILELOAD_FROMFILE;
+        dxfile_options = (DXFILELOAD_FROMFILE) as DXFILELOADOPTIONS;
     } else if options == D3DXF_FILELOAD_FROMRESOURCE {
         let resource: *mut D3DXF_FILELOADRESOURCE = source as *mut D3DXF_FILELOADRESOURCE;
 
@@ -456,14 +456,14 @@ unsafe extern "system" fn d3dx9_file_CreateEnumObject(iface: *mut ID3DXFile, sou
         dxfile_resource.lpName = (*resource).lpName;
         dxfile_resource.lpType = (*resource).lpType;
         dxfile_source = &raw mut dxfile_resource as *mut core::ffi::c_void;
-        dxfile_options = DXFILELOAD_FROMRESOURCE;
+        dxfile_options = (DXFILELOAD_FROMRESOURCE) as DXFILELOADOPTIONS;
     } else if options == D3DXF_FILELOAD_FROMMEMORY {
         let memory: *mut D3DXF_FILELOADMEMORY = source as *mut D3DXF_FILELOADMEMORY;
 
         dxfile_memory.lpMemory = (*memory).lpMemory as *mut core::ffi::c_void;
         dxfile_memory.dSize = ((*memory).dSize) as u32;
         dxfile_source = &raw mut dxfile_memory as *mut core::ffi::c_void;
-        dxfile_options = DXFILELOAD_FROMMEMORY;
+        dxfile_options = (DXFILELOAD_FROMMEMORY) as DXFILELOADOPTIONS;
     } else {
         FIXME!(b"Source type %lu not handled yet.\n\0".as_ptr() as PCHAR, options);
         return E_NOTIMPL;
@@ -512,7 +512,7 @@ unsafe extern "system" fn d3dx9_file_CreateEnumObject(iface: *mut ID3DXFile, sou
             data_object as *mut IDirectXFileObject,
             (*object).children.add((*object).child_count as usize),
         );
-        IUnknown_Release(data_object);
+        IUnknown_Release((data_object).cast());
         if ret < 0 {
             break;
         }
@@ -556,7 +556,7 @@ unsafe extern "system" fn d3dx9_file_RegisterTemplates(iface: *mut ID3DXFile, da
     let file: *mut d3dx9_file = impl_from_ID3DXFile(iface);
     let mut ret: HRESULT;
 
-    ret = IDirectXFile_RegisterTemplates((*file).dxfile, data as *mut core::ffi::c_void, size);
+    ret = IDirectXFile_RegisterTemplates((*file).dxfile, data as *mut core::ffi::c_void, (size) as DWORD);
     if ret != (DXFILE_OK as HRESULT) {
         WARN!("Error registering templates, hr %#lx.\n", ret);
         return error_dxfile_to_d3dxfile(ret);

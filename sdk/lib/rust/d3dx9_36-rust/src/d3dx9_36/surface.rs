@@ -52,7 +52,7 @@ pub unsafe extern "C" fn lock_surface(surface: *mut IDirect3DSurface9, surface_r
                 desc.Format,
                 D3DMULTISAMPLE_NONE,
                 0,
-                TRUE,
+                (TRUE) as BOOL,
                 temp_surface,
                 core::ptr::null_mut(),
             )
