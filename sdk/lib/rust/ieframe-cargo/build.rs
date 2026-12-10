@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/ieframe/ieframe_v1_t.o", "dll/win32/ieframe/ieframe_v1_r.o", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:oldnames", "body", "import:urlmon", "import:shell32", "import:comctl32", "import:shlwapi", "import:oleaut32", "import:ole32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

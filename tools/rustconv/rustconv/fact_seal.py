@@ -719,7 +719,43 @@ def unseal_facts(
         if fact.in_sizeof and fact.kind == "symbol":
             rust = _restore_dropped_sizeof(rust, fact.placeholder)
         rust = rust.replace(fact.placeholder, spelling)
+    cancelled = _self_cancelling(rust, sealed)
+    if cancelled:
+        raise FactSealError(
+            "model put a sealed value where another operand belongs: the restored body "
+            "subtracts a literal from itself (" + ", ".join(cancelled) + "), which the C "
+            "does not -- the operand it replaced is gone"
+        )
     return rust
+
+
+# `(N as T - N)` as a whole argument/operand: constant zero, never what a C body means.
+_SELF_CANCEL_RE = re.compile(
+    r"(?:^|[(,=\[])\s*\(?\s*(?P<n>\d+)(?:[iu](?:8|16|32|64|size))?(?:\s+as\s+[\w:]+)?"
+    r"\s*-\s*(?P=n)(?:[iu](?:8|16|32|64|size))?\b(?!\s*[.*/%\w])"
+)
+
+
+def _self_cancelling(rust: str, sealed: SealedSource) -> list[str]:
+    """`N - N` sites in the restored Rust that the C body does not spell.
+
+    intshcut's PersistFile_Save: C `WriteFile(file, str_header, ARRAY_SIZE(str_header) -
+    TOKEN, ..)` where TOKEN is `1`. Haiku wrote `(TOKEN as usize - 1)` -- the token in
+    ARRAY_SIZE's slot and a literal where the token was. Every token present, once; the
+    multiset is right and the placement is not, so the closed-set check passed and the
+    restored call wrote ZERO bytes for the [InternetShortcut] header, URL= and CRLF.
+    """
+    c = sealed.text
+    for fact in sealed.facts:
+        c = c.replace(fact.placeholder, fact.original)
+    c_cancels = {m.group("n") for m in _SELF_CANCEL_RE.finditer(_code_mask(c))}
+    return sorted(
+        {
+            m.group(0).strip(" (,=[")
+            for m in _SELF_CANCEL_RE.finditer(_code_mask(rust))
+            if m.group("n") not in c_cancels
+        }
+    )
 
 
 def _restore_dropped_sizeof(rust: str, placeholder: str) -> str:

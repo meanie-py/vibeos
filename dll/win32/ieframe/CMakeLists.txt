@@ -35,7 +35,10 @@ add_library(ieframe_shims OBJECT
     # webbrowser.c  # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/webbrowser.rs)
     rust_cohab_stub.c
     )
-target_link_libraries(ieframe_shims PRIVATE uuid wine wine_dll_register wine_dll_canunload oldnames liburlmon libshell32 libcomctl32 libshlwapi liboleaut32 libole32 libuser32 libgdi32 libadvapi32 libmsvcrt libkernel32 libntdll)
+# No wine_dll_canunload: ieframe_main defines its own DllCanUnloadNow. The C objects won
+# over libwine's lazy copy; the Rust staticlib is lazy too, so link order picked
+# libwine's S_FALSE stub and link-guard refused the link.
+target_link_libraries(ieframe_shims PRIVATE uuid wine wine_dll_register oldnames liburlmon libshell32 libcomctl32 libshlwapi liboleaut32 libole32 libuser32 libgdi32 libadvapi32 libmsvcrt libkernel32 libntdll)
 set_wine_module_fixme(ieframe_shims)
 add_dependencies(ieframe_shims stdole2)
 set(IEFRAME_REUSED
