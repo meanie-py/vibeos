@@ -17,8 +17,9 @@ pub static RUSTCONV_WSTR_E8A4B2EE7EDE: [u16; 2] = [0x002Au16, 0x0000];
 
 use core::ffi::c_void;
 
+// debugstr_w is win32macros' inline (prelude glob), never an import: the model's extern
+// for it compiled and failed to link -- nothing exports it.
 extern "system" {
-    fn debugstr_w(s: *const WCHAR) -> *const ::core::ffi::c_char;
     fn FindClose(hObject: HANDLE) -> BOOL;
 }
 

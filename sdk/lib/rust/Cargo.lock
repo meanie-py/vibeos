@@ -5561,7 +5561,7 @@ dependencies = [
 name = "mciavi32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -6085,7 +6085,7 @@ dependencies = [
 name = "msacm32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -6645,7 +6645,7 @@ dependencies = [
 name = "msvfw32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -9096,7 +9096,7 @@ dependencies = [
 name = "scrrun-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
