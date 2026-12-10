@@ -662,21 +662,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
-- **wbemprox's Win32_Processor is EMPTY under QEMU's SMBIOS 2.8 tables (OPEN, found 2026-12-10
-  by fsaudit-2; observed on i386 and amd64. arm64's firmware does yield a row).** `fill_processor` skips any SMBIOS type-4 entry shorter than
-  `sizeof(struct smbios_processor)`. That packed struct is 48 bytes because it ends in the
-  SMBIOS 3.0 `core_count2`/`enabled_core_count2`/`thread_count2`. QEMU's tables are SMBIOS
-  2.8, whose type-4 entry is 0x2A (42) bytes, so the guest's one processor
-  (`rsmb types 1 3 4 16 17 19 32 0 127`, printed by the dxdiagn modrun probe in
-  `20261210-033713-SY4bxF-smoke-amd64`) produces no row. This is identical in the C
-  (`dll/win32/wbemprox/builtin.c:4020`) and the Rust, so it is upstream Wine behaviour: Wine
-  synthesizes its own 3.0 tables on Linux and never meets a 2.x entry. Fix in the Rust as an
-  exceed-the-C divergence: accept a 2.x entry (≥ 0x28 bytes) and fall back to the byte-wide
-  `core_count`/`thread_count` when `core_count2` is absent. `get_physical_processor_count`
-  already counts the entry, so only the row gate and the two `*2` reads need it. Downstream:
-  dxdiagn's Initialize took `Next`'s WBEM_S_FALSE for an object and crashed in the C. The Rust
-  now fails Initialize instead, so `dxdiagn.tree-noprocessor` (i386/amd64) stays XFAIL until
-  this lands.
+- **wbemprox's Win32_Processor was EMPTY under QEMU's SMBIOS 2.8 tables (FIXED 2026-12-10 by
+  fsaudit-2, in the Rust only; seen on i386/amd64, arm64's 3.0 tables were unaffected).**
+  `fill_processor` skipped any type-4 entry shorter than the 48-byte SMBIOS 3.0
+  `struct smbios_processor`; QEMU's x86 entry is 2.8's 0x2A bytes, so no row. The C still does
+  this (`dll/win32/wbemprox/builtin.c:4020`; Wine synthesizes 3.0 tables on Linux and never
+  meets a 2.x entry). The Rust now accepts any entry reaching `characteristics` (0x28) and reads
+  `core_count2`/`thread_count2` only when the entry carries them, else the 2.x bytes; that also
+  fixes `get_physical_processor_count`, which read `thread_count2` from the 2.8 entry's string
+  set. Graded by the dxdiagn modrun `tree` case, C dxdiagn over each wbemprox: 580 identical
+  lines on amd64 (`20261210-102248-p4UERG-smoke-amd64`) and i386
+  (`20261210-125228-7iafiw-smoke-i386`), `szProcessorEnglish` "pc-i440fx-11.1(1 CPUs)". The
+  C wbemprox is not graded on these boots (cohab: the system wbemprox is the Rust).
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,

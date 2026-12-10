@@ -6942,6 +6942,32 @@ unsafe extern "C" fn fill_cdromdrive(table: *mut table, cond: *const expr) -> fi
     return status;
 }
 
+// Diverges from the C: a type-4 (processor) entry's length depends on the SMBIOS version that
+// wrote it -- 0x28 bytes through `characteristics` (2.5), 0x2A with `family2` (2.6), 0x30 with
+// the WORD-wide core/thread counts (3.0). The C requires the full 3.0 struct before it makes a
+// Win32_Processor row and reads `thread_count2` unconditionally, so under QEMU's x86 tables
+// (SMBIOS 2.8, 0x2A bytes) Win32_Processor was EMPTY and the logical-processor count was read
+// from the entry's string set. An entry that reaches `characteristics` -- the last field a row
+// needs besides the counts -- is a processor; a count the entry does not carry falls back to
+// the 2.x byte, which the spec says holds the count when it is below 256.
+const SMBIOS_PROCESSOR_MIN_LENGTH: usize = core::mem::offset_of!(smbios_processor, family2);
+
+unsafe fn smbios_processor_cores(proc_: *const smbios_processor) -> UINT {
+    if (*proc_).hdr.length as usize >= core::mem::offset_of!(smbios_processor, core_enabled2) {
+        (*proc_).core_count2 as UINT
+    } else {
+        (*proc_).core_count as UINT
+    }
+}
+
+unsafe fn smbios_processor_threads(proc_: *const smbios_processor) -> UINT {
+    if (*proc_).hdr.length as usize >= core::mem::size_of::<smbios_processor>() {
+        (*proc_).thread_count2 as UINT
+    } else {
+        (*proc_).thread_count as UINT
+    }
+}
+
 unsafe extern "C" fn get_physical_processor_count(buf: *const i8, len: UINT, num_logical: *mut UINT) -> UINT {
     let mut hdr: *const smbios_header = core::ptr::null_mut();
     let mut proc: *const smbios_processor = core::ptr::null_mut();
@@ -6953,7 +6979,7 @@ unsafe extern "C" fn get_physical_processor_count(buf: *const i8, len: UINT, num
             break;
         }
         proc = hdr as *const smbios_processor;
-        thread_count = thread_count.wrapping_add((*proc).thread_count2 as UINT);
+        thread_count = thread_count.wrapping_add(smbios_processor_threads(proc));
         package_count = package_count.wrapping_add(1);
     }
     if !num_logical.is_null() {
@@ -10361,7 +10387,7 @@ unsafe extern "C" fn fill_processor(mut table: *mut table, mut cond: *const expr
     while i < num_packages {
         'row: {
             hdr = find_smbios_entry((SMBIOS_TYPE_PROCESSOR) as smbios_type, i, buf, len);
-            if hdr.is_null() || ((*hdr).length as usize) < core::mem::size_of::<smbios_processor>() {
+            if hdr.is_null() || ((*hdr).length as usize) < SMBIOS_PROCESSOR_MIN_LENGTH {
                 break 'row;
             }
             proc_0 = hdr as *const smbios_processor;
@@ -10390,8 +10416,8 @@ unsafe extern "C" fn fill_processor(mut table: *mut table, mut cond: *const expr
             (*rec).manufacturer = get_processor_manufacturer(i, buf, len);
             (*rec).maxclockspeed = get_processor_maxclockspeed(i) as UINT32;
             (*rec).name = get_processor_name(i, buf, len);
-            (*rec).num_cores = (*proc_0).core_count2 as UINT32;
-            (*rec).num_logical_processors = (*proc_0).thread_count2 as UINT32;
+            (*rec).num_cores = smbios_processor_cores(proc_0) as UINT32;
+            (*rec).num_logical_processors = smbios_processor_threads(proc_0) as UINT32;
             swprintf(
                 core::ptr::addr_of_mut!(processor_id) as *mut wchar_t,
                 (ARRAY_SIZE!(processor_id)) as _,
