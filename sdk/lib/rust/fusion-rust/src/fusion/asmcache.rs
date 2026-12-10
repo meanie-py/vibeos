@@ -129,7 +129,10 @@ unsafe extern "C" fn get_assembly_directory(
     static amd64: [u16; 4] = [0x005Fu16, 0x0036, 0x0034, 0x0000];
     let mut len: DWORD = GetWindowsDirectoryW(dir, size) as DWORD;
 
-    if !(strcmp(version, b"v4.0.30319\0".as_ptr() as *const ::core::ffi::c_char) == 0) {
+    // C: `if (!strcmp(version, "v4.0.30319"))`, i.e. EQUAL: the 4.0 GAC lives under
+    // Microsoft.NET\assembly. The translation had `!(.. == 0)`, sending every other CLR
+    // version there and 4.0 to the old windows\assembly GAC.
+    if strcmp(version, b"v4.0.30319\0".as_ptr() as *const ::core::ffi::c_char) == 0 {
         lstrcpyW(dir.offset(len as isize), core::ptr::addr_of!(dotnet) as LPCWSTR);
         len += (ARRAY_SIZE!(dotnet) - 1) as DWORD;
         lstrcpyW(
