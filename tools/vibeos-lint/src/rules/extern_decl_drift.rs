@@ -1382,7 +1382,9 @@ extern "C" {
         ]);
         assert!(
             got.iter()
-                .any(|x| x.contains("mlang.rs:1816: IsEqualGUID: RETURN NARROWED")),
+                // Match the file and finding, not a line number: the fixture is the live
+                // mlang.rs, so any edit above the decl (cvc-widen's const fixes) moves it.
+                .any(|x| x.contains("mlang.rs:") && x.contains(": IsEqualGUID: RETURN NARROWED")),
             "{got:?}"
         );
     }

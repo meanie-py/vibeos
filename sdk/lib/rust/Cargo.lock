@@ -3063,8 +3063,16 @@ dependencies = [
 name = "drmk-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "drmk-rust"
+version = "0.1.0"
+dependencies = [
+ "ntkrnl-sys",
+ "panic-common",
 ]
 
 [[package]]
@@ -5234,7 +5242,7 @@ dependencies = [
 name = "lfbbvid-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 

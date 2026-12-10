@@ -891,6 +891,7 @@ members = [
     "kbdclass-cargo",
     "mouclass-cargo",
     "beep-rust",
+    "drmk-rust",
     "beep-cargo",
     "condrv-rust",
     "condrv-cargo",

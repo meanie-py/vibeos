@@ -321,7 +321,7 @@ pub static mut usmList: LIST_ENTRY = LIST_ENTRY {
 };
 
 // Pool tag for both message kinds (tags.h: 'Usrm').
-const TAG_USRMSG: ULONG = 0x4d525355;
+const TAG_USRMSG: ULONG = 0x47534D55; // was 0x4D525355; win32ss/reactx/ntddraw/d3d.c compiles 0x47534D55 (scan_const_vs_clang)
 
 #[no_mangle]
 pub unsafe extern "system" fn MsqInitializeImpl() -> NTSTATUS {

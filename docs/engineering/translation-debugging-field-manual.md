@@ -3760,6 +3760,19 @@ sees a valid integer; the linker is happy; the code is often read only once the 
 already dying. Every constant that reaches Rust must come from the header, deterministically —
 never from the model.
 
+### `~0u` in a size_t: the marker is 32 bits wide, `!0` in Rust is 64
+**Symptom:** windowed Chrome died on its first UI string, an access violation in msvcrt's
+`_wcsicmp` reading address 0x10, under dwrite's `IDWriteFontFallback::MapCharacters`; headless
+Chrome never draws UI text. **Cause:** dwrite marks its system fallback with
+`fallback->data.count = ~0u` and tests `count == ~0u`. `count` is a `size_t`, so on 64-bit
+both ends mean 0x0000_0000_FFFF_FFFF. The translation stored `!(0 as c_uint) as size_t` (right)
+but compared `count == !0`, which Rust infers as `usize::MAX` (wrong), so the system fallback
+read its own empty data as ~4 billion mappings. **Fix:** one named constant for both ends
+(`SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t`). Wherever C stores or compares `~0u`
+against a wider type, write the width out; a bare `!0` takes the width of whatever it meets.
+The modrun suite `dwrite` (probe drives MapCharacters over six scripts) found it: Rust crashed,
+C exited clean, and after the fix they match byte for byte.
+
 ### A file-scope `const` the model wrote for an SDK name, from memory
 **Symptom:** a C++ crate compiles with a column, property id or flag silently wrong: zipfldr's
 `PID_STG_NAME = 2` (10), `PID_STG_SIZE = 6` (12), `SHCOLSTATE_TYPE_DATE = 4` (3).

@@ -51,7 +51,7 @@ const DNS_TYPE_CNAME: u16 = 0x0005;
 const DNS_TYPE_PTR: u16 = 0x000c;
 const IpV4Address: u32 = 3;
 const DnsConfigFullHostName_W: u32 = 15;
-const DnsFreeRecordList: u32 = 0;
+const DnsFreeRecordList: u32 = 1; // was 0; sdk/lib/dnslib/sablob.c compiles 1 (scan_const_vs_clang)
 
 const LOCALHOST: [u16; 10] = [
     0x006c, 0x006f, 0x0063, 0x0061, 0x006c, 0x0068, 0x006f, 0x0073, 0x0074, 0x0000,
