@@ -5605,6 +5605,19 @@ a decision to take deliberately, not to reach for because a module will not tran
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
 
+### A dropped call made a whole boot screen dead code (and a ULONG row step hid behind it)
+**Symptom:** no boot logo or progress bar on any arch since the February EX translation; the
+bitmaps, `DisplayBootBitmap` and the rotating bar all existed in inbv-rust. **Cause:**
+`ExpInitializeExecutive`'s translation dropped `InbvEnableDisplayString(SosEnabled);
+DisplayBootBitmap(SosEnabled);` (C init.c Phase 1) and left `if InbvBootDriverInstalled {}`
+empty where the C calls `FinalizeBootLogo()`. Nothing failed: inbv code with no caller is just
+unreached. Restoring it then BUGCHECKed 0xA on amd64 for the first UNCOMPRESSED bitmap, because
+bootvid's `BitBlt` stepped rows with `ptr.add(Delta as usize)`: `VidBitBlt` negates the ULONG
+stride for bottom-up bitmaps, so on 64-bit each row moved ~4 GiB. Every stock bitmap was RLE4, so
+that path had never run. **Fix:** the two calls are back in ex-rust `init.rs`; the step is
+`offset(Delta as i32 as isize)`. A ULONG that C code negates is a signed quantity: widen it via
+`i32`, never `as usize`.
+
 ### An anonymous C struct table comes back with fields the model named
 
 **Symptom:** a table-driven lookup that compiles but matches the wrong column. acppage's
@@ -9291,6 +9304,17 @@ returning `Result`, with the finally path on both exits. `try_return` must actua
 ---
 
 ## Stale artifacts & false greens
+
+### A committed `.rc.res` kept shipping the old resources: nothing compared it with its `.rc`
+**Symptom:** new boot bitmaps under `ntoskrnl/inbv/resources/` built cleanly and the kernel still
+drew the old logo. **Cause:** ntoskrnl, win32k, ntdll and hal link committed
+`sdk/lib/rust/*-cargo/data/<module>-<arch>.rc.res`, regenerated only on demand by
+`tools/codegen <family>-res`. `tools/codegen --all --check` printed "OK: 12" while covering none
+of them, and `committed_drift` compared only the `committed-res` cells. win32k (all arches) and
+hal-i386 had been a version string stale on master. **Fix:** after touching any `.rc`, a
+resource it includes, or the version, run `tools/codegen <family>-res --arch i386,amd64,arm64`.
+`committed_drift` now regenerates and byte-compares all four families per arch, and a recipe
+that cannot run is a DRIFT, not a SKIP (only ntdll without a built `ntstatus.rc` may skip).
 
 ### A source removed from a static library kept linking (thin `ar crT` never drops members)
 **Symptom:** a cohab flip that takes C out of a static library "works" on a warm build, and the

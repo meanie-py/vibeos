@@ -1476,9 +1476,11 @@ members = [
     "dxgi-rust",
     "dpnet-rust",
     "d2d1-rust",
+    "dpwsockx-rust",
     "dwrite-rust",
     "usbhub3-rust",
     "xmllite-rust",
+    "dpvoice-rust",
     "wintrust-rust",
     "itss-rust",
 ]

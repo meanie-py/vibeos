@@ -1012,16 +1012,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
   usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
   still rests on the code argument.
-- **usbstor: SCSI pass-through to a USB disk fails ERROR_INVALID_FUNCTION (OPEN, 2026-12-09).**
-  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) fails every
-  CDB, INQUIRY included, with STATUS_INVALID_DEVICE_REQUEST. partmgr forwards it, disk.sys
-  hands it to `ClassDeviceControl`, which sets `MinorFunction = 1` and calls down; usbstor's
-  only INVALID_DEVICE_REQUEST is the `MinorFunction == 0 && Claimed` "bypassed the class
-  driver" guard (`usbstor-rust/src/disk.rs`), so either the minor is lost on the way or
-  another layer rejects it. Untested before: the pass-through INQUIRYs that "worked" earlier
-  went to the IDE CD drive. Repro: from user mode, open `\\.\PhysicalDrive0` GENERIC_READ|WRITE
-  on amd64-bios and send a 36-byte INQUIRY (`12 00 00 00 24 00`) as SCSI_PASS_THROUGH_DIRECT,
-  DataIn, TimeOutValue 10. History of the hunt:
+- **SCSI pass-through to a USB disk failed ERROR_INVALID_FUNCTION (ROOT FOUND + FIXED, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) failed every
+  CDB, INQUIRY included. **Root:** classpnp's hand-built `IOCTL_SCSI_PASS_THROUGH*` codes
+  (`classpnp-rust/src/class_part_b.rs`) had access field FILE_READ_ACCESS where ntddscsi.h
+  has READ|WRITE, giving 0x45xxx against the callers' 0x4Dxxx. So `ClassDeviceControl` never
+  took its pass-through branch (the one that forwards with `MinorFunction = 1`), and usbstor
+  correctly rejected the minor-0 IRP as bypassing the class driver. It was never exercised
+  before: earlier "working" pass-through INQUIRYs went to the IDE CD drive, which cdrom.sys
+  (KMDF, not classpnp) serves. **Verified:** the same INQUIRY returns OK after the fix
+  (`/tmp/vibeos-cli/20261209-155808-d77Bul-smoke-amd64-bios`). **Why no lint caught it:**
+  `scan_const_vs_clang` only scans crates with a `src/prelude.rs`; 178 pre-port hand
+  translations have none. Widening it is in progress (`park/cvc-widen`). History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.
