@@ -512,6 +512,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   materially (by 128 MiB and a quarter). A move that large can be traced to the run,
   tree and argv that wrote it; the hair-shifts of every lane re-recording a shared
   unit key are left to the main log, or they fill the kept one in minutes.
+  A cached request whose daemon side was seen compiling (`cache_observation`
+  worker/exited/none_long) is kept too: those are the server-side rustc peaks.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
