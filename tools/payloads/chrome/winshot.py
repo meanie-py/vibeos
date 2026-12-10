@@ -13,14 +13,22 @@ from PIL import Image
 
 def main():
     text = open(sys.argv[1], "rb").read().decode("latin-1")
+    # The sweep runner relays a child's stdout in chunks, each behind an `[APITEST:<command>] `
+    # prefix and not on line boundaries, so drop the prefixes and line breaks and split on
+    # the marker itself.
+    text = re.sub(r"\[APITEST:[^\]]*\] ?", "", text).replace("\r", "").replace("\n", "")
     size = None
     rows = {}
-    for m in re.finditer(r"\[WINWATCH-IMG\] (\d+) ([0-9a-f]+|\d+)\r?$", text, re.M):
+    for part in text.split("[WINWATCH-IMG] ")[1:]:
+        m = re.match(r"(\d+) ([0-9a-f]+)", part)
+        if not m:
+            continue
         a, b = m.group(1), m.group(2)
-        if size is None and b.isdigit() and len(b) < 6:
+        if size is None and len(b) < 6 and b.isdigit():
             size = (int(a), int(b))
             continue
-        rows[int(a)] = bytes.fromhex(b)
+        if size and len(b) >= 2 * size[0]:
+            rows[int(a)] = bytes.fromhex(b[: 2 * size[0]])
     if not size:
         raise SystemExit("no [WINWATCH-IMG] header in the log")
     w, h = size
