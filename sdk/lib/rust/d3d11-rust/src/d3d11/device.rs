@@ -1545,6 +1545,7 @@ unsafe extern "system" fn d3d11_device_context_GetResourceMinLOD(
     iface: *mut ID3D11DeviceContext4,
     resource: *mut ID3D11Resource,
 ) -> FLOAT {
+    FIXME!("iface %p, resource %p stub!\n", iface, resource);
     let _ = (iface, resource);
     0.0f32
 }
@@ -1846,6 +1847,7 @@ unsafe extern "system" fn d3d11_device_context_IAGetVertexBuffers(
     strides: *mut UINT,
     offsets: *mut UINT,
 ) {
+    TRACE!("iface %p, start_slot %u, buffer_count %u, buffers %p, strides %p, offsets %p.\n", iface, start_slot, buffer_count, buffers, strides, offsets);
     let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut i: UINT = 0;
 
@@ -1862,6 +1864,7 @@ unsafe extern "system" fn d3d11_device_context_IAGetVertexBuffers(
             strides.offset(i as isize),
         ) < 0
         {
+            FIXME!("Failed to get vertex buffer %u.\n", start_slot.wrapping_add(i));
             if !strides.is_null() {
                 *strides.offset(i as isize) = 0;
             }
@@ -2827,6 +2830,7 @@ unsafe extern "system" fn d3d11_device_context_UpdateSubresource1(iface: *mut ID
     );
 }
 unsafe extern "system" fn d3d11_device_context_DiscardResource(iface: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource) {
+    TRACE!("iface %p, resource %p.\n", iface, resource);
     let context: *mut d3d11_device_context = impl_from_ID3D11DeviceContext4(iface);
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
@@ -2956,6 +2960,7 @@ unsafe extern "system" fn d3d11_device_context_ClearView(
     rect: *const D3D11_RECT,
     num_rects: UINT,
 ) {
+    FIXME!("iface %p, view %p, color %p, rect %p, num_rects %u stub!\n", iface, view, color, rect, num_rects);
 }
 unsafe extern "system" fn d3d11_device_context_DiscardView1(
     iface: *mut ID3D11DeviceContext4,
@@ -3041,6 +3046,7 @@ unsafe extern "system" fn d3d11_video_context_GetDecoderBuffer(
     size: *mut UINT,
     data: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("iface %p, decoder %p, type %#x, size %p, data %p.\n", iface, decoder, type_, size, data);
     let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
     let mut map_desc: wined3d_map_desc = wined3d_map_desc {
         row_pitch: 0,
@@ -3076,6 +3082,7 @@ unsafe extern "system" fn d3d11_video_context_ReleaseDecoderBuffer(
     decoder: *mut ID3D11VideoDecoder,
     type_: D3D11_VIDEO_DECODER_BUFFER_TYPE,
 ) -> HRESULT {
+    TRACE!("iface %p, decoder %p, type %#x.\n", iface, decoder, type_);
     let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
     let mut buffer: *mut wined3d_resource = core::ptr::null_mut();
 
@@ -3108,6 +3115,7 @@ unsafe extern "system" fn d3d11_video_context_DecoderBeginFrame(
     return wined3d_decoder_begin_frame((*decoder_impl).wined3d_decoder, (*view_impl).wined3d_view);
 }
 unsafe extern "system" fn d3d11_video_context_DecoderEndFrame(iface: *mut ID3D11VideoContext, decoder: *mut ID3D11VideoDecoder) -> HRESULT {
+    TRACE!("iface %p, decoder %p.\n", iface, decoder);
     let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
 
     return wined3d_decoder_end_frame((*decoder_impl).wined3d_decoder);
@@ -3118,6 +3126,7 @@ unsafe extern "system" fn d3d11_video_context_SubmitDecoderBuffers(
     count: UINT,
     buffers: *const D3D11_VIDEO_DECODER_BUFFER_DESC,
 ) -> HRESULT {
+    TRACE!("iface %p, decoder %p, count %u, buffers %p.\n", iface, decoder, count, buffers);
     let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
     let mut bitstream_size: UINT = 0;
     let mut slice_control_size: UINT = 0;
@@ -3125,6 +3134,7 @@ unsafe extern "system" fn d3d11_video_context_SubmitDecoderBuffers(
     let mut i: UINT = 0;
     while i < count {
         let buffer: *const D3D11_VIDEO_DECODER_BUFFER_DESC = buffers.add(i as usize);
+        TRACE!("  [%u] type %#x, size %u, first MB %u, MB count %u.\n", i, (*buffer).BufferType, (*buffer).DataSize, (*buffer).FirstMBaddress, (*buffer).NumMBsInBuffer);
 
         match (*buffer).BufferType as UINT {
             D3D11_VIDEO_DECODER_BUFFER_BITSTREAM => {
@@ -3145,6 +3155,7 @@ unsafe extern "system" fn d3d11_video_context_DecoderExtension(
     decoder: *mut ID3D11VideoDecoder,
     extension: *const D3D11_VIDEO_DECODER_EXTENSION,
 ) -> HRESULT {
+    TRACE!("iface %p, decoder %p, extension %p.\n", iface, decoder, extension);
     let decoder_impl: *mut d3d_video_decoder = unsafe_impl_from_ID3D11VideoDecoder(decoder);
     return wined3d_decoder_extension(
         (*decoder_impl).wined3d_decoder,
@@ -4093,6 +4104,10 @@ unsafe extern "system" fn d3d11_device_CreatePixelShader(
 }
 
 unsafe extern "system" fn d3d11_device_CreateHullShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11HullShader) -> HRESULT {
+    TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+    if !class_linkage.is_null() {
+        FIXME!("Class linkage is not implemented yet.\n");
+    }
     let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_hull_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -4113,6 +4128,10 @@ unsafe extern "system" fn d3d11_device_CreateHullShader(iface: *mut ID3D11Device
 }
 
 unsafe extern "system" fn d3d11_device_CreateDomainShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11DomainShader) -> HRESULT {
+    TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+    if !class_linkage.is_null() {
+        FIXME!("Class linkage is not implemented yet.\n");
+    }
     let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_domain_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -4133,6 +4152,10 @@ unsafe extern "system" fn d3d11_device_CreateDomainShader(iface: *mut ID3D11Devi
 }
 
 unsafe extern "system" fn d3d11_device_CreateComputeShader(iface: *mut ID3D11Device5, byte_code: *const core::ffi::c_void, byte_code_length: SIZE_T, class_linkage: *mut ID3D11ClassLinkage, shader: *mut *mut ID3D11ComputeShader) -> HRESULT {
+    TRACE!("iface %p, byte_code %p, byte_code_length %Iu, class_linkage %p, shader %p.\n", iface, byte_code, byte_code_length, class_linkage, shader);
+    if !class_linkage.is_null() {
+        FIXME!("Class linkage is not implemented yet.\n");
+    }
     let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut object: *mut d3d11_compute_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -4971,6 +4994,10 @@ unsafe extern "system" fn d3d11_device_CreateDeviceContextState(
     chosen_feature_level: *mut D3D_FEATURE_LEVEL,
     state: *mut *mut ID3DDeviceContextState,
 ) -> HRESULT {
+    TRACE!("iface %p, flags %#x, feature_levels %p, feature_level_count %u, sdk_version %u, emulated_interface %s, chosen_feature_level %p, state %p.\n", iface, flags, feature_levels, feature_level_count, sdk_version, debugstr_guid(emulated_interface), chosen_feature_level, state);
+    if flags != 0 {
+        FIXME!("Ignoring flags %#x.\n", flags);
+    }
     let device: *mut d3d_device = impl_from_ID3D11Device5(iface);
     let mut state_impl: *mut d3d_device_context_state = core::ptr::null_mut();
     let mut wined3d_state: *mut wined3d_state = core::ptr::null_mut();
@@ -7382,6 +7409,7 @@ unsafe extern "system" fn d3d11_video_device_CreateVideoProcessorEnumerator(
     E_NOTIMPL
 }
 unsafe extern "system" fn d3d11_video_device_GetVideoDecoderProfileCount(iface: *mut ID3D11VideoDevice1) -> UINT {
+    TRACE!("iface %p.\n", iface);
     let device: *mut d3d_device = impl_from_ID3D11VideoDevice1(iface);
 
     return wined3d_adapter_get_decode_profile_count(d3d_device_get_adapter(device)) as UINT;
@@ -7391,6 +7419,7 @@ unsafe extern "system" fn d3d11_video_device_GetVideoDecoderProfile(
     index: UINT,
     profile: *mut GUID,
 ) -> HRESULT {
+    TRACE!("iface %p, index %u, profile %p.\n", iface, index, profile);
     let device: *mut d3d_device = impl_from_ID3D11VideoDevice1(iface);
 
     wined3d_adapter_get_decode_profile(d3d_device_get_adapter(device), index, profile)

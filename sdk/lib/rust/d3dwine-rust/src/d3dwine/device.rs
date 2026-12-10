@@ -4436,9 +4436,9 @@ unsafe extern "C" fn init_transformed_lights(
 
     index = 0 as ::core::ffi::c_uint;
     light_iter = (rb_head((*(*state).light_state).lights_tree.root) as *mut ::core::ffi::c_char)
-        .offset(-(232 as isize)) as *mut wined3d_light_info;
+        .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     while light_iter
-        != (::core::ptr::null_mut::<::core::ffi::c_char>().offset(-(232 as isize)))
+        != (::core::ptr::null_mut::<::core::ffi::c_char>().offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)))
             as *mut wined3d_light_info
     {
         if (*light_iter).enabled != 0 {
@@ -4472,7 +4472,7 @@ unsafe extern "C" fn init_transformed_lights(
             }
         }
         light_iter = (rb_next(&raw mut (*light_iter).entry) as *mut ::core::ffi::c_char)
-            .offset(-(232 as isize)) as *mut wined3d_light_info;
+            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     }
 
     light_count = index;
