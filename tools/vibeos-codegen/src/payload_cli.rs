@@ -9,45 +9,57 @@ pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites", "winetest-pair
 /// `<m>winetest` / `<m>winetestc` payload pair (vibeos_codegen::payload::pair).
 fn winetest_pair(raw: Vec<String>) -> Result<u8, String> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let (mut module, mut dir, mut com, mut check) = (None, None, false, false);
-    let mut also = Vec::new();
-    let mut args = raw.into_iter().skip_while(|a| a != "winetest-pair").skip(1);
-    while let Some(arg) = args.next() {
+    let usage = format!(
+        "usage: winetest-pair (MODULE...|--all) [--check]  (each MODULE an entry of {})",
+        pair::MANIFEST
+    );
+    let (mut modules, mut all, mut check) = (Vec::new(), false, false);
+    for arg in raw.into_iter().skip_while(|a| a != "winetest-pair").skip(1) {
         match arg.as_str() {
-            "--com" => com = true,
+            "--all" => all = true,
             "--check" => check = true,
-            "--dll-dir" => dir = Some(args.next().ok_or("--dll-dir requires DIR")?),
-            "--also-stage" => also.push(args.next().ok_or("--also-stage requires DIR")?),
-            s if !s.starts_with('-') && module.is_none() => module = Some(arg),
-            _ => return Err(format!("unexpected winetest-pair argument: {arg}")),
+            s if !s.starts_with('-') => modules.push(arg),
+            _ => return Err(format!("unexpected winetest-pair argument: {arg}\n{usage}")),
         }
     }
-    let module = module.ok_or("usage: winetest-pair MODULE [--com] [--dll-dir DIR] [--also-stage DIR]... [--check]")?;
-    let dir = dir.unwrap_or_else(|| format!("dll/win32/{module}"));
-    if !root.join(&dir).join("c_oracle.cmake").is_file() {
-        return Err(format!(
-            "{dir}/c_oracle.cmake is missing: the C half has no {module}_c to run; fix: \
-             python -m rustconv.c_oracle --pre-flip {dir}"
-        ));
+    if all == !modules.is_empty() {
+        return Err(usage);
     }
-    let reach = if com { pair::Reach::Com } else { pair::Reach::Import };
-    let mut stale = false;
-    for (rel, text) in pair::render(&module, &dir, reach, &also)? {
-        let path = root.join("tools/payloads").join(&rel);
-        if check {
+    let mut pairs = pair::load(&root)?;
+    if !all {
+        if let Some(m) = modules.iter().find(|m| !pairs.iter().any(|p| &p.module == *m)) {
+            return Err(format!("{m}: no [{m}] entry in {}; add one (an empty table is an import pair)", pair::MANIFEST));
+        }
+        pairs.retain(|p| modules.contains(&p.module));
+    }
+    for p in &pairs {
+        let dir = p.dll_dir();
+        if !root.join(&dir).join("c_oracle.cmake").is_file() {
+            return Err(format!(
+                "{dir}/c_oracle.cmake is missing: the C half has no {}_c to run; fix: \
+                 python -m rustconv.c_oracle --pre-flip {dir}",
+                p.module
+            ));
+        }
+    }
+    if check {
+        let stale = pair::stale(&root, &pairs)?;
+        for (rel, why) in &stale {
+            eprintln!("DRIFT: tools/payloads/{rel} {why} (tools/codegen winetest-pair --all)");
+        }
+        return Ok(u8::from(!stale.is_empty()));
+    }
+    for p in &pairs {
+        for (rel, text) in pair::render(p)? {
+            let path = root.join("tools/payloads").join(&rel);
+            fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
             if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
-                stale = true;
-                eprintln!("DRIFT: {}", path.display());
+                fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+                println!("wrote tools/payloads/{rel}");
             }
-            continue;
-        }
-        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
-            fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
-            println!("wrote tools/payloads/{rel}");
         }
     }
-    Ok(u8::from(stale))
+    Ok(0)
 }
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {

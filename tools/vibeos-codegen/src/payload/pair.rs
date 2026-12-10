@@ -2,22 +2,110 @@
 //! shipping (Rust) DLL, `<m>winetestc` runs the same list against the pre-flip C built by
 //! `python -m rustconv.c_oracle` as `<m>_c.dll`. Diff the `[APITEST:...]` lines of the runs.
 //!
-//! Twenty-odd pairs were hand-copied from one another before this existed; each copy is the
-//! same three files with the module name swapped, plus one real decision: how the suite
-//! REACHES the DLL.
-//!   * `Import`: the test exe imports or `LoadLibrary`s it by name. The C copy ships as a
+//! Every pair is an entry in `tools/payloads/winetest-pairs.toml` and nothing else: twenty
+//! were hand-copied from one another before this existed, and regenerating them surfaced a
+//! dead one (winhttp's C half passed `--keep-bare`, a flag rename_module_refs.py had dropped,
+//! so its build.sh stopped at usage and the oracle never built). The real decision per
+//! module is how the suite REACHES the DLL:
+//!   * `import`: the test exe imports or `LoadLibrary`s it by name. The C copy ships as a
 //!     same-length alias (`xmllite` -> `xmllitc`) and `rename_module_refs.py` repoints the
 //!     exe's strings, so the oracle loads beside the shipping DLL instead of being taken
 //!     for it.
-//!   * `Com`: the suite only calls `CoCreateInstance`, which loads whatever InprocServer32
+//!   * `com`: the suite only calls `CoCreateInstance`, which loads whatever InprocServer32
 //!     names. The C copy is registered first (`regsvr32 /s <alias>.dll` from the list),
-//!     which repoints the module's CLSIDs at it (msxml3's pattern). The exe's own strings
-//!     are renamed too, for any typelib/`GetModuleHandle` lookup by name.
+//!     which repoints the module's CLSIDs at it. The exe's own strings are renamed too when
+//!     it has any, for a typelib/`GetModuleHandle` lookup by name.
+//!   * `replace`: the C ships AS `system32\<m>.dll`, the only copy on that boot, for a module
+//!     a second instance cannot coexist with (winmm's single-instance audio mappers) or that
+//!     other paths load by its real name (urlmon/wininet/jscript). The entry says which.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// The manifest, relative to the repo root.
+pub const MANIFEST: &str = "tools/payloads/winetest-pairs.toml";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
 pub enum Reach {
+    #[default]
     Import,
     Com,
+    Replace,
+}
+
+/// One manifest entry.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pair {
+    #[serde(skip)]
+    pub module: String,
+    /// The module's source dir (default `dll/win32/<m>`); its `c_oracle.cmake` builds `<m>_c`.
+    pub dll_dir: Option<String>,
+    #[serde(default)]
+    pub reach: Reach,
+    /// Why this reach: required for `replace`, rendered into both C-half files.
+    pub why: Option<String>,
+    /// More directories under the image's `reactos/` that get the C as `<alias>.dll`, for a
+    /// suite whose loader looks somewhere fixed (fusion: mscoree's LoadLibraryShim loads
+    /// `<InstallRoot>\<CLR version>\<name>`, never the exe's directory).
+    #[serde(default)]
+    pub also_stage: Vec<String>,
+    /// Forwarder DLLs (`msxml4` -> its alias) whose `<m>.Export` forwarders must reach the
+    /// C: each is copied with its forwarders renamed and registered beside it.
+    #[serde(default)]
+    pub forwarders: BTreeMap<String, String>,
+    /// The C half tolerates suite timeouts; the text says why. The Rust half never does.
+    pub c_timeouts: Option<String>,
+    /// `<m>winetest/skips.txt` exists (read from the tree, not the manifest).
+    #[serde(skip)]
+    pub skips: bool,
+}
+
+impl Pair {
+    pub fn new(module: &str) -> Self {
+        Pair { module: module.to_owned(), ..Default::default() }
+    }
+    pub fn dll_dir(&self) -> String {
+        self.dll_dir.clone().unwrap_or_else(|| format!("dll/win32/{}", self.module))
+    }
+}
+
+/// Every manifest entry, in module order, with `skips` read from the tree under `root`.
+pub fn load(root: &Path) -> Result<Vec<Pair>, String> {
+    let path = root.join(MANIFEST);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let table: BTreeMap<String, Pair> =
+        toml::from_str(&text).map_err(|e| format!("{MANIFEST}: {e}"))?;
+    Ok(table
+        .into_iter()
+        .map(|(module, mut p)| {
+            p.skips = root.join(format!("tools/payloads/{module}winetest/skips.txt")).is_file();
+            p.module = module;
+            p
+        })
+        .collect())
+}
+
+/// `(path under tools/payloads, why)` for every rendered file that differs from the tree.
+pub fn stale(root: &Path, pairs: &[Pair]) -> Result<Vec<(String, &'static str)>, String> {
+    let mut out = Vec::new();
+    for p in pairs {
+        for (rel, text) in render(p)? {
+            let path = root.join("tools/payloads").join(&rel);
+            match std::fs::read(&path) {
+                Ok(b) if b == text.as_bytes() => {}
+                Ok(_) => out.push((rel, "differs from its manifest entry")),
+                Err(_) => out.push((rel, "missing")),
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn comment(text: &str, indent: &str) -> String {
+    text.trim().lines().map(|l| format!("{indent}# {}\n", l.trim()).replace("# \n", "#\n")).collect()
 }
 
 /// The C oracle's same-length module alias: the last character becomes `c` (`crypt32` ->
@@ -38,27 +126,33 @@ pub fn alias(module: &str) -> Result<String, String> {
 }
 
 /// `(path relative to tools/payloads, text)` for both payload directories.
-///
-/// `also_stage`: more directories (relative to the image's `reactos`, like `bin`) that get a
-/// copy of the C as `<alias>.dll`, for a suite whose loader looks somewhere fixed. fusion's
-/// suite goes through mscoree's LoadLibraryShim, which loads
-/// `<InstallRoot>\<CLR version>\<name>` and never the exe's directory.
-pub fn render(
-    module: &str,
-    dll_dir: &str,
-    reach: Reach,
-    also_stage: &[String],
-) -> Result<Vec<(String, String)>, String> {
-    if let Some(bad) = also_stage
+pub fn render(p: &Pair) -> Result<Vec<(String, String)>, String> {
+    let m = p.module.as_str();
+    let a = alias(m)?;
+    let dll_dir = p.dll_dir();
+    if let Some(bad) = p
+        .also_stage
         .iter()
         .find(|d| d.is_empty() || d.starts_with('/') || d.contains(".."))
     {
-        return Err(format!(
-            "--also-stage wants a directory under the image's reactos/: {bad:?}"
-        ));
+        return Err(format!("{m}: also_stage wants a directory under the image's reactos/: {bad:?}"));
     }
-    let m = module;
-    let a = alias(m)?;
+    for (fwd, fa) in &p.forwarders {
+        if alias(fwd).is_err() || fa.len() != m.len() || fa == &a || fa == m {
+            return Err(format!(
+                "{m}: forwarder {fwd} -> {fa}: the alias must be a module name as long as {m}, \
+                 distinct from {m} and its alias {a}"
+            ));
+        }
+    }
+    if p.reach == Reach::Replace {
+        if p.why.is_none() {
+            return Err(format!("{m}: reach = \"replace\" needs a `why`"));
+        }
+        if !p.also_stage.is_empty() || !p.forwarders.is_empty() {
+            return Err(format!("{m}: reach = \"replace\" takes no also_stage or forwarders"));
+        }
+    }
     let rust = format!("{m}winetest");
     let c = format!("{m}winetestc");
     let exe = format!("build-{{arch}}/modules/rostests/winetests/{m}/{m}_winetest.exe");
@@ -73,8 +167,10 @@ pub fn render(
              - src: tools/payloads/{dir}/cwd.txt\n    dest: bin/apitest-cwd.txt\n"
         )
     };
-    let header =
-        "# GENERATED by `tools/codegen winetest-pair` -- edit the generator, not this file.\n";
+    let header = format!(
+        "# GENERATED by `tools/codegen winetest-pair` from {MANIFEST} [{m}]:\n\
+         # edit the entry (or the generator), never this file.\n"
+    );
     let rust_yaml = format!(
         "{header}# Wine's {m} conformance suite against the shipping {m}.dll ({m}-rust), under the\n\
          # apitest sweep runner. Payload `{c}` runs the same list against the pre-flip C;\n\
@@ -96,48 +192,83 @@ pub fn render(
     };
     let sh_head = |who: &str, what: &str| {
         format!(
-            "#!/usr/bin/env bash\n# GENERATED by `tools/codegen winetest-pair` -- edit the generator, not this file.\n\
+            "#!/usr/bin/env bash\n{}\
              # tools/payloads/{who}/build.sh <arm64|amd64|i386> -- {what}\n\
              # The payload compiler runs this before the main ninja pass, so it builds what it stages.\n\
              set -euo pipefail\n\n\
              HERE=\"$(cd \"$(dirname \"${{BASH_SOURCE[0]}}\")\" && pwd)\"\n\
              ROOT=\"$(cd \"$HERE/../../..\" && pwd)\"\n\
-             A=\"${{1:?usage: build.sh <arch>}}\"\n"
+             A=\"${{1:?usage: build.sh <arch>}}\"\n",
+            header
         )
     };
+    // skips.txt: one SUITE:SUBTEST per line, then '#' and why; each becomes a --skip.
+    let (skip_read, skip_args) = if p.skips {
+        (
+            format!(
+                "SKIPS=()\nwhile read -r spec _; do\n  SKIPS+=(--skip \"$spec\")\n\
+                 done < <(grep -v '^[[:space:]]*\\(#\\|$\\)' \"$ROOT/tools/payloads/{rust}/skips.txt\")\n"
+            ),
+            " \"${SKIPS[@]}\"",
+        )
+    } else {
+        (String::new(), "")
+    };
     let rust_sh = format!(
-        "{}{}cd \"$ROOT\"\npython3 tools/payloads/olewinetest/gen_suites.py --arch \"$A\" --suites {m} \
-         --register '' --out-dir \"$HERE\"\n",
+        "{}{}{skip_read}cd \"$ROOT\"\npython3 tools/payloads/olewinetest/gen_suites.py --arch \"$A\" --suites {m} \
+         --register ''{skip_args} --out-dir \"$HERE\"\n",
         sh_head(&rust, &format!("the suite and skip lists for Wine's {m} tests")),
         ninja(&format!("{m}_winetest"), &rust),
     );
-    let (register, lists_dir, extra_bins, extra_ninja, extra_copy) = match reach {
-        Reach::Import => (
-            String::new(),
-            rust.clone(),
-            String::new(),
-            "",
-            String::new(),
-        ),
-        Reach::Com => (
-            a.clone(),
-            c.clone(),
-            format!(
-                "  - src: tools/payloads/{c}/regsvr32-{{arch}}.exe\n    dest: bin/regsvr32.exe\n"
-            ),
-            " regsvr32",
-            "cp \"$ROOT/build-$A/base/system/regsvr32/regsvr32.exe\" \"$HERE/regsvr32-$A.exe\"\n"
-                .to_owned(),
-        ),
-    };
-    let how = match reach {
+    let fwd_targets: String = p.forwarders.keys().map(|f| format!(" {f}")).collect();
+    let register: Vec<String> =
+        std::iter::once(a.clone()).chain(p.forwarders.values().cloned()).collect();
+    let how = match p.reach {
         Reach::Import => format!(
-            "# The test exe's \"{m}\" strings read \"{a}\" (same length), so the C loads as {a}.dll\n\
-             # beside the shipping {m}.dll and only the exe's own calls reach it.\n"
+            "The test exe's \"{m}\" strings read \"{a}\" (same length), so the C loads as {a}.dll\n\
+             beside the shipping {m}.dll and only the exe's own calls reach it."
         ),
         Reach::Com => format!(
-            "# {m} is a COM server: the suite reaches it through CoCreateInstance, so the list first\n\
-             # registers the C copy (`regsvr32 /s {a}.dll`), repointing {m}'s CLSIDs at it.\n"
+            "{m} is a COM server: the suite reaches it through CoCreateInstance, so the list first\n\
+             registers the C copy (`regsvr32 /s {}`), repointing {m}'s CLSIDs at it.",
+            register.iter().map(|r| format!("{r}.dll")).collect::<Vec<_>>().join(" ")
+        ),
+        Reach::Replace => format!(
+            "The C ships AS system32\\{m}.dll: for this boot it is the only {m}. Why not the\n\
+             same-length alias the import pairs use:\n{}",
+            p.why.as_deref().unwrap_or_default().trim()
+        ),
+    };
+    let fwd_note = if p.forwarders.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nForwarders {} export `{m}.<fn>` entries; their copies here forward to {a} instead.",
+            p.forwarders.iter().map(|(f, fa)| format!("{f}->{fa}")).collect::<Vec<_>>().join(", ")
+        )
+    };
+    let how = comment(&format!("{how}{fwd_note}"), "");
+    let (lists_dir, exe_bin, dll_dest) = match p.reach {
+        Reach::Import => (rust.clone(), format!("tools/payloads/{c}/{m}_winetest_c-{{arch}}.exe"), format!("bin/{a}.dll")),
+        Reach::Com => (c.clone(), format!("tools/payloads/{c}/{m}_winetest_c-{{arch}}.exe"), format!("bin/{a}.dll")),
+        Reach::Replace => (rust.clone(), exe.clone(), format!("system32/{m}.dll")),
+    };
+    let mut extra_bins = p
+        .also_stage
+        .iter()
+        .map(|d| format!("  - src: tools/payloads/{c}/{m}_c-{{arch}}.dll\n    dest: {}/{a}.dll\n", d.trim_end_matches('/')))
+        .collect::<String>();
+    if p.reach == Reach::Com {
+        extra_bins.push_str(&format!("  - src: tools/payloads/{c}/regsvr32-{{arch}}.exe\n    dest: bin/regsvr32.exe\n"));
+    }
+    for fa in p.forwarders.values() {
+        extra_bins.push_str(&format!("  - src: tools/payloads/{c}/{fa}-{{arch}}.dll\n    dest: bin/{fa}.dll\n"));
+    }
+    let c_test = match &p.c_timeouts {
+        None => test.to_owned(),
+        Some(why) => format!(
+            "{test}{}  # The Rust payload keeps the default, so a Rust hang still fails loud.\n  allow_timeouts: true\n",
+            comment(&format!("The C's timeouts are reference data, not a wedge: {}", why.trim()), "  ")
         ),
     };
     let c_yaml = format!(
@@ -146,28 +277,48 @@ pub fn render(
          name: {c}\n\
          description: Wine {m} conformance suite against {m}'s pre-flip C (the Rust port's oracle)\n\n\
          build_hint: \"./vibeos-cli build --arch {{arch}} --winetests {m} && bash tools/payloads/{c}/build.sh {{arch}}\"\n\n\
-         binaries:\n{sweep}{lists}  - src: tools/payloads/{c}/{m}_winetest_c-{{arch}}.exe\n    dest: bin/{m}_winetest.exe\n  \
-         - src: tools/payloads/{c}/{m}_c-{{arch}}.dll\n    dest: bin/{a}.dll\n{also}{extra_bins}{test}",
+         binaries:\n{sweep}{lists}  - src: {exe_bin}\n    dest: bin/{m}_winetest.exe\n  \
+         - src: tools/payloads/{c}/{m}_c-{{arch}}.dll\n    dest: {dll_dest}\n{extra_bins}{c_test}",
         lists = lists(&lists_dir),
-        also = also_stage
-            .iter()
-            .map(|d| format!("  - src: tools/payloads/{c}/{m}_c-{{arch}}.dll\n    dest: {}/{a}.dll\n", d.trim_end_matches('/')))
-            .collect::<String>(),
     );
-    let gen_lists = match reach {
+    let mut c_body = String::new();
+    if p.reach == Reach::Com {
         // The lists first: the payload compiler wants every staged binary newer than the
         // rest of this directory, and with a registration the lists live here.
-        Reach::Com => format!(
+        c_body.push_str(&skip_read);
+        c_body.push_str(&format!(
             "(cd \"$ROOT\" && python3 tools/payloads/olewinetest/gen_suites.py --arch \"$A\" --suites {m} \
-             --register {register} --out-dir \"$HERE\")\n"
-        ),
-        Reach::Import => String::new(),
-    };
+             --register {}{skip_args} --out-dir \"$HERE\")\n",
+            register.join(",")
+        ));
+    }
+    c_body.push_str(&format!("cp \"$ROOT/build-$A/{dll_dir}/{m}_c.dll\" \"$HERE/{m}_c-$A.dll\"\n"));
+    match p.reach {
+        Reach::Import => c_body.push_str(&format!(
+            "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$EXE\" \"$HERE/{m}_winetest_c-$A.exe\" {m} {a}\n"
+        )),
+        Reach::Com => {
+            c_body.push_str("cp \"$ROOT/build-$A/base/system/regsvr32/regsvr32.exe\" \"$HERE/regsvr32-$A.exe\"\n");
+            // A COM suite may never name its module (itss, msxml3): nothing to rename is fine.
+            c_body.push_str(&format!(
+                "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" --allow-none \"$EXE\" \"$HERE/{m}_winetest_c-$A.exe\" {m} {a}\n"
+            ));
+        }
+        Reach::Replace => {}
+    }
+    for (fwd, fa) in &p.forwarders {
+        c_body.push_str(&format!(
+            "python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$ROOT/build-$A/dll/win32/{fwd}/{fwd}.dll\" \"$HERE/{fa}-$A.dll\" {m} {a}\n"
+        ));
+    }
+    let c_ninja = format!(
+        "{m}_winetest {m}_c{}{fwd_targets}",
+        if p.reach == Reach::Com { " regsvr32" } else { "" }
+    );
     let c_sh = format!(
-        "{}{}{gen_lists}cp \"$ROOT/build-$A/{dll_dir}/{m}_c.dll\" \"$HERE/{m}_c-$A.dll\"\n{extra_copy}\
-         python3 \"$ROOT/tools/payloads/rename_module_refs.py\" \"$EXE\" \"$HERE/{m}_winetest_c-$A.exe\" {m} {a}\n",
+        "{}{how}{}{c_body}",
         sh_head(&c, &format!("the C half of {m}'s before/after")),
-        ninja(&format!("{m}_winetest {m}_c{extra_ninja}"), &c),
+        ninja(&c_ninja, &c),
     );
     let mut out = vec![
         (format!("{rust}/payload.yaml"), rust_yaml),
@@ -180,8 +331,14 @@ pub fn render(
     // is a moved build input, and the build refuses its own output (BUILD_INPUTS_MOVED).
     let lists_ignore = "winetest-suites-*.txt\nwinetest-skip-*.txt\n";
     out.push((format!("{rust}/.gitignore"), lists_ignore.to_owned()));
-    let mut c_ignore = format!("{m}_c-*.dll\n{m}_winetest_c-*.exe\n");
-    if reach == Reach::Com {
+    let mut c_ignore = format!("{m}_c-*.dll\n");
+    if p.reach != Reach::Replace {
+        c_ignore.push_str(&format!("{m}_winetest_c-*.exe\n"));
+    }
+    for fa in p.forwarders.values() {
+        c_ignore.push_str(&format!("{fa}-*.dll\n"));
+    }
+    if p.reach == Reach::Com {
         out.push((format!("{c}/cwd.txt"), "@scratch\n".to_owned()));
         c_ignore.push_str("regsvr32-*.exe\n");
         c_ignore.push_str(lists_ignore);
@@ -197,6 +354,9 @@ mod tests {
     fn file<'a>(files: &'a [(String, String)], name: &str) -> &'a str {
         &files.iter().find(|(p, _)| p == name).unwrap().1
     }
+    fn pair(m: &str, reach: Reach) -> Pair {
+        Pair { reach, ..Pair::new(m) }
+    }
 
     #[test]
     fn the_alias_keeps_the_length_and_never_equals_the_module() {
@@ -210,62 +370,112 @@ mod tests {
 
     #[test]
     fn an_import_pair_ships_the_c_under_its_alias_and_shares_the_rust_lists() {
-        let f = render("msacm32", "dll/win32/msacm32", Reach::Import, &[]).unwrap();
+        let f = render(&pair("msacm32", Reach::Import)).unwrap();
         let c = file(&f, "msacm32winetestc/payload.yaml");
         assert!(c.contains("dest: bin/msacm3c.dll"));
         assert!(c.contains("tools/payloads/msacm32winetest/winetest-suites-{arch}.txt"));
         assert!(!c.contains("regsvr32"));
+        assert!(!c.contains("allow_timeouts"));
         let sh = file(&f, "msacm32winetestc/build.sh");
         assert!(sh.contains("ninja msacm32_winetest msacm32_c)"));
         assert!(sh.contains("\"$HERE/msacm32_winetest_c-$A.exe\" msacm32 msacm3c"));
-        assert!(file(&f, "msacm32winetest/build.sh").contains("--register ''"));
+        assert!(!sh.contains("--allow-none"));
+        assert!(file(&f, "msacm32winetest/build.sh").contains("--register '' --out-dir"));
     }
 
     #[test]
     fn a_com_pair_registers_the_c_copy_from_its_own_lists() {
-        let f = render("scrrun", "dll/win32/scrrun", Reach::Com, &[]).unwrap();
+        let f = render(&pair("scrrun", Reach::Com)).unwrap();
         let c = file(&f, "scrrunwinetestc/payload.yaml");
         assert!(c.contains("tools/payloads/scrrunwinetestc/winetest-suites-{arch}.txt"));
         assert!(c.contains("dest: bin/regsvr32.exe"));
         let sh = file(&f, "scrrunwinetestc/build.sh");
         assert!(sh.contains("--register scrruc --out-dir"));
         assert!(sh.find("gen_suites.py").unwrap() < sh.find("cp \"$ROOT").unwrap());
+        // itss's and msxml3's suites never name their module.
+        assert!(sh.contains("rename_module_refs.py\" --allow-none \"$EXE\""));
         assert_eq!(file(&f, "scrrunwinetestc/cwd.txt"), "@scratch\n");
     }
 
     #[test]
+    fn a_replace_pair_ships_the_c_as_the_module_and_runs_the_stock_exe() {
+        assert!(render(&pair("winmm", Reach::Replace)).is_err(), "replace without a why");
+        let p = Pair { why: Some("single-instance mappers".into()), ..pair("winmm", Reach::Replace) };
+        let f = render(&p).unwrap();
+        let c = file(&f, "winmmwinetestc/payload.yaml");
+        assert!(c.contains("dest: system32/winmm.dll"));
+        assert!(c.contains("  - src: build-{arch}/modules/rostests/winetests/winmm/winmm_winetest.exe\n"));
+        assert!(c.contains("# single-instance mappers\n"));
+        assert!(c.contains("tools/payloads/winmmwinetest/winetest-suites-{arch}.txt"));
+        let sh = file(&f, "winmmwinetestc/build.sh");
+        assert!(!sh.contains("rename_module_refs"));
+        assert!(sh.contains("# single-instance mappers\n"));
+        assert_eq!(file(&f, "winmmwinetestc/.gitignore"), "winmm_c-*.dll\n");
+    }
+
+    #[test]
+    fn forwarders_are_renamed_staged_and_registered() {
+        let mut p = pair("msxml3", Reach::Com);
+        p.forwarders = [("msxml4".to_owned(), "msxmld".to_owned()), ("msxml6".to_owned(), "msxmlf".to_owned())].into();
+        let f = render(&p).unwrap();
+        let c = file(&f, "msxml3winetestc/payload.yaml");
+        assert!(c.contains("dest: bin/msxmlc.dll") && c.contains("dest: bin/msxmld.dll"));
+        let sh = file(&f, "msxml3winetestc/build.sh");
+        assert!(sh.contains("--register msxmlc,msxmld,msxmlf"));
+        assert!(sh.contains("ninja msxml3_winetest msxml3_c regsvr32 msxml4 msxml6)"));
+        assert!(sh.contains("dll/win32/msxml6/msxml6.dll\" \"$HERE/msxmlf-$A.dll\" msxml3 msxmlc"));
+        assert!(file(&f, "msxml3winetestc/.gitignore").contains("msxmlf-*.dll\n"));
+        p.forwarders.insert("msxml2".into(), "msxmlc".into());
+        assert!(render(&p).is_err(), "a forwarder alias equal to the module's own alias");
+    }
+
+    #[test]
+    fn skips_feed_both_list_generators_and_timeouts_only_the_c() {
+        let p = Pair { skips: true, c_timeouts: Some("no DNS".into()), ..pair("itss", Reach::Com) };
+        let f = render(&p).unwrap();
+        for half in ["itsswinetest/build.sh", "itsswinetestc/build.sh"] {
+            let sh = file(&f, half);
+            assert!(sh.contains("tools/payloads/itsswinetest/skips.txt"), "{half}");
+            assert!(sh.contains("\"${SKIPS[@]}\" --out-dir"), "{half}");
+        }
+        assert!(file(&f, "itsswinetestc/payload.yaml").contains("not a wedge: no DNS\n  # The Rust payload keeps the default, so a Rust hang still fails loud.\n  allow_timeouts: true\n"));
+        assert!(!file(&f, "itsswinetest/payload.yaml").contains("allow_timeouts"));
+    }
+
+    #[test]
     fn also_stage_copies_the_c_under_its_alias_and_refuses_escapes() {
-        let dirs = vec!["Microsoft.NET/Framework/v2.0.50727".to_owned()];
-        let f = render("fusion", "dll/win32/fusion", Reach::Import, &dirs).unwrap();
+        let mut p = pair("fusion", Reach::Import);
+        p.also_stage = vec!["Microsoft.NET/Framework/v2.0.50727".to_owned()];
+        let f = render(&p).unwrap();
         let c = file(&f, "fusionwinetestc/payload.yaml");
         assert!(c.contains("dest: bin/fusioc.dll"));
         assert!(c.contains("dest: Microsoft.NET/Framework/v2.0.50727/fusioc.dll"));
-        assert!(render(
-            "fusion",
-            "dll/win32/fusion",
-            Reach::Import,
-            &["../x".into()]
-        )
-        .is_err());
-        assert!(render(
-            "fusion",
-            "dll/win32/fusion",
-            Reach::Import,
-            &["/abs".into()]
-        )
-        .is_err());
+        for bad in ["../x", "/abs"] {
+            p.also_stage = vec![bad.into()];
+            assert!(render(&p).is_err());
+        }
     }
 
     #[test]
     fn every_file_build_sh_writes_is_ignored() {
         for reach in [Reach::Import, Reach::Com] {
-            let f = render("scrrun", "dll/win32/scrrun", reach, &[]).unwrap();
+            let f = render(&pair("scrrun", reach)).unwrap();
             let rust = file(&f, "scrrunwinetest/.gitignore");
             assert!(rust.contains("winetest-suites-*.txt") && rust.contains("winetest-skip-*.txt"));
             let c = file(&f, "scrrunwinetestc/.gitignore");
             assert!(c.contains("scrrun_c-*.dll") && c.contains("scrrun_winetest_c-*.exe"));
             assert_eq!(c.contains("regsvr32-*.exe"), reach == Reach::Com);
             assert_eq!(c.contains("winetest-suites-*.txt"), reach == Reach::Com);
+        }
+    }
+
+    #[test]
+    fn the_committed_manifest_loads_and_renders() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let pairs = load(&root).unwrap();
+        assert!(pairs.len() >= 20, "{}", pairs.len());
+        for p in &pairs {
+            render(p).unwrap_or_else(|e| panic!("{}: {e}", p.module));
         }
     }
 }
