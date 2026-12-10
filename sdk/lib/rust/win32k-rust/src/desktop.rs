@@ -216,8 +216,10 @@ const USER_SHARED_DATA_ADDR: usize = 0xFFFFF78000000000;
 const SharedUserData: *mut _KUSER_SHARED_DATA = USER_SHARED_DATA_ADDR as *mut _KUSER_SHARED_DATA;
 
 
-// WINVER (sdkddkver.h _WIN32_WINNT) for win32k builds = 0x0600.
-const WINVER: u32 = 0x0600;
+// The retired desktop.c passed bare WINVER as the desktop/message windows' ExpWinVer, and
+// win32ss sets no WINVER of its own, so it compiled the global -DWINVER=0x502 (the 0x0600
+// here was a guess; scan_const_vs_clang, 2026-12-09).
+const WINVER: u32 = 0x502;
 
 // OBJ_NAME_PATH_SEPARATOR = L'\\'.
 const OBJ_NAME_PATH_SEPARATOR: u16 = b'\\' as u16;

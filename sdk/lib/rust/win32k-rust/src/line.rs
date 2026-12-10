@@ -117,7 +117,7 @@ unsafe fn ProbeArrayForRead(_array_ptr: *const c_void, _item_size: usize, _item_
 // The C preamble contains only preprocessor directives and function attributes,
 // which are handled per-function during translation.
 
-const TAG_SHAPE: u32 = 0x70616853;
+const TAG_SHAPE: u32 = 0x70685347; // was 0x70616853; win32ss/reactx/ntddraw/d3d.c compiles 0x70685347 (scan_const_vs_clang)
 
 #[cfg(target_arch = "x86")]
 pub unsafe extern "fastcall" fn AddPenLinesBounds(dc: PDC, count: i32, points: *mut POINT) {

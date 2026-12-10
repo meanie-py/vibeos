@@ -48,7 +48,6 @@ const UserFileOpen: i32 = crate::types::_TYPE_OF_OPEN_UserFileOpen as i32; // 2 
 const DEBUG_TRACE_LOCKCTRL: i32 = 0x0800; // placeholder for Dbg macro
 const STATUS_INVALID_PARAMETER: u32 = 0xC000000D; // from ntkrnl_sys::constants
 
-const DBG: i32 = 0x00002000; // DEBUG_TRACE_LOCKCTRL
 
 
 #[no_mangle]
@@ -62,7 +61,7 @@ pub unsafe extern "system" fn FatFsdLockControl(
 
     // PAGED_CODE(); (no-op)
 
-    unsafe { DebugTrace!(1, (DBG) as u32, b"FatFsdLockControl\n\0".as_ptr() as *const i8, 0); }
+    unsafe { DebugTrace!(1, (Dbg) as u32, b"FatFsdLockControl\n\0".as_ptr() as *const i8, 0); }
 
     unsafe { FsRtlEnterFileSystem(); }
 
@@ -85,7 +84,7 @@ pub unsafe extern "system" fn FatFsdLockControl(
 
     unsafe { FsRtlExitFileSystem(); }
 
-    unsafe { DebugTrace!(-1, (DBG) as u32, b"FatFsdLockControl -> %08lx\n\0".as_ptr() as *const i8, Status); }
+    unsafe { DebugTrace!(-1, (Dbg) as u32, b"FatFsdLockControl -> %08lx\n\0".as_ptr() as *const i8, Status); }
 
     UNREFERENCED_PARAMETER!(VolumeDeviceObject);
 
