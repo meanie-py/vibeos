@@ -193,8 +193,20 @@ against the Python on a real corpus before the Python was deleted.
   rustc and records RUSAGE_CHILDREN maxrss by request marker, proven not to perturb
   sccache's cache key. The profile store itself is fine (bounded, pruned at 7 days), and
   argv near-duplicates only cost ~0.3 points of hit rate.
-- **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
-  is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
+- **PARKED 2026-12-10: per-job MemoryMax scopes** (conformance's idea; control-plane's
+  call). Built on branch `memory-scopes` (e6c45913f24; KEEP it, do not delete), which
+  uses `sudo -n systemd-run --scope` + `setpriv --init-groups`, with a fail-loud preflight.
+  It works outside builds. It cannot reach the jobs it exists for: every build runs
+  under `tools/canon-run.sh`'s `unshare --map-root-user` user namespace (uid_map
+  `0 1000 1`; root files show as uid 65534), where sudo cannot run, so every build job
+  was refused. Options: (a) a helper OUTSIDE the namespace, started by vibeos-cli before
+  canon-run, that scopes a job's pid over a unix socket via `sudo busctl …
+  StartTransientUnit PIDs=[pid]` (canon-run does not unshare PIDs, so the pid is the
+  same). Per-job, no host change, but a privileged daemon on the hot path. (b) one scope
+  around the whole canon-run per build: easy, but a runaway kills the build unattributed.
+  Neither bounds the sccache server's rustc. **Reopen when** earlyoom's journal shows
+  kills of innocent jobs; control-plane is putting (a) to the user.
+- Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
   flipped-drift-queue.md.
 

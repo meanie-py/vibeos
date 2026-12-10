@@ -66,8 +66,12 @@ catfile\catfile.exe C:\TEMP\chrome_n.log
 # Run W (rung 3): a normal Chrome window. winwatch starts it, waits for the window whose title the
 # page's script sets ("vibeos-js-ran-42"), lets it paint, counts the client area's colours off the
 # screen, and ends it. PASS needs both: V8 ran, and the browser drew the page.
+# Rung 3: a normal window. --disable-direct-composition because we report Windows 11, where
+# Chrome's software compositor goes through a WARP D3D11 device and DirectComposition, and our
+# dcomp.dll is Wine's E_NOTIMPL stub (any failure there is a CHECK); the switch takes Chrome's
+# GDI path. The gap is in the roadmap's bug registry.
 timeout winwatch\winwatch.exe 600
-winwatch\winwatch.exe 480 vibeos-js-ran-42 X:\reactos\bin\chrome\chrome.exe --no-sandbox --disable-gpu --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_w.log --user-data-dir=C:\TEMP\chrome-w --window-position=0,0 --window-size=780,560 file:///X:/reactos/bin/chrome-pages/window.html
+winwatch\winwatch.exe 480 vibeos-js-ran-42 X:\reactos\bin\chrome\chrome.exe --no-sandbox --disable-gpu --disable-direct-composition --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_w.log --user-data-dir=C:\TEMP\chrome-w --window-position=0,0 --window-size=780,560 file:///X:/reactos/bin/chrome-pages/window.html
 catfile\catfile.exe C:\TEMP\chrome_w.log
 dumpinfo\dumpinfo.exe C:\TEMP\chrome-w\Crashpad\reports
 # Run I: a page off the internet through QEMU's NAT (needs DNS and the host's connectivity, so

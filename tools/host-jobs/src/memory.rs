@@ -361,9 +361,23 @@ pub fn process_tree_pids(pid: u32) -> std::collections::HashSet<u32> {
     seen
 }
 
+/// Sum VmHWM (each process's own resident PEAK) over `pids`. For daemon-spawned cache
+/// workers, which are short and outside our tree: a 100ms poll of VmRSS reads wherever
+/// the worker happens to be, while VmHWM keeps its high point until it exits.
+pub fn process_hwm_kib(pids: &std::collections::HashSet<u32>) -> usize {
+    pids.iter()
+        .filter_map(|pid| fs::read_to_string(format!("/proc/{pid}/status")).ok())
+        .filter_map(|status| parse_vm_kib(&status, "VmHWM:"))
+        .sum()
+}
+
 fn parse_vm_rss_kib(text: &str) -> Option<usize> {
+    parse_vm_kib(text, "VmRSS:")
+}
+
+fn parse_vm_kib(text: &str, key: &str) -> Option<usize> {
     text.lines().find_map(|line| {
-        let rest = line.strip_prefix("VmRSS:")?;
+        let rest = line.strip_prefix(key)?;
         let mut fields = rest.split_whitespace();
         let value = fields.next()?.parse::<usize>().ok()?;
         (fields.next()? == "kB").then_some(value)

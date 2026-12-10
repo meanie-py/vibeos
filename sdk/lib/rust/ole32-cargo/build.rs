@@ -64,7 +64,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("ole32-rust")
-        .c_from_compile_db("ole32_shims", &["dll/win32/ole32/stubmanager_seh.c", "dll/win32/ole32/rpcss_seh.c", "dll/win32/ole32/guid.c", "dll/win32/ole32/dcom_p.c", "dll/win32/ole32/ole32_objidl_p.c", "dll/win32/ole32/ole32_oleidl_p.c", "dll/win32/ole32/ole32_unknwn_p.c", "dll/win32/ole32/proxy.dlldata.c", "dll/win32/ole32/dcom_i.c", "dll/win32/ole32/irot_c.c", "dll/win32/ole32/irpcss_c.c"])
+        .c_from_compile_db("ole32_shims", &["dll/win32/ole32/stubmanager_seh.c", "dll/win32/ole32/rpcss_seh.c", "dll/win32/ole32/dcom_p.c", "dll/win32/ole32/ole32_objidl_p.c", "dll/win32/ole32/ole32_oleidl_p.c", "dll/win32/ole32/ole32_unknwn_p.c", "dll/win32/ole32/proxy.dlldata.c", "dll/win32/ole32/dcom_i.c", "dll/win32/ole32/irot_c.c", "dll/win32/ole32/irpcss_c.c"])
         .rc("dll/win32/ole32/ole32res.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/ole32/ole32.spec", "ole32.dll")
         .spec_stubs()

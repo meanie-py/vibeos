@@ -507,18 +507,26 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   samples, kernel `wait4` peak RSS, CPU time, and host memory PSI before/after.
   Each record also names its memory-profile key and the profile before/after the
   run. That log turns over in minutes on a busy fleet, so `job-metrics-kept.jsonl`
-  beside it keeps, for days, every job that is not a per-unit compile/link (lints,
-  tests, gate checks) and any job that moved an existing profile: a profile reading
-  can always be traced to the run, tree and argv that wrote it.
+  beside it keeps, for about a week, every job that is not a per-unit compile/link (lints,
+  rust jobs, tests, gate checks) and any per-unit job that moved an existing profile
+  materially (by 128 MiB and a quarter). A move that large can be traced to the run,
+  tree and argv that wrote it; the hair-shifts of every lane re-recording a shared
+  unit key are left to the main log, or they fill the kept one in minutes.
+  A cached request whose daemon side was seen compiling (`cache_observation`
+  worker/exited/none_long) is kept too: those are the server-side rustc peaks.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
-  exact per-request environment marker and included
-  once alongside the client tree. The shared server itself and remote workers are
-  excluded. `cache_worker_pids` reports how many worker PIDs were observed;
-  `cache_scan_denied` reports denied environment reads (including transient exec
-  restrictions and inaccessible workers). Zero observed workers may
-  mean a short invocation, not necessarily a cache hit. Discovery starts after
+  exact per-request environment marker and charged by their own VmHWM (a worker's
+  peak survives between 100 ms polls) on top of the client tree's RSS. The shared server
+  itself and remote workers are excluded. `cache_worker_pids` reports how many worker
+  PIDs matched; `cache_worker_exited` counts candidates that refused their environment
+  because they were exiting; `cache_scan_denied` counts live ones that refused it.
+  `cache_observation` names what a cached request showed: `worker`, `exited`,
+  `none_short`, or `none_long` (no worker although it ran ≥300 ms, long enough that a
+  miss would have been seen). A hit runs no worker, so `none_long` near zero means
+  unmatched requests are hits or short misses. No compile-time read of the marker is
+  allowed (`scan_cache_key_env`): it would enter sccache's key. Discovery starts after
   100 ms so short cache hits avoid scanning the process table. A command's learned
   profile (peak plus 25% and 64 MiB, at least 256 MiB) replaces its kind's
   conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
