@@ -398,10 +398,26 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
 /// a stamp missing and the rest are "is dirty" cascades. Any other root (an input newer
 /// than its output, a changed command line, a real output missing) is a target that is
 /// never up to date, and stays a failure.
+///
+/// Every DIRTY node must be one of those stamps or the stamp's own phony alias
+/// (`boot/livecd` for `boot/CMakeFiles/livecd`). A real output that is dirty only because
+/// it hangs off an always-run stamp (a `services.exe` relinked every build) is drift, even
+/// though its only root is a stamp, so it fails.
 pub fn utility_only(reasons: &[String]) -> bool {
-    let stamp = regex::Regex::new(r"^output (?:\S*/)?CMakeFiles/[^/\s]+ doesn't exist$").unwrap();
-    let roots: Vec<&String> = reasons.iter().filter(|r| !r.ends_with(" is dirty")).collect();
-    !roots.is_empty() && roots.iter().all(|r| stamp.is_match(r))
+    let missing = regex::Regex::new(r"^output ((?:\S*/)?)CMakeFiles/([^/\s]+) doesn't exist$").unwrap();
+    let mut stamps = std::collections::BTreeSet::new();
+    let mut aliases = std::collections::BTreeSet::new();
+    for r in reasons.iter().filter(|r| !r.ends_with(" is dirty")) {
+        let Some(c) = missing.captures(r) else {
+            return false;
+        };
+        stamps.insert(format!("{}CMakeFiles/{}", &c[1], &c[2]));
+        aliases.insert(format!("{}{}", &c[1], &c[2]));
+    }
+    !stamps.is_empty()
+        && reasons.iter().filter_map(|r| r.strip_suffix(" is dirty")).all(|node| {
+            stamps.contains(node) || aliases.contains(node)
+        })
 }
 /// `build.ninja` minus its `build build.ninja: RERUN_CMAKE ...` edge (the line and its
 /// indented bindings), so `ninja -f <copy> -n` plans the targets instead of stopping at a
@@ -801,6 +817,13 @@ mod tests {
         assert!(!utility_only(&r(&["output dll/x.dll doesn't exist"])), "a real output");
         assert!(!utility_only(&r(&["output dll/CMakeFiles/x.dir/a.obj doesn't exist"])), "an object, not a stamp");
         assert!(!utility_only(&r(&["boot/livecd is dirty"])), "no root at all is not evidence");
+        // ctail i386, 2026-12-10: a real binary dirty off a stamp is drift, not design.
+        assert!(!utility_only(&r(&[
+            "output base/system/services/CMakeFiles/services doesn't exist",
+            "base/system/services/CMakeFiles/services is dirty",
+            "base/system/services/services is dirty",
+            "base/system/services/services.exe is dirty",
+        ])), "a relinked .exe");
         assert!(!utility_only(&[]));
     }
     #[test]
