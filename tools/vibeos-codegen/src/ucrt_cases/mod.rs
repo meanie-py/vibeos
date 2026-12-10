@@ -509,16 +509,20 @@ pub fn render_rows(rows: &[Row]) -> String {
         } else {
             "(x)"
         };
+        // An _ismbc* argument is a 16-bit MBCS character, not a ctype int: ucrtdiff.c's
+        // GRADE_MBC sweeps 0..0xFFFF under the C locale, 932 and 936 (and declares c > 0xFFFF
+        // out of contract). It is three-way, so a row with no Rust side keeps the int sweep.
+        let grader = match (r.name.starts_with("_ismbc") && r.has_rust, m.as_str()) {
+            (true, "I") => "GRADE_MBC".to_owned(),
+            (true, "I_L") => "GRADE_MBC_L".to_owned(),
+            _ => format!("GRADE_{m}{}", if r.has_rust { "" } else { "_NORUST" }),
+        };
         o.extend([
             "#undef NORM".into(),
             format!("#define NORM(x) {norm}"),
             format!("static void ucrtdiff_run_{}(void)", r.name),
             "{".into(),
-            format!(
-                "    GRADE_{m}{}({});",
-                if r.has_rust { "" } else { "_NORUST" },
-                r.name
-            ),
+            format!("    {grader}({});", r.name),
             "}".into(),
             String::new(),
         ]);
