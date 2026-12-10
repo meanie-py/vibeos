@@ -1417,7 +1417,7 @@ unsafe extern "C" fn find_port_mapping(
             && wcscmp(
                 (*upnp_gateway_connection.mappings.offset(i as isize)).protocol as *const u16,
                 protocol as *const u16,
-            ) != 0
+            ) == 0
         {
             break;
         }

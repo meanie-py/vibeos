@@ -120,6 +120,7 @@ pub mod cpp_secondary_base_cast;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
+pub mod struct_step_vs_c;
 pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
@@ -1103,6 +1104,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // BITWISE not in Rust): advpack's file_in_list extracted the files NOT asked for, and the
         // first scan found the shape in 12 functions across 9 modules. Baseline EMPTY.
         Box::new(cmp_polarity_vs_c::CmpPolarityVsC),
+        // `(blob as *const UCHAR).add(1)` for the C's `(const UCHAR *)(blob + 1)`: one byte
+        // instead of one struct. bcrypt's import_rsa_key read the exponent and modulus from
+        // inside the key-blob header, and every RSA private import failed (39 winetests).
+        Box::new(struct_step_vs_c::StructStepVsC),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).

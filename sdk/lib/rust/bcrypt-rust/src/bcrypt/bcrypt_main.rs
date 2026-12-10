@@ -5580,7 +5580,8 @@ unsafe extern "C" fn import_rsa_key(
     let blob: *const BCRYPT_RSAKEY_BLOB = input as *const BCRYPT_RSAKEY_BLOB;
     let mut mod_0: *const UCHAR = core::ptr::null::<UCHAR>();
     let mut primes: [*const UCHAR; 2] = [core::ptr::null::<UCHAR>(); 2];
-    let exp: *const UCHAR = (blob as *const UCHAR).add(1);
+    // C: `(const UCHAR *)(blob + 1)` -- step past the whole BCRYPT_RSAKEY_BLOB, THEN cast.
+    let exp: *const UCHAR = blob.add(1) as *const UCHAR;
     let mut primes_sizes: [SIZE_T; 2] = [0; 2];
     let mut exp64: UINT64 = 0;
     let mut key_flags: ULONG = 0;

@@ -127,14 +127,14 @@ unsafe extern "C" fn on_mime_message_available(
                     return report_result(protocol, hres);
                 }
 
-                found = !lstrcmpW((*protocol).location, value.__bindgen_anon_1.pwszVal) as BOOL;
+                found = (lstrcmpW((*protocol).location, value.__bindgen_anon_1.pwszVal) == 0) as BOOL;
                 PropVariantClear(&raw mut value);
                 if false {
                     continue;
                 }
                 break;
             }
-            if !(!found != 0) {
+            if found != 0 {
                 break;
             }
         }
