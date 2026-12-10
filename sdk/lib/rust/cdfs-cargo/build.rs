@@ -47,7 +47,6 @@ fn main() {
     link
         .rust_staticlib("cdfs-rust")
         .rust_user_target()
-        .c_from_compile_db("cdfs_shims", &["drivers/filesystems/cdfs/cdprocssrc.c", "drivers/filesystems/cdfs/filobsup.c"])
         .rc("drivers/filesystems/cdfs/cdfs.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

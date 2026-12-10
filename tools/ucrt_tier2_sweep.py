@@ -209,7 +209,9 @@ UCRTBASE_CMAKE = "dll/win32/ucrtbase/CMakeLists.txt"
 
 def _restore_ucrt_link(rev: str) -> bool:
     """Put `ucrt` back on ucrtbase's link line if REV linked it and HEAD does not:
-    tools/ucrt_tier2_refset.py finds the reference objects BY that link line. The
+    the refset USED to find the reference objects by that link line. (Since
+    2026-12-08 `tools/codegen ucrt-refset` builds them from REFERENCE_REV instead,
+    so this pre-build no longer feeds it -- see the design doc.) The
     pre-build's DLL then carries the C beside the whole-archived Rust, which wins
     every symbol; it is never booted, only read."""
     old = subprocess.run(

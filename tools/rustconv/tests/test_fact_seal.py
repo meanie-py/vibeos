@@ -154,3 +154,23 @@ def test_float_literals_are_not_split_into_integer_facts():
     sealed = seal_facts("x = n * (0.0138 * 1.5e10f) + 2.f + a[0].b + 7UL;", dialect="c")
     assert [f.original for f in sealed.facts] == ["0", "7UL"]
     assert "0.0138" in sealed.text and "1.5e10f" in sealed.text and "2.f" in sealed.text
+
+
+@pytest.mark.parametrize("dialect", ["c", "cpp"])
+def test_a_container_macros_record_type_is_not_a_fact(dialect):
+    # dpwsockx: `DPWS_CONNECTION_REF` sealed looked like a value, and came back as the FIELD of
+    # offset_of! and as size_of::<T>() offsets that put every walked element one record early.
+    source = (
+        "ref = RB_ENTRY_VALUE( entry, DPWS_CONNECTION_REF, entry );\n"
+        "RB_FOR_EACH_ENTRY( ref, &player->refs, DPWS_CONNECTION_REF, entry ) n += MAX_N;\n"
+        "RB_FOR_EACH_ENTRY_DESTRUCTOR( a, b, &t, DPWS_PLAYER, entry ) free( a );\n"
+        "LIST_FOR_EACH_ENTRY_SAFE( c, d, &l, IN_CONN, entry ) f( LIST_ENTRY( p, OTHER_T, e ) );\n"
+        "x = CONTAINING_RECORD( Link, KTHREAD, WaitList )->Prio + PRIO_BOOST;\n"
+    )
+    sealed = seal_facts(source, dialect=dialect)
+    originals = [f.original for f in sealed.facts]
+    for record in ("DPWS_CONNECTION_REF", "DPWS_PLAYER", "IN_CONN", "OTHER_T", "KTHREAD"):
+        assert record not in originals
+        assert record in sealed.text
+    # Values in and around them still seal.
+    assert "MAX_N" in originals and "PRIO_BOOST" in originals

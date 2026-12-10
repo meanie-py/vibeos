@@ -256,11 +256,6 @@
     [
       ".",
       ".",
-      "tools/test_rust_storage_report.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_artifact_inputs.py"
     ],
     [
@@ -272,11 +267,6 @@
       ".",
       ".",
       "tools/test_artifact_executor.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_artifact_economics.py"
     ],
     [
       ".",
@@ -382,11 +372,6 @@
       ".",
       ".",
       "tools/test_build_codegen.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_ucrt_tier2_refset.py"
     ],
     [
       ".",

@@ -32,7 +32,8 @@ add_driver_inf(cdrom cdrom.inf)
 # data.c  # replaced by Rust (sdk/lib/rust/cdrom-rust/src/data/mod.rs)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(cdrom_shims OBJECT guid.c rust_dbgprint_shim.c)
+# rust_dbgprint_shim.c: translated to cdrom-rust/src/cshim.rs (Haiku 5.5, $0.05); inert source.
+add_library(cdrom_shims OBJECT guid.c)
 target_link_libraries(cdrom_shims PRIVATE ntoskrnl_vista libcntpr libwdfldr libntoskrnl libhal wdfdriverentry)
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID STREQUAL "Clang")
     target_compile_options(cdrom_shims PRIVATE -Wno-format -Wno-unused-variable -Wno-pointer-sign)

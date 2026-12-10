@@ -26,18 +26,8 @@ use ntkrnl_sys::rtl::RtlZeroMemory;
 
 // ---- file-scope preamble (translated) ----
 
-// GDITAG_PATHOBJ = 'PDob' multi-char literal (C is big-endian; bytes 'P','D','o','b').
-// Rust little-endian byte layout: from_le_bytes(b"PDob") → 0x626F4450.
-// NB: original value 0x626F5044 in the auto-translation was b"DPob" — a
-// transposition bug. The correct tag (per gdi/inc/gdidebug.h GDITAG_PATHOBJ
-// = 'objP') is 'objP' big-endian = 0x506A626F  /  le bytes "objP" = u32::from_le_bytes(*b"objP")
-// = 0x506A626F. We mirror what the C compiler does for `'objP'`:
-//   'o'=0x6F, 'b'=0x62, 'j'=0x6A, 'P'=0x50  →  big-endian word = 0x6F626A50.
-// Since the original transliterated literals (0x626F5074, 0x626A506F, 0x626A4F50,
-// 0x626F5061) match the *exact* multi-char tags used by the C source's
-// per-callsite GDITAG_PATHOBJ macros (treated as multi-char literals), we
-// keep them verbatim to preserve pool-tag-trace identity.
-pub const GDITAG_PATHOBJ: u32 = 0x626F5044;
+// tags.h GDITAG_PATHOBJ = 'tapG' (multichar literal), as the C's clang compiles it.
+pub const GDITAG_PATHOBJ: u32 = 0x74617047; // was 0x626F5044; win32ss/reactx/ntddraw/d3d.c compiles 0x74617047 (scan_const_vs_clang)
 pub const PATHTYPE_KEEPME: u32 = 0x00000001;
 
 // ---- EngCreatePath (was dropped by rustconv) ----

@@ -40,8 +40,13 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
     About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
     strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
-    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
-    boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". **2026-12-09:** every language's .rc
+    in those five modules says VibeOS (312), the boot menu titles say VibeOS, and the boot screen
+    is back with a 💫 VibeOS logo (317). It had been missing on every arch since the February EX
+    translation dropped `DisplayBootBitmap`/`FinalizeBootLogo`; restoring it also fixed bootvid's
+    row step for uncompressed bitmaps. The logo screen is verified on screen on the non-/SOS entry;
+    the default `/SOS` entry takes `DisplayBootBitmap`'s text-mode branch, smoke-green but not
+    inspected. Still ReactOS: copyright.bmp (authorship).
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
@@ -657,6 +662,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
+  found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
+  type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
+  copied in `kernel32-rust/src/string/locale.rs:27318`). Every C1_SPACE character comes back
+  C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
+  kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
+  that part of their DIFF.
+
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
@@ -996,11 +1009,34 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
   on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
   803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
-  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box:
-  X: is the RAM disk, the usb-storage CD-ROM is NOT READY to the class driver after boot (open,
-  unexplained), and SCSI pass-through to it panicked sptilib (fixed separately on the fex lane).
-  So the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
-  control-plane decision. History of the hunt:
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box,
+  so the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. **The route, found 2026-12-09:** the rig's raw `usb-storage` drive
+  enumerates as a USB HARD DISK (`USBSTOR\Disk&Ven_QEMU&Prod_QEMU_HARDDISK`), not a CD; the
+  "NOT READY CD-ROM" was `\Device\CdRom0` = the machine's default IDE CD drive, which has no
+  medium (sense 2/3A). usbstorm now reads `\\.\PhysicalDriveN` (the one reporting
+  `BusTypeUsb`) raw with `FILE_FLAG_NO_BUFFERING`: post-fix, -smp 2 SPECIALPOOL=usbp, 8 threads,
+  480 s, 549,373 reads / 17.3 GiB / 0 errors, no bugcheck
+  (`/tmp/vibeos-cli/20261209-095435-8kKk32-smoke-amd64-bios`). About 180x a bare boot's
+  usbstor traffic. **But it does NOT reproduce the race:** the negative control (MapTransferList
+  lock removed, detector armed) also PASSED, 521,541 reads / 16.4 GiB, no 0xD0B1E
+  (`/tmp/vibeos-cli/20261209-125228-sJCx6O-smoke-amd64-bios`). usbstor keeps one `ActiveSrb`
+  per device, so a single stick feeds usbport one transfer at a time however many threads read
+  it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
+  usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
+  still rests on the code argument.
+- **SCSI pass-through to a USB disk failed ERROR_INVALID_FUNCTION (ROOT FOUND + FIXED, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) failed every
+  CDB, INQUIRY included. **Root:** classpnp's hand-built `IOCTL_SCSI_PASS_THROUGH*` codes
+  (`classpnp-rust/src/class_part_b.rs`) had access field FILE_READ_ACCESS where ntddscsi.h
+  has READ|WRITE, giving 0x45xxx against the callers' 0x4Dxxx. So `ClassDeviceControl` never
+  took its pass-through branch (the one that forwards with `MinorFunction = 1`), and usbstor
+  correctly rejected the minor-0 IRP as bypassing the class driver. It was never exercised
+  before: earlier "working" pass-through INQUIRYs went to the IDE CD drive, which cdrom.sys
+  (KMDF, not classpnp) serves. **Verified:** the same INQUIRY returns OK after the fix
+  (`/tmp/vibeos-cli/20261209-155808-d77Bul-smoke-amd64-bios`). **Why no lint caught it:**
+  `scan_const_vs_clang` only scans crates with a `src/prelude.rs`; 178 pre-port hand
+  translations have none. Widening it is in progress (`park/cvc-widen`). History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.

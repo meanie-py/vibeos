@@ -345,10 +345,12 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
+        // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (
             "check".into(),
             false,
-            json!({"kind": "lint", "arch": lane, "root": root}),
+            json!({"kind": "lint", "arch": lane, "root": root, "extra": extra}),
         ),
         "cohab" => ("cohab".into(), false, json!({"arch": lane, "root": root})),
         "tooling" => (
@@ -727,6 +729,9 @@ mod tests {
             t(json!({"kind":"tooling","lane":"","root":r})).2["kind"],
             "tooling"
         );
+        let (op, _, a) = t(json!({"kind":"lint","lane":"source-deferred","root":r,
+                                  "extra":{"unbuilt":["amd64"]}}));
+        assert_eq!((op.as_str(), a["extra"]["unbuilt"].clone()), ("check", json!(["amd64"])));
         assert_eq!(
             t(json!({"kind":"difftest","lane":"","root":r})).2["kind"],
             "difftest"

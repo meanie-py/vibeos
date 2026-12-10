@@ -172,6 +172,46 @@ def _named_cast_spans(masked: str) -> list[tuple[int, int]]:
     return [(match.start(), match.end()) for match in _NAMED_CAST_RE.finditer(masked)]
 
 
+#: Container-of and entry-iterator macros. Each ends `..., TYPE, field)`: the record type
+#: and the name of the link field inside it.
+_CONTAINER_MACRO_RE = re.compile(
+    r"\b(?:CONTAINING_RECORD|LIST_ENTRY|(?:WINE_)?RB_ENTRY_VALUE"
+    r"|(?:LIST|RB)_FOR_EACH_ENTRY(?:_SAFE|_REV|_DESTRUCTOR)?)\s*\("
+)
+
+
+def _container_macro_type_spans(masked: str) -> list[tuple[int, int]]:
+    """The TYPE argument of a container-of macro: `CONTAINING_RECORD(p, TYPE, field)`,
+    `RB_ENTRY_VALUE(e, TYPE, field)`, `LIST_FOR_EACH_ENTRY(e, list, TYPE, field)` and kin.
+
+    An ALL_CAPS record type (`DPWS_CONNECTION_REF`) looks like a constant to the symbol
+    scanner, and sealed it hands the model a token it then put in the wrong slot. dpwsockx
+    came back with `offset_of!(DPWS_CONNECTION_REF, DPWS_CONNECTION_REF)` (the token
+    written as the FIELD), `RB_ENTRY_VALUE(e, size_of::<T>(), e)`, and fifteen
+    `RB_FOR_EACH_ENTRY` walks that stepped back `size_of::<T>()` instead of the field's
+    offset: every element pointer landed one record early, and the first send faulted.
+    A type can hold no value, so this only ever seals LESS (a banked entry sealed more
+    tightly stays sound). The field, the LAST argument, is a name and was never sealed.
+    """
+    spans: list[tuple[int, int]] = []
+    for match in _CONTAINER_MACRO_RE.finditer(masked):
+        depth, args, start = 0, [], match.end()
+        for index in range(match.end(), len(masked)):
+            char = masked[index]
+            if char in "([{":
+                depth += 1
+            elif char in ")]}" and depth:
+                depth -= 1
+            elif char == ")" or (char == "," and not depth):
+                args.append((start, index))
+                start = index + 1
+                if char == ")":
+                    break
+        if len(args) >= 3:
+            spans.append(args[-2])
+    return spans
+
+
 def _block_scope_prototype_spans(masked: str) -> list[tuple[int, int]]:
     """Spans of a body-local `extern RET Callee(TYPE, TYPE);` forward declaration.
 
@@ -391,7 +431,12 @@ def seal_facts(
     # Applied to the INTEGER scanner as well as the symbol one — an array bound is very nearly
     # always a literal, so filtering only symbols would have missed every real case.
     signature_bounds = _signature_array_bound_spans(masked)
-    type_spans = _block_scope_prototype_spans(masked) + _named_cast_spans(masked) + signature_bounds
+    type_spans = (
+        _block_scope_prototype_spans(masked)
+        + _named_cast_spans(masked)
+        + _container_macro_type_spans(masked)
+        + signature_bounds
+    )
     # Nothing inside a `#define`/`#undef`/`#if` can be sealed — see lex_mask.directive_spans.
     directive = directive_spans(text)
 
