@@ -2293,6 +2293,21 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // narrow type is promoted and every other argument passes through unchanged.
 #[doc(hidden)]
 pub struct __VaArg<T>(pub T);
+// The call itself, one argument at a time: a LITERAL goes through untouched -- an unsuffixed
+// `0` is an `{integer}` the method call below cannot resolve (E0282, mf's
+// `WARN!("%p/%u", node, 0)`), and C passes it as `int` (or `double`) anyway, which is
+// exactly Rust's fallback. Every other argument is promoted.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __va_call {
+    ($f:path; [$($done:expr),*];) => { $f($($done),*) };
+    ($f:path; [$($done:expr),*]; $l:literal $(, $($rest:tt)*)?) => {
+        $crate::__va_call!($f; [$($done,)* $l]; $($($rest)*)?)
+    };
+    ($f:path; [$($done:expr),*]; $e:expr $(, $($rest:tt)*)?) => {
+        $crate::__va_call!($f; [$($done,)* (&$crate::__VaArg($e)).__va()]; $($($rest)*)?)
+    };
+}
 #[doc(hidden)]
 pub trait __VaPromote {
     type Out;
@@ -2330,6 +2345,18 @@ mod va_promote_tests {
         let p: *const u8 = (&__VaArg(core::ptr::null::<u8>())).__va();
         assert_eq!((f, b, s, t, u, p.is_null()), (1.5, 200, -3, 1, 7, true));
     }
+    // What the call receives: a variadic fn cannot be DEFINED on stable, and the muncher only
+    // builds the argument list, so a fixed-arity callee shows the same types.
+    fn sum(n: core::ffi::c_int, a: f64, b: f64, c: core::ffi::c_int) -> f64 {
+        n as f64 + a + b + c as f64
+    }
+    #[test]
+    fn literals_pass_through_and_floats_promote() {
+        let x = 2.5f32;
+        // `1.0` is a literal (f64 fallback), `x` an f32 promoted to f64.
+        let t = crate::__va_call!(sum; [2]; 1.0, x, 0);
+        assert_eq!(t, 5.5);
+    }
 }
 #[macro_export]
 macro_rules! __wine_dprintf {
@@ -2344,9 +2371,10 @@ macro_rules! __wine_dprintf {
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
             #[allow(unused_imports)]
             use $crate::{__VaPromote as _, __VaPass as _};
-            ros_dbg_log($cls as _, __dbch, concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
-                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt
-                $(, (&$crate::__VaArg($a)).__va())*);
+            $crate::__va_call!(ros_dbg_log; [$cls as _, __dbch,
+                concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
+                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt];
+                $($a),*);
         }
     }};
 }
