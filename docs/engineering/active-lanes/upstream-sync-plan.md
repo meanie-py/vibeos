@@ -36,7 +36,24 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-12-08; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
+
+- **Landing:** `upstream-sync-dx @ 73b8de1dff2` was sent to merge-integrator on 2026-12-09. It is the DirectX re-intake at wine-11.23: C sync, vkd3d 2.2, and the Rust for d3d8, d3d9, d3d10, d3d11, dxgi, ddraw and d3dwine, with origin/master 12b77dac953 merged in. Check it with `./vibeos-cli land-status --tip 73b8de1dff2`.
+  - Verified on that tip: all seven crates cargo-check clean on i386, amd64 and arm64; `check` WARN (/tmp/vibeos-cli/20261209-192517-RFW9S7-check-all); `check-tooling` OK.
+  - NOT run here: an image build and smoke. The integrator's gate is the first link of the 11.23 code (new: d3dcompiler `linker.c` in all 13 cells; wined3d decoder/texture_gl/texture_vk flipped).
+  - The older `upstream-sync-2 @ 4d813f10aaa` (batch 286) is still queued separately at the integrator.
+- **DX spend: $2.3557 total, Haiku only** ($2.35 for the buys, $0.0044 for d3dwine macros, $0.0013 for an accidental d3d11 re-buy of three hand ports). Everything else was hand-ported or replayed from the bank for $0.
+- **Banks:** every DX Rust file is banked at its 11.23 state, whole-module where the file carries hand fixes (d3dwine 32, dxgi 8, d3d11 device.rs, ddraw.rs). Functions 11.23 deleted are archived under `~/vibeos-rust-staging/port/<stem>/removed-upstream-11.23/`.
+- **After a sync, run** `python3 tools/wine_pin.py residue <module> --rust <crate>/src --base <pre-sync rev>`. It lists the Rust functions the C dropped and the dispatch tables whose order changed; wined3d's CS op table was the case it was built for. It reports 0/0 on all seven modules now.
+- **Next:**
+  1. Watch the integrator's verdict. A smoke or link failure on the DX tip is this lane's to fix.
+  2. d3dx9_36 from `park/d3dx9-11.19-c` (moved to 11.23 with the stack; the prerequisites are in the 12-08 section below), then msxml3, then bump the Wine pin to 11.23 as one step.
+- **Owed (tooling):**
+  - `port resolve d3dwine` takes about 2h (pass 1 alone over 30 min, Python CPU-bound). It needs a profile; py-spy was refused here (ptrace).
+  - `scan_dropped_prints` flagged d3d11's commented-out prints but missed dxgi's 65 of the same shape. Bought bodies comment prints out (`// FIXME("...")`): integrate should restore them or refuse, not leave it to the lint.
+  - Bank keying by (stem, C pin), already noted in `rustconv-pipeline.md`.
+
+## RESUME HERE (2026-12-08; branch `upstream-sync-2`; superseded by 12-09 for the DX lane)
 
 - **Landing:**
   - Batch 286's tip is `upstream-sync-2 @ 4d813f10aaa` (crypt32, propsys and comdlg32 at wine-11.19, C and Rust, master 156235aab8d merged in, on top of everything before it). The integrator gates it SOLO at the tail. Still owed: merge master once conformance's winedlls3 lands (tests/test_c_oracle.py conflict). Check it with `./vibeos-cli land-status --tip 4d813f10aaa`; a vibeos-cli older than master 14235887d44 wrongly prints NOT LANDED for an accepted tip.
