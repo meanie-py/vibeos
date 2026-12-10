@@ -657,6 +657,42 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
+  rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
+  screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
+  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
+    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
+  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
+    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
+    and ReactX version blank (amd64 fills them).
+  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
+    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
+  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
+    (disconnected) overlay.
+  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
+    Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
+    (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
+    Picking a zone at setup, or letting the Date/Time panel stick, is what would fix it.
+- **i386 + amd64 URL cache: CreateUrlCacheEntry/CommitUrlCacheEntry fail ERROR_ACCESS_DENIED
+  (OPEN, found 2026-12-08 by ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
+  failed with error 5`, then GetUrlCacheEntryInfo (:423/:427) fails 5 too. Every later check
+  reads a buffer the failed calls never filled, and the test process access-violates
+  formatting a garbage `lpszFileExtension` (:449) or later (:74). Identical with Rust wininet
+  (`20261208-151801-BK7tKk-smoke-i386`) and the genuine C wininet oracle
+  (`20261208-131843-s9egCl-smoke-i386`), so it is not the port. arm64 OK: Rust urlcache
+  389/0/0. amd64 fails too, from the FIRST call (urlcache.c:380 `CreateUrlCacheEntry failed with
+  error 5`), identically under Rust (`20261208-203641-v8sm9D-smoke-amd64`) and C
+  (`20261208-210504-uucoZD-smoke-amd64`); the C urlmon there also logs "Could not get cache file"
+  and fails url.c:1937 and protocol.c:3237 `CreateUrlCacheEntryA failed: 5`. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
+  ProtocolStream_Seek returns E_FAIL (url.c:1937/1938/1943,
+  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED and WEAKENED: the `http` subtest,
+  which runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
+  cache mutex/mapping held. On amd64 `http` ends by itself (NO-END, not killed) and the cache
+  still fails, so a kill is not required; the arch split (arm64 works, x86 both fail) points
+  at something x86-specific under the cache's file/mapping/mutex calls. Cheap discriminator: run the `urlcache` subtest alone, without
+  `http` before it. If it passes, chase handle cleanup on process termination; if it still
+  fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
@@ -682,9 +718,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   IKsControl (`IKsControlImpl_*`). That includes the E_INVALIDARG range check on
   GetChannelPriority (merge-integrator, d1056050263), which `probes/dmusic.c` already
   exercises and will pin once a port opens. The MIDI ports (`midi_port_vtbl`,
-  `midi_thru_vtbl`) need no synth and are not probed yet. Owed: a dmsynth build, which
-  needs a vendor.yaml decision on fluidsynth first; then the probe's port block goes live
-  unchanged. Meanwhile, probe a MIDI out port.
+  `midi_thru_vtbl`) need no synth and ARE graded (the probe's `midi_ports`), so the ungraded
+  surface is the synth port alone. Owed: a dmsynth build, which needs a vendor.yaml decision
+  on fluidsynth first; then the probe's port block goes live unchanged.
 - **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
   2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
   test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
@@ -960,11 +996,32 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
   on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
   803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
-  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box:
-  X: is the RAM disk, the usb-storage CD-ROM is NOT READY to the class driver after boot (open,
-  unexplained), and SCSI pass-through to it panicked sptilib (fixed separately on the fex lane).
-  So the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
-  control-plane decision. History of the hunt:
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box,
+  so the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. **The route, found 2026-12-09:** the rig's raw `usb-storage` drive
+  enumerates as a USB HARD DISK (`USBSTOR\Disk&Ven_QEMU&Prod_QEMU_HARDDISK`), not a CD; the
+  "NOT READY CD-ROM" was `\Device\CdRom0` = the machine's default IDE CD drive, which has no
+  medium (sense 2/3A). usbstorm now reads `\\.\PhysicalDriveN` (the one reporting
+  `BusTypeUsb`) raw with `FILE_FLAG_NO_BUFFERING`: post-fix, -smp 2 SPECIALPOOL=usbp, 8 threads,
+  480 s, 549,373 reads / 17.3 GiB / 0 errors, no bugcheck
+  (`/tmp/vibeos-cli/20261209-095435-8kKk32-smoke-amd64-bios`). About 180x a bare boot's
+  usbstor traffic. **But it does NOT reproduce the race:** the negative control (MapTransferList
+  lock removed, detector armed) also PASSED, 521,541 reads / 16.4 GiB, no 0xD0B1E
+  (`/tmp/vibeos-cli/20261209-125228-sJCx6O-smoke-amd64-bios`). usbstor keeps one `ActiveSrb`
+  per device, so a single stick feeds usbport one transfer at a time however many threads read
+  it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
+  usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
+  still rests on the code argument.
+- **usbstor: SCSI pass-through to a USB disk fails ERROR_INVALID_FUNCTION (OPEN, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) fails every
+  CDB, INQUIRY included, with STATUS_INVALID_DEVICE_REQUEST. partmgr forwards it, disk.sys
+  hands it to `ClassDeviceControl`, which sets `MinorFunction = 1` and calls down; usbstor's
+  only INVALID_DEVICE_REQUEST is the `MinorFunction == 0 && Claimed` "bypassed the class
+  driver" guard (`usbstor-rust/src/disk.rs`), so either the minor is lost on the way or
+  another layer rejects it. Untested before: the pass-through INQUIRYs that "worked" earlier
+  went to the IDE CD drive. Repro: from user mode, open `\\.\PhysicalDrive0` GENERIC_READ|WRITE
+  on amd64-bios and send a 36-byte INQUIRY (`12 00 00 00 24 00`) as SCSI_PASS_THROUGH_DIRECT,
+  DataIn, TimeOutValue 10. History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.

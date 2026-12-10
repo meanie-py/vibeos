@@ -1259,6 +1259,33 @@ def _type_items(text: str) -> dict[str, str]:
     return out
 
 
+_ANON_REF_RE = re.compile(r"(?m)^(\s*pub (\w+):\s*)(C2RustUnnamed_\d+)\b")
+
+
+def _name_anonymous_members(name: str, item: str, items: dict[str, str]) -> dict[str, str]:
+    """`item` with every anonymous member type given a STABLE name, plus those types.
+
+    c2rust numbers anonymous structs/unions per transpile, so dispex.c's `_dispex_prop_t.u`
+    is `C2RustUnnamed_24` on i386 and `_20` on amd64/arm64: identical layouts read as an
+    arch difference and the type was left to hand-port. Named `<owner>__<field>` instead,
+    recursively (`u.accessor` is anonymous too), the arches agree again."""
+    out: dict[str, str] = {}
+
+    def visit(owner: str, text: str) -> str:
+        def sub(m: re.Match) -> str:
+            stable = f"{owner}__{m.group(2)}"
+            inner = items.get(m.group(3))
+            if inner is not None and stable not in out:
+                renamed = re.sub(rf"\b{m.group(3)}\b", stable, inner)
+                out[stable] = visit(stable, renamed)
+            return f"{m.group(1)}{stable}"
+
+        return _ANON_REF_RE.sub(sub, text)
+
+    top = visit(name, item)
+    return {name: top, **out}
+
+
 def local_types(
     c_file: Path, names: set[str], arches: tuple[str, ...] = ("i386", "amd64", "arm64")
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -1291,7 +1318,8 @@ def local_types(
             item = items.get(name)
             if item is None:
                 continue
-            picked[name] = plain_bitfields(item)
+            for n, t in _name_anonymous_members(name, item, items).items():
+                picked[n] = plain_bitfields(t)
             alias = re.fullmatch(r"(?s).*pub type \w+ = (\w+);", item)
             target = alias.group(1) if alias else None
             if target and target in items and re.search(rf"\b{re.escape(target)}\b", c_text):

@@ -215,7 +215,7 @@ fn most_common(items: impl IntoIterator<Item = String>) -> Vec<(String, usize)> 
 }
 
 /// Python slice `xs[:n]` for a possibly negative n.
-fn head<T>(xs: &[T], n: i64) -> &[T] {
+pub(crate) fn head<T>(xs: &[T], n: i64) -> &[T] {
     let len = xs.len() as i64;
     let end = if n < 0 { (len + n).max(0) } else { n.min(len) };
     &xs[..end as usize]
@@ -231,6 +231,8 @@ pub enum PyJson {
     Str(String),
     List(Vec<PyJson>),
     Obj(Vec<(String, PyJson)>),
+    /// Already-formatted JSON (a float as Python reprs it).
+    Raw(String),
 }
 
 fn json_str(s: &str) -> String {
@@ -272,6 +274,7 @@ impl PyJson {
             PyJson::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             PyJson::Int(n) => out.push_str(&n.to_string()),
             PyJson::Str(s) => out.push_str(&json_str(s)),
+            PyJson::Raw(s) => out.push_str(s),
             PyJson::List(xs) if xs.is_empty() => out.push_str("[]"),
             PyJson::List(xs) => {
                 out.push('[');
@@ -1470,7 +1473,7 @@ pub fn render_forwards(module: &str, providers: &[&str], lines: &[String]) -> St
 /// `source_walk(root, exclude_prefixes)`: os.walk with dirs sorted and pruned (cargo
 /// `target`, and any whose root-relative path starts with a prefix), files sorted. Errors
 /// propagate: a missing tree is an incomplete check, not an empty one.
-fn source_walk(root: &Path, excl: &[&str]) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
+pub(crate) fn source_walk(root: &Path, excl: &[&str]) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     fs::metadata(root).map_err(|e| io_err(&e, root))?;
     if !root.is_dir() {
         return Err(format!("{}: Not a directory", root.display()));
@@ -2281,7 +2284,7 @@ enum Parsed {
     Help(String),
 }
 
-fn py_int(s: &str) -> Option<i64> {
+pub(crate) fn py_int(s: &str) -> Option<i64> {
     s.trim_matches(py_space).replace('_', "").parse().ok()
 }
 

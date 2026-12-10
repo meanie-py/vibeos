@@ -92,7 +92,10 @@ def preprocessor_conditional_spans(text: str) -> list[tuple[int, int]]:
 # one of them is not "conditional" -- it is dead code, or live code, and we can say which.
 # `__REACTOS__` is defined by the root CMakeLists for every TU, which makes the
 # wine-derived `#ifndef __REACTOS__` idiom unambiguously dead.
-KNOWN_DEFINED = frozenset({"__REACTOS__"})
+# `__clang__` likewise: every arch's build dir configures CMAKE_C_COMPILER_ID "Clang" (the
+# pinned toolchain). jscript's global.c gives hex_to_int one head per compiler under
+# `#ifdef __clang__`, and with both arms live the scanner saw two heads for one body.
+KNOWN_DEFINED = frozenset({"__REACTOS__", "__clang__"})
 
 _COND_OPEN_RE = re.compile(r"^[ \t]*#[ \t]*(ifdef|ifndef|if)\b(.*)$")
 _COND_ANY_RE = re.compile(r"^[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)$")

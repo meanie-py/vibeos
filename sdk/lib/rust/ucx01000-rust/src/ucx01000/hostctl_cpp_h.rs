@@ -12,7 +12,7 @@ use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IO_STACK_LOCATION, IoCsqInitialize, KeInitializeEvent, KeInitializeMutex, KeReadStateEvent, KeReleaseMutex, KeWaitForSingleObject, MmIsDriverVerifying, _EVENT_TYPE_NotificationEvent, _OBJECT_ATTRIBUTES, ObReferenceObjectByHandle, PCUNICODE_STRING, PDEVICE_OBJECT, PGUID, PUNICODE_STRING, PWCH, PsCreateSystemThread, PsTerminateSystemThread, _EVENT_TYPE_SynchronizationEvent, ZwClose};
 use core::ffi::c_void;
 
-const WdfExecutionLevelPassive: WDF_EXECUTION_LEVEL = 1;
+const WdfExecutionLevelPassive: WDF_EXECUTION_LEVEL = 2; // wdfobject.h; the model recalled 1
 
 
 

@@ -253,6 +253,11 @@ struct Ticket {
     file: File,
     kind: String,
     meta: String,
+    /// What the estimate was made from, so a waiting ticket can be re-estimated: a profile
+    /// corrected while it waits (`--forget-profile`) must reach tickets already in line.
+    /// None for a nested ticket, whose 0 is a policy, not a measurement.
+    estimate_from: Option<(Vec<std::ffi::OsString>, String)>,
+    last_estimate: std::time::Instant,
     wakeup: Rc<Wakeup>,
     mutex_path: PathBuf,
 }
@@ -363,8 +368,10 @@ impl Broker {
         lock(&file, false)?;
         let meta=format!("\"pid\":{pid},\"created_ms\":{born},\"job_class\":{},\"kind\":{},\"cwd\":{},\"repo\":{},\"owner_pid\":{},\"launcher_pid\":{},\"run_dir\":{},\"cpu_limit\":{},\"link_limit\":{},\"argv\":[{}]",quote(&class),quote(kind),quote(&env::current_dir()?.to_string_lossy()),quote(&env::var("VIBEOS_JOB_REPO").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_OWNER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_LAUNCHER_PID").unwrap_or_default()),quote(&env::var("VIBEOS_JOB_RUN").unwrap_or_default()),self.slots,self.links,args.iter().map(|s|quote(&s.to_string_lossy())).collect::<Vec<_>>().join(","));
         let meta = format!(
-            "{meta},\"memory_kib\":{estimate},\"memory_budget_kib\":{},\"memory_headroom_kib\":{}",
-            self.memory.budget, self.memory.headroom
+            "{meta},\"memory_kib\":{estimate},\"memory_budget_kib\":{},\"memory_headroom_kib\":{},\"profile\":{}",
+            self.memory.budget,
+            self.memory.headroom,
+            quote(&key)
         );
         let meta = if cpus > 1 {
             format!("{meta},\"cpu_weight\":{cpus}")
@@ -382,6 +389,8 @@ impl Broker {
             file,
             kind: kind.into(),
             meta,
+            estimate_from: nested.is_none().then(|| (args.to_vec(), key.clone())),
+            last_estimate: std::time::Instant::now(),
             wakeup: Rc::clone(&self.wakeup),
             mutex_path: self.root.join("jobs.lock"),
         })
@@ -584,6 +593,18 @@ impl Broker {
                 r.0.clone(),
             )
         });
+        // The first aged ticket memory alone holds back, and what was admitted behind it.
+        let mut blocked_head: Option<usize> = None;
+        let mut behind_head = 0usize;
+        // Every running or granted job created AFTER a given ticket was admitted while that
+        // ticket waited: a backfill. They count against the head across dispatches, not just
+        // within this one -- otherwise each dispatch starts from zero and a stream of small
+        // backfills, each harmless alone, keeps the head waiting indefinitely.
+        let admitted_since: Vec<(u64, usize)> = rows
+            .iter()
+            .filter(|r| occupied(&r.4) && !is_nested(&r.4))
+            .map(|r| (r.1, admission::requested(&r.4)))
+            .collect();
         for (path, born, _, kind, body) in rows {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
@@ -625,15 +646,45 @@ impl Broker {
                 None
             };
             let weight = admission::requested(&body);
-            let oversize = admission::oversize(weight, reserved, unconsumed, policy, available);
-            if !admission::admits(weight, reserved, unconsumed, policy, available) {
-                // An aged large job must eventually drain smaller backfill jobs. One too
-                // big for an idle host drains them at once: nothing starts behind it, and
-                // it runs alone when the last reservation is gone (`admits`).
-                if (oversize || now().saturating_sub(born) >= 120_000) && !is_nested(&body) {
-                    break;
+            let mut oversize = false;
+            if let Some(head) = blocked_head {
+                // Behind an aged head that only memory holds back: admit what cannot delay
+                // it (admission::backfills), and nothing else.
+                if !admission::backfills(
+                    weight,
+                    head,
+                    behind_head,
+                    reserved,
+                    unconsumed,
+                    policy,
+                    available,
+                ) {
+                    continue;
                 }
-                continue;
+                behind_head = behind_head.saturating_add(weight);
+            } else {
+                oversize = admission::oversize(weight, reserved, unconsumed, policy, available);
+                if !admission::admits(weight, reserved, unconsumed, policy, available) {
+                    // An aged large job must eventually drain smaller backfill jobs. One too
+                    // big for an idle host drains them at once: nothing starts behind it, and
+                    // it runs alone when the last reservation is gone (`admits`). One that an
+                    // idle host COULD run only waits for running jobs' unused reservations, so
+                    // jobs that leave it room may still start (`backfills`).
+                    if !is_nested(&body) {
+                        if oversize {
+                            break;
+                        }
+                        if now().saturating_sub(born) >= 120_000 {
+                            blocked_head = Some(weight);
+                            behind_head = admitted_since
+                                .iter()
+                                .filter(|(b, _)| *b > born)
+                                .map(|(_, w)| *w)
+                                .sum();
+                        }
+                    }
+                    continue;
+                }
             }
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
@@ -683,8 +734,43 @@ impl Broker {
         self.wakeup.dispatched(requested);
         Ok(())
     }
+    /// Re-estimate a WAITING ticket from its profile now, at most every
+    /// REESTIMATE_INTERVAL, and rewrite its request if that changed. The estimate made at
+    /// submission is otherwise frozen for the ticket's whole wait: after the vfork double
+    /// count was fixed and the bad profile forgotten, the integrator's queued lint still
+    /// asked for 23.5 GiB as the aged head (2026-12-09). An estimate over the budget keeps
+    /// the old one: failing a job that has already queued for an hour helps nobody.
+    fn reestimate(&self, t: &mut Ticket) -> io::Result<()> {
+        let Some((args, key)) = &t.estimate_from else {
+            return Ok(());
+        };
+        let interval = match env::var("VIBEOS_HOST_JOB_REESTIMATE_MS") {
+            Ok(ms) => std::time::Duration::from_millis(ms.parse().map_err(|_| {
+                io::Error::other("VIBEOS_HOST_JOB_REESTIMATE_MS must be a whole number")
+            })?),
+            Err(_) => REESTIMATE_INTERVAL,
+        };
+        if t.last_estimate.elapsed() < interval {
+            return Ok(());
+        }
+        t.last_estimate = std::time::Instant::now();
+        let new = admission::estimate(&t.kind, args, &self.root, key)?;
+        if new > self.memory.budget || number(&t.meta, "memory_kib") == Some(new) {
+            return Ok(());
+        }
+        let _guard = self.mutex()?;
+        // Only a ticket nobody has granted yet: a grant was admitted against the old number.
+        if !fs::read_to_string(&t.path)?.contains("\"state\":\"waiting\"") {
+            return Ok(());
+        }
+        t.meta = with_number(&t.meta, "memory_kib", new);
+        fs::write(&t.path, format!("{{{},\"state\":\"waiting\"}}", t.meta))?;
+        self.wakeup.request();
+        Ok(())
+    }
     fn admit(&self, t: &mut Ticket) -> io::Result<Vec<File>> {
         loop {
+            self.reestimate(t)?;
             let observed = self.wakeup.generation();
             // Only a generation change needs a dispatcher. Grantees inspect
             // their own ticket; everyone else sleeps without queue scans/locks.
@@ -786,6 +872,20 @@ impl Broker {
         );
         Ok(())
     }
+}
+/// How often a waiting ticket re-reads its profile. Profiles change once per finished run,
+/// so this only bounds how long a correction takes to reach the queue.
+const REESTIMATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `body` with the value of `"key":<digits>` replaced by `value` (unchanged if absent).
+fn with_number(body: &str, key: &str, value: usize) -> String {
+    let tag = format!("\"{key}\":");
+    let Some(at) = body.find(&tag) else {
+        return body.to_owned();
+    };
+    let start = at + tag.len();
+    let end = start + body[start..].bytes().take_while(u8::is_ascii_digit).count();
+    format!("{}{value}{}", &body[..start], &body[end..])
 }
 fn number(body: &str, key: &str) -> Option<usize> {
     let value = body.split_once(&format!("\"{key}\":"))?.1;
@@ -928,6 +1028,49 @@ fn run() -> io::Result<i32> {
         Broker::new()?.status()?;
         return Ok(0);
     }
+    if let Some(op) = args
+        .first()
+        .and_then(|s| s.to_str())
+        .filter(|s| ["--show-profile", "--forget-profile"].contains(s))
+        .map(str::to_owned)
+    {
+        if args.len() < 2 {
+            return Err(io::Error::other(format!(
+                "usage: host-jobs {op} KEY [KEY...]"
+            )));
+        }
+        let root = PathBuf::from(
+            env::var_os("VIBEOS_HOSTLOCK_DIR")
+                .unwrap_or_else(|| "/tmp/vibeos-qemu-locks/host".into()),
+        )
+        .join("memory-profiles");
+        let gib = |k: usize| format!("{:.1}", k as f64 / (1024.0 * 1024.0));
+        for key in &args[1..] {
+            let key = key.to_string_lossy();
+            let (peak, window) = if op == "--forget-profile" {
+                profiles::forget(&root, &key)?
+            } else {
+                profiles::show(&root, &key)?
+            };
+            let window: Vec<String> = window.into_iter().map(gib).collect();
+            println!(
+                "{key}\t{}{}\tprofile={} GiB\twindow=[{}] GiB",
+                if op == "--forget-profile" {
+                    "forgot"
+                } else {
+                    "current"
+                },
+                if peak.is_none() && window.is_empty() {
+                    " (none)"
+                } else {
+                    ""
+                },
+                peak.map_or("-".into(), gib),
+                window.join(", ")
+            );
+        }
+        return Ok(0);
+    }
     let mut cached = false;
     let mut cpus = 1usize;
     let kind = if args.first().is_some_and(|s| s == "--kind") {
@@ -967,6 +1110,7 @@ fn run() -> io::Result<i32> {
             "expected compile/link/lint kind and command",
         ));
     }
+    let kind = settle_kind(kind, &args);
     cached |= Path::new(&args[0])
         .file_name()
         .is_some_and(|n| n == "sccache" || n == "ccache");
@@ -1067,6 +1211,33 @@ fn run() -> io::Result<i32> {
         telemetry::execute(&mut cmd, &b.root, &ticket, &key, cached)
     }
 }
+/// A `link` ticket whose program is an ARCHIVER runs as `compile`. Callers file by tool
+/// family (reactos-link's cell builds send `*-ar rcs`, cmake's launcher sends every static
+/// library through `--kind link`), and the link class is capped fleet-wide at 4 because lld
+/// is the RAM-heavy step. An archiver is not: across 5,059 `ar rcs` jobs in
+/// job-metrics.jsonl (2026-12-08) peak RSS was 56 MiB (p99 29 MiB) and p99 run time 37 ms,
+/// yet they queued behind real links for up to 924 s apiece, several in sequence per cargo
+/// cell (~90 min wall on one arm64 cell build). Decided here rather than at each caller, so
+/// the fix needs no rebuild of anything that calls the broker.
+fn settle_kind(kind: String, args: &[std::ffi::OsString]) -> String {
+    if kind != "link" {
+        return kind;
+    }
+    let program = args.iter().map(Path::new).find(|p| {
+        !p.file_name()
+            .is_some_and(|n| n == "ccache" || n == "sccache")
+    });
+    let archiver = program.and_then(|p| p.file_name()).is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n == "ar" || n.ends_with("-ar") || n.ends_with("ranlib")
+    });
+    if archiver {
+        "compile".into()
+    } else {
+        kind
+    }
+}
+
 fn rust_kind(args: &[std::ffi::OsString]) -> &'static str {
     let mut crate_type = None;
     let mut emits_link = false;
@@ -1115,6 +1286,48 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archivers_never_take_a_link_slot() {
+        let k = |kind: &str, argv: &[&str]| {
+            settle_kind(
+                kind.into(),
+                &argv
+                    .iter()
+                    .map(std::ffi::OsString::from)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        for ar in [
+            "/x/bin/aarch64-w64-mingw32-ar",
+            "/usr/bin/ar",
+            "/usr/bin/ranlib",
+            "llvm-ranlib",
+        ] {
+            assert_eq!(k("link", &[ar, "rcs", "lib.a"]), "compile", "{ar}");
+        }
+        assert_eq!(
+            k(
+                "link",
+                &["ccache", "/x/bin/x86_64-w64-mingw32-ar", "crT", "l.a"]
+            ),
+            "compile"
+        );
+        assert_eq!(
+            k("link", &["/x/bin/x86_64-w64-mingw32-clang", "-o", "x.dll"]),
+            "link"
+        );
+        assert_eq!(k("link", &["/x/bin/ld.lld", "-o", "x.dll"]), "link");
+        assert_eq!(
+            k("link", &["/x/bin/llvm-ar-wrapper-but-actually-lld"]),
+            "link"
+        );
+        assert_eq!(
+            k("lint", &["/usr/bin/ar"]),
+            "lint",
+            "only link tickets are re-filed"
+        );
+    }
     #[test]
     fn aging() {
         assert_eq!(effective_rank(2, 0, 119999), 2);

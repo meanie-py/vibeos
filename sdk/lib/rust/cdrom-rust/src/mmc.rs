@@ -50,19 +50,19 @@ const TRACE_FLAG_INIT: u32 = 8; // storswtr.h:80-98 (an ORDINAL enum, not a bitm
 const SCSIOP_MODE_SENSE10: u8 = 0x5A;
 const MODE_PAGE_CAPABILITIES: u8 = 0x2A;
 
-const FeatureDefectManagement: FEATURE_NUMBER = 0x0018;
+const FeatureDefectManagement: FEATURE_NUMBER = 0x24; // ntddmmc.h; the model recalled 0x18
 const FeatureRandomWritable: FEATURE_NUMBER = 0x0020;
 const FeatureRandomReadable: FEATURE_NUMBER = 0x0010;
-const FeatureRigidRestrictedOverwrite: FEATURE_NUMBER = 0x0025;
+const FeatureRigidRestrictedOverwrite: FEATURE_NUMBER = 0x2C; // ntddmmc.h; the model recalled 0x25
 const FeatureRestrictedOverwrite: FEATURE_NUMBER = 0x0026;
 const FeatureIncrementalStreamingWritable: FEATURE_NUMBER = 0x0021;
 const FeatureDvdPlusR: FEATURE_NUMBER = 0x002B;
-const FeatureDvdPlusRDualLayer: FEATURE_NUMBER = 0x002D;
+const FeatureDvdPlusRDualLayer: FEATURE_NUMBER = 0x3B; // ntddmmc.h; the model recalled 0x2D
 const FeatureProfileList: FEATURE_NUMBER = 0x0000;
 
-const ProfileDvdRewritable: FEATURE_PROFILE_TYPE = 0x001A;
+const ProfileDvdRewritable: FEATURE_PROFILE_TYPE = 0x13; // ntddmmc.h; the model recalled 0x1A
 const ProfileCdRewritable: FEATURE_PROFILE_TYPE = 0x000A;
-const ProfileDvdRecordable: FEATURE_PROFILE_TYPE = 0x0012;
+const ProfileDvdRecordable: FEATURE_PROFILE_TYPE = 0x11; // ntddmmc.h; the model recalled 0x12
 const ProfileCdRecordable: FEATURE_PROFILE_TYPE = 0x0009;
 
 const TRACE_LEVEL_INFORMATION: u32 = 4; // storswtr.h:26-30
@@ -166,7 +166,7 @@ pub unsafe extern "C" fn DeviceAllocateMmcResources(Device: WDFDEVICE) -> NTSTAT
     // Init WDF object attributes for the request context
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(
         &raw mut attributes,
-        (&raw const _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO as *const core::ffi::c_void).cast(),
+        (&raw const crate::ddk_shims::_WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO as *const core::ffi::c_void).cast(),
     );
 
     status = WdfRequestCreateFromIrp(
@@ -805,7 +805,7 @@ pub unsafe extern "C" fn MmcDataFindFeaturePage(
             if temp > limit {
                 TracePrint!(
                     3, // TRACE_LEVEL_WARNING
-                    0x00000010, // TRACE_FLAG_GENERAL
+                    0, // TRACE_FLAG_GENERAL
                     b"Feature %x exists, but not safe to access all its data.  returning NULL\n"
                         .as_ptr() as *const i8,
                     Feature as u32,
@@ -847,7 +847,7 @@ pub unsafe extern "C" fn MmcDataFindProfileInProfiles(
     if (*ProfileHeader).Header.AdditionalLength % 2 != 0 {
         TracePrint!(
             3 /* TRACE_LEVEL_WARNING */,
-            0x40 /* TRACE_FLAG_GENERAL */,
+            0 /* TRACE_FLAG_GENERAL */,
             b"Profile total length %x is not integral multiple of 4\n\0".as_ptr() as *const i8,
             (*ProfileHeader).Header.AdditionalLength as core::ffi::c_uint,
         );

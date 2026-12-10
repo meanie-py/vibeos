@@ -4,10 +4,10 @@
 > (`picousb`), HDMI capture and Ethernet, now `tools/pi4`'s defaults. Its first plug,
 > Pico (`picousb5`) and capture card drive the OptiPlex 9020 (`optiplex-bench.md`)
 > since 2026-10-09. The Pi 5 has no bench until it gets its own again.
-> **2026-12-09: the Pi 4 is unwired.** That gear has been on the Pi 5 since 2026-11-06, so
-> `tools/pi4/env.sh` names no plug and no Pico: `pi4 status` says so, `power.sh` refuses, and
-> `pi4 boot` fails before any plug is touched. Set `PI4_PLUG` / `PI4_PICO_HOST` (or edit
-> `env.sh`) when a plug feeds the Pi 4 again.
+> **2026-12-08: that gear is back on the Pi 5** (`pi5-bench.md`'s header): the Pi 4 has no
+> plug and `picousb` is the Pi 5's. `tools/pi4/env.sh` names neither, so `pi4 status` says
+> "no plug wired", `power.sh` refuses, and `pi4 boot` fails before any plug is touched. Set
+> `PI4_PLUG` / `PI4_PICO_HOST` (or edit `env.sh`) when a plug feeds the Pi 4 again.
 > The Pi 4 has no JST debug connector, so its serial is the header's: pin 8 (TXD) to
 > the Pico's GP1, pin 10 (RXD) from GP0, GND to GND (see "Serial" below).
 

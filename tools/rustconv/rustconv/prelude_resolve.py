@@ -375,6 +375,17 @@ def crate_mode(crate_dir: Path) -> str | None:
 _PSEH_NAME = re.compile(r"_?_SEH2_")
 
 
+def _uncommitted(workspace: Path) -> frozenset[str]:
+    """Paths under `workspace` (relative to it) whose working text differs from HEAD."""
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", "--relative", "HEAD", "--", "."],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    return frozenset(proc.stdout.split())
+
+
 def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
@@ -403,9 +414,15 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
     found: dict[str, list[Item]] = {n: [] for n in names}
     aliases: dict[Path, dict[str, str]] = {}
     exes: dict[str, bool] = {}
+    dirty = _uncommitted(workspace)
     for rel in proc.stdout.split():
         path = workspace / rel
         if exclude in path.parents or "/target/" in rel:
+            continue
+        # Only COMMITTED text donates. `git grep` lists tracked files but reads the working
+        # tree, so a crate mid-port in this worktree voted with its unreviewed edits: winhttp's
+        # resolve took jscript-rust's in-flux `VT_UI1: i32 = 0x11` over VARTYPE's 17.
+        if rel in dirty:
             continue
         # Test harnesses are not the tree's declarations: diskpart got `_wfopen` and `fgetws`
         # from msvcrt-difftest/tests/file.rs, typed with that file's private `FILEP`.
@@ -449,9 +466,12 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
                     decl = _inline_core_aliases(decl, workspace / top, aliases)
                     found[m.group(1)].append(Item("fn", _norm(decl), abi, rel))
                     continue
-                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`).
+                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`). Not one the declaring
+                # crate DEFINES itself: ftp's `extern { static mut data: c_int; }` reaches ftp.rs's
+                # own global, and copying it gave d3dwine a `data` extern that shadowed every
+                # local of that name (E0530 x136) and would link to nothing.
                 m = re.search(r"\bstatic\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;]+;", decl)
-                if m and m.group(1) in present:
+                if m and m.group(1) in present and m.group(1) not in _own_statics(workspace / top):
                     text = re.sub(r"^.*?\bstatic\b", "static", _norm(decl))
                     found[m.group(1)].append(Item("static", text, abi, rel))
         for name, decl, abi in [] if exes[top] else exported_definitions(src, present):
@@ -461,6 +481,25 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
 
 
 _OWN_DEFS: dict[Path, set[str]] = {}
+_OWN_STATICS: dict[Path, set[str]] = {}
+_STATIC_DEF = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;=]*=", re.M
+)
+
+
+def _own_statics(crate_dir: Path) -> set[str]:
+    """Names the crate DEFINES as statics (`static [mut] X: T = ...`, not an extern decl)."""
+    if crate_dir not in _OWN_STATICS:
+        names: set[str] = set()
+        src = crate_dir / "src"
+        files = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+        for rs in files:
+            try:
+                names.update(_STATIC_DEF.findall(rs.read_text(errors="replace")))
+            except OSError:
+                continue
+        _OWN_STATICS[crate_dir] = names
+    return _OWN_STATICS[crate_dir]
 
 
 def _own_definitions(crate_dir: Path) -> set[str]:
@@ -979,7 +1018,10 @@ def _most_common(items: list[Item]) -> Item:
 
 
 def island_enum_aliases(
-    names: set[str], src: Path, substrate: Path | None = None
+    names: set[str],
+    src: Path,
+    substrate: Path | None = None,
+    scoped: frozenset[str] = frozenset(),
 ) -> dict[str, Item]:
     """`FreeLdr` -> `pub const FreeLdr: _BOOT_STORE_TYPE = _BOOT_STORE_TYPE_FreeLdr;`.
 
@@ -1017,11 +1059,17 @@ def island_enum_aliases(
             # ...or an anonymous enum nested in a struct: bindgen prefixes the STRUCT's name
             # and types it `<struct>__bindgen_ty_N` (winhlp32's `enum {hlp_link_link, ..}
             # cookie;` inside tagHlpFileLink).
+            # ...but never a C++ `enum class` (`scoped`): its members are reached only as
+            # `PortFlag::DeviceConnected`, so a bare `DeviceConnected` is the OTHER enum's
+            # (usbhub3's USB_CONNECTION_STATUS) and the scoped one must not make it ambiguous.
             hits = {
                 (m.group(1), m.group(2))
                 for m in pat.finditer(text)
-                if m.group(1) == m.group(2)
-                or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                if m.group(2) not in scoped
+                and (
+                    m.group(1) == m.group(2)
+                    or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                )
             }
             if len(hits) != 1:
                 ok = False
@@ -1120,13 +1168,19 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
             if n
         }
         - own
-        # by name it is always E0659 against core's `assert!`; scaffold forwards it with a
-        # `macro_rules!` instead (and a prelude without one wants the same, not this).
-        - {"assert"}
     )
+    from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+    # A core-prelude name (`assert`) by name is always E0659 against core's `assert!`: it is
+    # forwarded with a `macro_rules!` instead, which a prelude without one gets here too (a
+    # prelude that has one lists it in `own` above). See CORE_PRELUDE_MACROS.
+    forward = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if not m or not names:
         return False
     line = f"pub use win32macros_rust::{{{', '.join(names)}}};"
+    if forward:
+        line += "\n" + forward.rstrip("\n")
     if m.group(0) == line:
         return False
     prelude.write_text(text[: m.start()] + line + text[m.end() :])
@@ -1278,13 +1332,21 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
             and not _crate_calls(crate_dir, names - blocked)
         ):
             continue
-        keep = sorted(names - blocked)
+        # A core-prelude macro (`assert`) is never NAMED: a glob of this prelude beside core's
+        # own is E0659 at every call (d3d8/d3d9 after the 11.23 resolve). It gets a textual
+        # forwarder instead, as `refresh_shared_macros` and scaffold already do.
+        from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+        forward = core_macro_forwarders(ident, (names & macros) - blocked)
+        keep = sorted(names - blocked - CORE_PRELUDE_MACROS)
         path = f"{ident}::{module}" if module else ident
         line_re = re.compile(rf"^pub use {re.escape(path)}::\{{[^}}]*\}};$", re.M)
         m = line_re.search(text)
         if not keep:
             continue
         line = f"pub use {path}::{{{', '.join(keep)}}};"
+        if forward:
+            line += "\n" + forward.rstrip("\n")
         if m:
             if m.group(0) == line:
                 continue
@@ -1863,6 +1925,34 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
     return out
 
 
+def unbuilt_static_libs(module_dir: Path, repo: Path) -> list[str]:
+    """The module's static libraries with no built archive on ANY arch.
+
+    `_static_lib_symbols` reads exports off the built archives, so in a tree that has only
+    configured (`vibeos-cli build --headers-only`) libwine's `ros_dbg_log` is "exported by
+    nothing" and resolve refused it as a header inline -- itss's 51 WINE_*! sites failed for
+    a missing `ninja wine`. A refusal names these so the fix is a build, not a hand-port.
+    `lib*` names are import libraries (read from their .spec), not archives."""
+    cmake = module_dir / "CMakeLists.txt"
+    if not cmake.is_file():
+        return []
+    out: list[str] = []
+    for m in _LINKLIBS.finditer(cmake.read_text()):
+        for lib in m.group(1).split():
+            if not re.fullmatch(r"[\w-]+", lib) or lib.startswith("lib") or lib in out:
+                continue
+            if lib in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                continue
+            # crt's oldnames builds as `oldnames.a`, not `liboldnames.a`.
+            if not any(
+                next((repo / f"build-{a}" / "sdk" / "lib").glob(f"**/{pre}{lib}.a"), None)
+                for a in ("i386", "amd64", "arm64")
+                for pre in ("lib", "")
+            ):
+                out.append(lib)
+    return out
+
+
 def called_names(modules_dir: Path) -> set[str]:
     """Every identifier the translated modules CALL (`X(`, not `X!(`)."""
     out: set[str] = set()
@@ -2338,7 +2428,9 @@ def existing_local_types(prelude: Path) -> set[str]:
     m = re.search(re.escape(LOCAL_TYPES_BEGIN) + r"(.*?)" + re.escape(LOCAL_TYPES_END), text, re.S)
     if not m:
         return set()
-    return set(re.findall(r"(?m)^pub (?:struct|union|type) (\w+)", m.group(1)))
+    # Indented too: an arch-dependent type (jscript's JScript) is written inside a
+    # cfg(target_arch) module, and reading only column 0 made the next resolve forget it.
+    return set(re.findall(r"(?m)^\s*pub (?:struct|union|type) (\w+)", m.group(1)))
 
 
 def write_local_types(prelude: Path, items: dict[str, tuple[str, str]]) -> bool:

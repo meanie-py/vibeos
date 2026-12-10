@@ -1269,10 +1269,13 @@ pub unsafe extern "system" fn RamdiskDeviceControl(
     const IOCTL_SCSI_MINIPORT: u32 = 0x4d008;
     const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x2d1400;
     const IOCTL_MOUNTDEV_QUERY_UNIQUE_ID: u32 = 0x4d0000;
-    const IOCTL_MOUNTDEV_QUERY_STABLE_GUID: u32 = 0x4d0008;
+    // The next three were recalled wrong (0x4d0008, 0x56003c, 0x56c008); values now COMPUTED by
+    // `tools/codegen ioctl-consts` from mountdev.h / ntddvol.h. 0x4d0008 is
+    // IOCTL_MOUNTDEV_QUERY_DEVICE_NAME, so that query took this UNIMPLEMENTED arm instead of the default.
+    const IOCTL_MOUNTDEV_QUERY_STABLE_GUID: u32 = 0x004d0018; // CTL_CODE(MOUNTDEVCONTROLTYPE, 6, METHOD_BUFFERED, FILE_ANY_ACCESS)
     const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x560000;
-    const IOCTL_VOLUME_SET_GPT_ATTRIBUTES: u32 = 0x56003c;
-    const IOCTL_VOLUME_OFFLINE: u32 = 0x56c008;
+    const IOCTL_VOLUME_SET_GPT_ATTRIBUTES: u32 = 0x00560034;
+    const IOCTL_VOLUME_OFFLINE: u32 = 0x0056c00c;
 
     const RemovableMedia: u32 = 11;
     const GPT_BASIC_DATA_ATTRIBUTE_READ_ONLY: u64 = 0x1000000000000000;
