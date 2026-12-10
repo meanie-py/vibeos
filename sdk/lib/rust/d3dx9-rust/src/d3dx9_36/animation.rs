@@ -1,0 +1,1691 @@
+// rustconv-assembly: whole-tu
+use crate::prelude::*;
+use core::ffi::c_void;
+
+// ---- file-scope preamble (translated) ----
+#[repr(C)]
+pub struct d3dx9_animation_controller {
+    pub ID3DXAnimationController_iface: ID3DXAnimationController,
+    pub ref_: LONG,
+    pub max_outputs: UINT,
+    pub max_sets: UINT,
+    pub max_tracks: UINT,
+    pub max_events: UINT,
+}
+
+#[repr(C)]
+pub struct d3dx9_keyframed_animation_set {
+    pub ID3DXKeyframedAnimationSet_iface: ID3DXKeyframedAnimationSet,
+    pub ref_: LONG,
+    pub name: *const CHAR,
+    pub ticks_per_second: f64,
+    pub playback_type: D3DXPLAYBACK_TYPE,
+    pub animation_count: UINT,
+    pub callback_key_count: UINT,
+    pub callback_keys: *const D3DXKEY_CALLBACK,
+}
+unsafe extern "C" fn impl_from_ID3DXAnimationController(iface: *mut ID3DXAnimationController) -> *mut d3dx9_animation_controller {
+    (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3dx9_animation_controller, ID3DXAnimationController_iface)) as *mut d3dx9_animation_controller
+}
+unsafe extern "system" fn d3dx9_animation_controller_QueryInterface(iface: *mut ID3DXAnimationController, riid: REFIID, out: *mut *mut core::ffi::c_void) -> HRESULT {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 ||
+        IsEqualGUID!(riid, &raw const IID_ID3DXAnimationController) != 0
+    {
+        (*(*iface).lpVtbl).AddRef.unwrap_unchecked()(iface);
+        *out = iface as *mut core::ffi::c_void;
+        return D3D_OK;
+    }
+
+    WARN!(b"%s not implemented, returning E_NOINTERFACE.\n\0".as_ptr() as *const core::ffi::c_char, debugstr_guid(riid as *const _GUID));
+    *out = core::ptr::null_mut();
+    return E_NOINTERFACE;
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_AddRef(iface: *mut ID3DXAnimationController) -> ULONG {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*animation).ref_) as *mut core::ffi::c_long) as ULONG;
+
+    return refcount;
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_Release(iface: *mut ID3DXAnimationController) -> ULONG {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*animation).ref_)) as ULONG;
+
+    if refcount == 0 {
+        free(animation as *mut core::ffi::c_void);
+    }
+
+    refcount
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumAnimationOutputs(iface: *mut ID3DXAnimationController) -> UINT {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+
+    (*animation).max_outputs
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumAnimationSets(iface: *mut ID3DXAnimationController) -> UINT {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+
+    return (*animation).max_sets;
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumTracks(iface: *mut ID3DXAnimationController) -> UINT {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+
+    return (*animation).max_tracks;
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumEvents(iface: *mut ID3DXAnimationController) -> UINT {
+    let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
+
+    return (*animation).max_events;
+}
+unsafe extern "system" fn d3dx9_animation_controller_RegisterAnimationOutput(
+    iface: *mut ID3DXAnimationController,
+    name: *const i8,
+    matrix: *mut D3DXMATRIX,
+    scale: *mut D3DXVECTOR3,
+    rotation: *mut D3DXQUATERNION,
+    translation: *mut D3DXVECTOR3,
+) -> HRESULT {
+    FIXME!("iface %p, name %s, matrix %p, scale %p, rotation %p, translation %p stub.\n", iface, debugstr_a(name), matrix, scale, rotation, translation);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_RegisterAnimationSet(
+    iface: *mut ID3DXAnimationController,
+    anim_set: *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, anim_set %p stub.\n", iface, anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_UnregisterAnimationSet(
+    iface: *mut ID3DXAnimationController,
+    anim_set: *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, anim_set %p stub.\n", iface, anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetNumAnimationSets(
+    iface: *mut ID3DXAnimationController,
+) -> UINT {
+    FIXME!("iface %p stub.\n", iface);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetAnimationSet(
+    iface: *mut ID3DXAnimationController,
+    index: UINT,
+    anim_set: *mut *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, index %u, anim_set %p stub.\n", iface, index, anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetAnimationSetByName(
+    iface: *mut ID3DXAnimationController,
+    name: *const i8,
+    anim_set: *mut *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, name %s, anim_set %p stub.\n", iface, debugstr_a(name), anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_AdvanceTime(
+    iface: *mut ID3DXAnimationController,
+    time_delta: double,
+    callback_handler: *mut ID3DXAnimationCallbackHandler,
+) -> HRESULT {
+    FIXME!("iface %p, time_delta %.16e, callback_handler %p stub.\n", iface, time_delta, callback_handler);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_Reset(
+    iface: *mut ID3DXAnimationController,
+) -> HRESULT {
+    FIXME!("iface %p stub.\n", iface);
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn d3dx9_animation_controller_GetTime(iface: *mut ID3DXAnimationController) -> f64 {
+    0.0
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackAnimationSet(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    anim_set: *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, anim_set %p stub.\n", iface, track, anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetTrackAnimationSet(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    anim_set: *mut *mut ID3DXAnimationSet,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, anim_set %p stub.\n", iface, track, anim_set);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackPriority(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    priority: D3DXPRIORITY_TYPE,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, priority %u stub.\n", iface, track, priority);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackSpeed(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    speed: float,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, speed %.8e stub.\n", iface, track, speed);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackWeight(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    weight: float,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, weight %.8e stub.\n", iface, track, weight);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackPosition(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    position: double,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, position %.16e stub.\n", iface, track, position);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackEnable(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    enable: BOOL,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, enable %#x stub.\n", iface, track, enable);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetTrackDesc(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    desc: *mut D3DXTRACK_DESC,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, desc %p stub.\n", iface, track, desc);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetTrackDesc(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    desc: *mut D3DXTRACK_DESC,
+) -> HRESULT {
+    FIXME!("iface %p, track %u, desc %p stub.\n", iface, track, desc);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_SetPriorityBlend(
+    iface: *mut ID3DXAnimationController,
+    blend_weight: float,
+) -> HRESULT {
+    FIXME!("iface %p, blend_weight %.8e stub.\n", iface, blend_weight);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetPriorityBlend(iface: *mut ID3DXAnimationController) -> f32 {
+    return 0.0f32;
+}
+unsafe extern "system" fn d3dx9_animation_controller_KeyTrackSpeed(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    new_speed: float,
+    start_time: double,
+    duration: double,
+    transition: D3DXTRANSITION_TYPE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, new_speed %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_speed, start_time, duration, transition);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_KeyTrackWeight(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    new_weight: float,
+    start_time: double,
+    duration: double,
+    transition: D3DXTRANSITION_TYPE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, new_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, track, new_weight, start_time, duration, transition);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_KeyTrackPosition(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    new_position: double,
+    start_time: double,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, new_position %.16e, start_time %.16e stub.\n", iface, track, new_position, start_time);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_KeyTrackEnable(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    new_enable: BOOL,
+    start_time: double,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, new_enable %#x, start_time %.16e stub.\n", iface, track, new_enable, start_time);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_KeyTrackBlend(
+    iface: *mut ID3DXAnimationController,
+    new_blend_weight: float,
+    start_time: double,
+    duration: double,
+    transition: D3DXTRANSITION_TYPE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, new_blend_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface, new_blend_weight, start_time, duration, transition);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_UnkeyEvent(
+    iface: *mut ID3DXAnimationController,
+    event: D3DXEVENTHANDLE,
+) -> HRESULT {
+    FIXME!("iface %p, event %lu stub.\n", iface, event);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_UnkeyAllTrackEvents(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+) -> HRESULT {
+    FIXME!("iface %p, track %u stub.\n", iface, track);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_UnkeyAllPriorityBlends(
+    iface: *mut ID3DXAnimationController,
+) -> HRESULT {
+    FIXME!("iface %p stub.\n", iface);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetCurrentTrackEvent(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    event_type: D3DXEVENT_TYPE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, event_type %u stub.\n", iface, track, event_type);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetCurrentPriorityBlend(
+    iface: *mut ID3DXAnimationController,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p stub.\n", iface);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetUpcomingTrackEvent(
+    iface: *mut ID3DXAnimationController,
+    track: UINT,
+    event: D3DXEVENTHANDLE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, track %u, event %lu stub.\n", iface, track, event);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetUpcomingPriorityBlend(
+    iface: *mut ID3DXAnimationController,
+    event: D3DXEVENTHANDLE,
+) -> D3DXEVENTHANDLE {
+    FIXME!("iface %p, event %lu stub.\n", iface, event);
+    0
+}
+unsafe extern "system" fn d3dx9_animation_controller_ValidateEvent(
+    iface: *mut ID3DXAnimationController,
+    event: D3DXEVENTHANDLE,
+) -> HRESULT {
+    FIXME!("iface %p, event %lu stub.\n", iface, event);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_GetEventDesc(
+    iface: *mut ID3DXAnimationController,
+    event: D3DXEVENTHANDLE,
+    desc: *mut D3DXEVENT_DESC,
+) -> HRESULT {
+    FIXME!("iface %p, event %lu, desc %p stub.\n", iface, event, desc);
+    E_NOTIMPL
+}
+unsafe extern "system" fn d3dx9_animation_controller_CloneAnimationController(
+    iface: *mut ID3DXAnimationController,
+    max_outputs: UINT,
+    max_sets: UINT,
+    max_tracks: UINT,
+    max_events: UINT,
+    anim_controller: *mut *mut ID3DXAnimationController,
+) -> HRESULT {
+    FIXME!("iface %p, max_outputs %u, max_sets %u, max_tracks %u, max_events %u, anim_controller %p stub.\n", iface, max_outputs, max_sets, max_tracks, max_events, anim_controller);
+    E_NOTIMPL
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn D3DXCreateAnimationController(max_outputs: UINT, max_sets: UINT, max_tracks: UINT, max_events: UINT, controller: *mut *mut ID3DXAnimationController) -> HRESULT {
+    let mut object: *mut d3dx9_animation_controller = core::ptr::null_mut();
+    if max_outputs == 0 || max_sets == 0 || max_tracks == 0 || max_events == 0 || controller.is_null() {
+        return D3D_OK;
+    }
+    object = calloc(1 as usize, core::mem::size_of::<d3dx9_animation_controller>() as usize) as *mut d3dx9_animation_controller;
+    if object.is_null() {
+        return E_OUTOFMEMORY;
+    }
+    (*object).ID3DXAnimationController_iface.lpVtbl = core::ptr::addr_of!(d3dx9_animation_controller_vtbl) as *const ID3DXAnimationControllerVtbl;
+    (*object).ref_ = 1 as LONG;
+    (*object).max_outputs = max_outputs;
+    (*object).max_sets = max_sets;
+    (*object).max_tracks = max_tracks;
+    (*object).max_events = max_events;
+    *controller = core::ptr::addr_of_mut!((*object).ID3DXAnimationController_iface);
+    return D3D_OK;
+}
+unsafe extern "C" fn impl_from_ID3DXKeyframedAnimationSet(iface: *mut ID3DXKeyframedAnimationSet) -> *mut d3dx9_keyframed_animation_set {
+    (iface as *mut u8).wrapping_sub(core::mem::offset_of!(d3dx9_keyframed_animation_set, ID3DXKeyframedAnimationSet_iface)) as *mut d3dx9_keyframed_animation_set
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_QueryInterface(iface: *mut ID3DXKeyframedAnimationSet, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown)
+        || IsEqualGUID!(riid, &raw const IID_ID3DXAnimationSet)
+        || IsEqualGUID!(riid, &raw const IID_ID3DXKeyframedAnimationSet)
+    {
+        (*(*iface).lpVtbl).AddRef.unwrap_unchecked()(iface);
+        *obj = iface as *mut core::ffi::c_void;
+        return D3D_OK;
+    }
+
+    WARN!(b"%s not implemented, returning E_NOINTERFACE.\n\0".as_ptr() as PCHAR, debugstr_guid(riid));
+    *obj = core::ptr::null_mut();
+    return E_NOINTERFACE;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_AddRef(iface: *mut ID3DXKeyframedAnimationSet) -> ULONG {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*set).ref_) as *mut core::ffi::c_long) as ULONG;
+
+    return refcount;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_Release(iface: *mut ID3DXKeyframedAnimationSet) -> ULONG {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*set).ref_)) as ULONG;
+
+    if refcount == 0 {
+        free((*set).name as *mut ::core::ffi::c_void);
+        free(set as *mut ::core::ffi::c_void);
+    }
+
+    refcount
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetName(iface: *mut ID3DXKeyframedAnimationSet) -> *const core::ffi::c_char {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    (*set).name
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetPeriod(iface: *mut ID3DXKeyframedAnimationSet) -> f64 {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    0.0
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetPeriodicPosition(iface: *mut ID3DXKeyframedAnimationSet, position: f64) -> f64 {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = set;
+    let _ = position;
+    0.0
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetNumAnimations(iface: *mut ID3DXKeyframedAnimationSet) -> UINT {
+    let _set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return 0;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetAnimationNameByIndex(iface: *mut ID3DXKeyframedAnimationSet, index: UINT, name: *mut *const core::ffi::c_char) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, index, name);
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetAnimationIndexByName(iface: *mut ID3DXKeyframedAnimationSet, name: *const core::ffi::c_char, index: *mut UINT) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, name, index);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetSRT(iface: *mut ID3DXKeyframedAnimationSet, periodic_position: f64, animation: UINT, scale: *mut D3DXVECTOR3, rotation: *mut D3DXQUATERNION, translation: *mut D3DXVECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetCallback(iface: *mut ID3DXKeyframedAnimationSet, position: f64, flags: DWORD, callback_position: *mut f64, callback_data: *mut *mut core::ffi::c_void) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, position, flags, callback_position, callback_data);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetPlaybackType(iface: *mut ID3DXKeyframedAnimationSet) -> D3DXPLAYBACK_TYPE {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return (*set).playback_type;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetSourceTicksPerSecond(iface: *mut ID3DXKeyframedAnimationSet) -> f64 {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return (*set).ticks_per_second;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetNumScaleKeys(iface: *mut ID3DXKeyframedAnimationSet, keys: UINT) -> UINT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return 0;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetScaleKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, scale_keys: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (animation, scale_keys, set);
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, scale_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key, scale_key);
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_SetScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, scale_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key, scale_key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetNumRotationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT) -> UINT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation);
+    return E_NOTIMPL as UINT;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetRotationKeys(
+    iface: *mut ID3DXKeyframedAnimationSet,
+    animation: UINT,
+    rotation_keys: *mut D3DXKEY_QUATERNION,
+) -> HRESULT {
+    let _set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (animation, rotation_keys);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, rotation_key: *mut D3DXKEY_QUATERNION) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key, rotation_key);
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_SetRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, rotation_key: *mut D3DXKEY_QUATERNION) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetNumTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT) -> UINT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, translation_keys: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, translation_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (animation, key, translation_key, set);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_SetTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, translation_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key, translation_key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetNumCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet) -> UINT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = set;
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet, callback_keys: *mut D3DXKEY_CALLBACK) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = set;
+    let _ = callback_keys;
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKey(iface: *mut ID3DXKeyframedAnimationSet, key: UINT, callback_key: *mut D3DXKEY_CALLBACK) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = set;
+    let _ = key;
+    let _ = callback_key;
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_SetCallbackKey(iface: *mut ID3DXKeyframedAnimationSet, key: UINT, callback_key: *mut D3DXKEY_CALLBACK) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, key, callback_key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, animation, key);
+    return E_NOTIMPL;
+}
+
+unsafe extern "system" fn d3dx9_keyframed_animation_RegisterAnimationSRTKeys(
+    iface: *mut ID3DXKeyframedAnimationSet,
+    name: *const ::core::ffi::c_char,
+    scale_keys_count: UINT,
+    rotation_keys_count: UINT,
+    translation_keys_count: UINT,
+    scale_keys: *const D3DXKEY_VECTOR3,
+    rotation_keys: *const D3DXKEY_QUATERNION,
+    translation_keys: *const D3DXKEY_VECTOR3,
+    animation_index: *mut DWORD,
+) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"dll/directx/wine/d3dx9_36/animation.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"d3dx9_keyframed_animation_RegisterAnimationSRTKeys\0" as *const u8
+                as *const ::core::ffi::c_char,
+            797 as ::core::ffi::c_int,
+            b"set %p, name %s, scale_keys_count %u, rotation_keys_count %u, translation_keys_count %u, scale_keys %p, rotation_keys %p, translation_keys %p, animation_index %p stub.\n\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            set,
+            debugstr_a(name),
+            scale_keys_count,
+            rotation_keys_count,
+            translation_keys_count,
+            scale_keys,
+            rotation_keys,
+            translation_keys,
+            animation_index,
+        );
+    }
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_Compress(
+    iface: *mut ID3DXKeyframedAnimationSet,
+    flags: DWORD,
+    lossiness: f32,
+    hierarchy: *mut D3DXFRAME,
+    compressed_data: *mut *mut ID3DXBuffer,
+) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"dll/directx/wine/d3dx9_36/animation.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"d3dx9_keyframed_animation_Compress\0" as *const u8 as *const core::ffi::c_char,
+            807 as core::ffi::c_int,
+            b"set %p, flags %#lx, lossiness %.8e, hierarchy %p, compressed_data %p stub.\n\0"
+                as *const u8 as *const core::ffi::c_char,
+            set,
+            flags,
+            lossiness as core::ffi::c_double,
+            hierarchy,
+            compressed_data,
+        );
+    }
+    return E_NOTIMPL;
+}
+unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterAnimation(iface: *mut ID3DXKeyframedAnimationSet, index: UINT) -> HRESULT {
+    let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    let _ = (set, index);
+    return E_NOTIMPL;
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn D3DXCreateKeyframedAnimationSet(
+    name: *const ::core::ffi::c_char,
+    ticks_per_second: f64,
+    playback_type: D3DXPLAYBACK_TYPE,
+    animation_count: UINT,
+    callback_key_count: UINT,
+    callback_keys: *const D3DXKEY_CALLBACK,
+    animation_set: *mut *mut ID3DXKeyframedAnimationSet,
+) -> HRESULT {
+    let mut object: *mut d3dx9_keyframed_animation_set = core::ptr::null_mut();
+
+    if animation_count == 0 {
+        return D3DERR_INVALIDCALL;
+    }
+
+    object = calloc(
+        1,
+        ::core::mem::size_of::<d3dx9_keyframed_animation_set>() as size_t,
+    ) as *mut d3dx9_keyframed_animation_set;
+    if object.is_null() {
+        return E_OUTOFMEMORY;
+    }
+
+    (*object).ID3DXKeyframedAnimationSet_iface.lpVtbl =
+        &d3dx9_keyframed_animation_vtbl as *const _ as *const ID3DXKeyframedAnimationSetVtbl;
+    (*object).ref_ = 1 as LONG;
+    (*object).name = strdup(name) as *const ::core::ffi::c_char;
+    if (*object).name.is_null() {
+        free(object as *mut ::core::ffi::c_void);
+        return E_OUTOFMEMORY;
+    }
+    (*object).ticks_per_second = ticks_per_second;
+    (*object).playback_type = playback_type;
+    (*object).animation_count = animation_count;
+    (*object).callback_key_count = callback_key_count;
+    (*object).callback_keys = callback_keys;
+
+    *animation_set = &raw mut (*object).ID3DXKeyframedAnimationSet_iface;
+
+    return D3D_OK;
+}
+
+// COM vtable tables — generated from animation.c by vtbl_gen.py
+/// animation.c:398 `static const ID3DXAnimationControllerVtbl d3dx9_animation_controller_vtbl`  (slot order: rust:types_amd64.rs)
+pub static d3dx9_animation_controller_vtbl: ID3DXAnimationControllerVtbl = ID3DXAnimationControllerVtbl {
+    QueryInterface: Some(d3dx9_animation_controller_QueryInterface),
+    AddRef: Some(d3dx9_animation_controller_AddRef),
+    Release: Some(d3dx9_animation_controller_Release),
+    GetMaxNumAnimationOutputs: Some(d3dx9_animation_controller_GetMaxNumAnimationOutputs),
+    GetMaxNumAnimationSets: Some(d3dx9_animation_controller_GetMaxNumAnimationSets),
+    GetMaxNumTracks: Some(d3dx9_animation_controller_GetMaxNumTracks),
+    GetMaxNumEvents: Some(d3dx9_animation_controller_GetMaxNumEvents),
+    RegisterAnimationOutput: Some(d3dx9_animation_controller_RegisterAnimationOutput),
+    RegisterAnimationSet: Some(d3dx9_animation_controller_RegisterAnimationSet),
+    UnregisterAnimationSet: Some(d3dx9_animation_controller_UnregisterAnimationSet),
+    GetNumAnimationSets: Some(d3dx9_animation_controller_GetNumAnimationSets),
+    GetAnimationSet: Some(d3dx9_animation_controller_GetAnimationSet),
+    GetAnimationSetByName: Some(d3dx9_animation_controller_GetAnimationSetByName),
+    AdvanceTime: Some(d3dx9_animation_controller_AdvanceTime),
+    ResetTime: Some(d3dx9_animation_controller_Reset),
+    GetTime: Some(d3dx9_animation_controller_GetTime),
+    SetTrackAnimationSet: Some(d3dx9_animation_controller_SetTrackAnimationSet),
+    GetTrackAnimationSet: Some(d3dx9_animation_controller_GetTrackAnimationSet),
+    SetTrackPriority: Some(d3dx9_animation_controller_SetTrackPriority),
+    SetTrackSpeed: Some(d3dx9_animation_controller_SetTrackSpeed),
+    SetTrackWeight: Some(d3dx9_animation_controller_SetTrackWeight),
+    SetTrackPosition: Some(d3dx9_animation_controller_SetTrackPosition),
+    SetTrackEnable: Some(d3dx9_animation_controller_SetTrackEnable),
+    SetTrackDesc: Some(d3dx9_animation_controller_SetTrackDesc),
+    GetTrackDesc: Some(d3dx9_animation_controller_GetTrackDesc),
+    SetPriorityBlend: Some(d3dx9_animation_controller_SetPriorityBlend),
+    GetPriorityBlend: Some(d3dx9_animation_controller_GetPriorityBlend),
+    KeyTrackSpeed: Some(d3dx9_animation_controller_KeyTrackSpeed),
+    KeyTrackWeight: Some(d3dx9_animation_controller_KeyTrackWeight),
+    KeyTrackPosition: Some(d3dx9_animation_controller_KeyTrackPosition),
+    KeyTrackEnable: Some(d3dx9_animation_controller_KeyTrackEnable),
+    KeyPriorityBlend: Some(d3dx9_animation_controller_KeyTrackBlend),
+    UnkeyEvent: Some(d3dx9_animation_controller_UnkeyEvent),
+    UnkeyAllTrackEvents: Some(d3dx9_animation_controller_UnkeyAllTrackEvents),
+    UnkeyAllPriorityBlends: Some(d3dx9_animation_controller_UnkeyAllPriorityBlends),
+    GetCurrentTrackEvent: Some(d3dx9_animation_controller_GetCurrentTrackEvent),
+    GetCurrentPriorityBlend: Some(d3dx9_animation_controller_GetCurrentPriorityBlend),
+    GetUpcomingTrackEvent: Some(d3dx9_animation_controller_GetUpcomingTrackEvent),
+    GetUpcomingPriorityBlend: Some(d3dx9_animation_controller_GetUpcomingPriorityBlend),
+    ValidateEvent: Some(d3dx9_animation_controller_ValidateEvent),
+    GetEventDesc: Some(d3dx9_animation_controller_GetEventDesc),
+    CloneAnimationController: Some(d3dx9_animation_controller_CloneAnimationController),
+};
+
+/// animation.c:819 `static const ID3DXKeyframedAnimationSetVtbl d3dx9_keyframed_animation_vtbl`  (slot order: rust:types_amd64.rs)
+pub static d3dx9_keyframed_animation_vtbl: ID3DXKeyframedAnimationSetVtbl = ID3DXKeyframedAnimationSetVtbl {
+    QueryInterface: Some(d3dx9_keyframed_animation_QueryInterface),
+    AddRef: Some(d3dx9_keyframed_animation_AddRef),
+    Release: Some(d3dx9_keyframed_animation_Release),
+    GetName: Some(d3dx9_keyframed_animation_GetName),
+    GetPeriod: Some(d3dx9_keyframed_animation_GetPeriod),
+    GetPeriodicPosition: Some(d3dx9_keyframed_animation_GetPeriodicPosition),
+    GetNumAnimations: Some(d3dx9_keyframed_animation_GetNumAnimations),
+    GetAnimationNameByIndex: Some(d3dx9_keyframed_animation_GetAnimationNameByIndex),
+    GetAnimationIndexByName: Some(d3dx9_keyframed_animation_GetAnimationIndexByName),
+    GetSRT: Some(d3dx9_keyframed_animation_GetSRT),
+    GetCallback: Some(d3dx9_keyframed_animation_GetCallback),
+    GetPlaybackType: Some(d3dx9_keyframed_animation_GetPlaybackType),
+    GetSourceTicksPerSecond: Some(d3dx9_keyframed_animation_GetSourceTicksPerSecond),
+    GetNumScaleKeys: Some(d3dx9_keyframed_animation_GetNumScaleKeys),
+    GetScaleKeys: Some(d3dx9_keyframed_animation_GetScaleKeys),
+    GetScaleKey: Some(d3dx9_keyframed_animation_GetScaleKey),
+    SetScaleKey: Some(d3dx9_keyframed_animation_SetScaleKey),
+    GetNumRotationKeys: Some(d3dx9_keyframed_animation_GetNumRotationKeys),
+    GetRotationKeys: Some(d3dx9_keyframed_animation_GetRotationKeys),
+    GetRotationKey: Some(d3dx9_keyframed_animation_GetRotationKey),
+    SetRotationKey: Some(d3dx9_keyframed_animation_SetRotationKey),
+    GetNumTranslationKeys: Some(d3dx9_keyframed_animation_GetNumTranslationKeys),
+    GetTranslationKeys: Some(d3dx9_keyframed_animation_GetTranslationKeys),
+    GetTranslationKey: Some(d3dx9_keyframed_animation_GetTranslationKey),
+    SetTranslationKey: Some(d3dx9_keyframed_animation_SetTranslationKey),
+    GetNumCallbackKeys: Some(d3dx9_keyframed_animation_GetNumCallbackKeys),
+    GetCallbackKeys: Some(d3dx9_keyframed_animation_GetCallbackKeys),
+    GetCallbackKey: Some(d3dx9_keyframed_animation_GetCallbackKey),
+    SetCallbackKey: Some(d3dx9_keyframed_animation_SetCallbackKey),
+    UnregisterScaleKey: Some(d3dx9_keyframed_animation_UnregisterScaleKey),
+    UnregisterRotationKey: Some(d3dx9_keyframed_animation_UnregisterRotationKey),
+    UnregisterTranslationKey: Some(d3dx9_keyframed_animation_UnregisterTranslationKey),
+    RegisterAnimationSRTKeys: Some(d3dx9_keyframed_animation_RegisterAnimationSRTKeys),
+    Compress: Some(d3dx9_keyframed_animation_Compress),
+    UnregisterAnimation: Some(d3dx9_keyframed_animation_UnregisterAnimation),
+};
+
+
+// ============================================================================
+// ORIGINAL C SOURCE
+// ============================================================================
+//
+// /*
+//  * Animation Controller operations specific to D3DX9.
+//  *
+//  * Copyright (C) 2015 Christian Costa
+//  *
+//  * This library is free software; you can redistribute it and/or
+//  * modify it under the terms of the GNU Lesser General Public
+//  * License as published by the Free Software Foundation; either
+//  * version 2.1 of the License, or (at your option) any later version.
+//  *
+//  * This library is distributed in the hope that it will be useful,
+//  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+//  * Lesser General Public License for more details.
+//  *
+//  * You should have received a copy of the GNU Lesser General Public
+//  * License along with this library; if not, write to the Free Software
+//  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+//  */
+//
+//
+// #include "d3dx9_private.h"
+//
+// WINE_DEFAULT_DEBUG_CHANNEL(d3dx);
+//
+// struct d3dx9_animation_controller
+// {
+//     ID3DXAnimationController ID3DXAnimationController_iface;
+//     LONG ref;
+//
+//     UINT max_outputs;
+//     UINT max_sets;
+//     UINT max_tracks;
+//     UINT max_events;
+// };
+//
+// static inline struct d3dx9_animation_controller *impl_from_ID3DXAnimationController(ID3DXAnimationController *iface)
+// {
+//     return CONTAINING_RECORD(iface, struct d3dx9_animation_controller, ID3DXAnimationController_iface);
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_QueryInterface(ID3DXAnimationController *iface, REFIID riid, void **out)
+// {
+//     TRACE("iface %p, riid %s, out %p.\n", iface, debugstr_guid(riid), out);
+//
+//     if (IsEqualGUID(riid, &IID_IUnknown) ||
+//         IsEqualGUID(riid, &IID_ID3DXAnimationController))
+//     {
+//         iface->lpVtbl->AddRef(iface);
+//         *out = iface;
+//         return D3D_OK;
+//     }
+//
+//     WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(riid));
+//     *out = NULL;
+//     return E_NOINTERFACE;
+// }
+//
+// static ULONG WINAPI d3dx9_animation_controller_AddRef(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//     ULONG refcount = InterlockedIncrement(&animation->ref);
+//
+//     TRACE("%p increasing refcount to %lu.\n", animation, refcount);
+//
+//     return refcount;
+// }
+//
+// static ULONG WINAPI d3dx9_animation_controller_Release(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//     ULONG refcount = InterlockedDecrement(&animation->ref);
+//
+//     TRACE("%p decreasing refcount to %lu.\n", animation, refcount);
+//
+//     if (!refcount)
+//     {
+//         free(animation);
+//     }
+//
+//     return refcount;
+// }
+//
+// static UINT WINAPI d3dx9_animation_controller_GetMaxNumAnimationOutputs(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//
+//     TRACE("iface %p.\n", iface);
+//
+//     return animation->max_outputs;
+// }
+//
+// static UINT WINAPI d3dx9_animation_controller_GetMaxNumAnimationSets(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//
+//     TRACE("iface %p.\n", iface);
+//
+//     return animation->max_sets;
+// }
+//
+// static UINT WINAPI d3dx9_animation_controller_GetMaxNumTracks(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//
+//     TRACE("iface %p.\n", iface);
+//
+//     return animation->max_tracks;
+// }
+//
+// static UINT WINAPI d3dx9_animation_controller_GetMaxNumEvents(ID3DXAnimationController *iface)
+// {
+//     struct d3dx9_animation_controller *animation = impl_from_ID3DXAnimationController(iface);
+//
+//     TRACE("iface %p.\n", iface);
+//
+//     return animation->max_events;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_RegisterAnimationOutput(ID3DXAnimationController *iface,
+//         const char *name, D3DXMATRIX *matrix, D3DXVECTOR3 *scale, D3DXQUATERNION *rotation, D3DXVECTOR3 *translation)
+// {
+//     FIXME("iface %p, name %s, matrix %p, scale %p, rotation %p, translation %p stub.\n", iface, debugstr_a(name),
+//             matrix, scale, rotation, translation);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_RegisterAnimationSet(ID3DXAnimationController *iface,
+//         ID3DXAnimationSet *anim_set)
+// {
+//     FIXME("iface %p, anim_set %p stub.\n", iface, anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_UnregisterAnimationSet(ID3DXAnimationController *iface,
+//         ID3DXAnimationSet *anim_set)
+// {
+//     FIXME("iface %p, anim_set %p stub.\n", iface, anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static UINT WINAPI d3dx9_animation_controller_GetNumAnimationSets(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return 0;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_GetAnimationSet(ID3DXAnimationController *iface,
+//         UINT index, ID3DXAnimationSet **anim_set)
+// {
+//     FIXME("iface %p, index %u, anim_set %p stub.\n", iface, index, anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_GetAnimationSetByName(ID3DXAnimationController *iface,
+//         const char *name, ID3DXAnimationSet **anim_set)
+// {
+//     FIXME("iface %p, name %s, anim_set %p stub.\n", iface, debugstr_a(name), anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_AdvanceTime(ID3DXAnimationController *iface, double time_delta,
+//         ID3DXAnimationCallbackHandler *callback_handler)
+// {
+//     FIXME("iface %p, time_delta %.16e, callback_handler %p stub.\n", iface, time_delta, callback_handler);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_Reset(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static double WINAPI d3dx9_animation_controller_GetTime(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return 0.0;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackAnimationSet(ID3DXAnimationController *iface,
+//         UINT track, ID3DXAnimationSet *anim_set)
+// {
+//     FIXME("iface %p, track %u, anim_set %p stub.\n", iface, track, anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_GetTrackAnimationSet(ID3DXAnimationController *iface,
+//         UINT track, ID3DXAnimationSet **anim_set)
+// {
+//     FIXME("iface %p, track %u, anim_set %p stub.\n", iface, track, anim_set);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackPriority(ID3DXAnimationController *iface,
+//         UINT track, D3DXPRIORITY_TYPE priority)
+// {
+//     FIXME("iface %p, track %u, priority %u stub.\n", iface, track, priority);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackSpeed(ID3DXAnimationController *iface,
+//         UINT track, float speed)
+// {
+//     FIXME("iface %p, track %u, speed %.8e stub.\n", iface, track, speed);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackWeight(ID3DXAnimationController *iface,
+//         UINT track, float weight)
+// {
+//     FIXME("iface %p, track %u, weight %.8e stub.\n", iface, track, weight);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackPosition(ID3DXAnimationController *iface,
+//         UINT track, double position)
+// {
+//     FIXME("iface %p, track %u, position %.16e stub.\n", iface, track, position);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackEnable(ID3DXAnimationController *iface,
+//         UINT track, BOOL enable)
+// {
+//     FIXME("iface %p, track %u, enable %#x stub.\n", iface, track, enable);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetTrackDesc(ID3DXAnimationController *iface,
+//         UINT track, D3DXTRACK_DESC *desc)
+// {
+//     FIXME("iface %p, track %u, desc %p stub.\n", iface, track, desc);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_GetTrackDesc(ID3DXAnimationController *iface,
+//         UINT track, D3DXTRACK_DESC *desc)
+// {
+//     FIXME("iface %p, track %u, desc %p stub.\n", iface, track, desc);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_SetPriorityBlend(ID3DXAnimationController *iface,
+//         float blend_weight)
+// {
+//     FIXME("iface %p, blend_weight %.8e stub.\n", iface, blend_weight);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static float WINAPI d3dx9_animation_controller_GetPriorityBlend(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return 0.0f;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_KeyTrackSpeed(ID3DXAnimationController *iface,
+//         UINT track, float new_speed, double start_time, double duration, D3DXTRANSITION_TYPE transition)
+// {
+//     FIXME("iface %p, track %u, new_speed %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface,
+//             track, new_speed, start_time, duration, transition);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_KeyTrackWeight(ID3DXAnimationController *iface,
+//         UINT track, float new_weight, double start_time, double duration, D3DXTRANSITION_TYPE transition)
+// {
+//     FIXME("iface %p, track %u, new_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface,
+//             track, new_weight, start_time, duration, transition);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_KeyTrackPosition(ID3DXAnimationController *iface,
+//         UINT track, double new_position, double start_time)
+// {
+//     FIXME("iface %p, track %u, new_position %.16e, start_time %.16e stub.\n", iface,
+//             track, new_position, start_time);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_KeyTrackEnable(ID3DXAnimationController *iface,
+//         UINT track, BOOL new_enable, double start_time)
+// {
+//     FIXME("iface %p, track %u, new_enable %#x, start_time %.16e stub.\n", iface,
+//             track, new_enable, start_time);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_KeyTrackBlend(ID3DXAnimationController *iface,
+//         float new_blend_weight, double start_time, double duration, D3DXTRANSITION_TYPE transition)
+// {
+//     FIXME("iface %p, new_blend_weight %.8e, start_time %.16e, duration %.16e, transition %u stub.\n", iface,
+//             new_blend_weight, start_time, duration, transition);
+//
+//     return 0;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_UnkeyEvent(ID3DXAnimationController *iface, D3DXEVENTHANDLE event)
+// {
+//     FIXME("iface %p, event %lu stub.\n", iface, event);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_UnkeyAllTrackEvents(ID3DXAnimationController *iface, UINT track)
+// {
+//     FIXME("iface %p, track %u stub.\n", iface, track);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_UnkeyAllPriorityBlends(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_GetCurrentTrackEvent(ID3DXAnimationController *iface,
+//         UINT track, D3DXEVENT_TYPE event_type)
+// {
+//     FIXME("iface %p, track %u, event_type %u stub.\n", iface, track, event_type);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_GetCurrentPriorityBlend(ID3DXAnimationController *iface)
+// {
+//     FIXME("iface %p stub.\n", iface);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_GetUpcomingTrackEvent(ID3DXAnimationController *iface,
+//         UINT track, D3DXEVENTHANDLE event)
+// {
+//     FIXME("iface %p, track %u, event %lu stub.\n", iface, track, event);
+//
+//     return 0;
+// }
+//
+// static D3DXEVENTHANDLE WINAPI d3dx9_animation_controller_GetUpcomingPriorityBlend(ID3DXAnimationController *iface,
+//         D3DXEVENTHANDLE event)
+// {
+//     FIXME("iface %p, event %lu stub.\n", iface, event);
+//
+//     return 0;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_ValidateEvent(ID3DXAnimationController *iface, D3DXEVENTHANDLE event)
+// {
+//     FIXME("iface %p, event %lu stub.\n", iface, event);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_GetEventDesc(ID3DXAnimationController *iface,
+//         D3DXEVENTHANDLE event, D3DXEVENT_DESC *desc)
+// {
+//     FIXME("iface %p, event %lu, desc %p stub.\n", iface, event, desc);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_animation_controller_CloneAnimationController(ID3DXAnimationController *iface, UINT max_outputs,
+//         UINT max_sets, UINT max_tracks, UINT max_events, ID3DXAnimationController **anim_controller)
+// {
+//     FIXME("iface %p, max_outputs %u, max_sets %u, max_tracks %u, max_events %u, anim_controller %p stub.\n",
+//             iface, max_outputs, max_sets, max_tracks, max_events, anim_controller);
+//
+//     return E_NOTIMPL;
+// }
+//
+// static const struct ID3DXAnimationControllerVtbl d3dx9_animation_controller_vtbl =
+// {
+//     d3dx9_animation_controller_QueryInterface,
+//     d3dx9_animation_controller_AddRef,
+//     d3dx9_animation_controller_Release,
+//     d3dx9_animation_controller_GetMaxNumAnimationOutputs,
+//     d3dx9_animation_controller_GetMaxNumAnimationSets,
+//     d3dx9_animation_controller_GetMaxNumTracks,
+//     d3dx9_animation_controller_GetMaxNumEvents,
+//     d3dx9_animation_controller_RegisterAnimationOutput,
+//     d3dx9_animation_controller_RegisterAnimationSet,
+//     d3dx9_animation_controller_UnregisterAnimationSet,
+//     d3dx9_animation_controller_GetNumAnimationSets,
+//     d3dx9_animation_controller_GetAnimationSet,
+//     d3dx9_animation_controller_GetAnimationSetByName,
+//     d3dx9_animation_controller_AdvanceTime,
+//     d3dx9_animation_controller_Reset,
+//     d3dx9_animation_controller_GetTime,
+//     d3dx9_animation_controller_SetTrackAnimationSet,
+//     d3dx9_animation_controller_GetTrackAnimationSet,
+//     d3dx9_animation_controller_SetTrackPriority,
+//     d3dx9_animation_controller_SetTrackSpeed,
+//     d3dx9_animation_controller_SetTrackWeight,
+//     d3dx9_animation_controller_SetTrackPosition,
+//     d3dx9_animation_controller_SetTrackEnable,
+//     d3dx9_animation_controller_SetTrackDesc,
+//     d3dx9_animation_controller_GetTrackDesc,
+//     d3dx9_animation_controller_SetPriorityBlend,
+//     d3dx9_animation_controller_GetPriorityBlend,
+//     d3dx9_animation_controller_KeyTrackSpeed,
+//     d3dx9_animation_controller_KeyTrackWeight,
+//     d3dx9_animation_controller_KeyTrackPosition,
+//     d3dx9_animation_controller_KeyTrackEnable,
+//     d3dx9_animation_controller_KeyTrackBlend,
+//     d3dx9_animation_controller_UnkeyEvent,
+//     d3dx9_animation_controller_UnkeyAllTrackEvents,
+//     d3dx9_animation_controller_UnkeyAllPriorityBlends,
+//     d3dx9_animation_controller_GetCurrentTrackEvent,
+//     d3dx9_animation_controller_GetCurrentPriorityBlend,
+//     d3dx9_animation_controller_GetUpcomingTrackEvent,
+//     d3dx9_animation_controller_GetUpcomingPriorityBlend,
+//     d3dx9_animation_controller_ValidateEvent,
+//     d3dx9_animation_controller_GetEventDesc,
+//     d3dx9_animation_controller_CloneAnimationController
+// };
+//
+// HRESULT WINAPI D3DXCreateAnimationController(UINT max_outputs, UINT max_sets,
+//         UINT max_tracks, UINT max_events, ID3DXAnimationController **controller)
+// {
+//     struct d3dx9_animation_controller *object;
+//
+//     TRACE("max_outputs %u, max_sets %u, max_tracks %u, max_events %u, controller %p.\n",
+//             max_outputs, max_sets, max_tracks, max_events, controller);
+//
+//     if (!max_outputs || !max_sets || !max_tracks || !max_events || !controller)
+//         return D3D_OK;
+//
+//     object = calloc(1, sizeof(*object));
+//     if (!object)
+//         return E_OUTOFMEMORY;
+//
+//     object->ID3DXAnimationController_iface.lpVtbl = &d3dx9_animation_controller_vtbl;
+//     object->ref = 1;
+//     object->max_outputs = max_outputs;
+//     object->max_sets    = max_sets;
+//     object->max_tracks  = max_tracks;
+//     object->max_events  = max_events;
+//
+//     *controller = &object->ID3DXAnimationController_iface;
+//
+//     return D3D_OK;
+// }
+//
+// struct d3dx9_keyframed_animation_set
+// {
+//     ID3DXKeyframedAnimationSet ID3DXKeyframedAnimationSet_iface;
+//     LONG ref;
+//
+//     const char *name;
+//     double ticks_per_second;
+//     D3DXPLAYBACK_TYPE playback_type;
+//     unsigned int animation_count;
+//     unsigned int callback_key_count;
+//     const D3DXKEY_CALLBACK *callback_keys;
+// };
+//
+// static inline struct d3dx9_keyframed_animation_set *impl_from_ID3DXKeyframedAnimationSet(ID3DXKeyframedAnimationSet *iface)
+// {
+//     return CONTAINING_RECORD(iface, struct d3dx9_keyframed_animation_set, ID3DXKeyframedAnimationSet_iface);
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_QueryInterface(ID3DXKeyframedAnimationSet *iface,
+//         REFIID riid, void **obj)
+// {
+//     TRACE("iface %p, riid %s, out %p.\n", iface, debugstr_guid(riid), obj);
+//
+//     if (IsEqualGUID(riid, &IID_IUnknown)
+//             || IsEqualGUID(riid, &IID_ID3DXAnimationSet)
+//             || IsEqualGUID(riid, &IID_ID3DXKeyframedAnimationSet))
+//     {
+//         iface->lpVtbl->AddRef(iface);
+//         *obj = iface;
+//         return D3D_OK;
+//     }
+//
+//     WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(riid));
+//     *obj = NULL;
+//     return E_NOINTERFACE;
+// }
+//
+// static ULONG WINAPI d3dx9_keyframed_animation_AddRef(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//     ULONG refcount = InterlockedIncrement(&set->ref);
+//
+//     TRACE("%p increasing refcount to %lu.\n", set, refcount);
+//
+//     return refcount;
+// }
+//
+// static ULONG WINAPI d3dx9_keyframed_animation_Release(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//     ULONG refcount = InterlockedDecrement(&set->ref);
+//
+//     TRACE("%p decreasing refcount to %lu.\n", set, refcount);
+//
+//     if (!refcount)
+//     {
+//         free((char *)set->name);
+//         free(set);
+//     }
+//
+//     return refcount;
+// }
+//
+// static const char *  d3dx9_keyframed_animation_GetName(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     TRACE("set %p.\n", set);
+//     return set->name;
+// }
+//
+// static double WINAPI d3dx9_keyframed_animation_GetPeriod(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p stub.\n", set);
+//     return 0.0;
+// }
+//
+// static double WINAPI d3dx9_keyframed_animation_GetPeriodicPosition(ID3DXKeyframedAnimationSet *iface, double position)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, position %.16e stub.\n", set, position);
+//     return 0.0;
+// }
+//
+// static UINT WINAPI d3dx9_keyframed_animation_GetNumAnimations(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p stub.\n", set);
+//     return 0;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetAnimationNameByIndex(ID3DXKeyframedAnimationSet *iface,
+//         UINT index, const char **name)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, index %u, name %p stub.\n", set, index, name);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetAnimationIndexByName(ID3DXKeyframedAnimationSet *iface,
+//         const char *name, UINT *index)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, name %s, index %p stub.\n", set, debugstr_a(name), index);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetSRT(ID3DXKeyframedAnimationSet *iface, double periodic_position,
+//         UINT animation, D3DXVECTOR3 *scale, D3DXQUATERNION *rotation, D3DXVECTOR3 *translation)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, periodic_position %.16e, animation %u, scale %p, rotation %p, translation %p stub.\n",
+//             set, periodic_position, animation, scale, rotation, translation);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetCallback(ID3DXKeyframedAnimationSet *iface, double position,
+//         DWORD flags, double *callback_position, void **callback_data)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, position %.16e, flags %#lx, callback_position %p, callback_data %p stub.\n",
+//             set, position, flags, callback_position, callback_data);
+//     return E_NOTIMPL;
+// }
+//
+// static D3DXPLAYBACK_TYPE WINAPI d3dx9_keyframed_animation_GetPlaybackType(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     TRACE("set %p.\n", set);
+//     return set->playback_type;
+// }
+//
+// static double WINAPI d3dx9_keyframed_animation_GetSourceTicksPerSecond(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     TRACE("set %p.\n", set);
+//     return set->ticks_per_second;
+// }
+//
+// static UINT WINAPI d3dx9_keyframed_animation_GetNumScaleKeys(ID3DXKeyframedAnimationSet *iface, UINT keys)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, keys %u stub.\n", set, keys);
+//     return 0;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetScaleKeys(ID3DXKeyframedAnimationSet *iface, UINT animation,
+//         D3DXKEY_VECTOR3 *scale_keys)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, scale_keys %p stub.\n", set, animation, scale_keys);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetScaleKey(ID3DXKeyframedAnimationSet *iface, UINT animation,
+//         UINT key, D3DXKEY_VECTOR3 *scale_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, scale_key %p stub.\n", set, animation, key, scale_key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_SetScaleKey(ID3DXKeyframedAnimationSet *iface, UINT animation,
+//         UINT key, D3DXKEY_VECTOR3 *scale_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, scale_key %p stub.\n", set, animation, key, scale_key);
+//     return E_NOTIMPL;
+// }
+//
+// static UINT WINAPI d3dx9_keyframed_animation_GetNumRotationKeys(ID3DXKeyframedAnimationSet *iface, UINT animation)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u stub.\n", set, animation);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetRotationKeys(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, D3DXKEY_QUATERNION *rotation_keys)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, rotation_keys %p stub.\n", set, animation, rotation_keys);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetRotationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key, D3DXKEY_QUATERNION *rotation_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, rotation_key %p stub.\n", set, animation, key, rotation_key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_SetRotationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key, D3DXKEY_QUATERNION *rotation_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, rotation_key %p stub.\n", set, animation, key, rotation_key);
+//     return E_NOTIMPL;
+// }
+//
+// static UINT WINAPI d3dx9_keyframed_animation_GetNumTranslationKeys(ID3DXKeyframedAnimationSet *iface, UINT animation)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u stub.\n", set, animation);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetTranslationKeys(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, D3DXKEY_VECTOR3 *translation_keys)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, translation_keys %p stub.\n", set, animation, translation_keys);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetTranslationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key, D3DXKEY_VECTOR3 *translation_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, translation_key %p stub.\n", set, animation, key, translation_key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_SetTranslationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key, D3DXKEY_VECTOR3 *translation_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u, translation_key %p stub.\n", set, animation, key, translation_key);
+//     return E_NOTIMPL;
+// }
+//
+// static UINT WINAPI d3dx9_keyframed_animation_GetNumCallbackKeys(ID3DXKeyframedAnimationSet *iface)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p stub.\n", set);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetCallbackKeys(ID3DXKeyframedAnimationSet *iface,
+//         D3DXKEY_CALLBACK *callback_keys)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, callback_keys %p stub.\n", set, callback_keys);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_GetCallbackKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT key, D3DXKEY_CALLBACK *callback_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, key %u, callback_key %p stub.\n", set, key, callback_key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_SetCallbackKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT key, D3DXKEY_CALLBACK *callback_key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, key %u, callback_key %p stub.\n", set, key, callback_key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_UnregisterScaleKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u stub.\n", set, animation, key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_UnregisterRotationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u stub.\n", set, animation, key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_UnregisterTranslationKey(ID3DXKeyframedAnimationSet *iface,
+//         UINT animation, UINT key)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, animation %u, key %u stub.\n", set, animation, key);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_RegisterAnimationSRTKeys(ID3DXKeyframedAnimationSet *iface,
+//         const char *name, UINT scale_keys_count, UINT rotation_keys_count, UINT translation_keys_count,
+//         const D3DXKEY_VECTOR3 *scale_keys, const D3DXKEY_QUATERNION *rotation_keys,
+//         const D3DXKEY_VECTOR3 *translation_keys, DWORD *animation_index)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, name %s, scale_keys_count %u, rotation_keys_count %u, translation_keys_count %u, "
+//             "scale_keys %p, rotation_keys %p, translation_keys %p, animation_index %p stub.\n",
+//             set, debugstr_a(name), scale_keys_count, rotation_keys_count, translation_keys_count,
+//             scale_keys, rotation_keys, translation_keys, animation_index);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_Compress(ID3DXKeyframedAnimationSet *iface,
+//         DWORD flags, float lossiness, D3DXFRAME *hierarchy, ID3DXBuffer **compressed_data)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, flags %#lx, lossiness %.8e, hierarchy %p, compressed_data %p stub.\n",
+//             set, flags, lossiness, hierarchy, compressed_data);
+//     return E_NOTIMPL;
+// }
+//
+// static HRESULT WINAPI d3dx9_keyframed_animation_UnregisterAnimation(ID3DXKeyframedAnimationSet *iface, UINT index)
+// {
+//     struct d3dx9_keyframed_animation_set *set = impl_from_ID3DXKeyframedAnimationSet(iface);
+//
+//     FIXME("set %p, index %u stub.\n", set, index);
+//     return E_NOTIMPL;
+// }
+//
+// static const struct ID3DXKeyframedAnimationSetVtbl d3dx9_keyframed_animation_vtbl =
+// {
+//     d3dx9_keyframed_animation_QueryInterface,
+//     d3dx9_keyframed_animation_AddRef,
+//     d3dx9_keyframed_animation_Release,
+//     d3dx9_keyframed_animation_GetName,
+//     d3dx9_keyframed_animation_GetPeriod,
+//     d3dx9_keyframed_animation_GetPeriodicPosition,
+//     d3dx9_keyframed_animation_GetNumAnimations,
+//     d3dx9_keyframed_animation_GetAnimationNameByIndex,
+//     d3dx9_keyframed_animation_GetAnimationIndexByName,
+//     d3dx9_keyframed_animation_GetSRT,
+//     d3dx9_keyframed_animation_GetCallback,
+//     d3dx9_keyframed_animation_GetPlaybackType,
+//     d3dx9_keyframed_animation_GetSourceTicksPerSecond,
+//     d3dx9_keyframed_animation_GetNumScaleKeys,
+//     d3dx9_keyframed_animation_GetScaleKeys,
+//     d3dx9_keyframed_animation_GetScaleKey,
+//     d3dx9_keyframed_animation_SetScaleKey,
+//     d3dx9_keyframed_animation_GetNumRotationKeys,
+//     d3dx9_keyframed_animation_GetRotationKeys,
+//     d3dx9_keyframed_animation_GetRotationKey,
+//     d3dx9_keyframed_animation_SetRotationKey,
+//     d3dx9_keyframed_animation_GetNumTranslationKeys,
+//     d3dx9_keyframed_animation_GetTranslationKeys,
+//     d3dx9_keyframed_animation_GetTranslationKey,
+//     d3dx9_keyframed_animation_SetTranslationKey,
+//     d3dx9_keyframed_animation_GetNumCallbackKeys,
+//     d3dx9_keyframed_animation_GetCallbackKeys,
+//     d3dx9_keyframed_animation_GetCallbackKey,
+//     d3dx9_keyframed_animation_SetCallbackKey,
+//     d3dx9_keyframed_animation_UnregisterScaleKey,
+//     d3dx9_keyframed_animation_UnregisterRotationKey,
+//     d3dx9_keyframed_animation_UnregisterTranslationKey,
+//     d3dx9_keyframed_animation_RegisterAnimationSRTKeys,
+//     d3dx9_keyframed_animation_Compress,
+//     d3dx9_keyframed_animation_UnregisterAnimation
+// };
+//
+// HRESULT WINAPI D3DXCreateKeyframedAnimationSet(const char *name, double ticks_per_second,
+//         D3DXPLAYBACK_TYPE playback_type, UINT animation_count, UINT callback_key_count,
+//         const D3DXKEY_CALLBACK *callback_keys, ID3DXKeyframedAnimationSet **animation_set)
+// {
+//     struct d3dx9_keyframed_animation_set *object;
+//
+//     TRACE("name %s, ticks_per_second %.16e, playback_type %u, animation_count %u, "
+//             "callback_key_count %u, callback_keys %p, animation_set %p.\n",
+//             debugstr_a(name), ticks_per_second, playback_type, animation_count,
+//             callback_key_count, callback_keys, animation_set);
+//
+//     if (!animation_count)
+//         return D3DERR_INVALIDCALL;
+//
+//     if (!(object = calloc(1, sizeof(*object))))
+//         return E_OUTOFMEMORY;
+//
+//     object->ID3DXKeyframedAnimationSet_iface.lpVtbl = &d3dx9_keyframed_animation_vtbl;
+//     object->ref = 1;
+//     if (!(object->name = strdup(name)))
+//     {
+//         free(object);
+//         return E_OUTOFMEMORY;
+//     }
+//     object->ticks_per_second = ticks_per_second;
+//     object->playback_type = playback_type;
+//     object->animation_count = animation_count;
+//     object->callback_key_count = callback_key_count;
+//     object->callback_keys = callback_keys;
+//
+//     *animation_set = &object->ID3DXKeyframedAnimationSet_iface;
+//
+//     return D3D_OK;
+// }
+//
+// ============================================================================
+// END ORIGINAL C SOURCE
+// ============================================================================

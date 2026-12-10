@@ -1435,6 +1435,7 @@ members = [
     "setup-rust",
     "shlwapi-rust",
     "d3dwine-rust",
+    "d3dx9-rust",
     "crypt32-rust",
     "msxml3-rust",
     "shlwapi_autocomp-rust",
