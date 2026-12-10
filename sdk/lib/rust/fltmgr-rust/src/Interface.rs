@@ -70,8 +70,8 @@ pub type PDETACH_DEVICE_WORK_ITEM = *mut _DETACH_DEVICE_WORK_ITEM;
 const APC_LEVEL: i32 = 1;
 
 const FILE_DEVICE_DISK_FILE_SYSTEM: u32 = 0x00000008;
-const FM_TAG_REGISTRY_DATA: u32 = 0x67655266; // 'fReg' or similar
-const FM_TAG_DISPATCH_TABLE: u32 = 0x70736944; // 'Disp'
+const FM_TAG_REGISTRY_DATA: u32 = 0x72744D46; // was 0x67655266; drivers/filters/fltmgr/Interface.c compiles 0x72744D46 (scan_const_vs_clang)
+const FM_TAG_DISPATCH_TABLE: u32 = 0x69664D46; // was 0x70736944; drivers/filters/fltmgr/Interface.c compiles 0x69664D46 (scan_const_vs_clang)
 const STATUS_DEVICE_ALREADY_ATTACHED: NTSTATUS = 0xC0000038u32 as NTSTATUS;
 unsafe fn FltpCleanupDeviceObject(mut DeviceObject: PDEVICE_OBJECT) {
     let mut DeviceExtension: PFLTMGR_DEVICE_EXTENSION =
