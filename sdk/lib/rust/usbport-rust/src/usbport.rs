@@ -2838,6 +2838,17 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
         );
     }
 
+    // This transfer is done with DeviceObject->Queue.Wcb (the HAL read its context before
+    // calling here): release it, and map whatever queued meanwhile. See FlushMapTransfers.
+    KeAcquireSpinLockAtDpcLevel(
+        core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+    );
+    (*FdoExtension).MapTransferBusy = 0;
+    KeReleaseSpinLockFromDpcLevel(
+        core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+    );
+    USBPORT_FlushMapTransfers(FdoDevice);
+
     return DeallocateObjectKeepRegisters;
 }
 
@@ -2879,7 +2890,24 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
         );
         MapTransferList = core::ptr::addr_of_mut!((*FdoExtension).MapTransferList) as PLIST_ENTRY;
 
-        if IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList)) {
+        // DIVERGES FROM THE C (second half of the same SMP hole): one transfer at a time may
+        // own the FDO's wait block. AllocateAdapterChannel is IoAllocateAdapterChannel, which
+        // writes the transfer into DeviceObject->Queue.Wcb -- ONE block per device object --
+        // before asking the HAL for the channel. Two outstanding allocations on the same FDO
+        // share it: CPU B stores T2 into the block while CPU A's allocation is mid-dispatch,
+        // A's callback maps T2, B's request (the same block, queued because A holds the
+        // channel) later maps T2 AGAIN and T1 is never mapped. The lock above serialized the
+        // POP but not this. Two usb-storage disks on one xHCI hit it in ~200 s at -smp 2
+        // (usbstorm, BUGCODE_USB_DRIVER 0xD0B1E, 2026-12-10). So: MapTransferBusy is set
+        // when a transfer is popped for mapping and cleared by USBPORT_MapTransfer when it
+        // has finished with it, and that callback runs the next flush itself -- the chain
+        // continues from inside the HAL's own dispatch, which queues the next allocation
+        // behind the channel it still holds and runs it from IoFreeAdapterChannel's loop.
+        // A flusher that finds the flag set leaves: the owner's chain will see its transfer,
+        // because the flag and the list are both under MapTransferSpinLock.
+        if (*FdoExtension).MapTransferBusy != 0
+            || IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList))
+        {
             KeReleaseSpinLockFromDpcLevel(
                 core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
             );
@@ -2893,6 +2921,7 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
             )) as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
 
         RemoveHeadList(MapTransferList);
+        (*FdoExtension).MapTransferBusy = 1;
         KeReleaseSpinLockFromDpcLevel(
             core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
         );
@@ -2923,10 +2952,24 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
                 );
             } else {
             };
+            // The callback will never run for this transfer, so nobody else releases the
+            // wait block: release it here and try the next one, as the C's loop would.
+            KeAcquireSpinLockAtDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
+            (*FdoExtension).MapTransferBusy = 0;
+            KeReleaseSpinLockFromDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
+            continue;
         }
+
+        // The allocation owns the wait block until USBPORT_MapTransfer releases it, and that
+        // callback continues the flush (synchronously, inside the call above, or later from
+        // the HAL's channel queue). Popping another here would reuse the block under it.
+        break;
     }
 
-    #[allow(unreachable_code)]
     KeLowerIrql(OldIrql);
 }
 
