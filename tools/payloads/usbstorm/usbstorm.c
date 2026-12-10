@@ -157,8 +157,9 @@ int main(void)
     while (GetTickCount() - start < DURATION_MS) {
         Sleep(1000);
         if (GetTickCount() - start >= next) {
-            SAY("t=%lus reads=%ld MiB=%I64d errors=%ld\n", (GetTickCount() - start) / 1000,
-                reads, bytes >> 20, errors);
+            SAY("t=%lus reads=%ld MiB=%I64d errors=%ld per-disk=%ld/%ld\n",
+                (GetTickCount() - start) / 1000, reads, bytes >> 20, errors, disks[0].reads,
+                disks[1].reads);
             next += 30000;
         }
     }
@@ -166,16 +167,24 @@ int main(void)
     WaitForMultipleObjects(THREADS, th, TRUE, 30000);
     SAY("reads=%ld MiB=%I64d errors=%ld cpus=%lu\n", reads, bytes >> 20, errors,
         si.dwNumberOfProcessors);
+    /* Starved = under a tenth of the busiest disk's reads (and never under 1000). An absolute
+     * floor alone passed a run whose second disk crawled at ~3 reads/s next to the first's
+     * ~940: four threads each waiting ~1.5 s per read is a stall, not load, and it leaves
+     * the two streams barely overlapping -- the race this payload exists to run. */
+    LONG most = 0;
+    for (int i = 0; i < ndisks; i++)
+        most = disks[i].reads > most ? disks[i].reads : most;
     for (int i = 0; i < ndisks; i++) {
         SAY("  %ls: %ld reads\n", disks[i].path, disks[i].reads);
-        starved += disks[i].reads < 1000;
+        starved += disks[i].reads < 1000 || disks[i].reads < most / 10;
     }
     if (reads < 1000) {
         SAY("done VERDICT=FAIL (only %ld reads: the storm never ran)\n", reads);
         return 1;
     }
     if (starved) {
-        SAY("done VERDICT=FAIL (%d disk(s) under 1000 reads: no two-stream overlap)\n", starved);
+        SAY("done VERDICT=FAIL (%d disk(s) starved, under 1000 reads or a tenth of the busiest: "
+            "no real two-stream overlap)\n", starved);
         return 1;
     }
     if (errors) {
