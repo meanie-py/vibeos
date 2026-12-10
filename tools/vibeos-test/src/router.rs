@@ -146,7 +146,6 @@ impl Host for Router<'_> {
             op if op.starts_with("stress_") => crate::stress::dispatch(&request),
             op if op.starts_with("hostlock_") => crate::hostlock::dispatch(&request),
             op if op.starts_with("debugcmd_") => crate::debugcmd::dispatch(&request),
-            "inventory_measure" => crate::cli_inventory::dispatch(&request),
             op if op.starts_with("winref_") => crate::winref::dispatch(&request),
             op if op.starts_with("rr_cli_") => crate::rr_cli::dispatch(&request, self),
             "payload_download"
