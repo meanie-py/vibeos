@@ -348,7 +348,7 @@ unsafe extern "system" fn d3d8_texture_2d_AddDirtyRect(iface: *mut IDirect3DText
     let texture: *mut d3d8_texture = impl_from_IDirect3DTexture8(iface);
     let mut hr: HRESULT;
 
-    TRACE!("iface {:p}, dirty_rect {}.\n", iface, wine_dbgstr_rect(dirty_rect));
+    TRACE!("iface %p, dirty_rect %s.\n", iface, wine_dbgstr_rect(dirty_rect));
 
     wined3d_mutex_lock();
     if dirty_rect.is_null() {
@@ -664,7 +664,7 @@ unsafe extern "system" fn d3d8_texture_cube_AddDirtyRect(
     let mut hr: HRESULT = 0;
 
     TRACE!(
-        "iface {:p}, face {:#x}, dirty_rect {}.\n",
+        "iface %p, face %#x, dirty_rect %s.\n",
         iface,
         face as u32,
         wine_dbgstr_rect(dirty_rect)

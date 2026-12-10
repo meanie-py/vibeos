@@ -4452,7 +4452,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
             == INSTALLSTATE_DEFAULT as ::core::ffi::c_int
         {
             TRACE!(
-                "{} was default, setting to local\n",
+                "%s was default, setting to local\n",
                 debugstr_w((*component).Component as *const WCHAR)
             );
             (*component).Action = INSTALLSTATE_LOCAL;
@@ -4482,7 +4482,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
 
             if (*component).num_clients > 0 {
                 TRACE!(
-                    "multiple clients uses {} - disallowing uninstallation\n",
+                    "multiple clients uses %s - disallowing uninstallation\n",
                     debugstr_w((*component).Component as *const WCHAR)
                 );
                 (*component).Action = INSTALLSTATE_UNKNOWN;
@@ -4490,7 +4490,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
         }
 
         TRACE!(
-            "component {} (installed {} request {} action {})\n",
+            "component %s (installed %d request %d action %d)\n",
             debugstr_w((*component).Component as *const WCHAR),
             (*component).Installed as ::core::ffi::c_int,
             (*component).ActionRequest as ::core::ffi::c_int,

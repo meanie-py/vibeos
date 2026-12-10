@@ -1,5 +1,5 @@
-use crate::shdocvw::shlinstobj::SHDOCVW_GetShellInstanceObjectClassObject;
 use crate::prelude::*;
+use crate::shdocvw::shlinstobj::SHDOCVW_GetShellInstanceObjectClassObject;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -28,19 +28,25 @@ extern "C" {
 
 unsafe extern "C" fn get_ieframe_instance() -> HINSTANCE {
     static ieframe_dllW: [u16; 12] = [
-    0x0069u16, 0x0065, 0x0066, 0x0072, 0x0061, 0x006D, 0x0065, 0x002E, 0x0064, 0x006C,
-    0x006C, 0x0000,
-];
+        0x0069u16, 0x0065, 0x0066, 0x0072, 0x0061, 0x006D, 0x0065, 0x002E, 0x0064, 0x006C, 0x006C,
+        0x0000,
+    ];
     if ieframe_instance.is_null() {
         ieframe_instance = LoadLibraryW(ieframe_dllW.as_ptr() as LPCWSTR);
     }
     return ieframe_instance;
 }
 
-unsafe extern "C" fn get_ieframe_object(rclsid: REFCLSID, riid: REFIID, ppv: *mut *mut c_void) -> HRESULT {
+unsafe extern "C" fn get_ieframe_object(
+    rclsid: REFCLSID,
+    riid: REFIID,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
     let mut ieframe_instance_local: HINSTANCE;
     // C: `static HRESULT (WINAPI *ieframe_DllGetClassObject)(REFCLSID,REFIID,void**)`.
-    static mut ieframe_DllGetClassObject: Option<unsafe extern "system" fn(REFCLSID, REFIID, *mut *mut c_void) -> HRESULT> = None;
+    static mut ieframe_DllGetClassObject: Option<
+        unsafe extern "system" fn(REFCLSID, REFIID, *mut *mut c_void) -> HRESULT,
+    > = None;
 
     if ieframe_DllGetClassObject.is_none() {
         ieframe_instance_local = get_ieframe_instance();
@@ -48,9 +54,13 @@ unsafe extern "C" fn get_ieframe_object(rclsid: REFCLSID, riid: REFIID, ppv: *mu
             return CLASS_E_CLASSNOTAVAILABLE;
         }
 
-        ieframe_DllGetClassObject = core::mem::transmute::<FARPROC, Option<unsafe extern "system" fn(REFCLSID, REFIID, *mut *mut c_void) -> HRESULT>>(
-            GetProcAddress(ieframe_instance_local, b"DllGetClassObject\0".as_ptr() as LPCSTR),
-        );
+        ieframe_DllGetClassObject = core::mem::transmute::<
+            FARPROC,
+            Option<unsafe extern "system" fn(REFCLSID, REFIID, *mut *mut c_void) -> HRESULT>,
+        >(GetProcAddress(
+            ieframe_instance_local,
+            b"DllGetClassObject\0".as_ptr() as LPCSTR,
+        ));
         if ieframe_DllGetClassObject.is_none() {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
@@ -60,8 +70,17 @@ unsafe extern "C" fn get_ieframe_object(rclsid: REFCLSID, riid: REFIID, ppv: *mu
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
-    TRACE!("(%s %s %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+pub unsafe extern "system" fn DllGetClassObject(
+    rclsid: REFCLSID,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    TRACE!(
+        "(%s %s %p)\n",
+        debugstr_guid(rclsid),
+        debugstr_guid(riid),
+        ppv
+    );
     if IsEqualGUID!(&CLSID_WebBrowser, rclsid)
         || IsEqualGUID!(&CLSID_WebBrowser_V1, rclsid)
         || IsEqualGUID!(&CLSID_InternetShortcut, rclsid)
@@ -105,20 +124,18 @@ pub unsafe extern "system" fn IEWinMain(szCommandLine: LPSTR, nShowWindow: i32) 
     TRACE!("%s %d\n", debugstr_a(szCommandLine), nShowWindow);
 
     let pIEWinMain_raw: *mut core::ffi::c_void =
-        core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
-            GetProcAddress(
-                get_ieframe_instance(),
-                MAKEINTRESOURCEA!(101),
-            ),
-        );
+        core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(GetProcAddress(
+            get_ieframe_instance(),
+            MAKEINTRESOURCEA!(101),
+        ));
     if pIEWinMain_raw.is_null() {
         ExitProcess(1);
     }
     // C: `DWORD (WINAPI *pIEWinMain)(const WCHAR*,int)`.
-    let pIEWinMain: unsafe extern "system" fn(*const WCHAR, i32) -> DWORD =
-        core::mem::transmute::<*mut core::ffi::c_void, unsafe extern "system" fn(*const WCHAR, i32) -> DWORD>(
-            pIEWinMain_raw,
-        );
+    let pIEWinMain: unsafe extern "system" fn(*const WCHAR, i32) -> DWORD = core::mem::transmute::<
+        *mut core::ffi::c_void,
+        unsafe extern "system" fn(*const WCHAR, i32) -> DWORD,
+    >(pIEWinMain_raw);
 
     len = MultiByteToWideChar(
         CP_ACP,
@@ -128,9 +145,9 @@ pub unsafe extern "system" fn IEWinMain(szCommandLine: LPSTR, nShowWindow: i32) 
         core::ptr::null_mut::<WCHAR>(),
         0,
     ) as DWORD;
-    cmdline = heap_alloc(
-        ((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
-    ) as *mut WCHAR;
+    cmdline =
+        heap_alloc(((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _)
+            as *mut WCHAR;
     if cmdline.is_null() {
         ExitProcess(1);
     }
@@ -149,7 +166,11 @@ pub unsafe extern "system" fn IEWinMain(szCommandLine: LPSTR, nShowWindow: i32) 
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "system" fn DllMain(hinst: HINSTANCE, fdwReason: DWORD, fImpLoad: LPVOID) -> BOOL {
+pub unsafe extern "system" fn DllMain(
+    hinst: HINSTANCE,
+    fdwReason: DWORD,
+    fImpLoad: LPVOID,
+) -> BOOL {
     WINE_TRACE!("%p 0x%x %p\n", hinst, fdwReason, fImpLoad);
     match fdwReason {
         DLL_PROCESS_ATTACH => {
@@ -177,7 +198,11 @@ pub unsafe extern "system" fn DllCanUnloadNow() -> HRESULT {
     if SHDOCVW_DllCanUnloadNow() != S_OK {
         return S_FALSE;
     }
-    if SHDOCVW_refCount != 0 { S_FALSE } else { S_OK }
+    if SHDOCVW_refCount != 0 {
+        S_FALSE
+    } else {
+        S_OK
+    }
 }
 
 #[no_mangle]
@@ -199,7 +224,11 @@ pub unsafe extern "system" fn DllGetVersion(info: *mut DLLVERSIONINFO) -> HRESUL
 pub unsafe extern "system" fn DllInstall(bInstall: BOOL, cmdline: LPCWSTR) -> HRESULT {
     FIXME!(
         "(%s, %s): stub!\n",
-        if bInstall != 0 { b"TRUE\0".as_ptr() } else { b"FALSE\0".as_ptr() },
+        if bInstall != 0 {
+            b"TRUE\0".as_ptr()
+        } else {
+            b"FALSE\0".as_ptr()
+        },
         debugstr_w(cmdline)
     );
     S_OK
@@ -220,9 +249,10 @@ pub unsafe extern "system" fn ShellDDEInit(start: BOOL) -> BOOL {
         if SHDOCVW_LoadShell32() == 0 {
             return (FALSE) as BOOL;
         }
-        pShellDDEInit = core::mem::transmute::<FARPROC, Option<unsafe extern "system" fn(BOOL) -> BOOL>>(
-            GetProcAddress(SHDOCVW_hshell32 as HINSTANCE, 188 as LPCSTR),
-        );
+        pShellDDEInit = core::mem::transmute::<
+            FARPROC,
+            Option<unsafe extern "system" fn(BOOL) -> BOOL>,
+        >(GetProcAddress(SHDOCVW_hshell32 as HINSTANCE, 188 as LPCSTR));
     }
 
     if pShellDDEInit.is_some() {
@@ -252,9 +282,9 @@ pub unsafe extern "system" fn SetQueryNetSessionCount(arg: DWORD) -> DWORD {
 
 unsafe extern "C" fn fetch_shlwapi_ordinal(ord: UINT_PTR) -> *mut ::core::ffi::c_void {
     static mut shlwapiW: [u16; 12] = [
-    0x0073u16, 0x0068, 0x006C, 0x0077, 0x0061, 0x0070, 0x0069, 0x002E, 0x0064, 0x006C,
-    0x006C, 0x0000,
-];
+        0x0073u16, 0x0068, 0x006C, 0x0077, 0x0061, 0x0070, 0x0069, 0x002E, 0x0064, 0x006C, 0x006C,
+        0x0000,
+    ];
     static mut h: HANDLE = ::core::ptr::null_mut();
 
     if h.is_null() && {
@@ -263,7 +293,8 @@ unsafe extern "C" fn fetch_shlwapi_ordinal(ord: UINT_PTR) -> *mut ::core::ffi::c
     } {
         return core::ptr::null_mut();
     }
-    return (GetProcAddress(h as HINSTANCE, ord as LPCSTR)).map_or(core::ptr::null_mut(), |f| f as *mut ::core::ffi::c_void);
+    return (GetProcAddress(h as HINSTANCE, ord as LPCSTR))
+        .map_or(core::ptr::null_mut(), |f| f as *mut ::core::ffi::c_void);
 }
 
 #[no_mangle]
@@ -284,15 +315,12 @@ pub unsafe extern "system" fn WhichPlatformFORWARD() -> DWORD {
 #[no_mangle]
 pub unsafe extern "system" fn StopWatchModeFORWARD() {
     static mut p: Option<unsafe extern "system" fn()> = None;
-    if p.is_some()
-        || {
-            p = ::core::mem::transmute::<
-                *mut ::core::ffi::c_void,
-                Option<unsafe extern "system" fn()>,
-            >(fetch_shlwapi_ordinal(241));
-            p.is_some()
-        }
-    {
+    if p.is_some() || {
+        p = ::core::mem::transmute::<*mut ::core::ffi::c_void, Option<unsafe extern "system" fn()>>(
+            fetch_shlwapi_ordinal(241),
+        );
+        p.is_some()
+    } {
         (p.unwrap_unchecked())();
     }
 }
@@ -300,15 +328,12 @@ pub unsafe extern "system" fn StopWatchModeFORWARD() {
 #[no_mangle]
 pub unsafe extern "system" fn StopWatchFlushFORWARD() {
     static mut p: Option<unsafe extern "system" fn()> = None;
-    if p.is_some()
-        || {
-            p = ::core::mem::transmute::<
-                *mut ::core::ffi::c_void,
-                Option<unsafe extern "system" fn()>,
-            >(fetch_shlwapi_ordinal(242));
-            p.is_some()
-        }
-    {
+    if p.is_some() || {
+        p = ::core::mem::transmute::<*mut ::core::ffi::c_void, Option<unsafe extern "system" fn()>>(
+            fetch_shlwapi_ordinal(242),
+        );
+        p.is_some()
+    } {
         (p.unwrap_unchecked())();
     }
 }
@@ -320,7 +345,8 @@ pub unsafe extern "system" fn StopWatchAFORWARD(
     mut dwMode: DWORD,
     mut dwTimeStamp: DWORD,
 ) -> DWORD {
-    static mut p: Option<unsafe extern "system" fn(DWORD, LPCSTR, DWORD, DWORD, DWORD) -> DWORD> = None;
+    static mut p: Option<unsafe extern "system" fn(DWORD, LPCSTR, DWORD, DWORD, DWORD) -> DWORD> =
+        None;
     if p.is_some() || {
         p = ::core::mem::transmute::<
             *mut ::core::ffi::c_void,
@@ -328,13 +354,7 @@ pub unsafe extern "system" fn StopWatchAFORWARD(
         >(fetch_shlwapi_ordinal(243 as UINT_PTR));
         p.is_some()
     } {
-        return (p.unwrap_unchecked())(
-            dwClass,
-            lpszStr,
-            dwUnknown,
-            dwMode,
-            dwTimeStamp,
-        );
+        return (p.unwrap_unchecked())(dwClass, lpszStr, dwUnknown, dwMode, dwTimeStamp);
     }
     return ERROR_CALL_NOT_IMPLEMENTED as DWORD;
 }
@@ -347,7 +367,8 @@ pub unsafe extern "system" fn StopWatchWFORWARD(
     dwMode: DWORD,
     dwTimeStamp: DWORD,
 ) -> DWORD {
-    static mut p: Option<unsafe extern "system" fn(DWORD, LPCWSTR, DWORD, DWORD, DWORD) -> DWORD> = None;
+    static mut p: Option<unsafe extern "system" fn(DWORD, LPCWSTR, DWORD, DWORD, DWORD) -> DWORD> =
+        None;
     if p.is_some() || {
         p = ::core::mem::transmute::<
             *mut ::core::ffi::c_void,
@@ -412,8 +433,10 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceW(
     plen: LPDWORD,
     unknown: LPDWORD,
 ) -> DWORD {
-    let mut buffer_in: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] = [0; (INTERNET_MAX_URL_LENGTH) as _];
-    let mut buffer_out: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] = [0; (INTERNET_MAX_URL_LENGTH) as _];
+    let mut buffer_in: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] =
+        [0; (INTERNET_MAX_URL_LENGTH) as _];
+    let mut buffer_out: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] =
+        [0; (INTERNET_MAX_URL_LENGTH) as _];
     let mut ptr: LPCWSTR = url;
     let mut hr: HRESULT;
     let mut needed: DWORD;
@@ -439,10 +462,12 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceW(
             &mut len,
             URL_APPLY_GUESSSCHEME | URL_APPLY_DEFAULT,
         );
+        TRACE!("got 0x%x with %s\n", hr, debugstr_w(buffer_in.as_ptr()));
         if hr == S_OK {
             /* we parsed the url to buffer_in */
             ptr = buffer_in.as_ptr();
         } else {
+            FIXME!("call search hook for %s\n", debugstr_w(ptr));
         }
     }
 
@@ -456,6 +481,12 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceW(
         URL_ESCAPE_SPACES_ONLY,
     );
     needed = (lstrlenW(buffer_out.as_ptr()) + 1) as DWORD;
+    TRACE!(
+        "got 0x%x with %s (need %d)\n",
+        hr,
+        debugstr_w(buffer_out.as_ptr()),
+        needed
+    );
 
     res = 0;
     if *plen >= needed {
@@ -469,6 +500,7 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceW(
 
     *plen = needed;
 
+    TRACE!("=> %d\n", res);
     return res;
 }
 
@@ -518,7 +550,8 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceA(
         );
     }
 
-    len = (core::mem::size_of::<[WCHAR; (INTERNET_MAX_URL_LENGTH) as _]>() / core::mem::size_of::<WCHAR>()) as DWORD;
+    len = (core::mem::size_of::<[WCHAR; (INTERNET_MAX_URL_LENGTH) as _]>()
+        / core::mem::size_of::<WCHAR>()) as DWORD;
     ParseURLFromOutsideSourceW(urlW as LPCWSTR, buffer.as_mut_ptr(), &mut len, unknown);
     HeapFree(GetProcessHeap(), 0 as DWORD, urlW as LPVOID);
 
@@ -554,6 +587,7 @@ pub unsafe extern "system" fn ParseURLFromOutsideSourceA(
 
     *plen = needed;
 
+    TRACE!("=> %d\n", res);
     res
 }
 
@@ -564,28 +598,37 @@ pub unsafe extern "system" fn IEParseDisplayNameWithBCW(
     pbc: LPBC,
     ppidl: *mut LPITEMIDLIST,
 ) -> HRESULT {
-    FIXME!("stub: 0x%x %s %p %p\n", codepage, debugstr_w(lpszDisplayName), pbc, ppidl);
+    FIXME!(
+        "stub: 0x%x %s %p %p\n",
+        codepage,
+        debugstr_w(lpszDisplayName),
+        pbc,
+        ppidl
+    );
     E_FAIL
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn SHRestricted2W(
-    res: DWORD,
-    url: LPCWSTR,
-    reserved: DWORD,
-) -> DWORD {
+pub unsafe extern "system" fn SHRestricted2W(res: DWORD, url: LPCWSTR, reserved: DWORD) -> DWORD {
     FIXME!("(%d %s %d) stub\n", res, debugstr_w(url), reserved);
     0
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn SHRestricted2A(restriction: DWORD, url: LPCSTR, reserved: DWORD) -> DWORD {
+pub unsafe extern "system" fn SHRestricted2A(
+    restriction: DWORD,
+    url: LPCSTR,
+    reserved: DWORD,
+) -> DWORD {
     TRACE!("(%d, %s, %d)\n", restriction, debugstr_a(url), reserved);
     let mut urlW: LPWSTR = core::ptr::null_mut();
     let mut res: DWORD;
     if !url.is_null() {
-        let len: DWORD = MultiByteToWideChar(CP_ACP, 0, url, -(1 as i32), core::ptr::null_mut(), 0) as DWORD;
-        urlW = heap_alloc(((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _) as LPWSTR;
+        let len: DWORD =
+            MultiByteToWideChar(CP_ACP, 0, url, -(1 as i32), core::ptr::null_mut(), 0) as DWORD;
+        urlW = heap_alloc(
+            ((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
+        ) as LPWSTR;
         MultiByteToWideChar(CP_ACP, 0, url, -(1 as i32), urlW, len as i32);
     }
     res = SHRestricted2W(restriction, urlW as LPCWSTR, reserved);
@@ -599,6 +642,22 @@ pub unsafe extern "system" fn ImportPrivacySettings(
     pGlobalPrefs: *mut BOOL,
     pPerSitePrefs: *mut BOOL,
 ) -> BOOL {
+    FIXME!(
+        "(%s, %p->%d, %p->%d): stub\n",
+        debugstr_w(filename),
+        pGlobalPrefs,
+        if !pGlobalPrefs.is_null() {
+            *pGlobalPrefs
+        } else {
+            0
+        },
+        pPerSitePrefs,
+        if !pPerSitePrefs.is_null() {
+            *pPerSitePrefs
+        } else {
+            0
+        }
+    );
     if !pGlobalPrefs.is_null() {
         *pGlobalPrefs = (FALSE as i32);
     }
@@ -644,8 +703,11 @@ pub unsafe extern "system" fn DoOrganizeFavDlg(hwnd: HWND, initDir: LPCSTR) -> B
     let mut res: BOOL;
 
     if !initDir.is_null() {
-        let len: DWORD = MultiByteToWideChar(CP_ACP, 0, initDir, -1, core::ptr::null_mut(), 0) as DWORD;
-        initDirW = heap_alloc(((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _) as LPWSTR;
+        let len: DWORD =
+            MultiByteToWideChar(CP_ACP, 0, initDir, -1, core::ptr::null_mut(), 0) as DWORD;
+        initDirW = heap_alloc(
+            ((len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
+        ) as LPWSTR;
         MultiByteToWideChar(CP_ACP, 0, initDir, -1, initDirW, len as ::core::ffi::c_int);
     }
     res = DoOrganizeFavDlgW(hwnd, initDirW as LPCWSTR);

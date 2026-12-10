@@ -1,28 +1,48 @@
+use crate::ieframe::dochost::update_navigation_commands;
 use crate::ieframe::events::call_sink;
 use crate::ieframe::navigate::set_dochost_url;
-use crate::ieframe::dochost::update_navigation_commands;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_291F0B32B3DB: [u16; 23] = [
-    0x005Cu16, 0x0073, 0x0068, 0x0064, 0x006F, 0x0063, 0x006C, 0x0063, 0x002E, 0x0064,
-    0x006C, 0x006C, 0x002F, 0x0045, 0x0052, 0x0052, 0x004F, 0x0052, 0x002E, 0x0048,
-    0x0054, 0x004D, 0x0000,
+    0x005Cu16, 0x0073, 0x0068, 0x0064, 0x006F, 0x0063, 0x006C, 0x0063, 0x002E, 0x0064, 0x006C,
+    0x006C, 0x002F, 0x0045, 0x0052, 0x0052, 0x004F, 0x0052, 0x002E, 0x0048, 0x0054, 0x004D, 0x0000,
 ];
-pub static RUSTCONV_WSTR_A3572B0761E5: [u16; 7] = [0x0072u16, 0x0065, 0x0073, 0x003A, 0x002F, 0x002F, 0x0000];
+pub static RUSTCONV_WSTR_A3572B0761E5: [u16; 7] =
+    [0x0072u16, 0x0065, 0x0073, 0x003A, 0x002F, 0x002F, 0x0000];
 
 use core::ffi::c_void;
 #[no_mangle]
 pub unsafe extern "C" fn error_url_frag(mut url: *const WCHAR) -> *const WCHAR {
-    if wcsncmp(url, RUSTCONV_WSTR_A3572B0761E5.as_ptr(), (ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as usize) == 0 {
+    if wcsncmp(
+        url,
+        RUSTCONV_WSTR_A3572B0761E5.as_ptr(),
+        (ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as usize,
+    ) == 0
+    {
         let mut buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
         let mut len: UINT = GetSystemDirectoryW(buf.as_mut_ptr(), ARRAY_SIZE!(buf) as UINT);
 
-        if len != 0 && wcsncmp(url.offset((ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as isize), buf.as_ptr(), len as usize) == 0 {
+        if len != 0
+            && wcsncmp(
+                url.offset((ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as isize),
+                buf.as_ptr(),
+                len as usize,
+            ) == 0
+        {
             len += (ARRAY_SIZE!(RUSTCONV_WSTR_A3572B0761E5) - 1) as UINT;
-            if wcsncmp(url.offset(len as isize), RUSTCONV_WSTR_291F0B32B3DB.as_ptr(), (ARRAY_SIZE!(RUSTCONV_WSTR_291F0B32B3DB) - 1) as usize) == 0 {
+            if wcsncmp(
+                url.offset(len as isize),
+                RUSTCONV_WSTR_291F0B32B3DB.as_ptr(),
+                (ARRAY_SIZE!(RUSTCONV_WSTR_291F0B32B3DB) - 1) as usize,
+            ) == 0
+            {
                 len += (ARRAY_SIZE!(RUSTCONV_WSTR_291F0B32B3DB) - 1) as UINT;
                 url = wcschr(url.offset(len as isize), '#' as WCHAR);
-                return if !url.is_null() { url.offset(1 as isize) } else { core::ptr::null() };
+                return if !url.is_null() {
+                    url.offset(1 as isize)
+                } else {
+                    core::ptr::null()
+                };
             }
         }
     }
@@ -32,7 +52,11 @@ unsafe extern "C" fn impl_from_IShellBrowser(iface: *mut IShellBrowser) -> *mut 
     CONTAINING_RECORD!(iface, ShellBrowser, IShellBrowser_iface)
 }
 
-unsafe extern "system" fn ShellBrowser_QueryInterface(iface: *mut IShellBrowser, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn ShellBrowser_QueryInterface(
+    iface: *mut IShellBrowser,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
 
     if IsEqualGUID!(&IID_IUnknown, riid) {
@@ -56,7 +80,8 @@ unsafe extern "system" fn ShellBrowser_QueryInterface(iface: *mut IShellBrowser,
 
 unsafe extern "system" fn ShellBrowser_AddRef(iface: *mut IShellBrowser) -> ULONG {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
-    let ref_: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG) as LONG;
+    let ref_: LONG =
+        InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG) as LONG;
 
     return ref_ as ULONG;
 }
@@ -107,7 +132,13 @@ unsafe extern "system" fn ShellBrowser_SetMenuSB(
     mut hwndActiveObject: HWND,
 ) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
-    FIXME!("%p %p %p %p\n", This, hmenuShared, holemenuReserved, hwndActiveObject);
+    FIXME!(
+        "%p %p %p %p\n",
+        This,
+        hmenuShared,
+        holemenuReserved,
+        hwndActiveObject
+    );
     return E_NOTIMPL;
 }
 
@@ -185,7 +216,7 @@ unsafe extern "system" fn ShellBrowser_SendControlMsg(
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IShellBrowser(iface);
     FIXME!("%p %u %u %p\n", This, id, uMsg, pret);
-    DPRINT1!("{:p} {} {} {:p}\n", This, id, uMsg, pret);
+    FIXME!("%p %u %u %p\n", This, id, uMsg, pret);
     return E_NOTIMPL;
 }
 
@@ -227,7 +258,11 @@ unsafe extern "system" fn BrowserService_QueryInterface(
     ppvObject: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    return IShellBrowser_QueryInterface(core::ptr::addr_of_mut!((*This).IShellBrowser_iface), riid, ppvObject);
+    return IShellBrowser_QueryInterface(
+        core::ptr::addr_of_mut!((*This).IShellBrowser_iface),
+        riid,
+        ppvObject,
+    );
 }
 
 unsafe extern "system" fn BrowserService_AddRef(iface: *mut IBrowserService) -> ULONG {
@@ -335,12 +370,7 @@ unsafe extern "system" fn BrowserService_DisplayParseError(
     pwszPath: LPCWSTR,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    FIXME!(
-        "%p %lx %s\n",
-        This,
-        hres,
-        debugstr_w(pwszPath)
-    );
+    FIXME!("%p %lx %s\n", This, hres, debugstr_w(pwszPath));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_NavigateToPidl(
@@ -352,7 +382,10 @@ unsafe extern "system" fn BrowserService_NavigateToPidl(
     FIXME!("%p %p %ld\n", This, pidl, grfHLNF);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn BrowserService_SetNavigateState(iface: *mut IBrowserService, bnstate: BNSTATE) -> HRESULT {
+unsafe extern "system" fn BrowserService_SetNavigateState(
+    iface: *mut IBrowserService,
+    bnstate: BNSTATE,
+) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
     FIXME!("%p %d\n", This, bnstate);
     E_NOTIMPL
@@ -383,7 +416,9 @@ unsafe extern "system" fn BrowserService_UpdateWindowList(iface: *mut IBrowserSe
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn BrowserService_UpdateBackForwardState(iface: *mut IBrowserService) -> HRESULT {
+unsafe extern "system" fn BrowserService_UpdateBackForwardState(
+    iface: *mut IBrowserService,
+) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
     FIXME!("%p\n", This);
     E_NOTIMPL
@@ -409,7 +444,7 @@ unsafe extern "system" fn BrowserService_GetFlags(
 unsafe extern "system" fn BrowserService_CanNavigateNow(iface: *mut IBrowserService) -> HRESULT {
     let mut This: *mut ShellBrowser = impl_from_IBrowserService(iface);
     FIXME!("%p\n", This);
-    DPRINT1!("BrowserService_CanNavigateNow(%p)\n", This);
+    FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn BrowserService_GetPidl(
@@ -491,7 +526,14 @@ unsafe extern "system" fn BrowserService_OnHttpEquiv(
     pvarargOut: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IBrowserService(iface);
-    FIXME!("%p %p %d %s %p\n", This, psv, fDone, debugstr_variant(pvarargIn), pvarargOut);
+    FIXME!(
+        "%p %p %d %s %p\n",
+        This,
+        psv,
+        fDone,
+        debugstr_variant(pvarargIn),
+        pvarargOut
+    );
     return E_NOTIMPL;
 }
 
@@ -514,7 +556,9 @@ unsafe extern "system" fn BrowserService_RegisterWindow(
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn impl_from_IDocObjectService(iface: *mut IDocObjectService) -> *mut ShellBrowser {
+unsafe extern "C" fn impl_from_IDocObjectService(
+    iface: *mut IDocObjectService,
+) -> *mut ShellBrowser {
     return CONTAINING_RECORD!(iface, ShellBrowser, IDocObjectService_iface);
 }
 
@@ -572,7 +616,11 @@ unsafe extern "system" fn DocObjectService_FireBeforeNavigate2(
         if post_data.is_null() {
             return E_OUTOFMEMORY;
         }
-        memcpy((*post_data).pvData, pPostData as *const _, cbPostData as usize);
+        memcpy(
+            (*post_data).pvData,
+            pPostData as *const _,
+            cbPostData as usize,
+        );
     } else {
         post_data = core::ptr::null_mut();
     }
@@ -630,7 +678,11 @@ unsafe extern "system" fn DocObjectService_FireBeforeNavigate2(
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(&mut (*This).IShellBrowser_iface);
 
-    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_BEFORENAVIGATE2) as DISPID, &mut dp);
+    call_sink(
+        (*(*This).doc_host).cps.wbe2,
+        (DISPID_BEFORENAVIGATE2) as DISPID,
+        &mut dp,
+    );
 
     IShellBrowser_Release(&mut (*This).IShellBrowser_iface);
 
@@ -708,7 +760,11 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(&mut (*This).IShellBrowser_iface);
 
-    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_NAVIGATECOMPLETE2) as DISPID, &mut dp);
+    call_sink(
+        (*(*This).doc_host).cps.wbe2,
+        (DISPID_NAVIGATECOMPLETE2) as DISPID,
+        &mut dp,
+    );
 
     SysFreeString(url);
 
@@ -716,13 +772,17 @@ unsafe extern "system" fn DocObjectService_FireNavigateComplete2(
     S_OK
 }
 
-unsafe extern "system" fn DocObjectService_FireDownloadBegin(iface: *mut IDocObjectService) -> HRESULT {
+unsafe extern "system" fn DocObjectService_FireDownloadBegin(
+    iface: *mut IDocObjectService,
+) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
     FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DocObjectService_FireDownloadComplete(iface: *mut IDocObjectService) -> HRESULT {
+unsafe extern "system" fn DocObjectService_FireDownloadComplete(
+    iface: *mut IDocObjectService,
+) -> HRESULT {
     let This: *mut ShellBrowser = impl_from_IDocObjectService(iface);
     FIXME!("%p\n", This);
     return E_NOTIMPL;
@@ -747,7 +807,11 @@ unsafe extern "system" fn DocObjectService_FireDocumentComplete(
     let mut url: BSTR = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    hres = IHTMLWindow2_QueryInterface(pHTMLWindow, &IID_IHTMLPrivateWindow, &mut priv_window as *mut _ as *mut *mut core::ffi::c_void);
+    hres = IHTMLWindow2_QueryInterface(
+        pHTMLWindow,
+        &IID_IHTMLPrivateWindow,
+        &mut priv_window as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hres < 0 {
         return hres;
     }
@@ -777,7 +841,11 @@ unsafe extern "system" fn DocObjectService_FireDocumentComplete(
     /* Keep reference to This. It may be released in event handler. */
     IShellBrowser_AddRef(core::ptr::addr_of_mut!((*This).IShellBrowser_iface));
 
-    call_sink((*(*This).doc_host).cps.wbe2, (DISPID_DOCUMENTCOMPLETE) as DISPID, &mut dp);
+    call_sink(
+        (*(*This).doc_host).cps.wbe2,
+        (DISPID_DOCUMENTCOMPLETE) as DISPID,
+        &mut dp,
+    );
 
     SysFreeString(url);
 
@@ -831,8 +899,12 @@ unsafe extern "system" fn DocObjectService_IsErrorUrl(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_browser_service(doc_host: *mut DocHost, ret: *mut *mut ShellBrowser) -> HRESULT {
-    let mut sb: *mut ShellBrowser = malloc(core::mem::size_of::<ShellBrowser>()) as *mut ShellBrowser;
+pub unsafe extern "C" fn create_browser_service(
+    doc_host: *mut DocHost,
+    ret: *mut *mut ShellBrowser,
+) -> HRESULT {
+    let mut sb: *mut ShellBrowser =
+        malloc(core::mem::size_of::<ShellBrowser>()) as *mut ShellBrowser;
     if sb.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -852,7 +924,9 @@ pub unsafe extern "C" fn detach_browser_service(sb: *mut ShellBrowser) {
     (*sb).doc_host = core::ptr::null_mut();
     IShellBrowser_Release(core::ptr::addr_of_mut!((*sb).IShellBrowser_iface));
 }
-unsafe extern "C" fn impl_from_INewWindowManager(iface: *mut INewWindowManager) -> *mut NewWindowManager {
+unsafe extern "C" fn impl_from_INewWindowManager(
+    iface: *mut INewWindowManager,
+) -> *mut NewWindowManager {
     CONTAINING_RECORD!(iface, NewWindowManager, INewWindowManager_iface)
 }
 unsafe extern "system" fn NewWindowManager_QueryInterface(
@@ -867,12 +941,7 @@ unsafe extern "system" fn NewWindowManager_QueryInterface(
     } else if IsEqualGUID!(&raw const IID_INewWindowManager, riid) != false {
         *ppv = &raw mut (*This).INewWindowManager_iface as *mut ::core::ffi::c_void;
     } else {
-        WARN!(
-            "(%p)->(%s %p)\n",
-            This,
-            debugstr_guid(riid),
-            ppv
-        );
+        WARN!("(%p)->(%s %p)\n", This, debugstr_guid(riid), ppv);
         *ppv = core::ptr::null_mut();
         return E_NOINTERFACE;
     }
@@ -892,12 +961,33 @@ unsafe extern "system" fn NewWindowManager_Release(iface: *mut INewWindowManager
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
     TRACE!("(%p)\n", This);
 
-    return IOleClientSite_Release(core::ptr::addr_of_mut!((*(*This).doc_host).IOleClientSite_iface));
+    return IOleClientSite_Release(core::ptr::addr_of_mut!(
+        (*(*This).doc_host).IOleClientSite_iface
+    ));
 }
 
-unsafe extern "system" fn NewWindowManager_EvaluateNewWindow(iface: *mut INewWindowManager, pszUrl: LPCWSTR, pszName: LPCWSTR, pszUrlContext: LPCWSTR, pszFeatures: LPCWSTR, fReplace: BOOL, dwFlags: DWORD, dwUserActionTime: DWORD) -> HRESULT {
+unsafe extern "system" fn NewWindowManager_EvaluateNewWindow(
+    iface: *mut INewWindowManager,
+    pszUrl: LPCWSTR,
+    pszName: LPCWSTR,
+    pszUrlContext: LPCWSTR,
+    pszFeatures: LPCWSTR,
+    fReplace: BOOL,
+    dwFlags: DWORD,
+    dwUserActionTime: DWORD,
+) -> HRESULT {
     let This: *mut NewWindowManager = impl_from_INewWindowManager(iface);
-    FIXME!("(%p)->(%s %s %s %s %x %lx %ld)\n", This, debugstr_w(pszUrl), debugstr_w(pszName), debugstr_w(pszUrlContext), debugstr_w(pszFeatures), fReplace, dwFlags, dwUserActionTime);
+    FIXME!(
+        "(%p)->(%s %s %s %s %x %lx %ld)\n",
+        This,
+        debugstr_w(pszUrl),
+        debugstr_w(pszName),
+        debugstr_w(pszUrlContext),
+        debugstr_w(pszFeatures),
+        fReplace,
+        dwFlags,
+        dwUserActionTime
+    );
     return S_OK;
 }
 #[no_mangle]

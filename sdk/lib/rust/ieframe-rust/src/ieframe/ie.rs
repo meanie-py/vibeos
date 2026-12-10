@@ -1,14 +1,14 @@
-use crate::ieframe::dochost::DocHost_Release;
-use crate::ieframe::navigate::HlinkFrame_QI;
 use crate::ieframe::dochost::deactivate_document;
+use crate::ieframe::dochost::refresh_document;
+use crate::ieframe::dochost::DocHost_Release;
+use crate::ieframe::iexplore::released_obj;
+use crate::ieframe::iexplore::update_ie_statustext;
 use crate::ieframe::navigate::get_location_url;
 use crate::ieframe::navigate::go_back;
 use crate::ieframe::navigate::go_forward;
 use crate::ieframe::navigate::go_home;
 use crate::ieframe::navigate::navigate_url;
-use crate::ieframe::dochost::refresh_document;
-use crate::ieframe::iexplore::released_obj;
-use crate::ieframe::iexplore::update_ie_statustext;
+use crate::ieframe::navigate::HlinkFrame_QI;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -16,7 +16,11 @@ unsafe extern "C" fn impl_from_IWebBrowser2(iface: *mut IWebBrowser2) -> *mut In
     CONTAINING_RECORD!(iface, InternetExplorer, IWebBrowser2_iface)
 }
 
-unsafe extern "system" fn InternetExplorer_QueryInterface(iface: *mut IWebBrowser2, riid: REFIID, ppv: *mut LPVOID) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_QueryInterface(
+    iface: *mut IWebBrowser2,
+    riid: REFIID,
+    ppv: *mut LPVOID,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
 
     *ppv = core::ptr::null_mut();
@@ -81,7 +85,10 @@ unsafe extern "system" fn InternetExplorer_Release(iface: *mut IWebBrowser2) -> 
 
     return ref_ as ULONG;
 }
-unsafe extern "system" fn InternetExplorer_GetTypeInfoCount(iface: *mut IWebBrowser2, pctinfo: *mut UINT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_GetTypeInfoCount(
+    iface: *mut IWebBrowser2,
+    pctinfo: *mut UINT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%p)\n", This, pctinfo);
 
@@ -110,9 +117,24 @@ unsafe extern "system" fn InternetExplorer_GetTypeInfo(
     return S_OK;
 }
 
-unsafe extern "system" fn InternetExplorer_GetIDsOfNames(iface: *mut IWebBrowser2, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_GetIDsOfNames(
+    iface: *mut IWebBrowser2,
+    riid: *const IID,
+    rgszNames: *mut LPOLESTR,
+    cNames: UINT,
+    lcid: LCID,
+    rgDispId: *mut DISPID,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    TRACE!("(%p)->(%s %p %d %ld %p)\n", This, debugstr_guid(riid), rgszNames, cNames, lcid, rgDispId);
+    TRACE!(
+        "(%p)->(%s %p %d %ld %p)\n",
+        This,
+        debugstr_guid(riid),
+        rgszNames,
+        cNames,
+        lcid,
+        rgDispId
+    );
     let mut typeinfo: *mut ITypeInfo = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -124,9 +146,30 @@ unsafe extern "system" fn InternetExplorer_GetIDsOfNames(iface: *mut IWebBrowser
     return ITypeInfo_GetIDsOfNames(typeinfo, rgszNames, cNames, rgDispId);
 }
 
-unsafe extern "system" fn InternetExplorer_Invoke(iface: *mut IWebBrowser2, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_Invoke(
+    iface: *mut IWebBrowser2,
+    dispIdMember: DISPID,
+    riid: *const IID,
+    lcid: LCID,
+    wFlags: WORD,
+    pDispParams: *mut DISPPARAMS,
+    pVarResult: *mut VARIANT,
+    pExepInfo: *mut EXCEPINFO,
+    puArgErr: *mut UINT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    TRACE!("(%p)->(%ld %s %ld %08x %p %p %p %p)\n", This, dispIdMember, debugstr_guid(riid), lcid, wFlags as i32, pDispParams, pVarResult, pExepInfo, puArgErr);
+    TRACE!(
+        "(%p)->(%ld %s %ld %08x %p %p %p %p)\n",
+        This,
+        dispIdMember,
+        debugstr_guid(riid),
+        lcid,
+        wFlags as i32,
+        pDispParams,
+        pVarResult,
+        pExepInfo,
+        puArgErr
+    );
     let mut typeinfo: *mut ITypeInfo = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -135,8 +178,16 @@ unsafe extern "system" fn InternetExplorer_Invoke(iface: *mut IWebBrowser2, disp
         return hres;
     }
 
-    return ITypeInfo_Invoke(typeinfo, core::ptr::addr_of_mut!((*This).IWebBrowser2_iface) as *mut _, dispIdMember, wFlags, pDispParams,
-            pVarResult, pExepInfo, puArgErr);
+    return ITypeInfo_Invoke(
+        typeinfo,
+        core::ptr::addr_of_mut!((*This).IWebBrowser2_iface) as *mut _,
+        dispIdMember,
+        wFlags,
+        pDispParams,
+        pVarResult,
+        pExepInfo,
+        puArgErr,
+    );
 }
 
 unsafe extern "system" fn InternetExplorer_GoBack(iface: *mut IWebBrowser2) -> HRESULT {
@@ -172,7 +223,15 @@ unsafe extern "system" fn InternetExplorer_Navigate(
     Headers: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    TRACE!("(%p)->(%s %s %s %s %s)\n", This, debugstr_w(szUrl), debugstr_variant(Flags), debugstr_variant(TargetFrameName), debugstr_variant(PostData), debugstr_variant(Headers));
+    TRACE!(
+        "(%p)->(%s %s %s %s %s)\n",
+        This,
+        debugstr_w(szUrl),
+        debugstr_variant(Flags),
+        debugstr_variant(TargetFrameName),
+        debugstr_variant(PostData),
+        debugstr_variant(Headers)
+    );
 
     return navigate_url(
         core::ptr::addr_of_mut!((*This).doc_host),
@@ -187,10 +246,16 @@ unsafe extern "system" fn InternetExplorer_Refresh(iface: *mut IWebBrowser2) -> 
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)\n", This);
 
-    return refresh_document(core::ptr::addr_of_mut!((*This).doc_host), core::ptr::null_mut());
+    return refresh_document(
+        core::ptr::addr_of_mut!((*This).doc_host),
+        core::ptr::null_mut(),
+    );
 }
 
-unsafe extern "system" fn InternetExplorer_Refresh2(iface: *mut IWebBrowser2, Level: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_Refresh2(
+    iface: *mut IWebBrowser2,
+    Level: *mut VARIANT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%s)\n", This, debugstr_variant(Level));
 
@@ -201,7 +266,10 @@ unsafe extern "system" fn InternetExplorer_Stop(iface: *mut IWebBrowser2) -> HRE
     FIXME!("(%p)\n", This);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_get_Application(iface: *mut IWebBrowser2, ppDisp: *mut *mut IDispatch) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Application(
+    iface: *mut IWebBrowser2,
+    ppDisp: *mut *mut IDispatch,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
@@ -215,9 +283,12 @@ unsafe extern "system" fn InternetExplorer_get_Parent(
     FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_get_Container(iface: *mut IWebBrowser2, ppDisp: *mut *mut IDispatch) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Container(
+    iface: *mut IWebBrowser2,
+    ppDisp: *mut *mut IDispatch,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    FIXME!("({:p})->({:p})\n", This, ppDisp);
+    FIXME!("(%p)->(%p)\n", This, ppDisp);
     return E_NOTIMPL;
 }
 
@@ -230,34 +301,47 @@ unsafe extern "system" fn InternetExplorer_get_Document(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_TopLevelContainer(iface: *mut IWebBrowser2, pBool: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_TopLevelContainer(
+    iface: *mut IWebBrowser2,
+    pBool: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pBool);
     let _ = pBool;
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_Type(iface: *mut IWebBrowser2, Type: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Type(
+    iface: *mut IWebBrowser2,
+    Type: *mut BSTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, Type);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_Left(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Left(
+    iface: *mut IWebBrowser2,
+    pl: *mut LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pl);
-    DPRINT1!("({:p})->({:p})\n", This, pl);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_Left(iface: *mut IWebBrowser2, Left: LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_Left(
+    iface: *mut IWebBrowser2,
+    Left: LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%ld)\n", This, Left);
-    ERR!("(%p)->(%ld)\n", This, Left);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_Top(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Top(
+    iface: *mut IWebBrowser2,
+    pl: *mut LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pl);
     return E_NOTIMPL;
@@ -269,31 +353,46 @@ unsafe extern "system" fn InternetExplorer_put_Top(iface: *mut IWebBrowser2, Top
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_Width(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Width(
+    iface: *mut IWebBrowser2,
+    pl: *mut LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pl);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_Width(iface: *mut IWebBrowser2, Width: LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_Width(
+    iface: *mut IWebBrowser2,
+    Width: LONG,
+) -> HRESULT {
     let mut This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%ld)\n", This, Width);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_Height(iface: *mut IWebBrowser2, pl: *mut LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Height(
+    iface: *mut IWebBrowser2,
+    pl: *mut LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pl);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_Height(iface: *mut IWebBrowser2, Height: LONG) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_Height(
+    iface: *mut IWebBrowser2,
+    Height: LONG,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%ld)\n", This, Height);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_LocationName(iface: *mut IWebBrowser2, LocationName: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_LocationName(
+    iface: *mut IWebBrowser2,
+    LocationName: *mut BSTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, LocationName);
     return E_NOTIMPL;
@@ -307,7 +406,10 @@ unsafe extern "system" fn InternetExplorer_get_LocationURL(
 
     return get_location_url(core::ptr::addr_of_mut!((*This).doc_host), LocationURL);
 }
-unsafe extern "system" fn InternetExplorer_get_Busy(iface: *mut IWebBrowser2, pBool: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Busy(
+    iface: *mut IWebBrowser2,
+    pBool: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%p)\n", This, pBool);
 
@@ -321,37 +423,51 @@ unsafe extern "system" fn InternetExplorer_Quit(iface: *mut IWebBrowser2) -> HRE
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_ClientToWindow(iface: *mut IWebBrowser2, pcx: *mut i32, pcy: *mut i32) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_ClientToWindow(
+    iface: *mut IWebBrowser2,
+    pcx: *mut i32,
+    pcy: *mut i32,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p %p)\n", This, pcx, pcy);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_PutProperty(iface: *mut IWebBrowser2, szProperty: BSTR, vtValue: VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_PutProperty(
+    iface: *mut IWebBrowser2,
+    szProperty: BSTR,
+    vtValue: VARIANT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_GetProperty(iface: *mut IWebBrowser2, szProperty: BSTR, pvtValue: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_GetProperty(
+    iface: *mut IWebBrowser2,
+    szProperty: BSTR,
+    pvtValue: *mut VARIANT,
+) -> HRESULT {
     let mut This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_w(szProperty), pvtValue);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_Name(iface: *mut IWebBrowser2, Name: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Name(
+    iface: *mut IWebBrowser2,
+    Name: *mut BSTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        FIXME!(
-            "(%p)->(%p)\n",
-            This,
-            Name,
-        );
+        FIXME!("(%p)->(%p)\n", This, Name,);
     }
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_HWND(iface: *mut IWebBrowser2, pHWND: *mut SHANDLE_PTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_HWND(
+    iface: *mut IWebBrowser2,
+    pHWND: *mut SHANDLE_PTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%p)\n", This, pHWND);
     *pHWND = (*This).frame_hwnd as SHANDLE_PTR;
@@ -367,34 +483,60 @@ unsafe extern "system" fn InternetExplorer_get_FullName(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_Path(iface: *mut IWebBrowser2, Path: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Path(
+    iface: *mut IWebBrowser2,
+    Path: *mut BSTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    FIXME!("({:p})->({:p})\n", This, Path);
+    FIXME!("(%p)->(%p)\n", This, Path);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_get_Visible(iface: *mut IWebBrowser2, pBool: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Visible(
+    iface: *mut IWebBrowser2,
+    pBool: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%p)\n", This, pBool);
 
-    *pBool = if IsWindowVisible((*This).frame_hwnd) != 0 { VARIANT_TRUE } else { VARIANT_FALSE } as VARIANT_BOOL;
+    *pBool = if IsWindowVisible((*This).frame_hwnd) != 0 {
+        VARIANT_TRUE
+    } else {
+        VARIANT_FALSE
+    } as VARIANT_BOOL;
     return S_OK;
 }
 
-unsafe extern "system" fn InternetExplorer_put_Visible(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_Visible(
+    iface: *mut IWebBrowser2,
+    Value: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%x)\n", This, Value as i32);
 
-    ShowWindow((*This).frame_hwnd, if Value != 0 { (SW_SHOW as i32) } else { (SW_HIDE as i32) });
+    ShowWindow(
+        (*This).frame_hwnd,
+        if Value != 0 {
+            (SW_SHOW as i32)
+        } else {
+            (SW_HIDE as i32)
+        },
+    );
 
     return S_OK;
 }
-unsafe extern "system" fn InternetExplorer_get_StatusBar(iface: *mut IWebBrowser2, pBool: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_StatusBar(
+    iface: *mut IWebBrowser2,
+    pBool: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pBool);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_StatusBar(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_StatusBar(
+    iface: *mut IWebBrowser2,
+    Value: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%x)\n", This, Value as i32);
     return E_NOTIMPL;
@@ -408,39 +550,50 @@ unsafe extern "system" fn InternetExplorer_get_StatusText(
     if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        FIXME!(
-            "(%p)->(%p)\n",
-            This,
-            StatusText
-        );
+        FIXME!("(%p)->(%p)\n", This, StatusText);
     }
     E_NOTIMPL
 }
-unsafe extern "system" fn InternetExplorer_put_StatusText(iface: *mut IWebBrowser2, StatusText: BSTR) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_StatusText(
+    iface: *mut IWebBrowser2,
+    StatusText: BSTR,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%s)\n", This, debugstr_w(StatusText));
 
     return update_ie_statustext(This, StatusText);
 }
-unsafe extern "system" fn InternetExplorer_get_ToolBar(iface: *mut IWebBrowser2, Value: *mut i32) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_ToolBar(
+    iface: *mut IWebBrowser2,
+    Value: *mut i32,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, Value);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_ToolBar(iface: *mut IWebBrowser2, Value: i32) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_ToolBar(
+    iface: *mut IWebBrowser2,
+    Value: i32,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%d)\n", This, Value);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_MenuBar(iface: *mut IWebBrowser2, Value: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_MenuBar(
+    iface: *mut IWebBrowser2,
+    Value: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, Value);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_MenuBar(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_MenuBar(
+    iface: *mut IWebBrowser2,
+    Value: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     TRACE!("(%p)->(%x)\n", This, Value as i32);
     let mut menu: HMENU = core::ptr::null_mut();
@@ -464,24 +617,38 @@ unsafe extern "system" fn InternetExplorer_get_FullScreen(
     if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        FIXME!(
-            "(%p)->(%p)\n",
-            This,
-            pbFullScreen
-        );
+        FIXME!("(%p)->(%p)\n", This, pbFullScreen);
     }
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_put_FullScreen(iface: *mut IWebBrowser2, bFullScreen: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_FullScreen(
+    iface: *mut IWebBrowser2,
+    bFullScreen: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%x)\n", This, bFullScreen as i32);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_Navigate2(iface: *mut IWebBrowser2, URL: *mut VARIANT, Flags: *mut VARIANT, TargetFrameName: *mut VARIANT, PostData: *mut VARIANT, Headers: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_Navigate2(
+    iface: *mut IWebBrowser2,
+    URL: *mut VARIANT,
+    Flags: *mut VARIANT,
+    TargetFrameName: *mut VARIANT,
+    PostData: *mut VARIANT,
+    Headers: *mut VARIANT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    TRACE!("(%p)->(%s %s %s %s %s)\n", This, debugstr_variant(URL), debugstr_variant(Flags), debugstr_variant(TargetFrameName), debugstr_variant(PostData), debugstr_variant(Headers));
+    TRACE!(
+        "(%p)->(%s %s %s %s %s)\n",
+        This,
+        debugstr_variant(URL),
+        debugstr_variant(Flags),
+        debugstr_variant(TargetFrameName),
+        debugstr_variant(PostData),
+        debugstr_variant(Headers)
+    );
 
     if (URL).is_null() {
         return S_OK;
@@ -491,33 +658,74 @@ unsafe extern "system" fn InternetExplorer_Navigate2(iface: *mut IWebBrowser2, U
         return E_INVALIDARG;
     }
 
-    return navigate_url(&raw mut (*This).doc_host, V_BSTR!(URL), Flags, TargetFrameName, PostData, Headers);
+    return navigate_url(
+        &raw mut (*This).doc_host,
+        V_BSTR!(URL),
+        Flags,
+        TargetFrameName,
+        PostData,
+        Headers,
+    );
 }
-unsafe extern "system" fn InternetExplorer_QueryStatusWB(iface: *mut IWebBrowser2, cmdID: OLECMDID, pcmdf: *mut OLECMDF) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_QueryStatusWB(
+    iface: *mut IWebBrowser2,
+    cmdID: OLECMDID,
+    pcmdf: *mut OLECMDF,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%d %p)\n", This, cmdID, pcmdf);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_ExecWB(iface: *mut IWebBrowser2, cmdID: OLECMDID, cmdexecopt: OLECMDEXECOPT, pvaIn: *mut VARIANT, pvaOut: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_ExecWB(
+    iface: *mut IWebBrowser2,
+    cmdID: OLECMDID,
+    cmdexecopt: OLECMDEXECOPT,
+    pvaIn: *mut VARIANT,
+    pvaOut: *mut VARIANT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    WINE_FIXME!("(%p)->(%d %d %s %p)\n", This, cmdID as u32, cmdexecopt as u32, debugstr_variant(pvaIn), pvaOut);
+    WINE_FIXME!(
+        "(%p)->(%d %d %s %p)\n",
+        This,
+        cmdID as u32,
+        cmdexecopt as u32,
+        debugstr_variant(pvaIn),
+        pvaOut
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_ShowBrowserBar(iface: *mut IWebBrowser2, pvaClsid: *mut VARIANT, pvarShow: *mut VARIANT, pvarSize: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_ShowBrowserBar(
+    iface: *mut IWebBrowser2,
+    pvaClsid: *mut VARIANT,
+    pvarShow: *mut VARIANT,
+    pvarSize: *mut VARIANT,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
-    FIXME!("(%p)->(%s %s %s)\n", This, debugstr_variant(pvaClsid), debugstr_variant(pvarShow), debugstr_variant(pvarSize));
+    FIXME!(
+        "(%p)->(%s %s %s)\n",
+        This,
+        debugstr_variant(pvaClsid),
+        debugstr_variant(pvarShow),
+        debugstr_variant(pvarSize)
+    );
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_ReadyState(iface: *mut IWebBrowser2, lpReadyState: *mut READYSTATE) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_ReadyState(
+    iface: *mut IWebBrowser2,
+    lpReadyState: *mut READYSTATE,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, lpReadyState);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_Offline(iface: *mut IWebBrowser2, pbOffline: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Offline(
+    iface: *mut IWebBrowser2,
+    pbOffline: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pbOffline);
     E_NOTIMPL
@@ -556,64 +764,97 @@ unsafe extern "system" fn InternetExplorer_get_RegisterAsBrowser(
     FIXME!("(%p)->(%p)\n", This, pbRegister);
     E_NOTIMPL
 }
-unsafe extern "system" fn InternetExplorer_put_RegisterAsBrowser(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_RegisterAsBrowser(
+    iface: *mut IWebBrowser2,
+    bRegister: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     WINE_FIXME!("(%p)->(%x)\n", This, bRegister as i32);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_get_RegisterAsDropTarget(iface: *mut IWebBrowser2, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_RegisterAsDropTarget(
+    iface: *mut IWebBrowser2,
+    pbRegister: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pbRegister);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_put_RegisterAsDropTarget(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_RegisterAsDropTarget(
+    iface: *mut IWebBrowser2,
+    bRegister: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%x)\n", This, bRegister as i32);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_TheaterMode(iface: *mut IWebBrowser2, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_TheaterMode(
+    iface: *mut IWebBrowser2,
+    pbRegister: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, pbRegister);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn InternetExplorer_put_TheaterMode(iface: *mut IWebBrowser2, bRegister: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_TheaterMode(
+    iface: *mut IWebBrowser2,
+    bRegister: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%x)\n", This, bRegister as i32);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_AddressBar(iface: *mut IWebBrowser2, Value: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_AddressBar(
+    iface: *mut IWebBrowser2,
+    Value: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, Value);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_put_AddressBar(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_AddressBar(
+    iface: *mut IWebBrowser2,
+    Value: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%x)\n", This, Value as i32);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn InternetExplorer_get_Resizable(iface: *mut IWebBrowser2, Value: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_get_Resizable(
+    iface: *mut IWebBrowser2,
+    Value: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     FIXME!("(%p)->(%p)\n", This, Value);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn InternetExplorer_put_Resizable(iface: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn InternetExplorer_put_Resizable(
+    iface: *mut IWebBrowser2,
+    Value: VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut InternetExplorer = impl_from_IWebBrowser2(iface);
     WINE_FIXME!("(%p)->(%x)\n", This, Value as i32);
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn impl_from_IExternalConnection(iface: *mut IExternalConnection) -> *mut InternetExplorer {
+unsafe extern "C" fn impl_from_IExternalConnection(
+    iface: *mut IExternalConnection,
+) -> *mut InternetExplorer {
     return CONTAINING_RECORD!(iface, InternetExplorer, IExternalConnection_iface);
 }
 #[no_mangle]
-pub unsafe extern "C" fn release_extern_ref(This: *mut InternetExplorer, last_closes: BOOL) -> DWORD {
-    let ref_: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).extern_ref) as *mut LONG) as LONG;
+pub unsafe extern "C" fn release_extern_ref(
+    This: *mut InternetExplorer,
+    last_closes: BOOL,
+) -> DWORD {
+    let ref_: LONG =
+        InterlockedDecrement(core::ptr::addr_of_mut!((*This).extern_ref) as *mut LONG) as LONG;
 
     if ref_ != 0 {
         return ref_ as DWORD;
@@ -628,9 +869,17 @@ pub unsafe extern "C" fn release_extern_ref(This: *mut InternetExplorer, last_cl
     return ref_ as DWORD;
 }
 
-unsafe extern "system" fn ExternalConnection_QueryInterface(iface: *mut IExternalConnection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn ExternalConnection_QueryInterface(
+    iface: *mut IExternalConnection,
+    riid: REFIID,
+    ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
     let mut This: *mut InternetExplorer = impl_from_IExternalConnection(iface);
-    return IWebBrowser2_QueryInterface(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface), riid, ppv);
+    return IWebBrowser2_QueryInterface(
+        core::ptr::addr_of_mut!((*This).IWebBrowser2_iface),
+        riid,
+        ppv,
+    );
 }
 
 unsafe extern "system" fn ExternalConnection_AddRef(iface: *mut IExternalConnection) -> ULONG {
@@ -643,7 +892,11 @@ unsafe extern "system" fn ExternalConnection_Release(iface: *mut IExternalConnec
     return IWebBrowser2_Release(core::ptr::addr_of_mut!((*This).IWebBrowser2_iface));
 }
 
-unsafe extern "system" fn ExternalConnection_AddConnection(iface: *mut IExternalConnection, extconn: DWORD, reserved: DWORD) -> DWORD {
+unsafe extern "system" fn ExternalConnection_AddConnection(
+    iface: *mut IExternalConnection,
+    extconn: DWORD,
+    reserved: DWORD,
+) -> DWORD {
     let This: *mut InternetExplorer = impl_from_IExternalConnection(iface);
     TRACE!("(%p)->(%lx %lx)\n", This, extconn, reserved);
 
@@ -654,9 +907,20 @@ unsafe extern "system" fn ExternalConnection_AddConnection(iface: *mut IExternal
     return (InterlockedIncrement(core::ptr::addr_of_mut!((*This).extern_ref))) as DWORD;
 }
 
-unsafe extern "system" fn ExternalConnection_ReleaseConnection(iface: *mut IExternalConnection, extconn: DWORD, reserved: DWORD, fLastReleaseCloses: BOOL) -> DWORD {
+unsafe extern "system" fn ExternalConnection_ReleaseConnection(
+    iface: *mut IExternalConnection,
+    extconn: DWORD,
+    reserved: DWORD,
+    fLastReleaseCloses: BOOL,
+) -> DWORD {
     let This: *mut InternetExplorer = impl_from_IExternalConnection(iface);
-    TRACE!("(%p)->(%lx %lx %x)\n", This, extconn, reserved, fLastReleaseCloses);
+    TRACE!(
+        "(%p)->(%lx %lx %x)\n",
+        This,
+        extconn,
+        reserved,
+        fLastReleaseCloses
+    );
 
     if extconn != EXTCONN_STRONG {
         return 0;
@@ -665,7 +929,9 @@ unsafe extern "system" fn ExternalConnection_ReleaseConnection(iface: *mut IExte
     return release_extern_ref(This, fLastReleaseCloses);
 }
 
-unsafe extern "C" fn impl_from_IServiceProvider(iface: *mut IServiceProvider) -> *mut InternetExplorer {
+unsafe extern "C" fn impl_from_IServiceProvider(
+    iface: *mut IServiceProvider,
+) -> *mut InternetExplorer {
     return CONTAINING_RECORD!(iface, InternetExplorer, IServiceProvider_iface);
 }
 unsafe extern "system" fn IEServiceProvider_QueryInterface(

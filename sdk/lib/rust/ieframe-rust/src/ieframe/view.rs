@@ -39,22 +39,54 @@ unsafe extern "system" fn ViewObject_Draw(
     return S_OK;
 }
 
-unsafe extern "system" fn ViewObject_GetColorSet(iface: *mut IViewObject2, dwAspect: DWORD, lindex: LONG, pvAspect: LPVOID, ptd: *mut DVTARGETDEVICE, hicTargetDev: HDC, ppColorSet: *mut *mut LOGPALETTE) -> HRESULT {
+unsafe extern "system" fn ViewObject_GetColorSet(
+    iface: *mut IViewObject2,
+    dwAspect: DWORD,
+    lindex: LONG,
+    pvAspect: LPVOID,
+    ptd: *mut DVTARGETDEVICE,
+    hicTargetDev: HDC,
+    ppColorSet: *mut *mut LOGPALETTE,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IViewObject2(iface);
-    FIXME!("(%p)->(%ld %ld %p %p %p %p)\n", This, dwAspect, lindex, pvAspect, ptd, hicTargetDev, ppColorSet);
+    FIXME!(
+        "(%p)->(%ld %ld %p %p %p %p)\n",
+        This,
+        dwAspect,
+        lindex,
+        pvAspect,
+        ptd,
+        hicTargetDev,
+        ppColorSet
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn ViewObject_Freeze(iface: *mut IViewObject2, dwDrawAspect: DWORD, lindex: LONG, pvAspect: LPVOID, pdwFreeze: *mut DWORD) -> HRESULT {
+unsafe extern "system" fn ViewObject_Freeze(
+    iface: *mut IViewObject2,
+    dwDrawAspect: DWORD,
+    lindex: LONG,
+    pvAspect: LPVOID,
+    pdwFreeze: *mut DWORD,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IViewObject2(iface);
-    FIXME!("(%p)->(%ld %ld %p %p)\n", This, dwDrawAspect, lindex, pvAspect, pdwFreeze);
+    FIXME!(
+        "(%p)->(%ld %ld %p %p)\n",
+        This,
+        dwDrawAspect,
+        lindex,
+        pvAspect,
+        pdwFreeze
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn ViewObject_Unfreeze(iface: *mut IViewObject2, dwFreeze: DWORD) -> HRESULT {
+unsafe extern "system" fn ViewObject_Unfreeze(
+    iface: *mut IViewObject2,
+    dwFreeze: DWORD,
+) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IViewObject2(iface);
     FIXME!("(%p)->(%ld)\n", This, dwFreeze);
-    ERR!("(%p)->(%ld)\n", This, dwFreeze);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ViewObject_SetAdvise(
@@ -83,23 +115,47 @@ unsafe extern "system" fn ViewObject_SetAdvise(
     S_OK
 }
 
-unsafe extern "system" fn ViewObject_GetAdvise(iface: *mut IViewObject2, pAspects: *mut DWORD, pAdvf: *mut DWORD, ppAdvSink: *mut *mut IAdviseSink) -> HRESULT {
+unsafe extern "system" fn ViewObject_GetAdvise(
+    iface: *mut IViewObject2,
+    pAspects: *mut DWORD,
+    pAdvf: *mut DWORD,
+    ppAdvSink: *mut *mut IAdviseSink,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IViewObject2(iface);
     TRACE!("(%p)->(%p %p %p)\n", This, pAspects, pAdvf, ppAdvSink);
 
-    if !pAspects.is_null() { *pAspects = (*This).sink_aspects; }
-    if !pAdvf.is_null() { *pAdvf = (*This).sink_flags; }
+    if !pAspects.is_null() {
+        *pAspects = (*This).sink_aspects;
+    }
+    if !pAdvf.is_null() {
+        *pAdvf = (*This).sink_flags;
+    }
     if !ppAdvSink.is_null() {
         *ppAdvSink = (*This).sink;
-        if !(*ppAdvSink).is_null() { IAdviseSink_AddRef(*ppAdvSink); }
+        if !(*ppAdvSink).is_null() {
+            IAdviseSink_AddRef(*ppAdvSink);
+        }
     }
 
     return S_OK;
 }
 
-unsafe extern "system" fn ViewObject_GetExtent(iface: *mut IViewObject2, dwAspect: DWORD, lindex: LONG, ptd: *mut DVTARGETDEVICE, lpsizel: LPSIZEL) -> HRESULT {
+unsafe extern "system" fn ViewObject_GetExtent(
+    iface: *mut IViewObject2,
+    dwAspect: DWORD,
+    lindex: LONG,
+    ptd: *mut DVTARGETDEVICE,
+    lpsizel: LPSIZEL,
+) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IViewObject2(iface);
-    FIXME!("(%p)->(%ld %ld %p %p)\n", This, dwAspect, lindex, ptd, lpsizel);
+    FIXME!(
+        "(%p)->(%ld %ld %p %p)\n",
+        This,
+        dwAspect,
+        lindex,
+        ptd,
+        lpsizel
+    );
     return E_NOTIMPL;
 }
 unsafe extern "C" fn impl_from_IDataObject(iface: *mut IDataObject) -> *mut WebBrowser {
@@ -123,37 +179,61 @@ unsafe extern "system" fn DataObject_Release(iface: LPDATAOBJECT) -> ULONG {
     return IUnknown_Release((*This).hlink_frame.outer);
 }
 
-unsafe extern "system" fn DataObject_GetData(iface: LPDATAOBJECT, pformatetcIn: LPFORMATETC, pmedium: *mut STGMEDIUM) -> HRESULT {
+unsafe extern "system" fn DataObject_GetData(
+    iface: LPDATAOBJECT,
+    pformatetcIn: LPFORMATETC,
+    pmedium: *mut STGMEDIUM,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn DataObject_GetDataHere(iface: LPDATAOBJECT, pformatetc: LPFORMATETC, pmedium: *mut STGMEDIUM) -> HRESULT {
+unsafe extern "system" fn DataObject_GetDataHere(
+    iface: LPDATAOBJECT,
+    pformatetc: LPFORMATETC,
+    pmedium: *mut STGMEDIUM,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DataObject_QueryGetData(iface: LPDATAOBJECT, pformatetc: LPFORMATETC) -> HRESULT {
+unsafe extern "system" fn DataObject_QueryGetData(
+    iface: LPDATAOBJECT,
+    pformatetc: LPFORMATETC,
+) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn DataObject_GetCanonicalFormatEtc(iface: LPDATAOBJECT, pformatectIn: LPFORMATETC, pformatetcOut: LPFORMATETC) -> HRESULT {
+unsafe extern "system" fn DataObject_GetCanonicalFormatEtc(
+    iface: LPDATAOBJECT,
+    pformatectIn: LPFORMATETC,
+    pformatetcOut: LPFORMATETC,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DataObject_SetData(iface: LPDATAOBJECT, pformatetc: LPFORMATETC, pmedium: *mut STGMEDIUM, fRelease: BOOL) -> HRESULT {
+unsafe extern "system" fn DataObject_SetData(
+    iface: LPDATAOBJECT,
+    pformatetc: LPFORMATETC,
+    pmedium: *mut STGMEDIUM,
+    fRelease: BOOL,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DataObject_EnumFormatEtc(iface: LPDATAOBJECT, dwDirection: DWORD, ppenumFormatEtc: *mut *mut IEnumFORMATETC) -> HRESULT {
+unsafe extern "system" fn DataObject_EnumFormatEtc(
+    iface: LPDATAOBJECT,
+    dwDirection: DWORD,
+    ppenumFormatEtc: *mut *mut IEnumFORMATETC,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
@@ -171,13 +251,19 @@ unsafe extern "system" fn DataObject_DAdvise(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DataObject_DUnadvise(iface: LPDATAOBJECT, dwConnection: DWORD) -> HRESULT {
+unsafe extern "system" fn DataObject_DUnadvise(
+    iface: LPDATAOBJECT,
+    dwConnection: DWORD,
+) -> HRESULT {
     let mut This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn DataObject_EnumDAdvise(iface: LPDATAOBJECT, ppenumAdvise: *mut *mut IEnumSTATDATA) -> HRESULT {
+unsafe extern "system" fn DataObject_EnumDAdvise(
+    iface: LPDATAOBJECT,
+    ppenumAdvise: *mut *mut IEnumSTATDATA,
+) -> HRESULT {
     let This: *mut WebBrowser = impl_from_IDataObject(iface as *mut IDataObject);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;

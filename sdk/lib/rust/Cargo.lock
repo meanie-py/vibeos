@@ -9519,7 +9519,7 @@ dependencies = [
 name = "shdocvw-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 

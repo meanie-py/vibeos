@@ -1,7 +1,10 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 #[no_mangle]
-pub unsafe extern "C" fn get_window(doc_host: *mut DocHost, ret: *mut *mut IHTMLWindow2) -> HRESULT {
+pub unsafe extern "C" fn get_window(
+    doc_host: *mut DocHost,
+    ret: *mut *mut IHTMLWindow2,
+) -> HRESULT {
     let mut doc_obj: *mut IHTMLDocument2 = core::ptr::null_mut::<IHTMLDocument2>();
     let mut hres: HRESULT = 0;
 
@@ -79,19 +82,41 @@ unsafe extern "system" fn IEHTMLWindow2_GetTypeInfoCount(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_GetTypeInfo(iface: *mut IHTMLWindow2, iTInfo: UINT, lcid: LCID, ppTInfo: *mut *mut ITypeInfo) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_GetTypeInfo(
+    iface: *mut IHTMLWindow2,
+    iTInfo: UINT,
+    lcid: LCID,
+    ppTInfo: *mut *mut ITypeInfo,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_GetIDsOfNames(iface: *mut IHTMLWindow2, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_GetIDsOfNames(
+    iface: *mut IHTMLWindow2,
+    riid: *const IID,
+    rgszNames: *mut LPOLESTR,
+    cNames: UINT,
+    lcid: LCID,
+    rgDispId: *mut DISPID,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_Invoke(iface: *mut IHTMLWindow2, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_Invoke(
+    iface: *mut IHTMLWindow2,
+    dispIdMember: DISPID,
+    riid: *const IID,
+    lcid: LCID,
+    wFlags: WORD,
+    pDispParams: *mut DISPPARAMS,
+    pVarResult: *mut VARIANT,
+    pExcepInfo: *mut EXCEPINFO,
+    puArgErr: *mut UINT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
@@ -103,29 +128,46 @@ unsafe extern "system" fn IEHTMLWindow2_item(
     pvarResult: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %p)\n", This, debugstr_variant(pvarIndex), pvarResult);
+    FIXME!(
+        "(%p)->(%s %p)\n",
+        This,
+        debugstr_variant(pvarIndex),
+        pvarResult
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_length(iface: *mut IHTMLWindow2, p: *mut LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_length(
+    iface: *mut IHTMLWindow2,
+    p: *mut LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_frames(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLFramesCollection2) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_frames(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLFramesCollection2,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn IEHTMLWindow2_put_defaultStatus(iface: *mut IHTMLWindow2, v: BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_defaultStatus(
+    iface: *mut IHTMLWindow2,
+    v: BSTR,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%s)\n", This, debugstr_w(v));
     let _ = (This, v);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_defaultStatus(iface: *mut IHTMLWindow2, p: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_defaultStatus(
+    iface: *mut IHTMLWindow2,
+    p: *mut BSTR,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
@@ -138,17 +180,36 @@ unsafe extern "system" fn IEHTMLWindow2_put_status(iface: *mut IHTMLWindow2, v: 
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_status(iface: *mut IHTMLWindow2, p: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_status(
+    iface: *mut IHTMLWindow2,
+    p: *mut BSTR,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_setTimeout(iface: *mut IHTMLWindow2, expression: BSTR, msec: LONG, language: *mut VARIANT, timerID: *mut LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_setTimeout(
+    iface: *mut IHTMLWindow2,
+    expression: BSTR,
+    msec: LONG,
+    language: *mut VARIANT,
+    timerID: *mut LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    WINE_FIXME!("(%p)->(%s %ld %s %p)\n", This, debugstr_w(expression), msec, debugstr_variant(language), timerID);
+    WINE_FIXME!(
+        "(%p)->(%s %ld %s %p)\n",
+        This,
+        debugstr_w(expression),
+        msec,
+        debugstr_variant(language),
+        timerID
+    );
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_clearTimeout(iface: *mut IHTMLWindow2, timerID: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_clearTimeout(
+    iface: *mut IHTMLWindow2,
+    timerID: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld)\n", This, timerID);
     E_NOTIMPL
@@ -179,21 +240,36 @@ unsafe extern "system" fn IEHTMLWindow2_prompt(
     textdata: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %s %p)\n", This, debugstr_w(message), debugstr_w(dststr), textdata);
+    FIXME!(
+        "(%p)->(%s %s %p)\n",
+        This,
+        debugstr_w(message),
+        debugstr_w(dststr),
+        textdata
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_Image(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLImageElementFactory) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_Image(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLImageElementFactory,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_location(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLLocation) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_location(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLLocation,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_history(iface: *mut IHTMLWindow2, p: *mut *mut IOmHistory) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_history(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IOmHistory,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     WINE_FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
@@ -209,18 +285,27 @@ unsafe extern "system" fn IEHTMLWindow2_close(iface: *mut IHTMLWindow2) -> HRESU
 
     return IWebBrowser2_put_Visible((*(*This).doc_host).wb, VARIANT_FALSE);
 }
-unsafe extern "system" fn IEHTMLWindow2_put_opener(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_opener(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw const v));
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_opener(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_opener(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_navigator(iface: *mut IHTMLWindow2, p: *mut *mut IOmNavigator) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_navigator(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IOmNavigator,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
@@ -230,12 +315,18 @@ unsafe extern "system" fn IEHTMLWindow2_put_name(iface: *mut IHTMLWindow2, v: BS
     FIXME!("(%p)->(%s)\n", This, debugstr_w(v));
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_name(iface: *mut IHTMLWindow2, p: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_name(
+    iface: *mut IHTMLWindow2,
+    p: *mut BSTR,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_parent(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLWindow2) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_parent(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLWindow2,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
@@ -250,22 +341,38 @@ unsafe extern "system" fn IEHTMLWindow2_open(
     pomWindowResult: *mut *mut IHTMLWindow2,
 ) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %s %s %x %p)\n", This, debugstr_w(url), debugstr_w(name), debugstr_w(features), replace as i32, pomWindowResult);
+    FIXME!(
+        "(%p)->(%s %s %s %x %p)\n",
+        This,
+        debugstr_w(url),
+        debugstr_w(name),
+        debugstr_w(features),
+        replace as i32,
+        pomWindowResult
+    );
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_self(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLWindow2) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_self(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLWindow2,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_top(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLWindow2) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_top(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLWindow2,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
-    ERR!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_window(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLWindow2) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_window(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLWindow2,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
@@ -276,93 +383,147 @@ unsafe extern "system" fn IEHTMLWindow2_navigate(iface: *mut IHTMLWindow2, url: 
     FIXME!("(%p)->(%s)\n", This, debugstr_w(url));
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onfocus(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onfocus(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onfocus(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onfocus(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onblur(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onblur(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     let _ = (This, v);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onblur(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onblur(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onload(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onload(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onload(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onload(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_put_onbeforeunload(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onbeforeunload(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onbeforeunload(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onbeforeunload(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onunload(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onunload(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onunload(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onunload(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     let _ = p;
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_put_onhelp(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onhelp(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw const v));
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_onhelp(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onhelp(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_put_onerror(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onerror(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     let _ = (This, v, E_NOTIMPL);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_onerror(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onerror(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onresize(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onresize(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     let _ = &v;
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onresize(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onresize(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_onscroll(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_onscroll(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_onscroll(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_onscroll(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
@@ -390,39 +551,74 @@ unsafe extern "system" fn IEHTMLWindow2_get_document(
     return hres;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_event(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLEventObj) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_event(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLEventObj,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
-    ERR!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get__newEnum(iface: *mut IHTMLWindow2, p: *mut *mut IUnknown) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get__newEnum(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IUnknown,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     let _ = p;
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_showModalDialog(iface: *mut IHTMLWindow2, dialog: BSTR, varArgIn: *mut VARIANT, varOptions: *mut VARIANT, varArgOut: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_showModalDialog(
+    iface: *mut IHTMLWindow2,
+    dialog: BSTR,
+    varArgIn: *mut VARIANT,
+    varOptions: *mut VARIANT,
+    varArgOut: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %s %s %p)\n", This, debugstr_w(dialog), debugstr_variant(varArgIn), debugstr_variant(varOptions), varArgOut);
+    FIXME!(
+        "(%p)->(%s %s %s %p)\n",
+        This,
+        debugstr_w(dialog),
+        debugstr_variant(varArgIn),
+        debugstr_variant(varOptions),
+        varArgOut
+    );
     impl_from_IHTMLWindow2(iface);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_showHelp(iface: *mut IHTMLWindow2, helpURL: BSTR, mut helpArg: VARIANT, features: BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_showHelp(
+    iface: *mut IHTMLWindow2,
+    helpURL: BSTR,
+    mut helpArg: VARIANT,
+    features: BSTR,
+) -> HRESULT {
     let mut This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    WINE_FIXME!("(%p)->(%s %s %s)\n", This, debugstr_w(helpURL as *const u16), debugstr_variant(&raw mut helpArg), debugstr_w(features as *const u16));
+    WINE_FIXME!(
+        "(%p)->(%s %s %s)\n",
+        This,
+        debugstr_w(helpURL as *const u16),
+        debugstr_variant(&raw mut helpArg),
+        debugstr_w(features as *const u16)
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_screen(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLScreen) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_screen(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLScreen,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_Option(iface: *mut IHTMLWindow2, p: *mut *mut IHTMLOptionElementFactory) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_Option(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IHTMLOptionElementFactory,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
@@ -434,7 +630,10 @@ unsafe extern "system" fn IEHTMLWindow2_focus(iface: *mut IHTMLWindow2) -> HRESU
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_closed(iface: *mut IHTMLWindow2, p: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_closed(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT_BOOL,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL
@@ -446,86 +645,155 @@ unsafe extern "system" fn IEHTMLWindow2_blur(iface: *mut IHTMLWindow2) -> HRESUL
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_scroll(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_scroll(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_get_clientInformation(iface: *mut IHTMLWindow2, p: *mut *mut IOmNavigator) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_clientInformation(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IOmNavigator,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_setInterval(iface: *mut IHTMLWindow2, expression: BSTR, msec: LONG, language: *mut VARIANT, timerID: *mut LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_setInterval(
+    iface: *mut IHTMLWindow2,
+    expression: BSTR,
+    msec: LONG,
+    language: *mut VARIANT,
+    timerID: *mut LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %ld %s %p)\n", This, debugstr_w(expression), msec, debugstr_variant(language), timerID);
-    ERR!("(%p)->(%s %ld %s %p)\n", This, debugstr_w(expression), msec, debugstr_variant(language), timerID);
+    FIXME!(
+        "(%p)->(%s %ld %s %p)\n",
+        This,
+        debugstr_w(expression),
+        msec,
+        debugstr_variant(language),
+        timerID
+    );
     E_NOTIMPL
 }
 
-unsafe extern "system" fn IEHTMLWindow2_clearInterval(iface: *mut IHTMLWindow2, timerID: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_clearInterval(
+    iface: *mut IHTMLWindow2,
+    timerID: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld)\n", This, timerID);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_put_offscreenBuffering(iface: *mut IHTMLWindow2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_put_offscreenBuffering(
+    iface: *mut IHTMLWindow2,
+    v: VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     let _ = This;
     let _ = &v;
     E_NOTIMPL
 }
 
-unsafe extern "system" fn IEHTMLWindow2_get_offscreenBuffering(iface: *mut IHTMLWindow2, p: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_offscreenBuffering(
+    iface: *mut IHTMLWindow2,
+    p: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_execScript(iface: *mut IHTMLWindow2, scode: BSTR, language: BSTR, pvarRet: *mut VARIANT) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_execScript(
+    iface: *mut IHTMLWindow2,
+    scode: BSTR,
+    language: BSTR,
+    pvarRet: *mut VARIANT,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
-    FIXME!("(%p)->(%s %s %p)\n", This, debugstr_w(scode), debugstr_w(language as *const WCHAR), pvarRet);
+    FIXME!(
+        "(%p)->(%s %s %p)\n",
+        This,
+        debugstr_w(scode),
+        debugstr_w(language as *const WCHAR),
+        pvarRet
+    );
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_toString(iface: *mut IHTMLWindow2, String: *mut BSTR) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_toString(
+    iface: *mut IHTMLWindow2,
+    String: *mut BSTR,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%p)\n", This, String);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_scrollBy(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_scrollBy(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn IEHTMLWindow2_scrollTo(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_scrollTo(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_moveTo(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_moveTo(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_moveBy(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_moveBy(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     E_NOTIMPL
 }
 
-unsafe extern "system" fn IEHTMLWindow2_resizeTo(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_resizeTo(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn IEHTMLWindow2_resizeBy(iface: *mut IHTMLWindow2, x: LONG, y: LONG) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_resizeBy(
+    iface: *mut IHTMLWindow2,
+    x: LONG,
+    y: LONG,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     FIXME!("(%p)->(%ld %ld)\n", This, x, y);
     E_NOTIMPL
 }
-unsafe extern "system" fn IEHTMLWindow2_get_external(iface: *mut IHTMLWindow2, p: *mut *mut IDispatch) -> HRESULT {
+unsafe extern "system" fn IEHTMLWindow2_get_external(
+    iface: *mut IHTMLWindow2,
+    p: *mut *mut IDispatch,
+) -> HRESULT {
     let This: *mut IEHTMLWindow = impl_from_IHTMLWindow2(iface);
     WINE_FIXME!("(%p)->(%p)\n", This, p);
     E_NOTIMPL

@@ -5112,7 +5112,7 @@ unsafe extern "system" fn d3d_device7_GetViewport_FPUPreserve(
 unsafe extern "C" fn d3d_device7_SetMaterial(iface: *mut IDirect3DDevice7, material: *mut D3DMATERIAL7) -> HRESULT {
     let device: *mut d3d_device = impl_from_IDirect3DDevice7(iface);
 
-    TRACE!("iface {:p}, material {:p}.\n", iface, material);
+    TRACE!("iface %p, material %p.\n", iface, material);
 
     if material.is_null() {
         return DDERR_INVALIDPARAMS;
