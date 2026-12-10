@@ -3775,6 +3775,7 @@ win32ss/CMakeLists.txt	1	# gdi/eng/engwindow.c # replaced by Rust (cohabitation,
 win32ss/CMakeLists.txt	1	# gdi/eng/error.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/error.rs) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/float.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/float.rs) — cohabitation (EngSave still C, scanner gap)
 win32ss/CMakeLists.txt	1	# gdi/eng/gradient.c # replaced by Rust (cohabitation, bisect iter 12)
+win32ss/CMakeLists.txt	1	# gdi/eng/i386/floatobj.c # replaced by Rust (win32k-rust/src/floatobj.rs FLOATOBJ_GetLong) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/ldevobj.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/ldevobj.rs) — cohabitation [Phase 2c: LDEVOBJ driver-load layer]
 win32ss/CMakeLists.txt	1	# gdi/eng/lineto.c # replaced by Rust (lineto.rs) — cohabitation [wave 2 sweep]
 win32ss/CMakeLists.txt	1	# gdi/eng/mapping.c # replaced by Rust (cohabitation, bisect iter 7)
