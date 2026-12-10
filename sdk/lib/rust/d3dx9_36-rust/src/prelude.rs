@@ -322,7 +322,7 @@ pub use crate::isinf;
 pub use crate::isnan;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0 & 0xff) << 24) | (($p1 & 0xff) << 16)) | (($p2 & 0xff) << 8)) | ($p3 & 0xff))) as D3DCOLOR) }; } // gen:f7ef217dd018
+#[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { (((((($p0) as D3DCOLOR & 0xff) << 24) | ((($p1) as D3DCOLOR & 0xff) << 16)) | ((($p2) as D3DCOLOR & 0xff) << 8)) | (($p3) as D3DCOLOR & 0xff)) }; } // hand: C shifts in int and casts the result; 0xff << 24 overflows i32, so widen first
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE1 { ($p0:expr $(,)?) => { (3 << (($p0 * 2) + 16)) }; } // gen:ce999672b588
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE2 { ($p0:expr $(,)?) => { 0 }; } // gen:59136ece8cc0
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE3 { ($p0:expr $(,)?) => { (1 << (($p0 * 2) + 16)) }; } // gen:9aa997510932

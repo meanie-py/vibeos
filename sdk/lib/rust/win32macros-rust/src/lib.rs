@@ -2311,14 +2311,16 @@ macro_rules! __va_call {
 #[doc(hidden)]
 pub trait __VaPromote {
     type Out;
-    fn __va(&self) -> Self::Out;
+    // The "C" ABI: i386 user crates build without SSE, and a Rust-ABI fn returning f64
+    // needs it (strmbase); the C ABI returns a double in x87 st(0).
+    extern "C" fn __va(&self) -> Self::Out;
 }
 macro_rules! __va_promote {
     ($($t:ty => $o:ty),*) => {$(
         impl __VaPromote for __VaArg<$t> {
             type Out = $o;
             #[inline(always)]
-            fn __va(&self) -> $o { self.0 as $o }
+            extern "C" fn __va(&self) -> $o { self.0 as $o }
         }
     )*};
 }
@@ -2326,11 +2328,11 @@ __va_promote!(f32 => f64, i8 => core::ffi::c_int, u8 => core::ffi::c_int,
     i16 => core::ffi::c_int, u16 => core::ffi::c_int, bool => core::ffi::c_int);
 #[doc(hidden)]
 pub trait __VaPass<T> {
-    fn __va(&self) -> T;
+    extern "C" fn __va(&self) -> T;
 }
 impl<T: Copy> __VaPass<T> for &__VaArg<T> {
     #[inline(always)]
-    fn __va(&self) -> T { self.0 }
+    extern "C" fn __va(&self) -> T { self.0 }
 }
 #[cfg(test)]
 mod va_promote_tests {
