@@ -29,3 +29,5 @@ add_cargo_module(scrrun scrrun-cargo scrrun.dll
     BODY_CRATE scrrun-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS scrrun_shims psdk scrrun_t ${SCRRUN_REUSED} uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

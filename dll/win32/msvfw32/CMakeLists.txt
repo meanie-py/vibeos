@@ -18,3 +18,5 @@ add_cargo_module(msvfw32 msvfw32-cargo msvfw32.dll
     BODY_CRATE msvfw32-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS msvfw32_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

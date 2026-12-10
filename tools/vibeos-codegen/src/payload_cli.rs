@@ -1,11 +1,59 @@
 use std::{fs, path::PathBuf};
 use vibeos_codegen::{
-    payload::{apitest, winetest},
+    payload::{apitest, pair, winetest},
     probe,
 };
-pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites"];
+pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites", "winetest-pair"];
+
+/// `winetest-pair MODULE [--com] [--dll-dir DIR] [--also-stage DIR]... [--check]`: write (or check) the
+/// `<m>winetest` / `<m>winetestc` payload pair (vibeos_codegen::payload::pair).
+fn winetest_pair(raw: Vec<String>) -> Result<u8, String> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (mut module, mut dir, mut com, mut check) = (None, None, false, false);
+    let mut also = Vec::new();
+    let mut args = raw.into_iter().skip_while(|a| a != "winetest-pair").skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--com" => com = true,
+            "--check" => check = true,
+            "--dll-dir" => dir = Some(args.next().ok_or("--dll-dir requires DIR")?),
+            "--also-stage" => also.push(args.next().ok_or("--also-stage requires DIR")?),
+            s if !s.starts_with('-') && module.is_none() => module = Some(arg),
+            _ => return Err(format!("unexpected winetest-pair argument: {arg}")),
+        }
+    }
+    let module = module.ok_or("usage: winetest-pair MODULE [--com] [--dll-dir DIR] [--also-stage DIR]... [--check]")?;
+    let dir = dir.unwrap_or_else(|| format!("dll/win32/{module}"));
+    if !root.join(&dir).join("c_oracle.cmake").is_file() {
+        return Err(format!(
+            "{dir}/c_oracle.cmake is missing: the C half has no {module}_c to run; fix: \
+             python -m rustconv.c_oracle --pre-flip {dir}"
+        ));
+    }
+    let reach = if com { pair::Reach::Com } else { pair::Reach::Import };
+    let mut stale = false;
+    for (rel, text) in pair::render(&module, &dir, reach, &also)? {
+        let path = root.join("tools/payloads").join(&rel);
+        if check {
+            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+                stale = true;
+                eprintln!("DRIFT: {}", path.display());
+            }
+            continue;
+        }
+        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+            println!("wrote tools/payloads/{rel}");
+        }
+    }
+    Ok(u8::from(stale))
+}
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
+    if raw.iter().any(|a| a == "winetest-pair") {
+        return winetest_pair(raw);
+    }
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (mut name, mut arch, mut build, mut out, mut quarantine) = (None, None, None, None, None);
     let (mut discover, mut ignore, mut check) = (false, false, false);

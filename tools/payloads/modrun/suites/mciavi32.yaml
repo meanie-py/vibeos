@@ -1,0 +1,20 @@
+# mciavi32 (dll/win32/mciavi32 -> mciavi32-rust). No Wine suite exists, so this is the
+# module's only grade. probes/mciavi32.c writes a 3-frame uncompressed AVI, registers its
+# own MCI device type for the DLL under test (winmm reads HKLM\...\CurrentVersion\MCI), and
+# sends ~70 string commands to an AVI in %TEMP%: status/capability/info/where/put, frame and ms time formats,
+# seek/step/play wait, speed, close. It prints each command's error code and return string.
+# Staged twice: as mciavi32_c.exe it drives the pre-flip C (mciavi32_c.dll, c_oracle.cmake)
+# beside it, as mciavi32_probe.exe the system mciavi32.dll. The outputs must match byte for byte.
+module: mciavi32
+variants:
+  c: '%SystemRoot%\bin\modrun\mciavi32_c.exe'
+  rust: '%SystemRoot%\bin\modrun\mciavi32_probe.exe'
+ninja: [mciavi32_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/mciavi32-{arch}.exe', dest: bin/modrun/mciavi32_c.exe}
+  - {src: 'tools/payloads/modrun/probes/mciavi32-{arch}.exe', dest: bin/modrun/mciavi32_probe.exe}
+  - {src: 'build-{arch}/dll/win32/mciavi32/mciavi32_c.dll', dest: bin/modrun/mciavi32_c.dll}
+cases:
+  - id: probe
+    expect: ['register 0', 'write avi 1', 'probe done']
+    timeout: 180

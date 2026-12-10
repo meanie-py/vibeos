@@ -30,3 +30,5 @@ add_cargo_module(fusion fusion-cargo fusion.dll
     KIND win32dll
     DESTINATION reactos/Microsoft.NET/Framework/v1.0.3705 reactos/system32
     EXTRA_DEPENDS psdk uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
