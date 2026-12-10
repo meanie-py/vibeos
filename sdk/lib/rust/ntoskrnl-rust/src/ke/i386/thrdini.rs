@@ -308,6 +308,14 @@ pub unsafe extern "C" fn KiIdleLoop() -> ! {
             KiRetireDpcList(Prcb);
         }
 
+        // Take a thread stranded on another processor's ready queue, as NT's idle loop does
+        // (KiIdleSchedule): a CPU pinned at DISPATCH_LEVEL by a device storm otherwise never
+        // runs the threads queued on it, however idle we are. See thrdschd.rs.
+        #[cfg(feature = "smp")]
+        if (*Prcb).NextThread.is_null() && crate::ke::thrdschd::ki_idle_steal_wanted(Prcb) {
+            crate::ke::thrdschd::ki_idle_schedule(Prcb);
+        }
+
         if !(*Prcb).NextThread.is_null() {
             // UP keeps the C shape: sti before the (lock-free) consume.
             // SMP MUST NOT (§9.56 — mirror amd64 stubs.rs KiIdleLoop): consume

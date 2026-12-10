@@ -97,6 +97,113 @@ pub unsafe fn ki_idle_summary_clear(SetMember: KAFFINITY) {
         .fetch_and(!(SetMember as usize), Ordering::SeqCst);
 }
 
+/// Should this idle CPU look at the other processors' ready queues?
+///
+/// NT's idle loop searches when `Prcb->IdleSchedule` is set, which KiSelectNextThread does at
+/// the moment a CPU runs out of its own work. We also search whenever a peer's ReadySummary
+/// reads non-zero (a racy, lock-free peek): a thread can land on a busy CPU's queue AFTER we
+/// went idle -- KiQuantumEnd requeues locally, and a readier only prefers us if it saw our
+/// idle bit -- and with no second chance it sits there until that CPU schedules. Under a
+/// device storm a CPU can spend every cycle at DISPATCH_LEVEL and above (usbstorm, -smp 2,
+/// 2026-12-10: cpu 0 idle 0% / dpc 77% / intr 22%), so it never does, and its ready threads
+/// starved for minutes while cpu 1 sat ~50% idle.
+#[cfg(feature = "smp")]
+pub unsafe fn ki_idle_steal_wanted(Prcb: PKPRCB) -> bool {
+    if (*Prcb).IdleSchedule != 0 {
+        return true;
+    }
+    for n in 0..KeNumberProcessors as usize {
+        let Other = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(n);
+        if !Other.is_null()
+            && Other != Prcb
+            && core::ptr::read_volatile(core::ptr::addr_of!((*Other).ReadySummary)) != 0
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// KiIdleSchedule's search (NT: KiSearchForNewThread): take the highest-priority Ready thread
+/// on another processor's queue whose affinity admits this one, and make it our Standby
+/// NextThread for the idle loop's ordinary promote path to run. ReactOS's C is an
+/// `ASSERTMSG("SMP: Not yet implemented")` stub: it never shipped SMP, so ready threads were
+/// never moved between processors after they were queued.
+///
+/// Locks. We hold our own PrcbLock (blocking, nothing else held) and only TRY the peer's
+/// PrcbLock and the candidate's ThreadLock, so the reversed order against the readiers
+/// (ThreadLock, then PrcbLock) cannot deadlock; a failed try leaves IdleSchedule set and we
+/// retry on the next idle pass. The ThreadLock matters: KiUpdateEffectiveAffinityThread reads
+/// NextProcessor and then locks that PRCB without re-checking, and holds the thread lock
+/// across that window. KiSetPriorityThread does re-check State and NextProcessor after its
+/// PRCB lock. State and NextProcessor are rewritten BEFORE the peer's lock is dropped, so a
+/// re-checker can never see a thread that is off the list but still claims to be on it.
+#[cfg(feature = "smp")]
+pub unsafe fn ki_idle_schedule(Prcb: PKPRCB) -> PKTHREAD {
+    use ntkrnl_sys::inline::ke::{KiAcquirePrcbLock, KiReleasePrcbLock, KiReleaseThreadLock, KiTryThreadLock};
+    use core::sync::atomic::{AtomicI32, Ordering};
+
+    KiAcquirePrcbLock(Prcb);
+    (*Prcb).IdleSchedule = 0;
+    let mut contended = false;
+    if (*Prcb).NextThread.is_null() && (*Prcb).ReadySummary == 0 {
+        'cpus: for n in 0..KeNumberProcessors as usize {
+            let Other = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(n);
+            if Other.is_null()
+                || Other == Prcb
+                || core::ptr::read_volatile(core::ptr::addr_of!((*Other).ReadySummary)) == 0
+            {
+                continue;
+            }
+            let other_lock = &*(core::ptr::addr_of_mut!((*Other).PrcbLock) as *const AtomicI32);
+            if other_lock.load(Ordering::Relaxed) != 0 || other_lock.swap(1, Ordering::SeqCst) != 0 {
+                contended = true;
+                continue;
+            }
+            let mut summary = (*Other).ReadySummary;
+            while summary != 0 {
+                let pri = 31 - summary.leading_zeros();
+                summary &= !(1u32 << pri);
+                let head = core::ptr::addr_of_mut!((*Other).DispatcherReadyListHead[pri as usize]) as PLIST_ENTRY;
+                let mut entry = (*head).Flink;
+                while entry != head {
+                    let Thread = CONTAINING_RECORD(
+                        entry as PVOID,
+                        0,
+                        core::mem::offset_of!(_KTHREAD, __bindgen_anon_3),
+                    ) as PKTHREAD;
+                    entry = (*entry).Flink;
+                    if (*Thread).Affinity & (*Prcb).SetMember == 0 {
+                        continue;
+                    }
+                    if KiTryThreadLock(Thread) != 0 {
+                        contended = true;
+                        continue;
+                    }
+                    if RemoveEntryList(core::ptr::addr_of_mut!((*Thread).__bindgen_anon_3.WaitListEntry) as PLIST_ENTRY) {
+                        (*Other).ReadySummary ^= 1u32 << pri;
+                    }
+                    ntkrnl_sys::inline::ke::ki_rq_integrity(Other, pri, 0x3A); // site 0x3A = idle steal
+                    *kt_NextProcessor(Thread) = (*Prcb).Number as UCHAR;
+                    *kt_State(Thread) = Standby;
+                    (*Prcb).NextThread = Thread;
+                    KiReleaseThreadLock(Thread);
+                    KiReleasePrcbLock(Other);
+                    ki_idle_summary_clear((*Prcb).SetMember);
+                    break 'cpus;
+                }
+            }
+            KiReleasePrcbLock(Other);
+        }
+    }
+    if contended && (*Prcb).NextThread.is_null() {
+        (*Prcb).IdleSchedule = 1;
+    }
+    let Next = (*Prcb).NextThread;
+    KiReleasePrcbLock(Prcb);
+    Next
+}
+
 extern "C" {
     static mut PsPrioritySeparation: ULONG;
 }
@@ -130,6 +237,9 @@ const IPI_DPC: ULONG = 2;
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn KiIdleSchedule(Prcb: PKPRCB) -> PKTHREAD {
+    #[cfg(feature = "smp")]
+    return ki_idle_schedule(Prcb);
+    #[cfg(not(feature = "smp"))]
     core::ptr::null_mut()
 }
 
