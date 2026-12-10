@@ -113,7 +113,17 @@ fn main() {
     // opt-level the Rust body overflowed that; a loader is never the hot path.
     // `z`, not `s`, since freeldr-rust was armed (debug-assertions): armed at `s` the
     // amd64 image was 0x7e600, 2.5 KB from the limit; at `z` it is 0x7c800.
-    let linker = linker.rust_build_rustflags("-C opt-level=z");
+    // The siblings (cnt-rust-lib, cmlib, blrtl, cport) otherwise build at the workspace
+    // opt-level 1. They take `z` too, APPENDED to their own defaults, so cnt-rust-lib keeps
+    // `-C no-prepopulate-passes` (its CRT shims miscompile under LLVM's default passes).
+    // Measured 2026-12-10: cnt_rust's code 226K -> 203K standalone. The printf shells and
+    // the UNIMPLEMENTED prints had taken the image to 0x7fa00, 2.5K over the ceiling.
+    // There is no per-function GC to fall back on: the builtin x86_64-pc-windows-gnu
+    // triple has function sections off, so --gc-sections keeps or drops whole codegen
+    // units, and all of `core` (~200K) links as one.
+    let linker = linker
+        .rust_build_rustflags("-C opt-level=z")
+        .rust_lib_rustflags("-C opt-level=z");
     linker.link(ModuleKind::BiosLoader {
         entry: "RealEntryPoint".into(),
         image_base: 0x1_0000,

@@ -2248,6 +2248,35 @@ projection is never "just an address" in Rust. `scan_place_over_nullable` gates 
 `p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
 the C writes through those unchecked too.
 
+### The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE, and a small source change moved it by kilobytes
+
+**Symptom.** `smoke:amd64-bios` hangs: the serial log has `(freeldr-rust/src/meminit.rs:237)
+err: FreeLdr OptionalHeader is invalid.` and triage says HANG_TIMEOUT, because the bug-check
+loops. The build's `freeldr_size` lint says `freeldr_pe SizeOfImage 0x7fa00 vs
+MAX_FREELDR_PE_SIZE 0x7f000`. The UEFI smokes pass, since they never load that image. A cut
+meant to shrink it (dropping a one-helper dependency) made it 0xe00 bigger instead.
+
+**Cause.** The builtin `x86_64-pc-windows-gnu` triple has `function_sections: false`, and the
+stable flag to change that is nightly (`-Z function-sections`). So `--gc-sections` keeps or
+drops whole codegen units, never single functions. All of the precompiled `core` is one
+object, about 134K `.text` plus 62K `.rdata`, and it links whole as soon as anything touches
+it. In a crate built with `-C no-prepopulate-passes` (cnt-rust-lib), even `#[inline(always)]`
+helpers stay out of line, and every CGU that uses one carries its own copy: five
+`va_entry!` printf shells cost about 330 bytes each in helper copies alone. Image size moves
+with how items fall into CGUs, so a source move of a few hundred bytes can shift it by
+kilobytes in either direction. Before 2026-12-10 the lint only WARNed in a warm build, so the
+growth rode along until the gate booted it.
+
+**Fix.** Measure with the link map, not with `nm` gaps or archive guesses: rebuild the cell
+with `VIBEOS_LINK_MAP=1`, after deleting `build-amd64/boot/freeldr/freeldr/freeldr_pe.exe`,
+or ninja will not rerun the cell's build script. Then sum input sections per object from
+`build-amd64/freeldr-cargo.map`. Prefer levers that change code generation over moving
+source: freeldr-cargo builds its `rust_lib` siblings at `-C opt-level=z` through
+`Linker::rust_lib_rustflags`, which appends to each sibling's defaults, so cnt-rust-lib keeps
+its `-C no-prepopulate-passes`. That cut the image from 0x7fa00 to 0x7d200. `freeldr_size` is
+now strict in every build (`lints.ALWAYS_STRICT_BINARY`). The structural lever, LTO or
+build-std for the loader so that `core` is no longer linked whole, is still owed.
+
 ## bindgen, struct layout & literal width
 
 Bugs that compile and link clean but corrupt memory or strings at runtime, because the Rust

@@ -662,6 +662,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
+  amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
+  `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
+  giving 0x7d200, and `freeldr_size` fails the build. That leaves 7.5K of headroom. The
+  cause is structural: the builtin triple has no function sections, so the precompiled
+  `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
+  cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
+  "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
 - **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
   2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
   SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
