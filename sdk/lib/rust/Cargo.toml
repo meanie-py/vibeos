@@ -895,6 +895,7 @@ members = [
     "kbdclass-cargo",
     "mouclass-cargo",
     "beep-rust",
+    "drmk-rust",
     "beep-cargo",
     "condrv-rust",
     "condrv-cargo",
@@ -1494,6 +1495,7 @@ members = [
     "dpvoice-rust",
     "wintrust-rust",
     "itss-rust",
+    "d3dxof-rust",
 ]
 resolver = "2"
 

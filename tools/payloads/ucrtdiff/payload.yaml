@@ -7,7 +7,7 @@
 # declarations including the whole strtol/atol family.
 #
 # The exe links two implementations of the same exports -- libucrt_ref.a
-# (Microsoft's objects, exports renamed ref_* by tools/ucrt_tier2_refset.py)
+# (Microsoft's objects, exports renamed ref_* by `tools/codegen ucrt-refset`)
 # and the ucrtbase import lib -- so `ref_strtol` is Microsoft's body and
 # `strtol` is whatever we ship. Design:
 # docs/engineering/active-lanes/ucrt-tier2-difftest-design.md.

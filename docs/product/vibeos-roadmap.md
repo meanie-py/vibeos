@@ -40,8 +40,13 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
     About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
     strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
-    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
-    boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". **2026-12-09:** every language's .rc
+    in those five modules says VibeOS (312), the boot menu titles say VibeOS, and the boot screen
+    is back with a 💫 VibeOS logo (317). It had been missing on every arch since the February EX
+    translation dropped `DisplayBootBitmap`/`FinalizeBootLogo`; restoring it also fixed bootvid's
+    row step for uncompressed bitmaps. The logo screen is verified on screen on the non-/SOS entry;
+    the default `/SOS` entry takes `DisplayBootBitmap`'s text-mode branch, smoke-green but not
+    inspected. Still ReactOS: copyright.bmp (authorship).
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
@@ -670,6 +675,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
   shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
   case is the xfail that flips.
+- **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
+  found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
+  type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
+  copied in `kernel32-rust/src/string/locale.rs:27318`). Every C1_SPACE character comes back
+  C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
+  kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
+  that part of their DIFF.
+
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
@@ -1025,16 +1038,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
   usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
   still rests on the code argument.
-- **usbstor: SCSI pass-through to a USB disk fails ERROR_INVALID_FUNCTION (OPEN, 2026-12-09).**
-  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) fails every
-  CDB, INQUIRY included, with STATUS_INVALID_DEVICE_REQUEST. partmgr forwards it, disk.sys
-  hands it to `ClassDeviceControl`, which sets `MinorFunction = 1` and calls down; usbstor's
-  only INVALID_DEVICE_REQUEST is the `MinorFunction == 0 && Claimed` "bypassed the class
-  driver" guard (`usbstor-rust/src/disk.rs`), so either the minor is lost on the way or
-  another layer rejects it. Untested before: the pass-through INQUIRYs that "worked" earlier
-  went to the IDE CD drive. Repro: from user mode, open `\\.\PhysicalDrive0` GENERIC_READ|WRITE
-  on amd64-bios and send a 36-byte INQUIRY (`12 00 00 00 24 00`) as SCSI_PASS_THROUGH_DIRECT,
-  DataIn, TimeOutValue 10. History of the hunt:
+- **SCSI pass-through to a USB disk failed ERROR_INVALID_FUNCTION (ROOT FOUND + FIXED, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) failed every
+  CDB, INQUIRY included. **Root:** classpnp's hand-built `IOCTL_SCSI_PASS_THROUGH*` codes
+  (`classpnp-rust/src/class_part_b.rs`) had access field FILE_READ_ACCESS where ntddscsi.h
+  has READ|WRITE, giving 0x45xxx against the callers' 0x4Dxxx. So `ClassDeviceControl` never
+  took its pass-through branch (the one that forwards with `MinorFunction = 1`), and usbstor
+  correctly rejected the minor-0 IRP as bypassing the class driver. It was never exercised
+  before: earlier "working" pass-through INQUIRYs went to the IDE CD drive, which cdrom.sys
+  (KMDF, not classpnp) serves. **Verified:** the same INQUIRY returns OK after the fix
+  (`/tmp/vibeos-cli/20261209-155808-d77Bul-smoke-amd64-bios`). **Why no lint caught it:**
+  `scan_const_vs_clang` only scans crates with a `src/prelude.rs`; 178 pre-port hand
+  translations have none. Widening it is in progress (`park/cvc-widen`). History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.
@@ -1949,6 +1964,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failures. Those boots used the plain smoke payload, which runs the same boot WoW64
   self-tests but not hostapps. The failing run was a hostapps boot, so this lowers the
   estimated rate without proving it gone.
+  **Seen again 2026-12-10** (rpi-bringup, a modrun boot, master `3122f4e7722` + the dwrite fix):
+  `/tmp/vibeos-cli/20261210-004619-7DMh9C-smoke-amd64`, `[MM] Failed to page data in!
+  st=c0000015 off=c000` right after `[MODRUN] begin`, while services loaded sysaudio/ac97, then
+  0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
+  (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's

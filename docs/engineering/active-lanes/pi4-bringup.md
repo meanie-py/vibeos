@@ -61,6 +61,15 @@ The Pi-specific copy of freeldr.ini will use TimeOut=-1 for the first loader
 inspection; QEMU media and its smoke criteria retain their normal settings.
 Physical FreeLDR entry and menu are now verified. No kernel boot has been verified.
 
+## Bench state (2026-12-09): the Pi 4 is unpowered
+
+The Pi 4 has no plug: its gear (the acebe6 plug, the Pico, the capture card) has been on the
+Pi 5 since 2026-11-06, and the e8f60a plug feeds the OptiPlex. `vibeos-cli pi4 status`
+reads the acebe6 plug, so its "power on" is the Pi 5's draw. Owed here until a person moves
+a plug, the Pico and the capture card back: GENET interrupts (GIC SPI 189/190) and larger
+socket buffers, and the long multi-core soak. FAT writes on the board are done (Session 8,
+continued).
+
 ## Bench tools
 
 The setup directory holds `Prepare-Rpi4Card.ps1` (one-time guarded formatting),
@@ -682,7 +691,8 @@ an SDXC card, 117 GiB, ready in 58 ms; reads at 10.7 MB/s; the start-time self-t
 read back and restored the card's last 8 sectors, outside every partition.
 
 Windows sees the disk as **write-protected** (`pnp::WRITE_ENABLED`): this card is the
-bench's boot card, and fastfat has not yet written a FAT volume on real hardware. Next:
+bench's boot card, and fastfat had not yet written a FAT volume on real hardware (it has
+since: see "Session 8, continued" below). Next:
 enable writes (on a spare card first), high-speed mode (50 MHz), DMA and the interrupt,
 then booting from the card instead of the RAM disk.
 

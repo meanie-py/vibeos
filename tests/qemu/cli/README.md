@@ -505,6 +505,11 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOSTLOCK_DIR` (default `/tmp/vibeos-qemu-locks/host`). The log records
   command/owner, queue and execution duration, exit code, 100 ms process-tree RSS
   samples, kernel `wait4` peak RSS, CPU time, and host memory PSI before/after.
+  Each record also names its memory-profile key and the profile before/after the
+  run. That log turns over in minutes on a busy fleet, so `job-metrics-kept.jsonl`
+  beside it keeps, for days, every job that is not a per-unit compile/link (lints,
+  tests, gate checks) and any job that moved an existing profile: a profile reading
+  can always be traced to the run, tree and argv that wrote it.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
@@ -878,7 +883,7 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
-### `prune [--apply] [--self] [--only WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
@@ -896,7 +901,10 @@ attributed through the compiler's own `/proc/<pid>/mountinfo` (the bind source n
 real worktree); only a build whose mount cannot be read protects the whole fleet. Before
 2026-10-12 every canonical build did, and one gate anywhere made all 816 G "in flight".
 `--only vibeos-a vibeos-b` restricts the run to named worktrees (closed lanes, while live
-ones keep their warm builds) and refuses an unknown name. `--wait-minutes N` makes
+ones keep their warm builds) and refuses an unknown name. `--exclude vibeos-x` keeps
+named worktrees out of a full prune or `--trim` (a tree a standing rule says not to
+touch), and refuses an unknown name too: a misspelt exclusion must stop the run, not
+delete from the tree it was meant to protect. `--wait-minutes N` makes
 `--apply` wait for the exclusive maintenance lock, which any running `vibeos-cli` command
 blocks, instead of refusing at once.
 
@@ -944,8 +952,9 @@ every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
-a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
-nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
+(`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole
+once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
 oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
