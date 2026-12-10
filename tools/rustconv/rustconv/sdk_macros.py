@@ -631,7 +631,21 @@ def _emit(node: Node) -> tuple[str, str | None]:
             # `Some(ApplyProc)` there, while the bare argument coerces (console's DialogBoxW).
             text = _emit(a)[0]
             callback = i < len(params) and params[i] in _OPTION_TYPES
-            rendered.append(text if a.kind == "cast" or callback else f"(({text}) as _)")
+            # A `void *` slot takes ANY object pointer in C, and macro callers pass a REFERENCE
+            # (`IsEqualIID(riid, &IID_IUnknown)` -> memcmp): `&GUID as _` to `*const c_void`
+            # is E0606, a reference casts only to a pointer to its own type first. A literal
+            # (NULL as `0`) keeps the one-step cast, which infers.
+            void_slot = (
+                i < len(params)
+                and a.kind != "num"
+                and _VOID_PTR.fullmatch(params[i].strip()) is not None
+            )
+            if a.kind == "cast" or callback:
+                rendered.append(text)
+            elif void_slot:
+                rendered.append(f"((({text}) as *const _) as _)")
+            else:
+                rendered.append(f"(({text}) as _)")
         # A call through a struct member (`(*Block->StatusHandler)(..)`, ndis.h's
         # NdisMIndicateStatus; a WIDL `This->lpVtbl->Release(This)`): bindgen types every
         # function-pointer field Option<fn>, and C calling a NULL one is undefined, so
@@ -771,6 +785,8 @@ _TYPE_DECL = re.compile(r"^pub type (\w+) = ([^;]+);", re.M)
 
 
 _TREE_SIGS: dict[str, list[str]] = {}
+#: A `void *` parameter as the islands spell it (`*const ::core::ffi::c_void`, `*mut c_void`).
+_VOID_PTR = re.compile(r"\*(?:const|mut)\s+(?:(?:::)?core::ffi::)?c_void")
 _CRATE_SRC: list[Path] = []
 
 

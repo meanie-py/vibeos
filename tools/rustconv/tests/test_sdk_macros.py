@@ -573,3 +573,18 @@ pub struct IFoo2 {
     got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
     assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
     assert "b: f32" in got
+
+
+def test_a_void_pointer_slot_takes_a_reference(monkeypatch):
+    """guiddef.h's IsEqualIID is `!memcmp(riid1, riid2, sizeof(GUID))` and callers pass
+    `&IID_IUnknown`: inetcomm had 39 E0606 from `(&IID_X) as _` into memcmp's `void *`. The
+    reference casts to a pointer to its own type first; a literal NULL still infers in one step.
+    """
+    monkeypatch.setattr(
+        sdk_macros,
+        "_SIGS",
+        {"memcmp": ["*const ::core::ffi::c_void", "*const ::core::ffi::c_void", "usize"]},
+    )
+    out = low("memcmp(__rcv_p0__,__rcv_p1__,16)")
+    assert out == "memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((16) as _))"
+    assert low("memcmp(0,__rcv_p1__,16)").startswith("memcmp(((0) as _), ")

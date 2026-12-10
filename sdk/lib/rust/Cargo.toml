@@ -1486,6 +1486,10 @@ members = [
     "mapi32-rust",
     "wintrust-rust",
     "itss-rust",
+    "bcrypt-rust",
+    "wbemdisp-rust",
+    "hnetcfg-rust",
+    "inetcomm-rust",
 ]
 resolver = "2"
 

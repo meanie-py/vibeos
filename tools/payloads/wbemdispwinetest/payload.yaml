@@ -1,0 +1,30 @@
+# Wine's wbemdisp conformance suite, run by the apitest sweep runner.
+#
+# wbemdisp's C TUs are Rust (wbemdisp-rust, 2026-12-10); smoke reaches none of
+# its SWbemLocator/Services/Object dispatch objects. Wine's own suite is the oracle.
+# Before/after: payload `wbemdispwinetestc` runs this same list on a boot whose system32\wbemdisp.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at wbemdisp (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: wbemdispwinetest
+description: Wine wbemdisp conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests wbemdisp && bash tools/payloads/wbemdispwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/wbemdispwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/wbemdispwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/wbemdispwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/wbemdisp/wbemdisp_winetest.exe
+    dest: bin/wbemdisp_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
