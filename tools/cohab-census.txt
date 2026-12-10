@@ -2561,11 +2561,11 @@ drivers/bus/pcix/CMakeLists.txt	1	# rule). 31 .c bodies are replaced by libpcix_
 drivers/bus/pcix/CMakeLists.txt	1	# rust_varargs_shim.c stays C (va_arg/variadic, which stable Rust cannot define); guid.c stays C
 drivers/bus/pcix/CMakeLists.txt	1	# trampolines in rust_varargs_shim.c below, calling the fixed-arity `*_v` twins in
 drivers/bus/pcix/CMakeLists.txt	1	# usage.c: translated to pcix-rust/src/usage.rs (Haiku 5.5); inert source.
-drivers/filesystems/cdfs/CMakeLists.txt	1	# Two .c stay C (never translated -> no .rs counterpart): cdprocssrc.c (forces
+drivers/filesystems/cdfs/CMakeLists.txt	1	# (cdfs-rust/src/filobsup.rs). cdprocssrc.c is dropped: it only #includes cdprocs.h,
+drivers/filesystems/cdfs/CMakeLists.txt	1	# No C is compiled. filobsup.c (file-object set/decode) is Rust since 2026-12-09
 drivers/filesystems/cdfs/CMakeLists.txt	1	# create.c devctrl.c deviosup.c dirctrl.c dirsup.c fileinfo.c fsctrl.c fspdisp.c
 drivers/filesystems/cdfs/CMakeLists.txt	1	# list(APPEND SOURCE allocsup.c cachesup.c cddata.c cdinit.c cleanup.c close.c
 drivers/filesystems/cdfs/CMakeLists.txt	1	# lockctrl.c namesup.c pathsup.c prefxsup.c read.c resrcsup.c shutdown.c strucsup.c
-drivers/filesystems/cdfs/CMakeLists.txt	1	# out-of-line emission of the cdprocs.h FORCEINLINEs) and filobsup.c (file-object
 drivers/filesystems/cdfs/CMakeLists.txt	1	# verfysup.c volinfo.c workque.c write.c)
 drivers/filesystems/fastfat/CMakeLists.txt	1	# The FAT filesystem driver (fatinit.c DriverEntry, FSD dispatch + FSP queue,
 drivers/filesystems/fastfat/CMakeLists.txt	1	# acchksup.c allocsup.c cachesup.c cleanup.c close.c create.c devctrl.c
