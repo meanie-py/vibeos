@@ -141,14 +141,17 @@ KW_TO_CONV: dict[str, str] = {
     "VFWAPIV": "cdecl",  # psdk/vfw.h:27
     "RPC_VAR_ENTRY": "cdecl",  # psdk/rpcndr.h:87
     "EFIAPI": "cdecl",  # vendor/edk2/ProcessorBind.h:260
+    # vendor/symcrypt/inc/symcrypt_internal.h: SYMCRYPT_CALL is SYMCRYPT_FASTCALL on i386
+    # ONLY when the platform branch is taken, and symcrypt_internal.h:115 defines
+    # SYMCRYPT_IGNORE_PLATFORM whenever __WINE_PE_BUILD is not defined -- which it is not in
+    # this tree (rsaenh and libsymcrypt both build with just -DSYMCRYPT_PLATFORM_WINE). Then
+    # the generic branch makes SYMCRYPT_CALL EMPTY on every arch: cdecl. Read off
+    # `clang -E` of implglue.c on i386 (`void SymCryptInit(void) {..}`, no attribute), not
+    # off the header's first branch. The keyword must be known at all, or tree-sitter-c
+    # cannot parse `void SYMCRYPT_CALL SymCryptRsaSelftest(void)` and the plan drops it.
+    "SYMCRYPT_CALL": "cdecl",
     # --- __fastcall ---
     "FASTCALL": "fastcall",
-    # vendor/symcrypt/inc/symcrypt_internal.h:133: SYMCRYPT_FASTCALL on i386, empty on every
-    # other arch -- exactly FASTCALL's shape. Absent, rsaenh's implglue.c lost
-    # `void SYMCRYPT_CALL SymCryptRsaSelftest(void)` from the plan (tree-sitter-c cannot parse
-    # an unknown macro there) and its SymCrypt callbacks, which the vendored C library calls
-    # as __fastcall on i386, would have been translated cdecl.
-    "SYMCRYPT_CALL": "fastcall",
 }
 # Lookup priority. Longest-first so a V-suffix variadic form is never shadowed by its
 # stdcall stem (`\b` already prevents WINAPI from matching WINAPIV, but the ordering is

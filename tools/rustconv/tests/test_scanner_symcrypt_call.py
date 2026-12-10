@@ -1,11 +1,14 @@
 """SymCrypt's `SYMCRYPT_CALL` convention macro (rsaenh's implglue.c).
 
-It is `__fastcall` on i386 and empty everywhere else (symcrypt_internal.h:133), FASTCALL's
-shape. Unknown to the convention table, tree-sitter-c misparsed
+Unknown to the convention table, tree-sitter-c misparsed
 `void SYMCRYPT_CALL SymCryptRsaSelftest( void ) {}` as a declaration plus a parenthesised
-declarator, so the function left the translation plan and translate refused the TU; and
-the callbacks that DID scan carried no convention, i.e. cdecl, where the vendored SymCrypt
-library calls them __fastcall on i386.
+declarator, so the function left the translation plan and translate refused the TU.
+
+It is cdecl in THIS tree on every arch: the header's i386 branch would make it __fastcall,
+but without __WINE_PE_BUILD symcrypt_internal.h defines SYMCRYPT_IGNORE_PLATFORM and takes
+the generic branch, where it is empty (`clang -E` of implglue.c on i386 shows no attribute).
+Mapping it to fastcall made the i386 callbacks the vendored library calls cdecl
+`extern "fastcall"` -- caught before the flip.
 """
 
 from __future__ import annotations
@@ -33,5 +36,5 @@ def test_symcrypt_call_bodies_are_scanned(tmp_path: Path) -> None:
     assert not scan.unextracted
 
 
-def test_symcrypt_call_is_fastcall() -> None:
-    assert KW_TO_CONV["SYMCRYPT_CALL"] == "fastcall"
+def test_symcrypt_call_is_cdecl_in_this_tree() -> None:
+    assert KW_TO_CONV["SYMCRYPT_CALL"] == "cdecl"

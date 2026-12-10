@@ -1703,6 +1703,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cryptui-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "cscript-cargo"
 version = "0.1.0"
 dependencies = [
@@ -7508,6 +7519,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "odbccp32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "odbccp32i-cargo"
 version = "0.1.0"
 dependencies = [
@@ -8124,6 +8146,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qmgr-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "qmgrprxy-cargo"
 version = "0.1.0"
 dependencies = [
@@ -8605,6 +8639,17 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "rsaenh-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]

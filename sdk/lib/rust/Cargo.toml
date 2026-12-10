@@ -1482,6 +1482,10 @@ members = [
     "xmllite-rust",
     "wintrust-rust",
     "itss-rust",
+    "rsaenh-rust",
+    "cryptui-rust",
+    "qmgr-rust",
+    "odbccp32-rust",
 ]
 resolver = "2"
 

@@ -494,6 +494,14 @@ def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
     )
 
 
+def test_an_untyped_operand_of_a_size_t_cast_converts_to_bindgen_size_t():
+    """symcrypt's SYMCRYPT_ASYM_ALIGN_UP: the typed side is an explicit `(SIZE_T)` cast, which
+    is bindgen's SIZE_T (u32/u64), not size_of's usize -- `u32 & usize` (E0277) before."""
+    out = lower_expansion("((PBYTE) (((SIZE_T) (__rcv_p0__) + 16 - 1) & ~(16 - 1)))", set())
+    assert "((!(16 - 1))) as SIZE_T)" in out
+    assert "as usize" not in out
+
+
 def test_a_cxx_functional_cast_is_a_cast():
     """portcls.h's `#define GTI_MILLISECONDS(t) (ULONGLONG(t) * 10000)`: read as a call it
     came out as `ULONGLONG((t) as _)`, a call of a type alias."""

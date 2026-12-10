@@ -9,9 +9,13 @@ winedlls4 shape. Grading record: `~/vibeos-rust-staging/winedlls5-grades/`.
 ## RESUME HERE
 
 Done: profile_derive (no ERROR findings, all four), estimate, derive/scaffold/island,
-`port translate --escalate` (all TUs have bodies), table review (below).
-In progress: integrate → resolve → macros → crate-repair x3 arches.
-Next: `port flip` x4 + c_oracle, build + smoke x3, then `grade.sh` / `chain.sh`.
+`port translate --escalate` (all TUs have bodies), table review, macros, integrate/resolve,
+crate-repair + hand fixes: **all four crates `cargo check` clean on i386/amd64/arm64**, and
+the pre-flip body audit (`~/vibeos-rust-staging/winedlls5-grades/bodyaudit.py`) is clean
+apart from two reviewed lows.
+Next: `port flip` x4 + `port oracle`, build + smoke x3, then `grade.sh` / `chain.sh`.
+Static libs resolve needs (`ninja wine symcrypt wine_dll_register wine_dll_canunload
+uuid_c`) are built in all three build dirs.
 
 ## Spend (Haiku 5.5)
 
@@ -44,10 +48,47 @@ or-pattern 1. The in-run retry had recovered 4 before the cap.
 
 ## Tool fixes on this branch
 
+- `conventions.KW_TO_CONV["SYMCRYPT_CALL"] = "cdecl"`. An earlier commit on this branch had
+  it `fastcall`, read off the header's i386 branch; but without `__WINE_PE_BUILD`
+  symcrypt_internal.h defines SYMCRYPT_IGNORE_PLATFORM and SYMCRYPT_CALL is EMPTY on every arch
+  (`clang -E` of implglue.c; libsymcrypt.a's i386 imports are `_SymCryptCallbackAlloc`, not
+  `@..@4`). Caught before the flip; the callbacks are cdecl everywhere.
+- `fact_seal`: a sealed fact used as a return TYPE is refused (qmgr's
+  `-> __RUSTCONV_FACT_0000__` unsealed to `-> S_OK`, and resolve then classified S_OK as a
+  type and never defined it). Test `test_fact_seal_return_type.py`.
+- `sdk_macros`: an untyped operand of a `(SIZE_T)`-cast side is cast to bindgen's SIZE_T, not
+  usize (SYMCRYPT_ASYM_ALIGN_UP was `u64 & usize`). Test in `test_sdk_macros.py`.
+- `prelude_resolve`: a cargo cell's `.delay_import_lib(..)` specs count as import libraries
+  (cryptui delay-imports wintrust/urlmon: WinVerifyTrust & co. were refused). Test
+  `test_resolve_cell_delay_imports.py`.
+- `body_audit`: new `revived` finding -- a callee the C reaches ONLY on never-compiled lines
+  (`#ifndef __REACTOS__`) that the Rust runs live (`if false {..}` renderings excepted).
+  Test in `test_body_audit.py`.
+
 - `conventions.KW_TO_CONV["SYMCRYPT_CALL"] = "fastcall"` (i386 `__fastcall`, empty elsewhere):
   the scanner dropped `void SYMCRYPT_CALL SymCryptRsaSelftest(void)` and the SymCrypt callbacks
   the vendored library calls as fastcall would have been cdecl. Test `test_scanner_symcrypt_call.py`.
 - fact_seal sizeof recovery (above).
+
+## Rust bugs found before the flip (all fixed in place)
+
+- cryptui: five dialog procs ran Wine's `#ifndef __REACTOS__` cleanup (`ImageList_Destroy`,
+  `free(data)`) AND ReactOS's WM_DESTROY `HeapFree` of the same data -- a double free per
+  dialog; one also passed `data` itself to ImageList_Destroy. Two more rendered the arm as
+  `if false {..}` (faithful, kept).
+- rsaenh: `SYMCRYPT_ENVIRONMENT_DEFS(..)` (implglue.c:35) was left as a comment, but it DEFINES
+  SymCryptInit/SymCryptFatal/SymCryptCpuFeaturesNeverPresent/SymCryptInjectError, which
+  libsymcrypt.a imports -- hand-ported from the `clang -E` expansion.
+- rsaenh `rsa_encrypt`: `buf[SYMCRYPT_SIZEOF_INT_FROM_BITS(64) + ..]` became `[BYTE; 64 + ..]`;
+  the macro is 1 digit (16 B) + sizeof(SYMCRYPT_INT). Fixed to the expansion.
+- odbccp32 `SQLConfigDataSourceW`: TRACE loop swapped its two calls (`TRACE(lstrlenW(p))`,
+  `p += debugstr_w(p) + 1`); rustc caught it (E0369). qmgr `SetRemoteName`: FIXME argument
+  `impl_from_IBackgroundCopyFile2(Val)` for `debugstr_w(Val)`. Both call-token permutations
+  the call seal cannot see by design.
+- rsaenh `rsa_decrypt`: `SymCryptCrtSolve` got the prime/inverse arrays at the wrong
+  indirection (`*const MODULUS` for `**`); cryptui: `.u.` for anonymous unions, a
+  `let SetLastError = 0;` shadowing the API, `match` arms missing `_ =>`, a callback typed
+  `INT_PTR` where PFNPROPSHEETCALLBACK returns int.
 
 ## Tables read by hand against the C (all clean)
 
