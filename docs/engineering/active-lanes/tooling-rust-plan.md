@@ -169,6 +169,18 @@ against the Python on a real corpus before the Python was deleted.
   sdk/lib/rust/ntoskrnl-rust/verify_offsets.py, which wrote the `BEGIN OFFSET CHECKS`
   blocks in cc/fsrtl/inbv/kd64, has no caller left (2026-12-09 grep): survey whether
   those blocks need a regenerator before retiring it.
+- **(a) DONE: ntoskrnl-rust/verify_offsets.py retired, its blocks gated again.** It had
+  not worked for months: the manifest named pre-crate-split paths (every one missing) and it
+  read `build-<arch>` from outside the worktree. `tools/codegen layout-checks` now renders
+  the 15 generated `BEGIN OFFSET CHECKS` blocks from this tree's C too
+  (vibeos_codegen::module_offsets, manifest tools/vibeos-codegen/src/module_offsets.toml).
+  The drift check has a `layout module_offsets` row. Oracle: 14 of 15 committed blocks
+  matched byte for byte. The 15th, fsrtl filelock.rs, had been hand-edited for
+  LOCK_SHARED_RANGE's deliberate `FileObject` extension; that is now `rust_only` in the
+  manifest, with its two asserts hand-written after the block. The Python's silent paths
+  now fail loudly: a manifest struct the file lost, an arm64/amd64 disagreement, and a
+  marker block nobody generates. mm/section.rs's block is `hand_written` (its C type is
+  gone).
 - **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
   not 4.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo

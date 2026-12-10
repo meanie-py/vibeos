@@ -126,7 +126,7 @@ Fresh `origin/master` was `8e3fb97cca5` when audited. Compared with our merged b
 source gate registry to equal the native routing inventory.
 
 Older Python ad-hoc scanners (`scan_arch_cfg`, `scan_probe_then_deref`,
-`scan_sibling_drift`) and the layout oracles (`verify_offsets*`) still exist; they
+`scan_sibling_drift`) still exist (the layout oracles `verify_offsets*` are native now); they
 predate the lint migration and are not evidence of newly added Python gate rules.
 Track their eventual consolidation with diagnostics/translation tooling rather than
 calling the entire Python estate retired. AGENTS.md and both native tool READMEs now
