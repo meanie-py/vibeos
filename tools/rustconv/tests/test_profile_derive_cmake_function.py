@@ -6,7 +6,8 @@ from rustconv import profile_derive as pd
 def test_function_target_is_inlined_with_its_parameter(tmp_path):
     (tmp_path / "d3dx9.cmake").write_text(
         "function(add_d3dx9_target VERSION)\n"
-        "    add_library(d3dx9_${VERSION}_shims OBJECT a.c)\n"
+        "    set(_target d3dx9_${VERSION})\n"
+        "    add_library(${_target}_shims OBJECT a.c)\n"
         "    target_compile_definitions(d3dx9_${VERSION}_shims PRIVATE\n"
         "        D3DX_SDK_VERSION=${VERSION})\n"
         "endfunction()\n"

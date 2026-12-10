@@ -1133,12 +1133,29 @@ def _target_names(cmake: Path) -> set[str]:
     if not cmake.is_file():
         raise ProfileDeriveError(f"no CMakeLists.txt at {cmake}")
     text = _inline_target_functions(_strip_cmake_comments(_read_with_includes(cmake)))
+    # A name built from a variable set to ONE literal word: d3dx9.cmake's
+    # `set(_target d3dx9_${VERSION})` + `add_library(${_target}_shims ...)`, which once
+    # inlined reads `set(_target d3dx9_36)`. parse_cmakelists expands these; without the
+    # same here the owner resolver saw no target and translate refused every d3dx9 file.
+    # Last literal `set()` before the add_library wins; any other kind stays unresolved.
+    sets = [
+        (m.start(), m.group(1), m.group(2))
+        for m in re.finditer(r"^[ \t]*set\s*\(\s*(\w+)\s+([A-Za-z0-9_.]+)\s*\)", text, re.M)
+    ]
+
+    def expand(name: str, at: int) -> str:
+        def var(v: re.Match) -> str:
+            vals = [val for pos, k, val in sets if k == v.group(1) and pos < at]
+            return vals[-1] if vals else v.group(0)
+
+        return re.sub(r"\$\{(\w+)\}", var, name)
+
     names = {
-        m.group(2)
+        name
         # `.` too: rapps_com's target is `rapps.com`, read as `rapps`, so translate found no
         # owner for its main.c and bought nothing.
         for m in re.finditer(r"\b(add_library|add_executable)\s*\(\s*([A-Za-z0-9_.${}]+)", text)
-        if not m.group(2).startswith("$")
+        if "$" not in (name := expand(m.group(2), m.start()))
     }
     names.update(_CARGO_KERNEL_RE.findall(text))
     names.update(m.group(1) for m in _CARGO_USER_RE.finditer(text))
