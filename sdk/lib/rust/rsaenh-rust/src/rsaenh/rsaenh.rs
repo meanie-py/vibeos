@@ -1,6 +1,12 @@
+use crate::prelude::*;
 use crate::rsaenh::handle::copy_handle;
-use crate::rsaenh::implglue::decrypt_block_impl;
 use crate::rsaenh::handle::destroy_handle_table;
+use crate::rsaenh::handle::init_handle_table;
+use crate::rsaenh::handle::is_valid_handle;
+use crate::rsaenh::handle::lookup_handle;
+use crate::rsaenh::handle::new_object;
+use crate::rsaenh::handle::release_handle;
+use crate::rsaenh::implglue::decrypt_block_impl;
 use crate::rsaenh::implglue::duplicate_key_impl;
 use crate::rsaenh::implglue::encrypt_block_impl;
 use crate::rsaenh::implglue::encrypt_stream_impl;
@@ -9,17 +15,11 @@ use crate::rsaenh::implglue::export_public_key_impl;
 use crate::rsaenh::implglue::free_key_impl;
 use crate::rsaenh::implglue::import_private_key_impl;
 use crate::rsaenh::implglue::import_public_key_impl;
-use crate::rsaenh::handle::init_handle_table;
 use crate::rsaenh::implglue::init_hash_impl;
-use crate::rsaenh::handle::is_valid_handle;
-use crate::rsaenh::handle::lookup_handle;
 use crate::rsaenh::implglue::new_key_impl;
-use crate::rsaenh::handle::new_object;
-use crate::rsaenh::handle::release_handle;
 use crate::rsaenh::implglue::setup_key_impl;
 use crate::rsaenh::implglue::sign_hash_impl;
 use crate::rsaenh::implglue::verify_signature_impl;
-use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -2252,7 +2252,11 @@ pub const RSAENH_PCT1_SSL2_SSL3_TLS1: u32 = 0x1 | 0x2 | 0x4 | 0x8;
 // static struct handle_table handle_table;
 
 #[no_mangle]
-pub unsafe extern "system" fn DllMain(hInstance: HINSTANCE, fdwReason: DWORD, reserved: PVOID) -> BOOL {
+pub unsafe extern "system" fn DllMain(
+    hInstance: HINSTANCE,
+    fdwReason: DWORD,
+    reserved: PVOID,
+) -> BOOL {
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hInstance);
@@ -2313,9 +2317,11 @@ unsafe extern "C" fn get_algid_info(hProv: HCRYPTPROV, algid: ALG_ID) -> *const 
         return core::ptr::null::<PROV_ENUMALGS_EX>();
     }
 
-    iterator = (&raw const aProvEnumAlgsEx as *const [PROV_ENUMALGS_EX; 25])
-        .cast::<PROV_ENUMALGS_EX>()
-        .offset((*pKeyContainer).dwPersonality as isize);
+    // C: aProvEnumAlgsEx[personality] is a ROW of the 2-D table. Offsetting an
+    // element pointer by `personality` landed inside row 0 (Base provider), so
+    // every non-Base personality looked up the wrong algorithm list.
+    iterator = (&raw const aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize])
+        .cast::<PROV_ENUMALGS_EX>();
     while (*iterator).aiAlgid != 0 {
         if (*iterator).aiAlgid == algid {
             return iterator;
@@ -2397,9 +2403,8 @@ pub unsafe extern "C" fn block_encrypt(
         return (FALSE) as BOOL;
     }
 
-    encrypted_len = ((*data_len) / (*key).dwBlockLen
-        + (if final_ != 0 { 1 } else { 0 }))
-        * (*key).dwBlockLen;
+    encrypted_len =
+        ((*data_len) / (*key).dwBlockLen + (if final_ != 0 { 1 } else { 0 })) * (*key).dwBlockLen;
 
     if data.is_null() {
         *data_len = encrypted_len;
@@ -2433,7 +2438,11 @@ pub unsafe extern "C" fn block_encrypt(
                     j += 1;
                 }
                 encrypt_block_impl((*key).aiAlgid, context, in_, out.as_mut_ptr());
-                memcpy((chain_vector).cast(), (out.as_ptr()).cast(), ((*key).dwBlockLen) as _);
+                memcpy(
+                    (chain_vector).cast(),
+                    (out.as_ptr()).cast(),
+                    ((*key).dwBlockLen) as _,
+                );
             }
             CRYPT_MODE_CFB => {
                 j = 0;
@@ -2442,8 +2451,7 @@ pub unsafe extern "C" fn block_encrypt(
                     out[j as usize] = *in_.offset(j as isize) ^ o[0];
                     k = 0;
                     while k < (*key).dwBlockLen - 1 {
-                        *chain_vector.offset(k as isize) =
-                            *chain_vector.offset((k + 1) as isize);
+                        *chain_vector.offset(k as isize) = *chain_vector.offset((k + 1) as isize);
                         k += 1;
                     }
                     *chain_vector.offset(k as isize) = out[j as usize];
@@ -2455,7 +2463,11 @@ pub unsafe extern "C" fn block_encrypt(
                 return (FALSE) as BOOL;
             }
         }
-        memcpy((in_).cast(), (out.as_ptr()).cast(), ((*key).dwBlockLen) as _);
+        memcpy(
+            (in_).cast(),
+            (out.as_ptr()).cast(),
+            ((*key).dwBlockLen) as _,
+        );
         i += (*key).dwBlockLen;
         in_ = in_.offset((*key).dwBlockLen as isize);
     }
@@ -2471,7 +2483,11 @@ unsafe extern "C" fn free_hmac_info(hmac_info: PHMAC_INFO) {
     free(hmac_info as *mut ::core::ffi::c_void);
 }
 
-unsafe extern "C" fn copy_hmac_info(dst: *mut PHMAC_INFO, src: *const HMAC_INFO, block_len: DWORD) -> BOOL {
+unsafe extern "C" fn copy_hmac_info(
+    dst: *mut PHMAC_INFO,
+    src: *const HMAC_INFO,
+    block_len: DWORD,
+) -> BOOL {
     if src.is_null() {
         return (FALSE) as BOOL;
     }
@@ -2611,7 +2627,8 @@ unsafe extern "C" fn update_hash(
                 );
                 memcpy(
                     ((&raw mut (*pCryptHash).abHashValue as *mut BYTE)
-                        .offset((*pCryptHash).buffered_hash_bytes as isize)).cast(),
+                        .offset((*pCryptHash).buffered_hash_bytes as isize))
+                    .cast(),
                     (pbData).cast(),
                     (len) as _,
                 );
@@ -2681,7 +2698,8 @@ unsafe extern "C" fn finalize_hash(mut pCryptHash: *mut CRYPTHASH) {
     match (*pCryptHash).aiAlgid {
         CALG_HMAC => {
             if !(*pCryptHash).pHMACInfo.is_null() {
-                let mut abHashValue: [BYTE; (RSAENH_MAX_HASH_SIZE as _)] = [0; (RSAENH_MAX_HASH_SIZE as _)];
+                let mut abHashValue: [BYTE; (RSAENH_MAX_HASH_SIZE as _)] =
+                    [0; (RSAENH_MAX_HASH_SIZE as _)];
 
                 finalize_hash_impl(
                     &raw mut (*pCryptHash).hash,
@@ -2761,9 +2779,16 @@ unsafe extern "C" fn finalize_hash(mut pCryptHash: *mut CRYPTHASH) {
 
 unsafe extern "C" fn destroy_key(pObject: *mut OBJECTHDR) {
     let pCryptKey: *mut CRYPTKEY = pObject as *mut CRYPTKEY;
-    free_key_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context));
-    free_data_blob(core::ptr::addr_of_mut!((*pCryptKey).siSChannelInfo.blobClientRandom));
-    free_data_blob(core::ptr::addr_of_mut!((*pCryptKey).siSChannelInfo.blobServerRandom));
+    free_key_impl(
+        (*pCryptKey).aiAlgid,
+        core::ptr::addr_of_mut!((*pCryptKey).context),
+    );
+    free_data_blob(core::ptr::addr_of_mut!(
+        (*pCryptKey).siSChannelInfo.blobClientRandom
+    ));
+    free_data_blob(core::ptr::addr_of_mut!(
+        (*pCryptKey).siSChannelInfo.blobServerRandom
+    ));
     free_data_blob(core::ptr::addr_of_mut!((*pCryptKey).blobHmacKey));
     free(pCryptKey as *mut ::core::ffi::c_void);
 }
@@ -2810,11 +2835,8 @@ unsafe extern "C" fn alloc_key(
     (*key).aiAlgid = alg_id;
     (*key).hProv = hprov;
     (*key).dwModeBits = 0 as DWORD;
-    (*key).dwPermissions = (CRYPT_ENCRYPT
-        | CRYPT_DECRYPT
-        | CRYPT_READ
-        | CRYPT_WRITE
-        | CRYPT_MAC) as DWORD;
+    (*key).dwPermissions =
+        (CRYPT_ENCRYPT | CRYPT_DECRYPT | CRYPT_READ | CRYPT_WRITE | CRYPT_MAC) as DWORD;
     if flags & CRYPT_EXPORTABLE as DWORD != 0 {
         (*key).dwPermissions |= CRYPT_EXPORT as DWORD;
     }
@@ -2859,29 +2881,24 @@ unsafe extern "C" fn alloc_key(
         0,
         core::mem::size_of_val(&(*key).siSChannelInfo.saMACAlg) as size_t,
     );
-    init_data_blob(core::ptr::addr_of_mut!((*key).siSChannelInfo.blobClientRandom));
-    init_data_blob(core::ptr::addr_of_mut!((*key).siSChannelInfo.blobServerRandom));
+    init_data_blob(core::ptr::addr_of_mut!(
+        (*key).siSChannelInfo.blobClientRandom
+    ));
+    init_data_blob(core::ptr::addr_of_mut!(
+        (*key).siSChannelInfo.blobServerRandom
+    ));
     init_data_blob(core::ptr::addr_of_mut!((*key).blobHmacKey));
 
     match alg_id {
-        CALG_PCT1_MASTER
-        | CALG_SSL2_MASTER
-        | CALG_SSL3_MASTER
-        | CALG_TLS1_MASTER
-        | CALG_RC4 => {
+        CALG_PCT1_MASTER | CALG_SSL2_MASTER | CALG_SSL3_MASTER | CALG_TLS1_MASTER | CALG_RC4 => {
             (*key).dwBlockLen = 0 as DWORD;
             (*key).dwMode = 0 as DWORD;
         }
-        CALG_RC2
-        | CALG_DES
-        | CALG_3DES_112
-        | CALG_3DES => {
+        CALG_RC2 | CALG_DES | CALG_3DES_112 | CALG_3DES => {
             (*key).dwBlockLen = 8 as DWORD;
             (*key).dwMode = CRYPT_MODE_CBC as DWORD;
         }
-        CALG_AES_128
-        | CALG_AES_192
-        | CALG_AES_256 => {
+        CALG_AES_128 | CALG_AES_192 | CALG_AES_256 => {
             (*key).dwBlockLen = 16 as DWORD;
             (*key).dwMode = CRYPT_MODE_CBC as DWORD;
         }
@@ -3115,7 +3132,11 @@ unsafe extern "C" fn store_key_permissions(
     }
 }
 
-unsafe extern "C" fn create_container_key(pKeyContainer: *mut KEYCONTAINER, sam: REGSAM, phKey: *mut HKEY) -> BOOL {
+unsafe extern "C" fn create_container_key(
+    pKeyContainer: *mut KEYCONTAINER,
+    sam: REGSAM,
+    phKey: *mut HKEY,
+) -> BOOL {
     let mut szRSABase: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut hRootKey: HKEY;
 
@@ -3155,7 +3176,11 @@ unsafe extern "C" fn open_container_key(
     let mut szRSABase: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut hRootKey: HKEY;
 
-    sprintf(szRSABase.as_mut_ptr(), (RSAENH_REGKEY).as_ptr(), pszContainerName);
+    sprintf(
+        szRSABase.as_mut_ptr(),
+        (RSAENH_REGKEY).as_ptr(),
+        pszContainerName,
+    );
 
     if dwFlags & CRYPT_MACHINE_KEYSET != 0 {
         hRootKey = HKEY_LOCAL_MACHINE;
@@ -3165,20 +3190,19 @@ unsafe extern "C" fn open_container_key(
 
     /* @@ Wine registry key: HKLM\Software\Wine\Crypto\RSA */
     /* @@ Wine registry key: HKCU\Software\Wine\Crypto\RSA */
-    return (RegOpenKeyExA(
-        hRootKey,
-        szRSABase.as_ptr(),
-        0,
-        access,
-        phKey,
-    ) == (ERROR_SUCCESS as i32)) as BOOL;
+    return (RegOpenKeyExA(hRootKey, szRSABase.as_ptr(), 0, access, phKey) == (ERROR_SUCCESS as i32))
+        as BOOL;
 }
 
 unsafe extern "C" fn delete_container_key(pszContainerName: LPCSTR, dwFlags: DWORD) -> BOOL {
     let mut szRegKey: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut hRootKey: HKEY;
 
-    sprintf(szRegKey.as_mut_ptr() as *mut i8, (RSAENH_REGKEY).as_ptr(), pszContainerName);
+    sprintf(
+        szRegKey.as_mut_ptr() as *mut i8,
+        (RSAENH_REGKEY).as_ptr(),
+        pszContainerName,
+    );
 
     if dwFlags & CRYPT_MACHINE_KEYSET != 0 {
         hRootKey = HKEY_LOCAL_MACHINE;
@@ -3224,16 +3248,8 @@ unsafe extern "C" fn store_key_container_keys(pKeyContainer: *mut KEYCONTAINER) 
 unsafe extern "C" fn store_key_container_permissions(pKeyContainer: *mut KEYCONTAINER) {
     let mut hKey: HKEY = core::ptr::null_mut();
     if create_container_key(pKeyContainer, KEY_WRITE, &mut hKey) != 0 {
-        store_key_permissions(
-            (*pKeyContainer).hKeyExchangeKeyPair,
-            hKey,
-            AT_KEYEXCHANGE,
-        );
-        store_key_permissions(
-            (*pKeyContainer).hSignatureKeyPair,
-            hKey,
-            AT_SIGNATURE,
-        );
+        store_key_permissions((*pKeyContainer).hKeyExchangeKeyPair, hKey, AT_KEYEXCHANGE);
+        store_key_permissions((*pKeyContainer).hSignatureKeyPair, hKey, AT_SIGNATURE);
         RegCloseKey(hKey);
     }
 }
@@ -3455,34 +3471,52 @@ unsafe extern "C" fn read_key_container(
     let mut hKeyContainer: HCRYPTPROV;
     let mut hCryptKey: HCRYPTKEY = core::mem::zeroed();
 
-    if open_container_key(pszContainerName as LPCSTR, dwFlags, KEY_READ as REGSAM, &raw mut hKey) == 0
+    if open_container_key(
+        pszContainerName as LPCSTR,
+        dwFlags,
+        KEY_READ as REGSAM,
+        &raw mut hKey,
+    ) == 0
     {
         SetLastError(NTE_BAD_KEYSET as DWORD);
         return INVALID_HANDLE_VALUE as HCRYPTPROV;
     }
 
     hKeyContainer = new_key_container(pszContainerName as PCCH, dwFlags, pVTable);
-    if hKeyContainer != INVALID_HANDLE_VALUE as HCRYPTPROV
-    {
+    if hKeyContainer != INVALID_HANDLE_VALUE as HCRYPTPROV {
         let dwProtectFlags: DWORD = (if dwFlags & CRYPT_MACHINE_KEYSET as DWORD != 0 {
             CRYPTPROTECT_LOCAL_MACHINE
         } else {
             0
         }) as DWORD;
 
-        if lookup_handle(&raw mut handle_table, hKeyContainer as HCRYPTKEY, RSAENH_MAGIC_CONTAINER as DWORD,
-            &raw mut pKeyContainer as *mut *mut OBJECTHDR) == 0
+        if lookup_handle(
+            &raw mut handle_table,
+            hKeyContainer as HCRYPTKEY,
+            RSAENH_MAGIC_CONTAINER as DWORD,
+            &raw mut pKeyContainer as *mut *mut OBJECTHDR,
+        ) == 0
         {
             return INVALID_HANDLE_VALUE as HCRYPTPROV;
         }
 
-        if read_key_value(hKeyContainer, hKey, AT_KEYEXCHANGE as DWORD,
-            dwProtectFlags, &raw mut hCryptKey) != 0
+        if read_key_value(
+            hKeyContainer,
+            hKey,
+            AT_KEYEXCHANGE as DWORD,
+            dwProtectFlags,
+            &raw mut hCryptKey,
+        ) != 0
         {
             release_handle(&raw mut handle_table, hCryptKey, RSAENH_MAGIC_KEY as DWORD);
         }
-        if read_key_value(hKeyContainer, hKey, AT_SIGNATURE as DWORD,
-            dwProtectFlags, &raw mut hCryptKey) != 0
+        if read_key_value(
+            hKeyContainer,
+            hKey,
+            AT_SIGNATURE as DWORD,
+            dwProtectFlags,
+            &raw mut hCryptKey,
+        ) != 0
         {
             release_handle(&raw mut handle_table, hCryptKey, RSAENH_MAGIC_KEY as DWORD);
         }
@@ -3491,7 +3525,14 @@ unsafe extern "C" fn read_key_container(
     return hKeyContainer;
 }
 
-unsafe extern "C" fn build_hash_signature(pbSignature: *mut BYTE, dwLen: DWORD, aiAlgid: ALG_ID, abHashValue: *const BYTE, dwHashLen: DWORD, dwFlags: DWORD) -> BOOL {
+unsafe extern "C" fn build_hash_signature(
+    pbSignature: *mut BYTE,
+    dwLen: DWORD,
+    aiAlgid: ALG_ID,
+    abHashValue: *const BYTE,
+    dwHashLen: DWORD,
+    dwFlags: DWORD,
+) -> BOOL {
     #[allow(non_camel_case_types)]
     struct tagOIDDescriptor {
         aiAlgid: ALG_ID,
@@ -3503,8 +3544,24 @@ unsafe extern "C" fn build_hash_signature(pbSignature: *mut BYTE, dwLen: DWORD, 
             aiAlgid: CALG_MD2 as ALG_ID,
             dwLen: 18 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x20 as BYTE, 0x30 as BYTE, 0x0c as BYTE, 0x06 as BYTE, 0x08 as BYTE, 0x2a as BYTE, 0x86 as BYTE, 0x48 as BYTE,
-                0x86 as BYTE, 0xf7 as BYTE, 0x0d as BYTE, 0x02 as BYTE, 0x02 as BYTE, 0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x10 as BYTE,
+                0x30 as BYTE,
+                0x20 as BYTE,
+                0x30 as BYTE,
+                0x0c as BYTE,
+                0x06 as BYTE,
+                0x08 as BYTE,
+                0x2a as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x86 as BYTE,
+                0xf7 as BYTE,
+                0x0d as BYTE,
+                0x02 as BYTE,
+                0x02 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x10 as BYTE,
                 0 as BYTE,
             ],
         },
@@ -3512,8 +3569,24 @@ unsafe extern "C" fn build_hash_signature(pbSignature: *mut BYTE, dwLen: DWORD, 
             aiAlgid: CALG_MD4 as ALG_ID,
             dwLen: 18 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x20 as BYTE, 0x30 as BYTE, 0x0c as BYTE, 0x06 as BYTE, 0x08 as BYTE, 0x2a as BYTE, 0x86 as BYTE, 0x48 as BYTE,
-                0x86 as BYTE, 0xf7 as BYTE, 0x0d as BYTE, 0x02 as BYTE, 0x04 as BYTE, 0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x10 as BYTE,
+                0x30 as BYTE,
+                0x20 as BYTE,
+                0x30 as BYTE,
+                0x0c as BYTE,
+                0x06 as BYTE,
+                0x08 as BYTE,
+                0x2a as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x86 as BYTE,
+                0xf7 as BYTE,
+                0x0d as BYTE,
+                0x02 as BYTE,
+                0x04 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x10 as BYTE,
                 0 as BYTE,
             ],
         },
@@ -3521,8 +3594,24 @@ unsafe extern "C" fn build_hash_signature(pbSignature: *mut BYTE, dwLen: DWORD, 
             aiAlgid: CALG_MD5 as ALG_ID,
             dwLen: 18 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x20 as BYTE, 0x30 as BYTE, 0x0c as BYTE, 0x06 as BYTE, 0x08 as BYTE, 0x2a as BYTE, 0x86 as BYTE, 0x48 as BYTE,
-                0x86 as BYTE, 0xf7 as BYTE, 0x0d as BYTE, 0x02 as BYTE, 0x05 as BYTE, 0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x10 as BYTE,
+                0x30 as BYTE,
+                0x20 as BYTE,
+                0x30 as BYTE,
+                0x0c as BYTE,
+                0x06 as BYTE,
+                0x08 as BYTE,
+                0x2a as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x86 as BYTE,
+                0xf7 as BYTE,
+                0x0d as BYTE,
+                0x02 as BYTE,
+                0x05 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x10 as BYTE,
                 0 as BYTE,
             ],
         },
@@ -3530,36 +3619,100 @@ unsafe extern "C" fn build_hash_signature(pbSignature: *mut BYTE, dwLen: DWORD, 
             aiAlgid: CALG_SHA as ALG_ID,
             dwLen: 15 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x21 as BYTE, 0x30 as BYTE, 0x09 as BYTE, 0x06 as BYTE, 0x05 as BYTE, 0x2b as BYTE, 0x0e as BYTE, 0x03 as BYTE,
-                0x02 as BYTE, 0x1a as BYTE, 0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x14 as BYTE,
-                0 as BYTE, 0 as BYTE, 0 as BYTE, 0 as BYTE,
+                0x30 as BYTE,
+                0x21 as BYTE,
+                0x30 as BYTE,
+                0x09 as BYTE,
+                0x06 as BYTE,
+                0x05 as BYTE,
+                0x2b as BYTE,
+                0x0e as BYTE,
+                0x03 as BYTE,
+                0x02 as BYTE,
+                0x1a as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x14 as BYTE,
+                0 as BYTE,
+                0 as BYTE,
+                0 as BYTE,
+                0 as BYTE,
             ],
         },
         tagOIDDescriptor {
             aiAlgid: CALG_SHA_256 as ALG_ID,
             dwLen: 19 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x31 as BYTE, 0x30 as BYTE, 0x0d as BYTE, 0x06 as BYTE, 0x09 as BYTE, 0x60 as BYTE, 0x86 as BYTE,
-                0x48 as BYTE, 0x01 as BYTE, 0x65 as BYTE, 0x03 as BYTE, 0x04 as BYTE, 0x02 as BYTE, 0x01 as BYTE,
-                0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x20 as BYTE,
+                0x30 as BYTE,
+                0x31 as BYTE,
+                0x30 as BYTE,
+                0x0d as BYTE,
+                0x06 as BYTE,
+                0x09 as BYTE,
+                0x60 as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x01 as BYTE,
+                0x65 as BYTE,
+                0x03 as BYTE,
+                0x04 as BYTE,
+                0x02 as BYTE,
+                0x01 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x20 as BYTE,
             ],
         },
         tagOIDDescriptor {
             aiAlgid: CALG_SHA_384 as ALG_ID,
             dwLen: 19 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x41 as BYTE, 0x30 as BYTE, 0x0d as BYTE, 0x06 as BYTE, 0x09 as BYTE, 0x60 as BYTE, 0x86 as BYTE,
-                0x48 as BYTE, 0x01 as BYTE, 0x65 as BYTE, 0x03 as BYTE, 0x04 as BYTE, 0x02 as BYTE, 0x02 as BYTE,
-                0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x30 as BYTE,
+                0x30 as BYTE,
+                0x41 as BYTE,
+                0x30 as BYTE,
+                0x0d as BYTE,
+                0x06 as BYTE,
+                0x09 as BYTE,
+                0x60 as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x01 as BYTE,
+                0x65 as BYTE,
+                0x03 as BYTE,
+                0x04 as BYTE,
+                0x02 as BYTE,
+                0x02 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x30 as BYTE,
             ],
         },
         tagOIDDescriptor {
             aiAlgid: CALG_SHA_512 as ALG_ID,
             dwLen: 19 as DWORD,
             abOID: [
-                0x30 as BYTE, 0x51 as BYTE, 0x30 as BYTE, 0x0d as BYTE, 0x06 as BYTE, 0x09 as BYTE, 0x60 as BYTE, 0x86 as BYTE,
-                0x48 as BYTE, 0x01 as BYTE, 0x65 as BYTE, 0x03 as BYTE, 0x04 as BYTE, 0x02 as BYTE, 0x03 as BYTE,
-                0x05 as BYTE, 0x00 as BYTE, 0x04 as BYTE, 0x40 as BYTE,
+                0x30 as BYTE,
+                0x51 as BYTE,
+                0x30 as BYTE,
+                0x0d as BYTE,
+                0x06 as BYTE,
+                0x09 as BYTE,
+                0x60 as BYTE,
+                0x86 as BYTE,
+                0x48 as BYTE,
+                0x01 as BYTE,
+                0x65 as BYTE,
+                0x03 as BYTE,
+                0x04 as BYTE,
+                0x02 as BYTE,
+                0x03 as BYTE,
+                0x05 as BYTE,
+                0x00 as BYTE,
+                0x04 as BYTE,
+                0x40 as BYTE,
             ],
         },
         tagOIDDescriptor {
@@ -3693,7 +3846,11 @@ unsafe extern "C" fn tls1_p(
     loop {
         /* compute HMAC(A_i + seed) */
         init_hash(pHMAC);
-        update_hash(pHMAC, core::ptr::addr_of!(abAi) as *const BYTE, (*pHMAC).dwHashSize);
+        update_hash(
+            pHMAC,
+            core::ptr::addr_of!(abAi) as *const BYTE,
+            (*pHMAC).dwHashSize,
+        );
         update_hash(pHMAC, (*pblobSeed).pbData, (*pblobSeed).cbData);
         finalize_hash(pHMAC);
 
@@ -3711,7 +3868,11 @@ unsafe extern "C" fn tls1_p(
 
         /* compute A_{i+1} = HMAC(A_i) */
         init_hash(pHMAC);
-        update_hash(pHMAC, core::ptr::addr_of!(abAi) as *const BYTE, (*pHMAC).dwHashSize);
+        update_hash(
+            pHMAC,
+            core::ptr::addr_of!(abAi) as *const BYTE,
+            (*pHMAC).dwHashSize,
+        );
         finalize_hash(pHMAC);
         memcpy(
             (core::ptr::addr_of_mut!(abAi) as *mut BYTE).cast(),
@@ -3768,13 +3929,7 @@ unsafe extern "C" fn tls1_prf(
 
     /* concatenation of the label and the seed */
     if concat_data_blobs(&mut blobLabelSeed, pblobLabel, pblobSeed) == 0 {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
 
     /* zero out the buffer, since two random streams will be xor'ed into it. */
@@ -3789,13 +3944,7 @@ unsafe extern "C" fn tls1_prf(
         &mut pHalfSecret,
     );
     if hHalfSecret == INVALID_HANDLE_VALUE as HCRYPTKEY {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
 
     /* Derive an HMAC_MD5 hash and call the helper function. */
@@ -3812,13 +3961,7 @@ unsafe extern "C" fn tls1_prf(
         &mut hHMAC,
     ) == 0
     {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
     hmacInfo.HashAlgid = CALG_MD5 as ALG_ID;
     if RSAENH_CPSetHashParam(
@@ -3829,29 +3972,19 @@ unsafe extern "C" fn tls1_prf(
         0 as DWORD,
     ) == 0
     {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
     if tls1_p(hHMAC, &mut blobLabelSeed, pbBuffer, dwBufferLen) == 0 {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
 
     /* Reconfigure to HMAC_SHA hash and call helper function again. */
     memcpy(
         (*pHalfSecret).abKeyValue.as_mut_ptr() as *mut core::ffi::c_void,
-        (*pSecret).abKeyValue.as_ptr().add(((*pSecret).dwKeyLen / 2) as usize)
-            as *const core::ffi::c_void,
+        (*pSecret)
+            .abKeyValue
+            .as_ptr()
+            .add(((*pSecret).dwKeyLen / 2) as usize) as *const core::ffi::c_void,
         dwHalfSecretLen as usize,
     );
     hmacInfo.HashAlgid = CALG_SHA as ALG_ID;
@@ -3863,22 +3996,10 @@ unsafe extern "C" fn tls1_prf(
         0 as DWORD,
     ) == 0
     {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
     if tls1_p(hHMAC, &mut blobLabelSeed, pbBuffer, dwBufferLen) == 0 {
-        return exit_label(
-            hHalfSecret,
-            hHMAC,
-            &mut blobLabelSeed,
-            hProv,
-            result,
-        );
+        return exit_label(hHalfSecret, hHMAC, &mut blobLabelSeed, hProv, result);
     }
 
     result = (TRUE) as BOOL;
@@ -3932,10 +4053,7 @@ unsafe extern "C" fn pad_data_pkcs1(
     i = 2;
     while i < dwBufferLen - dwDataLen - 1 {
         loop {
-            RtlGenRandom(
-                abBuffer.offset(i as isize) as *mut BYTE as PVOID,
-                1,
-            );
+            RtlGenRandom(abBuffer.offset(i as isize) as *mut BYTE as PVOID, 1);
             if !(*abBuffer.offset(i as isize) == 0) {
                 break;
             }
@@ -3971,7 +4089,14 @@ unsafe extern "C" fn pkcs1_mgf1(
     RSAENH_CPCreateHash(hProv, CALG_SHA1, 0, 0, &mut hHash);
     RSAENH_CPHashData(hProv, hHash, core::ptr::null(), 0, 0);
     dwLen = core::mem::size_of::<DWORD>() as DWORD;
-    RSAENH_CPGetHashParam(hProv, hHash, HP_HASHSIZE, &mut dwHashLen as *mut DWORD as *mut BYTE, &mut dwLen, 0);
+    RSAENH_CPGetHashParam(
+        hProv,
+        hHash,
+        HP_HASHSIZE,
+        &mut dwHashLen as *mut DWORD as *mut BYTE,
+        &mut dwLen,
+        0,
+    );
     RSAENH_CPDestroyHash(hProv, hHash);
 
     /* Allocate multiples of hash value */
@@ -3984,7 +4109,9 @@ unsafe extern "C" fn pkcs1_mgf1(
     }
     (*pbMask).cbData = dwLength;
 
-    pbHashInput = malloc((dwSeedLength as usize).wrapping_add(core::mem::size_of::<DWORD>()) as size_t) as *mut BYTE;
+    pbHashInput =
+        malloc((dwSeedLength as usize).wrapping_add(core::mem::size_of::<DWORD>()) as size_t)
+            as *mut BYTE;
     if pbHashInput.is_null() {
         free_data_blob(pbMask);
         SetLastError((NTE_NO_MEMORY) as DWORD);
@@ -3992,7 +4119,11 @@ unsafe extern "C" fn pkcs1_mgf1(
     }
 
     dwLen = dwHashLen;
-    memcpy(pbHashInput as *mut core::ffi::c_void, pbSeed as *const core::ffi::c_void, dwSeedLength as size_t);
+    memcpy(
+        pbHashInput as *mut core::ffi::c_void,
+        pbSeed as *const core::ffi::c_void,
+        dwSeedLength as size_t,
+    );
     pbCounter = pbHashInput.add(dwSeedLength as usize);
     dwCounter = 0;
     while dwCounter < (dwLength.wrapping_add(dwHashLen).wrapping_sub(1)) / dwHashLen {
@@ -4001,13 +4132,21 @@ unsafe extern "C" fn pkcs1_mgf1(
         *pbCounter.add(2) = ((dwCounter >> 8) & 0xff) as BYTE;
         *pbCounter.add(3) = (dwCounter & 0xff) as BYTE;
         RSAENH_CPCreateHash(hProv, CALG_SHA1, 0, 0, &mut hHash);
-        RSAENH_CPHashData(hProv, hHash, pbHashInput, (dwSeedLength as usize).wrapping_add(core::mem::size_of::<DWORD>()) as DWORD, 0);
+        RSAENH_CPHashData(
+            hProv,
+            hHash,
+            pbHashInput,
+            (dwSeedLength as usize).wrapping_add(core::mem::size_of::<DWORD>()) as DWORD,
+            0,
+        );
         /* pbMask->pbData = old pbMask->pbData || Hash(Seed || Counter) */
         RSAENH_CPGetHashParam(
             hProv,
             hHash,
             HP_HASHVAL,
-            (*pbMask).pbData.add(dwCounter.wrapping_mul(dwHashLen) as usize),
+            (*pbMask)
+                .pbData
+                .add(dwCounter.wrapping_mul(dwHashLen) as usize),
             &mut dwLen,
             0,
         );
@@ -4101,12 +4240,8 @@ unsafe extern "C" fn pad_data_oaep(
         *pbPadded.add(0 as usize) = 0 as BYTE;
         pbSeed = pbPadded.add(1 as usize);
         dwSeedLen = dwHashLen;
-        pbDb = pbPadded
-            .add(1 as usize)
-            .add(dwHashLen as usize);
-        dwDbLen = dwBufferLen
-            .wrapping_sub(dwSeedLen)
-            .wrapping_sub(1 as DWORD);
+        pbDb = pbPadded.add(1 as usize).add(dwHashLen as usize);
+        dwDbLen = dwBufferLen.wrapping_sub(dwSeedLen).wrapping_sub(1 as DWORD);
 
         /* DB = pHash || PS || 01 || M */
         /* Set pHash in DB */
@@ -4129,11 +4264,7 @@ unsafe extern "C" fn pad_data_oaep(
                 .wrapping_sub(dwDataLen) as usize,
         );
         /* Set 01 in DB */
-        *pbDb.add(
-            dwDbLen
-                .wrapping_sub(dwDataLen)
-                .wrapping_sub(1 as DWORD) as usize,
-        ) = 1 as BYTE;
+        *pbDb.add(dwDbLen.wrapping_sub(dwDataLen).wrapping_sub(1 as DWORD) as usize) = 1 as BYTE;
         /* Set M in DB */
         memcpy(
             pbDb.add(dwDbLen.wrapping_sub(dwDataLen) as usize) as *mut core::ffi::c_void,
@@ -4158,7 +4289,8 @@ unsafe extern "C" fn pad_data_oaep(
         while i < dwDbLen {
             let fresh19 = pbDb.add(i as usize);
             *fresh19 = (*fresh19 as core::ffi::c_int
-                ^ *blobDbMask.pbData.add(i as usize) as core::ffi::c_int) as BYTE;
+                ^ *blobDbMask.pbData.add(i as usize) as core::ffi::c_int)
+                as BYTE;
             i = i.wrapping_add(1);
         }
 
@@ -4177,7 +4309,8 @@ unsafe extern "C" fn pad_data_oaep(
         while i < dwHashLen {
             let fresh20 = pbSeed.add(i as usize);
             *fresh20 = (*fresh20 as core::ffi::c_int
-                ^ *blobSeedMask.pbData.add(i as usize) as core::ffi::c_int) as BYTE;
+                ^ *blobSeedMask.pbData.add(i as usize) as core::ffi::c_int)
+                as BYTE;
             i = i.wrapping_add(1);
         }
 
@@ -4210,7 +4343,13 @@ unsafe extern "C" fn pad_data(
     }
 }
 
-unsafe extern "C" fn unpad_data_pkcs1(abData: *const BYTE, dwDataLen: DWORD, abBuffer: *mut BYTE, dwBufferLen: *mut DWORD, dwFlags: DWORD) -> BOOL {
+unsafe extern "C" fn unpad_data_pkcs1(
+    abData: *const BYTE,
+    dwDataLen: DWORD,
+    abBuffer: *mut BYTE,
+    dwBufferLen: *mut DWORD,
+    dwFlags: DWORD,
+) -> BOOL {
     let mut i: DWORD;
 
     if dwDataLen < 3 {
@@ -4243,9 +4382,22 @@ unsafe extern "C" fn unpad_data_pkcs1(abData: *const BYTE, dwDataLen: DWORD, abB
     (TRUE as i32)
 }
 
-unsafe extern "C" fn unpad_data_oaep(hProv: HCRYPTPROV, abData: *const BYTE, dwDataLen: DWORD, abBuffer: *mut BYTE, dwBufferLen: *mut DWORD, dwFlags: DWORD) -> BOOL {
-    let mut blobDbMask: CRYPT_DATA_BLOB = _CRYPTOAPI_BLOB { cbData: 0 as DWORD, pbData: core::ptr::null_mut::<BYTE>() };
-    let mut blobSeedMask: CRYPT_DATA_BLOB = _CRYPTOAPI_BLOB { cbData: 0 as DWORD, pbData: core::ptr::null_mut::<BYTE>() };
+unsafe extern "C" fn unpad_data_oaep(
+    hProv: HCRYPTPROV,
+    abData: *const BYTE,
+    dwDataLen: DWORD,
+    abBuffer: *mut BYTE,
+    dwBufferLen: *mut DWORD,
+    dwFlags: DWORD,
+) -> BOOL {
+    let mut blobDbMask: CRYPT_DATA_BLOB = _CRYPTOAPI_BLOB {
+        cbData: 0 as DWORD,
+        pbData: core::ptr::null_mut::<BYTE>(),
+    };
+    let mut blobSeedMask: CRYPT_DATA_BLOB = _CRYPTOAPI_BLOB {
+        cbData: 0 as DWORD,
+        pbData: core::ptr::null_mut::<BYTE>(),
+    };
     let mut hHash: HCRYPTHASH = 0;
     let mut pbBuffer: *mut BYTE = core::ptr::null_mut::<BYTE>();
     let mut pbHashValue: *mut BYTE = core::ptr::null_mut::<BYTE>();
@@ -4267,7 +4419,14 @@ unsafe extern "C" fn unpad_data_oaep(hProv: HCRYPTPROV, abData: *const BYTE, dwD
         RSAENH_CPCreateHash(hProv, CALG_SHA1, 0, 0, &raw mut hHash);
         RSAENH_CPHashData(hProv, hHash, core::ptr::null(), 0, 0);
         dwLen = core::mem::size_of::<DWORD>() as DWORD;
-        RSAENH_CPGetHashParam(hProv, hHash, HP_HASHSIZE, &raw mut dwHashLen as *mut BYTE, &raw mut dwLen, 0);
+        RSAENH_CPGetHashParam(
+            hProv,
+            hHash,
+            HP_HASHSIZE,
+            &raw mut dwHashLen as *mut BYTE,
+            &raw mut dwLen,
+            0,
+        );
         if dwDataLen < 2 * dwHashLen + 2 {
             SetLastError((NTE_BAD_DATA) as DWORD);
             break 'done;
@@ -4303,27 +4462,41 @@ unsafe extern "C" fn unpad_data_oaep(hProv: HCRYPTPROV, abData: *const BYTE, dwD
         }
         i = 0;
         while i < dwSeedLen {
-            *pbUnpaddedSeed.offset(i as isize) = *pbPaddedSeed.offset(i as isize) ^ *blobSeedMask.pbData.offset(i as isize);
+            *pbUnpaddedSeed.offset(i as isize) =
+                *pbPaddedSeed.offset(i as isize) ^ *blobSeedMask.pbData.offset(i as isize);
             i += 1;
         }
 
         /* Get unpadded DB */
-        result = pkcs1_mgf1(hProv, pbUnpaddedSeed, dwSeedLen, dwDbLen, &raw mut blobDbMask);
+        result = pkcs1_mgf1(
+            hProv,
+            pbUnpaddedSeed,
+            dwSeedLen,
+            dwDbLen,
+            &raw mut blobDbMask,
+        );
         if result == 0 {
             break 'done;
         }
         i = 0;
         while i < dwDbLen {
-            *pbUnpaddedDb.offset(i as isize) = *pbPaddedDb.offset(i as isize) ^ *blobDbMask.pbData.offset(i as isize);
+            *pbUnpaddedDb.offset(i as isize) =
+                *pbPaddedDb.offset(i as isize) ^ *blobDbMask.pbData.offset(i as isize);
             i += 1;
         }
 
         /* Compare hash in DB */
-        result = memcmp((pbUnpaddedDb).cast_const().cast(), (pbHashValue).cast_const().cast(), (dwHashLen) as _);
+        result = memcmp(
+            (pbUnpaddedDb).cast_const().cast(),
+            (pbHashValue).cast_const().cast(),
+            (dwHashLen) as _,
+        );
 
         /* Get count of zero paddings(PS) */
         dwZeroCount = 0;
-        while dwHashLen + dwZeroCount + 1 <= dwDbLen && *pbUnpaddedDb.offset((dwHashLen + dwZeroCount) as isize) == 0 {
+        while dwHashLen + dwZeroCount + 1 <= dwDbLen
+            && *pbUnpaddedDb.offset((dwHashLen + dwZeroCount) as isize) == 0
+        {
             dwZeroCount += 1;
         }
         dwMsgCount = dwDbLen - dwHashLen - dwZeroCount - 1;
@@ -4339,7 +4512,13 @@ unsafe extern "C" fn unpad_data_oaep(hProv: HCRYPTPROV, abData: *const BYTE, dwD
         }
 
         *dwBufferLen = dwMsgCount;
-        memcpy((abBuffer).cast(), (pbUnpaddedDb.offset((dwHashLen + dwZeroCount + 1) as isize)).cast_const().cast(), dwMsgCount as size_t);
+        memcpy(
+            (abBuffer).cast(),
+            (pbUnpaddedDb.offset((dwHashLen + dwZeroCount + 1) as isize))
+                .cast_const()
+                .cast(),
+            dwMsgCount as size_t,
+        );
         ret = (TRUE) as BOOL;
     }
     RSAENH_CPDestroyHash(hProv, hHash);
@@ -4372,7 +4551,13 @@ pub unsafe extern "system" fn RSAENH_CPAcquireContext(
     mut pVTable: PVTableProvStruc,
 ) -> BOOL {
     let mut szKeyContainerName: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
-    WINE_TRACE!("(phProv=%p, pszContainer=%s, dwFlags=%08lx, pVTable=%p)\n", phProv, debugstr_a(pszContainer as *const ::core::ffi::c_char), dwFlags, pVTable);
+    WINE_TRACE!(
+        "(phProv=%p, pszContainer=%s, dwFlags=%08lx, pVTable=%p)\n",
+        phProv,
+        debugstr_a(pszContainer as *const ::core::ffi::c_char),
+        dwFlags,
+        pVTable
+    );
     if !pszContainer.is_null() && *pszContainer as ::core::ffi::c_int != 0 {
         lstrcpynA(
             &raw mut szKeyContainerName as LPSTR,
@@ -4385,8 +4570,8 @@ pub unsafe extern "system" fn RSAENH_CPAcquireContext(
             return (FALSE) as BOOL;
         }
     }
-    let __flags_masked: DWORD = dwFlags
-        & (CRYPT_NEWKEYSET | CRYPT_VERIFYCONTEXT | CRYPT_DELETEKEYSET) as DWORD;
+    let __flags_masked: DWORD =
+        dwFlags & (CRYPT_NEWKEYSET | CRYPT_VERIFYCONTEXT | CRYPT_DELETEKEYSET) as DWORD;
     match __flags_masked {
         x if x == 0 as DWORD => {
             *phProv = read_key_container(
@@ -4462,7 +4647,14 @@ pub unsafe extern "system" fn RSAENH_CPCreateHash(
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut::<CRYPTKEY>();
     let mut pCryptHash: *mut CRYPTHASH = core::ptr::null_mut::<CRYPTHASH>();
     let mut peaAlgidInfo: *const PROV_ENUMALGS_EX = core::ptr::null::<PROV_ENUMALGS_EX>();
-    WINE_TRACE!("(hProv=%08Ix, Algid=%08x, hKey=%08Ix, dwFlags=%08lx, phHash=%p)\n", hProv, Algid, hKey, dwFlags, phHash);
+    WINE_TRACE!(
+        "(hProv=%08Ix, Algid=%08x, hKey=%08Ix, dwFlags=%08lx, phHash=%p)\n",
+        hProv,
+        Algid,
+        hKey,
+        dwFlags,
+        phHash
+    );
 
     peaAlgidInfo = get_algid_info(hProv, Algid);
     if peaAlgidInfo.is_null() {
@@ -4661,11 +4853,7 @@ pub unsafe extern "system" fn RSAENH_CPDestroyHash(hProv: HCRYPTPROV, hHash: HCR
 }
 #[no_mangle]
 pub unsafe extern "system" fn RSAENH_CPDestroyKey(hProv: HCRYPTPROV, hKey: HCRYPTKEY) -> BOOL {
-    if ((is_valid_handle(
-        &raw mut handle_table,
-        hProv,
-        RSAENH_MAGIC_CONTAINER,
-    )) == 0) {
+    if ((is_valid_handle(&raw mut handle_table, hProv, RSAENH_MAGIC_CONTAINER)) == 0) {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -4751,7 +4939,12 @@ pub unsafe extern "system" fn RSAENH_CPDuplicateKey(
     let mut pSrcKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut pDestKey: *mut CRYPTKEY = core::ptr::null_mut();
 
-    if is_valid_handle(&raw mut handle_table, hUID as HCRYPTKEY, RSAENH_MAGIC_CONTAINER) == 0 {
+    if is_valid_handle(
+        &raw mut handle_table,
+        hUID as HCRYPTKEY,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -4814,7 +5007,12 @@ pub unsafe extern "system" fn RSAENH_CPEncrypt(
     let mut Final = Final;
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut::<CRYPTKEY>();
 
-    if is_valid_handle(core::ptr::addr_of_mut!(handle_table), hProv, RSAENH_MAGIC_CONTAINER) == 0 {
+    if is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hProv,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -4858,7 +5056,12 @@ pub unsafe extern "system" fn RSAENH_CPEncrypt(
         return (FALSE) as BOOL;
     }
 
-    if is_valid_handle(core::ptr::addr_of_mut!(handle_table), hHash, RSAENH_MAGIC_HASH) != 0 {
+    if is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hHash,
+        RSAENH_MAGIC_HASH,
+    ) != 0
+    {
         if RSAENH_CPHashData(hProv, hHash, pbData, *pdwDataLen, 0) == 0 {
             return (FALSE) as BOOL;
         }
@@ -4904,7 +5107,15 @@ pub unsafe extern "system" fn RSAENH_CPEncrypt(
             SetLastError(ERROR_MORE_DATA);
             return (FALSE) as BOOL;
         }
-        if pad_data(hProv, pbData, *pdwDataLen, pbData, (*pCryptKey).dwBlockLen, dwFlags) == 0 {
+        if pad_data(
+            hProv,
+            pbData,
+            *pdwDataLen,
+            pbData,
+            (*pCryptKey).dwBlockLen,
+            dwFlags,
+        ) == 0
+        {
             return (FALSE) as BOOL;
         }
         encrypt_block_impl(
@@ -4927,7 +5138,15 @@ pub unsafe extern "system" fn RSAENH_CPEncrypt(
     (TRUE as i32)
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKEY, hHash: HCRYPTHASH, Final: BOOL, dwFlags: DWORD, pbData: *mut BYTE, pdwDataLen: *mut DWORD) -> BOOL {
+pub unsafe extern "system" fn RSAENH_CPDecrypt(
+    hProv: HCRYPTPROV,
+    hKey: HCRYPTKEY,
+    hHash: HCRYPTHASH,
+    Final: BOOL,
+    dwFlags: DWORD,
+    pbData: *mut BYTE,
+    pdwDataLen: *mut DWORD,
+) -> BOOL {
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut in_: *mut BYTE = core::ptr::null_mut();
     let mut out: [BYTE; RSAENH_MAX_BLOCK_SIZE] = [0; RSAENH_MAX_BLOCK_SIZE];
@@ -4938,7 +5157,12 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
     let mut dwMax: DWORD;
     let mut Final = Final;
 
-    if is_valid_handle(core::ptr::addr_of_mut!(handle_table), hProv as HCRYPTKEY, RSAENH_MAGIC_CONTAINER) == 0 {
+    if is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hProv as HCRYPTKEY,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -4948,7 +5172,13 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
         return (FALSE) as BOOL;
     }
 
-    if lookup_handle(core::ptr::addr_of_mut!(handle_table), hKey, RSAENH_MAGIC_KEY, core::ptr::addr_of_mut!(pCryptKey) as *mut *mut OBJECTHDR) == 0 {
+    if lookup_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hKey,
+        RSAENH_MAGIC_KEY,
+        core::ptr::addr_of_mut!(pCryptKey) as *mut *mut OBJECTHDR,
+    ) == 0
+    {
         SetLastError((NTE_BAD_KEY) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -4975,25 +5205,45 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
         while i < *pdwDataLen {
             match (*pCryptKey).dwMode {
                 CRYPT_MODE_ECB => {
-                    decrypt_block_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context), in_, out.as_mut_ptr());
+                    decrypt_block_impl(
+                        (*pCryptKey).aiAlgid,
+                        core::ptr::addr_of_mut!((*pCryptKey).context),
+                        in_,
+                        out.as_mut_ptr(),
+                    );
                 }
                 CRYPT_MODE_CBC => {
-                    decrypt_block_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context), in_, out.as_mut_ptr());
+                    decrypt_block_impl(
+                        (*pCryptKey).aiAlgid,
+                        core::ptr::addr_of_mut!((*pCryptKey).context),
+                        in_,
+                        out.as_mut_ptr(),
+                    );
                     j = 0;
                     while j < (*pCryptKey).dwBlockLen {
                         out[j as usize] ^= (*pCryptKey).abChainVector[j as usize];
                         j += 1;
                     }
-                    memcpy((core::ptr::addr_of_mut!((*pCryptKey).abChainVector) as *mut BYTE).cast(), (in_).cast_const().cast(), ((*pCryptKey).dwBlockLen) as _);
+                    memcpy(
+                        (core::ptr::addr_of_mut!((*pCryptKey).abChainVector) as *mut BYTE).cast(),
+                        (in_).cast_const().cast(),
+                        ((*pCryptKey).dwBlockLen) as _,
+                    );
                 }
                 CRYPT_MODE_CFB => {
                     j = 0;
                     while j < (*pCryptKey).dwBlockLen {
-                        encrypt_block_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context), core::ptr::addr_of_mut!((*pCryptKey).abChainVector) as *mut BYTE, o.as_mut_ptr());
+                        encrypt_block_impl(
+                            (*pCryptKey).aiAlgid,
+                            core::ptr::addr_of_mut!((*pCryptKey).context),
+                            core::ptr::addr_of_mut!((*pCryptKey).abChainVector) as *mut BYTE,
+                            o.as_mut_ptr(),
+                        );
                         out[j as usize] = *in_.add(j as usize) ^ o[0 as usize];
                         k = 0;
                         while k < (*pCryptKey).dwBlockLen - 1 {
-                            (*pCryptKey).abChainVector[k as usize] = (*pCryptKey).abChainVector[(k + 1) as usize];
+                            (*pCryptKey).abChainVector[k as usize] =
+                                (*pCryptKey).abChainVector[(k + 1) as usize];
                             k += 1;
                         }
                         (*pCryptKey).abChainVector[k as usize] = *in_.add(j as usize);
@@ -5005,7 +5255,11 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
                     return (FALSE) as BOOL;
                 }
             }
-            memcpy((in_).cast(), (out.as_mut_ptr()).cast_const().cast(), ((*pCryptKey).dwBlockLen) as _);
+            memcpy(
+                (in_).cast(),
+                (out.as_mut_ptr()).cast_const().cast(),
+                ((*pCryptKey).dwBlockLen) as _,
+            );
             i += (*pCryptKey).dwBlockLen;
             in_ = in_.add((*pCryptKey).dwBlockLen as usize);
         }
@@ -5019,7 +5273,9 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
                 /* check that every pad byte has the same value */
                 i = 1;
                 while padOkay != 0 && i < *pbData.add((*pdwDataLen - 1) as usize) as DWORD {
-                    if *pbData.add((*pdwDataLen - i - 1) as usize) != *pbData.add((*pdwDataLen - 1) as usize) {
+                    if *pbData.add((*pdwDataLen - i - 1) as usize)
+                        != *pbData.add((*pdwDataLen - 1) as usize)
+                    {
                         padOkay = (FALSE) as BOOL;
                     }
                     i += 1;
@@ -5038,14 +5294,32 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
             }
         }
     } else if GET_ALG_TYPE!((*pCryptKey).aiAlgid) == ALG_TYPE_STREAM {
-        encrypt_stream_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context), pbData, *pdwDataLen);
+        encrypt_stream_impl(
+            (*pCryptKey).aiAlgid,
+            core::ptr::addr_of_mut!((*pCryptKey).context),
+            pbData,
+            *pdwDataLen,
+        );
     } else if GET_ALG_TYPE!((*pCryptKey).aiAlgid) == ALG_TYPE_RSA {
         if (*pCryptKey).aiAlgid == CALG_RSA_SIGN {
             SetLastError((NTE_BAD_KEY) as DWORD);
             return (FALSE) as BOOL;
         }
-        decrypt_block_impl((*pCryptKey).aiAlgid, core::ptr::addr_of_mut!((*pCryptKey).context), pbData, pbData);
-        if unpad_data(hProv, pbData, (*pCryptKey).dwBlockLen, pbData, pdwDataLen, dwFlags) == 0 {
+        decrypt_block_impl(
+            (*pCryptKey).aiAlgid,
+            core::ptr::addr_of_mut!((*pCryptKey).context),
+            pbData,
+            pbData,
+        );
+        if unpad_data(
+            hProv,
+            pbData,
+            (*pCryptKey).dwBlockLen,
+            pbData,
+            pdwDataLen,
+            dwFlags,
+        ) == 0
+        {
             return (FALSE) as BOOL;
         }
         Final = (TRUE as i32);
@@ -5058,7 +5332,12 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
         setup_key(pCryptKey);
     }
 
-    if is_valid_handle(core::ptr::addr_of_mut!(handle_table), hHash as HCRYPTKEY, RSAENH_MAGIC_HASH) != 0 {
+    if is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hHash as HCRYPTKEY,
+        RSAENH_MAGIC_HASH,
+    ) != 0
+    {
         if *pdwDataLen > dwMax || RSAENH_CPHashData(hProv, hHash, pbData, *pdwDataLen, 0) == 0 {
             return (FALSE) as BOOL;
         }
@@ -5067,17 +5346,27 @@ pub unsafe extern "system" fn RSAENH_CPDecrypt(hProv: HCRYPTPROV, hKey: HCRYPTKE
     return (TRUE) as BOOL;
 }
 
-unsafe extern "C" fn crypt_export_simple(pCryptKey: *mut CRYPTKEY, pPubKey: *mut CRYPTKEY, dwFlags: DWORD, pbData: *mut BYTE, pdwDataLen: *mut DWORD) -> BOOL {
+unsafe extern "C" fn crypt_export_simple(
+    pCryptKey: *mut CRYPTKEY,
+    pPubKey: *mut CRYPTKEY,
+    dwFlags: DWORD,
+    pbData: *mut BYTE,
+    pdwDataLen: *mut DWORD,
+) -> BOOL {
     let pBlobHeader: *mut BLOBHEADER = pbData as *mut BLOBHEADER;
     let pAlgid: *mut ALG_ID = pBlobHeader.offset(1 as isize) as *mut ALG_ID;
     let mut dwDataLen: DWORD;
 
-    if !((GET_ALG_CLASS!((*pCryptKey).aiAlgid) & (ALG_CLASS_DATA_ENCRYPT | ALG_CLASS_MSG_ENCRYPT)) != 0) {
+    if !((GET_ALG_CLASS!((*pCryptKey).aiAlgid) & (ALG_CLASS_DATA_ENCRYPT | ALG_CLASS_MSG_ENCRYPT))
+        != 0)
+    {
         SetLastError((NTE_BAD_KEY) as DWORD); /* FIXME: error code? */
         return (FALSE) as BOOL;
     }
 
-    dwDataLen = (core::mem::size_of::<BLOBHEADER>() + core::mem::size_of::<ALG_ID>() + (*pPubKey).dwBlockLen as usize) as DWORD;
+    dwDataLen = (core::mem::size_of::<BLOBHEADER>()
+        + core::mem::size_of::<ALG_ID>()
+        + (*pPubKey).dwBlockLen as usize) as DWORD;
     if !pbData.is_null() {
         if *pdwDataLen < dwDataLen {
             SetLastError(ERROR_MORE_DATA);
@@ -5092,11 +5381,24 @@ unsafe extern "C" fn crypt_export_simple(pCryptKey: *mut CRYPTKEY, pPubKey: *mut
 
         *pAlgid = (*pPubKey).aiAlgid;
 
-        if pad_data((*pCryptKey).hProv, (*pCryptKey).abKeyValue.as_mut_ptr(), (*pCryptKey).dwKeyLen, pAlgid.offset(1 as isize) as *mut BYTE, (*pPubKey).dwBlockLen, dwFlags) == 0 {
+        if pad_data(
+            (*pCryptKey).hProv,
+            (*pCryptKey).abKeyValue.as_mut_ptr(),
+            (*pCryptKey).dwKeyLen,
+            pAlgid.offset(1 as isize) as *mut BYTE,
+            (*pPubKey).dwBlockLen,
+            dwFlags,
+        ) == 0
+        {
             return (FALSE) as BOOL;
         }
 
-        encrypt_block_impl((*pPubKey).aiAlgid, core::ptr::addr_of_mut!((*pPubKey).context), pAlgid.offset(1 as isize) as *mut BYTE, pAlgid.offset(1 as isize) as *mut BYTE);
+        encrypt_block_impl(
+            (*pPubKey).aiAlgid,
+            core::ptr::addr_of_mut!((*pPubKey).context),
+            pAlgid.offset(1 as isize) as *mut BYTE,
+            pAlgid.offset(1 as isize) as *mut BYTE,
+        );
     }
     *pdwDataLen = dwDataLen;
     return (TRUE) as BOOL;
@@ -5111,7 +5413,9 @@ unsafe extern "C" fn crypt_export_public_key(
     let pRSAPubKey: *mut RSAPUBKEY = pBlobHeader.offset(1 as isize) as *mut RSAPUBKEY;
     let mut dwDataLen: DWORD;
 
-    if ((*pCryptKey).aiAlgid != CALG_RSA_KEYX as ALG_ID) && ((*pCryptKey).aiAlgid != CALG_RSA_SIGN as ALG_ID) {
+    if ((*pCryptKey).aiAlgid != CALG_RSA_KEYX as ALG_ID)
+        && ((*pCryptKey).aiAlgid != CALG_RSA_SIGN as ALG_ID)
+    {
         SetLastError(NTE_BAD_KEY as DWORD);
         return (FALSE) as BOOL;
     }
@@ -5154,7 +5458,9 @@ unsafe extern "C" fn crypt_export_private_key(
     let pRSAPubKey: *mut RSAPUBKEY = pBlobHeader.offset(1 as isize) as *mut RSAPUBKEY;
     let mut dwDataLen: DWORD;
 
-    if (*pCryptKey).aiAlgid != CALG_RSA_KEYX as ALG_ID && (*pCryptKey).aiAlgid != CALG_RSA_SIGN as ALG_ID {
+    if (*pCryptKey).aiAlgid != CALG_RSA_KEYX as ALG_ID
+        && (*pCryptKey).aiAlgid != CALG_RSA_SIGN as ALG_ID
+    {
         SetLastError((NTE_BAD_KEY) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -5261,25 +5567,16 @@ unsafe extern "C" fn crypt_export_key(
         }
 
         PUBLICKEYBLOB => {
-            if is_valid_handle(
-                &raw mut handle_table,
-                hPubKey,
-                RSAENH_MAGIC_KEY,
-            ) != 0
-            {
+            if is_valid_handle(&raw mut handle_table, hPubKey, RSAENH_MAGIC_KEY) != 0 {
                 SetLastError((NTE_BAD_KEY) as DWORD);
                 return (FALSE) as BOOL;
             }
             crypt_export_public_key(pCryptKey, pbData, pdwDataLen)
         }
 
-        PRIVATEKEYBLOB => {
-            crypt_export_private_key(pCryptKey, force, pbData, pdwDataLen)
-        }
+        PRIVATEKEYBLOB => crypt_export_private_key(pCryptKey, force, pbData, pdwDataLen),
 
-        PLAINTEXTKEYBLOB => {
-            crypt_export_plaintext_key(pCryptKey, pbData, pdwDataLen)
-        }
+        PLAINTEXTKEYBLOB => crypt_export_plaintext_key(pCryptKey, pbData, pdwDataLen),
 
         _ => {
             SetLastError((NTE_BAD_TYPE) as DWORD);
@@ -5288,20 +5585,47 @@ unsafe extern "C" fn crypt_export_key(
     }
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPExportKey(hProv: HCRYPTPROV, hKey: HCRYPTKEY, hPubKey: HCRYPTKEY, dwBlobType: DWORD, dwFlags: DWORD, pbData: *mut BYTE, pdwDataLen: *mut DWORD) -> BOOL {
+pub unsafe extern "system" fn RSAENH_CPExportKey(
+    hProv: HCRYPTPROV,
+    hKey: HCRYPTKEY,
+    hPubKey: HCRYPTKEY,
+    dwBlobType: DWORD,
+    dwFlags: DWORD,
+    pbData: *mut BYTE,
+    pdwDataLen: *mut DWORD,
+) -> BOOL {
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
 
-    if ((is_valid_handle(core::ptr::addr_of_mut!(handle_table), hProv, RSAENH_MAGIC_CONTAINER)) == 0) {
+    if ((is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hProv,
+        RSAENH_MAGIC_CONTAINER,
+    )) == 0)
+    {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
 
-    if ((lookup_handle(core::ptr::addr_of_mut!(handle_table), hKey, RSAENH_MAGIC_KEY, &mut pCryptKey as *mut *mut CRYPTKEY as *mut *mut OBJECTHDR)) == 0) {
+    if ((lookup_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hKey,
+        RSAENH_MAGIC_KEY,
+        &mut pCryptKey as *mut *mut CRYPTKEY as *mut *mut OBJECTHDR,
+    )) == 0)
+    {
         SetLastError((NTE_BAD_KEY) as DWORD);
         return (FALSE) as BOOL;
     }
 
-    return crypt_export_key(pCryptKey, hPubKey, dwBlobType, dwFlags, (FALSE) as BOOL, pbData, pdwDataLen);
+    return crypt_export_key(
+        pCryptKey,
+        hPubKey,
+        dwBlobType,
+        dwFlags,
+        (FALSE) as BOOL,
+        pbData,
+        pdwDataLen,
+    );
 }
 
 unsafe extern "C" fn release_and_install_key(
@@ -5322,7 +5646,14 @@ unsafe extern "C" fn release_and_install_key(
     }
 }
 
-unsafe extern "C" fn import_private_key(hProv: HCRYPTPROV, pbData: *const BYTE, dwDataLen: DWORD, dwFlags: DWORD, fStoreKey: BOOL, phKey: *mut HCRYPTKEY) -> BOOL {
+unsafe extern "C" fn import_private_key(
+    hProv: HCRYPTPROV,
+    pbData: *const BYTE,
+    dwDataLen: DWORD,
+    dwFlags: DWORD,
+    fStoreKey: BOOL,
+    phKey: *mut HCRYPTKEY,
+) -> BOOL {
     let mut pKeyContainer: *mut KEYCONTAINER = core::ptr::null_mut();
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
     let pBlobHeader: *const BLOBHEADER = pbData as *const BLOBHEADER;
@@ -5339,8 +5670,13 @@ unsafe extern "C" fn import_private_key(hProv: HCRYPTPROV, pbData: *const BYTE, 
         return (FALSE) as BOOL;
     }
 
-    if (dwDataLen as usize) < (core::mem::size_of::<BLOBHEADER>()).wrapping_add(core::mem::size_of::<RSAPUBKEY>()) {
-        WINE_ERR!("datalen %ld not long enough for a BLOBHEADER + RSAPUBKEY\n", dwDataLen);
+    if (dwDataLen as usize)
+        < (core::mem::size_of::<BLOBHEADER>()).wrapping_add(core::mem::size_of::<RSAPUBKEY>())
+    {
+        WINE_ERR!(
+            "datalen %ld not long enough for a BLOBHEADER + RSAPUBKEY\n",
+            dwDataLen
+        );
         SetLastError((NTE_BAD_DATA) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -5349,26 +5685,48 @@ unsafe extern "C" fn import_private_key(hProv: HCRYPTPROV, pbData: *const BYTE, 
         SetLastError((NTE_BAD_DATA) as DWORD);
         return (FALSE) as BOOL;
     }
-    if (dwDataLen as usize) < (core::mem::size_of::<BLOBHEADER>())
-        .wrapping_add(core::mem::size_of::<RSAPUBKEY>())
-        .wrapping_add(((*pRSAPubKey).bitlen >> 3) as usize)
-        .wrapping_add((5 as DWORD).wrapping_mul(((*pRSAPubKey).bitlen.wrapping_add(8)) >> 4) as usize)
+    if (dwDataLen as usize)
+        < (core::mem::size_of::<BLOBHEADER>())
+            .wrapping_add(core::mem::size_of::<RSAPUBKEY>())
+            .wrapping_add(((*pRSAPubKey).bitlen >> 3) as usize)
+            .wrapping_add(
+                (5 as DWORD).wrapping_mul(((*pRSAPubKey).bitlen.wrapping_add(8)) >> 4) as usize,
+            )
     {
         let expectedLen: DWORD = (core::mem::size_of::<BLOBHEADER>())
             .wrapping_add(core::mem::size_of::<RSAPUBKEY>())
             .wrapping_add(((*pRSAPubKey).bitlen >> 3) as usize)
-            .wrapping_add((5 as DWORD).wrapping_mul(((*pRSAPubKey).bitlen.wrapping_add(8)) >> 4) as usize) as DWORD;
-        WINE_ERR!("blob too short for pub key: expect %ld, got %ld\n", expectedLen, dwDataLen);
+            .wrapping_add(
+                (5 as DWORD).wrapping_mul(((*pRSAPubKey).bitlen.wrapping_add(8)) >> 4) as usize,
+            ) as DWORD;
+        WINE_ERR!(
+            "blob too short for pub key: expect %ld, got %ld\n",
+            expectedLen,
+            dwDataLen
+        );
         SetLastError((NTE_BAD_DATA) as DWORD);
         return (FALSE) as BOOL;
     }
 
-    *phKey = new_key(hProv, (*pBlobHeader).aiKeyAlg, ((0 as DWORD_PTR & 0xffff) as WORD as DWORD | (((*pRSAPubKey).bitlen as DWORD_PTR & 0xffff) as WORD as DWORD) << 16) as LONG as DWORD, &mut pCryptKey);
+    *phKey = new_key(
+        hProv,
+        (*pBlobHeader).aiKeyAlg,
+        ((0 as DWORD_PTR & 0xffff) as WORD as DWORD
+            | (((*pRSAPubKey).bitlen as DWORD_PTR & 0xffff) as WORD as DWORD) << 16) as LONG
+            as DWORD,
+        &mut pCryptKey,
+    );
     if *phKey == INVALID_HANDLE_VALUE as HCRYPTKEY {
         return (FALSE) as BOOL;
     }
     setup_key(pCryptKey);
-    ret = import_private_key_impl((*pBlobHeader).aiKeyAlg, (pRSAPubKey.offset(1 as isize)) as *const BYTE, (*pRSAPubKey).bitlen / 8, (*pRSAPubKey).pubexp, &mut (*pCryptKey).context);
+    ret = import_private_key_impl(
+        (*pBlobHeader).aiKeyAlg,
+        (pRSAPubKey.offset(1 as isize)) as *const BYTE,
+        (*pRSAPubKey).bitlen / 8,
+        (*pRSAPubKey).pubexp,
+        &mut (*pCryptKey).context,
+    );
     if ret != 0 {
         if dwFlags & CRYPT_EXPORTABLE != 0 {
             (*pCryptKey).dwPermissions |= CRYPT_EXPORT;
@@ -5376,11 +5734,21 @@ unsafe extern "C" fn import_private_key(hProv: HCRYPTPROV, pbData: *const BYTE, 
         match (*pBlobHeader).aiKeyAlg {
             AT_SIGNATURE | CALG_RSA_SIGN => {
                 WINE_TRACE!("installing signing key\n");
-                release_and_install_key(hProv, *phKey, &mut (*pKeyContainer).hSignatureKeyPair, fStoreKey as DWORD);
+                release_and_install_key(
+                    hProv,
+                    *phKey,
+                    &mut (*pKeyContainer).hSignatureKeyPair,
+                    fStoreKey as DWORD,
+                );
             }
             AT_KEYEXCHANGE | CALG_RSA_KEYX => {
                 WINE_TRACE!("installing key exchange key\n");
-                release_and_install_key(hProv, *phKey, &mut (*pKeyContainer).hKeyExchangeKeyPair, fStoreKey as DWORD);
+                release_and_install_key(
+                    hProv,
+                    *phKey,
+                    &mut (*pKeyContainer).hKeyExchangeKeyPair,
+                    fStoreKey as DWORD,
+                );
             }
             _ => {}
         }
@@ -5397,8 +5765,7 @@ unsafe extern "C" fn import_public_key(
 ) -> BOOL {
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
     let pBlobHeader: *const BLOBHEADER = pbData as *const BLOBHEADER;
-    let pRSAPubKey: *const RSAPUBKEY =
-        (pBlobHeader.offset(1 as isize)) as *const RSAPUBKEY;
+    let pRSAPubKey: *const RSAPUBKEY = (pBlobHeader.offset(1 as isize)) as *const RSAPUBKEY;
     let mut algID: ALG_ID;
     let mut ret: BOOL;
 
@@ -5519,9 +5886,7 @@ unsafe extern "C" fn import_symmetric_key(
         if dwKeyLen == 0 {
             dwKeyLen = (*info).dwDefaultLen;
         }
-        if dwKeyLen < (*info).dwMinLen / (8 as DWORD)
-            || dwKeyLen > 128 as DWORD
-        {
+        if dwKeyLen < (*info).dwMinLen / (8 as DWORD) || dwKeyLen > 128 as DWORD {
             WARN!("Invalid RC2 key, len %ld.\n", dwKeyLen);
             *phKey = INVALID_HANDLE_VALUE as HCRYPTKEY;
             SetLastError(NTE_BAD_DATA as DWORD);
@@ -5578,21 +5943,14 @@ unsafe extern "C" fn import_plaintext_key(
     let mut pbKeyStream: *const BYTE = pKeyLen.add(1 as usize) as *const BYTE;
 
     if (dwDataLen as usize)
-        < (core::mem::size_of::<BLOBHEADER>()
-            + core::mem::size_of::<DWORD>()
-            + (*pKeyLen) as usize)
+        < (core::mem::size_of::<BLOBHEADER>() + core::mem::size_of::<DWORD>() + (*pKeyLen) as usize)
     {
         SetLastError(NTE_BAD_DATA as DWORD); /* FIXME: error code */
         return FALSE as BOOL;
     }
 
     if (dwFlags & (CRYPT_IPSEC_HMAC_KEY as DWORD)) != 0 {
-        *phKey = new_key(
-            hProv,
-            CALG_HMAC as ALG_ID,
-            0 as DWORD,
-            &raw mut pCryptKey,
-        );
+        *phKey = new_key(hProv, CALG_HMAC as ALG_ID, 0 as DWORD, &raw mut pCryptKey);
         if *phKey == (INVALID_HANDLE_VALUE as HCRYPTKEY) {
             return FALSE as BOOL;
         }
@@ -5620,16 +5978,8 @@ unsafe extern "C" fn import_plaintext_key(
              * the hash algorithm yet, so we have to copy the entire key
              * material.
              */
-            if copy_data_blob(
-                &raw mut (*pCryptKey).blobHmacKey,
-                &raw mut blobHmacKey,
-            ) == 0
-            {
-                release_handle(
-                    &raw mut handle_table,
-                    *phKey,
-                    RSAENH_MAGIC_KEY as DWORD,
-                );
+            if copy_data_blob(&raw mut (*pCryptKey).blobHmacKey, &raw mut blobHmacKey) == 0 {
+                release_handle(&raw mut handle_table, *phKey, RSAENH_MAGIC_KEY as DWORD);
                 *phKey = INVALID_HANDLE_VALUE as HCRYPTKEY;
                 return FALSE as BOOL;
             }
@@ -5685,13 +6035,17 @@ unsafe extern "C" fn import_key(
         return (FALSE) as BOOL;
     }
     if (*pBlobHeader).reserved as ::core::ffi::c_int != 0 {
-        WARN!("reserved != 0: %d\n", (*pBlobHeader).reserved as ::core::ffi::c_int);
+        WARN!(
+            "reserved != 0: %d\n",
+            (*pBlobHeader).reserved as ::core::ffi::c_int
+        );
     }
 
     /* If this is a verify-only context, the key is not persisted regardless of
      * fStoreKey's original value.
      */
-    fStoreKey = (fStoreKey != 0 && dwFlags & CRYPT_VERIFYCONTEXT == 0) as ::core::ffi::c_int as BOOL;
+    fStoreKey =
+        (fStoreKey != 0 && dwFlags & CRYPT_VERIFYCONTEXT == 0) as ::core::ffi::c_int as BOOL;
 
     match ((*pBlobHeader).bType as ::core::ffi::c_int) as u32 {
         PRIVATEKEYBLOB => {
@@ -5722,7 +6076,15 @@ pub unsafe extern "system" fn RSAENH_CPImportKey(
     dwFlags: DWORD,
     phKey: *mut HCRYPTKEY,
 ) -> BOOL {
-    return import_key(hProv, pbData, dwDataLen, hPubKey, dwFlags, (TRUE) as BOOL, phKey);
+    return import_key(
+        hProv,
+        pbData,
+        dwDataLen,
+        hPubKey,
+        dwFlags,
+        (TRUE) as BOOL,
+        phKey,
+    );
 }
 
 #[no_mangle]
@@ -5734,19 +6096,20 @@ pub unsafe extern "system" fn RSAENH_CPGenKey(
 ) -> BOOL {
     let mut pKeyContainer: *mut KEYCONTAINER = core::ptr::null_mut::<KEYCONTAINER>();
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut::<CRYPTKEY>();
-    WINE_TRACE!("(hProv=%08Ix, aiAlgid=%d, dwFlags=%08lx, phKey=%p)\n", hProv, Algid, dwFlags, phKey);
+    WINE_TRACE!(
+        "(hProv=%08Ix, aiAlgid=%d, dwFlags=%08lx, phKey=%p)\n",
+        hProv,
+        Algid,
+        dwFlags,
+        phKey
+    );
     pKeyContainer = get_key_container(hProv);
     if pKeyContainer.is_null() {
         return (FALSE) as BOOL;
     }
     match Algid {
         AT_SIGNATURE | CALG_RSA_SIGN => {
-            *phKey = new_key(
-                hProv,
-                CALG_RSA_SIGN as ALG_ID,
-                dwFlags,
-                &raw mut pCryptKey,
-            );
+            *phKey = new_key(hProv, CALG_RSA_SIGN as ALG_ID, dwFlags, &raw mut pCryptKey);
             if !pCryptKey.is_null() {
                 new_key_impl(
                     (*pCryptKey).aiAlgid,
@@ -5763,12 +6126,7 @@ pub unsafe extern "system" fn RSAENH_CPGenKey(
             }
         }
         AT_KEYEXCHANGE | CALG_RSA_KEYX => {
-            *phKey = new_key(
-                hProv,
-                CALG_RSA_KEYX as ALG_ID,
-                dwFlags,
-                &raw mut pCryptKey,
-            );
+            *phKey = new_key(hProv, CALG_RSA_KEYX as ALG_ID, dwFlags, &raw mut pCryptKey);
             if !pCryptKey.is_null() {
                 new_key_impl(
                     (*pCryptKey).aiAlgid,
@@ -5784,17 +6142,8 @@ pub unsafe extern "system" fn RSAENH_CPGenKey(
                 );
             }
         }
-        CALG_RC2
-        | CALG_RC4
-        | CALG_DES
-        | CALG_3DES_112
-        | CALG_3DES
-        | CALG_AES_128
-        | CALG_AES_192
-        | CALG_AES_256
-        | CALG_PCT1_MASTER
-        | CALG_SSL2_MASTER
-        | CALG_SSL3_MASTER
+        CALG_RC2 | CALG_RC4 | CALG_DES | CALG_3DES_112 | CALG_3DES | CALG_AES_128
+        | CALG_AES_192 | CALG_AES_256 | CALG_PCT1_MASTER | CALG_SSL2_MASTER | CALG_SSL3_MASTER
         | CALG_TLS1_MASTER => {
             *phKey = new_key(hProv, Algid, dwFlags, &raw mut pCryptKey);
             if !pCryptKey.is_null() {
@@ -5804,16 +6153,12 @@ pub unsafe extern "system" fn RSAENH_CPGenKey(
                 );
                 match Algid {
                     CALG_SSL3_MASTER => {
-                        (*pCryptKey).abKeyValue[0 as usize] =
-                            RSAENH_SSL3_VERSION_MAJOR as BYTE;
-                        (*pCryptKey).abKeyValue[1 as usize] =
-                            RSAENH_SSL3_VERSION_MINOR as BYTE;
+                        (*pCryptKey).abKeyValue[0 as usize] = RSAENH_SSL3_VERSION_MAJOR as BYTE;
+                        (*pCryptKey).abKeyValue[1 as usize] = RSAENH_SSL3_VERSION_MINOR as BYTE;
                     }
                     CALG_TLS1_MASTER => {
-                        (*pCryptKey).abKeyValue[0 as usize] =
-                            RSAENH_TLS1_VERSION_MAJOR as BYTE;
-                        (*pCryptKey).abKeyValue[1 as usize] =
-                            RSAENH_TLS1_VERSION_MINOR as BYTE;
+                        (*pCryptKey).abKeyValue[0 as usize] = RSAENH_TLS1_VERSION_MAJOR as BYTE;
+                        (*pCryptKey).abKeyValue[1 as usize] = RSAENH_TLS1_VERSION_MINOR as BYTE;
                     }
                     CALG_RC4 => {
                         if (dwFlags & CRYPT_CREATE_SALT as DWORD) == 0 {
@@ -5839,7 +6184,11 @@ pub unsafe extern "system" fn RSAENH_CPGenKey(
     return (*phKey != INVALID_HANDLE_VALUE as HCRYPTKEY) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPGenRandom(hProv: HCRYPTPROV, dwLen: DWORD, pbBuffer: *mut BYTE) -> BOOL {
+pub unsafe extern "system" fn RSAENH_CPGenRandom(
+    hProv: HCRYPTPROV,
+    dwLen: DWORD,
+    pbBuffer: *mut BYTE,
+) -> BOOL {
     if ((is_valid_handle(&raw mut handle_table, hProv, RSAENH_MAGIC_CONTAINER)) == 0) {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
@@ -5918,9 +6267,7 @@ pub unsafe extern "system" fn RSAENH_CPGetHashParam(
                 );
             }
 
-            if (*pCryptHash).aiAlgid == CALG_HMAC as ALG_ID
-                && (*pCryptHash).hash.desc.is_null()
-            {
+            if (*pCryptHash).aiAlgid == CALG_HMAC as ALG_ID && (*pCryptHash).hash.desc.is_null() {
                 SetLastError(NTE_BAD_ALGID as DWORD);
                 return (FALSE) as BOOL;
             }
@@ -5959,7 +6306,12 @@ pub unsafe extern "system" fn RSAENH_CPSetKeyParam(
 ) -> BOOL {
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
 
-    if is_valid_handle(&raw mut handle_table, hProv as HCRYPTKEY, RSAENH_MAGIC_CONTAINER) == 0 {
+    if is_valid_handle(
+        &raw mut handle_table,
+        hProv as HCRYPTKEY,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError(NTE_BAD_UID as DWORD);
         return (FALSE) as BOOL;
     }
@@ -6008,9 +6360,7 @@ pub unsafe extern "system" fn RSAENH_CPSetKeyParam(
         KP_PERMISSIONS => {
             let mut perms: DWORD = *(pbData as *mut DWORD);
 
-            if (perms & CRYPT_EXPORT) != 0
-                && ((*pCryptKey).dwPermissions & CRYPT_EXPORT) == 0
-            {
+            if (perms & CRYPT_EXPORT) != 0 && ((*pCryptKey).dwPermissions & CRYPT_EXPORT) == 0 {
                 SetLastError(NTE_BAD_DATA as DWORD);
                 return (FALSE) as BOOL;
             } else if (perms & CRYPT_EXPORT) == 0
@@ -6121,11 +6471,10 @@ pub unsafe extern "system" fn RSAENH_CPSetKeyParam(
                      * and set an error state if a key length different from
                      * the default is tried.
                      */
-                    deflen = (*(&raw const aProvEnumAlgsEx as *const PROV_ENUMALGS_EX)
-                        .offset((*pKeyContainer).dwPersonality as isize))
-                        .dwDefaultLen;
-                    if (*pKeyContainer).dwPersonality == RSAENH_PERSONALITY_BASE
-                        && keylen != deflen
+                    // C: aProvEnumAlgsEx[p]->dwDefaultLen is row p, element 0.
+                    deflen =
+                        aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize][0].dwDefaultLen;
+                    if (*pKeyContainer).dwPersonality == RSAENH_PERSONALITY_BASE && keylen != deflen
                     {
                         keylen = deflen;
                         SetLastError(NTE_BAD_DATA as DWORD);
@@ -6200,7 +6549,12 @@ pub unsafe extern "system" fn RSAENH_CPGetKeyParam(
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut dwValue: DWORD = 0;
 
-    if is_valid_handle(core::ptr::addr_of_mut!(handle_table), hProv as HCRYPTKEY, RSAENH_MAGIC_CONTAINER) == 0 {
+    if is_valid_handle(
+        core::ptr::addr_of_mut!(handle_table),
+        hProv as HCRYPTKEY,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError((NTE_BAD_UID) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -6338,18 +6692,13 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
     let mut hKey: HKEY = core::mem::zeroed();
 
     static abWTF: [BYTE; 96] = [
-        0xb0, 0x25, 0x63, 0x86, 0x9c, 0xab, 0xb6, 0x37,
-        0xe8, 0x82, 0x00, 0x72, 0x06, 0xb2, 0x00, 0x3b,
-        0x60, 0x35, 0x00, 0x3b, 0x88, 0xce, 0x00, 0x82,
-        0xbc, 0x7a, 0x00, 0xb7, 0x4f, 0x7e, 0x00, 0xde,
-        0x92, 0xf1, 0x00, 0x83, 0xea, 0x5e, 0x00, 0xc8,
-        0x12, 0x1e, 0xd4, 0x06, 0xf7, 0x66, 0x00, 0x01,
-        0x29, 0xa4, 0x00, 0xf8, 0x24, 0x0c, 0x00, 0x33,
-        0x06, 0x80, 0x00, 0x02, 0x46, 0x0b, 0x00, 0x6d,
-        0x5b, 0xca, 0x00, 0x9a, 0x10, 0xf0, 0x00, 0x05,
-        0x19, 0xd0, 0x00, 0x2c, 0xf6, 0x27, 0x00, 0xaa,
-        0x7c, 0x6f, 0x00, 0xb9, 0xd8, 0x72, 0x00, 0x03,
-        0xf3, 0x81, 0x00, 0xfa, 0xe8, 0x26, 0x00, 0xca,
+        0xb0, 0x25, 0x63, 0x86, 0x9c, 0xab, 0xb6, 0x37, 0xe8, 0x82, 0x00, 0x72, 0x06, 0xb2, 0x00,
+        0x3b, 0x60, 0x35, 0x00, 0x3b, 0x88, 0xce, 0x00, 0x82, 0xbc, 0x7a, 0x00, 0xb7, 0x4f, 0x7e,
+        0x00, 0xde, 0x92, 0xf1, 0x00, 0x83, 0xea, 0x5e, 0x00, 0xc8, 0x12, 0x1e, 0xd4, 0x06, 0xf7,
+        0x66, 0x00, 0x01, 0x29, 0xa4, 0x00, 0xf8, 0x24, 0x0c, 0x00, 0x33, 0x06, 0x80, 0x00, 0x02,
+        0x46, 0x0b, 0x00, 0x6d, 0x5b, 0xca, 0x00, 0x9a, 0x10, 0xf0, 0x00, 0x05, 0x19, 0xd0, 0x00,
+        0x2c, 0xf6, 0x27, 0x00, 0xaa, 0x7c, 0x6f, 0x00, 0xb9, 0xd8, 0x72, 0x00, 0x03, 0xf3, 0x81,
+        0x00, 0xfa, 0xe8, 0x26, 0x00, 0xca,
     ];
 
     if pdwDataLen.is_null() {
@@ -6381,35 +6730,76 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
         }
         PP_PROVTYPE => {
             match (*pKeyContainer).dwPersonality {
-                RSAENH_PERSONALITY_SCHANNEL => { dwTemp = PROV_RSA_SCHANNEL; }
-                RSAENH_PERSONALITY_AES => { dwTemp = PROV_RSA_AES; }
-                _ => { dwTemp = PROV_RSA_FULL; }
+                RSAENH_PERSONALITY_SCHANNEL => {
+                    dwTemp = PROV_RSA_SCHANNEL;
+                }
+                RSAENH_PERSONALITY_AES => {
+                    dwTemp = PROV_RSA_AES;
+                }
+                _ => {
+                    dwTemp = PROV_RSA_FULL;
+                }
             }
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_KEYSPEC => {
             dwTemp = AT_SIGNATURE | AT_KEYEXCHANGE;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_KEYSET_TYPE => {
             dwTemp = (*pKeyContainer).dwFlags & CRYPT_MACHINE_KEYSET;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_KEYSTORAGE => {
             dwTemp = CRYPT_SEC_DESCR;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_SIG_KEYSIZE_INC | PP_KEYX_KEYSIZE_INC => {
             dwTemp = 8;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_IMPTYPE => {
             dwTemp = CRYPT_IMPL_SOFTWARE;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_VERSION => {
             dwTemp = 0x00000200;
-            return copy_param(pbData, pdwDataLen, &dwTemp as *const DWORD as *const BYTE, core::mem::size_of::<DWORD>() as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                &dwTemp as *const DWORD as *const BYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
         }
         PP_ENUMCONTAINERS => {
             if (dwFlags & CRYPT_FIRST) == CRYPT_FIRST {
@@ -6421,13 +6811,7 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
                 return (TRUE) as BOOL;
             }
 
-            if open_container_key(
-                b"\0".as_ptr() as LPCSTR,
-                dwFlags,
-                KEY_READ,
-                &mut hKey,
-            ) == 0
-            {
+            if open_container_key(b"\0".as_ptr() as LPCSTR, dwFlags, KEY_READ, &mut hKey) == 0 {
                 SetLastError(ERROR_NO_MORE_ITEMS);
                 return (FALSE) as BOOL;
             }
@@ -6447,12 +6831,14 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
                 ERROR_MORE_DATA => {
                     *pdwDataLen = (MAX_PATH as DWORD) + 1;
                     // fall through
-                    (*pKeyContainer).dwEnumContainersCtr = (*pKeyContainer).dwEnumContainersCtr.wrapping_add(1);
+                    (*pKeyContainer).dwEnumContainersCtr =
+                        (*pKeyContainer).dwEnumContainersCtr.wrapping_add(1);
                     RegCloseKey(hKey);
                     return (TRUE) as BOOL;
                 }
                 ERROR_SUCCESS => {
-                    (*pKeyContainer).dwEnumContainersCtr = (*pKeyContainer).dwEnumContainersCtr.wrapping_add(1);
+                    (*pKeyContainer).dwEnumContainersCtr =
+                        (*pKeyContainer).dwEnumContainersCtr.wrapping_add(1);
                     RegCloseKey(hKey);
                     return (TRUE) as BOOL;
                 }
@@ -6467,7 +6853,8 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
             if ((*pKeyContainer).dwEnumAlgsCtr >= (RSAENH_MAX_ENUMALGS - 1) as DWORD
                 || aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
                     [((*pKeyContainer).dwEnumAlgsCtr + 1) as usize]
-                    .aiAlgid == 0)
+                    .aiAlgid
+                    == 0)
                 && (dwFlags & CRYPT_FIRST) != CRYPT_FIRST
             {
                 SetLastError(ERROR_NO_MORE_ITEMS);
@@ -6475,7 +6862,9 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
             }
 
             if dwParam == PP_ENUMALGS {
-                if !pbData.is_null() && (*pdwDataLen as usize) >= core::mem::size_of::<PROV_ENUMALGS>() {
+                if !pbData.is_null()
+                    && (*pdwDataLen as usize) >= core::mem::size_of::<PROV_ENUMALGS>()
+                {
                     (*pKeyContainer).dwEnumAlgsCtr = if (dwFlags & CRYPT_FIRST) == CRYPT_FIRST {
                         0
                     } else {
@@ -6484,15 +6873,20 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
                 }
 
                 provEnumalgs.aiAlgid = aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
-                    [(*pKeyContainer).dwEnumAlgsCtr as usize].aiAlgid;
+                    [(*pKeyContainer).dwEnumAlgsCtr as usize]
+                    .aiAlgid;
                 provEnumalgs.dwBitLen = aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
-                    [(*pKeyContainer).dwEnumAlgsCtr as usize].dwDefaultLen;
+                    [(*pKeyContainer).dwEnumAlgsCtr as usize]
+                    .dwDefaultLen;
                 provEnumalgs.dwNameLen = aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
-                    [(*pKeyContainer).dwEnumAlgsCtr as usize].dwNameLen;
+                    [(*pKeyContainer).dwEnumAlgsCtr as usize]
+                    .dwNameLen;
                 memcpy(
                     provEnumalgs.szName.as_mut_ptr() as *mut core::ffi::c_void,
                     aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
-                        [(*pKeyContainer).dwEnumAlgsCtr as usize].szName.as_ptr() as *const core::ffi::c_void,
+                        [(*pKeyContainer).dwEnumAlgsCtr as usize]
+                        .szName
+                        .as_ptr() as *const core::ffi::c_void,
                     20 * core::mem::size_of::<CHAR>(),
                 );
 
@@ -6503,7 +6897,9 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
                     core::mem::size_of::<PROV_ENUMALGS>() as DWORD,
                 );
             } else {
-                if !pbData.is_null() && (*pdwDataLen as usize) >= core::mem::size_of::<PROV_ENUMALGS_EX>() {
+                if !pbData.is_null()
+                    && (*pdwDataLen as usize) >= core::mem::size_of::<PROV_ENUMALGS_EX>()
+                {
                     (*pKeyContainer).dwEnumAlgsCtr = if (dwFlags & CRYPT_FIRST) == CRYPT_FIRST {
                         0
                     } else {
@@ -6515,13 +6911,19 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
                     pbData,
                     pdwDataLen,
                     &aProvEnumAlgsEx[(*pKeyContainer).dwPersonality as usize]
-                        [(*pKeyContainer).dwEnumAlgsCtr as usize] as *const _ as *const BYTE,
+                        [(*pKeyContainer).dwEnumAlgsCtr as usize] as *const _
+                        as *const BYTE,
                     core::mem::size_of::<PROV_ENUMALGS_EX>() as DWORD,
                 );
             }
         }
         PP_CRYPT_COUNT_KEY_USE => {
-            return copy_param(pbData, pdwDataLen, abWTF.as_ptr(), core::mem::size_of_val(&abWTF) as DWORD);
+            return copy_param(
+                pbData,
+                pdwDataLen,
+                abWTF.as_ptr(),
+                core::mem::size_of_val(&abWTF) as DWORD,
+            );
         }
         PP_KEYSET_SEC_DESCR => {
             let mut sd: *mut _SECURITY_DESCRIPTOR = core::ptr::null_mut();
@@ -6558,7 +6960,11 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
 
             len = GetSecurityDescriptorLength(sd as *mut _);
             if *pdwDataLen >= len {
-                memcpy(pbData as *mut core::ffi::c_void, sd as *const core::ffi::c_void, len as usize);
+                memcpy(
+                    pbData as *mut core::ffi::c_void,
+                    sd as *const core::ffi::c_void,
+                    len as usize,
+                );
             } else {
                 SetLastError(ERROR_INSUFFICIENT_BUFFER);
             }
@@ -6574,11 +6980,18 @@ pub unsafe extern "system" fn RSAENH_CPGetProvParam(
     }
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_ID, hBaseData: HCRYPTHASH, dwFlags: DWORD, phKey: *mut HCRYPTKEY) -> BOOL {
+pub unsafe extern "system" fn RSAENH_CPDeriveKey(
+    hProv: HCRYPTPROV,
+    Algid: ALG_ID,
+    hBaseData: HCRYPTHASH,
+    dwFlags: DWORD,
+    phKey: *mut HCRYPTKEY,
+) -> BOOL {
     let mut pCryptKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut pMasterKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut pCryptHash: *mut CRYPTHASH = core::ptr::null_mut();
-    let mut abHashValue: [BYTE; (RSAENH_MAX_HASH_SIZE * 2) as _] = [0; (RSAENH_MAX_HASH_SIZE * 2) as _];
+    let mut abHashValue: [BYTE; (RSAENH_MAX_HASH_SIZE * 2) as _] =
+        [0; (RSAENH_MAX_HASH_SIZE * 2) as _];
     let mut dwLen: DWORD;
 
     if ((is_valid_handle(&raw mut handle_table, hProv, RSAENH_MAGIC_CONTAINER)) == 0) {
@@ -6586,7 +6999,13 @@ pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_I
         return (FALSE) as BOOL;
     }
 
-    if ((lookup_handle(&raw mut handle_table, hBaseData, RSAENH_MAGIC_HASH, &raw mut pCryptHash as *mut *mut OBJECTHDR)) == 0) {
+    if ((lookup_handle(
+        &raw mut handle_table,
+        hBaseData,
+        RSAENH_MAGIC_HASH,
+        &raw mut pCryptHash as *mut *mut OBJECTHDR,
+    )) == 0)
+    {
         SetLastError((NTE_BAD_HASH) as DWORD);
         return (FALSE) as BOOL;
     }
@@ -6611,7 +7030,14 @@ pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_I
              * a larger binary value based on the hash. This is documented in MSDN: CryptDeriveKey.
              */
             dwLen = RSAENH_MAX_HASH_SIZE;
-            RSAENH_CPGetHashParam((*pCryptHash).hProv, hBaseData, HP_HASHVAL, abHashValue.as_mut_ptr(), &raw mut dwLen, 0);
+            RSAENH_CPGetHashParam(
+                (*pCryptHash).hProv,
+                hBaseData,
+                HP_HASHVAL,
+                abHashValue.as_mut_ptr(),
+                &raw mut dwLen,
+                0,
+            );
 
             /*
              * The usage of padding seems to vary from algorithm to algorithm.
@@ -6634,44 +7060,90 @@ pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_I
 
             copy_len = (*pCryptKey).dwKeyLen as i32;
             if need_padding != 0 {
-                let mut pad1: [BYTE; (RSAENH_HMAC_DEF_PAD_LEN as _)] = [0; (RSAENH_HMAC_DEF_PAD_LEN as _)];
-                let mut pad2: [BYTE; (RSAENH_HMAC_DEF_PAD_LEN as _)] = [0; (RSAENH_HMAC_DEF_PAD_LEN as _)];
-                let mut old_hashval: [BYTE; (RSAENH_MAX_HASH_SIZE as _)] = [0; (RSAENH_MAX_HASH_SIZE as _)];
+                let mut pad1: [BYTE; (RSAENH_HMAC_DEF_PAD_LEN as _)] =
+                    [0; (RSAENH_HMAC_DEF_PAD_LEN as _)];
+                let mut pad2: [BYTE; (RSAENH_HMAC_DEF_PAD_LEN as _)] =
+                    [0; (RSAENH_HMAC_DEF_PAD_LEN as _)];
+                let mut old_hashval: [BYTE; (RSAENH_MAX_HASH_SIZE as _)] =
+                    [0; (RSAENH_MAX_HASH_SIZE as _)];
                 let mut i: DWORD;
 
-                memcpy((old_hashval.as_mut_ptr()).cast(), ((*pCryptHash).abHashValue.as_ptr()).cast(), (RSAENH_MAX_HASH_SIZE as _));
+                memcpy(
+                    (old_hashval.as_mut_ptr()).cast(),
+                    ((*pCryptHash).abHashValue.as_ptr()).cast(),
+                    (RSAENH_MAX_HASH_SIZE as _),
+                );
 
                 i = 0;
                 while i < RSAENH_HMAC_DEF_PAD_LEN {
-                    pad1[i as usize] = (RSAENH_HMAC_DEF_IPAD_CHAR ^ ((if i < dwLen { abHashValue[i as usize] as i32 } else { 0 })) as u32) as BYTE;
-                    pad2[i as usize] = (RSAENH_HMAC_DEF_OPAD_CHAR ^ ((if i < dwLen { abHashValue[i as usize] as i32 } else { 0 })) as u32) as BYTE;
+                    pad1[i as usize] = (RSAENH_HMAC_DEF_IPAD_CHAR
+                        ^ (if i < dwLen {
+                            abHashValue[i as usize] as i32
+                        } else {
+                            0
+                        }) as u32) as BYTE;
+                    pad2[i as usize] = (RSAENH_HMAC_DEF_OPAD_CHAR
+                        ^ (if i < dwLen {
+                            abHashValue[i as usize] as i32
+                        } else {
+                            0
+                        }) as u32) as BYTE;
                     i += 1;
                 }
 
                 init_hash(pCryptHash);
                 update_hash(pCryptHash, pad1.as_mut_ptr(), RSAENH_HMAC_DEF_PAD_LEN);
                 finalize_hash(pCryptHash);
-                memcpy((abHashValue.as_mut_ptr()).cast(), ((*pCryptHash).abHashValue.as_ptr()).cast(), ((*pCryptHash).dwHashSize) as _);
+                memcpy(
+                    (abHashValue.as_mut_ptr()).cast(),
+                    ((*pCryptHash).abHashValue.as_ptr()).cast(),
+                    ((*pCryptHash).dwHashSize) as _,
+                );
 
                 init_hash(pCryptHash);
                 update_hash(pCryptHash, pad2.as_mut_ptr(), RSAENH_HMAC_DEF_PAD_LEN);
                 finalize_hash(pCryptHash);
-                memcpy((abHashValue.as_mut_ptr().add((*pCryptHash).dwHashSize as usize)).cast(), ((*pCryptHash).abHashValue.as_ptr()).cast(), ((*pCryptHash).dwHashSize) as _);
+                memcpy(
+                    (abHashValue
+                        .as_mut_ptr()
+                        .add((*pCryptHash).dwHashSize as usize))
+                    .cast(),
+                    ((*pCryptHash).abHashValue.as_ptr()).cast(),
+                    ((*pCryptHash).dwHashSize) as _,
+                );
 
-                memcpy(((*pCryptHash).abHashValue.as_mut_ptr()).cast(), (old_hashval.as_ptr()).cast(), (RSAENH_MAX_HASH_SIZE as _));
+                memcpy(
+                    ((*pCryptHash).abHashValue.as_mut_ptr()).cast(),
+                    (old_hashval.as_ptr()).cast(),
+                    (RSAENH_MAX_HASH_SIZE as _),
+                );
             }
             /*
              * Padding was not required, we have more hash than needed.
              * Do we need to use the remaining hash as salt?
              */
-            else if (dwFlags & CRYPT_CREATE_SALT) != 0 && (Algid == CALG_RC2 || Algid == CALG_RC4) {
+            else if (dwFlags & CRYPT_CREATE_SALT) != 0 && (Algid == CALG_RC2 || Algid == CALG_RC4)
+            {
                 copy_len += (*pCryptKey).dwSaltLen as i32;
             }
 
-            memcpy(((*pCryptKey).abKeyValue.as_mut_ptr()).cast(), (abHashValue.as_ptr()).cast(), RSAENH_MIN!(copy_len as usize, core::mem::size_of_val(&(*pCryptKey).abKeyValue)));
+            memcpy(
+                ((*pCryptKey).abKeyValue.as_mut_ptr()).cast(),
+                (abHashValue.as_ptr()).cast(),
+                RSAENH_MIN!(
+                    copy_len as usize,
+                    core::mem::size_of_val(&(*pCryptKey).abKeyValue)
+                ),
+            );
         }
         ALG_CLASS_MSG_ENCRYPT => {
-            if ((lookup_handle(&raw mut handle_table, (*pCryptHash).hKey, RSAENH_MAGIC_KEY, &raw mut pMasterKey as *mut *mut OBJECTHDR)) == 0) {
+            if ((lookup_handle(
+                &raw mut handle_table,
+                (*pCryptHash).hKey,
+                RSAENH_MAGIC_KEY,
+                &raw mut pMasterKey as *mut *mut OBJECTHDR,
+            )) == 0)
+            {
                 SetLastError((NTE_FAIL) as DWORD); /* FIXME error code */
                 return (FALSE) as BOOL;
             }
@@ -6679,24 +7151,39 @@ pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_I
             match Algid {
                 /* See RFC 2246, chapter 6.3 Key calculation */
                 CALG_SCHANNEL_ENC_KEY => {
-                    if (*pMasterKey).siSChannelInfo.saEncAlg.Algid == 0 || (*pMasterKey).siSChannelInfo.saEncAlg.cBits == 0 {
+                    if (*pMasterKey).siSChannelInfo.saEncAlg.Algid == 0
+                        || (*pMasterKey).siSChannelInfo.saEncAlg.cBits == 0
+                    {
                         SetLastError((NTE_BAD_FLAGS) as DWORD);
                         return (FALSE) as BOOL;
                     }
-                    *phKey = new_key(hProv, (*pMasterKey).siSChannelInfo.saEncAlg.Algid, (MAKELONG!(LOWORD!(dwFlags), (*pMasterKey).siSChannelInfo.saEncAlg.cBits)) as DWORD, &raw mut pCryptKey);
+                    *phKey = new_key(
+                        hProv,
+                        (*pMasterKey).siSChannelInfo.saEncAlg.Algid,
+                        (MAKELONG!(
+                            LOWORD!(dwFlags),
+                            (*pMasterKey).siSChannelInfo.saEncAlg.cBits
+                        )) as DWORD,
+                        &raw mut pCryptKey,
+                    );
                     if *phKey == INVALID_HANDLE_VALUE as HCRYPTKEY {
                         return (FALSE) as BOOL;
                     }
-                    memcpy(((*pCryptKey).abKeyValue.as_mut_ptr()).cast(),
+                    memcpy(
+                        ((*pCryptKey).abKeyValue.as_mut_ptr()).cast(),
                         ((*pCryptHash).abHashValue.as_ptr().add(
                             (2 * ((*pMasterKey).siSChannelInfo.saMACAlg.cBits / 8)
                                 + (if (dwFlags & CRYPT_SERVER) != 0 {
                                     (*pMasterKey).siSChannelInfo.saEncAlg.cBits / 8
                                 } else {
                                     0
-                                })) as usize)).cast(),
-                        ((*pMasterKey).siSChannelInfo.saEncAlg.cBits / 8) as _);
-                    memcpy(((*pCryptKey).abInitVector.as_mut_ptr()).cast(),
+                                })) as usize,
+                        ))
+                        .cast(),
+                        ((*pMasterKey).siSChannelInfo.saEncAlg.cBits / 8) as _,
+                    );
+                    memcpy(
+                        ((*pCryptKey).abInitVector.as_mut_ptr()).cast(),
                         ((*pCryptHash).abHashValue.as_ptr().add(
                             (2 * ((*pMasterKey).siSChannelInfo.saMACAlg.cBits / 8)
                                 + 2 * ((*pMasterKey).siSChannelInfo.saEncAlg.cBits / 8)
@@ -6704,23 +7191,38 @@ pub unsafe extern "system" fn RSAENH_CPDeriveKey(hProv: HCRYPTPROV, Algid: ALG_I
                                     (*pCryptKey).dwBlockLen
                                 } else {
                                     0
-                                })) as usize)).cast(),
-                        ((*pCryptKey).dwBlockLen) as _);
+                                })) as usize,
+                        ))
+                        .cast(),
+                        ((*pCryptKey).dwBlockLen) as _,
+                    );
                 }
 
                 CALG_SCHANNEL_MAC_KEY => {
-                    *phKey = new_key(hProv, Algid, (MAKELONG!(LOWORD!(dwFlags), (*pMasterKey).siSChannelInfo.saMACAlg.cBits)) as DWORD, &raw mut pCryptKey);
+                    *phKey = new_key(
+                        hProv,
+                        Algid,
+                        (MAKELONG!(
+                            LOWORD!(dwFlags),
+                            (*pMasterKey).siSChannelInfo.saMACAlg.cBits
+                        )) as DWORD,
+                        &raw mut pCryptKey,
+                    );
                     if *phKey == INVALID_HANDLE_VALUE as HCRYPTKEY {
                         return (FALSE) as BOOL;
                     }
-                    memcpy(((*pCryptKey).abKeyValue.as_mut_ptr()).cast(),
+                    memcpy(
+                        ((*pCryptKey).abKeyValue.as_mut_ptr()).cast(),
                         ((*pCryptHash).abHashValue.as_ptr().add(
                             (if (dwFlags & CRYPT_SERVER) != 0 {
                                 (*pMasterKey).siSChannelInfo.saMACAlg.cBits / 8
                             } else {
                                 0
-                            }) as usize)).cast(),
-                        ((*pMasterKey).siSChannelInfo.saMACAlg.cBits / 8) as _);
+                            }) as usize,
+                        ))
+                        .cast(),
+                        ((*pMasterKey).siSChannelInfo.saMACAlg.cBits / 8) as _,
+                    );
                 }
 
                 _ => {
@@ -6841,7 +7343,12 @@ pub unsafe extern "system" fn RSAENH_CPHashSessionKey(
     let mut pKey: *mut CRYPTKEY = core::ptr::null_mut();
     let mut i: DWORD;
 
-    if (lookup_handle(&raw mut handle_table, hKey, RSAENH_MAGIC_KEY, &raw mut pKey as *mut *mut OBJECTHDR) == 0)
+    if (lookup_handle(
+        &raw mut handle_table,
+        hKey,
+        RSAENH_MAGIC_KEY,
+        &raw mut pKey as *mut *mut OBJECTHDR,
+    ) == 0)
         || (GET_ALG_CLASS!((*pKey).aiAlgid) != ALG_CLASS_DATA_ENCRYPT)
     {
         SetLastError((NTE_BAD_KEY) as DWORD);
@@ -6868,11 +7375,25 @@ pub unsafe extern "system" fn RSAENH_CPHashSessionKey(
         }
     }
 
-    RSAENH_CPHashData(hProv, hHash, &raw mut abKeyValue as *mut BYTE, (*pKey).dwKeyLen, 0)
+    RSAENH_CPHashData(
+        hProv,
+        hHash,
+        &raw mut abKeyValue as *mut BYTE,
+        (*pKey).dwKeyLen,
+        0,
+    )
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPReleaseContext(mut hProv: HCRYPTPROV, mut dwFlags: DWORD) -> BOOL {
-    if release_handle(&raw mut handle_table, hProv as HCRYPTKEY, RSAENH_MAGIC_CONTAINER) == 0 {
+pub unsafe extern "system" fn RSAENH_CPReleaseContext(
+    mut hProv: HCRYPTPROV,
+    mut dwFlags: DWORD,
+) -> BOOL {
+    if release_handle(
+        &raw mut handle_table,
+        hProv as HCRYPTKEY,
+        RSAENH_MAGIC_CONTAINER,
+    ) == 0
+    {
         SetLastError(NTE_BAD_UID as DWORD);
         return (FALSE) as BOOL;
     }
@@ -6926,7 +7447,10 @@ pub unsafe extern "system" fn RSAENH_CPSetHashParam(
 
     match dwParam {
         HP_HMAC_INFO => {
-            init_hash_impl((*(pbData as *const HMAC_INFO)).HashAlgid, core::ptr::addr_of_mut!(inner));
+            init_hash_impl(
+                (*(pbData as *const HMAC_INFO)).HashAlgid,
+                core::ptr::addr_of_mut!(inner),
+            );
             if inner.desc.is_null() {
                 SetLastError((NTE_BAD_ALGID) as DWORD);
                 return (FALSE) as BOOL;
@@ -6970,24 +7494,20 @@ pub unsafe extern "system" fn RSAENH_CPSetHashParam(
             }
 
             i = 0;
-            while i
-                < RSAENH_MIN!(
-                    (*pCryptKey).dwKeyLen,
-                    (*(*pCryptHash).pHMACInfo).cbInnerString,
-                )
-            {
+            while i < RSAENH_MIN!(
+                (*pCryptKey).dwKeyLen,
+                (*(*pCryptHash).pHMACInfo).cbInnerString,
+            ) {
                 *(*(*pCryptHash).pHMACInfo).pbInnerString.offset(i as isize) ^=
                     (*pCryptKey).abKeyValue[i as usize];
                 i = i.wrapping_add(1);
             }
 
             i = 0;
-            while i
-                < RSAENH_MIN!(
-                    (*pCryptKey).dwKeyLen,
-                    (*(*pCryptHash).pHMACInfo).cbOuterString,
-                )
-            {
+            while i < RSAENH_MIN!(
+                (*pCryptKey).dwKeyLen,
+                (*(*pCryptHash).pHMACInfo).cbOuterString,
+            ) {
                 *(*(*pCryptHash).pHMACInfo).pbOuterString.offset(i as isize) ^=
                     (*pCryptKey).abKeyValue[i as usize];
                 i = i.wrapping_add(1);
@@ -7028,7 +7548,12 @@ pub unsafe extern "system" fn RSAENH_CPSetHashParam(
     }
 }
 #[no_mangle]
-pub unsafe extern "system" fn RSAENH_CPSetProvParam(hProv: HCRYPTPROV, dwParam: DWORD, pbData: *mut BYTE, dwFlags: DWORD) -> BOOL {
+pub unsafe extern "system" fn RSAENH_CPSetProvParam(
+    hProv: HCRYPTPROV,
+    dwParam: DWORD,
+    pbData: *mut BYTE,
+    dwFlags: DWORD,
+) -> BOOL {
     let mut pKeyContainer: *mut KEYCONTAINER = core::ptr::null_mut();
     let mut hKey: HKEY = core::ptr::null_mut();
 
@@ -7050,21 +7575,51 @@ pub unsafe extern "system" fn RSAENH_CPSetProvParam(hProv: HCRYPTPROV, dwParam: 
             let mut dacl: PACL = core::ptr::null_mut();
             let mut sacl: PACL = core::ptr::null_mut();
 
-            if open_container_key((*pKeyContainer).szName.as_ptr() as LPCSTR, flags, access, &mut hKey) == 0 {
+            if open_container_key(
+                (*pKeyContainer).szName.as_ptr() as LPCSTR,
+                flags,
+                access,
+                &mut hKey,
+            ) == 0
+            {
                 SetLastError((NTE_BAD_KEYSET) as DWORD);
                 return (FALSE) as BOOL;
             }
 
-            if (dwFlags & OWNER_SECURITY_INFORMATION != 0 && GetSecurityDescriptorOwner(sd as PSECURITY_DESCRIPTOR, &mut owner, &mut def) == 0)
-                || (dwFlags & GROUP_SECURITY_INFORMATION != 0 && GetSecurityDescriptorGroup(sd as PSECURITY_DESCRIPTOR, &mut group, &mut def) == 0)
-                || (dwFlags & DACL_SECURITY_INFORMATION != 0 && GetSecurityDescriptorDacl(sd as PSECURITY_DESCRIPTOR, &mut present, &mut dacl, &mut def) == 0)
-                || (dwFlags & SACL_SECURITY_INFORMATION != 0 && GetSecurityDescriptorSacl(sd as PSECURITY_DESCRIPTOR, &mut present, &mut sacl, &mut def) == 0)
+            if (dwFlags & OWNER_SECURITY_INFORMATION != 0
+                && GetSecurityDescriptorOwner(sd as PSECURITY_DESCRIPTOR, &mut owner, &mut def)
+                    == 0)
+                || (dwFlags & GROUP_SECURITY_INFORMATION != 0
+                    && GetSecurityDescriptorGroup(sd as PSECURITY_DESCRIPTOR, &mut group, &mut def)
+                        == 0)
+                || (dwFlags & DACL_SECURITY_INFORMATION != 0
+                    && GetSecurityDescriptorDacl(
+                        sd as PSECURITY_DESCRIPTOR,
+                        &mut present,
+                        &mut dacl,
+                        &mut def,
+                    ) == 0)
+                || (dwFlags & SACL_SECURITY_INFORMATION != 0
+                    && GetSecurityDescriptorSacl(
+                        sd as PSECURITY_DESCRIPTOR,
+                        &mut present,
+                        &mut sacl,
+                        &mut def,
+                    ) == 0)
             {
                 RegCloseKey(hKey);
                 return (FALSE) as BOOL;
             }
 
-            err = SetSecurityInfo(hKey as HANDLE, SE_REGISTRY_KEY, dwFlags, owner, group, dacl, sacl);
+            err = SetSecurityInfo(
+                hKey as HANDLE,
+                SE_REGISTRY_KEY,
+                dwFlags,
+                owner,
+                group,
+                dacl,
+                sacl,
+            );
             RegCloseKey(hKey);
             if err != 0 {
                 SetLastError(err);
@@ -7258,8 +7813,8 @@ pub unsafe extern "system" fn RSAENH_CPVerifySignature(
             hProv,
             hHash,
             sDescription as *const BYTE,
-            (lstrlenW(sDescription) as DWORD as usize)
-                .wrapping_mul(core::mem::size_of::<WCHAR>()) as DWORD,
+            (lstrlenW(sDescription) as DWORD as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
+                as DWORD,
             0,
         ) == 0
         {
