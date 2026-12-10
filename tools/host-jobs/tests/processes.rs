@@ -1197,3 +1197,37 @@ fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
         "one profile field: {row}"
     );
 }
+
+#[test]
+fn a_lint_job_is_kept_long_term_with_its_profile_move_and_a_compile_is_not() {
+    // 2026-12-10: a full-lint profile jumped to 13.9G and no job in job-metrics.jsonl (which
+    // turns over in ~6 min) could say which tree's run wrote it.
+    let f = Fixture::new();
+    let run = |kind: &str| {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "python3", "-c", "x=bytearray(24*1024*1024)"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run("lint");
+    run("compile");
+    let main = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    assert_eq!(main.lines().count(), 2, "{main}");
+    let kept = fs::read_to_string(f.0.join("job-metrics-kept.jsonl")).unwrap();
+    let lines: Vec<&str> = kept.lines().collect();
+    assert_eq!(lines.len(), 1, "only the lint job is kept: {kept}");
+    assert!(lines[0].contains("\"kind\":\"lint\""), "{}", lines[0]);
+    // Its first recording: no profile before, the learned one after, under its key.
+    assert!(lines[0].contains("\"profile_before_kib\":null"), "{}", lines[0]);
+    assert!(lines[0].contains("\"profile_key\":\""), "{}", lines[0]);
+    let after: usize = lines[0]
+        .split("\"profile_after_kib\":")
+        .nth(1)
+        .unwrap()
+        .trim_end_matches(|c| c == '}' || c == '\n')
+        .parse()
+        .unwrap();
+    assert!(after >= 24 * 1024, "the learned profile covers the 24 MiB peak: {after}");
+}

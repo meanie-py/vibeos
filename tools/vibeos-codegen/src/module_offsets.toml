@@ -1,0 +1,198 @@
+# Struct-layout manifest for the committed "BEGIN OFFSET CHECKS" blocks in kernel crates.
+# `tools/codegen layout-checks` compiles each C typedef for all three arches and renders
+# size_of/offset_of asserts into `rust_file`; `--check` (and the gate's drift check)
+# compares them with the committed blocks. Moved here from
+# sdk/lib/rust/ntoskrnl-rust/verify_offsets.toml when its Python generator was retired.
+#
+#   rust_name  Rust #[repr(C)] struct (or union: size only)
+#   c_name     C typedef for sizeof/offsetof
+#   rust_file  relative to sdk/lib/rust
+#   c_source   a .c here is #included to reach file-local typedefs; a header is a note
+#   field_map  Rust field name -> C field name where they differ
+#   rust_only  fields the Rust appends on purpose: the C prefix is checked, not these or
+#              the size (hand-write those next to the block)
+
+# A marker block that is NOT generated (its C type no longer exists in the tree).
+# Listed so the generator can tell it from a block it forgot.
+hand_written = [
+    # _CACHE_SECTION_PAGE_TABLE: its C definition left with the pre-Rust section
+    # page-table code; the asserts are the translator's frozen numbers.
+    "ntoskrnl-rust/src/mm/section.rs",
+]
+
+
+[[struct]]
+rust_name = "ROS_SHARED_CACHE_MAP"
+c_name = "ROS_SHARED_CACHE_MAP"
+rust_file = "cc-rust/src/view.rs"
+c_source = "ntoskrnl/include/internal/cc.h"
+
+[[struct]]
+rust_name = "ROS_VACB"
+c_name = "ROS_VACB"
+rust_file = "cc-rust/src/view.rs"
+c_source = "ntoskrnl/include/internal/cc.h"
+
+[[struct]]
+rust_name = "LOCK_INFORMATION"
+c_name = "LOCK_INFORMATION"
+rust_file = "fsrtl-rust/src/filelock.rs"
+c_source = "ntoskrnl/fsrtl/filelock.c"
+
+[[struct]]
+rust_name = "LOCK_SHARED_RANGE"
+c_name = "LOCK_SHARED_RANGE"
+rust_file = "fsrtl-rust/src/filelock.rs"
+c_source = "ntoskrnl/fsrtl/filelock.c"
+# Windows owns a byte-range lock by (file object, process, key); the C keys it without
+# the file object. The size and FileObject asserts sit after the generated block.
+rust_only = ["FileObject"]
+
+[[struct]]
+rust_name = "FILE_OBJECT_FILTER_CONTEXTS"
+c_name = "FILE_OBJECT_FILTER_CONTEXTS"
+rust_file = "fsrtl-rust/src/filtrctx.rs"
+c_source = "ntoskrnl/fsrtl/filtrctx.c"
+
+[[struct]]
+rust_name = "LARGE_MCB_MAPPING_ENTRY"
+c_name = "LARGE_MCB_MAPPING_ENTRY"
+rust_file = "fsrtl-rust/src/largemcb.rs"
+c_source = "ntoskrnl/fsrtl/largemcb.c"
+
+[[struct]]
+rust_name = "LARGE_MCB_MAPPING"
+c_name = "LARGE_MCB_MAPPING"
+rust_file = "fsrtl-rust/src/largemcb.rs"
+c_source = "ntoskrnl/fsrtl/largemcb.c"
+
+[[struct]]
+rust_name = "BASE_MCB_INTERNAL"
+c_name = "BASE_MCB_INTERNAL"
+rust_file = "fsrtl-rust/src/largemcb.rs"
+c_source = "ntoskrnl/fsrtl/largemcb.c"
+
+[[struct]]
+rust_name = "INTERNAL_OPLOCK"
+c_name = "INTERNAL_OPLOCK"
+rust_file = "fsrtl-rust/src/oplock.rs"
+c_source = "ntoskrnl/fsrtl/oplock.c"
+
+[[struct]]
+rust_name = "WAIT_CONTEXT"
+c_name = "WAIT_CONTEXT"
+rust_file = "fsrtl-rust/src/oplock.rs"
+c_source = "ntoskrnl/fsrtl/oplock.c"
+
+[[struct]]
+rust_name = "STACK_OVERFLOW_WORK_ITEM"
+c_name = "STACK_OVERFLOW_WORK_ITEM"
+rust_file = "fsrtl-rust/src/stackovf.rs"
+c_source = "ntoskrnl/fsrtl/stackovf.c"
+
+[[struct]]
+rust_name = "TUNNEL_NODE_ENTRY"
+c_name = "TUNNEL_NODE_ENTRY"
+rust_file = "fsrtl-rust/src/tunnel.rs"
+c_source = "ntoskrnl/fsrtl/tunnel.c"
+
+[[struct]]
+rust_name = "INBV_PROGRESS_STATE"
+c_name = "INBV_PROGRESS_STATE"
+rust_file = "inbv-rust/src/inbv.rs"
+c_source = "ntoskrnl/inbv/inbv.c"
+
+[[struct]]
+rust_name = "BT_PROGRESS_INDICATOR"
+c_name = "BT_PROGRESS_INDICATOR"
+rust_file = "inbv-rust/src/inbv.rs"
+c_source = "ntoskrnl/inbv/inbv.c"
+
+[[struct]]
+rust_name = "BREAKPOINT_ENTRY"
+c_name = "BREAKPOINT_ENTRY"
+rust_file = "kd64-rust/src/kdbreak.rs"
+c_source = "ntoskrnl/include/internal/kd64.h"
+
+[[struct]]
+rust_name = "POP_FLUSH_VOLUME"
+c_name = "POP_FLUSH_VOLUME"
+rust_file = "po-rust/src/povolume.rs"
+c_source = "ntoskrnl/po/povolume.c"
+
+[[struct]]
+rust_name = "SHIM_PERSISTENT_CACHE_HEADER_52"
+c_name = "SHIM_PERSISTENT_CACHE_HEADER_52"
+rust_file = "ps-rust/src/apphelp.rs"
+c_source = "ntoskrnl/ps/apphelp.c"
+
+[[struct]]
+rust_name = "SHIM_PERSISTENT_CACHE_ENTRY_52"
+c_name = "SHIM_PERSISTENT_CACHE_ENTRY_52"
+rust_file = "ps-rust/src/apphelp.rs"
+c_source = "ntoskrnl/ps/apphelp.c"
+
+[[struct]]
+rust_name = "SHIM_CACHE_ENTRY"
+c_name = "SHIM_CACHE_ENTRY"
+rust_file = "ps-rust/src/apphelp.rs"
+c_source = "ntoskrnl/ps/apphelp.c"
+
+[[struct]]
+rust_name = "WMIP_GUID_OBJECT"
+c_name = "WMIP_GUID_OBJECT"
+rust_file = "wmi-rust/src/guidobj.rs"
+c_source = "ntoskrnl/wmi/wmip.h"
+
+[[struct]]
+rust_name = "SMBIOS21_ENTRY_POINT"
+c_name = "SMBIOS21_ENTRY_POINT"
+rust_file = "wmi-rust/src/smbios.rs"
+c_source = "ntoskrnl/wmi/smbios.c"
+
+[[struct]]
+rust_name = "SMBIOS30_ENTRY_POINT"
+c_name = "SMBIOS30_ENTRY_POINT"
+rust_file = "wmi-rust/src/smbios.rs"
+c_source = "ntoskrnl/wmi/smbios.c"
+
+[[struct]]
+rust_name = "WMIP_REGISTER_GUIDS"
+c_name = "WMIP_REGISTER_GUIDS"
+rust_file = "wmi-rust/src/wmidrv.rs"
+c_source = "ntoskrnl/wmi/wmidrv.c"
+
+[[struct]]
+rust_name = "WMIP_RESULT"
+c_name = "WMIP_RESULT"
+rust_file = "wmi-rust/src/wmidrv.rs"
+c_source = "ntoskrnl/wmi/wmidrv.c"
+
+[[struct]]
+rust_name = "WNODE_ALL_DATA"
+c_name = "WNODE_ALL_DATA"
+rust_file = "wmi-rust/src/smbios.rs"
+c_source = "ntoskrnl/wmi/smbios.c"
+
+[[struct]]
+rust_name = "MSSmBios_RawSMBiosTables"
+c_name = "MSSmBios_RawSMBiosTables"
+rust_file = "wmi-rust/src/smbios.rs"
+c_source = "ntoskrnl/wmi/smbios.c"
+
+[[struct]]
+rust_name = "GUID"
+c_name = "GUID"
+rust_file = "wmi-rust/src/smbios.rs"
+c_source = "ntoskrnl/wmi/smbios.c"
+
+[[struct]]
+rust_name = "LDR_RESOURCE_INFO"
+c_name = "LDR_RESOURCE_INFO"
+rust_file = "inbv-rust/src/inbv.rs"
+c_source = "ntoskrnl/inbv/inbv.c"
+
+[[struct]]
+rust_name = "_MEMORY_SECTION_NAME"
+c_name = "MEMORY_SECTION_NAME"
+rust_file = "ntoskrnl-rust/src/ARM3/section.rs"
