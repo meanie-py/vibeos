@@ -83,10 +83,24 @@ static void pixels(HWND h, int *distinct, int *top_pct, int *w, int *hgt)
     unsigned *px;
     int x, n, most = 0;
     POINT o = {0, 0};
-    GetClientRect(h, &r);
-    ClientToScreen(h, &o);
-    *w = r.right;
-    *hgt = r.bottom;
+    /* Windows answers GetClientRect for another process's window; if ours does not, say so
+     * (that is a win32k gap of its own) and sample the window rectangle instead. */
+    if (GetClientRect(h, &r) && ClientToScreen(h, &o)) {
+        *w = r.right;
+        *hgt = r.bottom;
+    } else {
+        say("GetClientRect/ClientToScreen failed: %lu; sampling the window rectangle",
+            GetLastError());
+        if (!GetWindowRect(h, &r)) {
+            say("GetWindowRect failed: %lu", GetLastError());
+            *w = *hgt = *distinct = *top_pct = 0;
+            return;
+        }
+        o.x = r.left;
+        o.y = r.top;
+        *w = r.right - r.left;
+        *hgt = r.bottom - r.top;
+    }
     *distinct = *top_pct = 0;
     if (*w <= 0 || *hgt <= 0)
         return;
@@ -123,6 +137,32 @@ static void pixels(HWND h, int *distinct, int *top_pct, int *w, int *hgt)
             most = (int)counts[k];
     }
     *top_pct = (int)((long long)most * 100 / n);
+    /* The picture itself, over serial: 4x4 blocks averaged, one RGB332 byte each, a hex row per
+     * line. tools/payloads/chrome/winshot.py turns the lines back into a PNG. Neither the
+     * boot's C: volume nor its screen survives a smoke run, and this costs ~50 KB of serial. */
+    {
+        int bw = *w / 4, bh = *hgt / 4, bx, by;
+        static char line[2 * 512 + 1];
+        printf("[WINWATCH-IMG] %d %d\n", bw, bh);
+        for (by = 0; by < bh && bw <= 512; by++) {
+            for (bx = 0; bx < bw; bx++) {
+                unsigned r = 0, g = 0, b = 0, dx, dy;
+                for (dy = 0; dy < 4; dy++)
+                    for (dx = 0; dx < 4; dx++) {
+                        unsigned c = px[(by * 4 + dy) * *w + bx * 4 + dx];
+                        r += (c >> 16) & 0xff;
+                        g += (c >> 8) & 0xff;
+                        b += c & 0xff;
+                    }
+                r /= 16;
+                g /= 16;
+                b /= 16;
+                sprintf(line + 2 * bx, "%02x", (r & 0xe0) | ((g >> 3) & 0x1c) | (b >> 6));
+            }
+            printf("[WINWATCH-IMG] %d %s\n", by, line);
+        }
+        fflush(stdout);
+    }
     DeleteObject(bmp);
     DeleteDC(mem);
     ReleaseDC(NULL, screen);
