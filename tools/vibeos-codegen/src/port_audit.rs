@@ -201,6 +201,11 @@ pub struct Row {
     /// (directory, live TUs, live lines), in first-seen order -- `--detail` sorts it stably
     /// by lines.
     pub live_dirs: Vec<(String, u64, u64)>,
+    /// The live files counted in this row (repo-relative).
+    pub live_files: Vec<String>,
+    /// `--compiled`: token-carrying lines that survive the preprocessor, unioned over the
+    /// arches (`compiled_lines`). None when not measured.
+    pub compiled_lines: Option<u64>,
 }
 impl Row {
     pub fn out_of_build_pct(&self) -> f64 {
@@ -599,6 +604,7 @@ pub fn survey(
         let r = &mut rows[i];
         r.live_tus += 1;
         r.live_lines += n;
+        r.live_files.push((*rel).clone());
         if provenance(rel, &reg, &ws) == "wine" {
             r.wine_live_lines += n;
         }
@@ -766,6 +772,86 @@ pub fn render(
     out.join("\n")
 }
 
+/// `--compiled`: fill each row's `compiled_lines` by preprocessing its live files on every
+/// arch. A live file with no compile-db entry (the ninja graph and the db disagree) is
+/// counted whole and RETURNED, so the table can say how much of the column is unmeasured.
+fn measure_compiled(repo: &Path, rows: &mut [Row]) -> Result<Vec<(String, u64)>, String> {
+    let wanted: BTreeSet<String> = rows.iter().flat_map(|r| r.live_files.iter().cloned()).collect();
+    let got = crate::compiled_lines::measure(repo, ARCHES, &wanted)?;
+    let mut unmeasured = vec![];
+    for r in rows.iter_mut() {
+        let mut n = 0;
+        for f in &r.live_files {
+            match got.get(f) {
+                Some(lines) => n += lines.len() as u64,
+                None => {
+                    let whole = line_count(&repo.join(f));
+                    unmeasured.push((f.clone(), whole));
+                    n += whole;
+                }
+            }
+        }
+        r.compiled_lines = Some(n);
+    }
+    Ok(unmeasured)
+}
+
+/// The `--compiled` table: whole-file live lines beside the lines that survive the
+/// preprocessor. Twinned C is not measured (it has no compile command), so `Covered`
+/// stays the whole-file figure in the main ledger.
+pub fn render_compiled(rows: &[Row], unmeasured: &[(String, u64)]) -> String {
+    let mut v: Vec<&Row> = rows.iter().filter(|r| r.bucket != EXCLUDED).collect();
+    v.sort_by(|a, b| b.live_lines.cmp(&a.live_lines));
+    let mut out = vec![
+        "| Surface | Live C (lines) | Compiled (lines) | Compiled share |".to_string(),
+        "|---|---:|---:|---:|".to_string(),
+    ];
+    let share = |c: u64, l: u64| {
+        if l == 0 {
+            "–".to_string()
+        } else {
+            format!("{:.0}%", 100.0 * c as f64 / l as f64)
+        }
+    };
+    let (mut tl, mut tc) = (0, 0);
+    for r in &v {
+        let c = r.compiled_lines.unwrap_or(0);
+        tl += r.live_lines;
+        tc += c;
+        out.push(format!(
+            "| {} | {} | {} | {} |",
+            r.surface,
+            commas(r.live_lines),
+            commas(c),
+            share(c, r.live_lines)
+        ));
+    }
+    out.push(format!(
+        "| **TOTAL (core + apps)** | **{}** | **{}** | **{}** |",
+        commas(tl),
+        commas(tc),
+        share(tc, tl)
+    ));
+    out.push(String::new());
+    out.push(
+        "*Compiled = lines carrying a token after `clang -E` with each TU's own command, \
+         unioned over i386/amd64/arm64. Whole-file counts include comments, blanks and \
+         `#if`'d-out regions.*"
+            .into(),
+    );
+    if !unmeasured.is_empty() {
+        let lines: u64 = unmeasured.iter().map(|(_, n)| n).sum();
+        out.push(format!(
+            "*{} live files ({} lines) had no compile-db entry and are counted whole, e.g. {}.*",
+            unmeasured.len(),
+            commas(lines),
+            unmeasured[0].0
+        ));
+    }
+    out.push(String::new());
+    out.join("\n")
+}
+
 /// Lines of `.rs` under sdk/lib/rust, so the headline is not inflated: `generated` is
 /// checked-in bindgen output (a `bindgen` name or bindgen's banner in the first 400
 /// bytes), `harness` is host-side test crates, `translation` is everything else.
@@ -878,7 +964,7 @@ fn python_lines(s: &str) -> Vec<&str> {
     out
 }
 
-/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json]`.
+/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json] [--compiled]`.
 /// Exit 2 on a measurement that cannot be trusted, as the Python did.
 pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut mode = "render";
@@ -887,7 +973,7 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut flags = BTreeSet::new();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" => {
+            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" | "--compiled" => {
                 flags.insert(a.as_str());
             }
             "--detail" => detail = Some(it.next().ok_or("--detail requires a SURFACE")?.clone()),
@@ -934,13 +1020,29 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
             }
         };
     }
-    let (rows, per_arch) = match survey(repo, ARCHES) {
+    let (mut rows, per_arch) = match survey(repo, ARCHES) {
         Ok(x) => x,
         Err(e) => {
             eprintln!("port_audit: {e}");
             return Ok(2);
         }
     };
+    if flags.contains("--compiled") {
+        if !matches!(mode, "render" | "json") {
+            return Err("--compiled combines only with the default table or --json".into());
+        }
+        let unmeasured = match measure_compiled(repo, &mut rows) {
+            Ok(u) => u,
+            Err(e) => {
+                eprintln!("port_audit: {e}");
+                return Ok(2);
+            }
+        };
+        if mode == "render" {
+            print!("{}", render_compiled(&rows, &unmeasured));
+            return Ok(0);
+        }
+    }
     match mode {
         "check" => println!(
             "port_audit: every compiled source is classified ({} surfaces)",
@@ -968,14 +1070,16 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
         "json" => {
             let mut m = serde_json::Map::new();
             for r in &rows {
-                m.insert(
-                    r.surface.clone(),
-                    json!({
-                        "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
-                        "live_lines": r.live_lines, "live_tus": r.live_tus,
-                        "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
-                    }),
-                );
+                let mut v = json!({
+                    "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
+                    "live_lines": r.live_lines, "live_tus": r.live_tus,
+                    "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
+                });
+                // Only with --compiled, so the default JSON stays byte-identical.
+                if let Some(c) = r.compiled_lines {
+                    v["compiled_lines"] = json!(c);
+                }
+                m.insert(r.surface.clone(), v);
             }
             // serde_json::Map is a BTreeMap here (no preserve_order): sort_keys=True, indent=2.
             println!(

@@ -13,6 +13,11 @@ Historical snapshots + project timeline live in the
 > with its commit and date. Read that stamp rather than trusting anything around it. The
 > per-module narrative further down is hand-maintained row by row; treat it as commentary on
 > the generated numbers, not as a second measurement of them.
+>
+> Its line counts are WHOLE files: comments, blanks and `#if`'d-out regions included. For the
+> lines that actually compile, run `tools/codegen port-audit --compiled` (one `clang -E` per
+> TU per arch, about 2 minutes). On 2026-12-09 that was 392K of the 539K live lines (73%). A
+> surface whose live C is only cohab stubs (CSR, ntdll) drops to about 0.
 
 > **Cohabitation caveat.** Convention is *never delete a translated C file*: a flipped
 > `.c` is commented out in CMake (`# replaced by Rust`) and kept on disk as dead source;
