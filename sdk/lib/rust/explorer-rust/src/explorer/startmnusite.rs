@@ -21,8 +21,10 @@ extern "system" {
     fn CM_Is_Dock_Station_Present(pbPresent: *mut BOOL) -> DWORD;
     fn SHTestTokenPrivilegeW(hToken: HANDLE, lpName: LPCWSTR) -> BOOL;
 }
-/// shlobj.h: REST_NOUSERNAMEINSTARTPANEL (0x40000062) + 4.
-const REST_NOSMEJECTPC: u32 = 0x4000_0066;
+/// shlobj.h: REST_NOUSERNAMEINSTARTPANEL (0x40000062) + 5 (NOMYCOMPUTERICON, NOSMNETWORKPLACES,
+/// NOSMPINNEDLIST, NOSMMYMUSIC, then this). It was + 4, which is REST_NOSMMYMUSIC: the undock
+/// item then obeyed the "no My Music" policy instead of "no eject PC".
+const REST_NOSMEJECTPC: u32 = 0x4000_0067;
 const SM_REMOTESESSION: i32 = 0x1000;
 
 /// Offer "Undock Computer" only on a docked machine whose user may undock, outside a
