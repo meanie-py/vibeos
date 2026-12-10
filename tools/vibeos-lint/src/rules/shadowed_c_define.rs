@@ -74,6 +74,8 @@ static DEFINE: LazyLock<Regex> = LazyLock::new(|| {
 static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)$").unwrap()
 });
+static UNDEF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[ \t]*#[ \t]*undef[ \t]+([A-Za-z_]\w*)").unwrap());
 static NOLINT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"//.*\bnolint:[\w\s,-]*\bshadowed-c-define\b").unwrap());
 static TARGET_ARCH: LazyLock<Regex> =
@@ -88,11 +90,15 @@ static RUST_CONST: LazyLock<Regex> = LazyLock::new(|| {
 /// Every object-like C `#define` with a value all of its definitions agree on.
 pub(crate) struct CDefines {
     raw: HashMap<String, Vec<(String, usize, String)>>,
+    /// `(path, name)` for every `#undef name` in a file: a header that undefines a
+    /// shared name before redefining it OVERRIDES the shared header in the same TU.
+    undefs: HashSet<(String, String)>,
     memo: std::sync::Mutex<HashMap<(Option<Scope>, String), Option<i128>>>,
 }
 impl CDefines {
     pub(crate) fn collect<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Self {
         let mut raw: HashMap<String, Vec<(String, usize, String)>> = HashMap::new();
+        let mut undefs = HashSet::new();
         for (path, text) in files {
             if !text.contains("define") {
                 continue;
@@ -150,6 +156,10 @@ impl CDefines {
                 if frames.contains(&Guard::Asm) {
                     continue;
                 }
+                if let Some(u) = UNDEF.captures(l) {
+                    undefs.insert((path.to_string(), u[1].to_string()));
+                    continue;
+                }
                 if let Some(c) = DEFINE.captures(l) {
                     raw.entry(c[1].to_string()).or_default().push((
                         path.to_string(),
@@ -161,6 +171,7 @@ impl CDefines {
         }
         Self {
             raw,
+            undefs,
             memo: Default::default(),
         }
     }
@@ -207,6 +218,32 @@ impl CDefines {
         let result = if ok { agreed } else { None };
         self.memo.lock().unwrap().insert(key, result);
         result
+    }
+    /// Whether an island holding a shared-header (`sdk/include/`) value of `name`, where
+    /// the module's own header disagrees, came from TUs that never saw the module's
+    /// header. mpr carries two islands: wnet.c's sees npapi.h's `NOTIFY_PRE 1`, the rest
+    /// netspi.h's `0`. A module header that redefines a shared name WITHOUT `#undef`
+    /// cannot share a TU with the shared header, so the island chose the shared one. One
+    /// that `#undef`s it first is an override that every TU sees, and the island holding
+    /// the shared value is STALE: comctl32.h's `COMCTL32_VERSION 5` over commctrl.h's 6,
+    /// whose stale island made DllGetVersion report 6.82.
+    fn shared_header_agrees(&self, name: &str, scope: &Scope, value: i128, mask: i128) -> bool {
+        let Some(all) = self.raw.get(name) else { return false };
+        let overridden = self
+            .visible_defs(name, Some(scope))
+            .iter()
+            .any(|(p, _, _)| self.undefs.contains(&(p.clone(), name.to_string())));
+        if overridden {
+            return false;
+        }
+        let plain = Scope { island: false, ..scope.clone() };
+        all.iter()
+            .filter(|(p, _, _)| p.starts_with("sdk/include/"))
+            .filter(|(p, _, _)| c_arch(p).is_none_or(|a| scope.arches & a != 0))
+            .any(|(_, _, body)| {
+                eval(body, &mut |id| self.value(id, Some(&plain)), Dialect::C)
+                    .is_some_and(|v| v & mask == value & mask)
+            })
     }
     fn site(&self, name: &str, scope: Option<&Scope>) -> Option<(&str, usize)> {
         self.visible_defs(name, scope)
@@ -364,6 +401,9 @@ fn scan_rust(text: &str, defines: &CDefines, scope: Option<&Scope>) -> Vec<Strin
         };
         let mask: i128 = (1i128 << bits) - 1;
         if r_value & mask == c_value & mask {
+            continue;
+        }
+        if scope.is_some_and(|s| s.island && defines.shared_header_agrees(&name, s, r_value, mask)) {
             continue;
         }
         if seen.insert((name.clone(), line), ()).is_some() {
@@ -897,5 +937,33 @@ mod tests {
         ]);
         assert!(scan_rust("pub const IDS_DESCRIPTION: u32 = 331;", &d, Some(&island)).is_empty());
         assert_eq!(scan_rust("pub const IDI_CHECKICON: u32 = 15;", &d, Some(&island)).len(), 1);
+    }
+    #[test]
+    fn island_matching_a_shared_header_over_the_modules_own_is_clean() {
+        let d = defs(&[
+            ("sdk/include/psdk/npapi.h", "#define NOTIFY_PRE 0x00000001\n"),
+            ("dll/win32/mpr/netspi.h", "#define NOTIFY_PRE 0x00\n"),
+        ]);
+        let mut island = crate_scope("sdk/lib/rust/mpr-rust/src/types_1_amd64.rs").unwrap();
+        island.island = true;
+        assert!(scan_rust("pub const NOTIFY_PRE: u32 = 1;", &d, Some(&island)).is_empty());
+        assert!(scan_rust("pub const NOTIFY_PRE: u32 = 0;", &d, Some(&island)).is_empty());
+        // Neither header: still stale.
+        assert_eq!(scan_rust("pub const NOTIFY_PRE: u32 = 7;", &d, Some(&island)).len(), 1);
+        // A module header that #undefs the shared value overrides it: stale island.
+        let d = defs(&[
+            ("sdk/include/psdk/commctrl.h", "#define COMCTL32_VERSION 6\n"),
+            ("dll/win32/comctl32/comctl32.h", "#undef COMCTL32_VERSION\n#define COMCTL32_VERSION 5\n"),
+        ]);
+        let mut cc = crate_scope("sdk/lib/rust/comctl32-rust/src/types_amd64.rs").unwrap();
+        cc.island = true;
+        assert_eq!(scan_rust("pub const COMCTL32_VERSION: u32 = 6;", &d, Some(&cc)).len(), 1);
+        let d = defs(&[
+            ("sdk/include/psdk/npapi.h", "#define NOTIFY_PRE 0x00000001\n"),
+            ("dll/win32/mpr/netspi.h", "#define NOTIFY_PRE 0x00\n"),
+        ]);
+        // A hand-written const gets no such pass: the module's own header rules.
+        let hand = crate_scope("sdk/lib/rust/mpr-rust/src/mpr/nps.rs");
+        assert_eq!(scan_rust("const NOTIFY_PRE: u32 = 1;", &d, hand.as_ref()).len(), 1);
     }
 }

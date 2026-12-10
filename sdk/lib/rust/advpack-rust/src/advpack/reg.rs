@@ -24,7 +24,9 @@ use core::ffi::c_void;
 unsafe extern "C" fn get_temp_ini_path(name: LPWSTR) -> BOOL {
     let mut tmp_dir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
-    if !GetTempPathW(
+    // C `if (!GetTempPathW(..))`: the Rust `!` on a DWORD is a bitwise NOT, so
+    // `!GetTempPathW(..) == 0` held only for 0xFFFFFFFF and a failure went unnoticed.
+    if GetTempPathW(
         ARRAY_SIZE!(tmp_dir),
         tmp_dir.as_mut_ptr(),
     ) == 0 {

@@ -40,7 +40,7 @@ pub type DLLREGISTER = Option<unsafe extern "system" fn() -> HRESULT>;
 
 pub const MAX_FIELD_LENGTH: usize = 512;
 
-pub const PREFIX_LEN: usize = 5;
+pub const PREFIX_LEN: usize = 5; // nolint: const-contradiction (advpack.c:41 private #define; conime.c:415 has its own 2)
 
 unsafe extern "C" fn strip_quotes(buffer: *mut WCHAR, size: *mut DWORD) {
     if *buffer.offset(0 as isize) as i32 == '\'' as i32

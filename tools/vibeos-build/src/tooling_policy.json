@@ -17,6 +17,7 @@
     "pytest:tools/fex/test_wow64_closure.py",
     "pytest:tools/rustconv/tests",
     "pytest:tools/test_cargo_depgraph.py",
+    "pytest:tools/test_case_patterns.py",
     "pytest:tools/test_cohab_census.py",
     "pytest:tools/test_conformance_probe.py",
     "pytest:tools/test_export_census.py",

@@ -627,7 +627,8 @@ pub unsafe extern "system" fn FGetComponentPath(
             hmsi as HINSTANCE,
             b"MsiProvideQualifiedComponentA\0".as_ptr() as LPCSTR,
         ));
-        if pMsiProvideQualifiedComponentA.is_some() {
+        // `if let` binds the fn pointer once GetProcAddress found it (C: `if (pMsiProvide...)`).
+        if let Some(pMsiProvideQualifiedComponentA) = pMsiProvideQualifiedComponentA {
             let fmt: [*const ::core::ffi::c_char; 3] = [
                 b"%d\\NT\0".as_ptr() as *const ::core::ffi::c_char,
                 b"%d\\95\0".as_ptr() as *const ::core::ffi::c_char,
@@ -636,10 +637,6 @@ pub unsafe extern "system" fn FGetComponentPath(
             let mut lcid_ver: [::core::ffi::c_char; 20] =
                 [0; 20];
             let mut i: UINT;
-
-            // shadow the Option with the unwrapped fn pointer so the call token is a plain callee
-            let pMsiProvideQualifiedComponentA =
-                pMsiProvideQualifiedComponentA.expect("non-null function pointer");
 
             i = 0 as UINT;
             while i < ARRAY_SIZE!(fmt) as UINT {

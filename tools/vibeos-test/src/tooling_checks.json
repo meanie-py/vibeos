@@ -521,6 +521,11 @@
     [
       ".",
       ".",
+      "tools/test_case_patterns.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_merge_drivers.py"
     ],
     [
