@@ -4177,6 +4177,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hhctrl-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "hid-cargo"
 version = "0.1.0"
 dependencies = [

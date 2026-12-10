@@ -1485,6 +1485,7 @@ members = [
     "wintrust-rust",
     "itss-rust",
     "d3dxof-rust",
+    "hhctrl-rust",
 ]
 resolver = "2"
 
