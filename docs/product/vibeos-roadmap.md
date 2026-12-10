@@ -995,9 +995,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 
 - **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
-  (owner: smp-bringup; triaged 2026-12-06).** All four shapes are INHERITED from the C, not
-  dropped by translation. Each is listed with its verdict, so a baseline line is never
-  mistaken for "owed but unexamined":
+  (CLOSED 2026-12-10, smp-bringup; baseline now EMPTY).** All shapes are INHERITED from the C,
+  not dropped by translation. Each SAFE verdict was re-read against the code on 2026-12-10 and
+  now lives at the site as `// nolint: unlocked-list-pop <Field>: <proof>`. The rule flags a
+  waiver with no reason, or one naming a list the function does not pop. Verdicts:
   - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
     TransferList UAF in the entry below. FIXED (pop under `MapTransferSpinLock`); the landing
     dropped the baseline line, so the rule now guards this site.
@@ -1009,6 +1010,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
     `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
     waits on that event before taking `Spinlock` and refilling, so the two never overlap.
+  - usbhub3 `HubFreeConfiguration` (`Config->Interfaces`, the one the 2026-12-06 triage missed):
+    FIXED rather than waived. It runs on `SelectConfiguration`'s failure path, after the
+    config was briefly published as `m_CurrentConfig`. Most of usbhub3 reads `m_CurrentConfig`
+    without `m_ConfigLock`, so "no one else can see it" is not provable. It now pops each
+    interface under `m_ConfigLock` and deletes it outside the lock. Not fixed by this: those
+    unlocked readers could still hold a config across its free. That is unexamined, and no
+    symptom has been seen.
 - **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path
   (ROOT FOUND + FIXED, smp-bringup, 2026-12-06; landed on the code argument 2026-12-08).** The usbp tripwire
   caught it: farm boot 43 of 185 (`fails/20261205-212430-amd64-bios-BUGCHECK/`, serial.log
