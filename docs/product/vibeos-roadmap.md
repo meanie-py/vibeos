@@ -657,6 +657,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
+  found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
+  type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
+  copied in `kernel32-rust/src/string/locale.rs:27318`). Every C1_SPACE character comes back
+  C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
+  kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
+  that part of their DIFF.
+
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):

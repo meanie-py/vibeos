@@ -105,10 +105,13 @@ went from MATCH to DIFF.
     byte. graph and punct: 5756 (932) / 8316 (936); print 7825 / 10765.
   * **TAB is print in msvcrt:** `_iswprint_l` is `_ALPHA|_BLANK|_DIGIT|_PUNCT`
     (Wine `wcs.c:2348`), and `_BLANK` includes TAB.
-  * **`_ismbcsymbol`** is `GetStringTypeW(CT_CTYPE3) & C3_SYMBOL`. Our kernel32
-    reports C3_SYMBOL for 0x09..0x0D and 0x20 (85 on 932, 88 on 936). That is a
-    property of the CT_CTYPE3 table, not of the mbcs code; it has not been compared
-    with Wine's table.
+  * **`_ismbcsymbol`** is `GetStringTypeW(CT_CTYPE3) & C3_SYMBOL`, and our kernel32
+    reports C3_SYMBOL for 0x09..0x0D and 0x20 (85 on 932, 88 on 936). This is a
+    declared divergence rooted in kernel32, not mbcs. ReactOS/Wine's CT_CTYPE3 is a
+    semi-stub that derives type 3 from type 1 (`winnls/string/locale.c:3137`, and
+    line 3145 is `if(type1 & C1_SPACE) type3 |= C3_SYMBOL;`). kernel32-rust copies it
+    (`locale.rs:27318`). Windows answers from a real CT_CTYPE3 table; that gap is
+    in the roadmap's known bugs.
   * Not yet graded: msvcrt-rust against Wine's C msvcrt under 932/936. The host
     msvcrt-difftest grades `_ismbc*` against Wine C, but only in the C locale.
 
