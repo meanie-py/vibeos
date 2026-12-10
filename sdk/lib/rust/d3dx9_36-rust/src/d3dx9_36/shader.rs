@@ -113,23 +113,23 @@ pub unsafe extern "system" fn D3DXGetPixelShaderProfile(device: *mut IDirect3DDe
 
     IDirect3DDevice9_GetDeviceCaps(device, core::ptr::addr_of_mut!(caps));
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(1, 1) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(1, 1) {
         return b"ps_1_1\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(1, 2) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(1, 2) {
         return b"ps_1_2\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(1, 3) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(1, 3) {
         return b"ps_1_3\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(1, 4) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(1, 4) {
         return b"ps_1_4\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(2, 0) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(2, 0) {
         if (caps.PS20Caps.NumTemps >= 22)
             && (caps.PS20Caps.Caps & (D3DPS20CAPS_ARBITRARYSWIZZLE as DWORD) != 0)
             && (caps.PS20Caps.Caps & (D3DPS20CAPS_GRADIENTINSTRUCTIONS as DWORD) != 0)
@@ -147,7 +147,7 @@ pub unsafe extern "system" fn D3DXGetPixelShaderProfile(device: *mut IDirect3DDe
         return b"ps_2_0\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    if caps.PixelShaderVersion == D3DPS_VERSION(3, 0) {
+    if caps.PixelShaderVersion == D3DPS_VERSION!(3, 0) {
         return b"ps_3_0\0".as_ptr() as *const core::ffi::c_char;
     }
 
@@ -189,10 +189,10 @@ pub unsafe extern "system" fn D3DXGetVertexShaderProfile(device: *mut IDirect3DD
     IDirect3DDevice9_GetDeviceCaps(device, &mut caps);
 
     let v = caps.VertexShaderVersion;
-    if v == D3DVS_VERSION(1, 1) {
+    if v == D3DVS_VERSION!(1, 1) {
         return b"vs_1_1\0".as_ptr() as *const core::ffi::c_char;
     }
-    if v == D3DVS_VERSION(2, 0) {
+    if v == D3DVS_VERSION!(2, 0) {
         if (caps.VS20Caps.NumTemps >= 13)
             && (caps.VS20Caps.DynamicFlowControlDepth == 24)
             && ((caps.VS20Caps.Caps & D3DPS20CAPS_PREDICATION) != 0)
@@ -201,7 +201,7 @@ pub unsafe extern "system" fn D3DXGetVertexShaderProfile(device: *mut IDirect3DD
         }
         return b"vs_2_0\0".as_ptr() as *const core::ffi::c_char;
     }
-    if v == D3DVS_VERSION(3, 0) {
+    if v == D3DVS_VERSION!(3, 0) {
         return b"vs_3_0\0".as_ptr() as *const core::ffi::c_char;
     }
 
@@ -1371,7 +1371,7 @@ unsafe extern "C" fn set(
                 .wrapping_div((*desc).Rows.wrapping_mul((*desc).Columns))
                 .wrapping_sub(1);
 
-            offset = min((*desc).Elements.wrapping_sub(1), offset);
+            offset = min!((*desc).Elements.wrapping_sub(1), offset);
             last = offset.wrapping_mul((*desc).Rows).wrapping_mul((*desc).Columns);
 
             if (is_pointer != 0 || inc == D3DXPC_MATRIX_ROWS) && rs != D3DXRS_BOOL {
@@ -1531,7 +1531,7 @@ unsafe extern "C" fn set(
     }
 
     if cls == D3DXPC_SCALAR || cls == D3DXPC_VECTOR || cls == D3DXPC_MATRIX_ROWS {
-        regcount = min((*desc).RegisterCount, (*desc).Rows);
+        regcount = min!((*desc).RegisterCount, (*desc).Rows);
         if inc == D3DXPC_MATRIX_ROWS {
             cin = incol;
         } else {
@@ -1539,7 +1539,7 @@ unsafe extern "C" fn set(
         }
         regsize = (*desc).Columns;
     } else if cls == D3DXPC_MATRIX_COLUMNS {
-        regcount = min((*desc).RegisterCount, (*desc).Columns);
+        regcount = min!((*desc).RegisterCount, (*desc).Columns);
         if inc == D3DXPC_MATRIX_ROWS {
             rin = incol;
         } else {
@@ -1615,7 +1615,7 @@ unsafe extern "C" fn set(
 
     /* set the registers */
     if rs == D3DXRS_BOOL {
-        regcount = min((*desc).RegisterCount, (*desc).Columns.wrapping_mul((*desc).Rows));
+        regcount = min!((*desc).RegisterCount, (*desc).Columns.wrapping_mul((*desc).Rows));
         l = 0;
         i = 0;
         while i < regcount {
@@ -2331,9 +2331,9 @@ unsafe extern "C" fn parse_ctab_constant_type(
     }
 
     let diff: ::core::ffi::c_int = max_index as ::core::ffi::c_int - index as ::core::ffi::c_int;
-    (*constant).desc.RegisterCount = max(
+    (*constant).desc.RegisterCount = max!(
         0 as ::core::ffi::c_int,
-        min(diff, size as ::core::ffi::c_int),
+        min!(diff, size as ::core::ffi::c_int),
     ) as UINT;
     (*constant).desc.Bytes = (4 as UINT)
         .wrapping_mul((*constant).desc.Elements)
@@ -2377,7 +2377,7 @@ pub unsafe extern "system" fn D3DXGetShaderConstantTableEx(
 
     hr = D3DXFindShaderComment(
         byte_code,
-        MAKEFOURCC(b'C', b'T', b'A', b'B'),
+        MAKEFOURCC!(b'C', b'T', b'A', b'B'),
         &raw mut data,
         &raw mut size,
     );
@@ -2697,7 +2697,7 @@ pub unsafe extern "system" fn D3DXGetShaderSamplers(
     data = core::ptr::null();
     if D3DXFindShaderComment(
         byte_code,
-        MAKEFOURCC(b'C', b'T', b'A', b'B'),
+        MAKEFOURCC!(b'C', b'T', b'A', b'B'),
         &raw mut data as *mut *const core::ffi::c_void,
         &raw mut size,
     ) != D3D_OK

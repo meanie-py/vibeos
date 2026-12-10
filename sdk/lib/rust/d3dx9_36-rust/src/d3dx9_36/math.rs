@@ -3300,7 +3300,7 @@ pub unsafe extern "system" fn D3DXSHRotateZ(
     let mut c: [FLOAT; 5] = [0.0; 5];
     let mut s: [FLOAT; 5] = [0.0; 5];
 
-    order = min(max(order, D3DXSH_MINORDER), D3DXSH_MAXORDER);
+    order = min!(max!(order, D3DXSH_MINORDER), D3DXSH_MAXORDER);
 
     *out.offset(0 as isize) = *in_0.offset(0 as isize);
 

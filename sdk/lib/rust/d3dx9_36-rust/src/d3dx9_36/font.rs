@@ -3,14 +3,6 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct d3dx_glyph {
-    pub id: core::ffi::c_uint,
-    pub black_box: RECT,
-    pub cell_inc: POINT,
-    pub texture: *mut IDirect3DTexture9,
-    pub entry: wine_rb_entry,
-}
 
 #[repr(C)]
 pub struct d3dx_font {
@@ -1160,7 +1152,7 @@ pub unsafe extern "system" fn D3DXCreateFontIndirectW(
 
     (*object).texture_size = (*object).glyph_size;
     if (*object).glyph_size < 256 {
-        (*object).texture_size = min(
+        (*object).texture_size = min!(
             256,
             (*object).texture_size * 16,
         );

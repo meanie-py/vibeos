@@ -4441,158 +4441,12 @@ pub struct _RPC_MESSAGE {
     pub RpcFlags: ULONG,
 }
 pub type PRPC_MESSAGE = *mut _RPC_MESSAGE;
-pub type byte = ::core::ffi::c_uchar;
 pub type DOUBLE = f64;
 pub type OLECHAR = WCHAR;
 pub type LPOLESTR = *mut OLECHAR;
 pub type LPCOLESTR = *const OLECHAR;
 pub type SCODE = LONG;
-#[repr(C)]
-pub struct _COAUTHIDENTITY {
-    pub User: *mut USHORT,
-    pub UserLength: ULONG,
-    pub Domain: *mut USHORT,
-    pub DomainLength: ULONG,
-    pub Password: *mut USHORT,
-    pub PasswordLength: ULONG,
-    pub Flags: ULONG,
-}
-pub type COAUTHIDENTITY = _COAUTHIDENTITY;
-#[repr(C)]
-pub struct _COAUTHINFO {
-    pub dwAuthnSvc: DWORD,
-    pub dwAuthzSvc: DWORD,
-    pub pwszServerPrincName: LPWSTR,
-    pub dwAuthnLevel: DWORD,
-    pub dwImpersonationLevel: DWORD,
-    pub pAuthIdentityData: *mut COAUTHIDENTITY,
-    pub dwCapabilities: DWORD,
-}
-pub type COAUTHINFO = _COAUTHINFO;
-#[repr(C)]
-pub struct _BYTE_BLOB {
-    pub clSize: ULONG,
-    pub abData: [byte; 1usize],
-}
-pub type BYTE_BLOB = _BYTE_BLOB;
-#[repr(C)]
-pub struct _FLAGGED_BYTE_BLOB {
-    pub fFlags: ULONG,
-    pub clSize: ULONG,
-    pub abData: [byte; 1usize],
-}
-pub type FLAGGED_BYTE_BLOB = _FLAGGED_BYTE_BLOB;
 pub type CLIPFORMAT = WORD;
-#[repr(C)]
-pub struct _userHGLOBAL {
-    pub fContext: LONG,
-    pub u: _userHGLOBAL___WIDL_wtypes_generated_name_00000001,
-}
-#[repr(C)]
-pub struct _userHGLOBAL___WIDL_wtypes_generated_name_00000001 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut FLAGGED_BYTE_BLOB>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHGLOBAL = _userHGLOBAL;
-pub type wireHGLOBAL = *mut userHGLOBAL;
-#[repr(C)]
-pub struct _userHMETAFILE {
-    pub fContext: LONG,
-    pub u: _userHMETAFILE___WIDL_wtypes_generated_name_00000002,
-}
-#[repr(C)]
-pub struct _userHMETAFILE___WIDL_wtypes_generated_name_00000002 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut BYTE_BLOB>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHMETAFILE = _userHMETAFILE;
-#[repr(C)]
-pub struct _remoteMETAFILEPICT {
-    pub mm: LONG,
-    pub xExt: LONG,
-    pub yExt: LONG,
-    pub hMF: *mut userHMETAFILE,
-}
-pub type remoteMETAFILEPICT = _remoteMETAFILEPICT;
-#[repr(C)]
-pub struct _userHMETAFILEPICT {
-    pub fContext: LONG,
-    pub u: _userHMETAFILEPICT___WIDL_wtypes_generated_name_00000003,
-}
-#[repr(C)]
-pub struct _userHMETAFILEPICT___WIDL_wtypes_generated_name_00000003 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut remoteMETAFILEPICT>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHMETAFILEPICT = _userHMETAFILEPICT;
-pub type wireHMETAFILEPICT = *mut userHMETAFILEPICT;
-#[repr(C)]
-pub struct _userHENHMETAFILE {
-    pub fContext: LONG,
-    pub u: _userHENHMETAFILE___WIDL_wtypes_generated_name_00000004,
-}
-#[repr(C)]
-pub struct _userHENHMETAFILE___WIDL_wtypes_generated_name_00000004 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut BYTE_BLOB>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHENHMETAFILE = _userHENHMETAFILE;
-pub type wireHENHMETAFILE = *mut userHENHMETAFILE;
-#[repr(C)]
-pub struct _userBITMAP {
-    pub bmType: LONG,
-    pub bmWidth: LONG,
-    pub bmHeight: LONG,
-    pub bmWidthBytes: LONG,
-    pub bmPlanes: WORD,
-    pub bmBitsPixel: WORD,
-    pub cbSize: ULONG,
-    pub pBuffer: [byte; 1usize],
-}
-pub type userBITMAP = _userBITMAP;
-#[repr(C)]
-pub struct _userHBITMAP {
-    pub fContext: LONG,
-    pub u: _userHBITMAP___WIDL_wtypes_generated_name_00000005,
-}
-#[repr(C)]
-pub struct _userHBITMAP___WIDL_wtypes_generated_name_00000005 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut userBITMAP>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHBITMAP = _userHBITMAP;
-pub type wireHBITMAP = *mut userHBITMAP;
-#[repr(C)]
-pub struct tagrpcLOGPALETTE {
-    pub palVersion: WORD,
-    pub palNumEntries: WORD,
-    pub palPalEntry: [PALETTEENTRY; 1usize],
-}
-pub type rpcLOGPALETTE = tagrpcLOGPALETTE;
-#[repr(C)]
-pub struct _userHPALETTE {
-    pub fContext: LONG,
-    pub u: _userHPALETTE___WIDL_wtypes_generated_name_00000006,
-}
-#[repr(C)]
-pub struct _userHPALETTE___WIDL_wtypes_generated_name_00000006 {
-    pub hInproc: __BindgenUnionField<LONG>,
-    pub hRemote: __BindgenUnionField<*mut rpcLOGPALETTE>,
-    pub hInproc64: __BindgenUnionField<INT64>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
-}
-pub type userHPALETTE = _userHPALETTE;
-pub type wireHPALETTE = *mut userHPALETTE;
 pub type HMETAFILEPICT = *mut ::core::ffi::c_void;
 pub type DATE = f64;
 #[repr(C)]
@@ -4717,14 +4571,6 @@ pub struct IClassFactory {
     pub lpVtbl: *const IClassFactoryVtbl,
 }
 #[repr(C)]
-pub struct _COSERVERINFO {
-    pub dwReserved1: DWORD,
-    pub pwszName: LPWSTR,
-    pub pAuthInfo: *mut COAUTHINFO,
-    pub dwReserved2: DWORD,
-}
-pub type COSERVERINFO = _COSERVERINFO;
-#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumUnknownVtbl {
     pub QueryInterface: ::core::option::Option<
@@ -4802,105 +4648,7 @@ pub struct IEnumString {
     pub lpVtbl: *const IEnumStringVtbl,
 }
 pub type LPSTREAM = *mut IStream;
-#[repr(C)]
-pub struct tagSTATSTG {
-    pub pwcsName: LPOLESTR,
-    pub type_: DWORD,
-    pub cbSize: ULARGE_INTEGER,
-    pub mtime: FILETIME,
-    pub ctime: FILETIME,
-    pub atime: FILETIME,
-    pub grfMode: DWORD,
-    pub grfLocksSupported: DWORD,
-    pub clsid: CLSID,
-    pub grfStateBits: DWORD,
-    pub reserved: DWORD,
-}
 pub type STATSTG = tagSTATSTG;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IStreamVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
-    pub Read: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            pv: *mut ::core::ffi::c_void,
-            cb: ULONG,
-            pcbRead: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Write: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            pv: *const ::core::ffi::c_void,
-            cb: ULONG,
-            pcbWritten: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Seek: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            dlibMove: LARGE_INTEGER,
-            dwOrigin: DWORD,
-            plibNewPosition: *mut ULARGE_INTEGER,
-        ) -> HRESULT,
-    >,
-    pub SetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStream, libNewSize: ULARGE_INTEGER) -> HRESULT,
-    >,
-    pub CopyTo: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            pstm: *mut IStream,
-            cb: ULARGE_INTEGER,
-            pcbRead: *mut ULARGE_INTEGER,
-            pcbWritten: *mut ULARGE_INTEGER,
-        ) -> HRESULT,
-    >,
-    pub Commit: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStream, grfCommitFlags: DWORD) -> HRESULT,
-    >,
-    pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> HRESULT>,
-    pub LockRegion: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            libOffset: ULARGE_INTEGER,
-            cb: ULARGE_INTEGER,
-            dwLockType: DWORD,
-        ) -> HRESULT,
-    >,
-    pub UnlockRegion: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            libOffset: ULARGE_INTEGER,
-            cb: ULARGE_INTEGER,
-            dwLockType: DWORD,
-        ) -> HRESULT,
-    >,
-    pub Stat: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStream,
-            pstatstg: *mut STATSTG,
-            grfStatFlag: DWORD,
-        ) -> HRESULT,
-    >,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IStream {
-    pub lpVtbl: *const IStreamVtbl,
-}
 pub type RPCOLEDATAREP = ULONG;
 #[repr(C)]
 pub struct tagRPCOLEMESSAGE {
@@ -5010,72 +4758,6 @@ pub struct IRpcStubBufferVtbl {
 pub struct IRpcStubBuffer {
     pub lpVtbl: *const IRpcStubBufferVtbl,
 }
-pub type LPMALLOCSPY = *mut IMallocSpy;
-unsafe extern "C" {
-    pub static IID_IMallocSpy: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IMallocSpyVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy) -> ULONG>,
-    pub PreAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, cbRequest: SIZE_T) -> SIZE_T,
-    >,
-    pub PostAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID) -> LPVOID,
-    >,
-    pub PreFree: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PostFree:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy, fSpyed: BOOL)>,
-    pub PreRealloc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            pRequest: LPVOID,
-            cbRequest: SIZE_T,
-            ppNewRequest: *mut LPVOID,
-            fSpyed: BOOL,
-        ) -> SIZE_T,
-    >,
-    pub PostRealloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PreGetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PostGetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, cbActual: SIZE_T, fSpyed: BOOL) -> SIZE_T,
-    >,
-    pub PreDidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PostDidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            pRequest: LPVOID,
-            fSpyed: BOOL,
-            fActual: ::core::ffi::c_int,
-        ) -> ::core::ffi::c_int,
-    >,
-    pub PreHeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy)>,
-    pub PostHeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy)>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMallocSpy {
-    pub lpVtbl: *const IMallocSpyVtbl,
-}
-pub type LPBINDCTX = *mut IBindCtx;
-pub type LPBC = *mut IBindCtx;
 #[repr(C)]
 pub struct tagBIND_OPTS {
     pub cbStruct: DWORD,
@@ -5084,41 +4766,6 @@ pub struct tagBIND_OPTS {
     pub dwTickCountDeadline: DWORD,
 }
 pub type BIND_OPTS = tagBIND_OPTS;
-pub type LPBIND_OPTS = *mut tagBIND_OPTS;
-#[repr(C)]
-pub struct tagBIND_OPTS2 {
-    pub cbStruct: DWORD,
-    pub grfFlags: DWORD,
-    pub grfMode: DWORD,
-    pub dwTickCountDeadline: DWORD,
-    pub dwTrackFlags: DWORD,
-    pub dwClassContext: DWORD,
-    pub locale: LCID,
-    pub pServerInfo: *mut COSERVERINFO,
-}
-pub type BIND_OPTS2 = tagBIND_OPTS2;
-pub type LPBIND_OPTS2 = *mut tagBIND_OPTS2;
-#[repr(C)]
-pub struct tagBIND_OPTS3 {
-    pub cbStruct: DWORD,
-    pub grfFlags: DWORD,
-    pub grfMode: DWORD,
-    pub dwTickCountDeadline: DWORD,
-    pub dwTrackFlags: DWORD,
-    pub dwClassContext: DWORD,
-    pub locale: LCID,
-    pub pServerInfo: *mut COSERVERINFO,
-    pub hwnd: HWND,
-}
-pub type BIND_OPTS3 = tagBIND_OPTS3;
-pub type LPBIND_OPTS3 = *mut tagBIND_OPTS3;
-pub const tagBIND_FLAGS_BIND_MAYBOTHERUSER: tagBIND_FLAGS = 1;
-pub const tagBIND_FLAGS_BIND_JUSTTESTEXISTENCE: tagBIND_FLAGS = 2;
-pub type tagBIND_FLAGS = ::core::ffi::c_uint;
-pub use self::tagBIND_FLAGS as BIND_FLAGS;
-unsafe extern "C" {
-    pub static IID_IBindCtx: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IBindCtxVtbl {
@@ -5177,10 +4824,6 @@ pub struct IBindCtxVtbl {
 pub struct IBindCtx {
     pub lpVtbl: *const IBindCtxVtbl,
 }
-pub type LPENUMMONIKER = *mut IEnumMoniker;
-unsafe extern "C" {
-    pub static IID_IEnumMoniker: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumMonikerVtbl {
@@ -5219,52 +4862,6 @@ pub struct IEnumMonikerVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumMoniker {
     pub lpVtbl: *const IEnumMonikerVtbl,
-}
-pub type LPRUNNABLEOBJECT = *mut IRunnableObject;
-unsafe extern "C" {
-    pub static IID_IRunnableObject: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IRunnableObjectVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunnableObject,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRunnableObject) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRunnableObject) -> ULONG>,
-    pub GetRunningClass: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRunnableObject, lpClsid: LPCLSID) -> HRESULT,
-    >,
-    pub Run: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRunnableObject, pbc: LPBINDCTX) -> HRESULT,
-    >,
-    pub IsRunning:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRunnableObject) -> BOOL>,
-    pub LockRunning: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunnableObject,
-            fLock: BOOL,
-            fLastUnlockCloses: BOOL,
-        ) -> HRESULT,
-    >,
-    pub SetContainedObject: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRunnableObject, fContained: BOOL) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IRunnableObject {
-    pub lpVtbl: *const IRunnableObjectVtbl,
-}
-pub type LPRUNNINGOBJECTTABLE = *mut IRunningObjectTable;
-unsafe extern "C" {
-    pub static IID_IRunningObjectTable: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -5331,35 +4928,6 @@ pub struct IRunningObjectTableVtbl {
 pub struct IRunningObjectTable {
     pub lpVtbl: *const IRunningObjectTableVtbl,
 }
-pub type LPPERSIST = *mut IPersist;
-unsafe extern "C" {
-    pub static IID_IPersist: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IPersistVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IPersist,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IPersist) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IPersist) -> ULONG>,
-    pub GetClassID: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IPersist, pClassID: *mut CLSID) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IPersist {
-    pub lpVtbl: *const IPersistVtbl,
-}
-pub type LPPERSISTSTREAM = *mut IPersistStream;
-unsafe extern "C" {
-    pub static IID_IPersistStream: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IPersistStreamVtbl {
@@ -5402,27 +4970,6 @@ pub struct IPersistStream {
     pub lpVtbl: *const IPersistStreamVtbl,
 }
 pub type LPMONIKER = *mut IMoniker;
-pub const tagMKSYS_MKSYS_NONE: tagMKSYS = 0;
-pub const tagMKSYS_MKSYS_GENERICCOMPOSITE: tagMKSYS = 1;
-pub const tagMKSYS_MKSYS_FILEMONIKER: tagMKSYS = 2;
-pub const tagMKSYS_MKSYS_ANTIMONIKER: tagMKSYS = 3;
-pub const tagMKSYS_MKSYS_ITEMMONIKER: tagMKSYS = 4;
-pub const tagMKSYS_MKSYS_POINTERMONIKER: tagMKSYS = 5;
-pub const tagMKSYS_MKSYS_CLASSMONIKER: tagMKSYS = 7;
-pub const tagMKSYS_MKSYS_OBJREFMONIKER: tagMKSYS = 8;
-pub const tagMKSYS_MKSYS_SESSIONMONIKER: tagMKSYS = 9;
-pub const tagMKSYS_MKSYS_LUAMONIKER: tagMKSYS = 10;
-pub type tagMKSYS = ::core::ffi::c_uint;
-pub use self::tagMKSYS as MKSYS;
-pub const tagMKREDUCE_MKRREDUCE_ONE: tagMKREDUCE = 196608;
-pub const tagMKREDUCE_MKRREDUCE_TOUSER: tagMKREDUCE = 131072;
-pub const tagMKREDUCE_MKRREDUCE_THROUGHUSER: tagMKREDUCE = 65536;
-pub const tagMKREDUCE_MKRREDUCE_ALL: tagMKREDUCE = 0;
-pub type tagMKREDUCE = ::core::ffi::c_uint;
-pub use self::tagMKREDUCE as MKRREDUCE;
-unsafe extern "C" {
-    pub static IID_IMoniker: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IMonikerVtbl {
@@ -5560,72 +5107,6 @@ pub struct IMonikerVtbl {
 pub struct IMoniker {
     pub lpVtbl: *const IMonikerVtbl,
 }
-unsafe extern "C" {
-    pub static IID_IROTData: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IROTDataVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IROTData,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IROTData) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IROTData) -> ULONG>,
-    pub GetComparisonData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IROTData,
-            pbData: *mut byte,
-            cbMax: ULONG,
-            pcbData: *mut ULONG,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IROTData {
-    pub lpVtbl: *const IROTDataVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IClassActivator: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IClassActivatorVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IClassActivator,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IClassActivator) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IClassActivator) -> ULONG>,
-    pub GetClassObject: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IClassActivator,
-            rclsid: *const CLSID,
-            dwClassContext: DWORD,
-            locale: LCID,
-            riid: *const IID,
-            ppv: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IClassActivator {
-    pub lpVtbl: *const IClassActivatorVtbl,
-}
-pub type LPENUMSTATSTG = *mut IEnumSTATSTG;
-unsafe extern "C" {
-    pub static IID_IEnumSTATSTG: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumSTATSTGVtbl {
@@ -5666,18 +5147,7 @@ pub struct IEnumSTATSTG {
     pub lpVtbl: *const IEnumSTATSTGVtbl,
 }
 pub type LPSTORAGE = *mut IStorage;
-#[repr(C)]
-pub struct tagRemSNB {
-    pub ulCntStr: ULONG,
-    pub ulCntChar: ULONG,
-    pub rgString: [OLECHAR; 1usize],
-}
-pub type RemSNB = tagRemSNB;
-pub type wireSNB = *mut RemSNB;
 pub type SNB = *mut *mut OLECHAR;
-unsafe extern "C" {
-    pub static IID_IStorage: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IStorageVtbl {
@@ -5804,59 +5274,7 @@ pub struct IStorageVtbl {
 pub struct IStorage {
     pub lpVtbl: *const IStorageVtbl,
 }
-pub type LPPERSISTFILE = *mut IPersistFile;
-unsafe extern "C" {
-    pub static IID_IPersistFile: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IPersistFileVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IPersistFile,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IPersistFile) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IPersistFile) -> ULONG>,
-    pub GetClassID: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IPersistFile, pClassID: *mut CLSID) -> HRESULT,
-    >,
-    pub IsDirty:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IPersistFile) -> HRESULT>,
-    pub Load: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IPersistFile,
-            pszFileName: LPCOLESTR,
-            dwMode: DWORD,
-        ) -> HRESULT,
-    >,
-    pub Save: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IPersistFile,
-            pszFileName: LPCOLESTR,
-            fRemember: BOOL,
-        ) -> HRESULT,
-    >,
-    pub SaveCompleted: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IPersistFile, pszFileName: LPCOLESTR) -> HRESULT,
-    >,
-    pub GetCurFile: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IPersistFile, ppszFileName: *mut LPOLESTR) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IPersistFile {
-    pub lpVtbl: *const IPersistFileVtbl,
-}
 pub type LPPERSISTSTORAGE = *mut IPersistStorage;
-unsafe extern "C" {
-    pub static IID_IPersistStorage: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IPersistStorageVtbl {
@@ -5900,37 +5318,7 @@ pub struct IPersistStorageVtbl {
 pub struct IPersistStorage {
     pub lpVtbl: *const IPersistStorageVtbl,
 }
-pub type LPROOTSTORAGE = *mut IRootStorage;
-unsafe extern "C" {
-    pub static IID_IRootStorage: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IRootStorageVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRootStorage,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRootStorage) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRootStorage) -> ULONG>,
-    pub SwitchToFile: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRootStorage, pszFile: LPOLESTR) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IRootStorage {
-    pub lpVtbl: *const IRootStorageVtbl,
-}
 pub type LPLOCKBYTES = *mut ILockBytes;
-unsafe extern "C" {
-    pub static IID_ILockBytes: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ILockBytesVtbl {
@@ -5994,244 +5382,6 @@ pub struct ILockBytesVtbl {
 pub struct ILockBytes {
     pub lpVtbl: *const ILockBytesVtbl,
 }
-unsafe extern "C" {
-    pub static IID_IFillLockBytes: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IFillLockBytesVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IFillLockBytes,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IFillLockBytes) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IFillLockBytes) -> ULONG>,
-    pub FillAppend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IFillLockBytes,
-            pv: *const ::core::ffi::c_void,
-            cb: ULONG,
-            pcbWritten: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub FillAt: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IFillLockBytes,
-            ulOffset: ULARGE_INTEGER,
-            pv: *const ::core::ffi::c_void,
-            cb: ULONG,
-            pcbWritten: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub SetFillSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IFillLockBytes, ulSize: ULARGE_INTEGER) -> HRESULT,
-    >,
-    pub Terminate: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IFillLockBytes, bCanceled: BOOL) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IFillLockBytes {
-    pub lpVtbl: *const IFillLockBytesVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IProgressNotify: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IProgressNotifyVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IProgressNotify,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressNotify) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressNotify) -> ULONG>,
-    pub OnProgress: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IProgressNotify,
-            dwProgressCurrent: DWORD,
-            dwProgressMaximum: DWORD,
-            fAccurate: BOOL,
-            fOwner: BOOL,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IProgressNotify {
-    pub lpVtbl: *const IProgressNotifyVtbl,
-}
-#[repr(C)]
-pub struct tagStorageLayout {
-    pub LayoutType: DWORD,
-    pub pwcsElementName: *mut OLECHAR,
-    pub cOffset: LARGE_INTEGER,
-    pub cBytes: LARGE_INTEGER,
-}
-pub type StorageLayout = tagStorageLayout;
-unsafe extern "C" {
-    pub static IID_ILayoutStorage: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ILayoutStorageVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILayoutStorage,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ILayoutStorage) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ILayoutStorage) -> ULONG>,
-    pub LayoutScript: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILayoutStorage,
-            pStorageLayout: *mut StorageLayout,
-            nEntries: DWORD,
-            glfInterleavedFlag: DWORD,
-        ) -> HRESULT,
-    >,
-    pub BeginMonitor:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ILayoutStorage) -> HRESULT>,
-    pub EndMonitor:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ILayoutStorage) -> HRESULT>,
-    pub ReLayoutDocfile: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILayoutStorage,
-            pwcsNewDfName: *mut OLECHAR,
-        ) -> HRESULT,
-    >,
-    pub ReLayoutDocfileOnILockBytes: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILayoutStorage,
-            pILockBytes: *mut ILockBytes,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ILayoutStorage {
-    pub lpVtbl: *const ILayoutStorageVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IBlockingLock: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IBlockingLockVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IBlockingLock,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IBlockingLock) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IBlockingLock) -> ULONG>,
-    pub Lock: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBlockingLock, dwTimeout: DWORD) -> HRESULT,
-    >,
-    pub Unlock:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IBlockingLock) -> HRESULT>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IBlockingLock {
-    pub lpVtbl: *const IBlockingLockVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ITimeAndNoticeControl: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ITimeAndNoticeControlVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ITimeAndNoticeControl,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ITimeAndNoticeControl) -> ULONG,
-    >,
-    pub Release: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ITimeAndNoticeControl) -> ULONG,
-    >,
-    pub SuppressChanges: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ITimeAndNoticeControl,
-            res1: DWORD,
-            res2: DWORD,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ITimeAndNoticeControl {
-    pub lpVtbl: *const ITimeAndNoticeControlVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IOplockStorage: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IOplockStorageVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IOplockStorage,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IOplockStorage) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IOplockStorage) -> ULONG>,
-    pub CreateStorageEx: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IOplockStorage,
-            pwcsName: LPCWSTR,
-            grfMode: DWORD,
-            stgfmt: DWORD,
-            grfAttrs: DWORD,
-            riid: *const IID,
-            ppstgOpen: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub OpenStorageEx: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IOplockStorage,
-            pwcsName: LPCWSTR,
-            grfMode: DWORD,
-            stgfmt: DWORD,
-            grfAttrs: DWORD,
-            riid: *const IID,
-            ppstgOpen: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IOplockStorage {
-    pub lpVtbl: *const IOplockStorageVtbl,
-}
 pub type LPENUMFORMATETC = *mut IEnumFORMATETC;
 #[repr(C)]
 pub struct tagDVTARGETDEVICE {
@@ -6243,7 +5393,6 @@ pub struct tagDVTARGETDEVICE {
     pub tdData: [BYTE; 1usize],
 }
 pub type DVTARGETDEVICE = tagDVTARGETDEVICE;
-pub type LPCLIPFORMAT = *mut CLIPFORMAT;
 #[repr(C)]
 pub struct tagFORMATETC {
     pub cfFormat: CLIPFORMAT,
@@ -6254,9 +5403,6 @@ pub struct tagFORMATETC {
 }
 pub type FORMATETC = tagFORMATETC;
 pub type LPFORMATETC = *mut tagFORMATETC;
-unsafe extern "C" {
-    pub static IID_IEnumFORMATETC: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumFORMATETCVtbl {
@@ -6296,16 +5442,6 @@ pub struct IEnumFORMATETCVtbl {
 pub struct IEnumFORMATETC {
     pub lpVtbl: *const IEnumFORMATETCVtbl,
 }
-pub type LPENUMSTATDATA = *mut IEnumSTATDATA;
-pub const tagADVF_ADVF_NODATA: tagADVF = 1;
-pub const tagADVF_ADVF_PRIMEFIRST: tagADVF = 2;
-pub const tagADVF_ADVF_ONLYONCE: tagADVF = 4;
-pub const tagADVF_ADVF_DATAONSTOP: tagADVF = 64;
-pub const tagADVF_ADVFCACHE_NOHANDLER: tagADVF = 8;
-pub const tagADVF_ADVFCACHE_FORCEBUILTIN: tagADVF = 16;
-pub const tagADVF_ADVFCACHE_ONSAVE: tagADVF = 32;
-pub type tagADVF = ::core::ffi::c_uint;
-pub use self::tagADVF as ADVF;
 #[repr(C)]
 pub struct tagSTATDATA {
     pub formatetc: FORMATETC,
@@ -6314,10 +5450,6 @@ pub struct tagSTATDATA {
     pub dwConnection: DWORD,
 }
 pub type STATDATA = tagSTATDATA;
-pub type LPSTATDATA = *mut tagSTATDATA;
-unsafe extern "C" {
-    pub static IID_IEnumSTATDATA: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumSTATDATAVtbl {
@@ -6357,27 +5489,6 @@ pub struct IEnumSTATDATAVtbl {
 pub struct IEnumSTATDATA {
     pub lpVtbl: *const IEnumSTATDATAVtbl,
 }
-pub type LPADVISESINK = *mut IAdviseSink;
-pub const tagTYMED_TYMED_HGLOBAL: tagTYMED = 1;
-pub const tagTYMED_TYMED_FILE: tagTYMED = 2;
-pub const tagTYMED_TYMED_ISTREAM: tagTYMED = 4;
-pub const tagTYMED_TYMED_ISTORAGE: tagTYMED = 8;
-pub const tagTYMED_TYMED_GDI: tagTYMED = 16;
-pub const tagTYMED_TYMED_MFPICT: tagTYMED = 32;
-pub const tagTYMED_TYMED_ENHMF: tagTYMED = 64;
-pub const tagTYMED_TYMED_NULL: tagTYMED = 0;
-pub type tagTYMED = ::core::ffi::c_uint;
-pub use self::tagTYMED as TYMED;
-#[repr(C)]
-pub struct tagRemSTGMEDIUM {
-    pub tymed: DWORD,
-    pub dwHandleType: DWORD,
-    pub pData: ULONG,
-    pub pUnkForRelease: ULONG,
-    pub cbData: ULONG,
-    pub data: [byte; 1usize],
-}
-pub type RemSTGMEDIUM = tagRemSTGMEDIUM;
 #[repr(C)]
 pub struct tagSTGMEDIUM {
     pub tymed: DWORD,
@@ -6396,64 +5507,8 @@ pub struct tagSTGMEDIUM__bindgen_ty_1 {
     pub bindgen_union_field: u32,
 }
 pub type uSTGMEDIUM = tagSTGMEDIUM;
-#[repr(C)]
-pub struct _GDI_OBJECT {
-    pub ObjectType: DWORD,
-    pub u: _GDI_OBJECT___WIDL_objidl_generated_name_0000000A,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union _GDI_OBJECT___WIDL_objidl_generated_name_0000000A {
-    pub hBitmap: wireHBITMAP,
-    pub hPalette: wireHPALETTE,
-    pub hGeneric: wireHGLOBAL,
-}
-pub type GDI_OBJECT = _GDI_OBJECT;
-#[repr(C)]
-pub struct _userSTGMEDIUM {
-    pub __bindgen_anon_1: _userSTGMEDIUM__bindgen_ty_1,
-    pub pUnkForRelease: *mut IUnknown,
-}
-#[repr(C)]
-pub struct _userSTGMEDIUM__bindgen_ty_1 {
-    pub tymed: DWORD,
-    pub u: _userSTGMEDIUM__bindgen_ty_1___WIDL_objidl_generated_name_0000000B,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union _userSTGMEDIUM__bindgen_ty_1___WIDL_objidl_generated_name_0000000B {
-    pub hMetaFilePict: wireHMETAFILEPICT,
-    pub hHEnhMetaFile: wireHENHMETAFILE,
-    pub hGdiHandle: *mut GDI_OBJECT,
-    pub hGlobal: wireHGLOBAL,
-    pub lpszFileName: LPOLESTR,
-    pub pstm: *mut BYTE_BLOB,
-    pub pstg: *mut BYTE_BLOB,
-}
-pub type userSTGMEDIUM = _userSTGMEDIUM;
-pub type wireSTGMEDIUM = *mut userSTGMEDIUM;
 pub type STGMEDIUM = uSTGMEDIUM;
-pub type wireASYNC_STGMEDIUM = *mut userSTGMEDIUM;
-pub type ASYNC_STGMEDIUM = STGMEDIUM;
 pub type LPSTGMEDIUM = *mut STGMEDIUM;
-#[repr(C)]
-pub struct _userFLAG_STGMEDIUM {
-    pub ContextFlags: LONG,
-    pub fPassOwnership: LONG,
-    pub Stgmed: userSTGMEDIUM,
-}
-pub type userFLAG_STGMEDIUM = _userFLAG_STGMEDIUM;
-pub type wireFLAG_STGMEDIUM = *mut userFLAG_STGMEDIUM;
-#[repr(C)]
-pub struct _FLAG_STGMEDIUM {
-    pub ContextFlags: LONG,
-    pub fPassOwnership: LONG,
-    pub Stgmed: STGMEDIUM,
-}
-pub type FLAG_STGMEDIUM = _FLAG_STGMEDIUM;
-unsafe extern "C" {
-    pub static IID_IAdviseSink: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IAdviseSinkVtbl {
@@ -6488,56 +5543,7 @@ pub struct IAdviseSinkVtbl {
 pub struct IAdviseSink {
     pub lpVtbl: *const IAdviseSinkVtbl,
 }
-pub type LPADVISESINK2 = *mut IAdviseSink2;
-unsafe extern "C" {
-    pub static IID_IAdviseSink2: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IAdviseSink2Vtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IAdviseSink2,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink2) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink2) -> ULONG>,
-    pub OnDataChange: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IAdviseSink2,
-            pFormatetc: *mut FORMATETC,
-            pStgmed: *mut STGMEDIUM,
-        ),
-    >,
-    pub OnViewChange: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IAdviseSink2, dwAspect: DWORD, lindex: LONG),
-    >,
-    pub OnRename: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IAdviseSink2, pmk: *mut IMoniker),
-    >,
-    pub OnSave: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink2)>,
-    pub OnClose: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink2)>,
-    pub OnLinkSrcChange: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IAdviseSink2, pmk: *mut IMoniker),
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAdviseSink2 {
-    pub lpVtbl: *const IAdviseSink2Vtbl,
-}
 pub type LPDATAOBJECT = *mut IDataObject;
-pub const tagDATADIR_DATADIR_GET: tagDATADIR = 1;
-pub const tagDATADIR_DATADIR_SET: tagDATADIR = 2;
-pub type tagDATADIR = ::core::ffi::c_uint;
-pub use self::tagDATADIR as DATADIR;
-unsafe extern "C" {
-    pub static IID_IDataObject: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IDataObjectVtbl {
@@ -6615,9 +5621,6 @@ pub struct IDataObject {
     pub lpVtbl: *const IDataObjectVtbl,
 }
 pub type LPDATAADVISEHOLDER = *mut IDataAdviseHolder;
-unsafe extern "C" {
-    pub static IID_IDataAdviseHolder: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IDataAdviseHolderVtbl {
@@ -6664,317 +5667,6 @@ pub struct IDataAdviseHolderVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct IDataAdviseHolder {
     pub lpVtbl: *const IDataAdviseHolderVtbl,
-}
-pub type LPMESSAGEFILTER = *mut IMessageFilter;
-pub const tagCALLTYPE_CALLTYPE_TOPLEVEL: tagCALLTYPE = 1;
-pub const tagCALLTYPE_CALLTYPE_NESTED: tagCALLTYPE = 2;
-pub const tagCALLTYPE_CALLTYPE_ASYNC: tagCALLTYPE = 3;
-pub const tagCALLTYPE_CALLTYPE_TOPLEVEL_CALLPENDING: tagCALLTYPE = 4;
-pub const tagCALLTYPE_CALLTYPE_ASYNC_CALLPENDING: tagCALLTYPE = 5;
-pub type tagCALLTYPE = ::core::ffi::c_uint;
-pub use self::tagCALLTYPE as CALLTYPE;
-pub const tagSERVERCALL_SERVERCALL_ISHANDLED: tagSERVERCALL = 0;
-pub const tagSERVERCALL_SERVERCALL_REJECTED: tagSERVERCALL = 1;
-pub const tagSERVERCALL_SERVERCALL_RETRYLATER: tagSERVERCALL = 2;
-pub type tagSERVERCALL = ::core::ffi::c_uint;
-pub use self::tagSERVERCALL as SERVERCALL;
-pub const tagPENDINGTYPE_PENDINGTYPE_TOPLEVEL: tagPENDINGTYPE = 1;
-pub const tagPENDINGTYPE_PENDINGTYPE_NESTED: tagPENDINGTYPE = 2;
-pub type tagPENDINGTYPE = ::core::ffi::c_uint;
-pub use self::tagPENDINGTYPE as PENDINGTYPE;
-pub const tagPENDINGMSG_PENDINGMSG_CANCELCALL: tagPENDINGMSG = 0;
-pub const tagPENDINGMSG_PENDINGMSG_WAITNOPROCESS: tagPENDINGMSG = 1;
-pub const tagPENDINGMSG_PENDINGMSG_WAITDEFPROCESS: tagPENDINGMSG = 2;
-pub type tagPENDINGMSG = ::core::ffi::c_uint;
-pub use self::tagPENDINGMSG as PENDINGMSG;
-#[repr(C)]
-pub struct tagINTERFACEINFO {
-    pub pUnk: *mut IUnknown,
-    pub iid: IID,
-    pub wMethod: WORD,
-}
-pub type INTERFACEINFO = tagINTERFACEINFO;
-pub type LPINTERFACEINFO = *mut tagINTERFACEINFO;
-unsafe extern "C" {
-    pub static IID_IMessageFilter: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IMessageFilterVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMessageFilter) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMessageFilter) -> ULONG>,
-    pub HandleInComingCall: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            dwCallType: DWORD,
-            htaskCaller: HTASK,
-            dwTickCount: DWORD,
-            lpInterfaceInfo: LPINTERFACEINFO,
-        ) -> DWORD,
-    >,
-    pub RetryRejectedCall: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            htaskCallee: HTASK,
-            dwTickCount: DWORD,
-            dwRejectType: DWORD,
-        ) -> DWORD,
-    >,
-    pub MessagePending: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            htaskCallee: HTASK,
-            dwTickCount: DWORD,
-            dwPendingType: DWORD,
-        ) -> DWORD,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IMessageFilter {
-    pub lpVtbl: *const IMessageFilterVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDirectWriterLock: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDirectWriterLockVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDirectWriterLock,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDirectWriterLock) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDirectWriterLock) -> ULONG>,
-    pub WaitForWriteAccess: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDirectWriterLock, dwTimeout: DWORD) -> HRESULT,
-    >,
-    pub ReleaseWriteAccess:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDirectWriterLock) -> HRESULT>,
-    pub HaveWriteAccess:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDirectWriterLock) -> HRESULT>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDirectWriterLock {
-    pub lpVtbl: *const IDirectWriterLockVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IUrlMon: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IUrlMonVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IUrlMon,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IUrlMon) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IUrlMon) -> ULONG>,
-    pub AsyncGetClassBits: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IUrlMon,
-            rclsid: *const CLSID,
-            pszTYPE: LPCWSTR,
-            pszExt: LPCWSTR,
-            dwFileVersionMS: DWORD,
-            dwFileVersionLS: DWORD,
-            pszCodeBase: LPCWSTR,
-            pbc: *mut IBindCtx,
-            dwClassContext: DWORD,
-            riid: *const IID,
-            flags: DWORD,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IUrlMon {
-    pub lpVtbl: *const IUrlMonVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IForegroundTransfer: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IForegroundTransferVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IForegroundTransfer,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IForegroundTransfer) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IForegroundTransfer) -> ULONG>,
-    pub AllowForegroundTransfer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IForegroundTransfer,
-            lpvReserved: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IForegroundTransfer {
-    pub lpVtbl: *const IForegroundTransferVtbl,
-}
-pub type LPINITIALIZESPY = *mut IInitializeSpy;
-unsafe extern "C" {
-    pub static IID_IInitializeSpy: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IInitializeSpyVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IInitializeSpy) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IInitializeSpy) -> ULONG>,
-    pub PreInitialize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            dwCoInit: DWORD,
-            dwCurThreadAptRefs: DWORD,
-        ) -> HRESULT,
-    >,
-    pub PostInitialize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            hrCoInit: HRESULT,
-            dwCoInit: DWORD,
-            dwNewThreadAptRefs: DWORD,
-        ) -> HRESULT,
-    >,
-    pub PreUninitialize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IInitializeSpy, dwCurThreadAptRefs: DWORD) -> HRESULT,
-    >,
-    pub PostUninitialize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IInitializeSpy, dwNewThreadAptRefs: DWORD) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInitializeSpy {
-    pub lpVtbl: *const IInitializeSpyVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IThumbnailExtractor: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IThumbnailExtractorVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IThumbnailExtractor,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IThumbnailExtractor) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IThumbnailExtractor) -> ULONG>,
-    pub ExtractThumbnail: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IThumbnailExtractor,
-            pStg: *mut IStorage,
-            ulLength: ULONG,
-            ulHeight: ULONG,
-            pulOutputLength: *mut ULONG,
-            pulOutputHeight: *mut ULONG,
-            phOutputBitmap: *mut HBITMAP,
-        ) -> HRESULT,
-    >,
-    pub OnFileUpdated: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IThumbnailExtractor, pStg: *mut IStorage) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IThumbnailExtractor {
-    pub lpVtbl: *const IThumbnailExtractorVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDummyHICONIncluder: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDummyHICONIncluderVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDummyHICONIncluder,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDummyHICONIncluder) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDummyHICONIncluder) -> ULONG>,
-    pub Dummy: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDummyHICONIncluder,
-            hIcon: HICON,
-            hdc: HDC,
-        ) -> HRESULT,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDummyHICONIncluder {
-    pub lpVtbl: *const IDummyHICONIncluderVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IApartmentShutdown: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IApartmentShutdownVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IApartmentShutdown,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IApartmentShutdown) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IApartmentShutdown) -> ULONG>,
-    pub OnUninitialize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IApartmentShutdown, identifier: UINT64),
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IApartmentShutdown {
-    pub lpVtbl: *const IApartmentShutdownVtbl,
 }
 #[repr(C)]
 pub struct tagSAFEARRAYBOUND {
@@ -21290,11 +19982,7 @@ pub struct d3dx_regstore {
     pub tables: [*mut ::core::ffi::c_void; 7usize],
     pub table_sizes: [::core::ffi::c_uint; 7usize],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct d3dx_pres_ins {
-    _unused: [u8; 0],
-}
+use crate::d3dx9_36::preshader::d3dx_pres_ins; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 pub struct d3dx_preshader {
     pub regs: d3dx_regstore,
@@ -21355,11 +20043,7 @@ pub struct d3dx_shared_data {
     pub count: ::core::ffi::c_uint,
     pub update_version: ULONG64,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct d3dx_effect {
-    _unused: [u8; 0],
-}
+use crate::d3dx9_36::effect::d3dx_effect; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct d3dx_parameters_store {

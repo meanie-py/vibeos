@@ -1281,7 +1281,7 @@ unsafe extern "C" fn free_parameter_object_data(param: *mut d3dx_parameter, data
     if is_param_type_sampler((*param).type_) != 0 {
         count = 1;
     } else {
-        count = min(
+        count = min!(
             if (*param).element_count != 0 {
                 (*param).element_count
             } else {
@@ -1486,7 +1486,7 @@ unsafe extern "C" fn param_rb_compare(key: *const core::ffi::c_void, entry: *con
     strcmp(name, (*param).full_name)
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_init_parameters_store(store: *mut d3dx_parameters_store, count: core::ffi::c_uint) -> HRESULT {
+pub unsafe extern "C" fn d3dx_init_parameters_store(store: *mut d3dx_parameters_store, count: ::core::ffi::c_uint) -> HRESULT {
     (*store).count = count;
     wine_rb_init(core::ptr::addr_of_mut!((*store).tree), Some(param_rb_compare as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int));
 
@@ -1693,8 +1693,8 @@ unsafe extern "C" fn set_string(param_data: *mut PCHAR, string: PCSTR) -> HRESUL
 }
 unsafe extern "C" fn set_value(param: *mut d3dx_parameter, data: *const core::ffi::c_void, mut bytes: u32, dst_data: *mut core::ffi::c_void) -> HRESULT {
     let mut i: u32 = 0;
-    bytes = min(bytes, (*param).bytes);
-    let count: u32 = min(
+    bytes = min!(bytes, (*param).bytes);
+    let count: u32 = min!(
         if (*param).element_count != 0 { (*param).element_count } else { 1 },
         bytes / core::mem::size_of::<*mut core::ffi::c_void>() as u32,
     );
@@ -1829,11 +1829,7 @@ unsafe extern "C" fn get_annotation_by_name(
     core::ptr::null_mut()
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_parameter_by_name(
-    store: *mut d3dx_parameters_store,
-    parameter: *mut d3dx_parameter,
-    name: *const core::ffi::c_char,
-) -> *mut d3dx_parameter {
+pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store, parameter: *mut d3dx_parameter, name: *const ::core::ffi::c_char) -> *mut d3dx_parameter {
     let mut temp_parameter: *mut d3dx_parameter;
     let mut name_len: core::ffi::c_uint;
     let mut param_name_len: core::ffi::c_uint;
@@ -2137,9 +2133,9 @@ unsafe extern "C" fn record_parameter(effect: *mut d3dx_effect, param: *mut d3dx
     if new_size as usize > (*block).size {
         let mut new_alloc: *mut BYTE = core::ptr::null_mut();
 
-        alloc_size = max(
+        alloc_size = max!(
             (*block).size.wrapping_mul(2 as usize),
-            max(new_size as usize, INITIAL_PARAM_BLOCK_SIZE as usize),
+            max!(new_size as usize, INITIAL_PARAM_BLOCK_SIZE as usize),
         ) as core::ffi::c_uint;
         new_alloc = realloc((*block).buffer as *mut core::ffi::c_void, alloc_size as usize) as *mut BYTE;
         if new_alloc.is_null() {
@@ -2381,28 +2377,28 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
             assert!((const_tbl[op as usize].elem_size as usize) <= core::mem::size_of::<D3DXVECTOR4>());
             buffer = core::ptr::addr_of_mut!(value) as *mut ::core::ffi::c_void;
         }
-        param_data_size = min((*param).bytes as UINT, const_tbl[op as usize].elem_size);
+        param_data_size = min!((*param).bytes as UINT, const_tbl[op as usize].elem_size);
         memcpy(buffer, value_ptr, param_data_size as usize);
     }
 
     match op as UINT {
         SCT_VSFLOAT => {
-            ret = SET_D3D_STATE(effect, SetVertexShaderConstantF, index, buffer as *const FLOAT, element_count);
+            ret = SET_D3D_STATE!(effect, SetVertexShaderConstantF, index, buffer as *const FLOAT, element_count);
         }
         SCT_VSBOOL => {
-            ret = SET_D3D_STATE(effect, SetVertexShaderConstantB, index, buffer as *const BOOL, element_count);
+            ret = SET_D3D_STATE!(effect, SetVertexShaderConstantB, index, buffer as *const BOOL, element_count);
         }
         SCT_VSINT => {
-            ret = SET_D3D_STATE(effect, SetVertexShaderConstantI, index, buffer as *const ::core::ffi::c_int, element_count);
+            ret = SET_D3D_STATE!(effect, SetVertexShaderConstantI, index, buffer as *const ::core::ffi::c_int, element_count);
         }
         SCT_PSFLOAT => {
-            ret = SET_D3D_STATE(effect, SetPixelShaderConstantF, index, buffer as *const FLOAT, element_count);
+            ret = SET_D3D_STATE!(effect, SetPixelShaderConstantF, index, buffer as *const FLOAT, element_count);
         }
         SCT_PSBOOL => {
-            ret = SET_D3D_STATE(effect, SetPixelShaderConstantB, index, buffer as *const BOOL, element_count);
+            ret = SET_D3D_STATE!(effect, SetPixelShaderConstantB, index, buffer as *const BOOL, element_count);
         }
         SCT_PSINT => {
-            ret = SET_D3D_STATE(effect, SetPixelShaderConstantI, index, buffer as *const ::core::ffi::c_int, element_count);
+            ret = SET_D3D_STATE!(effect, SetPixelShaderConstantI, index, buffer as *const ::core::ffi::c_int, element_count);
         }
         _ => {
             ret = D3DERR_INVALIDCALL;
@@ -2544,7 +2540,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 state_table[(*state).operation as usize].op,
                 *(param_value as *mut DWORD),
             );
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 SetRenderState,
                 state_table[(*state).operation as usize].op,
@@ -2557,7 +2553,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 state_table[(*state).operation as usize].name,
                 *(param_value as *mut DWORD),
             );
-            return SET_D3D_STATE(effect, SetFVF, *(param_value as *mut DWORD));
+            return SET_D3D_STATE!(effect, SetFVF, *(param_value as *mut DWORD));
         }
         SC_TEXTURE => {
             let mut unit: UINT = 0;
@@ -2566,7 +2562,7 @@ unsafe extern "C" fn d3dx9_apply_state(
             } else {
                 parent_index
             };
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 SetTexture,
                 unit,
@@ -2580,7 +2576,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 (*state).index,
                 *(param_value as *mut DWORD),
             );
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 SetTextureStageState,
                 (*state).index,
@@ -2625,7 +2621,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 sampler,
                 *(param_value as *mut DWORD),
             );
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 SetSamplerState,
                 sampler,
@@ -2640,7 +2636,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 *(param_value as *mut *mut IDirect3DVertexShader9),
             );
             let set_failed = if update_all != 0 || param_dirty != 0 {
-                hr = SET_D3D_STATE(
+                hr = SET_D3D_STATE!(
                     effect,
                     SetVertexShader,
                     *(param_value as *mut *mut IDirect3DVertexShader9),
@@ -2672,7 +2668,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 *(param_value as *mut *mut IDirect3DPixelShader9),
             );
             let set_failed = if update_all != 0 || param_dirty != 0 {
-                hr = SET_D3D_STATE(
+                hr = SET_D3D_STATE!(
                     effect,
                     SetPixelShader,
                     *(param_value as *mut *mut IDirect3DPixelShader9),
@@ -2703,7 +2699,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 state_table[(*state).operation as usize].name,
                 (*state).index,
             );
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 SetTransform,
                 state_table[(*state).operation as usize].op + (*state).index,
@@ -2717,7 +2713,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 (*state).index,
                 *(param_value as *mut BOOL),
             );
-            return SET_D3D_STATE(
+            return SET_D3D_STATE!(
                 effect,
                 LightEnable,
                 (*state).index,
@@ -2760,7 +2756,7 @@ unsafe extern "C" fn d3dx9_apply_state(
                 state_table[(*state).operation as usize].name,
                 *(param_value as *mut f32) as f64,
             );
-            return SET_D3D_STATE(effect, SetNPatchMode, *(param_value as *mut f32));
+            return SET_D3D_STATE!(effect, SetNPatchMode, *(param_value as *mut f32));
         }
         SC_SHADERCONST => {
             TRACE!(
@@ -2814,7 +2810,7 @@ unsafe extern "C" fn d3dx9_apply_pass_states(effect: *mut d3dx_effect, pass: *mu
         while (i as usize) < (ARRAY_SIZE!((*effect).current_light) as usize) {
             if ((*effect).light_updated & (1 << i)) != 0
                 && {
-                    hr = SET_D3D_STATE(effect, SetLight, i, &raw mut (*effect).current_light[i as usize]);
+                    hr = SET_D3D_STATE!(effect, SetLight, i, &raw mut (*effect).current_light[i as usize]);
                     hr < 0
                 }
             {
@@ -2828,7 +2824,7 @@ unsafe extern "C" fn d3dx9_apply_pass_states(effect: *mut d3dx_effect, pass: *mu
 
     if (*effect).material_updated != 0
         && {
-            hr = SET_D3D_STATE(effect, SetMaterial, &raw mut (*effect).current_material);
+            hr = SET_D3D_STATE!(effect, SetMaterial, &raw mut (*effect).current_material);
             hr < 0
         }
     {
@@ -3577,7 +3573,7 @@ unsafe extern "system" fn d3dx_effect_SetBoolArray(iface: *mut ID3DXEffect, para
 
     if !param.is_null() {
         let mut i: core::ffi::c_uint;
-        let size: core::ffi::c_uint = min(count as usize, ((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as core::ffi::c_uint;
+        let size: core::ffi::c_uint = min!(count as usize, ((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as core::ffi::c_uint;
 
         match (*param).class as core::ffi::c_uint {
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS => {
@@ -3633,7 +3629,7 @@ unsafe extern "system" fn d3dx_effect_GetBoolArray(
                 == D3DXPC_MATRIX_COLUMNS as ::core::ffi::c_uint)
     {
         let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-        let size: ::core::ffi::c_uint = min(
+        let size: ::core::ffi::c_uint = min!(
             count as usize,
             (*param).bytes as usize / core::mem::size_of::<DWORD>(),
         ) as ::core::ffi::c_uint;
@@ -3688,7 +3684,7 @@ unsafe extern "system" fn d3dx_effect_SetInt(iface: *mut ID3DXEffect, parameter:
             data = param_get_data_and_dirtify(
                 effect,
                 param,
-                ((min(
+                ((min!(
                     4 as core::ffi::c_uint,
                     (*param).rows.wrapping_mul((*param).columns),
                 )) as usize)
@@ -3741,23 +3737,23 @@ unsafe extern "system" fn d3dx_effect_GetInt(iface: *mut ID3DXEffect, parameter:
                     && (*param).rows != 2
                     && (*param).columns == 1))
         {
-            *n = (min(
-                max(0.0f32, *((*param).data as *mut f32).offset(2)),
+            *n = (min!(
+                max!(0.0f32, *((*param).data as *mut f32).offset(2)),
                 1.0f32,
             ) * INT_FLOAT_MULTI) as INT;
-            *n += ((min(
-                max(0.0f32, *((*param).data as *mut f32).offset(1)),
+            *n += ((min!(
+                max!(0.0f32, *((*param).data as *mut f32).offset(1)),
                 1.0f32,
             ) * INT_FLOAT_MULTI) as INT)
                 << 8;
-            *n += ((min(
-                max(0.0f32, *((*param).data as *mut f32).offset(0)),
+            *n += ((min!(
+                max!(0.0f32, *((*param).data as *mut f32).offset(0)),
                 1.0f32,
             ) * INT_FLOAT_MULTI) as INT)
                 << 16;
             if (*param).columns.wrapping_mul((*param).rows) > 3 {
-                *n += ((min(
-                    max(0.0f32, *((*param).data as *mut f32).offset(3)),
+                *n += ((min!(
+                    max!(0.0f32, *((*param).data as *mut f32).offset(3)),
                     1.0f32,
                 ) * INT_FLOAT_MULTI) as INT)
                     << 24;
@@ -3779,7 +3775,7 @@ unsafe extern "system" fn d3dx_effect_SetIntArray(iface: *mut ID3DXEffect, param
 
     if !param.is_null() {
         let mut i: core::ffi::c_uint;
-        let size: core::ffi::c_uint = min(count, (*param).bytes / core::mem::size_of::<DWORD>() as core::ffi::c_uint);
+        let size: core::ffi::c_uint = min!(count, (*param).bytes / core::mem::size_of::<DWORD>() as core::ffi::c_uint);
 
         match (*param).class {
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS => {
@@ -3818,7 +3814,7 @@ unsafe extern "system" fn d3dx_effect_GetIntArray(iface: *mut ID3DXEffect, param
             || (*param).class == D3DXPC_MATRIX_ROWS
             || (*param).class == D3DXPC_MATRIX_COLUMNS)
     {
-        let size: UINT = min(count, (((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as UINT);
+        let size: UINT = min!(count, (((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as UINT);
         let mut i: UINT = 0;
         while i < size {
             set_number(
@@ -3895,7 +3891,7 @@ unsafe extern "system" fn d3dx_effect_SetFloatArray(iface: *mut ID3DXEffect, par
 
     if !param.is_null() {
         let mut i: core::ffi::c_uint;
-        let size: core::ffi::c_uint = min(count as usize, ((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as core::ffi::c_uint;
+        let size: core::ffi::c_uint = min!(count as usize, ((*param).bytes as usize) / core::mem::size_of::<DWORD>()) as core::ffi::c_uint;
 
         match (*param).class as core::ffi::c_uint {
             D3DXPC_SCALAR | D3DXPC_VECTOR | D3DXPC_MATRIX_ROWS => {
@@ -3936,7 +3932,7 @@ unsafe extern "system" fn d3dx_effect_GetFloatArray(iface: *mut ID3DXEffect, par
             || (*param).class as ::core::ffi::c_uint == D3DXPC_MATRIX_COLUMNS as ::core::ffi::c_uint)
     {
         let mut i: ::core::ffi::c_uint = 0;
-        let size: ::core::ffi::c_uint = min(
+        let size: ::core::ffi::c_uint = min!(
             count as usize,
             ((*param).bytes as usize).wrapping_div(::core::mem::size_of::<DWORD>() as usize),
         ) as ::core::ffi::c_uint;
@@ -3969,10 +3965,10 @@ unsafe extern "system" fn d3dx_effect_SetVector(iface: *mut ID3DXEffect, paramet
                 if (*param).type_ as core::ffi::c_uint == D3DXPT_INT && (*param).bytes == 4 {
                     let mut tmp: DWORD = 0;
 
-                    tmp = (max(min((*vector).z, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD;
-                    tmp = tmp.wrapping_add(((max(min((*vector).y, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 8);
-                    tmp = tmp.wrapping_add(((max(min((*vector).x, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 16);
-                    tmp = tmp.wrapping_add(((max(min((*vector).w, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 24);
+                    tmp = (max!(min!((*vector).z, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD;
+                    tmp = tmp.wrapping_add(((max!(min!((*vector).y, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 8);
+                    tmp = tmp.wrapping_add(((max!(min!((*vector).x, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 16);
+                    tmp = tmp.wrapping_add(((max!(min!((*vector).w, 1.0f32), 0.0f32) * INT_FLOAT_MULTI) as DWORD) << 24);
 
                     *(param_get_data_and_dirtify(effect, param, core::mem::size_of::<core::ffi::c_int>() as core::ffi::c_uint, (TRUE) as BOOL) as *mut core::ffi::c_int) = tmp as core::ffi::c_int;
                     return D3D_OK;
@@ -4901,7 +4897,7 @@ unsafe extern "C" fn walk_parameter_dep(param: *mut d3dx_parameter, param_func: 
     {
         let mut sampler: *mut d3dx_sampler;
         let mut sampler_idx: core::ffi::c_uint;
-        let samplers_count: core::ffi::c_uint = max((*param).element_count, 1);
+        let samplers_count: core::ffi::c_uint = max!((*param).element_count, 1);
 
         sampler_idx = 0;
         while sampler_idx < samplers_count {

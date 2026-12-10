@@ -2257,7 +2257,7 @@ unsafe extern "C" fn d3dx_conv_flags_from_filter(filter: uint32_t) -> uint32_t {
 }
 #[no_mangle]
 pub unsafe extern "C" fn get_d3dx_pixel_format_info(format: d3dx_pixel_format_id) -> *const pixel_format_desc {
-    let idx = min(format as u32, D3DX_PIXEL_FORMAT_COUNT as u32) as usize;
+    let idx = min!(format as u32, D3DX_PIXEL_FORMAT_COUNT as u32) as usize;
     core::ptr::addr_of!(formats[idx])
 }
 unsafe extern "C" fn d3dx_pixel_format_id_from_wic_pixel_format(guid: *const GUID) -> d3dx_pixel_format_id {
@@ -2430,9 +2430,9 @@ pub unsafe extern "C" fn d3dx_pixel_format_id_from_dxgi_format(
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3dx_get_next_mip_level_size(size: *mut volume) {
-    (*size).width = max((*size).width / 2, 1);
-    (*size).height = max((*size).height / 2, 1);
-    (*size).depth = max((*size).depth / 2, 1);
+    (*size).width = max!((*size).width / 2, 1);
+    (*size).height = max!((*size).height / 2, 1);
+    (*size).depth = max!((*size).depth / 2, 1);
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3dx_get_mip_level_size(size: *mut volume, level: u32) {
@@ -2456,9 +2456,9 @@ pub unsafe extern "C" fn d3dx_get_max_mip_levels_for_size(width: uint32_t, heigh
     mip_levels
 }
 unsafe extern "C" fn d3dx_size_is_half(src: *mut volume, dst: *mut volume) -> BOOL {
-    (max((*src).width / 2, 1) == (*dst).width
-        && max((*src).height / 2, 1) == (*dst).height
-        && max((*src).depth / 2, 1) == (*dst).depth) as BOOL
+    (max!((*src).width / 2, 1) == (*dst).width
+        && max!((*src).height / 2, 1) == (*dst).height
+        && max!((*src).depth / 2, 1) == (*dst).depth) as BOOL
 }
 unsafe extern "C" fn d3dx_size_is_pow2(size: *mut volume) -> BOOL {
     (is_pow2((*size).width) != 0 && is_pow2((*size).height) != 0 && is_pow2((*size).depth) != 0) as BOOL
@@ -2484,7 +2484,7 @@ pub unsafe extern "C" fn d3dx_calculate_pixels_size(format: d3dx_pixel_format_id
 
     if (*format_desc).block_width != 1 as UINT || (*format_desc).block_height != 1 as UINT {
         *pitch = ((*format_desc).block_byte_count as uint32_t).wrapping_mul(
-            max(
+            max!(
                 1 as uint32_t,
                 width
                     .wrapping_add((*format_desc).block_width as uint32_t)
@@ -2493,7 +2493,7 @@ pub unsafe extern "C" fn d3dx_calculate_pixels_size(format: d3dx_pixel_format_id
             ),
         );
         *size = (*pitch).wrapping_mul(
-            max(
+            max!(
                 1 as uint32_t,
                 height
                     .wrapping_add((*format_desc).block_height as uint32_t)
@@ -2531,13 +2531,7 @@ pub unsafe extern "C" fn d3dx_calculate_layer_pixels_size(format: d3dx_pixel_for
     return layer_size;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_init_dds_header(
-    header: *mut dds_header,
-    resource_type: d3dx_resource_type,
-    format: d3dx_pixel_format_id,
-    size: *const volume,
-    mip_levels: uint32_t,
-) -> HRESULT {
+pub unsafe extern "C" fn d3dx_init_dds_header(header: *mut dds_header, resource_type: d3dx_resource_type, format: d3dx_pixel_format_id, size: *const volume, mip_levels: uint32_t) -> HRESULT {
     let mut hr: HRESULT;
 
     memset(
@@ -2904,13 +2898,7 @@ unsafe extern "C" fn d3dx_get_closest_d3dx_pixel_format_id(
     }) as d3dx_pixel_format_id;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_save_pixels_to_memory(
-    src_pixels: *mut d3dx_pixels,
-    src_fmt_desc: *const pixel_format_desc,
-    file_format: d3dx_image_file_format,
-    wrapper: *const d3dx_buffer_wrapper,
-    dst_buffer: *mut d3dx_buffer,
-) -> HRESULT {
+pub unsafe extern "C" fn d3dx_save_pixels_to_memory(src_pixels: *mut d3dx_pixels, src_fmt_desc: *const pixel_format_desc, file_format: d3dx_image_file_format, wrapper: *const d3dx_buffer_wrapper, dst_buffer: *mut d3dx_buffer) -> HRESULT {
     let mut dst_format: d3dx_pixel_format_id = (*src_fmt_desc).format;
     let mut dst_fmt_desc: *const pixel_format_desc;
     let mut dst_row_pitch: uint32_t = 0;
@@ -3217,7 +3205,7 @@ unsafe extern "C" fn dxt10_resource_dimension_to_d3dx_resource_type(resource_dim
 }
 unsafe extern "C" fn has_extended_header(header: *const dds_header) -> BOOL {
     (((*header).pixel_format.flags & DDS_PF_FOURCC) != 0
-        && (*header).pixel_format.fourcc == MAKEFOURCC('D' as u8, 'X' as u8, '1' as u8, '0' as u8) as DWORD) as BOOL
+        && (*header).pixel_format.fourcc == MAKEFOURCC!('D' as u8, 'X' as u8, '1' as u8, '0' as u8) as DWORD) as BOOL
 }
 unsafe extern "C" fn d3dx_initialize_image_from_dds(src_data: *const core::ffi::c_void, src_data_size: uint32_t, image: *mut d3dx_image, starting_mip_level: uint32_t, flags: uint32_t) -> HRESULT {
     let mut expected_src_data_size: uint32_t = 0;
@@ -3275,11 +3263,11 @@ unsafe extern "C" fn d3dx_initialize_image_from_dds(src_data: *const core::ffi::
 
         (*image).image_file_format = D3DX_IMAGE_FILE_FORMAT_DDS_DXT10;
         (*image).size.depth = if ((*header).flags & DDS_DEPTH) != 0 {
-            max((*header).depth, 1)
+            max!((*header).depth, 1)
         } else {
             1
         };
-        (*image).layer_count = max(1, (*dxt10).array_size);
+        (*image).layer_count = max!(1, (*dxt10).array_size);
         (*image).resource_type = dxt10_resource_dimension_to_d3dx_resource_type((*dxt10).resource_dimension);
         if ((*dxt10).misc_flags & DDS_RESOURCE_MISC_TEXTURECUBE) != 0 {
             if (*image).resource_type as core::ffi::c_uint != D3DX_RESOURCE_TYPE_TEXTURE_2D as core::ffi::c_uint {
@@ -3307,7 +3295,7 @@ unsafe extern "C" fn d3dx_initialize_image_from_dds(src_data: *const core::ffi::
         (*image).image_file_format = D3DX_IMAGE_FILE_FORMAT_DDS;
         (*image).layer_count = 1;
         if ((*header).flags & DDS_DEPTH) != 0 {
-            (*image).size.depth = max((*header).depth, 1);
+            (*image).size.depth = max!((*header).depth, 1);
             (*image).resource_type = D3DX_RESOURCE_TYPE_TEXTURE_3D;
         } else if ((*header).caps2 & DDS_CAPS2_CUBEMAP) != 0 {
             if ((*header).caps2 & DDS_CAPS2_CUBEMAP_ALL_FACES) != DDS_CAPS2_CUBEMAP_ALL_FACES {
@@ -3517,7 +3505,7 @@ unsafe extern "C" fn image_is_argb(frame: *mut IWICBitmapFrameDecode, image: *mu
     (FALSE as i32)
 }
 #[no_mangle]
-pub unsafe extern "C" fn debug_d3dx_image_file_format(format: d3dx_image_file_format) -> *const core::ffi::c_char {
+pub unsafe extern "C" fn debug_d3dx_image_file_format(format: d3dx_image_file_format) -> *const ::core::ffi::c_char {
     match format {
         D3DX_IMAGE_FILE_FORMAT_BMP => return b"D3DX_IMAGE_FILE_FORMAT_BMP\0".as_ptr() as *const core::ffi::c_char,
         D3DX_IMAGE_FILE_FORMAT_JPG => return b"D3DX_IMAGE_FILE_FORMAT_JPG\0".as_ptr() as *const core::ffi::c_char,
@@ -4064,7 +4052,7 @@ unsafe extern "C" fn d3dx_initialize_image_from_tga(src_data: *const ::core::ffi
     D3D_OK
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_image_init(src_data: *const core::ffi::c_void, src_data_size: uint32_t, image: *mut d3dx_image, starting_mip_level: uint32_t, flags: uint32_t) -> HRESULT {
+pub unsafe extern "C" fn d3dx_image_init(src_data: *const ::core::ffi::c_void, src_data_size: uint32_t, image: *mut d3dx_image, starting_mip_level: uint32_t, flags: uint32_t) -> HRESULT {
     let mut iff: d3dx_image_file_format = D3DX_IMAGE_FILE_FORMAT_FORCE_DWORD;
     let mut hr: HRESULT = 0;
 
@@ -4199,7 +4187,7 @@ pub unsafe extern "C" fn d3dx_image_get_pixels(image: *mut d3dx_image, layer: ui
     return D3D_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn float_32_to_16(in_0: f32) -> u16 {
+pub unsafe extern "C" fn float_32_to_16(in_0: ::core::ffi::c_float) -> ::core::ffi::c_ushort {
     let mut exp: i32 = 0;
     let mut origexp: i32;
     let mut tmp: f32 = fabsf(in_0);
@@ -4208,10 +4196,10 @@ pub unsafe extern "C" fn float_32_to_16(in_0: f32) -> u16 {
     let mut ret: u16;
 
     /* Deal with special numbers */
-    if isinf(in_0) != 0 {
+    if isinf!(in_0) != 0 {
         return if sign != 0 { 0xffff } else { 0x7fff };
     }
-    if isnan(in_0) != 0 {
+    if isnan!(in_0) != 0 {
         return if sign != 0 { 0xffff } else { 0x7fff };
     }
     if in_0 == 0.0f32 {
@@ -4286,7 +4274,7 @@ pub unsafe extern "C" fn float_32_to_16(in_0: f32) -> u16 {
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "C" fn float_16_to_32(in_0: u16) -> f32 {
+pub unsafe extern "C" fn float_16_to_32(in_0: ::core::ffi::c_ushort) -> ::core::ffi::c_float {
     let s: u16 = in_0 & 0x8000;
     let e: u16 = (in_0 & 0x7C00) >> 10;
     let m: u16 = in_0 & 0x3FF;
@@ -4316,13 +4304,13 @@ unsafe extern "C" fn init_argb_conversion_info(srcformat: *const pixel_format_de
     i = 0 as UINT;
     while i < 4 as UINT {
         (*info).srcshift[i as usize] = ((*srcformat).shift[i as usize] as core::ffi::c_int
-            + max(
+            + max!(
                 (*srcformat).bits[i as usize] as core::ffi::c_int - (*destformat).bits[i as usize] as core::ffi::c_int,
                 0 as core::ffi::c_int,
             )) as DWORD;
 
         (*info).destshift[i as usize] = ((*destformat).shift[i as usize] as core::ffi::c_int
-            + max(
+            + max!(
                 (*destformat).bits[i as usize] as core::ffi::c_int - (*srcformat).bits[i as usize] as core::ffi::c_int,
                 0 as core::ffi::c_int,
             )) as DWORD;
@@ -4380,7 +4368,7 @@ unsafe extern "C" fn get_relevant_argb_components(info: *const argb_conversion_i
     }
 }
 unsafe extern "C" fn d3dx_clamp(value: f32, min_value: f32, max_value: f32) -> f32 {
-    if isnan(value as ::core::ffi::c_double) != 0 {
+    if isnan!(value as ::core::ffi::c_double) != 0 {
         return max_value;
     }
     if value < min_value {
@@ -4448,7 +4436,7 @@ pub unsafe extern "C" fn format_to_d3dx_color(format: *const pixel_format_desc, 
         if (*format).bits[c as usize] != 0 {
             mask = !0 >> (32 - (*format).bits[c as usize] as u32);
 
-            let n = min(
+            let n = min!(
                 core::mem::size_of::<DWORD>(),
                 (((*format).shift[c as usize] as usize % 8)
                     + (*format).bits[c as usize] as usize
@@ -4906,9 +4894,9 @@ unsafe extern "C" fn convert_argb_pixels(src: *const BYTE, src_row_pitch: UINT, 
 
     init_argb_conversion_info(src_format, dst_format, &mut conv_info);
 
-    min_width = min((*src_size).width, (*dst_size).width);
-    min_height = min((*src_size).height, (*dst_size).height);
-    min_depth = min((*src_size).depth, (*dst_size).depth);
+    min_width = min!((*src_size).width, (*dst_size).width);
+    min_height = min!((*src_size).height, (*dst_size).height);
+    min_depth = min!((*src_size).depth, (*dst_size).depth);
 
     if !color_key.is_null() {
         init_argb_conversion_info(src_format, ck_format, &mut ck_conv_info);
@@ -5707,7 +5695,7 @@ unsafe extern "C" fn d3dx_pixels_compress(
 
         y = 0;
         while y < (*src_pixels).size.height {
-            let tmp_src_height: ::core::ffi::c_uint = min(
+            let tmp_src_height: ::core::ffi::c_uint = min!(
                 (*dst_desc).block_height,
                 (*src_pixels).size.height - y,
             );
@@ -5719,7 +5707,7 @@ unsafe extern "C" fn d3dx_pixels_compress(
 
             x = 0;
             while x < (*src_pixels).size.width {
-                let tmp_src_width: ::core::ffi::c_uint = min(
+                let tmp_src_width: ::core::ffi::c_uint = min!(
                     (*dst_desc).block_width,
                     (*src_pixels).size.width - x,
                 );
@@ -5763,7 +5751,7 @@ unsafe extern "C" fn d3dx_pixels_compress(
     S_OK
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_pixels_init(data: *const core::ffi::c_void, mut row_pitch: uint32_t, mut slice_pitch: uint32_t, palette: *const PALETTEENTRY, format: d3dx_pixel_format_id, left: uint32_t, top: uint32_t, right: uint32_t, bottom: uint32_t, front: uint32_t, back: uint32_t, pixels: *mut d3dx_pixels) -> HRESULT {
+pub unsafe extern "C" fn d3dx_pixels_init(data: *const ::core::ffi::c_void, mut row_pitch: uint32_t, mut slice_pitch: uint32_t, palette: *const PALETTEENTRY, format: d3dx_pixel_format_id, left: uint32_t, top: uint32_t, right: uint32_t, bottom: uint32_t, front: uint32_t, back: uint32_t, pixels: *mut d3dx_pixels) -> HRESULT {
     let fmt_desc: *const pixel_format_desc = get_d3dx_pixel_format_info(format);
     let mut ptr: *const BYTE = data as *const BYTE;
     let mut unaligned_rect: RECT = core::mem::zeroed();
@@ -5813,14 +5801,7 @@ unsafe extern "C" fn debug_d3dx_pixels(pixels: *mut d3dx_pixels) -> *const core:
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_load_pixels_from_pixels(
-    dst_pixels: *mut d3dx_pixels,
-    dst_desc: *const pixel_format_desc,
-    src_pixels: *mut d3dx_pixels,
-    src_desc: *const pixel_format_desc,
-    mut filter_flags: uint32_t,
-    mut color_key: uint32_t,
-) -> HRESULT {
+pub unsafe extern "C" fn d3dx_load_pixels_from_pixels(dst_pixels: *mut d3dx_pixels, dst_desc: *const pixel_format_desc, src_pixels: *mut d3dx_pixels, src_desc: *const pixel_format_desc, mut filter_flags: uint32_t, mut color_key: uint32_t) -> HRESULT {
     let mut src_size: volume = core::mem::zeroed();
     let mut dst_size: volume = core::mem::zeroed();
     let mut dst_size_aligned: volume = core::mem::zeroed();
@@ -6208,7 +6189,7 @@ pub unsafe extern "C" fn get_aligned_rect(left: uint32_t, top: uint32_t, right: 
             .wrapping_add((*fmt_desc).block_width as uint32_t)
             .wrapping_sub(1)
             & !(((*fmt_desc).block_width as uint32_t).wrapping_sub(1));
-        (*aligned_rect).right = min(r, width) as LONG;
+        (*aligned_rect).right = min!(r, width) as LONG;
     }
     if ((*aligned_rect).bottom as UINT & (*fmt_desc).block_height.wrapping_sub(1)) != 0
         && ((*aligned_rect).bottom as uint32_t != height)
@@ -6217,7 +6198,7 @@ pub unsafe extern "C" fn get_aligned_rect(left: uint32_t, top: uint32_t, right: 
             .wrapping_add((*fmt_desc).block_height as uint32_t)
             .wrapping_sub(1)
             & !(((*fmt_desc).block_height as uint32_t).wrapping_sub(1));
-        (*aligned_rect).bottom = min(b, height) as LONG;
+        (*aligned_rect).bottom = min!(b, height) as LONG;
     }
 }
 #[no_mangle]

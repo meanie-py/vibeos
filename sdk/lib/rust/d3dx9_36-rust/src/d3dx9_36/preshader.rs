@@ -541,7 +541,7 @@ pub const INITIAL_CONST_SET_SIZE: usize = 16;
 pub const ARGS_ARRAY_SIZE: usize = 8;
 unsafe extern "C" fn to_signed_nan(v: f64) -> f64 {
     let signed_nan = f64::from_bits(0xfff8000000000000);
-    if isnan(v) != 0 { signed_nan } else { v }
+    if isnan!(v) != 0 { signed_nan } else { v }
 }
 unsafe extern "C" fn pres_mov(args: *mut f64, n: i32) -> f64 {
     *args.offset(0 as isize)
@@ -757,7 +757,7 @@ unsafe extern "C" fn dump_bytecode(data: *mut core::ffi::c_void, mut size: core:
     size = size.wrapping_div(core::mem::size_of::<core::ffi::c_uint>() as core::ffi::c_uint);
     i = 0;
     while i < size {
-        n = min(size.wrapping_sub(i), 8);
+        n = min!(size.wrapping_sub(i), 8);
         j = 0;
         while j < n {
             WINE_TRACE!("0x%08x,", *bytecode.offset(i.wrapping_add(j) as isize));
@@ -1371,7 +1371,7 @@ unsafe extern "C" fn get_constants_desc(
                         );
                         hr = D3DERR_INVALIDCALL;
                         break 'cleanup;
-                    } else if max(
+                    } else if max!(
                         (**inputs_param.offset(index as isize)).element_count,
                         1,
                     ) < (*cdesc.offset(index as isize)).RegisterCount
@@ -1528,7 +1528,7 @@ unsafe extern "C" fn get_constants_desc(
 }
 unsafe extern "C" fn update_table_size(table_sizes: *mut u32, table: u32, max_register: u32) {
     if table < PRES_REGTAB_COUNT {
-        *table_sizes.add(table as usize) = max(*table_sizes.add(table as usize), max_register.wrapping_add(1));
+        *table_sizes.add(table as usize) = max!(*table_sizes.add(table as usize), max_register.wrapping_add(1));
     }
 }
 unsafe extern "C" fn update_table_sizes_consts(table_sizes: *mut u32, ctab: *mut d3dx_const_tab) {
@@ -1920,16 +1920,7 @@ unsafe extern "C" fn parse_preshader(
     return D3D_OK as HRESULT;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_create_param_eval(
-    parameters: *mut d3dx_parameters_store,
-    byte_code: *mut core::ffi::c_void,
-    byte_code_size: core::ffi::c_uint,
-    type_: D3DXPARAMETER_TYPE,
-    peval_out: *mut *mut d3dx_param_eval,
-    version_counter: *mut ULONG64,
-    skip_constants: *mut *const core::ffi::c_char,
-    skip_constants_count: core::ffi::c_uint,
-) -> HRESULT {
+pub unsafe extern "C" fn d3dx_create_param_eval(parameters: *mut d3dx_parameters_store, byte_code: *mut ::core::ffi::c_void, byte_code_size: ::core::ffi::c_uint, type_: D3DXPARAMETER_TYPE, peval_out: *mut *mut d3dx_param_eval, version_counter: *mut ULONG64, skip_constants: *mut *const ::core::ffi::c_char, skip_constants_count: ::core::ffi::c_uint) -> HRESULT {
     let mut peval: *mut d3dx_param_eval = core::ptr::null_mut();
     let mut ptr: *mut core::ffi::c_uint = core::ptr::null_mut();
     let mut shader_ptr: *mut core::ffi::c_uint = core::ptr::null_mut();
@@ -2160,13 +2151,13 @@ unsafe extern "C" fn set_constants_device(
     if type_ as ::core::ffi::c_uint == D3DXPT_VERTEXSHADER {
         match table as ::core::ffi::c_uint {
             PRES_REGTAB_OCONST => {
-                return SET_D3D_STATE_(manager, device, SetVertexShaderConstantF, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantF, start, ptr, count);
             }
             PRES_REGTAB_OICONST => {
-                return SET_D3D_STATE_(manager, device, SetVertexShaderConstantI, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantI, start, ptr, count);
             }
             PRES_REGTAB_OBCONST => {
-                return SET_D3D_STATE_(manager, device, SetVertexShaderConstantB, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetVertexShaderConstantB, start, ptr, count);
             }
             _ => {
                 WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);
@@ -2176,13 +2167,13 @@ unsafe extern "C" fn set_constants_device(
     } else if type_ as ::core::ffi::c_uint == D3DXPT_PIXELSHADER {
         match table as ::core::ffi::c_uint {
             PRES_REGTAB_OCONST => {
-                return SET_D3D_STATE_(manager, device, SetPixelShaderConstantF, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantF, start, ptr, count);
             }
             PRES_REGTAB_OICONST => {
-                return SET_D3D_STATE_(manager, device, SetPixelShaderConstantI, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantI, start, ptr, count);
             }
             PRES_REGTAB_OBCONST => {
-                return SET_D3D_STATE_(manager, device, SetPixelShaderConstantB, start, ptr, count);
+                return SET_D3D_STATE_!(manager, device, SetPixelShaderConstantB, start, ptr, count);
             }
             _ => {
                 WINE_FIXME!("Unexpected register table %u.\n", table as ::core::ffi::c_uint);
@@ -2242,7 +2233,7 @@ unsafe extern "C" fn set_constants(rs: *mut d3dx_regstore, const_tab: *mut d3dx_
                 if (*const_set).constant_class as ::core::ffi::c_uint == D3DXPC_SCALAR
                     || (*const_set).constant_class as ::core::ffi::c_uint == D3DXPC_VECTOR
                 {
-                    let count: ::core::ffi::c_uint = max((*param).rows, (*param).columns);
+                    let count: ::core::ffi::c_uint = max!((*param).rows, (*param).columns);
 
                     if count >= get_reg_components(table as ::core::ffi::c_uint) {
                         regstore_set_data(
@@ -2559,7 +2550,7 @@ pub unsafe extern "C" fn is_param_eval_input_dirty(peval: *mut d3dx_param_eval, 
         || is_const_tab_input_dirty(core::ptr::addr_of_mut!((*peval).shader_inputs), update_version) != 0) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, param: *const d3dx_parameter, param_value: *mut core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, param: *const d3dx_parameter, param_value: *mut ::core::ffi::c_void) -> HRESULT {
     let mut hr: HRESULT = 0;
     let mut i: core::ffi::c_uint = 0;
     let mut elements: core::ffi::c_uint = 0;
@@ -2594,7 +2585,7 @@ pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, pa
         (*peval).pres.regs.table_sizes[PRES_REGTAB_OCONST as usize],
     );
     elements_param = ((*param).bytes as usize / core::mem::size_of::<core::ffi::c_uint>()) as core::ffi::c_uint;
-    elements = min(elements_table, elements_param);
+    elements = min!(elements_table, elements_param);
     oc = (*peval).pres.regs.tables[PRES_REGTAB_OCONST as usize] as *mut f32;
     i = 0;
     while i < elements {

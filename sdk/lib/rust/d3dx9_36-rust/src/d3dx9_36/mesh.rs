@@ -6152,22 +6152,22 @@ pub unsafe extern "system" fn D3DXFVFFromDeclarator(
             && (*declaration.offset(i as isize)).Usage as ::core::ffi::c_int == D3DDECLUSAGE_TEXCOORD as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).UsageIndex as ::core::ffi::c_uint == texture
         {
-            *fvf |= D3DFVF_TEXCOORDSIZE1((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
+            *fvf |= D3DFVF_TEXCOORDSIZE1!((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
         } else if (*declaration.offset(i as isize)).Type as ::core::ffi::c_int == D3DDECLTYPE_FLOAT2 as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).Usage as ::core::ffi::c_int == D3DDECLUSAGE_TEXCOORD as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).UsageIndex as ::core::ffi::c_uint == texture
         {
-            *fvf |= D3DFVF_TEXCOORDSIZE2((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
+            *fvf |= D3DFVF_TEXCOORDSIZE2!((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
         } else if (*declaration.offset(i as isize)).Type as ::core::ffi::c_int == D3DDECLTYPE_FLOAT3 as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).Usage as ::core::ffi::c_int == D3DDECLUSAGE_TEXCOORD as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).UsageIndex as ::core::ffi::c_uint == texture
         {
-            *fvf |= D3DFVF_TEXCOORDSIZE3((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
+            *fvf |= D3DFVF_TEXCOORDSIZE3!((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
         } else if (*declaration.offset(i as isize)).Type as ::core::ffi::c_int == D3DDECLTYPE_FLOAT4 as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).Usage as ::core::ffi::c_int == D3DDECLUSAGE_TEXCOORD as ::core::ffi::c_int
             && (*declaration.offset(i as isize)).UsageIndex as ::core::ffi::c_uint == texture
         {
-            *fvf |= D3DFVF_TEXCOORDSIZE4((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
+            *fvf |= D3DFVF_TEXCOORDSIZE4!((*declaration.offset(i as isize)).UsageIndex as DWORD) as DWORD;
         } else {
             return D3DERR_INVALIDCALL as HRESULT;
         }
@@ -6954,7 +6954,7 @@ unsafe extern "C" fn parse_vertex_colors(filedata: *mut ID3DXFileData, mesh: *mu
 
         i = 0;
         while i < (*mesh).num_vertices {
-            *(*mesh).vertex_colors.add(i as usize) = D3DCOLOR_ARGB(
+            *(*mesh).vertex_colors.add(i as usize) = D3DCOLOR_ARGB!(
                 0,
                 0xff,
                 0xff,
@@ -6990,11 +6990,11 @@ unsafe extern "C" fn parse_vertex_colors(filedata: *mut ID3DXFileData, mesh: *mu
                 core::mem::size_of::<D3DCOLORVALUE>() as usize,
             );
             data = data.add(core::mem::size_of::<D3DCOLORVALUE>() / core::mem::size_of::<uint32_t>());
-            color.r = min(1.0f32, max(0.0f32, color.r));
-            color.g = min(1.0f32, max(0.0f32, color.g));
-            color.b = min(1.0f32, max(0.0f32, color.b));
-            color.a = min(1.0f32, max(0.0f32, color.a));
-            *(*mesh).vertex_colors.add(index as usize) = D3DCOLOR_ARGB(
+            color.r = min!(1.0f32, max!(0.0f32, color.r));
+            color.g = min!(1.0f32, max!(0.0f32, color.g));
+            color.b = min!(1.0f32, max!(0.0f32, color.b));
+            color.a = min!(1.0f32, max!(0.0f32, color.a));
+            *(*mesh).vertex_colors.add(index as usize) = D3DCOLOR_ARGB!(
                 (color.a * 255.0f32 + 0.5f32) as BYTE,
                 (color.r * 255.0f32 + 0.5f32) as BYTE,
                 (color.g * 255.0f32 + 0.5f32) as BYTE,
@@ -10536,7 +10536,7 @@ pub unsafe extern "system" fn D3DXCreateCylinder(
     z = -length / (2 as f32);
     z_step = length / stacks as f32;
     z_normal = delta_radius / length;
-    if isnan(z_normal as f64) != 0 {
+    if isnan!(z_normal as f64) != 0 {
         z_normal = 0.0f32;
     }
 
@@ -11022,7 +11022,7 @@ pub unsafe extern "system" fn D3DXCreateTorus(
 }
 unsafe extern "C" fn reserve(array: *mut dynamic_array, count: core::ffi::c_int, itemsize: core::ffi::c_int) -> BOOL {
     if count > (*array).capacity {
-        let new_capacity: core::ffi::c_int = max(if (*array).capacity != 0 { (*array).capacity * 2 } else { 16 }, count);
+        let new_capacity: core::ffi::c_int = max!(if (*array).capacity != 0 { (*array).capacity * 2 } else { 16 }, count);
         let new_buffer: *mut core::ffi::c_void = realloc((*array).items, (new_capacity * itemsize) as usize);
         if new_buffer.is_null() {
             return (FALSE) as BOOL;
@@ -12535,7 +12535,7 @@ unsafe extern "C" fn weld_float2(to: *mut core::ffi::c_void, from: *mut core::ff
     let v2: *mut D3DXVECTOR2 = from as *mut D3DXVECTOR2;
     let diff_x: FLOAT = fabsf((*v1).x - (*v2).x);
     let diff_y: FLOAT = fabsf((*v1).y - (*v2).y);
-    let max_abs_diff: FLOAT = max(diff_x, diff_y);
+    let max_abs_diff: FLOAT = max!(diff_x, diff_y);
 
     if max_abs_diff <= epsilon {
         memcpy(to, from, core::mem::size_of::<D3DXVECTOR2>());
@@ -12551,8 +12551,8 @@ unsafe extern "C" fn weld_float3(to: *mut core::ffi::c_void, from: *mut core::ff
     let diff_x: FLOAT = fabsf((*v1).x - (*v2).x);
     let diff_y: FLOAT = fabsf((*v1).y - (*v2).y);
     let diff_z: FLOAT = fabsf((*v1).z - (*v2).z);
-    let mut max_abs_diff: FLOAT = max(diff_x, diff_y);
-    max_abs_diff = max(diff_z, max_abs_diff);
+    let mut max_abs_diff: FLOAT = max!(diff_x, diff_y);
+    max_abs_diff = max!(diff_z, max_abs_diff);
 
     if max_abs_diff <= epsilon {
         memcpy(to, from, core::mem::size_of::<D3DXVECTOR3>());
@@ -12569,9 +12569,9 @@ unsafe extern "C" fn weld_float4(to: *mut core::ffi::c_void, from: *mut core::ff
     let diff_y: FLOAT = fabsf((*v1).y - (*v2).y);
     let diff_z: FLOAT = fabsf((*v1).z - (*v2).z);
     let diff_w: FLOAT = fabsf((*v1).w - (*v2).w);
-    let mut max_abs_diff: FLOAT = max(diff_x, diff_y);
-    max_abs_diff = max(diff_z, max_abs_diff);
-    max_abs_diff = max(diff_w, max_abs_diff);
+    let mut max_abs_diff: FLOAT = max!(diff_x, diff_y);
+    max_abs_diff = max!(diff_z, max_abs_diff);
+    max_abs_diff = max!(diff_w, max_abs_diff);
 
     if max_abs_diff <= epsilon {
         memcpy(to, from, ::core::mem::size_of::<D3DXVECTOR4>() as size_t);
@@ -12605,9 +12605,9 @@ unsafe extern "C" fn weld_ubyte4(to: *mut ::core::ffi::c_void, from: *mut ::core
     } else {
         *b2.add(3 as usize) as ::core::ffi::c_int - *b1.add(3 as usize) as ::core::ffi::c_int
     }) as BYTE;
-    let mut max_diff: BYTE = max(diff_x, diff_y);
-    max_diff = max(diff_z, max_diff);
-    max_diff = max(diff_w, max_diff);
+    let mut max_diff: BYTE = max!(diff_x, diff_y);
+    max_diff = max!(diff_z, max_diff);
+    max_diff = max!(diff_w, max_diff);
 
     if max_diff <= truncated_epsilon {
         memcpy(to, from, (4 as usize) * ::core::mem::size_of::<BYTE>());
@@ -12640,7 +12640,7 @@ unsafe extern "C" fn weld_short2(to: *mut core::ffi::c_void, from: *mut core::ff
         *s1.offset(1 as isize) as core::ffi::c_int
             - *s2.offset(1 as isize) as core::ffi::c_int,
     ) as SHORT;
-    let max_abs_diff = max(diff_x, diff_y);
+    let max_abs_diff = max!(diff_x, diff_y);
 
     if max_abs_diff as core::ffi::c_int <= truncated_epsilon as core::ffi::c_int {
         memcpy(
@@ -12677,9 +12677,9 @@ unsafe extern "C" fn weld_short4(to: *mut core::ffi::c_void, from: *mut core::ff
         *s1.offset(3 as isize) as core::ffi::c_int
             - *s2.offset(3 as isize) as core::ffi::c_int,
     ) as SHORT;
-    let mut max_abs_diff: SHORT = max(diff_x as core::ffi::c_int, diff_y as core::ffi::c_int) as SHORT;
-    max_abs_diff = max(diff_z as core::ffi::c_int, max_abs_diff as core::ffi::c_int) as SHORT;
-    max_abs_diff = max(diff_w as core::ffi::c_int, max_abs_diff as core::ffi::c_int) as SHORT;
+    let mut max_abs_diff: SHORT = max!(diff_x as core::ffi::c_int, diff_y as core::ffi::c_int) as SHORT;
+    max_abs_diff = max!(diff_z as core::ffi::c_int, max_abs_diff as core::ffi::c_int) as SHORT;
+    max_abs_diff = max!(diff_w as core::ffi::c_int, max_abs_diff as core::ffi::c_int) as SHORT;
 
     if (max_abs_diff as core::ffi::c_int) <= (truncated_epsilon as core::ffi::c_int) {
         memcpy(
@@ -12710,7 +12710,7 @@ unsafe extern "C" fn weld_ushort2n(to: *mut core::ffi::c_void, from: *mut core::
     } else {
         *s2.add(1 as usize) as i32 - *s1.add(1 as usize) as i32
     }) as USHORT;
-    let max_diff: USHORT = max(diff_x, diff_y);
+    let max_diff: USHORT = max!(diff_x, diff_y);
 
     if max_diff <= scaled_epsilon {
         memcpy(
@@ -12748,9 +12748,9 @@ unsafe extern "C" fn weld_ushort4n(to: *mut core::ffi::c_void, from: *mut core::
     } else {
         *s2.offset(3 as isize) - *s1.offset(3 as isize)
     };
-    let mut max_diff: USHORT = max(diff_x, diff_y);
-    max_diff = max(diff_z, max_diff);
-    max_diff = max(diff_w, max_diff);
+    let mut max_diff: USHORT = max!(diff_x, diff_y);
+    max_diff = max!(diff_z, max_diff);
+    max_diff = max!(diff_w, max_diff);
 
     if max_diff <= scaled_epsilon {
         memcpy(to, from, (4 as usize) * core::mem::size_of::<USHORT>());
@@ -12785,9 +12785,9 @@ unsafe extern "C" fn weld_udec3(to: *mut core::ffi::c_void, from: *mut core::ffi
     let diff_y: UINT = if v1.y > v2.y { v1.y.wrapping_sub(v2.y) } else { v2.y.wrapping_sub(v1.y) };
     let diff_z: UINT = if v1.z > v2.z { v1.z.wrapping_sub(v2.z) } else { v2.z.wrapping_sub(v1.z) };
     let diff_w: UINT = if v1.w > v2.w { v1.w.wrapping_sub(v2.w) } else { v2.w.wrapping_sub(v1.w) };
-    let mut max_diff: UINT = max(diff_x, diff_y);
-    max_diff = max(diff_z, max_diff);
-    max_diff = max(diff_w, max_diff);
+    let mut max_diff: UINT = max!(diff_x, diff_y);
+    max_diff = max!(diff_z, max_diff);
+    max_diff = max!(diff_w, max_diff);
 
     if max_diff <= truncated_epsilon {
         memcpy(to, from, core::mem::size_of::<DWORD>() as size_t);
@@ -12823,9 +12823,9 @@ unsafe extern "C" fn weld_dec3n(to: *mut core::ffi::c_void, from: *mut core::ffi
     let diff_y: INT = abs(v1.y - v2.y);
     let diff_z: INT = abs(v1.z - v2.z);
     let diff_w: INT = abs(v1.w - v2.w);
-    let mut max_abs_diff: INT = max(diff_x, diff_y);
-    max_abs_diff = max(diff_z, max_abs_diff);
-    max_abs_diff = max(diff_w, max_abs_diff);
+    let mut max_abs_diff: INT = max!(diff_x, diff_y);
+    max_abs_diff = max!(diff_z, max_abs_diff);
+    max_abs_diff = max!(diff_w, max_abs_diff);
 
     if max_abs_diff <= scaled_epsilon {
         memcpy(to, from, ::core::mem::size_of::<DWORD>() as size_t);
@@ -12849,7 +12849,7 @@ unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core:
 
     diff_x = fabsf(v1[0] - v2[0]);
     diff_y = fabsf(v1[1] - v2[1]);
-    max_abs_diff = max(diff_x, diff_y);
+    max_abs_diff = max!(diff_x, diff_y);
 
     if max_abs_diff <= epsilon {
         memcpy(
@@ -12881,9 +12881,9 @@ unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::c
     diff_y = fabsf(v1[1] - v2[1]);
     diff_z = fabsf(v1[2] - v2[2]);
     diff_w = fabsf(v1[3] - v2[3]);
-    max_abs_diff = max(diff_x, diff_y);
-    max_abs_diff = max(diff_z, max_abs_diff);
-    max_abs_diff = max(diff_w, max_abs_diff);
+    max_abs_diff = max!(diff_x, diff_y);
+    max_abs_diff = max!(diff_z, max_abs_diff);
+    max_abs_diff = max!(diff_w, max_abs_diff);
 
     if max_abs_diff <= epsilon {
         memcpy(to, from, 4 * ::core::mem::size_of::<D3DXFLOAT16>());
@@ -13797,7 +13797,7 @@ unsafe extern "C" fn d3dx_intersect(
                     continue;
                 }
                 face_start = (*attrib_table.offset(i as isize)).FaceStart;
-                face_end = min(
+                face_end = min!(
                     num_faces,
                     face_start.wrapping_add((*attrib_table.offset(i as isize)).FaceCount),
                 );

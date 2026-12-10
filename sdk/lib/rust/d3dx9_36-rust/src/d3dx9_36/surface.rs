@@ -9,13 +9,7 @@ use crate::d3dx9_36::d3dx_helpers::get_aligned_rect;
 use crate::d3dx9_36::d3dx_helpers::get_d3dx_pixel_format_info;
 use core::ffi::c_void;
 #[no_mangle]
-pub unsafe extern "C" fn lock_surface(
-    surface: *mut IDirect3DSurface9,
-    surface_rect: *const RECT,
-    lock: *mut D3DLOCKED_RECT,
-    temp_surface: *mut *mut IDirect3DSurface9,
-    write: BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn lock_surface(surface: *mut IDirect3DSurface9, surface_rect: *const RECT, lock: *mut D3DLOCKED_RECT, temp_surface: *mut *mut IDirect3DSurface9, write: BOOL) -> HRESULT {
     let mut width: ::core::ffi::c_uint = 0;
     let mut height: ::core::ffi::c_uint = 0;
     let mut device: *mut IDirect3DDevice9 = core::ptr::null_mut();
@@ -94,12 +88,7 @@ pub unsafe extern "C" fn lock_surface(
     hr
 }
 #[no_mangle]
-pub unsafe extern "C" fn unlock_surface(
-    surface: *mut IDirect3DSurface9,
-    surface_rect: *const RECT,
-    temp_surface: *mut IDirect3DSurface9,
-    update: BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn unlock_surface(surface: *mut IDirect3DSurface9, surface_rect: *const RECT, temp_surface: *mut IDirect3DSurface9, update: BOOL) -> HRESULT {
     let mut device: *mut IDirect3DDevice9 = core::ptr::null_mut();
     let mut surface_point: POINT = POINT { x: 0, y: 0 };
     let mut hr: HRESULT;

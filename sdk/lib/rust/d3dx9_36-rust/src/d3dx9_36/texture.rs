@@ -504,7 +504,7 @@ unsafe extern "C" fn check_texture_requirements(
             if width.is_null() && height.is_null() {
                 max_mipmaps = 9;
             } else {
-                let mut max_dimen: UINT = max(w, h);
+                let mut max_dimen: UINT = max!(w, h);
 
                 while max_dimen > 1 {
                     max_dimen >>= 1;
@@ -676,7 +676,7 @@ pub unsafe extern "system" fn D3DXCheckVolumeTextureRequirements(
             }
         } else {
             let mut max_mipmaps: UINT = 1;
-            let mut max_dimen: UINT = max(max(w, h), d);
+            let mut max_dimen: UINT = max!(max!(w, h), d);
 
             while max_dimen > 1 {
                 max_dimen >>= 1;
@@ -941,7 +941,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
 
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
-        loaded_miplevels = min(
+        loaded_miplevels = min!(
             imginfo.MipLevels as uint32_t,
             IDirect3DTexture9_GetLevelCount(tex) as uint32_t,
         );
@@ -1814,7 +1814,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
 
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
-        loaded_miplevels = min(image_info.MipLevels, IDirect3DVolumeTexture9_GetLevelCount(tex)) as uint32_t;
+        loaded_miplevels = min!(image_info.MipLevels, IDirect3DVolumeTexture9_GetLevelCount(tex)) as uint32_t;
         i = 0;
         while i < loaded_miplevels {
             let mut src_pixels: d3dx_pixels = core::mem::zeroed();
@@ -2071,9 +2071,9 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
         }
 
         if size == 0 || size == D3DX_DEFAULT_NONPOW2 || size == D3DX_FROM_FILE {
-            size = max(img_info.Width, img_info.Height);
+            size = max!(img_info.Width, img_info.Height);
         } else if size == D3DX_DEFAULT {
-            size = make_pow2(max(img_info.Width, img_info.Height) as uint32_t) as UINT;
+            size = make_pow2(max!(img_info.Width, img_info.Height) as uint32_t) as UINT;
         }
 
         format_specified = ((format != D3DFMT_UNKNOWN && format != D3DX_DEFAULT)) as BOOL;
@@ -2123,7 +2123,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
 
         dst_fmt_desc = get_format_info(format);
         src_fmt_desc = get_d3dx_pixel_format_info(image.format);
-        loaded_miplevels = min(img_info.MipLevels, IDirect3DCubeTexture9_GetLevelCount(tex)) as uint32_t;
+        loaded_miplevels = min!(img_info.MipLevels, IDirect3DCubeTexture9_GetLevelCount(tex)) as uint32_t;
         i = 0;
         while i < loaded_miplevels {
             let mut src_pixels: d3dx_pixels = core::mem::zeroed();

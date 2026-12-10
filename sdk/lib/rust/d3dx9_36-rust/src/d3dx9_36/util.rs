@@ -155,9 +155,7 @@ unsafe extern "C" fn d3dresourcetype_from_d3dx_resource_type(type_: d3dx_resourc
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx_image_file_format_from_d3dximage_fileformat(
-    iff: D3DXIMAGE_FILEFORMAT,
-) -> d3dx_image_file_format {
+pub unsafe extern "C" fn d3dx_image_file_format_from_d3dximage_fileformat(iff: D3DXIMAGE_FILEFORMAT) -> d3dx_image_file_format {
     match iff as ::core::ffi::c_uint {
         D3DXIFF_BMP => return D3DX_IMAGE_FILE_FORMAT_BMP,
         D3DXIFF_JPG => return D3DX_IMAGE_FILE_FORMAT_JPG,
@@ -195,10 +193,7 @@ pub unsafe extern "C" fn d3dximage_fileformat_from_d3dx_image_file_format(
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dximage_info_from_d3dx_image(
-    info: *mut D3DXIMAGE_INFO,
-    image: *mut d3dx_image,
-) -> BOOL {
+pub unsafe extern "C" fn d3dximage_info_from_d3dx_image(info: *mut D3DXIMAGE_INFO, image: *mut d3dx_image) -> BOOL {
     let iff: D3DXIMAGE_FILEFORMAT = d3dximage_fileformat_from_d3dx_image_file_format((*image).image_file_format);
     let rtype: D3DRESOURCETYPE = d3dresourcetype_from_d3dx_resource_type((*image).resource_type);
 
@@ -258,12 +253,7 @@ unsafe extern "C" fn d3dx9_buffer_create(size: ::core::ffi::c_uint, buffer: *mut
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3dx9_save_pixels_to_memory(
-    src_pixels: *mut d3dx_pixels,
-    src_fmt_desc: *const pixel_format_desc,
-    file_format: D3DXIMAGE_FILEFORMAT,
-    dst_buffer: *mut *mut ID3DXBuffer,
-) -> HRESULT {
+pub unsafe extern "C" fn d3dx9_save_pixels_to_memory(src_pixels: *mut d3dx_pixels, src_fmt_desc: *const pixel_format_desc, file_format: D3DXIMAGE_FILEFORMAT, dst_buffer: *mut *mut ID3DXBuffer) -> HRESULT {
     let mut buffer: d3dx_buffer = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -282,7 +272,7 @@ pub unsafe extern "C" fn d3dx9_save_pixels_to_memory(
     hr
 }
 #[no_mangle]
-pub unsafe extern "C" fn map_view_of_file(filename: *const WCHAR, buffer: *mut *mut core::ffi::c_void, length: *mut DWORD) -> HRESULT {
+pub unsafe extern "C" fn map_view_of_file(filename: *const WCHAR, buffer: *mut *mut ::core::ffi::c_void, length: *mut DWORD) -> HRESULT {
     let mut hfile: HANDLE = core::ptr::null_mut();
     let mut hmapping: HANDLE = core::ptr::null_mut();
     'error: {
@@ -321,7 +311,7 @@ pub unsafe extern "C" fn map_view_of_file(filename: *const WCHAR, buffer: *mut *
     HRESULT_FROM_WIN32!(GetLastError())
 }
 #[no_mangle]
-pub unsafe extern "C" fn load_resource_into_memory(module: HMODULE, resinfo: HRSRC, buffer: *mut *mut core::ffi::c_void, length: *mut DWORD) -> HRESULT {
+pub unsafe extern "C" fn load_resource_into_memory(module: HMODULE, resinfo: HRSRC, buffer: *mut *mut ::core::ffi::c_void, length: *mut DWORD) -> HRESULT {
     let mut resource: HGLOBAL;
     *length = SizeofResource(module, resinfo);
     if *length == 0 {
