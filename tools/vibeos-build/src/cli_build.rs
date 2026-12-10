@@ -588,7 +588,19 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let (edges, reasons) =
         crate::build_policy::dry_run_work(s(&cp, "stdout", ""), s(&cp, "stderr", ""));
-    if !edges.is_empty() {
+    if !edges.is_empty() && crate::build_policy::utility_only(&reasons) {
+        let salient: Vec<String> = reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "ok",
+            format!(
+                "a rebuild would run only {} always-run utility edge(s) (by design)",
+                edges.len()
+            ),
+            0,
+            json!(salient),
+        )?;
+    } else if !edges.is_empty() {
         b.classify("NOT_CONVERGED")?;
         let mut salient: Vec<String> =
             edges.iter().take(20).map(|e| format!("would run: {e}")).collect();
@@ -600,8 +612,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         );
         b.stage("noop-check", "fail", detail, 0, json!(salient))?;
         return b.finish();
+    } else {
+        b.stage("noop-check", "ok", "a rebuild would do nothing", 0, json!([]))?;
     }
-    b.stage("noop-check", "ok", "a rebuild would do nothing", 0, json!([]))?;
     let mut roots = vec!["build.ninja".to_owned()];
     roots.extend(PRIME.iter().map(|s| s.to_string()));
     roots.extend(full_targets);

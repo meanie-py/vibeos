@@ -391,6 +391,18 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
     }
     (edges, reasons)
 }
+/// Whether a non-empty dry-run plan is only CMake utility targets (add_custom_target: x86's
+/// livecd packaging), which run on every invocation BY DESIGN: their output is a symbolic
+/// `<dir>/CMakeFiles/<target>` stamp that never exists. The same edges `ninja_log_edges`
+/// already excludes from the reaffirm's relink count. True when every root reason is such
+/// a stamp missing and the rest are "is dirty" cascades. Any other root (an input newer
+/// than its output, a changed command line, a real output missing) is a target that is
+/// never up to date, and stays a failure.
+pub fn utility_only(reasons: &[String]) -> bool {
+    let stamp = regex::Regex::new(r"^output (?:\S*/)?CMakeFiles/[^/\s]+ doesn't exist$").unwrap();
+    let roots: Vec<&String> = reasons.iter().filter(|r| !r.ends_with(" is dirty")).collect();
+    !roots.is_empty() && roots.iter().all(|r| stamp.is_match(r))
+}
 /// `build.ninja` minus its `build build.ninja: RERUN_CMAKE ...` edge (the line and its
 /// indented bindings), so `ninja -f <copy> -n` plans the targets instead of stopping at a
 /// manifest rebuild it can never rule out. None when there is no such edge.
@@ -771,6 +783,25 @@ mod tests {
         assert!(out.contains("# A missing CMake input file is not an error.\n"));
         assert!(out.contains("build x: phony\nbuild build.ninja.d: phony\n"), "{out}");
         assert_eq!(without_regen_edge("build a.obj: CXX a.cpp\n"), None);
+    }
+    #[test]
+    fn only_symbolic_utility_stamps_count_as_by_design() {
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // i386, 2026-12-10: the whole plan after a converged build.
+        assert!(utility_only(&r(&[
+            "output boot/CMakeFiles/livecd doesn't exist",
+            "boot/CMakeFiles/livecd is dirty",
+            "boot/livecd is dirty",
+        ])));
+        // A real never-up-to-date cause beside it still fails.
+        assert!(!utility_only(&r(&[
+            "output boot/CMakeFiles/livecd doesn't exist",
+            "output dll/x.dll older than most recent input dll/x.def (1 vs 2)",
+        ])));
+        assert!(!utility_only(&r(&["output dll/x.dll doesn't exist"])), "a real output");
+        assert!(!utility_only(&r(&["output dll/CMakeFiles/x.dir/a.obj doesn't exist"])), "an object, not a stamp");
+        assert!(!utility_only(&r(&["boot/livecd is dirty"])), "no root at all is not evidence");
+        assert!(!utility_only(&[]));
     }
     #[test]
     fn a_real_regen_pass_reports_why_cmake_reran() {
