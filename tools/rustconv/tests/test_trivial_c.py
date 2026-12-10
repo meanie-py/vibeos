@@ -931,6 +931,19 @@ def test_an_unconditional_dbgprint_is_kept_as_a_call_not_dropped():
     assert "// DbgPrint" not in result.rust
 
 
+def test_a_comma_inside_the_dbgprint_format_is_not_an_argument_separator():
+    # The call-args splitter must respect string literals. A quote-blind splitter of the
+    # same name later in the module once shadowed it and cut the format at its comma.
+    result = lower(
+        'VOID NTAPI Cb(PWSTR DllName)\n{\n    DbgPrint("a, b: %ws\\n", DllName);\n}',
+        name="Cb",
+        ret="VOID",
+        params=[("PWSTR", "DllName")],
+    )
+    assert result is not None
+    assert 'DbgPrint(c"a, b: %ws\\n".as_ptr(), DllName);' in result.rust
+
+
 def test_dbgprint_function_name_renders_as_this_functions_name():
     # activeds' stubs: `DbgPrint("...%s...", __FUNCTION__); return E_NOTIMPL;`
     result = lower(

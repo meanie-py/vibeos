@@ -227,7 +227,10 @@ _RE_PLAIN_C_LITERAL = re.compile(r'^"(?:[^"\\]|\\[nrt"\\\'])*"$')
 _RE_PLAIN_ARG = re.compile(r"^\(*\s*(?:[A-Za-z_]\w*|\d+)\s*\)*$")
 
 
-def _split_top_level(args: str) -> list[str]:
+def _split_call_args(args: str) -> list[str]:
+    """Split a C call's argument list on depth-0 commas, ignoring commas inside string
+    and char literals (a DbgPrint format often has one). Not the same as
+    `_split_top_level` below, which ignores quotes."""
     parts, depth, cur, quote = [], 0, "", None
     i = 0
     while i < len(args):
@@ -266,7 +269,7 @@ def _call_rendering(statement: str, fn_name: str | None) -> str | None:
     if match is None:
         return None
     name, fmt_at = match.group(1), ALWAYS_PRINTING_CALLS[match.group(1)]
-    args = _split_top_level(match.group(2))
+    args = _split_call_args(match.group(2))
     if len(args) <= fmt_at or not _RE_PLAIN_C_LITERAL.match(args[fmt_at]):
         return None
     out = []
