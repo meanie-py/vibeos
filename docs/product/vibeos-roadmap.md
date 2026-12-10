@@ -1941,6 +1941,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failures. Those boots used the plain smoke payload, which runs the same boot WoW64
   self-tests but not hostapps. The failing run was a hostapps boot, so this lowers the
   estimated rate without proving it gone.
+  **Seen again 2026-12-10** (rpi-bringup, a modrun boot, master `3122f4e7722` + the dwrite fix):
+  `/tmp/vibeos-cli/20261210-004619-7DMh9C-smoke-amd64`, `[MM] Failed to page data in!
+  st=c0000015 off=c000` right after `[MODRUN] begin`, while services loaded sysaudio/ac97, then
+  0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
+  (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's
