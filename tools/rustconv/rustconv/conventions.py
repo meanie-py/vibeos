@@ -143,6 +143,12 @@ KW_TO_CONV: dict[str, str] = {
     "EFIAPI": "cdecl",  # vendor/edk2/ProcessorBind.h:260
     # --- __fastcall ---
     "FASTCALL": "fastcall",
+    # vendor/symcrypt/inc/symcrypt_internal.h:133: SYMCRYPT_FASTCALL on i386, empty on every
+    # other arch -- exactly FASTCALL's shape. Absent, rsaenh's implglue.c lost
+    # `void SYMCRYPT_CALL SymCryptRsaSelftest(void)` from the plan (tree-sitter-c cannot parse
+    # an unknown macro there) and its SymCrypt callbacks, which the vendored C library calls
+    # as __fastcall on i386, would have been translated cdecl.
+    "SYMCRYPT_CALL": "fastcall",
 }
 # Lookup priority. Longest-first so a V-suffix variadic form is never shadowed by its
 # stdcall stem (`\b` already prevents WINAPI from matching WINAPIV, but the ordering is

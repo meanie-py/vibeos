@@ -668,6 +668,18 @@ def unseal_facts(
             else:
                 pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(original)}(?![A-Za-z0-9_])")
             spans = [(match.start(), match.end()) for match in pattern.finditer(masked)]
+            if kind == "symbol" and all(f.in_sizeof for f in facts):
+                # A `sizeof(T)` operand recovers only where the model MEASURED it. Taken in
+                # plain source order, rsaenh's `sizeof(CRYPTKEY)` landed on the type of
+                # `let pSrcKey: *mut CRYPTKEY`, the earlier spelling, and the sizeof restore
+                # turned that into `*mut core::mem::size_of::<CRYPTKEY>()`: a correct body
+                # (it had `size_of::<CRYPTKEY>()` where the C has the sizeof) rejected as
+                # unparseable, six times across rsaenh and cryptui.
+                spans = [
+                    (s, e)
+                    for s, e in spans
+                    if _SIZEOF_OPERAND_BEFORE.search(masked[max(0, s - 64) : s])
+                ]
             if len(spans) < len(facts):
                 continue
             replacements.extend(
@@ -709,15 +721,18 @@ def unseal_facts(
     return rust
 
 
+# Text that ends where a measured operand begins: `size_of::<`, `size_of_val(&`, ...
+_SIZEOF_OPERAND_BEFORE = re.compile(
+    r"size_of(?:_val)?\s*(?:::\s*<\s*|\(\s*&?\s*(?:raw\s+(?:const|mut)\s+)?)$"
+)
+
+
 def _restore_dropped_sizeof(rust: str, placeholder: str) -> str:
     """`TOKEN` where the C had `sizeof(TOKEN)` -> `core::mem::size_of::<TOKEN>()`, unless the
     model already measured it (`size_of::<TOKEN>`, `size_of_val(&TOKEN)`)."""
 
     def repl(m: re.Match[str]) -> str:
-        before = rust[: m.start()]
-        if re.search(
-            r"size_of(?:_val)?\s*(?:::\s*<\s*|\(\s*&?\s*(?:raw\s+(?:const|mut)\s+)?)$", before
-        ):
+        if _SIZEOF_OPERAND_BEFORE.search(rust[: m.start()]):
             return m.group(0)
         return f"core::mem::size_of::<{placeholder}>()"
 
