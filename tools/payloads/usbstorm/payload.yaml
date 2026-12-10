@@ -1,0 +1,20 @@
+# usbstorm — concurrent unbuffered reads of the usb-storage boot medium, so usbport's
+# MapTransferList is flushed on one CPU while transfers queue on the other (see usbstorm.c).
+# amd64-bios only in practice: that is the target whose boot medium is a usb-storage stick.
+#   tools/payloads/usbstorm/build.sh amd64
+#   VIBEOS_PAYLOAD=usbstorm ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64-bios --smp 2 --payload usbstorm
+name: usbstorm
+description: 8-thread SCSI pass-through READ(10) storm on the usb-storage CD-ROM against usbport's map path
+
+build_hint: "tools/payloads/usbstorm/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/usbstorm/usbstorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbstorm.exe
+
+test:
+  launch_marker: "[USBSTORM] done"
+  pass_marker: "[USBSTORM] done VERDICT=PASS"
+  launch_drain_secs: 720

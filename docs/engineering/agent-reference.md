@@ -912,7 +912,7 @@ VIBEOS_EMIT_LLVM_IR=1 ./vibeos-cli build --arch amd64   # emit per-CGU .ll
 queue, not a gate, and a finding is "look here", not "this is wrong":
 
 ```bash
-python3 tools/scan_sibling_drift.py    # paired twins (Acquire/Release, Nt/Zw, X/XEx, per-arch
+tools/codegen scan-sibling-drift      # paired twins (Acquire/Release, Nt/Zw, X/XEx, per-arch
                                        # cfg twins) whose bodies differ on one line. 65
                                        # candidates, all hand-read 2026-09-20, re-checked 09-26
 python3 tools/scan_arch_cfg.py         # ~2.8K per-arch #[cfg] sites that gate LOGIC, out of

@@ -31,6 +31,7 @@ pub mod ref_protos;
 pub mod resources;
 pub mod rpc;
 pub mod rustc_suggestions;
+pub mod sibling_drift;
 pub mod sortdefault;
 pub mod source_walk;
 pub mod tables;

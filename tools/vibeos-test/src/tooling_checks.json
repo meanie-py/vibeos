@@ -356,6 +356,11 @@
     [
       ".",
       ".",
+      "tools/test_scan_sibling_drift.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_link_pulls.py"
     ],
     [

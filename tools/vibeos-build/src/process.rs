@@ -11,6 +11,25 @@ pub struct Output {
     pub stdout: String,
     pub stderr: String,
 }
+/// This process's own executable, for spawning a copy of itself or handing to a child that
+/// runs it while we wait. `std::env::current_exe()` alone is wrong once the file has been
+/// REPLACED under us: Linux reports "<path> (deleted)", which does not exist, so the next
+/// self-spawn fails with exit 127. That happens whenever a lane rebuilds
+/// .cache/vibeos-test or tools/build-infra (any `vibeos-cli` run after its sources change)
+/// while one of its builds is still running; it killed a build's ninja-reaffirm on
+/// 2026-12-08 ("cannot launch …/vibeos-test (deleted)", run 20261208-141619-6wcsms).
+///
+/// Normally the real path, so argv stays stable (host-jobs keys memory profiles on it).
+/// Once replaced, `/proc/<pid>/exe`: while we live it names OUR inode, the same version
+/// we are, which is what a self-spawn must run (the new file may speak another protocol).
+pub fn self_exe() -> std::io::Result<std::path::PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(if exe.exists() {
+        exe
+    } else {
+        std::path::PathBuf::from(format!("/proc/{}/exe", std::process::id()))
+    })
+}
 pub fn capture(cmd: &mut Command, timeout_secs: u64) -> Result<Output> {
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut stdout = child.stdout.take().ok_or("missing subprocess stdout")?;
@@ -50,4 +69,13 @@ pub fn capture(cmd: &mut Command, timeout_secs: u64) -> Result<Output> {
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
+}
+#[cfg(test)]
+mod self_exe_tests {
+    #[test]
+    fn self_exe_is_the_real_path_while_the_file_exists() {
+        let exe = super::self_exe().unwrap();
+        assert_eq!(exe, std::env::current_exe().unwrap());
+        assert!(exe.exists());
+    }
 }

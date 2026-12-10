@@ -1,6 +1,6 @@
 # Sibling-drift scan: findings
 
-Tool: `tools/scan_sibling_drift.py`. No upstream oracle — it never reads ReactOS. It looks for
+Tool: `tools/codegen scan-sibling-drift` (was `tools/scan_sibling_drift.py`, now its facade). No upstream oracle — it never reads ReactOS. It looks for
 pairs of Rust functions **in the same file** that are conventionally paired (naming or
 `#[cfg(target_arch/target_pointer_width)]` twins, or two loops adjacent inside one function),
 normalises away the tokens that are SUPPOSED to differ between the pair, and reports whatever

@@ -442,6 +442,31 @@ fn tokenize(s: &str) -> Result<Vec<Tok>, String> {
             v.push(Tok::Id(s[st..i].into()));
             continue;
         }
+        // A C character constant is an int: mountdev.h's MOUNTDEVCONTROLTYPE is `'M'`, and
+        // every IOCTL_MOUNTDEV_* code was "could not evaluate" until this was read. Only a
+        // single ASCII character or a one-letter escape; anything else stays unsupported.
+        if b[i] == b'\'' {
+            let (val, len) = match (b.get(i + 1), b.get(i + 2), b.get(i + 3)) {
+                (Some(b'\\'), Some(e), Some(b'\'')) => (
+                    match e {
+                        b'n' => 10,
+                        b't' => 9,
+                        b'r' => 13,
+                        b'0' => 0,
+                        b'\\' | b'\'' | b'"' => *e as i128,
+                        _ => return Err(format!("unsupported escape in {s:?}")),
+                    },
+                    4,
+                ),
+                (Some(c), Some(b'\''), _) if c.is_ascii() && *c != b'\\' && *c != b'\'' => {
+                    (*c as i128, 3)
+                }
+                _ => return Err(format!("unsupported character constant in {s:?}")),
+            };
+            v.push(Tok::Num(val));
+            i += len;
+            continue;
+        }
         if b[i] == b'(' {
             v.push(Tok::Lp);
             i += 1;
@@ -578,6 +603,21 @@ mod tests {
         )
         .unwrap();
         assert!(i.contains("// bindgen cannot emit function-like macros, so these CTL_CODE() IOCTLs\n// can never come from the bindgen island (field manual §9.112a). Values\n// are COMPUTED from the header, never hand-typed — see §9.113."));
+    }
+    #[test]
+    fn a_character_constant_is_its_code_and_mountdev_ioctls_evaluate() {
+        assert_eq!(evaluate_integer("'M'").unwrap(), 77);
+        assert_eq!(evaluate_integer("('M' << 16) | '\\0'").unwrap(), 77 << 16);
+        assert!(evaluate_integer("'MM'").is_err());
+        let i = ioctl_consts(
+            "#define CTL_CODE(t, f, m, a) (((t) << 16) | ((a) << 14) | ((f) << 2) | (m))\n\
+             #define MOUNTDEVCONTROLTYPE ((ULONG) 'M')\n\
+             #define IOCTL_MOUNTDEV_LINK_CREATED CTL_CODE(MOUNTDEVCONTROLTYPE, 4, 0, 0)\n",
+            &[],
+            &IoctlOptions::default(),
+        )
+        .unwrap();
+        assert!(i.contains("IOCTL_MOUNTDEV_LINK_CREATED: u32 = 0x004d0010"), "{i}");
     }
     #[test]
     fn evaluator_checks_overflow_and_parses_i128() {
