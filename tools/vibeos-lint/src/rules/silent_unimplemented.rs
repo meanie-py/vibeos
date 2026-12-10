@@ -12,6 +12,17 @@
 //!   crash on usbaudio's unknown-descriptor path and in three Cc entry points. Where the C
 //!   really asserts (freeldr's ntoskrnl.c: `#define UNIMPLEMENTED ASSERT(FALSE)`), say so with
 //!   `nolint: silent-unimplemented` on the line.
+//!
+//! The same silence one level down, in the Wine channel UNIMPLEMENTED prints through. ERR and
+//! FIXME are ON in the C: `WINE_DEFAULT_DEBUG_CHANNEL` initialises a channel to `~0` and libwine
+//! narrows it to ERR|FIXME. So two more shapes are reported, with `nolint: silent-debug-channel`
+//! where the C really is gated (win32k's FIXME is a per-process channel level):
+//!
+//! - **A `macro_rules! (WINE_)?ERR` / `FIXME` that only swallows its arguments** (empty arms, a
+//!   never-called `let _ = ||` closure, or `DBG_TYPECHECK!` alone). browser, wkssvc and telnetd
+//!   had all four WINE_* that way, and user32's input.rs shadowed the crate-wide ERR with one.
+//! - **A `__wine_debug_channel` initialised with `flags: 0`**, which no class passes:
+//!   iphlpapi's default channel, whose ten c2rust-inlined ERR/FIXME sites could never print.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -46,6 +57,23 @@ static DEF: LazyLock<Regex> =
 static EMPTY_ARMS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:\((?:\$\(\$\w+:tt\)\*)?\)=>(?:\{\{\}\}|\{\}|\{\(\)\}|\(\(\)\));?)+$").unwrap()
 });
+static CHANNEL_DEF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"macro_rules!\s*((?:WINE_)?(?:ERR|FIXME))\s*\{").unwrap());
+/// A body that reaches any output path.
+static PRINTS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"DbgPrint|ros_dbg_log|__wine_dprintf|printf|dbg_print|dbg_out|DPRINT1|CmdTrace|__freeldr_dbg|\
+          winedebug_rust::(?:ERR|FIXME)|WINE_(?:ERR|FIXME)!|wine_dbg|OutputDebugString",
+    )
+    .unwrap()
+});
+/// The swallowing forms (whitespace removed).
+static SWALLOWS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"DBG_TYPECHECK!|__WINEDEBUG_TYPECHECK!|let_=\|\||=>(?:\{\{\}\}|\{\}|\{\(\)\})").unwrap()
+});
+static ZERO_CHANNEL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"__wine_debug_channel\s*=\s*__wine_debug_channel\s*\{\s*flags:\s*0(?:u8)?\s*,").unwrap()
+});
 static PANIC: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[^/\n]*?\b(?:(?:::)?(?:core|std)::)?unimplemented!\s*\(").unwrap()
 });
@@ -57,10 +85,11 @@ fn line_of(text: &str, at: usize) -> usize {
 /// `nolint: silent-unimplemented` on the line itself or on the line above it (the line above
 /// keeps the flagged line byte-identical for rules that key on its text).
 fn suppressed(text: &str, line: usize) -> bool {
-    let tag = |n: usize| {
-        n >= 1 && text.lines().nth(n - 1).is_some_and(|l| l.contains("nolint: silent-unimplemented"))
-    };
-    tag(line) || tag(line - 1)
+    suppressed_by(text, line, "nolint: silent-unimplemented")
+}
+fn suppressed_by(text: &str, line: usize, tag: &str) -> bool {
+    let has = |n: usize| n >= 1 && text.lines().nth(n - 1).is_some_and(|l| l.contains(tag));
+    has(line) || has(line - 1)
 }
 
 /// The text between the `{` that ends at `open` and its matching `}`.
@@ -99,6 +128,37 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
             ));
         }
     }
+    for m in CHANNEL_DEF.captures_iter(text) {
+        let whole = m.get(0).unwrap();
+        let Some(body) = braced(text, whole.end() - 1) else { continue };
+        let squeezed: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        let line = line_of(text, whole.start());
+        if SWALLOWS.is_match(&squeezed)
+            && !PRINTS.is_match(body)
+            && !suppressed_by(text, line, "nolint: silent-debug-channel")
+        {
+            out.push((
+                line,
+                format!(
+                    "`{}!` swallows its arguments, but wine/debug.h's ERR/FIXME print by default \
+                     (channel `~0`, libwine default_flags ERR|FIXME); use winedebug-rust's or \
+                     win32macros_rust's",
+                    &m[1]
+                ),
+            ));
+        }
+    }
+    for m in ZERO_CHANNEL.find_iter(text) {
+        let line = line_of(text, m.end() - 1);
+        if !suppressed_by(text, line, "nolint: silent-debug-channel") {
+            out.push((
+                line,
+                "a `__wine_debug_channel` with `flags: 0` prints nothing; WINE_DEFAULT_DEBUG_CHANNEL \
+                 initialises it to `(unsigned char)~0`"
+                    .into(),
+            ));
+        }
+    }
     for m in PANIC.find_iter(text) {
         let line = line_of(text, m.start());
         // Inside a string literal (an odd number of quotes before it on the line) it is text,
@@ -132,6 +192,30 @@ mod tests {
                     fn g() { core::unimplemented!() }\n";
         let lines: Vec<usize> = scan_text(text).into_iter().map(|(l, _)| l).collect();
         assert_eq!(lines, vec![1, 2, 5, 7, 9]);
+    }
+
+    #[test]
+    fn swallowing_wine_channels_are_reported() {
+        let text = "#[macro_export] macro_rules! WINE_ERR { () => {{}}; ($fmt:expr $(, $a:expr)*) => {{ let _ = || { let _ = $fmt; }; }}; }\n\
+                    macro_rules! ERR { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }\n\
+                    macro_rules! FIXME { ($($t:tt)*) => {}; }\n\
+                    static mut C: __wine_debug_channel = __wine_debug_channel {\n    flags: 0,\n    name: N,\n};\n";
+        let lines: Vec<usize> = scan_text(text).into_iter().map(|(l, _)| l).collect();
+        assert_eq!(lines, vec![1, 2, 3, 5]);
+    }
+
+    #[test]
+    fn printing_and_gated_wine_channels_pass() {
+        for ok in [
+            "macro_rules! WINE_FIXME { ($($t:tt)*) => { ::winedebug_rust::FIXME!($($t)*) }; }\n",
+            "macro_rules! ERR { ($($arg:tt)*) => { ::win32macros_rust::DPRINT1!($($arg)*) }; }\n",
+            "macro_rules! WINE_ERR { ($($a:tt)*) => { $crate::__wine_dprintf!(1, d, $($a)*) }; }\n",
+            "// nolint: silent-debug-channel (gated)\nmacro_rules! FIXME { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }\n",
+            "macro_rules! TRACE { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }\n",
+            "static mut C: __wine_debug_channel = __wine_debug_channel { flags: !0u8, name: N };\n",
+        ] {
+            assert!(scan_text(ok).is_empty(), "{ok}");
+        }
     }
 
     #[test]

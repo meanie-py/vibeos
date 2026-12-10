@@ -5873,7 +5873,7 @@ pub use crate::{{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}};"""
 #[macro_export] macro_rules! FIXME { ($($arg:tt)*) => { win32macros_rust::WINE_FIXME!($($arg)*) }; }
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
-// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
+// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS debug macros as well.
 """
         + reactos_debug
         if uses_wine

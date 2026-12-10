@@ -2593,6 +2593,14 @@ Three kinds of divergence hide in that, and they are not equally serious:
   neighbour's flags prints the winning `#define`. Use `win32macros_rust::UNIMPLEMENTED!` /
   `WINE_UNIMPLEMENTED!` (which recover `__FUNCTION__` at the call site);
   `scan_silent_unimplemented` gates both shapes.
+  **One level down, the Wine channel UNIMPLEMENTED prints through went silent the same way.**
+  A channel's flags are `~0` in the C, and libwine lazily narrows them to ERR|FIXME
+  (`default_flags`, i.e. `WINE_DBG_DEFAULT_FLAGS` 3), so ERR and FIXME print in this DBG=1 tree.
+  A local `WINE_ERR`/`FIXME` that swallows its arguments (browser, wkssvc, telnetd), a file-local
+  `ERR` shadowing the crate-wide printing one (user32 input.rs: 11 ERRs), or a channel static with
+  `flags: 0` ("the non-DBG build"; iphlpapi's ten c2rust-inlined sites) all lose them. The same
+  rule now reports those too; `nolint: silent-debug-channel` marks a channel the C really gates
+  (win32k's FIXME is a per-process level).
 - **The module's own header redefines the macro, and the port took the SDK's spelling.**
   `winddi.h:2816` says `FLOATOBJ_GetFloat(pf)` is `(*(PULONG)(pf))` (the bits, for an i386
   kernel where `FLOATL` is `DWORD`); `win32ss/pch.h:90` redefines it as `(*(pf))` for win32k.
