@@ -2319,6 +2319,16 @@ dll/win32/uxtheme/CMakeLists.txt	1	# stylemap.c # replaced by Rust (sdk/lib/rust
 dll/win32/uxtheme/CMakeLists.txt	1	# system.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/system.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# themehooks.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/themehooks.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# uxini.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/uxini.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# compile.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/compile.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# global.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/global.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# interp.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/interp.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# lex.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/lex.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# regexp.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/regexp.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# utils.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/utils.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# vbdisp.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/vbdisp.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# vbregexp.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/vbregexp.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# vbscript.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/vbscript.rs)
+dll/win32/vbscript/CMakeLists.txt	1	# vbscript_main.c # replaced by Rust (sdk/lib/rust/vbscript-rust/src/vbscript/vbscript_main.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/

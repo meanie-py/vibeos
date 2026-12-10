@@ -5542,3 +5542,20 @@ def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
         rules=(RULE_OPTION_FOR_ADDRESS,),
     )
     assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]
+
+
+def test_a_const_eval_error_is_uncovered_not_halting():
+    # rustc evaluates statics only after type checking passes, so this uncoded error is what a
+    # pass that clears type errors uncovers; counting it as halting reverted vbscript's 739->68.
+    const_eval = {
+        "level": "error",
+        "message": "pointers cannot be cast to integers during const eval",
+        "code": None,
+        "spans": [],
+    }
+    parse = {"level": "error", "message": "no rules expected `.`", "code": None, "spans": []}
+    from rustconv.crate_repair import count_halting_errors, halting_summaries
+
+    assert count_halting_errors([const_eval]) == 0
+    assert count_halting_errors([const_eval, parse]) == 1
+    assert halting_summaries([const_eval, parse]) == ["no rules expected `.`"]

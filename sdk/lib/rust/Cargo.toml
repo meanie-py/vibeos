@@ -1483,6 +1483,7 @@ members = [
     "dpvoice-rust",
     "wintrust-rust",
     "itss-rust",
+    "vbscript-rust",
 ]
 resolver = "2"
 

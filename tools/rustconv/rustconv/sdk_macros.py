@@ -1330,6 +1330,32 @@ def lowers_as_cast(expansion: str, island: set[str]) -> bool:
     return node.kind == "cast" and node.ctype[0] != "()"
 
 
+def per_arch_alias(name: str, per_arch: dict[str, str], island: set[str]) -> str | None:
+    """A macro that names a DIFFERENT island item per arch, as cfg'd aliases.
+
+    activscp.h: `#ifdef _WIN64 #define IActiveScriptParse IActiveScriptParse64 #else ..32`.
+    bindgen emits only the 32/64 items, so the bare name every body uses is defined nowhere;
+    jscript hand-wrote these aliases, and its first copy named the 64-bit IIDs
+    unconditionally -- every i386 QueryInterface for IActiveScriptParse returned
+    E_NOINTERFACE. The split is by pointer width when the 64-bit arches agree (it is a
+    `_WIN64` switch), else by arch. Every arch must expand to one island TYPE (`island` is
+    `island_types`); a value macro (the IIDs) still refuses by name.
+    """
+    if set(per_arch) != set(_ARCHES):
+        return None
+    if not all(re.fullmatch(r"[A-Za-z_]\w*", e) and e in island for e in per_arch.values()):
+        return None
+    if per_arch["amd64"] == per_arch["arm64"]:
+        arms = [
+            ('target_pointer_width = "64"', per_arch["amd64"]),
+            ('target_pointer_width = "32"', per_arch["i386"]),
+        ]
+    else:
+        cfg = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+        arms = [(f'target_arch = "{cfg[a]}"', per_arch[a]) for a in _ARCHES]
+    return "\n".join(f"#[cfg({cond})]\npub type {name} = {target};" for cond, target in arms)
+
+
 def object_items(
     repo: Path, tus: list[Path], crate_src: Path, values: set[str], types_wanted: set[str]
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -1361,7 +1387,7 @@ def object_items(
         want = sorted(n for n in left_v | left_t if all(n in d for d in dumps.values()))
         if not want:
             continue
-        probes: dict[str, set[str]] = {}
+        probes: dict[str, dict[str, str]] = {}
         for arch in _ARCHES:
             argv = compile_argv(repo, arch, tu)
             assert argv is not None
@@ -1370,14 +1396,22 @@ def object_items(
             for n in want:
                 m = re.search(rf"__RCV_BEGIN_{n}__(.*?)__RCV_END__", text, re.S)
                 if m:
-                    probes.setdefault(n, set()).add(" ".join(m.group(1).split()))
+                    probes.setdefault(n, {})[arch] = " ".join(m.group(1).split())
         for n in want:
             as_type = n in left_t
             left_v.discard(n)
             left_t.discard(n)
-            ex = probes.get(n, set())
+            per_arch = probes.get(n, {})
+            ex = set(per_arch.values())
+            if len(ex) > 1:
+                alias = per_arch_alias(n, per_arch, island)
+                if alias is None:
+                    refused[n] = "expands differently per arch"
+                else:
+                    out[n] = alias
+                continue
             if len(ex) != 1:
-                refused[n] = "expands differently per arch" if ex else "no expansion"
+                refused[n] = "no expansion"
                 continue
             expansion = ex.pop()
             # A type alias through the A/W switch (`LV_ITEM` -> `LVITEM` ->

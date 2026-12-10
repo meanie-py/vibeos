@@ -565,3 +565,25 @@ pub struct IFoo2 {
     got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
     assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
     assert "b: f32" in got
+
+
+def test_a_macro_naming_a_different_island_type_per_arch_becomes_cfg_aliases():
+    # activscp.h's `#ifdef _WIN64 #define IActiveScriptParse IActiveScriptParse64 #else ..32`.
+    from rustconv.sdk_macros import per_arch_alias
+
+    island = {"IActiveScriptParse32", "IActiveScriptParse64"}
+    per = {
+        "i386": "IActiveScriptParse32",
+        "amd64": "IActiveScriptParse64",
+        "arm64": "IActiveScriptParse64",
+    }
+    out = per_arch_alias("IActiveScriptParse", per, island)
+    assert out == (
+        '#[cfg(target_pointer_width = "64")]\npub type IActiveScriptParse = IActiveScriptParse64;\n'
+        '#[cfg(target_pointer_width = "32")]\npub type IActiveScriptParse = IActiveScriptParse32;'
+    )
+    assert (
+        per_arch_alias("X", {**per, "arm64": "Other"}, island | {"Other"}).count("target_arch") == 3
+    )
+    assert per_arch_alias("X", {**per, "arm64": "NotInIsland"}, island) is None
+    assert per_arch_alias("X", {"i386": "IActiveScriptParse32"}, island) is None

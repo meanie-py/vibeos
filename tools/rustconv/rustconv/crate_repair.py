@@ -964,9 +964,20 @@ def count_halting_errors(diagnostics: Sequence[Mapping[str, Any]]) -> int:
     accepts it: setuplib went 546 -> 16 on a pass whose only fault was three
     `no rules expected .` expansions. These must not rise either.
     """
-    return sum(
-        1 for d in diagnostics if is_error_diagnostic(d) and not (d.get("code") or {}).get("code")
-    )
+    return sum(1 for d in diagnostics if _is_halting(d))
+
+
+# Uncoded, but reported by CONST EVAL, which runs only after type checking succeeds: such an
+# error hides nothing, it is what a pass that clears the type errors UNCOVERS. vbscript's
+# global_props stores nine string addresses in a UINT_PTR field (`&raw const vbCr as
+# UINT_PTR`); pass 1 took 739 -> 68 and was reverted as "0 -> 27 halting".
+_POST_TYPECK_UNCODED = ("during const eval",)
+
+
+def _is_halting(d: Mapping[str, Any]) -> bool:
+    if not is_error_diagnostic(d) or (d.get("code") or {}).get("code"):
+        return False
+    return not any(m in d.get("message", "") for m in _POST_TYPECK_UNCODED)
 
 
 def halting_summaries(diagnostics: Sequence[Mapping[str, Any]], limit: int = 5) -> list[str]:
@@ -974,7 +985,7 @@ def halting_summaries(diagnostics: Sequence[Mapping[str, Any]], limit: int = 5) 
     pass names what it broke instead of only how many."""
     out = []
     for d in diagnostics:
-        if not is_error_diagnostic(d) or (d.get("code") or {}).get("code"):
+        if not _is_halting(d):
             continue
         span = next((sp for sp in d.get("spans") or [] if sp.get("is_primary")), None)
         where = f"{span['file_name']}:{span['line_start']}: " if span else ""
