@@ -2,9 +2,13 @@
 //! `_vscprintf`, `_vscwprintf`, over this crate's `streamout`/`wstreamout` engine.
 //!
 //! Transcribed from `sdk/lib/crt/printf/_sxprintf.c` (the body every `_vs*printf.c` includes,
-//! at `USE_VARARGS=1`, `IS_SECAPI=0`) and `_vsc[w]printf.c`. The `...` shells (`sprintf`,
-//! `_snprintf`, `swprintf`, `_snwprintf`, `_swprintf`) stay C: stable Rust cannot `va_start`.
-//! They do not call these; each runs its own copy of the `_sxprintf` body.
+//! at `USE_VARARGS=1`, `IS_SECAPI=0`) and `_vsc[w]printf.c`.
+//!
+//! The `...` shells (`sprintf`, `_snprintf`, `swprintf`, `_swprintf`, `_snwprintf`) are the same
+//! `_sxprintf` body at `USE_VARARGS=0`, whose only extra step is `va_start`. They are
+//! varargs-rust `va_entry!` thunks at the bottom of this file, each handing its `va_list` to
+//! the `USE_VARARGS=1` twin above with the same count; msvcrt retired its copies of these the
+//! same way (`msvcrt-crt-rust/src/va_entries.rs`).
 //!
 //! **`va_list` is `*mut u8` by value**, as on all three of our Windows targets: a fixed-arity
 //! function that RECEIVES an already-started cursor is ordinary code, so no `c_variadic` is
@@ -121,3 +125,20 @@ pub unsafe extern "C" fn _vscwprintf(format: *const u16, argptr: *mut u8) -> i32
     let mut f = nulfile();
     wstreamout(&mut f, format, argptr)
 }
+
+// ---- The `...` shells: `_sxprintf.c` at USE_VARARGS=0 ----
+//
+// `USE_COUNT 0` (sprintf.c, swprintf.c, _swprintf.c) means `count = INT_MAX`, which is what
+// vsprintf / vswprintf pass. swprintf.c defines _CRT_NON_CONFORMING_SWPRINTFS, so like
+// _swprintf.c it takes no count.
+use varargs_rust::va_entry;
+// int sprintf(char *buffer, const char *format, ...)
+va_entry!(sprintf => |a| -> i32 { vsprintf(a.get(0) as _, a.get(1) as _, a.va(2) as _) });
+// int _snprintf(char *buffer, size_t count, const char *format, ...)
+va_entry!(_snprintf => |a| -> i32 { _vsnprintf(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.va(3) as _) });
+// int swprintf(wchar_t *buffer, const wchar_t *format, ...)  [non-conforming: no count]
+va_entry!(swprintf => |a| -> i32 { vswprintf(a.get(0) as _, a.get(1) as _, a.va(2) as _) });
+// int _swprintf(wchar_t *buffer, const wchar_t *format, ...)
+va_entry!(_swprintf => |a| -> i32 { vswprintf(a.get(0) as _, a.get(1) as _, a.va(2) as _) });
+// int _snwprintf(wchar_t *buffer, size_t count, const wchar_t *format, ...)
+va_entry!(_snwprintf => |a| -> i32 { _vsnwprintf(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.va(3) as _) });

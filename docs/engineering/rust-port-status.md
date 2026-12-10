@@ -255,7 +255,7 @@ no crate.
 | Surface | Status | Coverage |
 |---|---|---|
 | **ntoskrnl.exe** (kernel) | 344 subsystem `.c` removed from build; 8-file Rust-glue floor | **~100%** |
-| **win32k.sys** (GUI) | 166 `.rs`/256K LOC; 159 `.c`/`.cpp` flipped; glue = shims/floatobj/gendib | **~100%** |
+| **win32k.sys** (GUI) | 166 `.rs`/256K LOC; 159 `.c`/`.cpp` flipped. **C still linked (win32k-cargo `residue_c`, 2026-12-10):** (a) 4 hand `*_rust_shims.c` (main, font, ntbitblt, path; ~135 lines): cdecl exports of header FORCEINLINEs (`TEXTOBJ_Lock/UnlockText`, `DC_pmxWorldToDevice`, the XFORMOBJ/FLOATOBJ/Coord helpers, `RECTL_vSetRect`). Owed: port them as inline Rust in win32k-rust. (b) `dib8gen.c`/`dib16gen.c`/`dib32gen.c`: GENERATED at build time by gendib, not source. Owed: a generator task, i.e. have gendib emit Rust; translating its output would be re-done on every regeneration. (c) i386 only: `floatobj.c` + `floatobj.S` and the 3 dib `*_hline`/`colorfill` `.s`. This is x87 FPU code for the no-SSE kernel, legitimately asm and not a translation target. Retired 2026-12-10: `freetype_rust_shims.c` (ntstrsafe/ntintsafe inlines; strsafe-rust's port of the header now serves them) and the four `...` printf shells (cnt-rust `va_entry!` thunks). winsrv's `usersrv_rust_strsafe_shim.c` went the same way, leaving winsrv with `winsrv_guids.c` + pseh `dummy.c`. | **~100%** |
 | **ntdll.dll** | body Rust; cargo-driven link; per-arch `dispatch` + gen stubs | **~97%** |
 | **Boot spine** smss/csrss/csrsrv/winlogon/services/lsass/userinit | bodies 100% Rust, cargo-driven, zero C in link | **~100%** |
 | **user32 / gdi32 / secur32 / msafd** | 0 active body C; cohab-flipped | **~100%** |

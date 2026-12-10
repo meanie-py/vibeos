@@ -125,8 +125,13 @@ list(REMOVE_ITEM LIBCNTPR_SOURCE
     printf/streamout.c
     printf/wstreamout.c
     # The va_list shells: cnt-rust cabi/printf_shells.rs (same _sxprintf body, a
-    # by-value `char*` va_list). The `...` shells (sprintf/_snprintf/swprintf/
-    # _snwprintf/_swprintf) stay C: stable Rust cannot va_start.
+    # by-value `char*` va_list). The `...` shells too, as varargs-rust va_entry!
+    # thunks over them (2026-12-10).
+    printf/sprintf.c
+    printf/_snprintf.c
+    printf/swprintf.c
+    printf/_swprintf.c
+    printf/_snwprintf.c
     printf/_vsnprintf.c
     printf/_vsnwprintf.c
     printf/vsprintf.c
@@ -628,7 +633,7 @@ elseif(ARCH STREQUAL "arm64")
 endif()
 
 set(RUST_CNT_LIB "${CMAKE_CURRENT_BINARY_DIR}/libcntpr_rust.a")
-# Track EVERY .rs under the three cnt-* crates, not a hand-curated list.
+# Track EVERY .rs under the cnt-* crates and their path dependencies, not a hand-curated list.
 # The old explicit DEPENDS named `core_rs/mod.rs` but none of its
 # submodules (mem.rs, str.rs, …), so editing e.g. the memset core never
 # re-ran cargo — a stale libcntpr_rust.a silently masked source fixes
@@ -639,6 +644,7 @@ file(GLOB_RECURSE CNT_RUST_SOURCES CONFIGURE_DEPENDS
     ${RUST_WORKSPACE_DIR}/cnt-rust-lib/src/*.rs
     ${RUST_WORKSPACE_DIR}/cnt-ctype/src/*.rs
     ${RUST_WORKSPACE_DIR}/musl-math/src/*.rs
+    ${RUST_WORKSPACE_DIR}/varargs-rust/src/*.rs
 )
 add_custom_command(
     OUTPUT ${RUST_CNT_LIB}

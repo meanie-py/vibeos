@@ -1343,6 +1343,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "musl-math",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -11910,6 +11911,7 @@ dependencies = [
  "ntkrnl-sys",
  "ntprintf",
  "ntprintf_w",
+ "strsafe-rust",
  "win32k-sys",
  "win32macros-rust",
 ]
@@ -12254,6 +12256,7 @@ dependencies = [
  "concfg-rust",
  "ntdll-sys",
  "panic-common",
+ "strsafe-rust",
  "wcwidth-rust",
  "winsrv-sys",
 ]

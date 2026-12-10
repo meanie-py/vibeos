@@ -3932,7 +3932,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     msvcrt's 30 CRT shells;
   - the kernel drivers' debug-print shims (pcix, pciidex, uniata, scsiport, storport, usbhub,
     usbport, usbstor, acpi). These cannot call msvcrt, so they would be va-slots receivers;
-  - usersrv's `usersrv_rust_strsafe_shim.c`.
+  - ~~usersrv's `usersrv_rust_strsafe_shim.c`~~ DONE 2026-12-10, along with win32k's
+    `freetype_rust_shims.c`: both call strsafe-rust's ntstrsafe now.
 - **arm64 `test_start_menu_opens` on fresh media: bare wallpaper, no taskbar. FIXED
   2026-09-23 (`5e2fb0703c2`); re-verified 2026-09-24 on fresh arm64 media: the start menu
   opens over the desktop with the taskbar and tray drawn. Two bugs, both needed.**

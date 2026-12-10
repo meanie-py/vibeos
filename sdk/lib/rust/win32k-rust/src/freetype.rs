@@ -234,15 +234,9 @@ extern "C" {
     fn w32r_TEXTOBJ_UnlockText(pto: PTEXTOBJ);
 }
 
-// ---- Group C: ntstrsafe header-inline wrappers (freetype_rust_shims.c) ----
-extern "C" {
-    fn w32r_RtlStringCbCopyW(d: *mut u16, cb: usize, s: *const u16) -> NTSTATUS;
-    fn w32r_RtlStringCchCatW(d: *mut u16, cch: usize, s: *const u16) -> NTSTATUS;
-    fn w32r_RtlStringCchCopyNW(d: *mut u16, cch: usize, s: *const u16, n: usize) -> NTSTATUS;
-    fn w32r_RtlStringCchCopyW(d: *mut u16, cch: usize, s: *const u16) -> NTSTATUS;
-    fn w32r_RtlULongMult(a: ULONG, b: ULONG, out: *mut ULONG) -> NTSTATUS;
-    fn w32r_RtlStringCbPrintfW_2(d: *mut u16, cb: usize, fmt: *const u16, a1: *const u16) -> NTSTATUS;
-}
+// ---- Group C: ntstrsafe/ntintsafe are header-inline (FORCEINLINE), so no object defines
+// them: calls go to strsafe-rust's single port of the header (it was a C shim of w32r_*
+// wrappers, freetype_rust_shims.c, until 2026-12-10).
 
 // Simple C macros expressed as inline fns.
 #[inline(always)] unsafe fn PRIMARYLANGID(l: u32) -> u16 { (l as u16) & 0x3ff }
@@ -591,7 +585,7 @@ unsafe fn FontLink_LoadDefaultFonts() -> NTSTATUS {
     );
     if NT_SUCCESS(Status) {
         szValue[szValue.len() - 1] = 0;
-        w32r_RtlStringCchCopyW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(
             (*(&raw mut s_szDefFontLinkFileName)).as_mut_ptr(),
             (*(&raw const s_szDefFontLinkFileName)).len(),
             szValue.as_ptr(),
@@ -608,7 +602,7 @@ unsafe fn FontLink_LoadDefaultFonts() -> NTSTATUS {
     );
     if NT_SUCCESS(Status) {
         szValue[szValue.len() - 1] = 0;
-        w32r_RtlStringCchCopyW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(
             (*(&raw mut s_szDefFontLinkFontName)).as_mut_ptr(),
             (*(&raw const s_szDefFontLinkFontName)).len(),
             szValue.as_ptr(),
@@ -1752,14 +1746,14 @@ unsafe fn FontLink_Create(
 
     let pch1: LPWSTR = wcschr(pch0, b',' as i32 as u16);
     if !pch1.is_null() {
-        w32r_RtlStringCchCopyNW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyNW(
             lf.lfFaceName.as_mut_ptr(),
             lf.lfFaceName.len(),
             pch0,
             pch1.offset_from(pch0) as usize,
         );
     } else {
-        w32r_RtlStringCchCopyW(lf.lfFaceName.as_mut_ptr(), lf.lfFaceName.len(), pch0);
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(lf.lfFaceName.as_mut_ptr(), lf.lfFaceName.len(), pch0);
     }
 
     SubstituteFontRecurse(&mut lf);
@@ -1806,7 +1800,7 @@ unsafe fn FontLink_Chain_Populate(pChain: PFONTLINK_CHAIN) -> NTSTATUS {
 
     // Use pTextObj->TextFace if lfFaceName was empty
     if lfBase.lfFaceName[0] == 0 {
-        w32r_RtlStringCchCopyW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(
             lfBase.lfFaceName.as_mut_ptr(),
             _countof!(lfBase.lfFaceName),
             (*pTextObj).TextFace.as_ptr(),
@@ -1859,17 +1853,17 @@ unsafe fn FontLink_Chain_Populate(pChain: PFONTLINK_CHAIN) -> NTSTATUS {
 
     // Use default settings (if any)
     if s_szDefFontLinkFileName[0] != 0 && s_szDefFontLinkFontName[0] != 0 {
-        w32r_RtlStringCchCopyW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(
             szEntry.as_mut_ptr(),
             _countof!(szEntry),
             (*(&raw const s_szDefFontLinkFileName)).as_ptr(),
         );
-        w32r_RtlStringCchCatW(
+        strsafe_rust::ntstrsafe::RtlStringCchCatW(
             szEntry.as_mut_ptr(),
             _countof!(szEntry),
             w!(",").as_ptr() as *const u16,
         );
-        w32r_RtlStringCchCatW(
+        strsafe_rust::ntstrsafe::RtlStringCchCatW(
             szEntry.as_mut_ptr(),
             _countof!(szEntry),
             (*(&raw const s_szDefFontLinkFontName)).as_ptr(),
@@ -3091,7 +3085,7 @@ unsafe fn IntLoadFontsInRegistry_impl() -> BOOL {
 
         if PathIsRelativeW(pchPath) != 0 {
             dwFlags = 0;
-            Status = w32r_RtlStringCbPrintfW_2(
+            Status = strsafe_rust::RtlStringCbPrintfW!(
                 szPath.as_mut_ptr(),
                 core::mem::size_of_val(&szPath),
                 win32macros_rust::wide_bytes!(b"\\\0S\0y\0s\0t\0e\0m\0R\0o\0o\0t\0\\\0F\0o\0n\0t\0s\0\\\0%\0s\0\0\0") as *const WCHAR,
@@ -3099,7 +3093,7 @@ unsafe fn IntLoadFontsInRegistry_impl() -> BOOL {
             );
         } else {
             dwFlags = (AFRX_ALTERNATIVE_PATH | AFRX_DOS_DEVICE_PATH) as DWORD;
-            Status = w32r_RtlStringCbCopyW(
+            Status = strsafe_rust::ntstrsafe::RtlStringCbCopyW(
                 szPath.as_mut_ptr(),
                 core::mem::size_of_val(&szPath),
                 pchPath,
@@ -4283,7 +4277,7 @@ pub unsafe fn FontFamilyFillInfo(
         FaceName = (Otm as usize + (*Otm).otmpFamilyName as usize) as LPCWSTR;
     }
 
-    w32r_RtlStringCbCopyW(
+    strsafe_rust::ntstrsafe::RtlStringCbCopyW(
         (*Lf).lfFaceName.as_mut_ptr(),
         core::mem::size_of_val(&(*Lf).lfFaceName),
         FaceName,
@@ -4294,7 +4288,7 @@ pub unsafe fn FontFamilyFillInfo(
         FullName = (Otm as usize + (*Otm).otmpFaceName as usize) as LPCWSTR;
     }
 
-    w32r_RtlStringCbCopyW(
+    strsafe_rust::ntstrsafe::RtlStringCbCopyW(
         (*Info).EnumLogFontEx.elfFullName.as_mut_ptr(),
         core::mem::size_of_val(&(*Info).EnumLogFontEx.elfFullName),
         FullName,
@@ -4426,7 +4420,7 @@ pub unsafe fn GetFontFamilyInfoForList(
         }
 
         if !NominalName.is_null() {
-            w32r_RtlStringCbCopyW(
+            strsafe_rust::ntstrsafe::RtlStringCbCopyW(
                 InfoEntry.EnumLogFontEx.elfLogFont.lfFaceName.as_mut_ptr(),
                 core::mem::size_of_val(&InfoEntry.EnumLogFontEx.elfLogFont.lfFaceName),
                 NominalName,
@@ -6715,7 +6709,7 @@ unsafe fn IntPopulateTextObj(
 
     let SharedFace: PSHARED_FACE = (*FontGdi).SharedFace;
     if MatchFontNames(SharedFace, (*SubstitutedLogFont).lfFaceName.as_ptr()) != 0 {
-        w32r_RtlStringCchCopyW(
+        strsafe_rust::ntstrsafe::RtlStringCchCopyW(
             (*TextObj).TextFace.as_mut_ptr(),
             (*TextObj).TextFace.len(),
             (*pLogFont).lfFaceName.as_ptr(),
@@ -6822,7 +6816,7 @@ unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PS
         core::ptr::addr_of_mut!(LogFont.lfFaceName) as *mut core::ffi::c_void,
         core::mem::size_of_val(&LogFont.lfFaceName),
     );
-    w32r_RtlStringCchCopyW(
+    strsafe_rust::ntstrsafe::RtlStringCchCopyW(
         LogFont.lfFaceName.as_mut_ptr(),
         LogFont.lfFaceName.len(),
         (*pLogFont).lfFaceName.as_ptr(),
@@ -7548,7 +7542,7 @@ pub unsafe extern "system" fn NtGdiGetFontFamilyInfo(
         return -1;
     }
 
-    Status = w32r_RtlULongMult(
+    Status = strsafe_rust::ntstrsafe::RtlULongMult(
         SafeInfoCount as ULONG,
         core::mem::size_of::<FONTFAMILYINFO>() as ULONG,
         core::ptr::addr_of_mut!(DataSize),
@@ -7568,7 +7562,7 @@ pub unsafe extern "system" fn NtGdiGetFontFamilyInfo(
     SafeInfoCount = AvailCount;
 
     if GotCount > 0 {
-        Status = w32r_RtlULongMult(
+        Status = strsafe_rust::ntstrsafe::RtlULongMult(
             GotCount as ULONG,
             core::mem::size_of::<FONTFAMILYINFO>() as ULONG,
             core::ptr::addr_of_mut!(DataSize),
