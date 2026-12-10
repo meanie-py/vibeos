@@ -263,12 +263,13 @@ fn replace(root: &Path, key: &str, target: &Path, text: &str) -> io::Result<()> 
 /// Record a run's peak in KiB (`next_profile`). The profile file stays ONE number, the
 /// format every older broker reads; the window lives beside it in `.history/<key>`. An older
 /// broker sharing the directory still only ever raises the number, which is safe.
+/// Returns the profile before and after this run, so the run's record can say what it did.
 pub fn record_peak(
     root: &Path,
     key: &str,
     peak_kib: usize,
     max_step_down: usize,
-) -> io::Result<()> {
+) -> io::Result<(Option<usize>, usize)> {
     validate_key(key)?;
     if peak_kib == 0 {
         return Err(io::Error::new(
@@ -291,7 +292,7 @@ pub fn record_peak(
     if previous != Some(next) {
         replace(root, key, &target, &format!("{next}\n"))?;
     }
-    Ok(())
+    Ok((previous, next))
 }
 
 /// A profile untouched this long is gone: its command changed or stopped running. The
