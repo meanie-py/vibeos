@@ -2905,8 +2905,15 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     // while its value was ndk/arm64's, and a reader inferred a mis-scoped probe from the label.
     let mut by_tu: BTreeMap<(&'static str, PathBuf), BTreeSet<String>> = BTreeMap::new();
     for (h, bad, tu) in &mismatches {
+        // In probe-arch order, so a row that mismatches everywhere keeps its i386 label.
+        let first = dbs
+            .arches
+            .iter()
+            .copied()
+            .find(|a| bad.iter().any(|b| b.0 == *a))
+            .unwrap_or(bad[0].0);
         by_tu
-            .entry((bad[0].0, tu.clone()))
+            .entry((first, tu.clone()))
             .or_default()
             .insert(h.name.clone());
     }
