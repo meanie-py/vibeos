@@ -652,6 +652,51 @@ def _unroll_target_foreach(text: str) -> str:
     return _FOREACH_RE.sub(unroll, text)
 
 
+_FUNCTION_RE = re.compile(
+    r"^[ \t]*function\s*\(\s*(\w+)([^)]*)\)(.*?)^[ \t]*endfunction\s*\([^)]*\)[ \t]*\n?",
+    re.M | re.S,
+)
+
+
+def _inline_target_functions(text: str) -> str:
+    """Inline a CMake `function()` whose body DEFINES TARGETS at each literal call site.
+
+    The 20 d3dx9 cells are built by `include(d3dx9.cmake)` + `add_d3dx9_target(36)`, the
+    function doing `add_library(d3dx9_${VERSION}_shims ...)` and
+    `D3DX_SDK_VERSION=${VERSION}`. Read as plain text that was one target literally
+    named `d3dx9_${VERSION}_shims`, whose island would have been generated with
+    `-DD3DX_SDK_VERSION=${VERSION}` -- a silently wrong answer for 11 version-gated sites.
+    Each call is replaced by the body with the parameters substituted, which is CMake's
+    own semantics apart from scope. Only calls whose arguments are all literal are
+    inlined; anything else is left as it was, so the old result is never replaced by a
+    guess. Like `_unroll_target_foreach`, it runs before the single-pass parser.
+    """
+    defs: dict[str, tuple[list[str], str]] = {}
+
+    def collect(m: re.Match) -> str:
+        body = m.group(3)
+        if not re.search(r"\badd_(?:library|executable)\s*\(", body):
+            return m.group(0)
+        defs[m.group(1).lower()] = (m.group(2).split(), body)
+        return ""
+
+    text = _FUNCTION_RE.sub(collect, text)
+    if not defs:
+        return text
+
+    def call(m: re.Match) -> str:
+        params, body = defs[m.group(1).lower()]
+        args = m.group(2).split()
+        if len(args) != len(params) or any("$" in a or '"' in a for a in args):
+            return m.group(0)
+        for p, a in zip(params, args, strict=True):
+            body = body.replace("${" + p + "}", a)
+        return body
+
+    names = "|".join(re.escape(n) for n in defs)
+    return re.sub(rf"^[ \t]*({names})\s*\(([^)]*)\)", call, text, flags=re.M | re.I)
+
+
 _ARCH_TEST = r'ARCH\s+STREQUAL\s+"?(\w+)"?'
 
 
@@ -1087,7 +1132,7 @@ def _target_names(cmake: Path) -> set[str]:
     kernel (`add_cargo_module(<name> ... KIND kernelexe)`, see parse_cmakelists)."""
     if not cmake.is_file():
         raise ProfileDeriveError(f"no CMakeLists.txt at {cmake}")
-    text = _strip_cmake_comments(_read_with_includes(cmake))
+    text = _inline_target_functions(_strip_cmake_comments(_read_with_includes(cmake)))
     names = {
         m.group(2)
         # `.` too: rapps_com's target is `rapps.com`, read as `rapps`, so translate found no
@@ -1128,7 +1173,7 @@ def parse_cmakelists(
         raw_text, restored_sources = uncomment_flipped_source_lists(
             raw_text, module_dir, repo_root, arch
         )
-    text = _unroll_target_foreach(_strip_cmake_comments(raw_text))
+    text = _unroll_target_foreach(_inline_target_functions(_strip_cmake_comments(raw_text)))
     vars_: dict[str, list[str]] = {
         "CMAKE_CURRENT_SOURCE_DIR": [str(module_dir)],
         "REACTOS_SOURCE_DIR": [str(repo_root)],
