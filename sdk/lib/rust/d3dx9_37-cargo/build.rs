@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
+        "x86" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:d3d9", "import:d3dcompiler_47", "import:d3dwine", "import:d3dxof", "import:ole32", "import:gdi32", "import:user32", "import:usp10", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -49,12 +49,13 @@ fn main() {
     ];
 
     Linker::new(target_json)
-        .c_from_compile_db("d3dx9_37_shims", &["dll/directx/wine/d3dx9_36/animation.c", "dll/directx/wine/d3dx9_36/core.c", "dll/directx/wine/d3dx9_36/effect.c", "dll/directx/wine/d3dx9_36/font.c", "dll/directx/wine/d3dx9_36/line.c", "dll/directx/wine/d3dx9_36/main.c", "dll/directx/wine/d3dx9_36/math.c", "dll/directx/wine/d3dx9_36/mesh.c", "dll/directx/wine/d3dx9_36/preshader.c", "dll/directx/wine/d3dx9_36/render.c", "dll/directx/wine/d3dx9_36/shader.c", "dll/directx/wine/d3dx9_36/skin.c", "dll/directx/wine/d3dx9_36/sprite.c", "dll/directx/wine/d3dx9_36/surface.c", "dll/directx/wine/d3dx9_36/texture.c", "dll/directx/wine/d3dx9_36/txc_compress_dxtn.c", "dll/directx/wine/d3dx9_36/txc_fetch_dxtn.c", "dll/directx/wine/d3dx9_36/util.c", "dll/directx/wine/d3dx9_36/volume.c", "dll/directx/wine/d3dx9_36/xfile.c"])
+        .c_from_compile_db("d3dx9_37_shims", &["dll/directx/wine/d3dx9_36/animation.c", "dll/directx/wine/d3dx9_36/core.c", "dll/directx/wine/d3dx9_36/d3dx_helpers.c", "dll/directx/wine/d3dx9_36/effect.c", "dll/directx/wine/d3dx9_36/font.c", "dll/directx/wine/d3dx9_36/guid.c", "dll/directx/wine/d3dx9_36/line.c", "dll/directx/wine/d3dx9_36/main.c", "dll/directx/wine/d3dx9_36/math.c", "dll/directx/wine/d3dx9_36/mesh.c", "dll/directx/wine/d3dx9_36/preshader.c", "dll/directx/wine/d3dx9_36/render.c", "dll/directx/wine/d3dx9_36/shader.c", "dll/directx/wine/d3dx9_36/skin.c", "dll/directx/wine/d3dx9_36/sprite.c", "dll/directx/wine/d3dx9_36/surface.c", "dll/directx/wine/d3dx9_36/texture.c", "dll/directx/wine/d3dx9_36/util.c", "dll/directx/wine/d3dx9_36/volume.c", "dll/directx/wine/d3dx9_36/xfile.c"])
         .rc("dll/directx/wine/d3dx9_37/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dx9_37/d3dx9_37.spec", "d3dx9_37.dll")
         .spec_stubs()
         .import_lib("dll/directx/wine/d3d9/d3d9.spec", "d3d9.dll", "d3d9")
         .import_lib("dll/directx/wine/d3dcompiler_47/d3dcompiler_47.spec", "d3dcompiler_47.dll", "d3dcompiler_47")
+        .import_lib("dll/directx/wine/wined3d/wined3d.spec", "d3dwine.dll", "d3dwine")
         .import_lib("dll/directx/wine/d3dxof/d3dxof.spec", "d3dxof.dll", "d3dxof")
         .import_lib("dll/win32/ole32/ole32.spec", "ole32.dll", "ole32")
         .import_lib("win32ss/gdi/gdi32/gdi32.spec", "gdi32.dll", "gdi32")

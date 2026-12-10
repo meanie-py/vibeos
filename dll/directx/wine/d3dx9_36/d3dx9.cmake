@@ -10,8 +10,8 @@ function(add_d3dx9_target VERSION)
     # The C still compiled, in an OBJECT library whose compile the cargo link replays.
     # How cmake compiled the target's sources, now on the OBJECT libraries.
     # Generated inputs those compiles read, ordered before them.
-    add_library(${_target}_shims OBJECT ${_srcdir}/animation.c ${_srcdir}/core.c ${_srcdir}/effect.c ${_srcdir}/font.c ${_srcdir}/line.c ${_srcdir}/main.c ${_srcdir}/math.c ${_srcdir}/mesh.c ${_srcdir}/preshader.c ${_srcdir}/render.c ${_srcdir}/shader.c ${_srcdir}/skin.c ${_srcdir}/sprite.c ${_srcdir}/surface.c ${_srcdir}/texture.c ${_srcdir}/txc_compress_dxtn.c ${_srcdir}/txc_fetch_dxtn.c ${_srcdir}/util.c ${_srcdir}/volume.c ${_srcdir}/xfile.c)
-    target_link_libraries(${_target}_shims PRIVATE wine dxguid uuid oldnames libd3d9 libd3dcompiler_47 libd3dxof libole32 libgdi32 libuser32 libusp10 libkernel32_vista libmsvcrt libkernel32 libntdll)
+    add_library(${_target}_shims OBJECT ${_srcdir}/animation.c ${_srcdir}/core.c ${_srcdir}/d3dx_helpers.c ${_srcdir}/effect.c ${_srcdir}/font.c ${_srcdir}/guid.c ${_srcdir}/line.c ${_srcdir}/main.c ${_srcdir}/math.c ${_srcdir}/mesh.c ${_srcdir}/preshader.c ${_srcdir}/render.c ${_srcdir}/shader.c ${_srcdir}/skin.c ${_srcdir}/sprite.c ${_srcdir}/surface.c ${_srcdir}/texture.c ${_srcdir}/util.c ${_srcdir}/volume.c ${_srcdir}/xfile.c)
+    target_link_libraries(${_target}_shims PRIVATE wine dxguid uuid oldnames libd3d9 libd3dcompiler_47 libd3dwine libd3dxof libole32 libgdi32 libuser32 libusp10 libkernel32_vista libmsvcrt libkernel32 libntdll)
     target_compile_definitions(${_target}_shims PRIVATE
         __WINESRC__
         __ROS_LONG64__
