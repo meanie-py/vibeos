@@ -45,6 +45,7 @@ unsafe extern "system" fn d3dx9_animation_controller_QueryInterface(iface: *mut 
 unsafe extern "system" fn d3dx9_animation_controller_AddRef(iface: *mut ID3DXAnimationController) -> ULONG {
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*animation).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", animation, refcount);
 
     return refcount;
 }
@@ -52,6 +53,7 @@ unsafe extern "system" fn d3dx9_animation_controller_AddRef(iface: *mut ID3DXAni
 unsafe extern "system" fn d3dx9_animation_controller_Release(iface: *mut ID3DXAnimationController) -> ULONG {
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*animation).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", animation, refcount);
 
     if refcount == 0 {
         free(animation as *mut core::ffi::c_void);
@@ -61,24 +63,28 @@ unsafe extern "system" fn d3dx9_animation_controller_Release(iface: *mut ID3DXAn
 }
 
 unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumAnimationOutputs(iface: *mut ID3DXAnimationController) -> UINT {
+    TRACE!("iface %p.\n", iface);
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
 
     (*animation).max_outputs
 }
 
 unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumAnimationSets(iface: *mut ID3DXAnimationController) -> UINT {
+    TRACE!("iface %p.\n", iface);
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
 
     return (*animation).max_sets;
 }
 
 unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumTracks(iface: *mut ID3DXAnimationController) -> UINT {
+    TRACE!("iface %p.\n", iface);
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
 
     return (*animation).max_tracks;
 }
 
 unsafe extern "system" fn d3dx9_animation_controller_GetMaxNumEvents(iface: *mut ID3DXAnimationController) -> UINT {
+    TRACE!("iface %p.\n", iface);
     let animation: *mut d3dx9_animation_controller = impl_from_ID3DXAnimationController(iface);
 
     return (*animation).max_events;
@@ -146,6 +152,7 @@ unsafe extern "system" fn d3dx9_animation_controller_Reset(
 }
 
 unsafe extern "system" fn d3dx9_animation_controller_GetTime(iface: *mut ID3DXAnimationController) -> f64 {
+    FIXME!("iface %p stub.\n", iface);
     0.0
 }
 unsafe extern "system" fn d3dx9_animation_controller_SetTrackAnimationSet(
@@ -228,6 +235,7 @@ unsafe extern "system" fn d3dx9_animation_controller_SetPriorityBlend(
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_animation_controller_GetPriorityBlend(iface: *mut ID3DXAnimationController) -> f32 {
+    FIXME!("iface %p stub.\n", iface);
     return 0.0f32;
 }
 unsafe extern "system" fn d3dx9_animation_controller_KeyTrackSpeed(
@@ -358,6 +366,8 @@ unsafe extern "system" fn d3dx9_animation_controller_CloneAnimationController(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXCreateAnimationController(max_outputs: UINT, max_sets: UINT, max_tracks: UINT, max_events: UINT, controller: *mut *mut ID3DXAnimationController) -> HRESULT {
+    TRACE!("max_outputs %u, max_sets %u, max_tracks %u, max_events %u, controller %p.\n",
+            max_outputs, max_sets, max_tracks, max_events, controller);
     let mut object: *mut d3dx9_animation_controller = core::ptr::null_mut();
     if max_outputs == 0 || max_sets == 0 || max_tracks == 0 || max_events == 0 || controller.is_null() {
         return D3D_OK;
@@ -397,6 +407,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_QueryInterface(iface: *mut I
 unsafe extern "system" fn d3dx9_keyframed_animation_AddRef(iface: *mut ID3DXKeyframedAnimationSet) -> ULONG {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*set).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", set, refcount);
 
     return refcount;
 }
@@ -404,6 +415,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_AddRef(iface: *mut ID3DXKeyf
 unsafe extern "system" fn d3dx9_keyframed_animation_Release(iface: *mut ID3DXKeyframedAnimationSet) -> ULONG {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*set).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", set, refcount);
 
     if refcount == 0 {
         free((*set).name as *mut ::core::ffi::c_void);
@@ -414,18 +426,21 @@ unsafe extern "system" fn d3dx9_keyframed_animation_Release(iface: *mut ID3DXKey
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetName(iface: *mut ID3DXKeyframedAnimationSet) -> *const core::ffi::c_char {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    TRACE!("set %p.\n", set);
 
     (*set).name
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetPeriod(iface: *mut ID3DXKeyframedAnimationSet) -> f64 {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p stub.\n", set);
 
     0.0
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetPeriodicPosition(iface: *mut ID3DXKeyframedAnimationSet, position: f64) -> f64 {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, position %.16e stub.\n", set, position);
     let _ = set;
     let _ = position;
     0.0
@@ -438,63 +453,76 @@ unsafe extern "system" fn d3dx9_keyframed_animation_GetNumAnimations(iface: *mut
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetAnimationNameByIndex(iface: *mut ID3DXKeyframedAnimationSet, index: UINT, name: *mut *const core::ffi::c_char) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, index %u, name %p stub.\n", set, index, name);
     let _ = (set, index, name);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetAnimationIndexByName(iface: *mut ID3DXKeyframedAnimationSet, name: *const core::ffi::c_char, index: *mut UINT) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, name %s, index %p stub.\n", set, debugstr_a(name), index);
     let _ = (set, name, index);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetSRT(iface: *mut ID3DXKeyframedAnimationSet, periodic_position: f64, animation: UINT, scale: *mut D3DXVECTOR3, rotation: *mut D3DXQUATERNION, translation: *mut D3DXVECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, periodic_position %.16e, animation %u, scale %p, rotation %p, translation %p stub.\n",
+            set, periodic_position, animation, scale, rotation, translation);
 
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetCallback(iface: *mut ID3DXKeyframedAnimationSet, position: f64, flags: DWORD, callback_position: *mut f64, callback_data: *mut *mut core::ffi::c_void) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, position %.16e, flags %#lx, callback_position %p, callback_data %p stub.\n",
+            set, position, flags, callback_position, callback_data);
     let _ = (set, position, flags, callback_position, callback_data);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetPlaybackType(iface: *mut ID3DXKeyframedAnimationSet) -> D3DXPLAYBACK_TYPE {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    TRACE!("set %p.\n", set);
 
     return (*set).playback_type;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetSourceTicksPerSecond(iface: *mut ID3DXKeyframedAnimationSet) -> f64 {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    TRACE!("set %p.\n", set);
 
     return (*set).ticks_per_second;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumScaleKeys(iface: *mut ID3DXKeyframedAnimationSet, keys: UINT) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, keys %u stub.\n", set, keys);
 
     return 0;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetScaleKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, scale_keys: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, scale_keys %p stub.\n", set, animation, scale_keys);
     let _ = (animation, scale_keys, set);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, scale_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, scale_key %p stub.\n", set, animation, key, scale_key);
     let _ = (set, animation, key, scale_key);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_SetScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, scale_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, scale_key %p stub.\n", set, animation, key, scale_key);
     let _ = (set, animation, key, scale_key);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumRotationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u stub.\n", set, animation);
     let _ = (set, animation);
     return E_NOTIMPL as UINT;
 }
@@ -510,51 +538,60 @@ unsafe extern "system" fn d3dx9_keyframed_animation_GetRotationKeys(
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, rotation_key: *mut D3DXKEY_QUATERNION) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, rotation_key %p stub.\n", set, animation, key, rotation_key);
     let _ = (set, animation, key, rotation_key);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_SetRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, rotation_key: *mut D3DXKEY_QUATERNION) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, rotation_key %p stub.\n", set, animation, key, rotation_key);
 
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u stub.\n", set, animation);
 
     return (E_NOTIMPL) as UINT;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetTranslationKeys(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, translation_keys: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, translation_keys %p stub.\n", set, animation, translation_keys);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, translation_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, translation_key %p stub.\n", set, animation, key, translation_key);
     let _ = (animation, key, translation_key, set);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_SetTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT, translation_key: *mut D3DXKEY_VECTOR3) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u, translation_key %p stub.\n", set, animation, key, translation_key);
     let _ = (set, animation, key, translation_key);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetNumCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet) -> UINT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p stub.\n", set);
     let _ = set;
     return (E_NOTIMPL) as UINT;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKeys(iface: *mut ID3DXKeyframedAnimationSet, callback_keys: *mut D3DXKEY_CALLBACK) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, callback_keys %p stub.\n", set, callback_keys);
     let _ = set;
     let _ = callback_keys;
     return E_NOTIMPL;
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKey(iface: *mut ID3DXKeyframedAnimationSet, key: UINT, callback_key: *mut D3DXKEY_CALLBACK) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, key %u, callback_key %p stub.\n", set, key, callback_key);
     let _ = set;
     let _ = key;
     let _ = callback_key;
@@ -563,24 +600,28 @@ unsafe extern "system" fn d3dx9_keyframed_animation_GetCallbackKey(iface: *mut I
 
 unsafe extern "system" fn d3dx9_keyframed_animation_SetCallbackKey(iface: *mut ID3DXKeyframedAnimationSet, key: UINT, callback_key: *mut D3DXKEY_CALLBACK) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, key %u, callback_key %p stub.\n", set, key, callback_key);
     let _ = (set, key, callback_key);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterScaleKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u stub.\n", set, animation, key);
     let _ = (set, animation, key);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterRotationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u stub.\n", set, animation, key);
     let _ = (set, animation, key);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterTranslationKey(iface: *mut ID3DXKeyframedAnimationSet, animation: UINT, key: UINT) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, animation %u, key %u stub.\n", set, animation, key);
     let _ = (set, animation, key);
     return E_NOTIMPL;
 }
@@ -613,6 +654,7 @@ unsafe extern "system" fn d3dx9_keyframed_animation_Compress(
 }
 unsafe extern "system" fn d3dx9_keyframed_animation_UnregisterAnimation(iface: *mut ID3DXKeyframedAnimationSet, index: UINT) -> HRESULT {
     let set: *mut d3dx9_keyframed_animation_set = impl_from_ID3DXKeyframedAnimationSet(iface);
+    FIXME!("set %p, index %u stub.\n", set, index);
     let _ = (set, index);
     return E_NOTIMPL;
 }
@@ -627,6 +669,9 @@ pub unsafe extern "system" fn D3DXCreateKeyframedAnimationSet(
     callback_keys: *const D3DXKEY_CALLBACK,
     animation_set: *mut *mut ID3DXKeyframedAnimationSet,
 ) -> HRESULT {
+    TRACE!("name %s, ticks_per_second %.16e, playback_type %u, animation_count %u, callback_key_count %u, callback_keys %p, animation_set %p.\n",
+            debugstr_a(name), ticks_per_second, playback_type, animation_count,
+            callback_key_count, callback_keys, animation_set);
     let mut object: *mut d3dx9_keyframed_animation_set = core::ptr::null_mut();
 
     if animation_count == 0 {

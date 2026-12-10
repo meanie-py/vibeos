@@ -2446,7 +2446,7 @@ pub unsafe extern "C" fn stb_compress_bc5_block(dest: *mut u8, src: *const u8) {
     stb__CompressAlphaBlock(dest, src as *mut u8, 2);
     stb__CompressAlphaBlock(
         dest.add(8),
-        (src as *mut u8).add(1),
+        src.add(1) as *mut u8, // C: (unsigned char*) src+1 -- the second channel byte
         2,
     );
 }

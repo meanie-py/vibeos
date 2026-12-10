@@ -22,6 +22,8 @@ pub unsafe extern "system" fn D3DXLoadVolumeFromFileA(
     color_key: D3DCOLOR,
     info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_volume %p, dst_palette %p, dst_box %p, filename %s, src_box %p, filter %#lx, color_key 0x%08lx, info %p.\n",
+            dst_volume, dst_palette, dst_box, debugstr_a(filename), src_box, filter, color_key, info);
     let mut hr: HRESULT;
     let mut length: core::ffi::c_int;
     let mut filenameW: *mut WCHAR;
@@ -79,6 +81,8 @@ pub unsafe extern "system" fn D3DXLoadVolumeFromFileW(
     color_key: D3DCOLOR,
     info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_volume %p, dst_palette %p, dst_box %p, filename %s, src_box %p, filter %#lx, color_key 0x%08lx, info %p.\n",
+            dst_volume, dst_palette, dst_box, debugstr_w(filename), src_box, filter, color_key, info);
     let mut data_size: DWORD = 0;
     let mut hr: HRESULT = 0;
     let mut data: *mut ::core::ffi::c_void = core::ptr::null_mut();
@@ -267,6 +271,9 @@ pub unsafe extern "system" fn D3DXLoadVolumeFromMemory(
     mut filter: DWORD,
     color_key: D3DCOLOR,
 ) -> HRESULT {
+    TRACE!("dst_volume %p, dst_palette %p, dst_box %p, src_memory %p, src_format %#x, src_row_pitch %u, src_slice_pitch %u, src_palette %p, src_box %p, filter %#lx, color_key 0x%08lx.\n",
+            dst_volume, dst_palette, dst_box, src_memory, src_format, src_row_pitch, src_slice_pitch,
+            src_palette, src_box, filter, color_key);
     let mut src_format_desc: *const pixel_format_desc;
     let mut hr: HRESULT;
 
@@ -319,6 +326,9 @@ pub unsafe extern "system" fn D3DXLoadVolumeFromFileInMemory(
     color_key: D3DCOLOR,
     src_info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_volume %p, dst_palette %p, dst_box %p, src_data %p, src_data_size %u, src_box %p, filter %#lx, color_key 0x%08lx, src_info %p.\n",
+            dst_volume, dst_palette, dst_box, src_data, src_data_size, src_box,
+            filter, color_key, src_info);
     let mut hr: HRESULT = 0;
     let mut box_: D3DBOX = core::mem::zeroed();
     let mut image: d3dx_image = core::mem::zeroed();
@@ -422,6 +432,8 @@ pub unsafe extern "system" fn D3DXLoadVolumeFromVolume(
     mut filter: DWORD,
     color_key: D3DCOLOR,
 ) -> HRESULT {
+    TRACE!("dst_volume %p, dst_palette %p, dst_box %p, src_volume %p, src_palette %p, src_box %p, filter %#lx, color_key 0x%08lx.\n",
+            dst_volume, dst_palette, dst_box, src_volume, src_palette, src_box, filter, color_key);
     let mut hr: HRESULT;
     let mut box_: D3DBOX = core::mem::zeroed();
     let mut desc: D3DVOLUME_DESC = core::mem::zeroed();
@@ -583,6 +595,8 @@ pub unsafe extern "system" fn D3DXSaveVolumeToFileA(
     src_palette: *const PALETTEENTRY,
     src_box: *const D3DBOX,
 ) -> HRESULT {
+    TRACE!("dst_filename %s, file_format %#x, src_volume %p, src_palette %p, src_box %p.\n",
+            wine_dbgstr_a(dst_filename), file_format, src_volume, src_palette, src_box);
     let mut buffer: *mut ID3DXBuffer = core::ptr::null_mut();
     let mut filename: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -638,6 +652,8 @@ pub unsafe extern "system" fn D3DXSaveVolumeToFileW(
     src_palette: *const PALETTEENTRY,
     src_box: *const D3DBOX,
 ) -> HRESULT {
+    TRACE!("dst_filename %s, file_format %#x, src_volume %p, src_palette %p, src_box %p.\n",
+            wine_dbgstr_w(dst_filename), file_format, src_volume, src_palette, src_box);
     let mut buffer: *mut ID3DXBuffer = core::ptr::null_mut();
     let mut hr: HRESULT;
 

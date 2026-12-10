@@ -441,7 +441,9 @@ def c_promoted_masks(text: str) -> str:
     )
 
 
-_VTBL_SLOT_CALL = re.compile(r"(\(\s*\*\s*\(\s*\*\s*[^()]*?\)\s*\.\s*lpVtbl\s*\)\s*\.\s*\$?\w+)\s*\)\s*\(")
+_VTBL_SLOT_CALL = re.compile(
+    r"(\(\s*\*\s*\(\s*\*\s*[^()]*?\)\s*\.\s*lpVtbl\s*\)\s*\.\s*\$?\w+)\s*\)\s*\("
+)
 
 
 def com_vtbl_slot_calls(text: str) -> str:

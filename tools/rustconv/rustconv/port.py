@@ -36,10 +36,10 @@ import itertools
 import json
 import os
 import re
-from dataclasses import dataclass
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import (
@@ -3829,10 +3829,14 @@ def _cell_template(module: Path) -> _CellTemplate | None:
                 {
                     c
                     for cml in module.parent.glob("*/CMakeLists.txt")
-                    for c in re.findall(rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M)
+                    for c in re.findall(
+                        rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M
+                    )
                 }
             )
-            return _CellTemplate(f, func, tm.group(2), tm.group(1), sm.group(1) if sm else None, tuple(calls))
+            return _CellTemplate(
+                f, func, tm.group(2), tm.group(1), sm.group(1) if sm else None, tuple(calls)
+            )
     return None
 
 
@@ -3853,7 +3857,9 @@ def _flip_template_cells(state: dict, t: _CellTemplate, started: float) -> None:
     text = t.cmake.read_text()
     new = _flip_cell_cmake(text, tstate)
     stub = module / _stub_name(state)
-    if not stub.exists() or cohab_stub.is_generated(stub.read_text(), state["stem"], state["crate"]):
+    if not stub.exists() or cohab_stub.is_generated(
+        stub.read_text(), state["stem"], state["crate"]
+    ):
         stub.write_text(
             cohab_stub.stub_text(state["stem"], state["crate"], cohab_stub.module_spec(module))
         )
@@ -4966,7 +4972,9 @@ def _unify_keyword_fields(state: dict) -> tuple[list[str], list[str]]:
     for kw in sorted(_RUST_KEYWORDS):
         if not re.search(rf"\.{kw}_\b", joined) or re.search(rf"\.{kw}_0\b", joined):
             continue
-        field = re.compile(rf"(?m)^(?P<lead>[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?){kw}_0(?P<colon>[ \t]*:)")
+        field = re.compile(
+            rf"(?m)^(?P<lead>[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?){kw}_0(?P<colon>[ \t]*:)"
+        )
         hit = False
         for p, t in texts.items():
             # A multi-line fn PARAMETER looks the same at line start; renaming it would orphan
@@ -5006,9 +5014,47 @@ def _innermost_open(text: str, pos: int) -> str | None:
 
 
 _RUST_KEYWORDS = frozenset(
-    "as async await box break const continue crate dyn else enum extern fn for if impl in let "
-    "loop macro match mod move mut pub ref return self static struct super trait type typeof "
-    "unsafe use where while yield".split()
+    [
+        "as",
+        "async",
+        "await",
+        "box",
+        "break",
+        "const",
+        "continue",
+        "crate",
+        "dyn",
+        "else",
+        "enum",
+        "extern",
+        "fn",
+        "for",
+        "if",
+        "impl",
+        "in",
+        "let",
+        "loop",
+        "macro",
+        "match",
+        "mod",
+        "move",
+        "mut",
+        "pub",
+        "ref",
+        "return",
+        "self",
+        "static",
+        "struct",
+        "super",
+        "trait",
+        "type",
+        "typeof",
+        "unsafe",
+        "use",
+        "where",
+        "while",
+        "yield",
+    ]
 )
 
 
@@ -9749,7 +9795,9 @@ def _stage_macros(
     # An object-like macro is ported only where the crate CALLS it (`SpInfFindFirstLine(..)`);
     # used as a plain value it is a constant, which is resolve's business.
     called = _called_macros(
-        names & set(defs), defs, [rs.read_text(errors="replace") for rs in (crate / "src" / stem).glob("*.rs")]
+        names & set(defs),
+        defs,
+        [rs.read_text(errors="replace") for rs in (crate / "src" / stem).glob("*.rs")],
     )
     called |= _drop_invented_macro_consts(crate / "src" / stem, defs)
     _sdk_macros(state, crate, prelude, names - set(defs))

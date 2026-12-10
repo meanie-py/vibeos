@@ -72,6 +72,7 @@ unsafe extern "system" fn d3dx9_file_data_QueryInterface(iface: *mut ID3DXFileDa
 unsafe extern "system" fn d3dx9_file_data_AddRef(iface: *mut ID3DXFileData) -> ULONG {
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*file_data).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", file_data, refcount);
 
     refcount
 }
@@ -79,6 +80,7 @@ unsafe extern "system" fn d3dx9_file_data_AddRef(iface: *mut ID3DXFileData) -> U
 unsafe extern "system" fn d3dx9_file_data_Release(iface: *mut ID3DXFileData) -> ULONG {
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*file_data).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", file_data, refcount);
 
     if refcount == 0 {
         let mut i: ULONG = 0;
@@ -104,6 +106,7 @@ unsafe extern "system" fn d3dx9_file_data_GetEnum(
 }
 
 unsafe extern "system" fn d3dx9_file_data_GetName(iface: *mut ID3DXFileData, name: *mut ::core::ffi::c_char, size: *mut SIZE_T) -> HRESULT {
+    TRACE!("iface %p, name %p, size %p.\n", iface, name, size);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let mut dxfile_size: DWORD = 0;
     let mut ret: HRESULT;
@@ -131,6 +134,7 @@ unsafe extern "system" fn d3dx9_file_data_GetName(iface: *mut ID3DXFileData, nam
     return S_OK as HRESULT;
 }
 unsafe extern "system" fn d3dx9_file_data_GetId(iface: *mut ID3DXFileData, guid: *mut GUID) -> HRESULT {
+    TRACE!("iface %p, guid %p.\n", iface, guid);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let mut ret: HRESULT;
 
@@ -147,6 +151,7 @@ unsafe extern "system" fn d3dx9_file_data_GetId(iface: *mut ID3DXFileData, guid:
 }
 
 unsafe extern "system" fn d3dx9_file_data_Lock(iface: *mut ID3DXFileData, size: *mut SIZE_T, data: *mut *const core::ffi::c_void) -> HRESULT {
+    TRACE!("iface %p, size %p, data %p.\n", iface, size, data);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let mut dxfile_size: DWORD = 0;
     let mut ret: HRESULT;
@@ -170,6 +175,7 @@ unsafe extern "system" fn d3dx9_file_data_Unlock(iface: *mut ID3DXFileData) -> H
 }
 
 unsafe extern "system" fn d3dx9_file_data_GetType(iface: *mut ID3DXFileData, guid: *mut GUID) -> HRESULT {
+    TRACE!("iface %p, guid %p.\n", iface, guid);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     let mut dxfile_guid: *const GUID = core::ptr::null();
     let ret: HRESULT;
@@ -185,12 +191,14 @@ unsafe extern "system" fn d3dx9_file_data_GetType(iface: *mut ID3DXFileData, gui
 }
 
 unsafe extern "system" fn d3dx9_file_data_IsReference(iface: *mut ID3DXFileData) -> BOOL {
+    TRACE!("iface %p.\n", iface);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
 
     (*file_data).reference
 }
 
 unsafe extern "system" fn d3dx9_file_data_GetChildren(iface: *mut ID3DXFileData, children: *mut SIZE_T) -> HRESULT {
+    TRACE!("iface %p, children %p.\n", iface, children);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
     if children.is_null() {
         return E_POINTER;
@@ -200,6 +208,7 @@ unsafe extern "system" fn d3dx9_file_data_GetChildren(iface: *mut ID3DXFileData,
 }
 
 unsafe extern "system" fn d3dx9_file_data_GetChild(iface: *mut ID3DXFileData, id: SIZE_T, object: *mut *mut ID3DXFileData) -> HRESULT {
+    TRACE!("iface %p, id %#Ix, object %p.\n", iface, id, object);
     let file_data: *mut d3dx9_file_data = impl_from_ID3DXFileData(iface);
 
     if object.is_null() {
@@ -212,6 +221,7 @@ unsafe extern "system" fn d3dx9_file_data_GetChild(iface: *mut ID3DXFileData, id
     return S_OK;
 }
 unsafe extern "C" fn d3dx9_file_data_create(dxfile_object: *mut IDirectXFileObject, ret_iface: *mut *mut ID3DXFileData) -> HRESULT {
+    TRACE!("dxfile_object %p, ret_iface %p.\n", dxfile_object, ret_iface);
     let mut object: *mut d3dx9_file_data = core::ptr::null_mut();
     let mut data_object: *mut IDirectXFileObject = core::ptr::null_mut();
     let mut children_array_size: core::ffi::c_uint = 0;
@@ -319,6 +329,7 @@ unsafe extern "system" fn d3dx9_file_enum_object_QueryInterface(iface: *mut ID3D
 unsafe extern "system" fn d3dx9_file_enum_object_AddRef(iface: *mut ID3DXFileEnumObject) -> ULONG {
     let file_enum: *mut d3dx9_file_enum_object = impl_from_ID3DXFileEnumObject(iface);
     let refcount: ULONG = InterlockedIncrement(&raw mut (*file_enum).ref_) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", file_enum, refcount);
 
     return refcount;
 }
@@ -326,6 +337,7 @@ unsafe extern "system" fn d3dx9_file_enum_object_AddRef(iface: *mut ID3DXFileEnu
 unsafe extern "system" fn d3dx9_file_enum_object_Release(iface: *mut ID3DXFileEnumObject) -> ULONG {
     let file_enum: *mut d3dx9_file_enum_object = impl_from_ID3DXFileEnumObject(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*file_enum).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", file_enum, refcount);
 
     if refcount == 0 {
         let mut i: ULONG = 0;
@@ -349,6 +361,7 @@ unsafe extern "system" fn d3dx9_file_enum_object_GetFile(
 }
 
 unsafe extern "system" fn d3dx9_file_enum_object_GetChildren(iface: *mut ID3DXFileEnumObject, children: *mut SIZE_T) -> HRESULT {
+    TRACE!("iface %p, children %p.\n", iface, children);
     let file_enum: *mut d3dx9_file_enum_object = impl_from_ID3DXFileEnumObject(iface);
 
     if children.is_null() {
@@ -361,6 +374,7 @@ unsafe extern "system" fn d3dx9_file_enum_object_GetChildren(iface: *mut ID3DXFi
 }
 
 unsafe extern "system" fn d3dx9_file_enum_object_GetChild(iface: *mut ID3DXFileEnumObject, id: SIZE_T, object: *mut *mut ID3DXFileData) -> HRESULT {
+    TRACE!("iface %p, id %#Ix, object %p.\n", iface, id, object);
     let file_enum: *mut d3dx9_file_enum_object = impl_from_ID3DXFileEnumObject(iface);
 
     if object.is_null() {
@@ -410,6 +424,7 @@ unsafe extern "system" fn d3dx9_file_QueryInterface(iface: *mut ID3DXFile, riid:
 unsafe extern "system" fn d3dx9_file_AddRef(iface: *mut ID3DXFile) -> ULONG {
     let file: *mut d3dx9_file = impl_from_ID3DXFile(iface);
     let refcount: ULONG = InterlockedIncrement(&raw mut (*file).ref_) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", file, refcount);
 
     refcount
 }
@@ -417,6 +432,7 @@ unsafe extern "system" fn d3dx9_file_AddRef(iface: *mut ID3DXFile) -> ULONG {
 unsafe extern "system" fn d3dx9_file_Release(iface: *mut ID3DXFile) -> ULONG {
     let file: *mut d3dx9_file = impl_from_ID3DXFile(iface);
     let refcount: ULONG = InterlockedDecrement(&raw mut (*file).ref_) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", file, refcount);
 
     if refcount == 0 {
         IDirectXFile_Release((*file).dxfile);
@@ -573,6 +589,7 @@ unsafe extern "system" fn d3dx9_file_RegisterEnumTemplates(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFileCreate(d3dxfile: *mut *mut ID3DXFile) -> HRESULT {
+    TRACE!("d3dxfile %p.\n", d3dxfile);
     let mut object: *mut d3dx9_file;
     let mut ret: HRESULT;
     if d3dxfile.is_null() {

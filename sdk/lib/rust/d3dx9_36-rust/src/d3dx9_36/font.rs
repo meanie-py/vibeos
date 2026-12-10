@@ -81,6 +81,7 @@ unsafe extern "system" fn ID3DXFontImpl_Release(iface: *mut ID3DXFont) -> ULONG 
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetDevice(iface: *mut ID3DXFont, device: *mut *mut IDirect3DDevice9) -> HRESULT {
+    TRACE!("iface %p, device %p\n", iface, device);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     if device.is_null() {
         return D3DERR_INVALIDCALL;
@@ -91,6 +92,7 @@ unsafe extern "system" fn ID3DXFontImpl_GetDevice(iface: *mut ID3DXFont, device:
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetDescA(iface: *mut ID3DXFont, desc: *mut D3DXFONT_DESCA) -> HRESULT {
+    TRACE!("iface %p, desc %p\n", iface, desc);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
 
     if desc.is_null() {
@@ -116,6 +118,7 @@ unsafe extern "system" fn ID3DXFontImpl_GetDescA(iface: *mut ID3DXFont, desc: *m
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetDescW(iface: *mut ID3DXFont, desc: *mut D3DXFONT_DESCW) -> HRESULT {
+    TRACE!("iface %p, desc %p\n", iface, desc);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     if desc.is_null() {
         return D3DERR_INVALIDCALL;
@@ -125,21 +128,26 @@ unsafe extern "system" fn ID3DXFontImpl_GetDescW(iface: *mut ID3DXFont, desc: *m
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetTextMetricsA(iface: *mut ID3DXFont, metrics: *mut TEXTMETRICA) -> BOOL {
+    TRACE!("iface %p, metrics %p\n", iface, metrics);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     return GetTextMetricsA((*font).hdc, metrics);
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetTextMetricsW(iface: *mut ID3DXFont, metrics: *mut TEXTMETRICW) -> BOOL {
+    TRACE!("iface %p, metrics %p\n", iface, metrics);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     return GetTextMetricsW((*font).hdc, metrics);
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetDC(iface: *mut ID3DXFont) -> HDC {
+    TRACE!("iface %p\n", iface);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     return (*font).hdc;
 }
 
 unsafe extern "system" fn ID3DXFontImpl_GetGlyphData(iface: *mut ID3DXFont, glyph: UINT, texture: *mut *mut IDirect3DTexture9, black_box: *mut RECT, cell_inc: *mut POINT) -> HRESULT {
+    TRACE!("iface %p, glyph %#x, texture %p, black_box %p, cell_inc %p.\n",
+          iface, glyph, texture, black_box, cell_inc);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     let mut entry: *mut wine_rb_entry;
     let mut hr: HRESULT;
@@ -171,6 +179,7 @@ unsafe extern "system" fn ID3DXFontImpl_GetGlyphData(iface: *mut ID3DXFont, glyp
     D3DXERR_INVALIDDATA
 }
 unsafe extern "system" fn ID3DXFontImpl_PreloadCharacters(iface: *mut ID3DXFont, first: UINT, last: UINT) -> HRESULT {
+    TRACE!("iface %p, first %u, last %u.\n", iface, first, last);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     let mut i: u32;
     let mut count: u32;
@@ -457,6 +466,7 @@ unsafe extern "system" fn ID3DXFontImpl_PreloadGlyphs(iface: *mut ID3DXFont, fir
 }
 
 unsafe extern "system" fn ID3DXFontImpl_PreloadTextA(iface: *mut ID3DXFont, string: *const core::ffi::c_char, count: INT) -> HRESULT {
+    TRACE!("iface %p, string %s, count %d.\n", iface, debugstr_an(string, count), count);
     let mut wstr: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT;
     let mut countW: core::ffi::c_int;
@@ -485,6 +495,7 @@ unsafe extern "system" fn ID3DXFontImpl_PreloadTextA(iface: *mut ID3DXFont, stri
     hr
 }
 unsafe extern "system" fn ID3DXFontImpl_PreloadTextW(iface: *mut ID3DXFont, string: *const WCHAR, mut count: INT) -> HRESULT {
+    TRACE!("iface %p, string %s, count %d.\n", iface, debugstr_wn(string, count), count);
     let font: *mut d3dx_font = impl_from_ID3DXFont(iface);
     let mut indices: *mut WORD;
     let mut i: INT;
@@ -538,6 +549,8 @@ unsafe extern "system" fn ID3DXFontImpl_DrawTextA(
     format: DWORD,
     color: D3DCOLOR,
 ) -> INT {
+    TRACE!("iface %p, sprite %p, string %s, count %d, rect %s, format %#lx, color 0x%08lx.\n",
+          iface,  sprite, debugstr_an(string, count), count, wine_dbgstr_rect(rect), format, color);
     let mut ret: core::ffi::c_int;
     let mut countW: core::ffi::c_int;
     let mut wstr: *mut WCHAR;
@@ -1072,6 +1085,7 @@ pub unsafe extern "system" fn D3DXCreateFontIndirectW(
     desc: *const D3DXFONT_DESCW,
     font: *mut *mut ID3DXFont,
 ) -> HRESULT {
+    TRACE!("(%p, %p, %p)\n", device, desc, font);
     let mut cpars: D3DDEVICE_CREATION_PARAMETERS = core::mem::zeroed();
     let mut object: *mut d3dx_font = core::ptr::null_mut();
     let mut mode: D3DDISPLAYMODE = core::mem::zeroed();

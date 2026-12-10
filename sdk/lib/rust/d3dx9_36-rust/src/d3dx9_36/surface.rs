@@ -130,6 +130,7 @@ pub unsafe extern "system" fn D3DXGetImageInfoFromFileInMemory(
     datasize: UINT,
     info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("(%p, %d, %p)\n", data, datasize, info);
     let mut image: d3dx_image = core::mem::zeroed();
     let mut hr: HRESULT;
 
@@ -160,6 +161,7 @@ pub unsafe extern "system" fn D3DXGetImageInfoFromFileInMemory(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetImageInfoFromFileA(file: *const ::core::ffi::c_char, info: *mut D3DXIMAGE_INFO) -> HRESULT {
+    TRACE!("file %s, info %p.\n", debugstr_a(file), info);
     let mut widename: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
     let mut strlength: ::core::ffi::c_int = 0;
@@ -179,6 +181,7 @@ pub unsafe extern "system" fn D3DXGetImageInfoFromFileA(file: *const ::core::ffi
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetImageInfoFromFileW(file: *const WCHAR, info: *mut D3DXIMAGE_INFO) -> HRESULT {
+    TRACE!("file %s, info %p.\n", debugstr_w(file), info);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
     if file.is_null() {
@@ -194,6 +197,7 @@ pub unsafe extern "system" fn D3DXGetImageInfoFromFileW(file: *const WCHAR, info
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetImageInfoFromResourceA(module: HMODULE, resource: *const core::ffi::c_char, info: *mut D3DXIMAGE_INFO) -> HRESULT {
+    TRACE!("module %p, resource %s, info %p.\n", module, debugstr_a(resource), info);
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
@@ -525,6 +529,9 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromFileA(
     color_key: D3DCOLOR,
     src_info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_surface %p, dst_palette %p, dst_rect %s, src_file %s, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n",
+            dst_surface, dst_palette, wine_dbgstr_rect(dst_rect), debugstr_a(src_file),
+            wine_dbgstr_rect(src_rect), filter, color_key, src_info);
     let mut src_file_w: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
     let mut hr: HRESULT;
     let mut strlength: ::core::ffi::c_int;
@@ -582,6 +589,9 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromFileW(
     color_key: D3DCOLOR,
     src_info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_surface %p, dst_palette %p, dst_rect %s, src_file %s, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n",
+            dst_surface, dst_palette, wine_dbgstr_rect(dst_rect), debugstr_w(src_file),
+            wine_dbgstr_rect(src_rect), filter, color_key, src_info);
     let mut data_size: DWORD = 0;
     let mut data: *mut ::core::ffi::c_void = ::core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -622,6 +632,9 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromResourceA(
     color_key: D3DCOLOR,
     src_info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_surface %p, dst_palette %p, dst_rect %s, src_module %p, resource %s, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n",
+            dst_surface, dst_palette, wine_dbgstr_rect(dst_rect), src_module, debugstr_a(resource),
+            wine_dbgstr_rect(src_rect), filter, color_key, src_info);
     let mut data_size: DWORD = 0;
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut data: *mut core::ffi::c_void = core::ptr::null_mut();
@@ -677,6 +690,9 @@ pub unsafe extern "system" fn D3DXLoadSurfaceFromResourceW(
     mut color_key: D3DCOLOR,
     mut src_info: *mut D3DXIMAGE_INFO,
 ) -> HRESULT {
+    TRACE!("dst_surface %p, dst_palette %p, dst_rect %s, src_module %p, resource %s, src_rect %s, filter %#lx, color_key 0x%08lx, src_info %p.\n",
+            dst_surface, dst_palette, wine_dbgstr_rect(dst_rect), src_module, debugstr_w(resource),
+            wine_dbgstr_rect(src_rect), filter, color_key, src_info);
     let mut data_size: DWORD = 0;
     let mut resinfo: HRSRC = ::core::ptr::null_mut::<HRSRC__>();
     let mut data: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
@@ -967,6 +983,8 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileA(
     src_palette: *const PALETTEENTRY,
     src_rect: *const RECT,
 ) -> HRESULT {
+    TRACE!("(%s, %#x, %p, %p, %s): relay\n",
+            wine_dbgstr_a(dst_filename), file_format, src_surface, src_palette, wine_dbgstr_rect(src_rect));
     let mut len: ::core::ffi::c_int = 0;
     let mut filename: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
@@ -1016,6 +1034,8 @@ pub unsafe extern "system" fn D3DXSaveSurfaceToFileW(
     src_palette: *const PALETTEENTRY,
     src_rect: *const RECT,
 ) -> HRESULT {
+    TRACE!("(%s, %#x, %p, %p, %s): relay\n",
+        wine_dbgstr_w(dst_filename), file_format, src_surface, src_palette, wine_dbgstr_rect(src_rect));
     let mut hr: HRESULT;
     let mut buffer: *mut ID3DXBuffer = core::ptr::null_mut();
 

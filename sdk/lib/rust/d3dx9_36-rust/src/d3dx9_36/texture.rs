@@ -59,6 +59,7 @@ pub unsafe extern "system" fn D3DXFilterTexture(
     mut srclevel: UINT,
     mut filter: DWORD,
 ) -> HRESULT {
+    TRACE!("texture %p, palette %p, srclevel %u, filter %#lx.\n", texture, palette, srclevel, filter);
     let mut level: UINT = 0;
     let mut hr: HRESULT = 0;
     let mut type_0: D3DRESOURCETYPE = 0 as D3DRESOURCETYPE;
@@ -546,6 +547,8 @@ pub unsafe extern "system" fn D3DXCheckTextureRequirements(
     format: *mut D3DFORMAT,
     pool: D3DPOOL,
 ) -> HRESULT {
+    TRACE!("device %p, width %p, height %p, miplevels %p, usage %#lx, format %p, pool %#x.\n",
+            device, width, height, miplevels, usage, format, pool);
     check_texture_requirements(device, width, height, miplevels, usage, format, pool, D3DRTYPE_TEXTURE)
 }
 
@@ -558,6 +561,8 @@ pub unsafe extern "system" fn D3DXCheckCubeTextureRequirements(
     format: *mut D3DFORMAT,
     pool: D3DPOOL,
 ) -> HRESULT {
+    TRACE!("device %p, size %p, miplevels %p, usage %#lx, format %p, pool %#x.\n",
+            device, size, miplevels, usage, format, pool);
     let mut caps: D3DCAPS9 = core::mem::zeroed();
     let mut s: UINT = if !size.is_null() && *size != 0 {
         *size
@@ -619,6 +624,8 @@ pub unsafe extern "system" fn D3DXCheckVolumeTextureRequirements(
     format: *mut D3DFORMAT,
     pool: D3DPOOL,
 ) -> HRESULT {
+    TRACE!("device %p, width %p, height %p, depth %p, miplevels %p, usage %#lx, format %p, pool %#x.\n",
+            device, width, height, depth, miplevels, usage, format, pool);
     let mut caps: D3DCAPS9 = core::mem::zeroed();
     let mut w: UINT = if !width.is_null() { *width } else { D3DX_DEFAULT };
     let mut h: UINT = if !height.is_null() { *height } else { D3DX_DEFAULT };
@@ -711,6 +718,8 @@ pub unsafe extern "system" fn D3DXCreateTexture(
     pool: D3DPOOL,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, texture %p.\n",
+            device, width, height, miplevels, usage, format, pool, texture);
     let mut hr: HRESULT;
     let mut width = width;
     let mut height = height;
@@ -802,6 +811,9 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
     palette: *mut PALETTEENTRY,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcdata %p, srcdatasize %u, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey %#lx, srcinfo %p, palette %p, texture %p.\n",
+            device, srcdata, srcdatasize, width, height, miplevels, usage, format, pool,
+            filter, mipfilter, colorkey, srcinfo, palette, texture);
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dynamic_texture: BOOL = 0;
@@ -1057,6 +1069,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemory(
     srcdatasize: UINT,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcdata %p, srcdatasize %u, texture %p.\n", device, srcdata, srcdatasize, texture);
     D3DXCreateTextureFromFileInMemoryEx(
         device,
         srcdata,
@@ -1147,6 +1160,9 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileExA(
     palette: *mut PALETTEENTRY,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcfile %s, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, texture %p.\n",
+            device, debugstr_a(srcfile), width, height, miplevels, usage, format,
+            pool, filter, mipfilter, colorkey, srcinfo, palette, texture);
     let mut widename: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT;
     let mut len: DWORD;
@@ -1193,6 +1209,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileA(
     srcfile: *const CHAR,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcfile %s, texture %p.\n", device, debugstr_a(srcfile), texture);
     D3DXCreateTextureFromFileExA(device, srcfile, D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, core::ptr::null_mut(), core::ptr::null_mut(), texture)
 }
 
@@ -1202,6 +1219,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileW(
     srcfile: *const WCHAR,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcfile %s, texture %p.\n", device, debugstr_w(srcfile), texture);
     return D3DXCreateTextureFromFileExW(device, srcfile, D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, core::ptr::null_mut(), core::ptr::null_mut(), texture);
 }
 
@@ -1212,6 +1230,8 @@ pub unsafe extern "system" fn D3DXCreateTextureFromResourceA(
     resource: *const core::ffi::c_char,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcmodule %p, resource %s, texture %p.\n",
+            device, srcmodule, debugstr_a(resource), texture);
     D3DXCreateTextureFromResourceExA(
         device,
         srcmodule,
@@ -1238,6 +1258,8 @@ pub unsafe extern "system" fn D3DXCreateTextureFromResourceW(
     resource: *const WCHAR,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcmodule %p, resource %s, texture %p.\n",
+            device, srcmodule, debugstr_w(resource), texture);
     return D3DXCreateTextureFromResourceExW(device, srcmodule, resource, D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, core::ptr::null_mut(), core::ptr::null_mut(), texture);
 }
 
@@ -1318,6 +1340,9 @@ pub unsafe extern "system" fn D3DXCreateTextureFromResourceExW(
     palette: *mut PALETTEENTRY,
     texture: *mut *mut IDirect3DTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, srcmodule %p, resource %s, width %u, height %u, miplevels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, texture %p.\n",
+            device, srcmodule, debugstr_w(resource), width, height, miplevels, usage, format,
+            pool, filter, mipfilter, colorkey, srcinfo, palette, texture);
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
@@ -1373,6 +1398,8 @@ pub unsafe extern "system" fn D3DXCreateCubeTexture(
     pool: D3DPOOL,
     texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, size %u, miplevels %u, usage %#lx, format %#x, pool %#x, texture %p.\n",
+            device, size, miplevels, usage, format, pool, texture);
     let mut hr: HRESULT;
 
     if device.is_null() || texture.is_null() {
@@ -1411,6 +1438,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemory(
     datasize: UINT,
     texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, data %p, datasize %u, texture %p.\n", device, data, datasize, texture);
     return D3DXCreateCubeTextureFromFileInMemoryEx(device, data, datasize, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0, core::ptr::null_mut(), core::ptr::null_mut(), texture);
 }
 
@@ -1426,6 +1454,8 @@ pub unsafe extern "system" fn D3DXCreateVolumeTexture(
     pool: D3DPOOL,
     texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, width %u, height %u, depth %u, miplevels %u, usage %#lx, format %#x, pool %#x, texture %p.\n",
+            device, width, height, depth, miplevels, usage, format, pool, texture);
     let mut hr: HRESULT;
 
     if device.is_null() || texture.is_null() {
@@ -1467,6 +1497,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileA(
     filename: *const ::core::ffi::c_char,
     volume_texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, filename %s, volume_texture %p.\n", device, debugstr_a(filename), volume_texture);
     let mut len: ::core::ffi::c_int;
     let mut hr: HRESULT;
     let mut data: *mut ::core::ffi::c_void = core::ptr::null_mut();
@@ -1503,6 +1534,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileW(
     filename: *const WCHAR,
     volume_texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, filename %s, volume_texture %p.\n", device, debugstr_w(filename), volume_texture);
     let mut hr: HRESULT;
     let mut data: *mut ::core::ffi::c_void = core::ptr::null_mut();
     let mut data_size: DWORD = 0;
@@ -1557,6 +1589,9 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileExA(
     palette: *mut PALETTEENTRY,
     volume_texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, filename %s, width %u, height %u, depth %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, src_info %p, palette %p, volume_texture %p.\n",
+            device, debugstr_a(filename), width, height, depth, mip_levels, usage,
+            format, pool, filter, mip_filter, color_key, src_info, palette, volume_texture);
     let mut len: ::core::ffi::c_int = 0;
     let mut hr: HRESULT = 0;
     let mut filenameW: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
@@ -1677,6 +1712,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemory(
     data_size: UINT,
     volume_texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, data %p, data_size %u, volume_texture %p.\n", device, data, data_size, volume_texture);
     return D3DXCreateVolumeTextureFromFileInMemoryEx(
         device,
         data,
@@ -1716,6 +1752,9 @@ pub unsafe extern "system" fn D3DXCreateVolumeTextureFromFileInMemoryEx(
     palette: *mut PALETTEENTRY,
     volume_texture: *mut *mut IDirect3DVolumeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, data %p, data_size %u, width %u, height %u, depth %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, info %p, palette %p, volume_texture %p.\n",
+            device, data, data_size, width, height, depth, mip_levels, usage, format, pool,
+            filter, mip_filter, color_key, info, palette, volume_texture);
     let mut hr: HRESULT = 0;
     let mut caps: D3DCAPS9 = core::mem::zeroed();
     let mut image: d3dx_image = core::mem::zeroed();
@@ -1901,6 +1940,7 @@ pub unsafe extern "system" fn D3DXFillTexture(
     function: LPD3DXFILL2D,
     funcdata: *mut core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("texture %p, function %p, funcdata %p.\n", texture, function, funcdata);
     let mut surface: *mut IDirect3DSurface9 = core::ptr::null_mut();
     let mut temp_surface: *mut IDirect3DSurface9 = core::ptr::null_mut();
     let mut miplevels: DWORD;
@@ -2025,6 +2065,9 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
     palette: *mut PALETTEENTRY,
     cube_texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, src_data %p, src_data_size %u, size %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, src_info %p, palette %p, cube_texture %p.\n",
+            device, src_data, src_data_size, size, mip_levels, usage, format, pool, filter,
+            mip_filter, color_key, src_info, palette, cube_texture);
     let mut src_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dst_fmt_desc: *const pixel_format_desc = core::ptr::null();
     let mut dynamic_texture: BOOL = 0;
@@ -2244,6 +2287,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileA(
     src_filename: *const core::ffi::c_char,
     cube_texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, src_filename %s, cube_texture %p.\n", device, wine_dbgstr_a(src_filename), cube_texture);
     let mut len: core::ffi::c_int;
     let mut hr: HRESULT;
     let mut filename: *mut WCHAR;
@@ -2317,6 +2361,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileW(
     src_filename: *const WCHAR,
     cube_texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, src_filename %s, cube_texture %p.\n", device, wine_dbgstr_w(src_filename), cube_texture);
     let mut hr: HRESULT;
     let mut data: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut data_size: DWORD = 0;
@@ -2363,6 +2408,9 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileExA(
     palette: *mut PALETTEENTRY,
     cube_texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, src_filename %s, size %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, image_info %p, palette %p, cube_texture %p.\n",
+            device, wine_dbgstr_a(src_filename), size, mip_levels, usage, format, pool,
+            filter, mip_filter, color_key, image_info, palette, cube_texture);
     let mut len: core::ffi::c_int = 0;
     let mut hr: HRESULT;
     let mut filename: *mut WCHAR;
@@ -2440,6 +2488,9 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileExW(
     palette: *mut PALETTEENTRY,
     cube_texture: *mut *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("device %p, src_filename %s, size %u, mip_levels %u, usage %#lx, format %#x, pool %#x, filter %#lx, mip_filter %#lx, color_key 0x%08lx, image_info %p, palette %p, cube_texture %p.\n",
+            device, wine_dbgstr_w(src_filename), size, mip_levels, usage, format,
+            pool, filter, mip_filter, color_key, image_info, palette, cube_texture);
     let mut hr: HRESULT;
     let mut data: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut data_size: DWORD = 0;
@@ -2642,6 +2693,7 @@ pub unsafe extern "system" fn D3DXFillVolumeTexture(
     function: LPD3DXFILL3D,
     funcdata: *mut ::core::ffi::c_void,
 ) -> HRESULT {
+    TRACE!("texture %p, function %p, funcdata %p.\n", texture, function, funcdata);
     let mut miplevels: DWORD = 0;
     let mut m: DWORD = 0;
     let mut x: DWORD = 0;
@@ -2751,6 +2803,8 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileA(
     src_texture: *mut IDirect3DBaseTexture9,
     src_palette: *const PALETTEENTRY,
 ) -> HRESULT {
+    TRACE!("dst_filename %s, file_format %u, src_texture %p, src_palette %p.\n",
+            wine_dbgstr_a(dst_filename), file_format, src_texture, src_palette);
     let mut len: core::ffi::c_int;
     let mut filename: *mut WCHAR;
     let mut hr: HRESULT;
@@ -2800,6 +2854,8 @@ pub unsafe extern "system" fn D3DXSaveTextureToFileW(
     src_texture: *mut IDirect3DBaseTexture9,
     src_palette: *const PALETTEENTRY,
 ) -> HRESULT {
+    TRACE!("dst_filename %s, file_format %u, src_texture %p, src_palette %p.\n",
+            wine_dbgstr_w(dst_filename), file_format, src_texture, src_palette);
     let mut hr: HRESULT;
     let mut buffer: *mut ID3DXBuffer = core::ptr::null_mut();
 

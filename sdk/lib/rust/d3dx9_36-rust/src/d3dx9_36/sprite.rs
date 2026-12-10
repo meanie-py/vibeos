@@ -78,12 +78,14 @@ unsafe extern "system" fn d3dx9_sprite_QueryInterface(
 unsafe extern "system" fn d3dx9_sprite_AddRef(iface: *mut ID3DXSprite) -> ULONG {
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*sprite).ref_)) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", sprite, refcount);
 
     refcount
 }
 unsafe extern "system" fn d3dx9_sprite_Release(iface: *mut ID3DXSprite) -> ULONG {
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*sprite).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", sprite, refcount);
 
     if refcount == 0 {
         if !(*sprite).sprites.is_null() {
@@ -118,6 +120,7 @@ unsafe extern "system" fn d3dx9_sprite_Release(iface: *mut ID3DXSprite) -> ULONG
 }
 
 unsafe extern "system" fn d3dx9_sprite_GetDevice(iface: *mut ID3DXSprite, device: *mut *mut IDirect3DDevice9) -> HRESULT {
+    TRACE!("iface %p, device %p.\n", iface, device);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     if device.is_null() {
         return D3DERR_INVALIDCALL;
@@ -128,6 +131,7 @@ unsafe extern "system" fn d3dx9_sprite_GetDevice(iface: *mut ID3DXSprite, device
 }
 
 unsafe extern "system" fn d3dx9_sprite_GetTransform(iface: *mut ID3DXSprite, transform: *mut D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, transform %p.\n", iface, transform);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
 
     if transform.is_null() {
@@ -139,6 +143,7 @@ unsafe extern "system" fn d3dx9_sprite_GetTransform(iface: *mut ID3DXSprite, tra
 }
 
 unsafe extern "system" fn d3dx9_sprite_SetTransform(iface: *mut ID3DXSprite, transform: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, transform %p.\n", iface, transform);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
 
     if transform.is_null() {
@@ -354,6 +359,8 @@ unsafe extern "system" fn d3dx9_sprite_Begin(iface: *mut ID3DXSprite, flags: DWO
     return D3D_OK as HRESULT;
 }
 unsafe extern "system" fn d3dx9_sprite_Draw(iface: *mut ID3DXSprite, texture: *mut IDirect3DTexture9, rect: *const RECT, center: *const D3DXVECTOR3, position: *const D3DXVECTOR3, color: D3DCOLOR) -> HRESULT {
+    TRACE!("iface %p, texture %p, rect %s, center %p, position %p, color 0x%08lx.\n",
+            iface, texture, wine_dbgstr_rect(rect), center, position, color);
     let This: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let mut new_sprites: *mut sprite;
     let mut texdesc: D3DSURFACE_DESC = core::mem::zeroed();
@@ -438,6 +445,7 @@ unsafe extern "system" fn d3dx9_sprite_Draw(iface: *mut ID3DXSprite, texture: *m
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_sprite_Flush(iface: *mut ID3DXSprite) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let This: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let mut vertices: *mut sprite_vertex = core::ptr::null_mut();
     let mut i: ::core::ffi::c_int;
@@ -569,6 +577,7 @@ unsafe extern "system" fn d3dx9_sprite_Flush(iface: *mut ID3DXSprite) -> HRESULT
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_sprite_End(iface: *mut ID3DXSprite) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
 
     if (*sprite).ready == 0 {
@@ -587,6 +596,7 @@ unsafe extern "system" fn d3dx9_sprite_End(iface: *mut ID3DXSprite) -> HRESULT {
 }
 
 unsafe extern "system" fn d3dx9_sprite_OnLostDevice(iface: *mut ID3DXSprite) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
 
     if !(*sprite).stateblock.is_null() {
@@ -604,6 +614,7 @@ unsafe extern "system" fn d3dx9_sprite_OnLostDevice(iface: *mut ID3DXSprite) -> 
 }
 
 unsafe extern "system" fn d3dx9_sprite_OnResetDevice(iface: *mut ID3DXSprite) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let sprite: *mut d3dx9_sprite = impl_from_ID3DXSprite(iface);
     let mut i: core::ffi::c_int;
 
@@ -629,6 +640,7 @@ pub unsafe extern "system" fn D3DXCreateSprite(
     device: *mut IDirect3DDevice9,
     sprite: *mut *mut ID3DXSprite,
 ) -> HRESULT {
+    TRACE!("device %p, sprite %p.\n", device, sprite);
     let mut object: *mut d3dx9_sprite = core::ptr::null_mut();
     let mut caps: D3DCAPS9 = core::mem::zeroed();
 

@@ -2285,6 +2285,52 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // channel storage; the extern comes from tree consensus). extrac32 spelled these and found
 // them defined nowhere. Class values are wine/debug.h's enum: FIXME 0, ERR 1, WARN 2, TRACE 3.
 #[doc(hidden)]
+// C's default argument promotions, for the printf behind __wine_dprintf: a `float` goes to a
+// variadic as `double`, and anything narrower than `int` as `int`. Rust refuses those types at
+// a variadic call (E0617), so a restored `TRACE!("scale %.8e", f)` with `f: f32` did not
+// compile. Autoref specialization: `(&__VaArg(x)).__va()` finds `__VaPromote` (implemented on
+// `__VaArg<narrow>` itself) before `__VaPass` (on `&__VaArg<T>`, one autoref further), so a
+// narrow type is promoted and every other argument passes through unchanged.
+#[doc(hidden)]
+pub struct __VaArg<T>(pub T);
+#[doc(hidden)]
+pub trait __VaPromote {
+    type Out;
+    fn __va(&self) -> Self::Out;
+}
+macro_rules! __va_promote {
+    ($($t:ty => $o:ty),*) => {$(
+        impl __VaPromote for __VaArg<$t> {
+            type Out = $o;
+            #[inline(always)]
+            fn __va(&self) -> $o { self.0 as $o }
+        }
+    )*};
+}
+__va_promote!(f32 => f64, i8 => core::ffi::c_int, u8 => core::ffi::c_int,
+    i16 => core::ffi::c_int, u16 => core::ffi::c_int, bool => core::ffi::c_int);
+#[doc(hidden)]
+pub trait __VaPass<T> {
+    fn __va(&self) -> T;
+}
+impl<T: Copy> __VaPass<T> for &__VaArg<T> {
+    #[inline(always)]
+    fn __va(&self) -> T { self.0 }
+}
+#[cfg(test)]
+mod va_promote_tests {
+    use super::{__VaArg, __VaPass as _, __VaPromote as _};
+    #[test]
+    fn promotes_like_c() {
+        let f: f64 = (&__VaArg(1.5f32)).__va();
+        let b: core::ffi::c_int = (&__VaArg(200u8)).__va();
+        let s: core::ffi::c_int = (&__VaArg(-3i16)).__va();
+        let t: core::ffi::c_int = (&__VaArg(true)).__va();
+        let u: u32 = (&__VaArg(7u32)).__va();
+        let p: *const u8 = (&__VaArg(core::ptr::null::<u8>())).__va();
+        assert_eq!((f, b, s, t, u, p.is_null()), (1.5, 200, -3, 1, 7, true));
+    }
+}
 #[macro_export]
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
@@ -2296,8 +2342,11 @@ macro_rules! __wine_dprintf {
     ($cls:expr, $dbch:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let __dbch: *mut __wine_debug_channel = $dbch;
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
+            #[allow(unused_imports)]
+            use $crate::{__VaPromote as _, __VaPass as _};
             ros_dbg_log($cls as _, __dbch, concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
-                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt $(, $a)*);
+                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt
+                $(, (&$crate::__VaArg($a)).__va())*);
         }
     }};
 }

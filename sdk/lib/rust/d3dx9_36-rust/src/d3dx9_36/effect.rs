@@ -1342,6 +1342,8 @@ unsafe extern "C" fn free_parameter_data(param: *mut d3dx_parameter, child: BOOL
     }
 }
 unsafe extern "C" fn free_parameter(param: *mut d3dx_parameter, element: BOOL, child: BOOL) {
+    TRACE!("Free parameter %p, name %s, type %s, element %#x, child %#x.\n", param, (*param).name,
+            debug_d3dxparameter_type((*param).type_), element, child);
     let mut i: core::ffi::c_uint;
     if !(*param).param_eval.is_null() {
         d3dx_free_param_eval((*param).param_eval);
@@ -1391,6 +1393,7 @@ unsafe extern "C" fn free_top_level_parameter(param: *mut d3dx_top_level_paramet
     );
 }
 unsafe extern "C" fn free_pass(pass: *mut d3dx_pass) {
+    TRACE!("Free pass %p\n", pass);
     let mut i: core::ffi::c_uint;
 
     if pass.is_null() {
@@ -1421,6 +1424,7 @@ unsafe extern "C" fn free_pass(pass: *mut d3dx_pass) {
     (*pass).name = core::ptr::null_mut();
 }
 unsafe extern "C" fn free_technique(technique: *mut d3dx_technique) {
+    TRACE!("Free technique %p\n", technique);
     let mut i: u32 = 0;
 
     if technique.is_null() {
@@ -1481,7 +1485,7 @@ unsafe extern "C" fn free_parameter_block(block: *mut d3dx_parameter_block) {
 }
 unsafe extern "C" fn param_rb_compare(key: *const core::ffi::c_void, entry: *const rb_entry) -> core::ffi::c_int {
     let name: *const core::ffi::c_char = key as *const core::ffi::c_char;
-    let param: *mut d3dx_parameter = (entry as *const u8).sub(104) as *mut d3dx_parameter;
+    let param: *mut d3dx_parameter = WINE_RB_ENTRY_VALUE!(entry, d3dx_parameter, rb_entry);
 
     strcmp(name, (*param).full_name)
 }
@@ -1514,6 +1518,7 @@ pub unsafe extern "C" fn d3dx_parameters_store_cleanup(store: *mut d3dx_paramete
     }
 }
 unsafe extern "C" fn d3dx_effect_cleanup(effect: *mut d3dx_effect) {
+    TRACE!("effect %p.\n", effect);
     let mut block: *mut d3dx_parameter_block = core::ptr::null_mut::<d3dx_parameter_block>();
     let mut cursor: *mut d3dx_parameter_block = core::ptr::null_mut::<d3dx_parameter_block>();
     let mut pool: *mut ID3DXEffectPool = core::ptr::null_mut::<ID3DXEffectPool>();
@@ -1746,6 +1751,7 @@ unsafe extern "C" fn get_parameter_element_by_name(
     parameter: *mut d3dx_parameter,
     name: *const core::ffi::c_char,
 ) -> *mut d3dx_parameter {
+    TRACE!("parameter %p, name %s\n", parameter, debugstr_a(name));
     let element: UINT;
     let temp_parameter: *mut d3dx_parameter;
     let mut part: *const core::ffi::c_char;
@@ -1780,6 +1786,7 @@ unsafe extern "C" fn get_annotation_by_name(
     annotations: *mut d3dx_parameter,
     name: *const core::ffi::c_char,
 ) -> *mut d3dx_parameter {
+    TRACE!("count %u, annotations %p, name %s\n", count, annotations, debugstr_a(name));
     let mut i: UINT;
     let mut length: UINT;
     let mut temp_parameter: *mut d3dx_parameter;
@@ -3075,12 +3082,14 @@ unsafe extern "system" fn d3dx_effect_QueryInterface(iface: *mut ID3DXEffect, ri
 unsafe extern "system" fn d3dx_effect_AddRef(iface: *mut ID3DXEffect) -> ULONG {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*effect).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", effect, refcount);
 
     refcount
 }
 unsafe extern "system" fn d3dx_effect_Release(iface: *mut ID3DXEffect) -> ULONG {
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*effect).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", effect, refcount);
 
     if refcount == 0 {
         d3dx_effect_cleanup(effect);
@@ -3242,6 +3251,7 @@ unsafe extern "system" fn d3dx_effect_GetParameter(iface: *mut ID3DXEffect, para
 }
 
 unsafe extern "system" fn d3dx_effect_GetParameterByName(iface: *mut ID3DXEffect, parameter: D3DXHANDLE, name: *const core::ffi::c_char) -> D3DXHANDLE {
+    TRACE!("iface %p, parameter %p, name %s.\n", iface, parameter, debugstr_a(name));
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let param: *mut d3dx_parameter = get_valid_parameter(effect, parameter);
     let handle: D3DXHANDLE;
@@ -4745,10 +4755,12 @@ unsafe extern "system" fn d3dx_effect_SetTechnique(iface: *mut ID3DXEffect, tech
 
 unsafe extern "system" fn d3dx_effect_GetCurrentTechnique(iface: *mut ID3DXEffect) -> D3DXHANDLE {
     let This: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
+    TRACE!("iface %p\n", This);
 
     return get_technique_handle((*This).active_technique);
 }
 unsafe extern "system" fn d3dx_effect_ValidateTechnique(iface: *mut ID3DXEffect, technique: D3DXHANDLE) -> HRESULT {
+    FIXME!("iface %p, technique %p semi-stub.\n", iface, technique);
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let tech: *mut d3dx_technique = get_valid_technique(effect, technique);
     let mut ret: HRESULT = D3D_OK;
@@ -4801,6 +4813,7 @@ unsafe extern "system" fn d3dx_effect_ValidateTechnique(iface: *mut ID3DXEffect,
     ret
 }
 unsafe extern "system" fn d3dx_effect_FindNextValidTechnique(iface: *mut ID3DXEffect, technique: D3DXHANDLE, next_technique: *mut D3DXHANDLE) -> HRESULT {
+    TRACE!("iface %p, technique %p, next_technique %p.\n", iface, technique, next_technique);
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let mut prev_tech: *mut d3dx_technique;
     let mut tech: *mut d3dx_technique;
@@ -5177,6 +5190,7 @@ unsafe extern "C" fn param_on_lost_device(_data: *mut ::core::ffi::c_void, param
 }
 
 unsafe extern "system" fn d3dx_effect_OnLostDevice(iface: *mut ID3DXEffect) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let effect: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let mut i: ::core::ffi::c_uint;
 
@@ -5198,11 +5212,13 @@ unsafe extern "system" fn d3dx_effect_OnLostDevice(iface: *mut ID3DXEffect) -> H
 
 unsafe extern "system" fn d3dx_effect_OnResetDevice(iface: *mut ID3DXEffect) -> HRESULT {
     let This: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
+    FIXME!("(%p)->(): stub\n", This);
     E_NOTIMPL
 }
 
 unsafe extern "system" fn d3dx_effect_SetStateManager(iface: *mut ID3DXEffect, manager: *mut ID3DXEffectStateManager) -> HRESULT {
     let This: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
+    TRACE!("iface %p, manager %p\n", This, manager);
 
     if !manager.is_null() {
         IUnknown_AddRef(manager as *mut _);
@@ -5282,6 +5298,7 @@ unsafe extern "system" fn d3dx_effect_EndParameterBlock(iface: *mut ID3DXEffect)
 }
 
 unsafe extern "system" fn d3dx_effect_ApplyParameterBlock(iface: *mut ID3DXEffect, parameter_block: D3DXHANDLE) -> HRESULT {
+    TRACE!("iface %p, parameter_block %p.\n", iface, parameter_block);
     let block: *mut d3dx_parameter_block = get_valid_parameter_block(parameter_block);
     let mut record: *mut d3dx_recorded_parameter;
 
@@ -5377,6 +5394,7 @@ unsafe extern "C" fn copy_parameter(
 }
 
 unsafe extern "system" fn d3dx_effect_CloneEffect(iface: *mut ID3DXEffect, device: *mut IDirect3DDevice9, out: *mut *mut ID3DXEffect) -> HRESULT {
+    TRACE!("iface %p, device %p, out %p.\n", iface, device, out);
     let src: *mut d3dx_effect = impl_from_ID3DXEffect(iface);
     let mut dst: *mut d3dx_effect;
     let mut i: core::ffi::c_uint;
@@ -5579,6 +5597,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_QueryInterface(iface: *mut ID3
 unsafe extern "system" fn ID3DXEffectCompilerImpl_AddRef(iface: *mut ID3DXEffectCompiler) -> ULONG {
     let compiler: *mut ID3DXEffectCompilerImpl = impl_from_ID3DXEffectCompiler(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*compiler).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", iface, refcount);
 
     return refcount;
 }
@@ -5586,6 +5605,7 @@ unsafe extern "system" fn ID3DXEffectCompilerImpl_AddRef(iface: *mut ID3DXEffect
 unsafe extern "system" fn ID3DXEffectCompilerImpl_Release(iface: *mut ID3DXEffectCompiler) -> ULONG {
     let compiler: *mut ID3DXEffectCompilerImpl = impl_from_ID3DXEffectCompiler(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*compiler).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", iface, refcount);
     if refcount == 0 {
         free(compiler as *mut core::ffi::c_void);
     }
@@ -7091,6 +7111,7 @@ unsafe extern "C" fn d3dx_parse_array_selector(
     skip_constants_count: u32,
 ) -> HRESULT {
     let mut param: *mut d3dx_parameter = core::ptr::addr_of_mut!((*state).parameter);
+    TRACE!("Parsing array entry selection state for parameter %p.\n", param);
     let mut object: *mut d3dx_object = (*effect).objects.add((*param).object_id as usize);
     let mut ptr: *mut core::ffi::c_char = (*object).data as *mut core::ffi::c_char;
     let mut string_size: u32;
@@ -8018,6 +8039,8 @@ unsafe extern "C" fn d3dx9_effect_compiler_init(
     eflags: UINT,
     messages: *mut *mut ID3DBlob,
 ) -> HRESULT {
+    TRACE!("compiler %p, data %p, data_size %Iu, defines %p, include %p, eflags %#x, messages %p.\n",
+            compiler, data, data_size, defines, include, eflags, messages);
     (*compiler).ID3DXEffectCompiler_iface.lpVtbl =
         &raw const ID3DXEffectCompiler_Vtbl as *const ID3DXEffectCompilerVtbl;
     (*compiler).ref_ = 1 as LONG;
@@ -8086,6 +8109,7 @@ unsafe extern "system" fn d3dx_effect_pool_QueryInterface(iface: *mut ID3DXEffec
 unsafe extern "system" fn d3dx_effect_pool_AddRef(iface: *mut ID3DXEffectPool) -> ULONG {
     let pool: *mut d3dx_effect_pool = impl_from_ID3DXEffectPool(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*pool).refcount) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", pool, refcount);
 
     refcount
 }
@@ -8133,6 +8157,7 @@ unsafe extern "C" fn free_effect_pool(pool: *mut d3dx_effect_pool) {
 unsafe extern "system" fn d3dx_effect_pool_Release(iface: *mut ID3DXEffectPool) -> ULONG {
     let pool: *mut d3dx_effect_pool = impl_from_ID3DXEffectPool(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*pool).refcount) as *mut ::core::ffi::c_long) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", pool, refcount);
 
     if refcount == 0 {
         free_effect_pool(pool);
@@ -8151,6 +8176,7 @@ unsafe extern "C" fn unsafe_impl_from_ID3DXEffectPool(iface: *mut ID3DXEffectPoo
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXCreateEffectPool(pool: *mut *mut ID3DXEffectPool) -> HRESULT {
+    TRACE!("pool %p.\n", pool);
     let mut object: *mut d3dx_effect_pool = core::ptr::null_mut();
 
     if pool.is_null() {
@@ -8182,6 +8208,9 @@ pub unsafe extern "system" fn D3DXCreateEffectFromFileExW(
     effect: *mut *mut ID3DXEffect,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("device %p, srcfile %s, defines %p, include %p, skipconstants %s, flags %#lx, pool %p, effect %p, messages %p.\n",
+            device, debugstr_w(srcfile), defines, include, debugstr_a(skipconstants),
+            flags, pool, effect, messages);
     let mut include_from_file: d3dx_include_from_file = core::mem::zeroed();
     let mut buffer: *const core::ffi::c_void = core::ptr::null();
     let mut size: core::ffi::c_uint = 0;
@@ -8270,6 +8299,9 @@ pub unsafe extern "system" fn D3DXCreateEffectFromFileExA(
     effect: *mut *mut ID3DXEffect,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("device %p, srcfile %s, defines %p, include %p, skipconstants %s, flags %#lx, pool %p, effect %p, messages %p.\n",
+            device, debugstr_a(srcfile), defines, include, debugstr_a(skipconstants),
+            flags, pool, effect, messages);
     let mut srcfileW: *mut WCHAR = core::ptr::null_mut();
     let mut ret: HRESULT = 0;
     let mut len: DWORD = 0;
@@ -8360,6 +8392,9 @@ pub unsafe extern "system" fn D3DXCreateEffectFromResourceExW(
     effect: *mut *mut ID3DXEffect,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("device %p, srcmodule %p, srcresource %s, defines %p, include %p, skipconstants %s, flags %#lx, pool %p, effect %p, messages %p.\n",
+            device, srcmodule, debugstr_w(srcresource), defines, include, debugstr_a(skipconstants),
+            flags, pool, effect, messages);
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
@@ -8401,6 +8436,9 @@ pub unsafe extern "system" fn D3DXCreateEffectFromResourceExA(
     effect: *mut *mut ID3DXEffect,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("device %p, srcmodule %p, srcresource %s, defines %p, include %p, skipconstants %s, flags %#lx, pool %p, effect %p, messages %p.\n",
+            device, srcmodule, debugstr_a(srcresource), defines, include, debugstr_a(skipconstants),
+            flags, pool, effect, messages);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
 
@@ -8478,6 +8516,8 @@ pub unsafe extern "system" fn D3DXCreateEffectCompilerFromFileW(
     compiler: *mut *mut ID3DXEffectCompiler,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("srcfile %s, defines %p, include %p, flags %#lx, compiler %p, messages %p.\n",
+            debugstr_w(srcfile), defines, include, flags, compiler, messages);
     let mut buffer: *mut ::core::ffi::c_void = core::ptr::null_mut();
     let mut ret: HRESULT;
     let mut size: DWORD = core::mem::zeroed();
@@ -8566,6 +8606,8 @@ pub unsafe extern "system" fn D3DXCreateEffectCompilerFromResourceA(
     compiler: *mut *mut ID3DXEffectCompiler,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("srcmodule %p, srcresource %s, defines %p, include %p, flags %#lx, compiler %p, messages %p.\n",
+            srcmodule, debugstr_a(srcresource), defines, include, flags, compiler, messages);
     let mut resinfo: HRSRC;
     let mut buffer: *mut ::core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;
@@ -8600,6 +8642,8 @@ pub unsafe extern "system" fn D3DXCreateEffectCompilerFromResourceW(
     compiler: *mut *mut ID3DXEffectCompiler,
     messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("srcmodule %p, srcresource %s, defines %p, include %p, flags %#lx, compiler %p, messages %p.\n",
+            srcmodule, debugstr_w(srcresource), defines, include, flags, compiler, messages);
     let mut resinfo: HRSRC = core::ptr::null_mut();
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut size: DWORD = 0;

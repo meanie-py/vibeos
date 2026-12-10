@@ -25,6 +25,7 @@ pub unsafe extern "system" fn D3DXColorAdjustContrast(
     pc: *const D3DXCOLOR,
     s: FLOAT,
 ) -> *mut D3DXCOLOR {
+    TRACE!("pout %p, pc %p, s %f\n", pout, pc, s);
     (*pout).r = 0.5f32 + s * ((*pc).r - 0.5f32);
     (*pout).g = 0.5f32 + s * ((*pc).g - 0.5f32);
     (*pout).b = 0.5f32 + s * ((*pc).b - 0.5f32);
@@ -37,6 +38,7 @@ pub unsafe extern "system" fn D3DXColorAdjustSaturation(
     pc: *const D3DXCOLOR,
     s: FLOAT,
 ) -> *mut D3DXCOLOR {
+    TRACE!("pout %p, pc %p, s %f\n", pout, pc, s);
     let mut grey: FLOAT;
 
     grey = (*pc).r * 0.2125f32 + (*pc).g * 0.7154f32 + (*pc).b * 0.0721f32;
@@ -49,6 +51,7 @@ pub unsafe extern "system" fn D3DXColorAdjustSaturation(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFresnelTerm(costheta: FLOAT, refractionindex: FLOAT) -> FLOAT {
+    TRACE!("costheta %f, refractionindex %f\n", costheta, refractionindex);
     let mut a: FLOAT;
     let mut d: FLOAT;
     let mut g: FLOAT;
@@ -70,6 +73,8 @@ pub unsafe extern "system" fn D3DXMatrixAffineTransformation(
     rotation: *const D3DXQUATERNION,
     translation: *const D3DXVECTOR3,
 ) -> *mut D3DXMATRIX {
+    TRACE!("out %p, scaling %f, rotationcenter %p, rotation %p, translation %p\n",
+            out, scaling, rotationcenter, rotation, translation);
     D3DXMatrixIdentity(out);
 
     if !rotation.is_null() {
@@ -133,6 +138,8 @@ pub unsafe extern "system" fn D3DXMatrixAffineTransformation(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixAffineTransformation2D(out: *mut D3DXMATRIX, scaling: FLOAT, rotationcenter: *const D3DXVECTOR2, rotation: FLOAT, translation: *const D3DXVECTOR2) -> *mut D3DXMATRIX {
+    TRACE!("out %p, scaling %f, rotationcenter %p, rotation %f, translation %p\n",
+            out, scaling, rotationcenter, rotation, translation);
     let mut tmp1: FLOAT = 0.0;
     let mut tmp2: FLOAT = 0.0;
     let mut s: FLOAT = 0.0;
@@ -173,6 +180,7 @@ pub unsafe extern "system" fn D3DXMatrixDecompose(
     pouttranslation: *mut D3DXVECTOR3,
     pm: *const D3DXMATRIX,
 ) -> HRESULT {
+    TRACE!("poutscale %p, poutrotation %p, pouttranslation %p, pm %p\n", poutscale, poutrotation, pouttranslation, pm);
     let mut normalized: D3DXMATRIX = core::mem::zeroed();
     let mut vec: D3DXVECTOR3 = core::mem::zeroed();
 
@@ -224,6 +232,7 @@ pub unsafe extern "system" fn D3DXMatrixDecompose(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixDeterminant(pm: *const D3DXMATRIX) -> FLOAT {
+    TRACE!("pm %p\n", pm);
     let mut t: [FLOAT; 3] = [0.0; 3];
     let mut v: [FLOAT; 4] = [0.0; 4];
 
@@ -248,6 +257,7 @@ pub unsafe extern "system" fn D3DXMatrixInverse(
     pdeterminant: *mut FLOAT,
     pm: *const D3DXMATRIX,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, pdeterminant %p, pm %p\n", pout, pdeterminant, pm);
     let mut det: FLOAT;
     let mut t: [FLOAT; 3] = [0.0f32; 3];
     let mut v: [FLOAT; 16] = [0.0f32; 16];
@@ -335,6 +345,7 @@ pub unsafe extern "system" fn D3DXMatrixLookAtLH(
     at: *const D3DXVECTOR3,
     up: *const D3DXVECTOR3,
 ) -> *mut D3DXMATRIX {
+    TRACE!("out %p, eye %p, at %p, up %p\n", out, eye, at, up);
     let mut right: D3DXVECTOR3 = core::mem::zeroed();
     let mut upn: D3DXVECTOR3 = core::mem::zeroed();
     let mut vec: D3DXVECTOR3 = core::mem::zeroed();
@@ -367,6 +378,7 @@ pub unsafe extern "system" fn D3DXMatrixLookAtLH(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixLookAtRH(out: *mut D3DXMATRIX, eye: *const D3DXVECTOR3, at: *const D3DXVECTOR3, up: *const D3DXVECTOR3) -> *mut D3DXMATRIX {
+    TRACE!("out %p, eye %p, at %p, up %p\n", out, eye, at, up);
     let mut right: D3DXVECTOR3 = core::mem::zeroed();
     let mut upn: D3DXVECTOR3 = core::mem::zeroed();
     let mut vec: D3DXVECTOR3 = core::mem::zeroed();
@@ -402,6 +414,7 @@ pub unsafe extern "system" fn D3DXMatrixMultiply(
     pm1: *const D3DXMATRIX,
     pm2: *const D3DXMATRIX,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, pm1 %p, pm2 %p\n", pout, pm1, pm2);
     let mut out: D3DXMATRIX = core::mem::zeroed();
     let mut i: core::ffi::c_int = 0;
     let mut j: core::ffi::c_int = 0;
@@ -466,6 +479,7 @@ pub unsafe extern "system" fn D3DXMatrixOrthoLH(
     zn: FLOAT,
     zf: FLOAT,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, w %f, h %f, zn %f, zf %f\n", pout, w, h, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / w;
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / h;
@@ -475,6 +489,7 @@ pub unsafe extern "system" fn D3DXMatrixOrthoLH(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterLH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, l %f, r %f, b %f, t %f, zn %f, zf %f\n", pout, l, r, b, t, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / (r - l);
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / (t - b);
@@ -487,6 +502,7 @@ pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterLH(pout: *mut D3DXMATRIX, 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterRH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, l %f, r %f, b %f, t %f, zn %f, zf %f\n", pout, l, r, b, t, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / (r - l);
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / (t - b);
@@ -499,6 +515,7 @@ pub unsafe extern "system" fn D3DXMatrixOrthoOffCenterRH(pout: *mut D3DXMATRIX, 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixOrthoRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, w %f, h %f, zn %f, zf %f\n", pout, w, h, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 / w;
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 2.0f32 / h;
@@ -515,6 +532,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveFovLH(
     zn: FLOAT,
     zf: FLOAT,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, fovy %f, aspect %f, zn %f, zf %f\n", pout, fovy, aspect, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 1.0f32 / (aspect * tanf(fovy / 2.0f32));
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = 1.0f32 / tanf(fovy / 2.0f32);
@@ -533,6 +551,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveFovRH(
     zn: FLOAT,
     zf: FLOAT,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, fovy %f, aspect %f, zn %f, zf %f\n", pout, fovy, aspect, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 1.0f32 / (aspect * tanf(fovy / 2.0f32));
     (*pout).__bindgen_anon_1.m[1][1] = 1.0f32 / tanf(fovy / 2.0f32);
@@ -545,6 +564,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveFovRH(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveLH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, w %f, h %f, zn %f, zf %f\n", pout, w, h, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 2.0f32 * zn / w;
     (*pout).__bindgen_anon_1.m[1][1] = 2.0f32 * zn / h;
@@ -557,6 +577,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveLH(pout: *mut D3DXMATRIX, w: 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterLH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, l %f, r %f, b %f, t %f, zn %f, zf %f\n", pout, l, r, b, t, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 2.0f32 * zn / (r - l);
     (*pout).__bindgen_anon_1.m[1][1] = -2.0f32 * zn / (b - t);
@@ -571,6 +592,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterLH(pout: *mut D3DXMA
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterRH(pout: *mut D3DXMATRIX, l: FLOAT, r: FLOAT, b: FLOAT, t: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, l %f, r %f, b %f, t %f, zn %f, zf %f\n", pout, l, r, b, t, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 2.0f32 * zn / (r - l);
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = -2.0f32 * zn / (b - t);
@@ -584,6 +606,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveOffCenterRH(pout: *mut D3DXMA
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixPerspectiveRH(pout: *mut D3DXMATRIX, w: FLOAT, h: FLOAT, zn: FLOAT, zf: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, w %f, h %f, zn %f, zf %f\n", pout, w, h, zn, zf);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0][0] = 2.0 * zn / w;
     (*pout).__bindgen_anon_1.m[1][1] = 2.0 * zn / h;
@@ -595,6 +618,7 @@ pub unsafe extern "system" fn D3DXMatrixPerspectiveRH(pout: *mut D3DXMATRIX, w: 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixReflect(pout: *mut D3DXMATRIX, pplane: *const D3DXPLANE) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, pplane %p\n", pout, pplane);
     let mut Nplane: D3DXPLANE = core::mem::zeroed();
 
     D3DXPlaneNormalize(&raw mut Nplane, pplane);
@@ -616,6 +640,7 @@ pub unsafe extern "system" fn D3DXMatrixReflect(pout: *mut D3DXMATRIX, pplane: *
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationAxis(out: *mut D3DXMATRIX, v: *const D3DXVECTOR3, angle: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("out %p, v %p, angle %f\n", out, v, angle);
     let mut nv: D3DXVECTOR3 = core::mem::zeroed();
     let mut sangle: FLOAT;
     let mut cangle: FLOAT;
@@ -647,6 +672,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationAxis(out: *mut D3DXMATRIX, v: *c
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationQuaternion(pout: *mut D3DXMATRIX, pq: *const D3DXQUATERNION) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, pq %p\n", pout, pq);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = 1.0f32 - 2.0f32 * ((*pq).y * (*pq).y + (*pq).z * (*pq).z);
     (*pout).__bindgen_anon_1.m[0 as usize][1 as usize] = 2.0f32 * ((*pq).x * (*pq).y + (*pq).z * (*pq).w);
@@ -661,6 +687,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationQuaternion(pout: *mut D3DXMATRIX
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationX(pout: *mut D3DXMATRIX, angle: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, angle %f\n", pout, angle);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = cosf(angle);
     (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = cosf(angle);
@@ -670,6 +697,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationX(pout: *mut D3DXMATRIX, angle: 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationY(pout: *mut D3DXMATRIX, angle: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, angle %f\n", pout, angle);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = cosf(angle);
     (*pout).__bindgen_anon_1.m[2 as usize][2 as usize] = cosf(angle);
@@ -680,6 +708,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationY(pout: *mut D3DXMATRIX, angle: 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationYawPitchRoll(out: *mut D3DXMATRIX, yaw: FLOAT, pitch: FLOAT, roll: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("out %p, yaw %f, pitch %f, roll %f\n", out, yaw, pitch, roll);
     let sroll: FLOAT = sinf(roll);
     let croll: FLOAT = cosf(roll);
     let spitch: FLOAT = sinf(pitch);
@@ -709,6 +738,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationYawPitchRoll(out: *mut D3DXMATRI
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixRotationZ(pout: *mut D3DXMATRIX, angle: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, angle %f\n", pout, angle);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = cosf(angle);
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = cosf(angle);
@@ -718,6 +748,7 @@ pub unsafe extern "system" fn D3DXMatrixRotationZ(pout: *mut D3DXMATRIX, angle: 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixScaling(pout: *mut D3DXMATRIX, sx: FLOAT, sy: FLOAT, sz: FLOAT) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, sx %f, sy %f, sz %f\n", pout, sx, sy, sz);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[0 as usize][0 as usize] = sx;
     (*pout).__bindgen_anon_1.m[1 as usize][1 as usize] = sy;
@@ -726,6 +757,7 @@ pub unsafe extern "system" fn D3DXMatrixScaling(pout: *mut D3DXMATRIX, sx: FLOAT
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXMatrixShadow(pout: *mut D3DXMATRIX, plight: *const D3DXVECTOR4, pplane: *const D3DXPLANE) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, plight %p, pplane %p\n", pout, plight, pplane);
     let mut Nplane: D3DXPLANE = core::mem::zeroed();
     let mut dot: FLOAT;
 
@@ -957,6 +989,7 @@ pub unsafe extern "system" fn D3DXMatrixTranslation(
     y: FLOAT,
     z: FLOAT,
 ) -> *mut D3DXMATRIX {
+    TRACE!("pout %p, x %f, y %f, z %f\n", pout, x, y, z);
     D3DXMatrixIdentity(pout);
     (*pout).__bindgen_anon_1.m[3 as usize][0 as usize] = x;
     (*pout).__bindgen_anon_1.m[3 as usize][1 as usize] = y;
@@ -969,6 +1002,7 @@ pub unsafe extern "system" fn D3DXMatrixTranspose(
     out: *mut D3DXMATRIX,
     in_0: *const D3DXMATRIX,
 ) -> *mut D3DXMATRIX {
+    TRACE!("out %p, in %p.\n", out, in_0);
     let mut i: core::ffi::c_uint;
     let mut j: core::ffi::c_uint;
     let mut m: D3DXMATRIX = core::ptr::read(in_0);
@@ -1006,6 +1040,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_QueryInterface(iface: *mut ID3DXM
 unsafe extern "system" fn ID3DXMatrixStackImpl_AddRef(iface: *mut ID3DXMatrixStack) -> ULONG {
     let stack: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*stack).ref_)) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", iface, refcount);
 
     refcount
 }
@@ -1013,6 +1048,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_AddRef(iface: *mut ID3DXMatrixSta
 unsafe extern "system" fn ID3DXMatrixStackImpl_Release(iface: *mut ID3DXMatrixStack) -> ULONG {
     let stack: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*stack).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", iface, refcount);
     if refcount == 0 {
         free((*stack).stack as *mut core::ffi::c_void);
         free(stack as *mut core::ffi::c_void);
@@ -1020,12 +1056,14 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_Release(iface: *mut ID3DXMatrixSt
     return refcount;
 }
 unsafe extern "system" fn ID3DXMatrixStackImpl_GetTop(iface: *mut ID3DXMatrixStack) -> *mut D3DXMATRIX {
+    TRACE!("iface %p\n", iface);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     (*This).stack.add((*This).current as usize)
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_LoadIdentity(iface: *mut ID3DXMatrixStack) -> HRESULT {
+    TRACE!("iface %p\n", iface);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     D3DXMatrixIdentity((*This).stack.add((*This).current as usize));
@@ -1034,6 +1072,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_LoadIdentity(iface: *mut ID3DXMat
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_LoadMatrix(iface: *mut ID3DXMatrixStack, pm: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, pm %p\n", iface, pm);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     *(*This).stack.add((*This).current as usize) = *pm;
@@ -1042,6 +1081,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_LoadMatrix(iface: *mut ID3DXMatri
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_MultMatrix(iface: *mut ID3DXMatrixStack, pm: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, pm %p\n", iface, pm);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     D3DXMatrixMultiply((*This).stack.add((*This).current as usize), (*This).stack.add((*This).current as usize), pm);
@@ -1050,6 +1090,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_MultMatrix(iface: *mut ID3DXMatri
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_MultMatrixLocal(iface: *mut ID3DXMatrixStack, pm: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, pm %p\n", iface, pm);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
     D3DXMatrixMultiply(
         (*This).stack.add((*This).current as usize),
@@ -1060,6 +1101,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_MultMatrixLocal(iface: *mut ID3DX
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_Pop(iface: *mut ID3DXMatrixStack) -> HRESULT {
+    TRACE!("iface %p\n", iface);
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     if (*This).current == 0 {
@@ -1087,6 +1129,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_Pop(iface: *mut ID3DXMatrixStack)
     D3D_OK
 }
 unsafe extern "system" fn ID3DXMatrixStackImpl_Push(iface: *mut ID3DXMatrixStack) -> HRESULT {
+    TRACE!("iface %p\n", iface);
     let mut This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
     if (*This).current == (*This).stack_size.wrapping_sub(1) {
@@ -1117,6 +1160,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_Push(iface: *mut ID3DXMatrixStack
     return D3D_OK;
 }
 unsafe extern "system" fn ID3DXMatrixStackImpl_RotateAxis(iface: *mut ID3DXMatrixStack, pv: *const D3DXVECTOR3, angle: FLOAT) -> HRESULT {
+    TRACE!("iface %p, pv %p, angle %f\n", iface, pv, angle);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1131,6 +1175,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_RotateAxis(iface: *mut ID3DXMatri
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_RotateAxisLocal(iface: *mut ID3DXMatrixStack, pv: *const D3DXVECTOR3, angle: FLOAT) -> HRESULT {
+    TRACE!("iface %p, pv %p, angle %f\n", iface, pv, angle);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1141,6 +1186,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_RotateAxisLocal(iface: *mut ID3DX
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_RotateYawPitchRoll(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p, x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1155,6 +1201,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_RotateYawPitchRoll(iface: *mut ID
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_RotateYawPitchRollLocal(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p, x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1169,6 +1216,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_RotateYawPitchRollLocal(iface: *m
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_Scale(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p,x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1183,6 +1231,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_Scale(iface: *mut ID3DXMatrixStac
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_ScaleLocal(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p, x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1197,6 +1246,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_ScaleLocal(iface: *mut ID3DXMatri
 }
 
 unsafe extern "system" fn ID3DXMatrixStackImpl_Translate(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p, x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1210,6 +1260,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_Translate(iface: *mut ID3DXMatrix
     return D3D_OK;
 }
 unsafe extern "system" fn ID3DXMatrixStackImpl_TranslateLocal(iface: *mut ID3DXMatrixStack, x: FLOAT, y: FLOAT, z: FLOAT) -> HRESULT {
+    TRACE!("iface %p, x %f, y %f, z %f\n", iface, x, y, z);
     let mut temp: D3DXMATRIX = core::mem::zeroed();
     let This: *mut ID3DXMatrixStackImpl = impl_from_ID3DXMatrixStack(iface);
 
@@ -1225,6 +1276,7 @@ unsafe extern "system" fn ID3DXMatrixStackImpl_TranslateLocal(iface: *mut ID3DXM
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXCreateMatrixStack(flags: DWORD, stack: *mut *mut ID3DXMatrixStack) -> HRESULT {
+    TRACE!("flags %#lx, stack %p.\n", flags, stack);
     let mut object: *mut ID3DXMatrixStackImpl;
 
     object = calloc(1, core::mem::size_of::<ID3DXMatrixStackImpl>()) as *mut ID3DXMatrixStackImpl;
@@ -1251,6 +1303,7 @@ pub unsafe extern "system" fn D3DXCreateMatrixStack(flags: DWORD, stack: *mut *m
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneFromPointNormal(pout: *mut D3DXPLANE, pvpoint: *const D3DXVECTOR3, pvnormal: *const D3DXVECTOR3) -> *mut D3DXPLANE {
+    TRACE!("pout %p, pvpoint %p, pvnormal %p\n", pout, pvpoint, pvnormal);
     (*pout).a = (*pvnormal).x;
     (*pout).b = (*pvnormal).y;
     (*pout).c = (*pvnormal).z;
@@ -1259,6 +1312,7 @@ pub unsafe extern "system" fn D3DXPlaneFromPointNormal(pout: *mut D3DXPLANE, pvp
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneFromPoints(pout: *mut D3DXPLANE, pv1: *const D3DXVECTOR3, pv2: *const D3DXVECTOR3, pv3: *const D3DXVECTOR3) -> *mut D3DXPLANE {
+    TRACE!("pout %p, pv1 %p, pv2 %p, pv3 %p\n", pout, pv1, pv2, pv3);
     let _rustconv_fact = core::mem::size_of::<D3DXPLANE>();
     let mut edge1: D3DXVECTOR3 = core::mem::zeroed();
     let mut edge2: D3DXVECTOR3 = core::mem::zeroed();
@@ -1284,6 +1338,7 @@ pub unsafe extern "system" fn D3DXPlaneIntersectLine(
     pv1: *const D3DXVECTOR3,
     pv2: *const D3DXVECTOR3,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pp %p, pv1 %p, pv2 %p\n", pout, pp, pv1, pv2);
     let mut direction: D3DXVECTOR3 = core::mem::zeroed();
     let mut normal: D3DXVECTOR3 = core::mem::zeroed();
     let mut dot: FLOAT;
@@ -1307,6 +1362,7 @@ pub unsafe extern "system" fn D3DXPlaneIntersectLine(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneNormalize(out: *mut D3DXPLANE, p: *const D3DXPLANE) -> *mut D3DXPLANE {
+    TRACE!("out %p, p %p\n", out, p);
     let mut norm: FLOAT;
 
     norm = sqrtf((*p).a * (*p).a + (*p).b * (*p).b + (*p).c * (*p).c);
@@ -1326,6 +1382,7 @@ pub unsafe extern "system" fn D3DXPlaneNormalize(out: *mut D3DXPLANE, p: *const 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneTransform(pout: *mut D3DXPLANE, pplane: *const D3DXPLANE, pm: *const D3DXMATRIX) -> *mut D3DXPLANE {
+    TRACE!("pout %p, pplane %p, pm %p\n", pout, pplane, pm);
     let plane = *pplane;
 
     (*pout).a = (*pm).__bindgen_anon_1.m[0 as usize][0 as usize] * plane.a + (*pm).__bindgen_anon_1.m[1 as usize][0 as usize] * plane.b + (*pm).__bindgen_anon_1.m[2 as usize][0 as usize] * plane.c + (*pm).__bindgen_anon_1.m[3 as usize][0 as usize] * plane.d;
@@ -1336,6 +1393,7 @@ pub unsafe extern "system" fn D3DXPlaneTransform(pout: *mut D3DXPLANE, pplane: *
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPlaneTransformArray(out: *mut D3DXPLANE, outstride: UINT, in_0: *const D3DXPLANE, instride: UINT, matrix: *const D3DXMATRIX, elements: UINT) -> *mut D3DXPLANE {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     i = 0;
     while i < elements {
@@ -1358,6 +1416,7 @@ pub unsafe extern "system" fn D3DXQuaternionBaryCentric(
     f: FLOAT,
     g: FLOAT,
 ) -> *mut D3DXQUATERNION {
+    TRACE!("pout %p, pq1 %p, pq2 %p, pq3 %p, f %f, g %f\n", pout, pq1, pq2, pq3, f, g);
     let mut temp1: D3DXQUATERNION = core::mem::zeroed();
     let mut temp2: D3DXQUATERNION = core::mem::zeroed();
     D3DXQuaternionSlerp(
@@ -1370,6 +1429,7 @@ pub unsafe extern "system" fn D3DXQuaternionBaryCentric(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionExp(out: *mut D3DXQUATERNION, q: *const D3DXQUATERNION) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, q %p\n", out, q);
     let mut norm: FLOAT;
     norm = sqrtf((*q).x * (*q).x + (*q).y * (*q).y + (*q).z * (*q).z);
     if norm != 0.0 {
@@ -1388,6 +1448,7 @@ pub unsafe extern "system" fn D3DXQuaternionExp(out: *mut D3DXQUATERNION, q: *co
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionInverse(pout: *mut D3DXQUATERNION, pq: *const D3DXQUATERNION) -> *mut D3DXQUATERNION {
+    TRACE!("pout %p, pq %p\n", pout, pq);
     let mut norm: FLOAT;
 
     norm = D3DXQuaternionLengthSq(pq);
@@ -1400,6 +1461,7 @@ pub unsafe extern "system" fn D3DXQuaternionInverse(pout: *mut D3DXQUATERNION, p
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionLn(out: *mut D3DXQUATERNION, q: *const D3DXQUATERNION) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, q %p\n", out, q);
     let mut t: FLOAT;
     if (*q).w >= 1.0f32 || (*q).w == -1.0f32 {
         t = 1.0f32 as FLOAT;
@@ -1419,6 +1481,7 @@ pub unsafe extern "system" fn D3DXQuaternionMultiply(
     pq1: *const D3DXQUATERNION,
     pq2: *const D3DXQUATERNION,
 ) -> *mut D3DXQUATERNION {
+    TRACE!("pout %p, pq1 %p, pq2 %p\n", pout, pq1, pq2);
     let mut out: D3DXQUATERNION = D3DXQUATERNION {
         x: 0.0,
         y: 0.0,
@@ -1434,6 +1497,7 @@ pub unsafe extern "system" fn D3DXQuaternionMultiply(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionNormalize(out: *mut D3DXQUATERNION, q: *const D3DXQUATERNION) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, q %p\n", out, q);
     let mut norm: FLOAT;
 
     norm = D3DXQuaternionLength(q);
@@ -1448,6 +1512,7 @@ pub unsafe extern "system" fn D3DXQuaternionNormalize(out: *mut D3DXQUATERNION, 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionRotationAxis(out: *mut D3DXQUATERNION, v: *const D3DXVECTOR3, angle: FLOAT) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, v %p, angle %f\n", out, v, angle);
     let mut temp: D3DXVECTOR3 = core::mem::zeroed();
 
     D3DXVec3Normalize(&raw mut temp, v);
@@ -1464,6 +1529,7 @@ pub unsafe extern "system" fn D3DXQuaternionRotationMatrix(
     out: *mut D3DXQUATERNION,
     m: *const D3DXMATRIX,
 ) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, m %p\n", out, m);
     let mut s: FLOAT = 0.0;
     let mut trace: FLOAT = 0.0;
 
@@ -1559,6 +1625,7 @@ pub unsafe extern "system" fn D3DXQuaternionRotationMatrix(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionRotationYawPitchRoll(out: *mut D3DXQUATERNION, yaw: FLOAT, pitch: FLOAT, roll: FLOAT) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, yaw %f, pitch %f, roll %f\n", out, yaw, pitch, roll);
     let syaw: FLOAT;
     let cyaw: FLOAT;
     let spitch: FLOAT;
@@ -1587,6 +1654,7 @@ pub unsafe extern "system" fn D3DXQuaternionSlerp(
     q2: *const D3DXQUATERNION,
     mut t: FLOAT,
 ) -> *mut D3DXQUATERNION {
+    TRACE!("out %p, q1 %p, q2 %p, t %f\n", out, q1, q2, t);
     let mut dot: FLOAT;
     let mut temp: FLOAT;
 
@@ -1621,6 +1689,7 @@ pub unsafe extern "system" fn D3DXQuaternionSquad(
     pq4: *const D3DXQUATERNION,
     t: FLOAT,
 ) -> *mut D3DXQUATERNION {
+    TRACE!("pout %p, pq1 %p, pq2 %p, pq3 %p, pq4 %p, t %f\n", pout, pq1, pq2, pq3, pq4, t);
     let mut temp1: D3DXQUATERNION = core::mem::zeroed();
     let mut temp2: D3DXQUATERNION = core::mem::zeroed();
 
@@ -1653,6 +1722,7 @@ pub unsafe extern "system" fn D3DXQuaternionSquadSetup(
     pq2: *const D3DXQUATERNION,
     pq3: *const D3DXQUATERNION,
 ) {
+    TRACE!("paout %p, pbout %p, pcout %p, pq0 %p, pq1 %p, pq2 %p, pq3 %p\n", paout, pbout, pcout, pq0, pq1, pq2, pq3);
     let mut q: D3DXQUATERNION = core::mem::zeroed();
     let mut temp1: D3DXQUATERNION = core::mem::zeroed();
     let mut temp2: D3DXQUATERNION = core::mem::zeroed();
@@ -1715,6 +1785,7 @@ pub unsafe extern "system" fn D3DXQuaternionSquadSetup(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXQuaternionToAxisAngle(pq: *const D3DXQUATERNION, paxis: *mut D3DXVECTOR3, pangle: *mut FLOAT) {
+    TRACE!("pq %p, paxis %p, pangle %p\n", pq, paxis, pangle);
     if !paxis.is_null() {
         (*paxis).x = (*pq).x;
         (*paxis).y = (*pq).y;
@@ -1733,6 +1804,7 @@ pub unsafe extern "system" fn D3DXVec2BaryCentric(
     f: FLOAT,
     g: FLOAT,
 ) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv1 %p, pv2 %p, pv3 %p, f %f, g %f\n", pout, pv1, pv2, pv3, f, g);
     (*pout).x = (1.0f32 - f - g) * (*pv1).x + f * (*pv2).x + g * (*pv3).x;
     (*pout).y = (1.0f32 - f - g) * (*pv1).y + f * (*pv2).y + g * (*pv3).y;
     return pout as *mut D3DXVECTOR2;
@@ -1746,6 +1818,7 @@ pub unsafe extern "system" fn D3DXVec2CatmullRom(
     pv3: *const D3DXVECTOR2,
     s: FLOAT,
 ) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv0 %p, pv1 %p, pv2 %p, pv3 %p, s %f\n", pout, pv0, pv1, pv2, pv3, s);
     (*pout).x = 0.5f32
         * (2.0f32 * (*pv1).x
             + ((*pv2).x - (*pv0).x) * s
@@ -1767,6 +1840,7 @@ pub unsafe extern "system" fn D3DXVec2Hermite(
     pt2: *const D3DXVECTOR2,
     s: FLOAT,
 ) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv1 %p, pt1 %p, pv2 %p, pt2 %p, s %f\n", pout, pv1, pt1, pv2, pt2, s);
     let mut h1: FLOAT;
     let mut h2: FLOAT;
     let mut h3: FLOAT;
@@ -1783,6 +1857,7 @@ pub unsafe extern "system" fn D3DXVec2Hermite(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec2Normalize(pout: *mut D3DXVECTOR2, pv: *const D3DXVECTOR2) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv %p\n", pout, pv);
     let norm: FLOAT = D3DXVec2Length(pv);
     if norm == 0.0 {
         (*pout).x = 0.0f32 as FLOAT;
@@ -1796,6 +1871,7 @@ pub unsafe extern "system" fn D3DXVec2Normalize(pout: *mut D3DXVECTOR2, pv: *con
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec2Transform(pout: *mut D3DXVECTOR4, pv: *const D3DXVECTOR2, pm: *const D3DXMATRIX) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let mut out: D3DXVECTOR4 = core::mem::zeroed();
 
     out.x = (*pm).__bindgen_anon_1.m[0][0] * (*pv).x + (*pm).__bindgen_anon_1.m[1][0] * (*pv).y + (*pm).__bindgen_anon_1.m[3][0];
@@ -1807,6 +1883,7 @@ pub unsafe extern "system" fn D3DXVec2Transform(pout: *mut D3DXVECTOR4, pv: *con
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec2TransformArray(out: *mut D3DXVECTOR4, outstride: UINT, in_0: *const D3DXVECTOR2, instride: UINT, matrix: *const D3DXMATRIX, elements: UINT) -> *mut D3DXVECTOR4 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec2Transform(
@@ -1820,6 +1897,7 @@ pub unsafe extern "system" fn D3DXVec2TransformArray(out: *mut D3DXVECTOR4, outs
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec2TransformCoord(pout: *mut D3DXVECTOR2, pv: *const D3DXVECTOR2, pm: *const D3DXMATRIX) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let mut v: D3DXVECTOR2 = *pv;
     let mut norm: FLOAT = 0.0;
 
@@ -1833,6 +1911,7 @@ pub unsafe extern "system" fn D3DXVec2TransformCoord(pout: *mut D3DXVECTOR2, pv:
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec2TransformCoordArray(out: *mut D3DXVECTOR2, outstride: UINT, in_0: *const D3DXVECTOR2, instride: UINT, matrix: *const D3DXMATRIX, elements: UINT) -> *mut D3DXVECTOR2 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec2TransformCoord(
@@ -1850,6 +1929,7 @@ pub unsafe extern "system" fn D3DXVec2TransformNormal(
     pv: *const D3DXVECTOR2,
     pm: *const D3DXMATRIX,
 ) -> *mut D3DXVECTOR2 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let v = *pv;
 
     (*pout).x = (*pm).__bindgen_anon_1.m[0][0] * v.x
@@ -1868,6 +1948,7 @@ pub unsafe extern "system" fn D3DXVec2TransformNormalArray(
     matrix: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR2 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec2TransformNormal(
@@ -1890,6 +1971,7 @@ pub unsafe extern "system" fn D3DXVec3BaryCentric(
     f: FLOAT,
     g: FLOAT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv1 %p, pv2 %p, pv3 %p, f %f, g %f\n", pout, pv1, pv2, pv3, f, g);
     (*pout).x = (1.0f32 - f - g) * (*pv1).x + f * (*pv2).x + g * (*pv3).x;
     (*pout).y = (1.0f32 - f - g) * (*pv1).y + f * (*pv2).y + g * (*pv3).y;
     (*pout).z = (1.0f32 - f - g) * (*pv1).z + f * (*pv2).z + g * (*pv3).z;
@@ -1904,6 +1986,7 @@ pub unsafe extern "system" fn D3DXVec3CatmullRom(
     pv3: *const D3DXVECTOR3,
     s: FLOAT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv0 %p, pv1 %p, pv2 %p, pv3 %p, s %f\n", pout, pv0, pv1, pv2, pv3, s);
     (*pout).x = 0.5f32
         * (2.0f32 * (*pv1).x
             + ((*pv2).x - (*pv0).x) * s
@@ -1930,6 +2013,7 @@ pub unsafe extern "system" fn D3DXVec3Hermite(
     pt2: *const D3DXVECTOR3,
     s: FLOAT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv1 %p, pt1 %p, pv2 %p, pt2 %p, s %f\n", pout, pv1, pt1, pv2, pt2, s);
     let mut h1: FLOAT;
     let mut h2: FLOAT;
     let mut h3: FLOAT;
@@ -1948,6 +2032,7 @@ pub unsafe extern "system" fn D3DXVec3Hermite(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec3Normalize(pout: *mut D3DXVECTOR3, pv: *const D3DXVECTOR3) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv %p\n", pout, pv);
     let norm: FLOAT;
     norm = D3DXVec3Length(pv);
     if norm == 0.0 {
@@ -1970,6 +2055,7 @@ pub unsafe extern "system" fn D3DXVec3Project(
     pview: *const D3DXMATRIX,
     pworld: *const D3DXMATRIX,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv %p, pviewport %p, pprojection %p, pview %p, pworld %p\n", pout, pv, pviewport, pprojection, pview, pworld);
     let mut m: D3DXMATRIX = core::mem::zeroed();
 
     D3DXMatrixIdentity(core::ptr::addr_of_mut!(m));
@@ -2006,6 +2092,8 @@ pub unsafe extern "system" fn D3DXVec3ProjectArray(
     world: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, viewport %p, projection %p, view %p, world %p, elements %u\n",
+        out, outstride, in_0, instride, viewport, projection, view, world, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec3Project(
@@ -2028,6 +2116,7 @@ pub unsafe extern "system" fn D3DXVec3Transform(
     pv: *const D3DXVECTOR3,
     pm: *const D3DXMATRIX,
 ) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let mut out: D3DXVECTOR4 = core::mem::zeroed();
 
     out.x = (*pm).__bindgen_anon_1.m[0][0] * (*pv).x
@@ -2059,6 +2148,7 @@ pub unsafe extern "system" fn D3DXVec3TransformArray(
     matrix: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR4 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec3Transform(
@@ -2074,6 +2164,7 @@ pub unsafe extern "system" fn D3DXVec3TransformArray(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec3TransformCoord(pout: *mut D3DXVECTOR3, pv: *const D3DXVECTOR3, pm: *const D3DXMATRIX) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let mut out: D3DXVECTOR3 = core::mem::zeroed();
     let mut norm: FLOAT;
 
@@ -2096,6 +2187,7 @@ pub unsafe extern "system" fn D3DXVec3TransformCoordArray(
     matrix: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec3TransformCoord(
@@ -2115,6 +2207,7 @@ pub unsafe extern "system" fn D3DXVec3TransformNormal(
     pv: *const D3DXVECTOR3,
     pm: *const D3DXMATRIX,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let v = *pv;
 
     (*pout).x = (*pm).__bindgen_anon_1.m[0][0] * v.x
@@ -2137,6 +2230,7 @@ pub unsafe extern "system" fn D3DXVec3TransformNormalArray(
     matrix: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec3TransformNormal(
@@ -2198,6 +2292,8 @@ pub unsafe extern "system" fn D3DXVec3UnprojectArray(
     world: *const D3DXMATRIX,
     elements: UINT,
 ) -> *mut D3DXVECTOR3 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, viewport %p, projection %p, view %p, world %p, elements %u\n",
+        out, outstride, in_0, instride, viewport, projection, view, world, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec3Unproject(
@@ -2214,6 +2310,7 @@ pub unsafe extern "system" fn D3DXVec3UnprojectArray(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec4BaryCentric(pout: *mut D3DXVECTOR4, pv1: *const D3DXVECTOR4, pv2: *const D3DXVECTOR4, pv3: *const D3DXVECTOR4, f: FLOAT, g: FLOAT) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv1 %p, pv2 %p, pv3 %p, f %f, g %f\n", pout, pv1, pv2, pv3, f, g);
     (*pout).x = (1.0f32 - f - g) * (*pv1).x + f * (*pv2).x + g * (*pv3).x;
     (*pout).y = (1.0f32 - f - g) * (*pv1).y + f * (*pv2).y + g * (*pv3).y;
     (*pout).z = (1.0f32 - f - g) * (*pv1).z + f * (*pv2).z + g * (*pv3).z;
@@ -2230,6 +2327,7 @@ pub unsafe extern "system" fn D3DXVec4CatmullRom(
     pv3: *const D3DXVECTOR4,
     s: FLOAT,
 ) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv0 %p, pv1 %p, pv2 %p, pv3 %p, s %f\n", pout, pv0, pv1, pv2, pv3, s);
     (*pout).x = 0.5f32
         * (2.0f32 * (*pv1).x
             + ((*pv2).x - (*pv0).x) * s
@@ -2286,6 +2384,7 @@ pub unsafe extern "system" fn D3DXVec4Hermite(
     pt2: *const D3DXVECTOR4,
     s: FLOAT,
 ) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv1 %p, pt1 %p, pv2 %p, pt2 %p, s %f\n", pout, pv1, pt1, pv2, pt2, s);
     let mut h1: FLOAT;
     let mut h2: FLOAT;
     let mut h3: FLOAT;
@@ -2308,6 +2407,7 @@ pub unsafe extern "system" fn D3DXVec4Normalize(
     pout: *mut D3DXVECTOR4,
     pv: *const D3DXVECTOR4,
 ) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv %p\n", pout, pv);
     let mut norm: FLOAT;
 
     norm = D3DXVec4Length(pv);
@@ -2321,6 +2421,7 @@ pub unsafe extern "system" fn D3DXVec4Normalize(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec4Transform(pout: *mut D3DXVECTOR4, pv: *const D3DXVECTOR4, pm: *const D3DXMATRIX) -> *mut D3DXVECTOR4 {
+    TRACE!("pout %p, pv %p, pm %p\n", pout, pv, pm);
     let mut out: D3DXVECTOR4 = core::mem::zeroed();
 
     out.x = (*pm).__bindgen_anon_1.m[0][0] * (*pv).x + (*pm).__bindgen_anon_1.m[1][0] * (*pv).y + (*pm).__bindgen_anon_1.m[2][0] * (*pv).z + (*pm).__bindgen_anon_1.m[3][0] * (*pv).w;
@@ -2332,6 +2433,7 @@ pub unsafe extern "system" fn D3DXVec4Transform(pout: *mut D3DXVECTOR4, pv: *con
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXVec4TransformArray(out: *mut D3DXVECTOR4, outstride: UINT, in_0: *const D3DXVECTOR4, instride: UINT, matrix: *const D3DXMATRIX, elements: UINT) -> *mut D3DXVECTOR4 {
+    TRACE!("out %p, outstride %u, in %p, instride %u, matrix %p, elements %u\n", out, outstride, in_0, instride, matrix, elements);
     let mut i: UINT = 0;
     while i < elements {
         D3DXVec4Transform(
@@ -2345,6 +2447,7 @@ pub unsafe extern "system" fn D3DXVec4TransformArray(out: *mut D3DXVECTOR4, outs
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFloat32To16Array(pout: *mut D3DXFLOAT16, pin: *const FLOAT, n: UINT) -> *mut D3DXFLOAT16 {
+    TRACE!("pout %p, pin %p, n %u\n", pout, pin, n);
     let mut i: ::core::ffi::c_uint = 0;
     while i < n {
         (*pout.add(i as usize)).value = float_32_to_16(*pin.add(i as usize)) as WORD;
@@ -2354,6 +2457,7 @@ pub unsafe extern "system" fn D3DXFloat32To16Array(pout: *mut D3DXFLOAT16, pin: 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFloat16To32Array(pout: *mut FLOAT, pin: *const D3DXFLOAT16, n: UINT) -> *mut FLOAT {
+    TRACE!("pout %p, pin %p, n %u\n", pout, pin, n);
     let mut i: UINT = 0;
 
     while i < n {
@@ -2365,6 +2469,7 @@ pub unsafe extern "system" fn D3DXFloat16To32Array(pout: *mut FLOAT, pin: *const
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHAdd(out: *mut FLOAT, order: UINT, a: *const FLOAT, b: *const FLOAT) -> *mut FLOAT {
+    TRACE!("out %p, order %u, a %p, b %p\n", out, order, a, b);
     let mut i: UINT = 0;
     while i < order.wrapping_mul(order) {
         *out.offset(i as isize) = *a.offset(i as isize) + *b.offset(i as isize);
@@ -2374,6 +2479,7 @@ pub unsafe extern "system" fn D3DXSHAdd(out: *mut FLOAT, order: UINT, a: *const 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHDot(order: UINT, a: *const FLOAT, b: *const FLOAT) -> FLOAT {
+    TRACE!("order %u, a %p, b %p\n", order, a, b);
     let mut s: FLOAT;
     let mut i: UINT;
 
@@ -2473,6 +2579,7 @@ pub unsafe extern "system" fn D3DXSHEvalConeLight(mut order: UINT, dir: *const D
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHEvalDirection(out: *mut FLOAT, order: UINT, dir: *const D3DXVECTOR3) -> *mut FLOAT {
+    TRACE!("out %p, order %u, dir %p\n", out, order, dir);
     let dirxx: FLOAT = (*dir).x * (*dir).x;
     let dirxy: FLOAT = (*dir).x * (*dir).y;
     let dirxz: FLOAT = (*dir).x * (*dir).z;
@@ -2546,6 +2653,7 @@ pub unsafe extern "system" fn D3DXSHEvalDirection(out: *mut FLOAT, order: UINT, 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHEvalDirectionalLight(order: UINT, dir: *const D3DXVECTOR3, Rintensity: FLOAT, Gintensity: FLOAT, Bintensity: FLOAT, Rout: *mut FLOAT, Gout: *mut FLOAT, Bout: *mut FLOAT) -> HRESULT {
+    TRACE!("Order %u, Vector %p, Red %f, Green %f, Blue %f, Rout %p, Gout %p, Bout %p\n", order, dir, Rintensity, Gintensity, Bintensity, Rout, Gout, Bout);
     let mut s: FLOAT;
     let mut temp: FLOAT;
     let mut j: UINT;
@@ -2587,6 +2695,7 @@ pub unsafe extern "system" fn D3DXSHEvalHemisphereLight(
     gout: *mut FLOAT,
     bout: *mut FLOAT,
 ) -> HRESULT {
+    TRACE!("order %u, dir %p, rout %p, gout %p, bout %p\n", order, dir, rout, gout, bout);
     let mut a = [0.0 as FLOAT; 2];
     let mut temp = [0.0 as FLOAT; 4];
     let mut i: UINT;
@@ -2706,6 +2815,7 @@ pub unsafe extern "system" fn D3DXSHEvalSphericalLight(order: UINT, dir: *const 
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHMultiply2(out: *mut FLOAT, a: *const FLOAT, b: *const FLOAT) -> *mut FLOAT {
+    TRACE!("out %p, a %p, b %p\n", out, a, b);
     let mut ta: FLOAT;
     let mut tb: FLOAT;
 
@@ -2721,6 +2831,7 @@ pub unsafe extern "system" fn D3DXSHMultiply2(out: *mut FLOAT, a: *const FLOAT, 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHMultiply3(out: *mut FLOAT, a: *const FLOAT, b: *const FLOAT) -> *mut FLOAT {
+    TRACE!("out %p, a %p, b %p\n", out, a, b);
     let mut t: FLOAT = 0.;
     let mut ta: FLOAT = 0.;
     let mut tb: FLOAT = 0.;
@@ -2819,6 +2930,7 @@ pub unsafe extern "system" fn D3DXSHMultiply3(out: *mut FLOAT, a: *const FLOAT, 
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHMultiply4(out: *mut FLOAT, a: *const FLOAT, b: *const FLOAT) -> *mut FLOAT {
+    TRACE!("out %p, a %p, b %p\n", out, a, b);
     let mut ta: FLOAT = 0.0;
     let mut tb: FLOAT = 0.0;
     let mut t: FLOAT = 0.0;
@@ -3160,6 +3272,7 @@ pub unsafe extern "system" fn D3DXSHRotate(
     matrix: *const D3DXMATRIX,
     in_0: *const FLOAT,
 ) -> *mut FLOAT {
+    TRACE!("out %p, order %u, matrix %p, in %p\n", out, order, matrix, in_0);
     let mut alpha: FLOAT = 0.0;
     let mut beta: FLOAT = 0.0;
     let mut gamma: FLOAT = 0.0;
@@ -3295,6 +3408,7 @@ pub unsafe extern "system" fn D3DXSHRotateZ(
     mut angle: FLOAT,
     mut in_0: *const FLOAT,
 ) -> *mut FLOAT {
+    TRACE!("out %p, order %u, angle %f, in %p\n", out, order, angle, in_0);
     let mut i: UINT;
     let mut sum: UINT = 0;
     let mut c: [FLOAT; 5] = [0.0; 5];
@@ -3356,6 +3470,7 @@ pub unsafe extern "system" fn D3DXSHRotateZ(
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXSHScale(out: *mut FLOAT, order: UINT, a: *const FLOAT, scale: FLOAT) -> *mut FLOAT {
+    TRACE!("out %p, order %u, a %p, scale %f\n", out, order, a, scale);
     let mut i: UINT = 0;
 
     while i < order.wrapping_mul(order) {
@@ -3377,6 +3492,8 @@ pub unsafe extern "system" fn D3DXIntersectTri(
     pv: *mut FLOAT,
     pdist: *mut FLOAT,
 ) -> BOOL {
+    TRACE!("p0 %p, p1 %p, p2 %p, praypos %p, praydir %p, pu %p, pv %p, pdist %p.\n",
+            p0, p1, p2, praypos, praydir, pu, pv, pdist);
     let mut m: D3DXMATRIX = core::mem::zeroed();
     let mut vec: D3DXVECTOR4 = core::mem::zeroed();
 

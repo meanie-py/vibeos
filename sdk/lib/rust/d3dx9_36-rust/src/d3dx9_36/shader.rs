@@ -102,6 +102,7 @@ unsafe extern "C" fn is_valid_bytecode(token: DWORD) -> BOOL {
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetPixelShaderProfile(device: *mut IDirect3DDevice9) -> *const core::ffi::c_char {
+    TRACE!("device %p\n", device);
     let mut caps: D3DCAPS9 = core::mem::zeroed();
 
     if device.is_null() {
@@ -153,6 +154,7 @@ pub unsafe extern "system" fn D3DXGetPixelShaderProfile(device: *mut IDirect3DDe
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderSize(byte_code: *const DWORD) -> UINT {
+    TRACE!("byte_code %p\n", byte_code);
     let mut ptr: *const DWORD = byte_code;
     if ptr.is_null() {
         return (0) as UINT;
@@ -173,10 +175,12 @@ pub unsafe extern "system" fn D3DXGetShaderSize(byte_code: *const DWORD) -> UINT
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderVersion(byte_code: *const DWORD) -> DWORD {
+    TRACE!("byte_code %p\n", byte_code);
     if !byte_code.is_null() { *byte_code } else { 0 }
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetVertexShaderProfile(device: *mut IDirect3DDevice9) -> *const core::ffi::c_char {
+    TRACE!("device %p\n", device);
     let mut caps: D3DCAPS9 = core::mem::zeroed();
 
     if device.is_null() {
@@ -431,6 +435,8 @@ unsafe extern "system" fn d3dx_include_from_file_close(iface: *mut ID3DXInclude,
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXAssembleShaderFromFileA(filename: *const ::core::ffi::c_char, defines: *const D3DXMACRO, include: *mut ID3DXInclude, flags: DWORD, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            debugstr_a(filename), defines, include, flags, shader, error_messages);
     let mut filename_w: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
     let mut len: DWORD = 0;
     let mut ret: HRESULT = 0;
@@ -454,6 +460,8 @@ pub unsafe extern "system" fn D3DXAssembleShaderFromFileA(filename: *const ::cor
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXAssembleShaderFromFileW(filename: *const WCHAR, defines: *const D3DXMACRO, include: *mut ID3DXInclude, flags: DWORD, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            debugstr_w(filename), defines, include, flags, shader, error_messages);
     let mut include_from_file: d3dx_include_from_file = core::mem::zeroed();
     let mut buffer: *const core::ffi::c_void = core::ptr::null();
     let mut len: core::ffi::c_uint = 0;
@@ -491,6 +499,8 @@ pub unsafe extern "system" fn D3DXAssembleShaderFromFileW(filename: *const WCHAR
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXAssembleShaderFromResourceA(module: HMODULE, resource: *const core::ffi::c_char, defines: *const D3DXMACRO, include: *mut ID3DXInclude, flags: DWORD, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            module, debugstr_a(resource), defines, include, flags, shader, error_messages);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut len: DWORD = 0;
     let res: HRSRC = FindResourceA(module, resource, RT_RCDATA as usize as LPCSTR);
@@ -505,6 +515,8 @@ pub unsafe extern "system" fn D3DXAssembleShaderFromResourceA(module: HMODULE, r
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXAssembleShaderFromResourceW(module: HMODULE, resource: *const WCHAR, defines: *const D3DXMACRO, include: *mut ID3DXInclude, flags: DWORD, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            module, debugstr_w(resource), defines, include, flags, shader, error_messages);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut len: DWORD = 0;
     let res: HRSRC = FindResourceW(module, resource, RT_RCDATA as LPCWSTR);
@@ -530,6 +542,9 @@ pub unsafe extern "system" fn D3DXCompileShader(
     error_msgs: *mut *mut ID3DXBuffer,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("data %s, length %u, defines %p, include %p, function %s, profile %s, flags %#lx, shader %p, error_msgs %p, constant_table %p.\n",
+            debugstr_a(data), length, defines, include, debugstr_a(function), debugstr_a(profile),
+            flags, shader, error_msgs, constant_table);
     let mut hr: HRESULT = 0;
 
     if d3dx_sdk_version() <= 36 {
@@ -599,6 +614,9 @@ pub unsafe extern "system" fn D3DXCompileShaderFromFileA(
     error_messages: *mut *mut ID3DXBuffer,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, entrypoint %s, profile %s, flags %#lx, shader %p, error_messages %p, constant_table %p.\n",
+            debugstr_a(filename), defines, include, debugstr_a(entrypoint),
+            debugstr_a(profile), flags, shader, error_messages, constant_table);
     let mut filename_w: *mut WCHAR = core::ptr::null_mut();
     let mut len: DWORD = 0;
     let mut ret: HRESULT = 0;
@@ -657,6 +675,9 @@ pub unsafe extern "system" fn D3DXCompileShaderFromFileW(
     error_messages: *mut *mut ID3DXBuffer,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, entrypoint %s, profile %s, flags %#lx, shader %p, error_messages %p, constant_table %p.\n",
+            debugstr_w(filename), defines, include, debugstr_a(entrypoint), debugstr_a(profile),
+            flags, shader, error_messages, constant_table);
     let mut include_from_file: d3dx_include_from_file = core::mem::zeroed();
     let mut filename_len: UINT;
     let mut buffer: *const core::ffi::c_void = core::ptr::null();
@@ -744,6 +765,9 @@ pub unsafe extern "system" fn D3DXCompileShaderFromResourceA(
     error_messages: *mut *mut ID3DXBuffer,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, entrypoint %s, profile %s, flags %#lx, shader %p, error_messages %p, constant_table %p.\n",
+            module, debugstr_a(resource), defines, include, debugstr_a(entrypoint), debugstr_a(profile),
+            flags, shader, error_messages, constant_table);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut res: HRSRC;
     let mut len: DWORD = 0;
@@ -782,6 +806,9 @@ pub unsafe extern "system" fn D3DXCompileShaderFromResourceW(
     error_messages: *mut *mut ID3DXBuffer,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, entrypoint %s, profile %s, flags %#lx, shader %p, error_messages %p, constant_table %p.\n",
+            module, debugstr_w(resource), defines, include, debugstr_a(entrypoint), debugstr_a(profile),
+            flags, shader, error_messages, constant_table);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut len: DWORD = 0;
 
@@ -808,6 +835,8 @@ pub unsafe extern "system" fn D3DXCompileShaderFromResourceW(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPreprocessShader(data: *const core::ffi::c_char, data_len: UINT, defines: *const D3DXMACRO, include: *mut ID3DXInclude, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("data %s, data_len %u, defines %p, include %p, shader %p, error_messages %p.\n",
+            debugstr_a(data), data_len, defines, include, shader, error_messages);
     return D3DPreprocess(data as *const core::ffi::c_void, data_len as SIZE_T, core::ptr::null(), defines as *const D3D_SHADER_MACRO, include as *mut ID3DInclude, shader as *mut *mut ID3DBlob, error_messages as *mut *mut ID3DBlob);
 }
 
@@ -819,6 +848,8 @@ pub unsafe extern "system" fn D3DXPreprocessShaderFromFileA(
     mut shader: *mut *mut ID3DXBuffer,
     mut error_messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, shader %p, error_messages %p.\n",
+            debugstr_a(filename), defines, include, shader, error_messages);
     let mut filename_w: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
     let mut len: DWORD = 0;
     let mut ret: HRESULT = 0;
@@ -860,6 +891,8 @@ pub unsafe extern "system" fn D3DXPreprocessShaderFromFileW(
     mut shader: *mut *mut ID3DXBuffer,
     mut error_messages: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("filename %s, defines %p, include %p, shader %p, error_messages %p.\n",
+            debugstr_w(filename), defines, include, shader, error_messages);
     let mut include_from_file: d3dx_include_from_file = d3dx_include_from_file {
         ID3DXInclude_iface: ID3DXInclude {
             lpVtbl: ::core::ptr::null::<ID3DXIncludeVtbl>(),
@@ -931,6 +964,8 @@ pub unsafe extern "system" fn D3DXPreprocessShaderFromFileW(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPreprocessShaderFromResourceA(module: HMODULE, resource: *const core::ffi::c_char, defines: *const D3DXMACRO, include: *mut ID3DXInclude, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, shader %p, error_messages %p.\n",
+            module, debugstr_a(resource), defines, include, shader, error_messages);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut res: HRSRC = core::ptr::null_mut();
     let mut len: DWORD = 0;
@@ -947,6 +982,8 @@ pub unsafe extern "system" fn D3DXPreprocessShaderFromResourceA(module: HMODULE,
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXPreprocessShaderFromResourceW(module: HMODULE, resource: *const WCHAR, defines: *const D3DXMACRO, include: *mut ID3DXInclude, shader: *mut *mut ID3DXBuffer, error_messages: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("module %p, resource %s, defines %p, include %p, shader %p, error_messages %p.\n",
+            module, debugstr_w(resource), defines, include, shader, error_messages);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut len: DWORD = 0;
     let res: HRSRC = FindResourceW(module, resource, RT_RCDATA as usize as LPCWSTR);
@@ -1001,6 +1038,7 @@ unsafe extern "C" fn get_constant_element_by_name(
     constant: *mut ctab_constant,
     name: *const core::ffi::c_char,
 ) -> *mut ctab_constant {
+    TRACE!("constant %p, name %s\n", constant, debugstr_a(name));
     let mut part: *const core::ffi::c_char;
     let mut element: UINT;
 
@@ -1182,6 +1220,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_QueryInterface(iface: *mut ID3D
 unsafe extern "system" fn ID3DXConstantTableImpl_AddRef(iface: *mut ID3DXConstantTable) -> ULONG {
     let table: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*table).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", table, refcount);
 
     return refcount;
 }
@@ -1189,6 +1228,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_AddRef(iface: *mut ID3DXConstan
 unsafe extern "system" fn ID3DXConstantTableImpl_Release(iface: *mut ID3DXConstantTable) -> ULONG {
     let table: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*table).ref_) as *mut LONG) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", table, refcount);
 
     if refcount == 0 {
         free_constant_table(table);
@@ -1198,6 +1238,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_Release(iface: *mut ID3DXConsta
     refcount
 }
 unsafe extern "system" fn ID3DXConstantTableImpl_GetBufferPointer(iface: *mut ID3DXConstantTable) -> *mut core::ffi::c_void {
+    TRACE!("iface %p.\n", iface);
     let table: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return (*table).ctab as *mut core::ffi::c_void;
@@ -1205,11 +1246,13 @@ unsafe extern "system" fn ID3DXConstantTableImpl_GetBufferPointer(iface: *mut ID
 
 unsafe extern "system" fn ID3DXConstantTableImpl_GetBufferSize(iface: *mut ID3DXConstantTable) -> DWORD {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
+    TRACE!("(%p)->()\n", This);
     return (*This).size;
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_GetDesc(iface: *mut ID3DXConstantTable, desc: *mut D3DXCONSTANTTABLE_DESC) -> HRESULT {
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
+    TRACE!("(%p)->(%p)\n", This, desc);
 
     if desc.is_null() {
         return D3DERR_INVALIDCALL;
@@ -2055,35 +2098,41 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetValue(iface: *mut ID3DXConst
     }
 }
 unsafe extern "system" fn ID3DXConstantTableImpl_SetBool(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, b: BOOL) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, b %d\n", iface, device, constant, b);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_scalar(This, device, constant, core::ptr::addr_of!(b) as *const ::core::ffi::c_void, D3DXPT_BOOL);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetBoolArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, b: *const BOOL, count: UINT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, b %p, count %d\n", iface, device, constant, b, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_scalar_array(This, device, constant, b as *const ::core::ffi::c_void, count, D3DXPT_BOOL);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetInt(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, n: INT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, n %d\n", iface, device, constant, n);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_scalar(This, device, constant, core::ptr::addr_of!(n) as *const ::core::ffi::c_void, D3DXPT_INT);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetIntArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, n: *const INT, count: UINT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, n %p, count %d\n", iface, device, constant, n, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     return set_scalar_array(This, device, constant, n as *const ::core::ffi::c_void, count, D3DXPT_INT);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetFloat(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, mut f: f32) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, f %f\n", iface, device, constant, f);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_scalar(This, device, constant, core::ptr::addr_of_mut!(f) as *const ::core::ffi::c_void, D3DXPT_FLOAT);
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetFloatArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, f: *const f32, count: UINT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, f %p, count %d\n", iface, device, constant, f, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     return set_scalar_array(This, device, constant, f as *const ::core::ffi::c_void, count, D3DXPT_FLOAT);
 }
@@ -2094,6 +2143,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetVector(
     constant: D3DXHANDLE,
     vector: *const D3DXVECTOR4,
 ) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, vector %p\n", iface, device, constant, vector);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     return set_vector(This, device, constant, vector as *const ::core::ffi::c_void, D3DXPT_FLOAT);
 }
@@ -2105,6 +2155,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetVectorArray(
     vector: *const D3DXVECTOR4,
     count: UINT,
 ) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, vector %p, count %u\n", iface, device, constant, vector, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     set_vector_array(
         This,
@@ -2117,6 +2168,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetVectorArray(
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrix(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, matrix %p\n", iface, device, constant, matrix);
     let mut This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, (FALSE) as BOOL);
 }
@@ -2134,6 +2186,7 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixPointerArray(
     matrix: *mut *const D3DXMATRIX,
     count: UINT,
 ) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, matrix %p, count %u)\n", iface, device, constant, matrix, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_matrix_pointer_array(
@@ -2152,15 +2205,18 @@ unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTranspose(
     constant: D3DXHANDLE,
     matrix: *const D3DXMATRIX,
 ) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, matrix %p\n", iface, device, constant, matrix);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, 1, (TRUE) as BOOL)
 }
 
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTransposeArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *const D3DXMATRIX, count: UINT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, matrix %p, count %u\n", iface, device, constant, matrix, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
     return set_matrix_array(This, device, constant, matrix as *const ::core::ffi::c_void, count, (TRUE) as BOOL);
 }
 unsafe extern "system" fn ID3DXConstantTableImpl_SetMatrixTransposePointerArray(iface: *mut ID3DXConstantTable, device: *mut IDirect3DDevice9, constant: D3DXHANDLE, matrix: *mut *const D3DXMATRIX, count: UINT) -> HRESULT {
+    TRACE!("iface %p, device %p, constant %p, matrix %p, count %u)\n", iface, device, constant, matrix, count);
     let This: *mut ID3DXConstantTableImpl = impl_from_ID3DXConstantTable(iface);
 
     return set_matrix_pointer_array(This, device, constant, matrix as *mut *const core::ffi::c_void, count, (TRUE) as BOOL);
@@ -2493,6 +2549,7 @@ pub unsafe extern "system" fn D3DXGetShaderConstantTable(
     byte_code: *const DWORD,
     constant_table: *mut *mut ID3DXConstantTable,
 ) -> HRESULT {
+    TRACE!("(%p, %p): Forwarded to D3DXGetShaderConstantTableEx\n", byte_code, constant_table);
     D3DXGetShaderConstantTableEx(byte_code, 0 as DWORD, constant_table)
 }
 unsafe extern "C" fn impl_from_ID3DXFragmentLinker(iface: *mut ID3DXFragmentLinker) -> *mut d3dx9_fragment_linker {
@@ -2516,6 +2573,7 @@ unsafe extern "system" fn d3dx9_fragment_linker_QueryInterface(iface: *mut ID3DX
 unsafe extern "system" fn d3dx9_fragment_linker_AddRef(iface: *mut ID3DXFragmentLinker) -> ULONG {
     let linker: *mut d3dx9_fragment_linker = impl_from_ID3DXFragmentLinker(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*linker).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", linker, refcount);
 
     return refcount;
 }
@@ -2523,6 +2581,7 @@ unsafe extern "system" fn d3dx9_fragment_linker_AddRef(iface: *mut ID3DXFragment
 unsafe extern "system" fn d3dx9_fragment_linker_Release(iface: *mut ID3DXFragmentLinker) -> ULONG {
     let linker: *mut d3dx9_fragment_linker = impl_from_ID3DXFragmentLinker(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*linker).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", linker, refcount);
 
     if refcount == 0 {
         IDirect3DDevice9_Release((*linker).device);
@@ -2645,6 +2704,7 @@ pub unsafe extern "system" fn D3DXCreateFragmentLinkerEx(
     flags: DWORD,
     linker: *mut *mut ID3DXFragmentLinker,
 ) -> HRESULT {
+    TRACE!("device %p, size %u, flags %#lx, linker %p.\n", device, size, flags, linker);
     let mut object: *mut d3dx9_fragment_linker = core::ptr::null_mut();
 
     object = calloc(1 as usize, core::mem::size_of::<d3dx9_fragment_linker>()) as *mut d3dx9_fragment_linker;
@@ -2670,6 +2730,7 @@ pub unsafe extern "system" fn D3DXCreateFragmentLinker(
     size: UINT,
     linker: *mut *mut ID3DXFragmentLinker,
 ) -> HRESULT {
+    TRACE!("device %p, size %u, linker %p.\n", device, size, linker);
     return D3DXCreateFragmentLinkerEx(device, size, 0, linker);
 }
 
@@ -2679,6 +2740,7 @@ pub unsafe extern "system" fn D3DXGetShaderSamplers(
     samplers: *mut *const core::ffi::c_char,
     count: *mut UINT,
 ) -> HRESULT {
+    TRACE!("byte_code %p, samplers %p, count %p\n", byte_code, samplers, count);
     let mut i: UINT = 0;
     let mut sampler_count: UINT = 0;
     let mut size: UINT;
@@ -2743,6 +2805,7 @@ pub unsafe extern "system" fn D3DXGetShaderSamplers(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXDisassembleShader(shader: *const DWORD, colorcode: BOOL, comments: *const core::ffi::c_char, buffer: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("shader %p, colorcode %d, comments %s, buffer %p.\n", shader, colorcode, debugstr_a(comments), buffer);
     D3DDisassemble(shader as *const core::ffi::c_void, D3DXGetShaderSize(shader) as SIZE_T, (if colorcode != 0 { D3D_DISASM_ENABLE_COLOR_CODE } else { 0 }) as UINT, comments, buffer as *mut *mut ID3DBlob)
 }
 unsafe extern "C" fn impl_from_ID3DXTextureShader(iface: *mut ID3DXTextureShader) -> *mut d3dx9_texture_shader {
@@ -2766,12 +2829,14 @@ unsafe extern "system" fn d3dx9_texture_shader_QueryInterface(iface: *mut ID3DXT
 unsafe extern "system" fn d3dx9_texture_shader_AddRef(iface: *mut ID3DXTextureShader) -> ULONG {
     let texture_shader: *mut d3dx9_texture_shader = impl_from_ID3DXTextureShader(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture_shader).ref_) as *mut core::ffi::c_long) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", texture_shader, refcount);
 
     return refcount;
 }
 unsafe extern "system" fn d3dx9_texture_shader_Release(iface: *mut ID3DXTextureShader) -> ULONG {
     let texture_shader: *mut d3dx9_texture_shader = impl_from_ID3DXTextureShader(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*texture_shader).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", texture_shader, refcount);
 
     if refcount == 0 {
         if !(*texture_shader).byte_code.is_null() {
@@ -2786,6 +2851,7 @@ unsafe extern "system" fn d3dx9_texture_shader_Release(iface: *mut ID3DXTextureS
 }
 
 unsafe extern "system" fn d3dx9_texture_shader_GetFunction(iface: *mut ID3DXTextureShader, function: *mut *mut ID3DXBuffer) -> HRESULT {
+    TRACE!("iface %p, function %p.\n", iface, function);
     let texture_shader: *mut d3dx9_texture_shader = impl_from_ID3DXTextureShader(iface);
     *function = (*texture_shader).byte_code as *mut ID3DXBuffer;
     ID3DXBuffer_AddRef(*function);
@@ -2984,6 +3050,7 @@ unsafe extern "C" fn unsafe_impl_from_ID3DXTextureShader(iface: *mut ID3DXTextur
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXCreateTextureShader(function: *const DWORD, texture_shader: *mut *mut ID3DXTextureShader) -> HRESULT {
+    TRACE!("function %p, texture_shader %p.\n", function, texture_shader);
     let mut object: *mut d3dx9_texture_shader = core::ptr::null_mut();
     let mut size: UINT;
     let mut hr: HRESULT;
@@ -3126,6 +3193,7 @@ pub unsafe extern "system" fn texture_shader_fill_3d(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFillTextureTX(texture: *mut IDirect3DTexture9, texture_shader: *mut ID3DXTextureShader) -> HRESULT {
+    TRACE!("texture %p, texture_shader %p.\n", texture, texture_shader);
     let shader: *mut d3dx9_texture_shader = unsafe_impl_from_ID3DXTextureShader(texture_shader);
 
     return D3DXFillTexture(
@@ -3137,6 +3205,7 @@ pub unsafe extern "system" fn D3DXFillTextureTX(texture: *mut IDirect3DTexture9,
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFillCubeTextureTX(cube: *mut IDirect3DCubeTexture9, texture_shader: *mut ID3DXTextureShader) -> HRESULT {
+    TRACE!("cube %p, texture_shader %p.\n", cube, texture_shader);
     let shader: *mut d3dx9_texture_shader = unsafe_impl_from_ID3DXTextureShader(texture_shader);
     D3DXFillCubeTexture(
         cube,
@@ -3366,11 +3435,13 @@ unsafe extern "C" fn get_shader_semantics(mut byte_code: *const DWORD, mut seman
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderInputSemantics(byte_code: *const DWORD, semantics: *mut D3DXSEMANTIC, count: *mut UINT) -> HRESULT {
+    TRACE!("byte_code %p, semantics %p, count %p.\n", byte_code, semantics, count);
     return get_shader_semantics(byte_code, semantics, count, (FALSE) as BOOL);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetShaderOutputSemantics(byte_code: *const DWORD, semantics: *mut D3DXSEMANTIC, count: *mut UINT) -> HRESULT {
+    TRACE!("byte_code %p, semantics %p, count %p.\n", byte_code, semantics, count);
     get_shader_semantics(byte_code, semantics, count, (TRUE) as BOOL)
 }
 

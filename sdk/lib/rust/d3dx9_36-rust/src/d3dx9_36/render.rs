@@ -189,6 +189,7 @@ unsafe extern "system" fn D3DXRenderToSurface_Release(iface: *mut ID3DXRenderToS
 }
 
 unsafe extern "system" fn D3DXRenderToSurface_GetDevice(iface: *mut ID3DXRenderToSurface, device: *mut *mut IDirect3DDevice9) -> HRESULT {
+    TRACE!("iface %p, device %p.\n", iface, device);
     let render: *mut render_to_surface = impl_from_ID3DXRenderToSurface(iface);
     if device.is_null() {
         return D3DERR_INVALIDCALL;
@@ -198,6 +199,7 @@ unsafe extern "system" fn D3DXRenderToSurface_GetDevice(iface: *mut ID3DXRenderT
     return D3D_OK;
 }
 unsafe extern "system" fn D3DXRenderToSurface_GetDesc(iface: *mut ID3DXRenderToSurface, desc: *mut D3DXRTS_DESC) -> HRESULT {
+    TRACE!("iface %p, desc %p.\n", iface, desc);
     let render: *mut render_to_surface = impl_from_ID3DXRenderToSurface(iface);
     if desc.is_null() {
         return D3DERR_INVALIDCALL;
@@ -210,6 +212,7 @@ unsafe extern "system" fn D3DXRenderToSurface_BeginScene(
     surface: *mut IDirect3DSurface9,
     viewport: *const D3DVIEWPORT9,
 ) -> HRESULT {
+    TRACE!("iface %p, surface %p, viewport %p.\n", iface, surface, viewport);
     let render: *mut render_to_surface = impl_from_ID3DXRenderToSurface(iface);
     let mut i: core::ffi::c_uint;
     let mut device: *mut IDirect3DDevice9 = core::ptr::null_mut();
@@ -415,6 +418,8 @@ pub unsafe extern "system" fn D3DXCreateRenderToSurface(
     depth_stencil_format: D3DFORMAT,
     out: *mut *mut ID3DXRenderToSurface,
 ) -> HRESULT {
+    TRACE!("device %p, width %u, height %u, format %#x, depth_stencil %#x, depth_stencil_format %#x, out %p.\n",
+            device, width, height, format, depth_stencil, depth_stencil_format, out);
     let mut hr: HRESULT;
     let mut render: *mut render_to_surface;
 
@@ -526,6 +531,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_GetDevice(
     iface: *mut ID3DXRenderToEnvMap,
     device: *mut *mut IDirect3DDevice9,
 ) -> HRESULT {
+    TRACE!("iface %p, device %p.\n", iface, device);
     let render: *mut render_to_envmap = impl_from_ID3DXRenderToEnvMap(iface);
 
     if device.is_null() {
@@ -538,6 +544,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_GetDevice(
 }
 
 unsafe extern "system" fn D3DXRenderToEnvMap_GetDesc(iface: *mut ID3DXRenderToEnvMap, desc: *mut D3DXRTE_DESC) -> HRESULT {
+    TRACE!("iface %p, desc %p.\n", iface, desc);
     let render: *mut render_to_envmap = impl_from_ID3DXRenderToEnvMap(iface);
     if desc.is_null() {
         return D3DERR_INVALIDCALL;
@@ -550,6 +557,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_BeginCube(
     iface: *mut ID3DXRenderToEnvMap,
     texture: *mut IDirect3DCubeTexture9,
 ) -> HRESULT {
+    TRACE!("iface %p, texture %p.\n", iface, texture);
     let render: *mut render_to_envmap = impl_from_ID3DXRenderToEnvMap(iface);
     let mut hr: HRESULT = 0;
     let mut level_desc: D3DSURFACE_DESC = core::mem::zeroed();
@@ -654,6 +662,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_Face(
     face: D3DCUBEMAP_FACES,
     filter: DWORD,
 ) -> HRESULT {
+    TRACE!("iface %p, face %u, filter %#lx.\n", iface, face, filter);
     let render: *mut render_to_envmap = impl_from_ID3DXRenderToEnvMap(iface);
     let mut hr: HRESULT = 0;
     let mut i: ::core::ffi::c_uint = 0;
@@ -731,6 +740,7 @@ unsafe extern "system" fn D3DXRenderToEnvMap_Face(
 }
 
 unsafe extern "system" fn D3DXRenderToEnvMap_End(iface: *mut ID3DXRenderToEnvMap, filter: DWORD) -> HRESULT {
+    TRACE!("iface %p, filter %#lx.\n", iface, filter);
     let render: *mut render_to_envmap = impl_from_ID3DXRenderToEnvMap(iface);
 
     if (*render).state as ::core::ffi::c_uint == INITIAL as ::core::ffi::c_uint {
@@ -797,6 +807,8 @@ pub unsafe extern "system" fn D3DXCreateRenderToEnvMap(
     depth_stencil_format: D3DFORMAT,
     out: *mut *mut ID3DXRenderToEnvMap,
 ) -> HRESULT {
+    TRACE!("(%p, %u, %u, %#x, %d, %#x, %p)\n", device, size, mip_levels,
+            format, depth_stencil, depth_stencil_format, out);
     let mut hr: HRESULT;
     let mut render: *mut render_to_envmap;
 

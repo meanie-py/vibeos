@@ -46,12 +46,14 @@ unsafe extern "system" fn ID3DXBufferImpl_Release(iface: *mut ID3DXBuffer) -> UL
     ref_0
 }
 unsafe extern "system" fn ID3DXBufferImpl_GetBufferPointer(iface: *mut ID3DXBuffer) -> *mut core::ffi::c_void {
+    TRACE!("iface %p\n", iface);
     let This: *mut ID3DXBufferImpl = impl_from_ID3DXBuffer(iface);
 
     (*This).buffer
 }
 
 unsafe extern "system" fn ID3DXBufferImpl_GetBufferSize(iface: *mut ID3DXBuffer) -> DWORD {
+    TRACE!("iface %p\n", iface);
     let This: *mut ID3DXBufferImpl = impl_from_ID3DXBuffer(iface);
     (*This).size
 }

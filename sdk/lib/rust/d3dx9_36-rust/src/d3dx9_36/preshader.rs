@@ -2047,6 +2047,7 @@ unsafe extern "C" fn d3dx_free_preshader(pres: *mut d3dx_preshader) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3dx_free_param_eval(peval: *mut d3dx_param_eval) {
+    TRACE!("peval %p.\n", peval);
     if peval.is_null() {
         return;
     }
@@ -2551,6 +2552,7 @@ pub unsafe extern "C" fn is_param_eval_input_dirty(peval: *mut d3dx_param_eval, 
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, param: *const d3dx_parameter, param_value: *mut ::core::ffi::c_void) -> HRESULT {
+    TRACE!("peval %p, param %p, param_value %p.\n", peval, param, param_value);
     let mut hr: HRESULT = 0;
     let mut i: core::ffi::c_uint = 0;
     let mut elements: core::ffi::c_uint = 0;
@@ -2601,6 +2603,7 @@ pub unsafe extern "C" fn d3dx_evaluate_parameter(peval: *mut d3dx_param_eval, pa
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3dx_param_eval_set_shader_constants(manager: *mut ID3DXEffectStateManager, device: *mut IDirect3DDevice9, peval: *mut d3dx_param_eval, update_all: BOOL) -> HRESULT {
+    TRACE!("device %p, peval %p, param_type %u.\n", device, peval, (*peval).param_type);
     let mut hr: HRESULT;
     let pres: *mut d3dx_preshader = core::ptr::addr_of_mut!((*peval).pres);
     let rs: *mut d3dx_regstore = core::ptr::addr_of_mut!((*pres).regs);

@@ -34,6 +34,7 @@ unsafe extern "system" fn d3dx9_line_QueryInterface(iface: *mut ID3DXLine, riid:
 unsafe extern "system" fn d3dx9_line_AddRef(iface: *mut ID3DXLine) -> ULONG {
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     let refcount: ULONG = InterlockedIncrement(&raw mut (*line).ref_) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", line, refcount);
 
     refcount
 }
@@ -41,6 +42,7 @@ unsafe extern "system" fn d3dx9_line_AddRef(iface: *mut ID3DXLine) -> ULONG {
 unsafe extern "system" fn d3dx9_line_Release(iface: *mut ID3DXLine) -> ULONG {
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*line).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", line, refcount);
 
     if refcount == 0 {
         IDirect3DDevice9_Release((*line).device);
@@ -51,6 +53,7 @@ unsafe extern "system" fn d3dx9_line_Release(iface: *mut ID3DXLine) -> ULONG {
 }
 
 unsafe extern "system" fn d3dx9_line_GetDevice(iface: *mut ID3DXLine, device: *mut *mut IDirect3DDevice9) -> HRESULT {
+    TRACE!("iface %p, device %p.\n", iface, device);
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     if device.is_null() {
         return D3DERR_INVALIDCALL;
@@ -60,6 +63,7 @@ unsafe extern "system" fn d3dx9_line_GetDevice(iface: *mut ID3DXLine, device: *m
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_line_Begin(iface: *mut ID3DXLine) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     let mut identity: D3DXMATRIX = core::mem::zeroed();
     let mut projection: D3DXMATRIX = core::mem::zeroed();
@@ -160,10 +164,12 @@ unsafe extern "system" fn d3dx9_line_SetPatternScale(
     E_NOTIMPL
 }
 unsafe extern "system" fn d3dx9_line_GetPatternScale(iface: *mut ID3DXLine) -> FLOAT {
+    FIXME!("iface %p stub!\n", iface);
     return 1.0f32;
 }
 
 unsafe extern "system" fn d3dx9_line_SetWidth(iface: *mut ID3DXLine, width: FLOAT) -> HRESULT {
+    TRACE!("iface %p, width %.8e.\n", iface, width);
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     if width <= 0.0f32 {
         return D3DERR_INVALIDCALL;
@@ -173,6 +179,7 @@ unsafe extern "system" fn d3dx9_line_SetWidth(iface: *mut ID3DXLine, width: FLOA
 }
 
 unsafe extern "system" fn d3dx9_line_GetWidth(iface: *mut ID3DXLine) -> FLOAT {
+    TRACE!("iface %p.\n", iface);
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
 
     (*line).width
@@ -201,6 +208,7 @@ unsafe extern "system" fn d3dx9_line_GetGLLines(iface: *mut ID3DXLine) -> BOOL {
 }
 
 unsafe extern "system" fn d3dx9_line_End(iface: *mut ID3DXLine) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let line: *mut d3dx9_line = impl_from_ID3DXLine(iface);
     if (*line).state.is_null() {
         return D3DERR_INVALIDCALL;
@@ -227,6 +235,7 @@ pub unsafe extern "system" fn D3DXCreateLine(
     device: *mut IDirect3DDevice9,
     line: *mut *mut ID3DXLine,
 ) -> HRESULT {
+    TRACE!("device %p, line %p.\n", device, line);
     let mut object: *mut d3dx9_line = core::ptr::null_mut();
     if device.is_null() || line.is_null() {
         return D3DERR_INVALIDCALL;

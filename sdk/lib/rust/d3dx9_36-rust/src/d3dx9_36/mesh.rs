@@ -3640,6 +3640,7 @@ unsafe extern "system" fn d3dx9_mesh_QueryInterface(iface: *mut ID3DXMesh, riid:
 unsafe extern "system" fn d3dx9_mesh_AddRef(iface: *mut ID3DXMesh) -> ULONG {
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*mesh).ref_)) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", mesh, refcount);
 
     return refcount;
 }
@@ -3647,6 +3648,7 @@ unsafe extern "system" fn d3dx9_mesh_AddRef(iface: *mut ID3DXMesh) -> ULONG {
 unsafe extern "system" fn d3dx9_mesh_Release(iface: *mut ID3DXMesh) -> ULONG {
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*mesh).ref_)) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", mesh, refcount);
 
     if refcount == 0 {
         IDirect3DIndexBuffer9_Release((*mesh).index_buffer);
@@ -3735,17 +3737,20 @@ unsafe extern "system" fn d3dx9_mesh_DrawSubset(iface: *mut ID3DXMesh, attrib_id
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetNumFaces(iface: *mut ID3DXMesh) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     return (*mesh).numfaces;
 }
 unsafe extern "system" fn d3dx9_mesh_GetNumVertices(iface: *mut ID3DXMesh) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     return (*mesh).numvertices;
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetFVF(iface: *mut ID3DXMesh) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     return (*mesh).fvf;
@@ -3759,6 +3764,7 @@ unsafe extern "C" fn copy_declaration(dst: *mut D3DVERTEXELEMENT9, src: *const D
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetDeclaration(iface: *mut ID3DXMesh, declaration: *mut D3DVERTEXELEMENT9) -> HRESULT {
+    TRACE!("iface %p, declaration %p.\n", iface, declaration);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     if declaration.is_null() {
@@ -3771,17 +3777,20 @@ unsafe extern "system" fn d3dx9_mesh_GetDeclaration(iface: *mut ID3DXMesh, decla
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetNumBytesPerVertex(iface: *mut ID3DXMesh) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     (*mesh).vertex_declaration_size as DWORD
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetOptions(iface: *mut ID3DXMesh) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     (*mesh).options
 }
 unsafe extern "system" fn d3dx9_mesh_GetDevice(iface: *mut ID3DXMesh, device: *mut *mut IDirect3DDevice9) -> HRESULT {
+    TRACE!("iface %p, device %p.\n", iface, device);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     if device.is_null() {
         return D3DERR_INVALIDCALL;
@@ -3798,6 +3807,8 @@ unsafe extern "system" fn d3dx9_mesh_CloneMeshFVF(
     device: *mut IDirect3DDevice9,
     clone_mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("iface %p, options %#lx, fvf %#lx, device %p, clone_mesh %p.\n",
+            iface, options, fvf, device, clone_mesh);
     let mut hr: HRESULT;
     let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
@@ -4494,6 +4505,7 @@ unsafe extern "system" fn d3dx9_mesh_CloneMesh(iface: *mut ID3DXMesh, options: D
 }
 
 unsafe extern "system" fn d3dx9_mesh_GetVertexBuffer(iface: *mut ID3DXMesh, vertex_buffer: *mut *mut IDirect3DVertexBuffer9) -> HRESULT {
+    TRACE!("iface %p, vertex_buffer %p.\n", iface, vertex_buffer);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     if vertex_buffer.is_null() {
         return D3DERR_INVALIDCALL;
@@ -4507,6 +4519,7 @@ unsafe extern "system" fn d3dx9_mesh_GetIndexBuffer(
     iface: *mut ID3DXMesh,
     index_buffer: *mut *mut IDirect3DIndexBuffer9,
 ) -> HRESULT {
+    TRACE!("iface %p, index_buffer %p.\n", iface, index_buffer);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     if index_buffer.is_null() {
         return D3DERR_INVALIDCALL;
@@ -4516,25 +4529,31 @@ unsafe extern "system" fn d3dx9_mesh_GetIndexBuffer(
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_mesh_LockVertexBuffer(iface: *mut ID3DXMesh, flags: DWORD, data: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("iface %p, flags %#lx, data %p.\n", iface, flags, data);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     IDirect3DVertexBuffer9_Lock((*mesh).vertex_buffer, 0, 0, data, flags)
 }
 unsafe extern "system" fn d3dx9_mesh_UnlockVertexBuffer(iface: *mut ID3DXMesh) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     IDirect3DVertexBuffer9_Unlock((*mesh).vertex_buffer)
 }
 
 unsafe extern "system" fn d3dx9_mesh_LockIndexBuffer(iface: *mut ID3DXMesh, flags: DWORD, data: *mut *mut core::ffi::c_void) -> HRESULT {
+    TRACE!("iface %p, flags %#lx, data %p.\n", iface, flags, data);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     IDirect3DIndexBuffer9_Lock((*mesh).index_buffer, 0, 0, data, flags)
 }
 unsafe extern "system" fn d3dx9_mesh_UnlockIndexBuffer(iface: *mut ID3DXMesh) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     IDirect3DIndexBuffer9_Unlock((*mesh).index_buffer)
 }
 unsafe extern "system" fn d3dx9_mesh_GetAttributeTable(iface: *mut ID3DXMesh, attrib_table: *mut D3DXATTRIBUTERANGE, attrib_table_size: *mut DWORD) -> HRESULT {
+    TRACE!("iface %p, attrib_table %p, attrib_table_size %p.\n",
+            iface, attrib_table, attrib_table_size);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     if !attrib_table_size.is_null() {
@@ -5297,6 +5316,7 @@ unsafe extern "system" fn d3dx9_mesh_UpdateSemantics(iface: *mut ID3DXMesh, decl
 }
 
 unsafe extern "system" fn d3dx9_mesh_LockAttributeBuffer(iface: *mut ID3DXMesh, flags: DWORD, data: *mut *mut DWORD) -> HRESULT {
+    TRACE!("iface %p, flags %#lx, data %p.\n", iface, flags, data);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
 
     InterlockedIncrement(core::ptr::addr_of_mut!((*mesh).attrib_buffer_lock_count));
@@ -5313,6 +5333,7 @@ unsafe extern "system" fn d3dx9_mesh_LockAttributeBuffer(iface: *mut ID3DXMesh, 
     D3D_OK
 }
 unsafe extern "system" fn d3dx9_mesh_UnlockAttributeBuffer(iface: *mut ID3DXMesh) -> HRESULT {
+    TRACE!("iface %p.\n", iface);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let mut lock_count: core::ffi::c_int;
 
@@ -5902,6 +5923,7 @@ unsafe extern "system" fn d3dx9_mesh_SetAttributeTable(
     attrib_table: *const D3DXATTRIBUTERANGE,
     attrib_table_size: DWORD,
 ) -> HRESULT {
+    TRACE!("iface %p, attrib_table %p, attrib_table_size %lu.\n", iface, attrib_table, attrib_table_size);
     let mesh: *mut d3dx9_mesh = impl_from_ID3DXMesh(iface);
     let mut new_table: *mut D3DXATTRIBUTERANGE = core::ptr::null_mut();
 
@@ -6047,6 +6069,7 @@ pub unsafe extern "system" fn D3DXFVFFromDeclarator(
     declaration: *const D3DVERTEXELEMENT9,
     fvf: *mut DWORD,
 ) -> HRESULT {
+    TRACE!("(%p, %p)\n", declaration, fvf);
     let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     let mut texture: ::core::ffi::c_uint;
     let mut offset: ::core::ffi::c_uint;
@@ -6279,6 +6302,7 @@ pub unsafe extern "system" fn D3DXGetFVFVertexSize(FVF: DWORD) -> UINT {
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetDeclVertexSize(decl: *const D3DVERTEXELEMENT9, stream_idx: DWORD) -> UINT {
+    TRACE!("decl %p, stream_idx %lu.\n", decl, stream_idx);
     let mut element: *const D3DVERTEXELEMENT9 = core::ptr::null();
     let mut size: UINT = 0;
 
@@ -6308,6 +6332,7 @@ pub unsafe extern "system" fn D3DXGetDeclVertexSize(decl: *const D3DVERTEXELEMEN
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXGetDeclLength(decl: *const D3DVERTEXELEMENT9) -> UINT {
+    TRACE!("decl %p\n", decl);
     let mut element: *const D3DVERTEXELEMENT9;
     element = decl;
     while (*element).Stream != 0xff {
@@ -6523,6 +6548,8 @@ pub unsafe extern "system" fn D3DXCreateMeshFVF(
     device: *mut IDirect3DDevice9,
     mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("face_count %lu, vertex_count %lu, options %#lx, fvf %#lx, device %p, mesh %p.\n",
+            face_count, vertex_count, options, fvf, device, mesh);
     let mut hr: HRESULT;
     let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
@@ -8608,6 +8635,8 @@ pub unsafe extern "system" fn D3DXLoadMeshHierarchyFromXInMemory(
     frame_hierarchy: *mut *mut D3DXFRAME,
     anim_controller: *mut *mut ID3DXAnimationController,
 ) -> HRESULT {
+    TRACE!("memory %p, memory_size %lu, options %#lx, device %p, alloc_hier %p, load_user_data %p, frame_hierarchy %p, anim_controller %p.\n", memory, memory_size, options,
+            device, alloc_hier, load_user_data, frame_hierarchy, anim_controller);
     let mut hr: HRESULT = 0;
     let mut d3dxfile: *mut ID3DXFile = core::ptr::null_mut();
     let mut enumobj: *mut ID3DXFileEnumObject = core::ptr::null_mut();
@@ -8784,6 +8813,7 @@ pub unsafe extern "system" fn D3DXFrameDestroy(
     frame: *mut D3DXFRAME,
     alloc_hier: *mut ID3DXAllocateHierarchy,
 ) -> HRESULT {
+    TRACE!("(%p, %p)\n", frame, alloc_hier);
     let mut hr: HRESULT;
     let mut last: BOOL = (FALSE) as BOOL;
 
@@ -8855,6 +8885,9 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXA(
     num_materials: *mut DWORD,
     mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("filename %s, options %#lx, device %p, adjacency %p, materials %p, effect_instances %p, num_materials %p, mesh %p.\n",
+            debugstr_a(filename), options, device, adjacency, materials,
+            effect_instances, num_materials, mesh);
     let mut filenameW: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT;
     let mut len: core::ffi::c_int;
@@ -8911,6 +8944,9 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXW(
     num_materials: *mut DWORD,
     mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("filename %s, options %#lx, device %p, adjacency %p, materials %p, effect_instances %p, num_materials %p, mesh %p.\n",
+            debugstr_w(filename), options, device, adjacency, materials,
+            effect_instances, num_materials, mesh);
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
     let mut size: DWORD = 0;
@@ -8954,6 +8990,9 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXResource(
     num_materials: *mut DWORD,
     mesh: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("module %p, name %s, type %s, options %#lx, device %p, adjacency %p, materials %p, effect_instances %p, num_materials %p, mesh %p.\n",
+            module, debugstr_a(name), debugstr_a(type_), options, device, adjacency,
+            materials, effect_instances, num_materials, mesh);
     let mut hr: HRESULT;
     let mut resinfo: HRSRC;
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
@@ -9102,6 +9141,8 @@ pub unsafe extern "system" fn D3DXLoadMeshFromXInMemory(
     num_materials_out: *mut DWORD,
     mesh_out: *mut *mut ID3DXMesh,
 ) -> HRESULT {
+    TRACE!("memory %p, memory_size %lu, options %#lx, device %p, adjacency_out %p, materials_out %p, effects_out %p, num_materials_out %p, mesh_out %p.\n", memory, memory_size, options,
+            device, adjacency_out, materials_out, effects_out, num_materials_out, mesh_out);
     let mut hr: HRESULT = 0;
     let mut d3dxfile: *mut ID3DXFile = core::ptr::null_mut();
     let mut enumobj: *mut ID3DXFileEnumObject = core::ptr::null_mut();
@@ -10101,6 +10142,7 @@ pub unsafe extern "system" fn D3DXCreateSphere(
     mesh: *mut *mut ID3DXMesh,
     adjacency: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("(%p, %f, %u, %u, %p, %p)\n", device, radius, slices, stacks, mesh, adjacency);
     let mut number_of_vertices: DWORD = 0;
     let mut number_of_faces: DWORD = 0;
     let mut hr: HRESULT = 0;
@@ -10443,6 +10485,7 @@ pub unsafe extern "system" fn D3DXCreateCylinder(
     mesh: *mut *mut ID3DXMesh,
     adjacency: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    TRACE!("(%p, %f, %f, %f, %u, %u, %p, %p)\n", device, radius1, radius2, length, slices, stacks, mesh, adjacency);
     let mut number_of_vertices: DWORD = 0;
     let mut number_of_faces: DWORD = 0;
     let mut hr: HRESULT = 0;
@@ -10765,6 +10808,7 @@ pub unsafe extern "system" fn D3DXCreateTeapot(
     mesh: *mut *mut ID3DXMesh,
     adjacency: *mut *mut ID3DXBuffer,
 ) -> HRESULT {
+    FIXME!("device %p, mesh %p, adjacency %p semi-stub.\n", device, mesh, adjacency);
     D3DXCreateSphere(device, 1.0f32, 4, 4, mesh, adjacency)
 }
 
@@ -10779,6 +10823,8 @@ pub unsafe extern "system" fn D3DXCreateTextA(
     adjacency: *mut *mut ID3DXBuffer,
     glyphmetrics: *mut GLYPHMETRICSFLOAT,
 ) -> HRESULT {
+    TRACE!("device %p, hdc %p, text %s, deviation %.8e, extrusion %.8e, mesh %p, adjacency %p, glyphmetrics %p.\n",
+            device, hdc, debugstr_a(text), deviation, extrusion, mesh, adjacency, glyphmetrics);
     let mut textW: *mut WCHAR = core::ptr::null_mut();
     let mut hr: HRESULT;
     let mut len: i32;
@@ -11880,7 +11926,7 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
 
                 ZeroMemory!(
                     &raw mut (*t2).vertex_stack as *mut ::core::ffi::c_void,
-                    ::core::mem::size_of::<word_array>(),
+                    ::core::mem::size_of_val(&(*t2).vertex_stack),
                 );
                 hr = add_vertex_index(
                     &raw mut (*t2).vertex_stack,
@@ -12839,7 +12885,7 @@ unsafe extern "C" fn weld_dec3n(to: *mut core::ffi::c_void, from: *mut core::ffi
     return FALSE as BOOL;
 }
 unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core::ffi::c_void, epsilon: FLOAT) -> BOOL {
-    const NUM_ELEM: usize = 2; // C: #define NUM_ELEM 2 ... #undef, local to this function
+    const NUM_ELEM: usize = 2; // nolint: const-contradiction (C #define NUM_ELEM 2 ... #undef, local to this fn)
     let v1_float16: *mut D3DXFLOAT16 = to as *mut D3DXFLOAT16;
     let v2_float16: *mut D3DXFLOAT16 = from as *mut D3DXFLOAT16;
     let mut diff_x: FLOAT;
@@ -12868,7 +12914,7 @@ unsafe extern "C" fn weld_float16_2(to: *mut core::ffi::c_void, from: *mut core:
     return (FALSE) as BOOL;
 }
 unsafe extern "C" fn weld_float16_4(to: *mut ::core::ffi::c_void, from: *mut ::core::ffi::c_void, epsilon: FLOAT) -> BOOL {
-    const NUM_ELEM: usize = 4; // C: #define NUM_ELEM 4 ... #undef, local to this function
+    const NUM_ELEM: usize = 4; // nolint: const-contradiction (C #define NUM_ELEM 4 ... #undef, local to this fn)
     let v1_float16: *mut D3DXFLOAT16 = to as *mut D3DXFLOAT16;
     let v2_float16: *mut D3DXFLOAT16 = from as *mut D3DXFLOAT16;
     let mut diff_x: FLOAT;
@@ -13368,6 +13414,8 @@ pub unsafe extern "system" fn D3DXOptimizeFaces(
 
 #[no_mangle]
 pub unsafe extern "system" fn D3DXOptimizeVertices(indices: *const core::ffi::c_void, face_count: UINT, vertex_count: UINT, indices_are_32bit: BOOL, vertex_remap: *mut DWORD) -> HRESULT {
+    FIXME!("indices %p, face_count %u, vertex_count %u, indices_are_32bit %#x, vertex_remap %p semi-stub.\n",
+            indices, face_count, vertex_count, indices_are_32bit, vertex_remap);
     let mut i: UINT;
 
     if indices.is_null() || face_count == 0 || vertex_count == 0 || vertex_remap.is_null() {
@@ -13992,6 +14040,7 @@ pub unsafe extern "system" fn D3DXIntersect(
     all_hits: *mut *mut ID3DXBuffer,
     count_of_hits: *mut DWORD,
 ) -> HRESULT {
+    TRACE!("mesh %p, ray_pos %p, ray_dir %p, hit %p, face_index %p, u %p, v %p, distance %p, all_hits %p, count_of_hits %p.\n", mesh, ray_pos, ray_dir, hit, face_index, u, v, distance, all_hits, count_of_hits);
     return d3dx_intersect(mesh, (FALSE) as BOOL, 0, ray_pos, ray_dir, hit, face_index, u, v, distance, all_hits, count_of_hits);
 }
 
@@ -14009,6 +14058,8 @@ pub unsafe extern "system" fn D3DXIntersectSubset(
     all_hits: *mut *mut ID3DXBuffer,
     count_of_hits: *mut DWORD,
 ) -> HRESULT {
+    TRACE!("mesh %p, attrib_id %lu, ray_pos %p, ray_dir %p, hit %p, face_index %p, u %p, v %p, distance %p, all_hits %p, count_of_hits %p.\n", mesh, attrib_id, ray_pos, ray_dir, hit, face_index, u, v,
+            distance, all_hits, count_of_hits);
     d3dx_intersect(
         mesh,
         (TRUE) as BOOL,
@@ -14074,6 +14125,7 @@ unsafe extern "C" fn empty_frame_queue(queue: *mut list) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn D3DXFrameFind(root: *const D3DXFRAME, name: *const core::ffi::c_char) -> *mut D3DXFRAME {
+    TRACE!("root frame %p, name %s.\n", root, debugstr_a(name));
     let mut found: *mut D3DXFRAME = core::ptr::null_mut();
     let mut frame: *mut D3DXFRAME = core::ptr::null_mut();
     let mut queue: list = core::mem::zeroed();

@@ -55,6 +55,7 @@ unsafe extern "system" fn d3dx9_skin_info_QueryInterface(iface: *mut ID3DXSkinIn
 unsafe extern "system" fn d3dx9_skin_info_AddRef(iface: *mut ID3DXSkinInfo) -> ULONG {
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*skin).ref_)) as ULONG;
+    TRACE!("%p increasing refcount to %lu.\n", skin, refcount);
 
     refcount
 }
@@ -62,6 +63,7 @@ unsafe extern "system" fn d3dx9_skin_info_AddRef(iface: *mut ID3DXSkinInfo) -> U
 unsafe extern "system" fn d3dx9_skin_info_Release(iface: *mut ID3DXSkinInfo) -> ULONG {
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*skin).ref_) as *mut LONG) as ULONG;
+    TRACE!("%p decreasing refcount to %lu.\n", skin, refcount);
 
     if refcount == 0 {
         let mut i: DWORD = 0;
@@ -85,6 +87,8 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneInfluence(
     vertices: *const DWORD,
     weights: *const FLOAT,
 ) -> HRESULT {
+    TRACE!("iface %p, bone_num %lu, num_influences %lu, vertices %p, weights %p.\n",
+            iface, bone_num, num_influences, vertices, weights);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let mut bone: *mut bone = core::ptr::null_mut();
     let mut new_vertices: *mut DWORD = core::ptr::null_mut();
@@ -139,6 +143,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneVertexInfluence(
 }
 
 unsafe extern "system" fn d3dx9_skin_info_GetNumBoneInfluences(iface: *mut ID3DXSkinInfo, bone_idx: DWORD) -> DWORD {
+    TRACE!("iface %p, bone_idx %lu.\n", iface, bone_idx);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     if bone_idx >= (*skin).num_bones {
         return 0;
@@ -152,6 +157,8 @@ unsafe extern "system" fn d3dx9_skin_info_GetBoneInfluence(
     vertices: *mut DWORD,
     weights: *mut FLOAT,
 ) -> HRESULT {
+    TRACE!("iface %p, bone_idx %lu, vertices %p, weights %p.\n",
+            iface, bone_idx, vertices, weights);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let mut bone: *mut bone;
 
@@ -198,6 +205,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetMaxVertexInfluences(
 }
 
 unsafe extern "system" fn d3dx9_skin_info_GetNumBones(iface: *mut ID3DXSkinInfo) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
 
     return (*skin).num_bones;
@@ -234,6 +242,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetMinBoneInfluence(mut iface: *mut ID
 }
 
 unsafe extern "system" fn d3dx9_skin_info_SetBoneName(iface: *mut ID3DXSkinInfo, bone_idx: DWORD, name: *const core::ffi::c_char) -> HRESULT {
+    TRACE!("iface %p, bone_idx %lu, name %s.\n", iface, bone_idx, debugstr_a(name));
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let mut new_name: *mut core::ffi::c_char;
 
@@ -251,6 +260,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneName(iface: *mut ID3DXSkinInfo,
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_skin_info_GetBoneName(iface: *mut ID3DXSkinInfo, bone_idx: DWORD) -> *const core::ffi::c_char {
+    TRACE!("iface %p, bone_idx %lu.\n", iface, bone_idx);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
 
     if bone_idx >= (*skin).num_bones {
@@ -260,6 +270,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetBoneName(iface: *mut ID3DXSkinInfo,
     (*(*skin).bones.add(bone_idx as usize)).name as *const core::ffi::c_char
 }
 unsafe extern "system" fn d3dx9_skin_info_SetBoneOffsetMatrix(iface: *mut ID3DXSkinInfo, bone_idx: DWORD, bone_transform: *const D3DXMATRIX) -> HRESULT {
+    TRACE!("iface %p, bone_idx %lu, bone_transform %p.\n", iface, bone_idx, bone_transform);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     if bone_idx >= (*skin).num_bones || bone_transform.is_null() {
         return D3DERR_INVALIDCALL;
@@ -268,6 +279,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetBoneOffsetMatrix(iface: *mut ID3DXS
     return D3D_OK;
 }
 unsafe extern "system" fn d3dx9_skin_info_GetBoneOffsetMatrix(iface: *mut ID3DXSkinInfo, bone_idx: DWORD) -> *mut D3DXMATRIX {
+    TRACE!("iface %p, bone_idx %lu.\n", iface, bone_idx);
     let mut skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
 
     if bone_idx >= (*skin).num_bones {
@@ -278,6 +290,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetBoneOffsetMatrix(iface: *mut ID3DXS
 }
 
 unsafe extern "system" fn d3dx9_skin_info_Clone(iface: *mut ID3DXSkinInfo, skin_info: *mut *mut ID3DXSkinInfo) -> HRESULT {
+    TRACE!("iface %p, skin_info %p.\n", iface, skin_info);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let mut i: DWORD;
     let mut hr: HRESULT;
@@ -345,6 +358,7 @@ unsafe extern "system" fn d3dx9_skin_info_Remap(
 }
 
 unsafe extern "system" fn d3dx9_skin_info_SetFVF(iface: *mut ID3DXSkinInfo, fvf: DWORD) -> HRESULT {
+    TRACE!("iface %p, fvf %#lx.\n", iface, fvf);
     let mut hr: HRESULT;
     let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
@@ -400,6 +414,7 @@ unsafe extern "system" fn d3dx9_skin_info_SetDeclaration(iface: *mut ID3DXSkinIn
 }
 
 unsafe extern "system" fn d3dx9_skin_info_GetFVF(iface: *mut ID3DXSkinInfo) -> DWORD {
+    TRACE!("iface %p.\n", iface);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
 
     (*skin).fvf
@@ -409,6 +424,7 @@ unsafe extern "system" fn d3dx9_skin_info_GetDeclaration(
     iface: *mut ID3DXSkinInfo,
     declaration: *mut D3DVERTEXELEMENT9,
 ) -> HRESULT {
+    TRACE!("iface %p, declaration %p.\n", iface, declaration);
     let skin: *mut d3dx9_skin_info = impl_from_ID3DXSkinInfo(iface);
     let mut count: UINT = 0 as UINT;
     loop {
@@ -549,6 +565,8 @@ pub unsafe extern "system" fn D3DXCreateSkinInfo(
     bone_count: DWORD,
     skin_info: *mut *mut ID3DXSkinInfo,
 ) -> HRESULT {
+    TRACE!("vertex_count %lu, declaration %p, bone_count %lu, skin_info %p.\n",
+            vertex_count, declaration, bone_count, skin_info);
     let mut hr: HRESULT;
     static empty_declaration: D3DVERTEXELEMENT9 = D3DDECL_END();
     let mut object: *mut d3dx9_skin_info = core::ptr::null_mut();
@@ -609,6 +627,8 @@ pub unsafe extern "system" fn D3DXCreateSkinInfoFVF(
     bone_count: DWORD,
     skin_info: *mut *mut ID3DXSkinInfo,
 ) -> HRESULT {
+    TRACE!("vertex_count %lu, fvf %#lx, bone_count %lu, skin_info %p.\n",
+            vertex_count, fvf, bone_count, skin_info);
     let mut hr: HRESULT;
     let mut declaration: [D3DVERTEXELEMENT9; (MAX_FVF_DECL_SIZE) as _] = core::mem::zeroed();
 
