@@ -21,6 +21,7 @@ pub mod global_barrier;
 pub mod guid_port;
 pub mod guidlib;
 pub mod layout_checks;
+pub mod module_offsets;
 pub mod marshal;
 pub mod messages;
 pub mod module_facts;

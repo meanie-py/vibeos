@@ -1021,6 +1021,10 @@ dll/directx/wine/d3drm/CMakeLists.txt	1	# meshbuilder.c # replaced by Rust (sdk/
 dll/directx/wine/d3drm/CMakeLists.txt	1	# texture.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/texture.rs)
 dll/directx/wine/d3drm/CMakeLists.txt	1	# viewport.c # replaced by Rust (sdk/lib/rust/d3drm-rust/src/d3drm/viewport.rs)
 dll/directx/wine/d3dx9_36/d3dx9.cmake	1	# math.c wants M_PI, which <math.h> only exposes on request here.
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# d3dxof.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/d3dxof.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/main.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# mszip.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/mszip.rs)
+dll/directx/wine/d3dxof/CMakeLists.txt	1	# parsing.c # replaced by Rust (sdk/lib/rust/d3dxof-rust/src/d3dxof/parsing.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# clipper.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/clipper.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# ddraw.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/ddraw.rs)
 dll/directx/wine/ddraw/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/ddraw-rust/src/ddraw/device.rs)
