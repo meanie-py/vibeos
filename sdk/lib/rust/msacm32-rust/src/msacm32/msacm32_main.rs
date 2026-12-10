@@ -207,8 +207,11 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
     }
 
     match group {
+        // C: `if (hao) return MMSYSERR_INVALHANDLE;` -- a count takes no handle. The
+        // translation tested `hao.is_null()` in all five groups; Wine's msacm suite
+        // (acmMetrics, msacm.c:784-802) failed 40 checks on it.
         1 => {
-            if hao.is_null() {
+            if !hao.is_null() {
                 return MMSYSERR_INVALHANDLE as MMRESULT;
             }
             if pMetric.is_null() {
@@ -227,7 +230,7 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
             *(pMetric as LPDWORD) = val;
         }
         2 => {
-            if hao.is_null() {
+            if !hao.is_null() {
                 return MMSYSERR_INVALHANDLE as MMRESULT;
             }
             if pMetric.is_null() {
@@ -247,7 +250,7 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
             *(pMetric as LPDWORD) = val;
         }
         3 => {
-            if hao.is_null() {
+            if !hao.is_null() {
                 return MMSYSERR_INVALHANDLE as MMRESULT;
             }
             if pMetric.is_null() {
@@ -267,7 +270,7 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
             *(pMetric as LPDWORD) = val;
         }
         4 => {
-            if hao.is_null() {
+            if !hao.is_null() {
                 return MMSYSERR_INVALHANDLE as MMRESULT;
             }
             if pMetric.is_null() {
@@ -287,7 +290,7 @@ pub unsafe extern "system" fn acmMetrics(mut hao: HACMOBJ, mut uMetric: UINT, mu
             *(pMetric as LPDWORD) = val;
         }
         5 => {
-            if hao.is_null() {
+            if !hao.is_null() {
                 return MMSYSERR_INVALHANDLE as MMRESULT;
             }
             if pMetric.is_null() {

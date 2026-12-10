@@ -4057,9 +4057,10 @@ unsafe extern "C" fn delete_folder(folder: *const WCHAR, folder_len: DWORD, forc
 
             break;
         }
-        if 0 == 0 {
-            break;
-        }
+        // C: `} while(FindNextFileW(f, &ffd));`. The translation exited here unconditionally
+        // (`if 0 == 0 { break; }`), so only the first entry -- `.` for `dir\*` -- was ever
+        // seen: delete_folder deleted nothing, the parent's RemoveDirectoryW then failed on
+        // a non-empty directory and DeleteFolder returned E_FAIL (Wine filesystem.c:866).
         if !(FindNextFileW(f, core::ptr::addr_of_mut!(ffd)) != 0) {
             break;
         }
