@@ -30,6 +30,12 @@ _COND_RE = re.compile(r"^\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b(.*)$")
 _DEFINED_RE = re.compile(r"\bdefined\s*\(?\s*([A-Za-z_]\w*)\s*\)?")
 
 
+_ARCH_MACROS = frozenset(
+    {"__i386__", "_M_IX86", "_X86_", "__x86_64__", "_M_AMD64", "_AMD64_", "_WIN64",
+     "__aarch64__", "_M_ARM64", "_ARM64_", "__arm__", "_M_ARM"}
+)
+
+
 def _blank_dead_branches(text: str, drop_undecidable: bool = False) -> str:
     """Blank out preprocessor-dead lines, PRESERVING line structure.
 
@@ -60,7 +66,12 @@ def _blank_dead_branches(text: str, drop_undecidable: bool = False) -> str:
         if kw in ("ifdef", "ifndef"):
             name = expr.split()[0] if expr else ""
             known = name in _DEFAULT_PP_DEFINES
-            stack.append(known if kw == "ifdef" else not known)
+            # An ARCH macro is not "undefined": the TU compiles three ways, so its arms are
+            # undecidable here (metahost.c's `#ifdef __i386__` table was blanked as dead).
+            if name in _ARCH_MACROS:
+                stack.append(None)
+            else:
+                stack.append(known if kw == "ifdef" else not known)
         elif kw == "if":
             names = _DEFINED_RE.findall(expr)
             if names and all(n in _DEFAULT_PP_DEFINES for n in names) and "&&" not in expr:
@@ -291,6 +302,62 @@ def normalize_element(e: str) -> int | None:
         return None
 
 
+def _exclusive_arms(text: str, start: int, end: int) -> bool:
+    """True when `text[start:end]` crosses from one arm of an `#if` chain into a sibling arm
+    (an `#elif`/`#else` at the outermost level, with no `#endif` closing that level first)."""
+    depth = 0
+    for m in re.finditer(r"(?m)^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b", text[start:end]):
+        d = m.group(1)
+        if d in ("if", "ifdef", "ifndef"):
+            depth += 1
+        elif d == "endif":
+            if depth == 0:
+                return False
+            depth -= 1
+        elif depth == 0:
+            return True
+    return False
+
+
+def parse_c_table_variants(c_path: Path, drop_undecidable: bool = False) -> dict[str, list[list[str]]]:
+    """name -> every definition of a FILE-SCOPE table, one per mutually exclusive `#if` arm.
+
+    mscoree's metahost.c spells `libmono2_arch_dll` three times, under `#ifdef __i386__` /
+    `#elif defined(__x86_64__)` / `#else`. Those arms are per-ARCH, which the dead-branch
+    blanker cannot decide for a TU compiled three ways, so all three survive -- and the audit
+    used to raise and abandon the whole (already bought) TU. Sibling arms are alternatives,
+    each audited against the Rust's cfg variants; any other repeat is still a tool defect.
+    """
+    stripped = _strip_comments(c_path.read_text(errors="replace"))
+    # Blanking keeps every offset (a dead char becomes a space), so the directives the
+    # blanked text has lost are read back from `stripped` at the same positions.
+    text = _blank_dead_branches(stripped, drop_undecidable)
+    scan = scan_file(c_path)
+    in_fn: set[int] = set()
+    for f in scan.functions:
+        in_fn.update(range(f.line_start, f.line_end + 1))
+
+    out: dict[str, list[list[str]]] = {}
+    last_end: dict[str, int] = {}
+    for m in _C_TABLE_RE.finditer(text):
+        if text.count("\n", 0, m.start()) + 1 in in_fn:
+            continue  # function-local — not our business
+        name = m.group(1)
+        brace = text.index("{", m.end() - 1)
+        end = _match_balanced(text, brace, "{", "}")
+        if end < 0:
+            raise TableParseError(f"{c_path.name}: unbalanced initializer for `{name}`")
+        if name in out and not _exclusive_arms(stripped, last_end[name], m.start(1)):
+            raise TableParseError(
+                f"{c_path.name}: two file-scope tables named `{name}` — refusing to guess "
+                "which one the Rust corresponds to"
+            )
+        elems = _split_elements(text[brace + 1 : end - 1])
+        out.setdefault(name, []).append(_zero_fill(elems, m.group(2)))
+        last_end[name] = end
+    return out
+
+
 def parse_c_tables(c_path: Path, drop_undecidable: bool = False) -> dict[str, list[str]]:
     """name -> raw element list, for every FILE-SCOPE `static T name[] = {..}`.
 
@@ -301,30 +368,14 @@ def parse_c_tables(c_path: Path, drop_undecidable: bool = False) -> dict[str, li
     silently compared VarMul's C table against VarAdd's Rust one and reported a
     bug that did not exist. A collision here is a tool defect, so it raises.
     """
-    text = _blank_dead_branches(
-        _strip_comments(c_path.read_text(errors="replace")), drop_undecidable
-    )
-    scan = scan_file(c_path)
-    in_fn: set[int] = set()
-    for f in scan.functions:
-        in_fn.update(range(f.line_start, f.line_end + 1))
-
     out: dict[str, list[str]] = {}
-    for m in _C_TABLE_RE.finditer(text):
-        if text.count("\n", 0, m.start()) + 1 in in_fn:
-            continue  # function-local — not our business
-        name = m.group(1)
-        brace = text.index("{", m.end() - 1)
-        end = _match_balanced(text, brace, "{", "}")
-        if end < 0:
-            raise TableParseError(f"{c_path.name}: unbalanced initializer for `{name}`")
-        if name in out:
+    for name, variants in parse_c_table_variants(c_path, drop_undecidable).items():
+        if len(variants) > 1:
             raise TableParseError(
-                f"{c_path.name}: two file-scope tables named `{name}` — refusing to guess "
-                "which one the Rust corresponds to"
+                f"{c_path.name}: `{name}` has {len(variants)} per-#if-arm definitions; "
+                "use parse_c_table_variants"
             )
-        elems = _split_elements(text[brace + 1 : end - 1])
-        out[name] = _zero_fill(elems, m.group(2))
+        out[name] = variants[0]
     return out
 
 
@@ -414,12 +465,13 @@ def audit_tables(c_path: Path, rust: str) -> list[TableDiff]:
     Name match is exact (rustconv preserves the C name), then case-insensitive
     (the LLM likes to SCREAMING_CASE a `static const`).
     """
-    c_tables = parse_c_tables(c_path)
+    c_variants = parse_c_table_variants(c_path)
+    c_tables = {n: v[0] for n, v in c_variants.items()}
     # shlwapi's assoc.c: `audio_exts` holds `.mp2` under `#if _WIN32_WINNT > 0x602`, which the
     # TU's own VISTA makes dead. Keeping both arms of an undecidable `#if` counted 73 elements
     # against the Rust's correct 68. A Rust table matching the C with EVERY undecidable arm
     # dropped took one consistent reading -- reported as such, for a human to confirm the arm.
-    c_alt = parse_c_tables(c_path, drop_undecidable=True)
+    c_alt = {n: v[0] for n, v in parse_c_table_variants(c_path, drop_undecidable=True).items()}
     r_tables, r_unparsed = parse_rust_tables(rust)
     r_by_lower = {k.lower(): k for k in r_tables}
     unparsed_by_lower = {k.lower(): k for k in r_unparsed}
@@ -443,6 +495,19 @@ def audit_tables(c_path: Path, rust: str) -> list[TableDiff]:
                 )
             continue
         candidates = r_tables[rname]
+        if len(c_variants[name]) > 1:
+            # Per-arch (sibling `#if` arms): every C arm must have a matching Rust definition.
+            unmatched = [
+                v
+                for v in c_variants[name]
+                if not any(_compare(name, rname, v, r).kind == "ok" for r in candidates)
+            ]
+            if not unmatched:
+                diffs.append(
+                    TableDiff(name, "ok", f"{len(c_variants[name])} per-#if-arm definitions, each matched")
+                )
+                continue
+            c_elems = unmatched[0]
 
         # Satisfied if ANY definition of that name matches — Rust re-uses names
         # across scopes just as C does (see parse_rust_tables). Otherwise report

@@ -13222,8 +13222,7 @@ case "$DRIVER" in
       # stubmanager.c usrmarshal.c
       combase)
         WRAPPER_INC=$'#include <string.h>\n#include <wchar.h>\n#include "windows.h"\n#include "winerror.h"\n#include "hstring.h"\n#include <stdarg.h>\n#include <assert.h>\n#define COBJMACROS\n#include "ole2.h"\n#include <limits.h>\n#include "ntstatus.h"\n#include "windef.h"\n#include "winbase.h"\n#include "winuser.h"\n#include "objbase.h"\n#include "rpc.h"\n#include "initguid.h"\n#include "roapi.h"\n#include "roparameterizediid.h"\n#include "roerrorapi.h"\n#include "winstring.h"\n#include "dcom.h"\n#include "ctxtcall.h"\n#define WINOLEAUTAPI\n#include "oleauto.h"\n#include "dde.h"\n#include "winternl.h"\n#include "servprov.h"\n#define WIN32_NO_STATUS\n#define USE_COM_CONTEXT_DEF\n#include "combase_private.h"\n#include "wine/debug.h"\n#include "wine/exception.h"\n#include "wine/list.h"'
-        ALLOW_FILES=( --allowlist-file '.*[/\\]activation\.h' --allowlist-file '.*[/\\]combaseapi\.h'
-                      --allowlist-file '.*[/\\]ctxtcall\.h'
+        ALLOW_FILES=( --allowlist-file '.*[/\\]activation\.h' --allowlist-file '.*[/\\]ctxtcall\.h'
                       --allowlist-file '.*[/\\]dcom\.h'
                       --allowlist-file '.*[/\\]dde\.h'
                       --allowlist-file '.*[/\\]hstring\.h'
@@ -13247,14 +13246,17 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winstring\.h'
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winternl\.h'
-                      --allowlist-file '.*combase[/\\].*\.h' )
+                      --allowlist-file '.*combase[/\\].*\.h'
+                      --allowlist-file '.*[/\\]propidl\.h'
+                      --allowlist-file '.*[/\\]rpcdce\.h'
+                      --allowlist-file '.*[/\\]rpcdcep\.h'
+                      --allowlist-file '.*[/\\]wtypes\.h' )
         ;;
       # island types_1 — 1 TU(s):
       # rpc.c
       combase-types_1)
         WRAPPER_INC=$'#include <stdarg.h>\n#define COBJMACROS\n#include "windef.h"\n#include "winbase.h"\n#include "winsvc.h"\n#include "servprov.h"\n#include "wine/debug.h"\n#include "wine/exception.h"\n#include "combase_private.h"\n#include "irpcss.h"\n#include <wine/irot.h>'
-        ALLOW_FILES=( --allowlist-file '.*[/\\]combaseapi\.h' --allowlist-file '.*[/\\]dde\.h'
-                      --allowlist-file '.*[/\\]irpcss\.h'
+        ALLOW_FILES=( --allowlist-file '.*[/\\]dde\.h' --allowlist-file '.*[/\\]irpcss\.h'
                       --allowlist-file '.*[/\\]oaidl\.h'
                       --allowlist-file '.*[/\\]objbase\.h'
                       --allowlist-file '.*[/\\]objidl\.h'
@@ -13270,7 +13272,11 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winreg\.h'
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winternl\.h'
-                      --allowlist-file '.*combase[/\\].*\.h' )
+                      --allowlist-file '.*combase[/\\].*\.h'
+                      --allowlist-file '.*[/\\]propidl\.h'
+                      --allowlist-file '.*[/\\]rpcdce\.h'
+                      --allowlist-file '.*[/\\]rpcdcep\.h'
+                      --allowlist-file '.*[/\\]wtypes\.h' )
         ;;
     esac
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
@@ -13300,8 +13306,29 @@ case "$DRIVER" in
     if [ "$DRIVER" = combase ]; then
       WRAPPER_INC=$'#define USE_COM_CONTEXT_DEF\n'"$WRAPPER_INC"
     fi
+    # rpc.c includes <wine/irot.h> (the generated IROT client: IrotHandle, IrotCookie,
+    # MonikerComparisonData, InterfaceData/List), but the derived allowlist only named irpcss.h.
+    if [ "$DRIVER" = combase-types_1 ]; then
+      ALLOW_FILES+=( --allowlist-file '.*[/\\]irot\.h' )
+    fi
     # <<< hand
     ;;
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh combase
+  #   TYPES_STEM=types_1 gen_driver_types.sh combase-types_1
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh combase
+  #   TYPES_STEM=types_1 gen_driver_types.sh combase-types_1
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
   # generate one pass per group — all into the same crate:

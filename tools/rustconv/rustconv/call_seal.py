@@ -200,6 +200,14 @@ def _defines_above(
     return frozenset()
 
 
+#: `RET ( [CC] * name ) (` -- what follows a return type in a function-pointer declarator.
+_FNPTR_DECLARATOR_RE = re.compile(
+    r"\s*\(\s*(?:(?:WINAPI|CALLBACK|APIENTRY|NTAPI|STDMETHODCALLTYPE|__stdcall|__cdecl|"
+    r"__fastcall|__RPC_USER|__RPC_STUB|WINAPIV|CDECL|PASCAL)\s*)?\*+\s*[A-Za-z_]\w*\s*"
+    r"(?:\[[^\]]*\]\s*)?\)\s*\("
+)
+
+
 def seal_calls(
     text: str,
     required_calls: set[str],
@@ -263,6 +271,12 @@ def seal_calls(
         if re.fullmatch(r"extern\s+[^;{}=()]+", prefix):
             continue
         if re.fullmatch(r"[A-Z_]\w*(?:\s*<[^;{}()]+>)?\s+\**\s*", prefix):
+            continue
+        # A function-POINTER declarator is a type, not a call: mscoree's
+        # `UINT (WINAPI *pMsiOpenPackageW)(LPCWSTR,ULONG*);` sealed `UINT` as a callee, the
+        # model put the token in the Rust fn type's return slot AND in the transmute's, and
+        # the envelope rejected every reply as "not exactly once".
+        if _FNPTR_DECLARATOR_RE.match(masked, match.end(1)):
             continue
         spans.append((match.start(1), match.end(1), name))
 

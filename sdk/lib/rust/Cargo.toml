@@ -1486,6 +1486,10 @@ members = [
     "mapi32-rust",
     "wintrust-rust",
     "itss-rust",
+    "mscoree-rust",
+    "atl-rust",
+    "combase-rust",
+    "uiautomationcore-rust",
 ]
 resolver = "2"
 
