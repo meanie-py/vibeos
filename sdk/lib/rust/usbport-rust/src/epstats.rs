@@ -30,19 +30,19 @@ pub enum Kind {
     ThreadWorked,
     ThreadBusy,
 }
-const KINDS: usize = 5;
-const SLOTS: usize = 16;
+const EP_KINDS: usize = 5;
+const EP_SLOTS: usize = 16;
 
 struct Slot {
     endpoint: AtomicUsize,
-    counts: [AtomicU32; KINDS],
+    counts: [AtomicU32; EP_KINDS],
 }
 #[allow(clippy::declare_interior_mutable_const)]
 const EMPTY: Slot = Slot {
     endpoint: AtomicUsize::new(0),
-    counts: [const { AtomicU32::new(0) }; KINDS],
+    counts: [const { AtomicU32::new(0) }; EP_KINDS],
 };
-static TABLE: [Slot; SLOTS] = [EMPTY; SLOTS];
+static TABLE: [Slot; EP_SLOTS] = [EMPTY; EP_SLOTS];
 
 /// AddDevice (PASSIVE_LEVEL): read the token once.
 pub unsafe fn init() {
