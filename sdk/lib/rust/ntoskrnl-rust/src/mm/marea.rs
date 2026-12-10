@@ -56,7 +56,9 @@ extern "system" {
     fn MmDeleteVirtualMapping(Process: ntkrnl_sys::ddk::PEPROCESS, Address: PVOID, WasDirty: *mut BOOLEAN, Page: *mut ntkrnl_sys::ddk::PFN_NUMBER) -> BOOLEAN;
 }
 
-const MI_STATIC_MEMORY_AREAS: usize = 32;
+// Deliberate headroom over mm.h's 13/14: marea.c's bound ASSERT is not ported, so an
+// overflow would write past the static array before pool init.
+const MI_STATIC_MEMORY_AREAS: usize = 32; // nolint: const-vs-clang (deliberate headroom, see above)
 const TAG_MAREA: u32 = u32::from_be_bytes(*b"Mrea");
 
 #[no_mangle]
