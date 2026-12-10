@@ -3250,3 +3250,18 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
     port.upsert_profile_arm(new, arm, "alpha")
     assert "WARNING" not in capsys.readouterr().err
+
+
+def test_require_built_accepts_add_subdirectory_arguments(tmp_path):
+    # dll/win32 configures the declined combase as `add_subdirectory(combase EXCLUDE_FROM_ALL)`
+    # under VIBEOS_PORT_UNBUILT; a commented-out one (`#add_subdirectory(liccpa)`) still refuses.
+    (tmp_path / "CMakeLists.txt").write_text(
+        "#add_subdirectory(liccpa)\nif(X)\n    add_subdirectory(combase EXCLUDE_FROM_ALL)\nendif()\n"
+        "add_subdirectory(combasex)\n"
+    )
+    for d in ("combase", "liccpa", "comb"):
+        (tmp_path / d).mkdir()
+    port.require_built(tmp_path / "combase")
+    for d in ("liccpa", "comb"):
+        with pytest.raises(port.PortError):
+            port.require_built(tmp_path / d)

@@ -1,0 +1,32 @@
+# Wine's fusion conformance suite, run by the apitest sweep runner.
+#
+# fusion is C, but Wine's fusion suite reaches fusion.dll ONLY through mscoree's
+# LoadLibraryShim (fusion.c init_functionpointers): if the shim fails, the whole suite win_skips.
+# So this grades mscoree-rust's shim path; fusionwinetestc boots the same list on mscoree's C.
+# Wine's own suite is the oracle.
+# Before/after: payload `fusionwinetestc` runs this same list on a boot whose system32\mscoree.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at fusion (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: fusionwinetest
+description: Wine fusion conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests \"mscoree atl fusion\" && bash tools/payloads/fusionwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/fusionwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/fusionwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/fusionwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/fusion/fusion_winetest.exe
+    dest: bin/fusion_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
