@@ -42,7 +42,10 @@ from pathlib import Path
 
 from . import (
     bank_import,
+    bitfield_accessors,
+    bitfield_inits,
     c2rust_debug_fold,
+    c_pod,
     cohab_stub,
     crate_integrate,
     dead_regions,
@@ -139,6 +142,37 @@ def load_state(stem: str) -> dict:
     return state
 
 
+def _refresh_clib_recipes() -> None:
+    """Re-derive the cargo cells' `<target>_shims` recipes after a flip.
+
+    The flipped cell's recipes still list the C the flip commented out, and they derive from
+    build-<arch>'s compile database, so each existing tree is reconfigured first (`ninja
+    build.ninja` re-runs cmake on the new CMakeLists). This was a printed "next:" step, and
+    it was missed on wintrust, xmllite and itss in one day: clib_recipes_fresh failed each
+    gate. An arch with no build-<arch> is configured by its first build; say so."""
+    missing = []
+    for arch in ("i386", "amd64", "arm64"):
+        bdir = REPO / f"build-{arch}"
+        if not (bdir / "build.ninja").is_file():
+            missing.append(arch)
+            continue
+        subprocess.run(
+            ["bash", str(REPO / "tools" / "canon-run.sh"), "ninja", "build.ninja"],
+            cwd=bdir,
+            check=True,
+        )
+    subprocess.run(
+        [str(REPO / "tools" / "codegen"), "cargo-cell", "--clib-recipes"], cwd=REPO, check=True
+    )
+    print("flip: shim clib recipes re-derived (tools/codegen cargo-cell --clib-recipes)")
+    if missing:
+        print(
+            f"flip: no build-{{{','.join(missing)}}}: after their first configure, re-run "
+            "`tools/codegen cargo-cell --clib-recipes` and build them AGAIN (that first build "
+            "compiled the flipped-out C into the shims)"
+        )
+
+
 def _record(state: dict, stage: str, started: float, **result) -> None:
     state["stages"].append(
         {
@@ -164,6 +198,11 @@ def _save_state(state: dict) -> None:
 # --------------------------------------------------------------------------------------
 
 
+def _arm_knobs(text: str) -> set[str]:
+    """The VAR= (and VAR+=) knobs a gen_driver_types.sh arm sets."""
+    return set(re.findall(r"^    ([A-Z_][A-Z0-9_]*)\+?=", text, re.M))
+
+
 def upsert_profile_arm(script: str, arm: str, label: str) -> str:
     """Insert or replace the `  <label>)` arm of gen_driver_types.sh's case table.
 
@@ -186,6 +225,22 @@ def upsert_profile_arm(script: str, arm: str, label: str) -> str:
         for a, b in spans[:1]
         for h in re.finditer(r"^    # >>> hand\n.*?^    # <<< hand\n", script[a:b], re.M | re.S)
     ]
+    # A knob set by hand OUTSIDE the hand block is silently replaced by whatever derive
+    # emits: d2d1 lost UNBLOCK (IStream went opaque) and dwrite lost REAL_UNIONS that way,
+    # each found only by a cargo check hundreds of errors later. Name every dropped one.
+    if spans:
+        a, b = spans[0]
+        old_body = re.sub(
+            r"^    # >>> hand\n.*?^    # <<< hand\n", "", script[a:b], flags=re.M | re.S
+        )
+        lost = sorted(_arm_knobs(old_body) - _arm_knobs(arm))
+        if lost:
+            print(
+                f"port: WARNING: re-deriving the `{label})` arm DROPS {', '.join(lost)}, set in "
+                "the old arm outside a `# >>> hand` ... `# <<< hand` block. If they were set by "
+                "hand, move them into that block (it is carried over); otherwise ignore this.",
+                file=sys.stderr,
+            )
     if hand and "# >>> hand" not in arm:
         body = arm.rstrip("\n")
         cut = body.rindex("\n    ;;")
@@ -298,6 +353,8 @@ def derive(
         usermode = recorded_mode(module_dir, target)
     if stem is None:
         stem = _renamed_stem(module_dir, target)
+    if stem is None and target is not None:
+        stem = _cargo_body_stem(module_dir, target)
     # A module whose CMakeLists carries the flip's own `# x.c  # replaced by Rust` lines is
     # flipped even when real C still compiles beside the stub: mstsc keeps its 18 vendored
     # rdesktop TUs, so the "already flipped" refusal never fired and a re-derive recorded
@@ -533,9 +590,24 @@ def _switch_facts_all_arches(
     for arch in ("amd64", "arm64"):
         if not (REPO / f"build-{arch}").is_dir():
             continue
+        # Built here, but is THIS module? installfreeldr is i386/amd64 only, and its arm64
+        # derive refused on fat.h, which only a configured arch generates.
+        if not pd.configured_targets(REPO, arch, module_dir.resolve()):
+            continue
         other = derive(module_dir, target, arch=arch, usermode=dp.module.is_usermode, stem=stem)
         names |= set(switch_facts(other))
     return sorted(names)
+
+
+def _switch_enums(dp: pd.DerivedProfile) -> list[str]:
+    """Case-label enum members the island (or -sys crate) carries only PREFIXED."""
+    return sorted(
+        m.group(1)
+        for f in dp.findings
+        if f.code == "SWITCH_CONST_ENUM_PREFIXED"
+        for m in [re.search(r"`(\w+)`", f.detail)]
+        if m
+    )
 
 
 def _seed_switch_facts(state: dict, prelude: Path) -> None:
@@ -607,8 +679,6 @@ def stage_derive(
     keep_c: list[str] | None = None,
 ) -> pd.DerivedProfile:
     started = time.time()
-    if stem is None and target is not None:
-        stem = _cargo_body_stem(module_dir, target)
     dp = derive(module_dir, target, usermode=usermode, stem=stem)
     renamed = stem is not None or bool(load_state(dp.module.crate_stem).get("renamed"))
     stem = dp.module.crate_stem
@@ -742,13 +812,7 @@ def stage_derive(
         tus=[str(p.relative_to(REPO)) for p in kept],
         usermode=dp.module.is_usermode,
         switch_facts=_switch_facts_all_arches(dp, module_dir, target, stem),
-        switch_enums=sorted(
-            m.group(1)
-            for f in dp.findings
-            if f.code == "SWITCH_CONST_ENUM_PREFIXED"
-            for m in [re.search(r"`(\w+)`", f.detail)]
-            if m
-        ),
+        switch_enums=_switch_enums(dp),
         real_unions=prior["real_unions"],
         **({"functions": prior["functions"]} if "functions" in prior else {}),
         **({"island_block": prior["island_block"]} if "island_block" in prior else {}),
@@ -851,6 +915,29 @@ def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
     return bool(files) and all(
         f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
     )
+
+
+def _pod_context(crate: Path, islands: list[str]) -> list[str]:
+    """What a module's field types resolve through, beyond the islands: the crate's prelude
+    and every shared crate an island glob-imports (`pub use ntdll_sys::nt::*`,
+    `pub use winelist_rust::*`).
+
+    A module's C structs are proven POD field by field, and `UINT8`/`BOOL` (ntdll-sys), `list`
+    (winelist-rust) and `wine_rb_entry` (the prelude) are defined there, not in the island:
+    with the islands alone c_pod proved none of dwrite's 83 structs, and every C struct copy
+    `*dst = *src` was E0507.
+    """
+    crates = {m for t in islands for m in re.findall(r"^pub use (\w+)::[\w:]*\*;", t, re.M)}
+    crates.discard("self")
+    root = REPO / "sdk" / "lib" / "rust"
+    out = [p.read_text(errors="replace") for p in [crate / "src" / "prelude.rs"] if p.is_file()]
+    for c in sorted(crates):
+        src = root / c.replace("_", "-") / "src"
+        if src.is_dir():
+            from tools.source_walk import source_files  # prunes target/ before descent
+
+            out += [f.read_text(errors="replace") for f in sorted(source_files(src))]
+    return out
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:
@@ -1133,7 +1220,21 @@ def stage_scaffold(module_dir: Path, target: str | None) -> None:
     state = load_state(dp.module.crate_stem)
     kept: list[Path] = []
     tus = [REPO / t for t in state.get("tus", [])] or None
+    usermode = bool(state.get("usermode", dp.module.is_usermode))
+    sys_before = pd.resolve_sys_crate(REPO, state["crate"].removesuffix("-rust"), usermode)
     written = pd.scaffold_crate(dp, _crate_dir(state), force=False, kept=kept, tus=tus)
+    # derive measures case-label constants against the crate's DECLARED -sys. Over a
+    # `--replace-crate` predecessor that is the OLD crate's: jscript-rust depended on com-sys
+    # (VARENUM_VT_* lives there), so derive filed every VT_* under switch_enums and seeded no
+    # facts -- then scaffold wrote an ntdll-sys crate and translate's audit refused dispex.c
+    # and jscript.c on 34 SWITCH_CONST_IN_BASE_HEADER errors. Re-measure on the new substrate.
+    sys_after = pd.resolve_sys_crate(REPO, state["crate"].removesuffix("-rust"), usermode)
+    if sys_after != sys_before:
+        print(f"scaffold: -sys crate {sys_before} -> {sys_after}; re-deriving switch facts")
+        module_dir = REPO / state["module_dir"]
+        fresh = derive(module_dir, target, stem=state["stem"])
+        state["switch_facts"] = _switch_facts_all_arches(fresh, module_dir, target, state["stem"])
+        state["switch_enums"] = _switch_enums(fresh)
     member = add_workspace_member(state["crate"])
     _seed_switch_facts(state, _crate_dir(state) / "src" / "prelude.rs")
     _record(state, "scaffold", started, written=len(written), kept=len(kept), member_added=member)
@@ -1680,9 +1781,15 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         text = out.read_text()
         new = cpp_app.system_statics(cpp_app.assemble(text, app), app)
         new = cpp_app.unthis_globals(cpp_app.drop_generated_statics(new, generated), app)
+        new = cpp_app.typed_returns(cpp_app.unthis_free_functions(new, app), app)
+        new = cpp_app.declaring_macro_statements(cpp_app.named_literals(new))
+        new = cpp_app.variadic_method_calls(new, app)
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
+        new = cpp_app.inherited_static_calls(new, app)
+        new = cpp_app.prelude_named_enum_members(new, app)
         new = cpp_app.drop_global_qualifier(new)
         new = cpp_app.ccomptr_new_addrefs(new)
+        new = cpp_app.secondary_base_casts(new, app)
         new = cpp_app.c_linkage_statics(new, app)
         if unit.endswith("_h.hpp"):
             new = cpp_app.publish_header_statics(new)
@@ -1800,6 +1907,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         hand_names=hand_names,
         substrate=substrate,
         kernel=state.get("usermode") is False,
+        data_names=frozenset(
+            m
+            for f in sorted((crate_src / "guid").glob("*.rs"))
+            for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
+        ),
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -1832,6 +1944,26 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         f"cppapp: {stem}: {len(model.classes)} class(es), {len(model.functions)} function(s), "
         f"{len(units)} synthetic unit(s); cpp_classes.rs written"
     )
+
+
+def _scoped_enum_names(stem: str) -> frozenset[str]:
+    """The C++ `enum class` names declared in a module's own headers and sources (state's
+    `module_dir`, plus its `cpp_own` headers): bindgen gives their members the same
+    `<Enum>_<member>` shape as a C enum, but C++ never lets them be named bare."""
+    state = load_state(stem)
+    files: list[Path] = []
+    mdir = state.get("module_dir")
+    if mdir:
+        d = REPO / mdir
+        files += [f for ext in ("*.h", "*.hpp", "*.cpp") for f in d.glob(ext)]
+    files += [REPO / f for f in state.get("cpp_own", [])]
+    names: set[str] = set()
+    for f in files:
+        if f.is_file():
+            names |= set(
+                re.findall(r"\benum\s+(?:class|struct)\s+(\w+)", f.read_text(errors="replace"))
+            )
+    return frozenset(names)
 
 
 def _own_reexports(prelude: Path) -> set[str]:
@@ -1910,7 +2042,11 @@ def _cppapp_wire_crate(state: dict) -> None:
     kept = [
         ln
         for ln in block.group(1).splitlines()
-        if not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
+        # A `port data` module shares its TU's name (portcls's guid.cpp -> `guid`) but is no
+        # stale unit: dropping it on a cppapp re-run took every GUID out of the build, and
+        # the cell link then failed on all 51 (cargo, compiling nothing, stayed green).
+        if "C data: `port data`" in ln
+        or not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
     ]
     if not any("pub mod cpp_classes;" in ln for ln in kept):
         kept.insert(0, "    pub mod cpp_classes; // generated: rustconv port cppapp")
@@ -2055,7 +2191,34 @@ def guid_libraries(cmakelists: Path) -> list[str]:
             r"target_link_libraries\(\s*\w+([^)]*)\)", cmakelists.read_text(errors="replace")
         )
     ).split()
-    return [lib for lib in dict.fromkeys(linked) if (REPO / "sdk" / "lib" / lib).is_dir()]
+    # A library ported to Rust has no sdk/lib/<name> left, only sdk/lib/rust/<name>-rust:
+    # dx10guid did, and the filter then never saw its GUIDs -- d3d11's prelude defined
+    # IID_ID3D11Device/IID_IDXGIDevice/IID_IDXGIFactory a second time and link-guard refused
+    # the DLL on amd64 and arm64 (2026-12-06).
+    return [
+        lib
+        for lib in dict.fromkeys(linked)
+        if (REPO / "sdk" / "lib" / lib).is_dir() or _rust_guid_crate(lib) is not None
+    ]
+
+
+def _rust_guid_crate(lib: str) -> Path | None:
+    crate = REPO / "sdk" / "lib" / "rust" / f"{lib}-rust"
+    return crate if (crate / "src").is_dir() else None
+
+
+_RUST_EXPORTED_STATIC = re.compile(
+    r"#\[(?:unsafe\()?no_mangle\)?\]\s*(?:#\[[^\]]*\]\s*)*pub\s+static\s+(?:mut\s+)?(\w+)\s*:"
+)
+
+
+def rust_crate_exported_statics(crate: Path) -> set[str]:
+    """Every `#[no_mangle]` static a Rust library crate defines -- read from SOURCE, so it
+    needs no build and cannot be stale against the crate."""
+    out: set[str] = set()
+    for f in sorted((crate / "src").rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+        out |= set(_RUST_EXPORTED_STATIC.findall(f.read_text(errors="replace")))
+    return out
 
 
 def guid_library_symbols(libs: list[str]) -> set[str]:
@@ -2078,6 +2241,9 @@ def guid_library_symbols(libs: list[str]) -> set[str]:
         raise PortError("INITGUID storage: no llvm-mingw nm under .build-tools")
     out: set[str] = set()
     for lib in libs:
+        crate = _rust_guid_crate(lib)
+        if crate is not None:
+            out |= rust_crate_exported_statics(crate)
         archive = build / "sdk" / "lib" / lib / f"lib{lib}.a"
         if not archive.is_file():
             continue  # not a static library of ours (a CMake target with another output)
@@ -2196,6 +2362,8 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     name or refused; a GUID a translated module already defines is left to it.
     Returns (block, refused names).
     """
+    from tools.source_walk import source_files  # repo-root package: imported at use
+
     module_dir = REPO / state["module_dir"]
     # Quoted too: wmiutils's main.c has `#include "initguid.h"` (3 IIDs undefined at link).
     # C++ sources too: mmcshext.cpp includes <initguid.h> before <msxml2.h>, so the C++ TU
@@ -2221,7 +2389,15 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
         deferred |= set(re.findall(r"^\s*pub use crate::prelude::(\w+);", text, re.M))
     declared |= deferred
     body = "\n".join(p.read_text(errors="replace") for p in sorted(modules_dir.glob("*.rs")))
-    own = set(re.findall(r"\bstatic\s+(?:mut\s+)?(\w+)\s*:", body))
+    # A `port data` TU lands in a SUBDIRECTORY (portcls's guid.cpp -> portcls/guid/*.rs), so
+    # its definitions are counted recursively: the prelude's copy of the 41 GUIDs it already
+    # defined was a second #[no_mangle] symbol ("symbol already defined", all three arches).
+    own = set(
+        re.findall(
+            r"\bstatic\s+(?:mut\s+)?(\w+)\s*:",
+            "\n".join(p.read_text(errors="replace") for p in sorted(source_files(modules_dir))),
+        )
+    )
     # The prelude's SDK aliases count as references: sxs names `CLSID_DOMDocument`, which
     # msxml2.h defines as CLSID_DOMDocument2 -- the GUID guid.c gave storage under that name.
     prelude = crate / "src" / "prelude.rs"
@@ -2481,6 +2657,29 @@ def stage_translate(
             or _unit_stale(state, t)
         ]
     )
+    # Bought somewhere else already? Checked BEFORE paying, for the units this run would buy
+    # (no output here yet), not after a replay misses. VIBEOS_REBUY_SIBLING=1 overrides, loudly.
+    buying = [t for t in todo if not _has_body(_tu_output(state, t))]
+    if buying and not dry_run and not replay_only:
+        elsewhere = bank_import.units_banked_elsewhere(
+            [Path(t) if Path(t).is_absolute() else REPO / t for t in buying], REPO
+        )
+        if elsewhere and os.environ.get("VIBEOS_REBUY_SIBLING") != "1":
+            raise PortError(
+                f"translate: {stem} was already bought elsewhere -- import it, don't re-buy:\n"
+                + "".join(
+                    f"  {root}: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}\n"
+                    for root, names in sorted(elsewhere.items())
+                )
+                + f"fix: `rustconv port bank-import {stem} --from <root>`, then translate again "
+                "(it replays for $0); talk to that lane first if it is theirs. "
+                "Re-buying on purpose: VIBEOS_REBUY_SIBLING=1"
+            )
+        if elsewhere:
+            print(
+                "translate: VIBEOS_REBUY_SIBLING=1 -- re-buying units banked in "
+                f"{sorted(elsewhere)}"
+            )
     # A TU bought FRESH that calls a macro jumping to the caller's label (mmc_new's CHK_HR)
     # is bought with those macros expanded: no macro_rules! can reach the caller's label, and
     # every such body came back naming a `'CleanUp` that does not exist. Only fresh ones --
@@ -2973,7 +3172,11 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
         rel = os.path.relpath(REPO / tu, module)
         rs = _flip_output(state, tu).relative_to(REPO)
         pat = re.compile(rf"^(\s*){re.escape(rel)}(\s*\)?)\s*$")
-        hit = next((i for i, ln in enumerate(lines) if pat.match(ln)), None)
+        # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
+        # twice (a SEH-flags `set()` above the shims list), and commenting only the first
+        # left the C live in the shims list beside its Rust -- a duplicate-symbol link.
+        hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+        hit = hits[0] if hits else None
         if hit is None:
             if any(re.match(rf"^\s*#\s*{re.escape(rel)}\b", ln) for ln in lines):
                 last = max(
@@ -2986,12 +3189,13 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
                 )
                 continue  # already flipped
             raise PortError(f"flip: {rel} is not in {module}/CMakeLists.txt's source lists")
-        m = pat.match(lines[hit])
-        assert m is not None
-        lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
-        if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
-            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
-        last = max(last or 0, hit)
+        for hit in hits:
+            m = pat.match(lines[hit])
+            assert m is not None
+            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
+            if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
+                lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
+            last = max(last or 0, hit)
     text = "\n".join(lines)
     # Re-located AFTER the rewrite: splitting a line whose `)` rode on it shifts every later
     # line by one, so an index taken during the loop put ftfd's stub above the comment.
@@ -3162,6 +3366,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     return text[:at] + f"\n{kind.group(1)}BODY_CRATE {crate}" + text[at:]
 
 
+_REPO_SRC_PREFIXES = ("${REACTOS_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/")
+
+
 def _live_shim_sources(cml: str, target: str) -> list[str]:
     r"""The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
 
@@ -3172,6 +3379,10 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
     which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
     generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
+    A kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
+    `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c`) comes back module-relative
+    (`../dmusic/band.c`); the regex alone dropped it, and six flipped cells then linked
+    without the C their Rust calls.
     """
     lines = cml.splitlines()
     head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
@@ -3188,11 +3399,57 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
         closes = code.endswith(")")
         for item in code.rstrip(")").split():
             item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
-            if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+            item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
+            if item.startswith(_REPO_SRC_PREFIXES):
+                # Outside the module dir, kept verbatim: the caller maps it to a repo path.
+                if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item.split("}/", 1)[1]):
+                    out.append(item)
+            elif re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
                 out.append(item)
         if closes:
             break
     return out
+
+
+_SSE_BODY_HEAD = (
+    "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
+    "    let body_rustflags = match arch.as_str() {\n"
+    '        "x86" => Some("-C target-feature=+sse,+sse2"),\n'
+    "        _ => None,\n"
+    "    };\n"
+    "    let mut link = Linker::new(target_json);\n"
+    "    if let Some(flags) = body_rustflags {\n"
+    "        link = link.rust_build_rustflags(flags);\n"
+    "    }\n"
+    "    link\n"
+)
+
+
+_PANIC_COMMON_CALL = '    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)\n'
+
+
+def _flip_cell_panic_handler(cargo_toml: str, main_rs: str, usermode: bool) -> tuple[str, str]:
+    """A body-less cell was generated with panic-lean, whose handler drops the message and
+    the location: right for a cell that cannot panic, wrong once the flip links a Rust body.
+    wininet's first winetest panic said only "RUST PANIC in wininet-cargo (panic-lean ...)",
+    and the site had to be dug out of the DLL's `Location` table. A bodied cell takes
+    panic_common, as the cell generator gives one whose cmake link carried the handler
+    (vibeos-codegen cells/render.rs `panic_deps` / `main_rs`). Idempotent."""
+    if "panic-lean" not in cargo_toml and "panic_lean" not in main_rs:
+        return cargo_toml, main_rs
+    feature = "user" if usermode else "kernel"
+    common = f'panic-common = {{ path = "../panic-common", features = ["{feature}"] }}\n'
+    deps = re.compile(r"\[dependencies\]\n.*?(?=\[build-dependencies\])", re.S)
+    if not deps.search(cargo_toml):
+        raise PortError(
+            "flip: the cell's Cargo.toml has no [dependencies] before [build-dependencies]"
+        )
+    cargo_toml = deps.sub(lambda m: "[dependencies]\n" + common, cargo_toml, count=1)
+    handler = re.compile(r"(fn panic\(info: &core::panic::PanicInfo\) -> ! \{\n).*?\n\}\n", re.S)
+    if not handler.search(main_rs):
+        raise PortError("flip: the cell's main.rs has no `fn panic(info: &core::panic::PanicInfo)`")
+    main_rs = handler.sub(lambda m: m.group(1) + _PANIC_COMMON_CALL + "}\n", main_rs, count=1)
+    return cargo_toml, main_rs
 
 
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
@@ -3202,20 +3459,27 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    if f'.rust_staticlib("{crate}")' in build_rs:
-        return build_rs
-    out = build_rs.replace(
-        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
-        f"//! The body is {crate}; reactos-link builds the PE.",
-    )
-    live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
+    # A source outside the module dir is spelled `${REACTOS_SOURCE_DIR}/<repo path>` (d3d10
+    # keeps d3dcompiler_43's blob.c/reflection.c/utils.c as C): that one is repo-relative.
+    live = [
+        src.split("}/", 1)[1] if src.startswith(_REPO_SRC_PREFIXES) else f"{module_rel}/{src}"
+        for src in _live_shim_sources(cml, target)
+    ]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
-    if not c_call.search(out):
+    if not c_call.search(build_rs):
         raise PortError(f"flip: {target}'s cell has no c_from_compile_db({target}_shims, ..)")
     listed = ", ".join(f'"{p}"' for p in live)
-    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
+    # The C list is resynced from the CMakeLists even on a re-flip: a first flip that left a
+    # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
+    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
+    if f'.rust_staticlib("{crate}")' in out:
+        return out
+    out = out.replace(
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
+        f"//! The body is {crate}; reactos-link builds the PE.",
+    )
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
     if state.get("usermode", True) is False:
@@ -3235,18 +3499,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
             "    link\n"
         )
     elif state.get("usermode", True) and _crate_uses_float(crate):
-        head = (
-            "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
-            "    let body_rustflags = match arch.as_str() {\n"
-            '        "x86" => Some("-C target-feature=+sse,+sse2"),\n'
-            "        _ => None,\n"
-            "    };\n"
-            "    let mut link = Linker::new(target_json);\n"
-            "    if let Some(flags) = body_rustflags {\n"
-            "        link = link.rust_build_rustflags(flags);\n"
-            "    }\n"
-            "    link\n"
-        )
+        head = _SSE_BODY_HEAD
     else:
         head = "    Linker::new(target_json)\n"
     user_target = "        .rust_user_target()\n" if state.get("usermode", True) is False else ""
@@ -3388,6 +3641,110 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+_PRIM_BITS = {
+    "u8": 8, "i8": 8, "u16": 16, "i16": 16, "u32": 32, "i32": 32, "u64": 64, "i64": 64,
+    "c_uchar": 8, "c_char": 8, "c_schar": 8, "c_ushort": 16, "c_short": 16,
+    "c_uint": 32, "c_int": 32, "c_ulong": 32, "c_long": 32, "c_ulonglong": 64, "c_longlong": 64,
+}  # fmt: skip
+_C_BITS = {
+    "unsigned char": 8, "signed char": 8, "char": 8, "unsigned short": 16, "short": 16,
+    "unsigned int": 32, "int": 32, "unsigned long": 32, "long": 32,
+    "unsigned long long": 64, "long long": 64,
+}  # fmt: skip
+_COPIED_CONST = re.compile(r"\bconst\s+\w+\s*:\s*([\w:]+)\s*=\s*(.+?);", re.S)
+
+
+def _copied_value(expr: str) -> int | None:
+    e = re.sub(r"\s+as\s+[\w:]+", "", expr).replace("_", "").replace("(", "").replace(")", "")
+    e = re.sub(r"(u8|u16|u32|u64|i8|i16|i32|i64|usize|isize)$", "", e.strip())
+    neg = e.startswith("-")
+    try:
+        v = int(e.lstrip("-").strip(), 0)
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def _clang_check_copied(state: dict, copied: dict) -> dict[str, str]:
+    """{name: why} for consensus-copied constants clang contradicts in this module's own TUs.
+
+    Values compare modulo 64 bits. The type is judged only where the C NAMES one (a cast or a
+    typedef: `BYTE|unsigned char`) and the copy is a bare primitive of another width; an
+    enumerator's C type is plain `int`, and there the copy's spelling (VARTYPE for VT_UI1,
+    which a u16 field needs in Rust) is the better one, so it is left alone.
+    """
+    from . import sdk_facts
+    from .macro_authority import MacroAuthorityError
+
+    want: dict[str, tuple[str, int]] = {}
+    for name, item in copied.items():
+        if item.kind != "const" or item.path == "island enum":
+            continue
+        m = _COPIED_CONST.search(item.text)
+        if m and (v := _copied_value(m.group(2))) is not None:
+            want[name] = (m.group(1).rsplit("::", 1)[-1], v)
+    if not want:
+        return {}
+    bad: dict[str, str] = {}
+    pending = sorted(want)
+    for tu in state.get("tus", [])[:3]:
+        if not pending:
+            break
+        try:
+            r = sdk_facts.resolve(REPO, REPO / tu, pending)
+        except MacroAuthorityError:
+            continue
+        for f in r.facts:
+            if f.literal is not None:
+                continue
+            ty, v = want[f.name]
+            if (v - f.value) % (1 << 64):
+                bad[f.name] = f"{v} vs {f.value} ({Path(tu).name})"
+                continue
+            named, _, canon = (f.c_type or "").partition("|")
+            cbits = _C_BITS.get((canon or named).removeprefix("const ").strip())
+            if canon and ty in _PRIM_BITS and cbits and cbits != _PRIM_BITS[ty]:
+                bad[f.name] = f"{ty} vs C's {named} ({canon})"
+        pending = [n for n in pending if n not in {f.name for f in r.facts}]
+    return bad
+
+
+def _com_vtbl_system_abi(name: str, text: str) -> str:
+    """A COM vtable c2rust emitted, its slots lowered to `extern "system"`.
+
+    c2rust drops `__stdcall` (it reads the TU for a 64-bit host, where the attribute is a
+    no-op), so urlmon's uri.c-local IMarshalVtbl came back with nine `extern "C"` slots.
+    Every slot of a COM `...Vtbl` is STDMETHODCALLTYPE: on i386 a "C" slot filled with a "C"
+    method compiles and then leaves the callee's arguments on the stack.
+    """
+    if not name.endswith("Vtbl") or not re.search(rf"\bpub struct {re.escape(name)}\b", text):
+        return text
+    return re.sub(r'\bextern\s+"C"(\s+fn\b)', r'extern "system"\1', text)
+
+
+def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
+    """Refuse a later stage of a crate whose `port macros` never ran.
+
+    A skipped macros stage is silent everywhere downstream: resolve hands cast-topped SDK
+    macros (S_OK is `_HRESULT_TYPEDEF_(0)`) and the module's own function-like macros to it
+    and drops them, so jscript and wininet sat at 729 E0425 on S_OK through hours of resolve
+    passes, and a warning in a long log was skipped too. `fix` (paid) and `flip` refuse up
+    front. resolve and integrate legitimately run BEFORE the first macros pass (macros reads
+    the resolved crate; replay does resolve -> macros -> integrate), so as CLI commands they
+    finish their work and THEN fail, naming the command. The stage records itself even when
+    there is nothing to port, so "never ran" is exact.
+    """
+    if allow or any(s.get("stage") == "macros" for s in load_state(stem).get("stages", [])):
+        return
+    done = f"{stage} finished, but " if after else ""
+    raise PortError(
+        f"{done}`port macros {stem}` has never run for this crate: S_OK-style SDK macros and "
+        f"the module's own macros stay unresolved until it does.\n"
+        f"fix: rustconv port macros {stem} -m haiku --cost-cap 1  (then integrate + resolve), "
+        f"or pass --allow-no-macros if the crate genuinely has none"
+    )
+
+
 def _target_cmake_file(module: Path, target: str) -> Path:
     """The cmake file whose `add_library`/`add_executable`/`add_cargo_module` defines `target`:
     the module's CMakeLists.txt, else a `.cmake` it includes. sdk/lib/crt defines getopt in
@@ -3412,6 +3769,16 @@ def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
     state = load_state(stem)
+    # A port derived before cargo-cell targets were recognised keys the cell's OBJECT library
+    # (portcls: `target: portcls_shims`). Every flip helper reads `<target>_shims` and
+    # `add_cargo_module(<target> ..)`, so that key missed the cell and took the classic flip:
+    # a rust_staticlib_variant on the OBJECT library and an untouched cell build.rs, whose
+    # compile replay then panicked on the commented-out adapter.cpp (all three arches).
+    tgt = state.get("target") or ""
+    if tgt.endswith("_shims"):
+        cml_text = (REPO / state["module_dir"] / "CMakeLists.txt").read_text(errors="replace")
+        if _body_less_cell(cml_text, tgt[: -len("_shims")]):
+            state["target"] = tgt[: -len("_shims")]
     # Never flip a TU that has no Rust: its C would leave the build with nothing in its place.
     # expand's translate stitch was refused (no body written), `port check` said "+1 module
     # not translated yet", and the flip went ahead -- the build then failed E0583 on all three
@@ -3446,7 +3813,8 @@ def stage_flip(stem: str) -> None:
     target = state.get("target") or state["stem"]
     # ...or an INTERRUPTED body-less flip: the CMake half wrote BODY_CRATE and took the TUs out
     # of the shims, but build.rs was never repointed (quartz, 2026-12-05: the build.rs half
-    # refused a shims line it could not parse). Re-running must finish it, not refuse it. The
+    # refused a shims line it could not parse; d3d10, 2026-12-06: a kept
+    # `${REACTOS_SOURCE_DIR}/...` source). Re-running must finish it, not refuse it. The
     # signature is a build.rs linking NO Rust body at all -- not merely not THIS crate, which a
     # re-port under another crate name would satisfy and walk straight past wined3d's refusal.
     cell_crate = _body_less_cell(cml.read_text(), target)
@@ -3461,6 +3829,19 @@ def stage_flip(stem: str) -> None:
         and not _cell_compiles_translated_tus(cml.read_text(), state)
         and not interrupted
     ):
+        # ...but a flipped cell whose build.rs compiles a different C list than its shims
+        # line holds is a flip an older tool got wrong (the kept-C TUs `${REACTOS_SOURCE_DIR}/`
+        # spelled, dropped before 2026-12-07): resync build.rs alone. The CMake half is right
+        # and is not touched, so this cannot reach the 11-08 unconfigurable tree.
+        old_rs = build_rs.read_text() if cell_crate is not None and build_rs.is_file() else ""
+        # Only a build.rs that links THIS crate: one linking another (d3dwine-rust under a
+        # wined3d re-port) is somebody else's finished flip, and wined3d's refusal stands.
+        if old_rs and f'.rust_staticlib("{state.get("crate")}")' in old_rs:
+            new_rs = _flip_cell_build_rs(old_rs, state, cml.read_text())
+            if new_rs != old_rs:
+                build_rs.write_text(new_rs)
+                print(f"flip: {build_rs.relative_to(REPO)} C list resynced with the shims")
+                return
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -3476,7 +3857,7 @@ def stage_flip(stem: str) -> None:
         # A flip IS a census change (check-tooling's test_cohab_census fails until the
         # snapshot is re-recorded); record it here rather than leave it to be remembered.
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
@@ -3490,13 +3871,23 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
-        # derive from build-<arch>'s compile database, so only a reconfigured tree can
-        # re-derive them (clib_recipes_fresh fails until then).
-        print(
-            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
-            "--clib-recipes, then ./vibeos-cli gate"
-        )
+        cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
+        if cargo_toml.is_file() and main_rs.is_file():
+            usermode = state.get("usermode", True) is not False
+            toml_new, main_new = _flip_cell_panic_handler(
+                cargo_toml.read_text(), main_rs.read_text(), usermode
+            )
+            if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
+                cargo_toml.write_text(toml_new)
+                main_rs.write_text(main_new)
+                print(f"flip: {own_cell} now reports panics through panic_common")
+        # The cell's `<target>_shims` recipes still list the C the flip commented out, and a
+        # build from them compiles that C into the shims: a smoke then boots a DLL carrying
+        # both the C and the Rust (d3d10/d3d11, 2026-12-06). Re-derived here, before any
+        # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
+        # needs the codegen and a second build after its first configure.
+        _refresh_clib_recipes()
+        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -3586,7 +3977,7 @@ def stage_data(stem: str, tu_arg: str, per_arch: bool = False) -> None:
     if new_cml != old_cml:
         cml.write_text(new_cml)
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
@@ -3729,6 +4120,10 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
                 reached.setdefault(header, tu)
         except MacroAuthorityError as e:
             print(f"headers: {Path(tu).name}: {str(e).splitlines()[0]}")
+    # A header beside a TU this module compiles is that TU's, not the platform's: dmband
+    # compiles dll/directx/wine/dmusic/dmobject.c (kept C), whose dmobject.h inlines
+    # stream_reset_chunk_data -- no -sys crate will ever carry it.
+    tu_dirs = {(REPO / tu).resolve().parent for tu in [*state["tus"], *(state.get("keep_c") or [])]}
     defined_in: dict[str, list[tuple[str, str]]] = {}
     skipped: dict[str, str] = {}
     for path, via in sorted(reached.items()):
@@ -3745,8 +4140,13 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
         if not fns:
             continue
         rel = str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
-        private = path.is_relative_to(module_dir) or any(
-            path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS
+        # A header beside a TU the module COMPILES is the module's too: d3d10 builds
+        # d3dcompiler_43's blob.c/reflection.c/utils.c, so d3dcompiler_43/utils.h's
+        # read_u32 (88 call sites) is compiled into d3d10 exactly like its own headers.
+        private = (
+            path.is_relative_to(module_dir)
+            or path.parent in tu_dirs
+            or any(path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS)
         )
         if not private:
             for name in fns:
@@ -4162,6 +4562,23 @@ _C_FLOAT_TYPE = re.compile(
 )
 
 
+# C's `int` in a type position (never a Rust type), and a POINTER to `char`: Rust's `char` is
+# a 4-byte scalar value, and no C translation means it behind a pointer. wininet's
+# strdupAtoW/strdupWtoA (internet.h, written by `port macros`) took `*const char` and
+# returned `*mut char` -- 43 E0308 against every `*const c_char` caller.
+_C_INT_TYPE = re.compile(
+    r"(?:(?<=:\s)|(?<=\*const )|(?<=\*mut )|(?<=as )|(?<=-> )|(?<=<))int\b(?!\s*[(!:])"
+)
+_CHAR_PTR = re.compile(r"\*(const|mut) char\b")
+# A DEFINITION spelled `extern "stdcall"`: on every Windows target `"system"` IS stdcall
+# (i386) or the platform C ABI (64-bit), and the island types every callback/vtbl slot
+# `"system"`. rustc keeps the two spellings distinct types on i386, so jscript's ten COM
+# methods (STDMETHODCALLTYPE) failed to fill IClassFactoryVtbl / IServiceProviderVtbl there.
+_STDCALL_DEF = re.compile(
+    r'(?m)^(\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?extern\s+)"stdcall"(\s+fn\b)'
+)
+
+
 def _never_rust_types(state: dict) -> int:
     """Two spellings that are never valid Rust and have one reading each:
 
@@ -4171,13 +4588,19 @@ def _never_rust_types(state: dict) -> int:
     - C's `float` / `double` in a type position -- `segment_count: *const float` (d3d8, d3d9):
       Rust's names are `f32` / `f64`."""
     n = 0
-    for path in sorted(_stem_sources(state)):
+    # ...and the prelude: the macros stage writes the module's own inline helpers there.
+    prelude = _crate_dir(state) / "src" / "prelude.rs" if state.get("crate") else None
+    extra = [prelude] if prelude is not None and prelude.is_file() else []
+    for path in sorted({*_stem_sources(state), *extra}):
         text = path.read_text()
         new, a = _AS_CORE.subn("as _", text)
         new, b = _C_FLOAT_TYPE.subn(lambda m: "f32" if m.group(1) == "float" else "f64", new)
-        if a or b:
+        new, c = _C_INT_TYPE.subn("::core::ffi::c_int", new)
+        new, d = _CHAR_PTR.subn(r"*\1 ::core::ffi::c_char", new)
+        new, e = _STDCALL_DEF.subn(r'\1"system"\2', new)
+        if a or b or c or d or e:
             path.write_text(new)
-            n += a + b
+            n += a + b + c + d + e
     return n
 
 
@@ -4191,15 +4614,28 @@ def _drop_island_enum_twins(state: dict) -> list[str]:
     (18; wined3d.h says ~0U). The island is the authority; `port resolve` aliases its value
     in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet."""
     crate = _crate_dir(state)
-    island = "\n".join(
-        p.read_text(errors="replace") for p in sorted((crate / "src").glob("types_*.rs"))
-    )
-    enum_values: dict[str, str] = {}
     # bindgen wraps a long one after the colon (WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS).
-    for m in re.finditer(
-        r"(?m)^pub const (\w+?)_([A-Z][A-Z0-9_]*):\s*[\w:]+\s*=\s*([^;]+);", island
-    ):
-        enum_values.setdefault(m.group(2), m.group(3).strip())
+    # Only a constant TYPED BY ITS OWN PREFIX is a prefixed enumerator (`pub const
+    # tagFoo_NAME: tagFoo = ..`). Any `X_NAME` used to count: winsock's `SO_TYPE: u32 = 4104`
+    # and shellapi's `FO_COPY` deleted inflate.c's own `TYPE = 16191` / `COPY = 16195` in
+    # wininet. Two enums disagreeing on a bare name IN ONE ARCH settle nothing, so such a
+    # name is left alone; differing ACROSS arches is the island being right per arch
+    # (jscript's JSV_UNDEFINED is `0x7ff90000|1` on i386 only), and the name still goes.
+    per_arch: list[dict[str, set[str]]] = []
+    for isl in sorted((crate / "src").glob("types_*.rs")):
+        seen: dict[str, set[str]] = {}
+        for m in re.finditer(
+            r"(?m)^pub const (\w+):\s*([\w:]+)\s*=\s*([^;]+);", isl.read_text(errors="replace")
+        ):
+            full, ty, value = m.group(1), m.group(2).rsplit("::", 1)[-1], m.group(3).strip()
+            if full.startswith(ty + "_") and re.fullmatch(r"[A-Z][A-Z0-9_]*", full[len(ty) + 1 :]):
+                seen.setdefault(full[len(ty) + 1 :], set()).add(value)
+        per_arch.append(seen)
+    enum_values: dict[str, str] = {}
+    for seen in per_arch:
+        for n, v in seen.items():
+            if len(v) == 1 and not any(len(o.get(n, ())) > 1 for o in per_arch):
+                enum_values.setdefault(n, next(iter(v)))
     dropped: list[str] = []
     for path in sorted(_stem_sources(state)):
         text = path.read_text()
@@ -6044,7 +6480,36 @@ def stage_integrate(stem: str) -> None:
     c_pointer_typedefs = _c_fn_pointer_typedefs(state)
     libs = guid_libraries(REPO / state["module_dir"] / "CMakeLists.txt")
     guid_symbols = guid_library_symbols(libs) if libs else set()
+    unit_c = {_module_name(tu): REPO / tu for tu in state["tus"]}
     for path in _unit_files(crate, stem):
+        c_tu = unit_c.get(path.stem)
+        if c_tu is not None and c_tu.is_file():
+            rs_text = path.read_text(errors="replace")
+            new_rs, given, refused = bitfield_accessors.add_accessors(
+                rs_text, c_tu.read_text(errors="replace")
+            )
+            if given:
+                path.write_text(new_rs)
+                changed += 1
+                print(f"integrate: {path.stem}: bitfield accessors for {', '.join(given)}")
+            for why in refused:
+                print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
+        islands = [isl.read_text(errors="replace") for isl in (crate / "src").glob("types_*.rs")]
+        pod_context = _pod_context(crate, islands)
+        rs_text = path.read_text(errors="replace")
+        new_rs, folded, refused = bitfield_inits.fold(rs_text, islands)
+        if folded:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: {folded} bitfield initializer(s) folded into storage")
+        for why in refused:
+            print(f"integrate: {path.stem}: bitfield initializer left as c2rust wrote it -- {why}")
+        rs_text = path.read_text(errors="replace")
+        new_rs, copied = c_pod.derive_copy(rs_text, islands + pod_context)
+        if copied:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: Copy+Clone for its own C types {', '.join(copied)}")
         wrapped = _option_fn_pointer_typedefs(path, c_pointer_typedefs)
         if wrapped:
             changed += 1
@@ -7093,6 +7558,9 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
     exported_anywhere = prelude_resolve.module_exports(
         REPO / state["module_dir"], REPO, every_arch=False
     )
+    if exported is not None and exported_anywhere is not None:
+        kept = _keep_c_defined(state)
+        exported, exported_anywhere = exported | kept, exported_anywhere | kept
     link_wanted: set[str] = set()
     if kernel_sys is not None and exported is not None:
         link_wanted = prelude_resolve.called_names(modules_dir) - exported
@@ -7212,6 +7680,15 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # regedit got the ZERO-extended HKEY_CLASSES_ROOT where winreg.h sign-extends.
         cast_macros = _cast_topped_sdk_macros(state, todo)
         todo -= cast_macros
+        # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
+        # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
+        # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
+        if cast_macros and not any(s.get("stage") == "macros" for s in state.get("stages", [])):
+            print(
+                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` has "
+                f"never run -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
+                + (" ..." if len(cast_macros) > 12 else "")
+            )
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
         # in a Rust pattern the bare name is a BINDING, never unresolved, so it would never
         # reach this alias step on its own. diskpart's FormatCallback matched `PROGRESS` and
@@ -7230,7 +7707,10 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         case_enums -= own
         for name in sorted(own & {n for n, i in copied.items() if i.path == "island enum"}):
             copied.pop(name)
-        aliases = prelude_resolve.island_enum_aliases(todo | case_enums, crate / "src", island_sys)
+        scoped = _scoped_enum_names(stem)
+        aliases = prelude_resolve.island_enum_aliases(
+            todo | case_enums, crate / "src", island_sys, scoped
+        )
         # A consensus copy made while the island LACKED the enum yields to the island once it
         # has it. shlwapi's ordinal.c hid shlwapi.h's PATH section from the whole island
         # (NO_SHLWAPI_PATH), so URL_SCHEME_FILE was copied from shell32 as `UINT = 9`; with the
@@ -7240,6 +7720,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             {n for n, i in copied.items() if i.path != "island enum"} - own,
             crate / "src",
             island_sys,
+            scoped,
         )
         for name in promoted:
             copied.pop(name, None)
@@ -7255,7 +7736,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # in a translated module (storport.c's preamble): it shadows the binding exactly as
         # the prelude alias does, and as a definition it never reaches `todo` at all.
         invented = prelude_resolve.island_enum_aliases(
-            _module_consts(modules_dir), crate / "src", island_sys
+            _module_consts(modules_dir), crate / "src", island_sys, scoped
         )
         bound = _bound_idents(modules_dir, set(aliases) | set(kept_enums) | set(invented))
         for name in sorted(bound):
@@ -7345,9 +7826,18 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 if _links_oldnames(REPO / state["module_dir"]) and f"_{name}" in exported_anywhere:
                     res.undefined.append(name)  # the extern pass aliases it to `_{name}`
                     continue
+                unbuilt = prelude_resolve.unbuilt_static_libs(REPO / state["module_dir"], REPO)
                 res.conflicting[name] = (
                     "no import library this module links exports it -- a header inline "
                     "(port it, or import it from a shared crate), not an extern"
+                    + (
+                        f"; OR it is in a static lib not built in any build-<arch> "
+                        f"({', '.join(unbuilt)}): build their archives "
+                        "(`grep '^build .*lib<name>.a' build.ninja` names the ninja target) "
+                        "and re-run resolve"
+                        if unbuilt
+                        else ""
+                    )
                 )
                 continue
             copied[name] = pick
@@ -7365,6 +7855,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         path = modules_dir / f"{mod}.rs"
         if path.is_file():
             prelude_resolve.promote_pub(path, name)
+    # A consensus copy of a CONSTANT is a neighbour's transcription; clang reads this
+    # module's own headers. A value that disagrees, or a narrower/wider primitive where the C
+    # names its type (`((BYTE)0x00)`), is dropped here and evaluated by the facts pass below.
+    for name, why in _clang_check_copied(state, copied).items():
+        copied.pop(name)
+        res.undefined.append(name)
+        print(f"resolve: consensus copy of {name} dropped, clang disagrees: {why}")
     # Unconditionally: a pass that finds nothing new still has to drop the stale copies
     # filtered above, and the shared-macro list is judged against the cleaned prelude.
     prelude_resolve.write_block(prelude, prelude_resolve.render(copied))
@@ -7761,6 +8258,8 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     exported_anywhere = (
         prelude_resolve.module_exports(module_dir, REPO, every_arch=False) if user_mode else None
     )
+    if exported_anywhere is not None:
+        exported_anywhere |= _keep_c_defined(state)
     # oldnames.lib is the C's alias table, not a DLL: sxs's and wmiutils's `wcsdup` and
     # `wcslwr` link to msvcrt's `_wcsdup`/`_wcslwr` through it. Declare the export and
     # re-export it under the old name, as an SDK alias.
@@ -8156,14 +8655,29 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     opaque: set[str] = set()
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
-        stubs = set(re.findall(r"^pub struct (\w+) \{\n\s*_unused: \[u8; 0\],\n\}", text, re.M))
+        stubs = crate_integrate.opaque_stubs(text)
         opaque |= stubs
         opaque |= {
             alias
             for alias, target in re.findall(r"^pub type (\w+) = \*(?:mut|const) (\w+);", text, re.M)
             if target in stubs
         }
-    names |= opaque
+    # ...and a stub a translated UNIT already defines whole (the preamble's copy, which
+    # integrate keeps because a stub provides nothing): that module is the definition, the
+    # island's stub is replaced by an import of it below, and c2rust is not asked again.
+    unit_defined: dict[str, str] = {}
+    for unit in _unit_files(_crate_dir(state), state["stem"]):
+        unit_text = unit.read_text(errors="replace")
+        for name in opaque:
+            if re.search(
+                rf"^pub struct {re.escape(name)} \{{\n(?!{crate_integrate.OPAQUE_STUB_FIELD}\n\}})",
+                unit_text,
+                re.M,
+            ):
+                unit_defined.setdefault(
+                    name, f"crate::{state['stem']}::{pd._rust_mod_ident(unit.stem)}"
+                )
+    names |= opaque - set(unit_defined)
     names -= island - opaque
     # ...nor one a shared header crate provides: replace's c2rust `PCON_STREAM = *mut
     # _CON_STREAM` (its island's struct) shadowed conutils-h's, and every StdOut handed to
@@ -8191,8 +8705,13 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
             continue
         for name, text in agreed.items():
             items.setdefault(name, (text, Path(tu).name))
-        for name in differs:
-            print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
+        for name, packed in differs.items():
+            gated = _arch_gated_type(name, packed)
+            if gated is None:
+                print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
+            else:
+                items.setdefault(name, (gated, Path(tu).name))
+    items = {n: (_com_vtbl_system_abi(n, t), tu) for n, (t, tu) in items.items()}
     prelude_resolve.write_local_types(prelude, items)
     # The island's OTHER structs still name the stub (usetup's search struct has
     # `File: PCFFILE` -> the island's `_CFFILE`), so the stub itself must go: it is replaced
@@ -8204,11 +8723,12 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
         new_text = text
-        for name in sorted(real):
-            stub = rf"^pub struct {re.escape(name)} \{{\n\s*_unused: \[u8; 0\],\n\}}\n"
+        whole = {n: "crate::prelude" for n in real} | unit_defined
+        for name, home in sorted(whole.items()):
+            stub = rf"^pub struct {re.escape(name)} \{{\n{crate_integrate.OPAQUE_STUB_FIELD}\n\}}\n"
             new_text = re.sub(
                 rf"(?:^#\[[^\n]*\]\n)*{stub}",
-                f"use crate::prelude::{name}; // whole in the TU that defines it (port resolve)\n",
+                f"use {home}::{name}; // whole in the TU that defines it (port resolve)\n",
                 new_text,
                 flags=re.M,
             )
@@ -8233,6 +8753,36 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
                 f"typedef name, now an alias, in {', '.join(mods)}"
             )
     return set(items)
+
+
+_ARCH_CFG = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+
+
+def _arch_gated_type(name: str, packed: str) -> str | None:
+    """One cfg-gated module per distinct per-arch text of a local type, glob re-exported.
+
+    jscript.c's `JScript` embeds `IActiveScriptParse`, a _WIN64 alias for the 32/64 COM
+    interface, so c2rust's text honestly differs between i386 and the 64-bit arches. That
+    used to stop at "hand-port it", though each arch's exact layout was already in hand. A
+    module (not a bare `#[cfg]`) because one text can hold several items. None unless all
+    three arches were transpiled: a missing arch would leave that target without the type.
+    """
+    per_arch = dict(part.split(":", 1) for part in packed.split("\0") if ":" in part)
+    if set(per_arch) != set(_ARCH_CFG):
+        return None
+    groups: dict[str, list[str]] = {}
+    for arch in sorted(per_arch):
+        groups.setdefault(per_arch[arch], []).append(arch)
+    out = []
+    for text, arches in groups.items():
+        cfg = ", ".join(f'target_arch = "{_ARCH_CFG[a]}"' for a in arches)
+        mod = f"__{name.strip('_').lower()}_{'_'.join(arches)}"
+        body = "\n".join(f"    {ln}" if ln else "" for ln in text.splitlines())
+        out.append(
+            f"#[cfg(any({cfg}))]\nmod {mod} {{\n    use super::*;\n{body}\n}}\n"
+            f"#[cfg(any({cfg}))]\npub use {mod}::*;"
+        )
+    return "\n".join(out)
 
 
 _ANON_NAME = re.compile(r"\bC2RustUnnamed\w*")
@@ -8444,6 +8994,22 @@ def _header_const_redeclared(name: str, mods: list[str], modules_dir: Path, stat
     )
 
 
+def _keep_c_defined(state: dict) -> set[str]:
+    """Functions the module's own `--keep-c` TUs define: they link into the same image as the
+    Rust, so the Rust reaches them through an extern like any import.
+
+    dmband keeps dmusic's shared dmobject.c and band.c C; resolve, judging externs by import
+    libraries alone, filed dmobject_init and every dmobj_IPersistStream_* as "a header inline
+    (port it ...), not an extern", and the crate stayed at 32 errors on names its own link
+    defines."""
+    names: set[str] = set()
+    for tu in state.get("keep_c") or []:
+        path = REPO / tu
+        if path.is_file():
+            names |= c_functions(path.read_text(errors="replace"))
+    return names
+
+
 def _module_own_defines(state: dict) -> set[str]:
     """Every object-like `#define NAME ..` in the module's own sources."""
     names: set[str] = set()
@@ -8455,6 +9021,27 @@ def _module_own_defines(state: dict) -> set[str]:
                     r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])", f.read_text(errors="replace"), re.M
                 )
             )
+    return names
+
+
+def _prelude_named_imports(prelude: Path) -> set[str]:
+    """Names a prelude brings in by an explicit `pub use path::{A, B}` / `pub use path::A;`
+    (a glob imports nothing by name, and a local definition shadows it)."""
+    if not prelude.exists():
+        return set()
+    text = re.sub(r"//[^\n]*", "", prelude.read_text(errors="replace"))
+    names: set[str] = set()
+    for m in re.finditer(r"(?m)^\s*pub\s+use\s+([^;]*);", text):
+        body = m.group(1)
+        group = re.search(r"\{([^{}]*)\}\s*$", body)
+        items = group.group(1).split(",") if group else [body.rsplit("::", 1)[-1]]
+        for item in items:
+            item = item.strip()
+            alias = re.fullmatch(r"\w+\s+as\s+(\w+)", item)
+            if alias:
+                names.add(alias.group(1))
+            elif re.fullmatch(r"\w+", item) and item != "self":
+                names.add(item)
     return names
 
 
@@ -8484,6 +9071,10 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
     # `WM_MOUSEHWHEEL: i32 = 0x20E` (fact) beside `WM_MOUSEHWHEEL: u32 = 526` (consensus).
     in_island |= set(prelude_resolve.existing_block(prelude))
     in_island |= set(prelude_resolve.existing_siblings(prelude))
+    # ...and a name the prelude IMPORTS by name: usbhub3's facts carried IRP_MN_START_DEVICE
+    # and seven more beside the `pub use ntkrnl_sys::driver_ddk::{IRP_MN_..}` list that
+    # pins those constants for match arms -- eight E0255.
+    in_island |= _prelude_named_imports(prelude)
     stale = sorted(set(facts) & (in_island | _COMPILER_BUILTIN_MACROS))
     for name in stale:
         del facts[name]
@@ -9299,7 +9890,7 @@ def stage_hand(stem: str, specs: list[str], drop: bool = False) -> None:
             lo, hi = hand_span(text, name, where=f"hand: {spec}")
             body = text[lo:hi]
         bank = {"file": fname, "name": replaces, "text": body, "added": added}
-        origin = None if added or name == "*" else _c_origin(state, fname, replaces)
+        origin = None if added else _c_origin(state, fname, replaces)
         if origin is not None:
             bank["c_sha"] = origin
         entry.write_text(json.dumps(bank, indent=1))
@@ -9344,7 +9935,12 @@ def _legacy_verdict(state: dict, entry: Path, h: dict) -> tuple[str, str]:
         # simplification drops the merges that brought the change in.
         rev = _git("rev-list", "-1", "--first-parent", f"--before={when}", "HEAD").strip()
         old_text = _git("show", f"{rev}:{rel}") if rev else ""
-        span = _c_definition_span(old_text, h["name"]) if old_text else None
+        if not old_text:
+            span = None
+        elif h["name"] == "*":
+            span = (0, len(old_text))
+        else:
+            span = _c_definition_span(old_text, h["name"])
         if span is None and h["name"].endswith("_v") and old_text:
             span = _c_definition_span(old_text, h["name"][:-2])
         if span is None:
@@ -9395,7 +9991,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"pinned": [], "stale": [], "undetermined": []}
     for entry in sorted(_hand_dir(stem).glob("*.json")):
         h = json.loads(entry.read_text())
-        if h.get("c_sha") or h.get("added") or h["name"] == "*":
+        if h.get("c_sha") or h.get("added"):
             continue
         tag = f"{h['file']}:{h['name']}"
         verdict, why = _legacy_verdict(state, entry, h)
@@ -9423,10 +10019,13 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
     names = {name, name[:-2]} if name.endswith("_v") else {name}
     for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
         for n in names:
-            for body in run.glob(f"*_{n}.rs"):
+            # A whole-module bank (`*`) covers every function of the unit: ANY newer purchase.
+            for body in run.glob("*.rs" if n == "*" else f"*_{n}.rs"):
                 # `<cache key>_<name>.rs`: the key is digits, so `Foo_Name.rs` is not Name's.
                 if (
-                    re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name)
+                    re.fullmatch(
+                        r"\d+_\w+\.rs" if n == "*" else rf"\d+_{re.escape(n)}\.rs", body.name
+                    )
                     and body.stat().st_mtime > since
                 ):
                     return str(body.relative_to(REPO)) if body.is_relative_to(REPO) else str(body)
@@ -9477,7 +10076,9 @@ def _c_origin(state: dict, fname: str, name: str) -> str | None:
     if not path.is_file():
         return None
     text = path.read_text(errors="replace")
-    span = _c_definition_span(text, name)
+    # A WHOLE-MODULE bank (`f.rs:*`) is pinned to the whole unit: replayed, it replaces every
+    # item in the file, so any change to the C behind any of them makes it stale.
+    span = (0, len(text)) if name == "*" else _c_definition_span(text, name)
     if span is None and name.endswith("_v"):
         # A C-variadic F's hand twin F_v (storport's StorPortNotification_v) is pinned to F.
         span = _c_definition_span(text, name[:-2])
@@ -9665,7 +10266,9 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         # proven ones are pinned on the spot); for the rest a purchase NEWER than the bank is
         # the only evidence. A purchase alone is not proof: cicero's banks were re-bought by
         # cppapp re-renders with no C change, which is why the history check comes first.
-        elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
+        # A whole-module bank (`*`) is judged too: it was exempt, and d3dwine's 29 banks from
+        # 2026-10 would have put the wine-11.19 text of every module back over the 11.23 sync.
+        elif not h.get("c_sha") and not h.get("added"):
             verdict, why = _legacy_verdict(state, entry, h)
             if verdict == "pinned":
                 _pin_bank(entry, h, why)
@@ -10530,6 +11133,7 @@ def _main(args) -> int:
                 args.stem, fix_cap=args.fix_cap, fix_rounds=args.fix_rounds, model=args.model
             )
         elif args.port_stage == "fix":
+            _require_macros(args.stem, args.allow_no_macros, "fix")
             stage_fix(
                 args.stem,
                 model=args.model,
@@ -10549,11 +11153,14 @@ def _main(args) -> int:
                 stage_hand(args.stem, args.functions, drop=args.drop)
         elif args.port_stage == "integrate":
             stage_integrate(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "integrate", after=True)
         elif args.port_stage == "resolve":
             stage_resolve(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "resolve", after=True)
         elif args.port_stage == "check":
             stage_check(args.stem, rendered=args.rendered)
         elif args.port_stage == "flip":
+            _require_macros(args.stem, args.allow_no_macros, "flip")
             stage_flip(args.stem)
         elif args.port_stage == "data":
             stage_data(args.stem, args.tu, per_arch=args.per_arch)
@@ -10621,7 +11228,14 @@ def add_parser(sub) -> None:
         "it replaces paid output); refused unless the module's CMakeLists names the crate",
     )
     for name in ("island", "integrate", "resolve", "status", "flip"):
-        stages.add_parser(name).add_argument("stem")
+        q = stages.add_parser(name)
+        q.add_argument("stem")
+        if name != "island" and name != "status":
+            q.add_argument(
+                "--allow-no-macros",
+                action="store_true",
+                help="the crate genuinely has no macros to port (`port macros` never ran)",
+            )
     q = stages.add_parser("check")
     q.add_argument("stem")
     q.add_argument(
@@ -10700,6 +11314,11 @@ def add_parser(sub) -> None:
         "fix", help="send each function rustc still rejects back to the model, errors attached"
     )
     q.add_argument("stem")
+    q.add_argument(
+        "--allow-no-macros",
+        action="store_true",
+        help="the crate genuinely has no macros to port (`port macros` never ran)",
+    )
     q.add_argument("-m", "--model", default="haiku")
     q.add_argument("--cost-cap", type=float, required=True)
     q.add_argument("--rounds", type=int, default=3)

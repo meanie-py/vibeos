@@ -32,6 +32,12 @@
 //!   check-tooling cargo tree), each going whole once nothing in it was touched inside the
 //!   idle window. The facts cache bounds itself while in use (binary.rs `sweep_cache`); this
 //!   is for the lane that stopped using it. Both regenerate on demand.
+//!   check-tooling's other `cargo test` trees go the same way: `.cache/vibeos-codegen/
+//!   test-target`, and `.cache/vibeos-build/target/debug` (vibeos-test and vibeos-build
+//!   test there; build-infra builds only `release/` in that target and execs a copy).
+//!   Across 35 worktrees on 2026-12-09, test-targets came to 168G apparent and the tool
+//!   targets' debug/ profiles to 424G. NOT `.cache/vibeos-bench/target`: bench-infra
+//!   provisions a live tool from it.
 //!
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
@@ -51,8 +57,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Cargo target roots inside a worktree (the non-build-* half of prune's reldirs).
 pub const TARGET_RELDIRS: [&str; 2] = ["sdk/lib/rust/target", "ntoskrnl/rust-kernel-target"];
 /// Per-worktree caches that go whole when idle (see IDLE LANE CACHES above).
-pub const IDLE_CACHE_RELDIRS: [&str; 2] =
-    [".cache/binary-facts-rust", ".cache/vibeos-lint/test-target"];
+pub const IDLE_CACHE_RELDIRS: [&str; 4] = [
+    ".cache/binary-facts-rust",
+    ".cache/vibeos-lint/test-target",
+    ".cache/vibeos-codegen/test-target",
+    ".cache/vibeos-build/target/debug",
+];
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // The fingerprint fields that make two units DIFFERENT things rather than versions of one.
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
@@ -797,7 +807,14 @@ fn unit_profile(p: &Path) -> Option<&Path> {
 }
 
 pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
-    let root = fs::canonicalize(root)?;
+    // A root removed since planning (a lane removed its worktree) has nothing left to free.
+    let root = match fs::canonicalize(root) {
+        Ok(r) => r,
+        Err(e) if not_found(&e) => {
+            return Ok(Applied { freed: 0, failures: Vec::new(), busy: Vec::new() });
+        }
+        Err(e) => return Err(e.into()),
+    };
     let (mut freed, mut failures) = (0, Vec::new());
     // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
     // no cargo starts in a profile while units are leaving it.
@@ -1022,24 +1039,52 @@ mod tests {
     }
 
     #[test]
+    fn a_worktree_removed_after_planning_frees_nothing_and_is_not_an_error() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path().join("lane");
+        let cache = wt.join(".cache/binary-facts-rust");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("k"), b"0123456789").unwrap();
+        let plan = plan_worktree(&wt, now() + 3.0 * 86400.0, 24.0).unwrap();
+        assert!(!plan.paths.is_empty());
+        fs::remove_dir_all(&wt).unwrap(); // the lane's `git worktree remove`
+        let done = apply(&wt, &plan).unwrap();
+        assert_eq!((done.freed, done.failures.len()), (0, 0));
+    }
+
+    #[test]
     fn an_idle_lanes_caches_go_whole_and_a_used_one_stays() {
         let t = tempfile::tempdir().unwrap();
         let wt = t.path();
         let facts = wt.join(".cache/binary-facts-rust");
         let tests = wt.join(".cache/vibeos-lint/test-target/debug");
+        let codegen_tests = wt.join(".cache/vibeos-codegen/test-target/debug");
+        let build_debug = wt.join(".cache/vibeos-build/target/debug");
+        let build_release = wt.join(".cache/vibeos-build/target/release");
+        let bench = wt.join(".cache/vibeos-bench/target/debug");
         fs::create_dir_all(&facts).unwrap();
         fs::create_dir_all(&tests).unwrap();
+        for d in [&codegen_tests, &build_debug, &build_release, &bench] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("x"), b"abc").unwrap();
+        }
         fs::write(facts.join("k.json.zst"), b"0123456789").unwrap();
         fs::write(tests.join("x"), b"abc").unwrap();
         fs::write(wt.join(".cache/vibeos-lint/scan.sqlite3"), b"db").unwrap();
         let now = now() + 3.0 * 86400.0; // everything is three days old
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 2);
+        assert_eq!(plan.idle_caches, 4);
         let mut paths: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
         paths.sort();
+        // build-infra's release/ (the live tool's build) and bench-infra's target stay.
         assert_eq!(
             paths,
-            vec![facts.clone(), wt.join(".cache/vibeos-lint/test-target")]
+            vec![
+                facts.clone(),
+                build_debug.clone(),
+                wt.join(".cache/vibeos-codegen/test-target"),
+                wt.join(".cache/vibeos-lint/test-target"),
+            ]
         );
         // a record used just now (a cache hit refreshes it) keeps the whole cache
         let f = fs::File::options()
@@ -1049,8 +1094,8 @@ mod tests {
         f.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(now))
             .unwrap();
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 1, "the facts cache is in use");
-        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 1);
+        assert_eq!(plan.idle_caches, 3, "the facts cache is in use");
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 3);
     }
 
     #[test]

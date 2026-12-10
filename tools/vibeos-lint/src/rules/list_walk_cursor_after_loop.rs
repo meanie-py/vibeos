@@ -21,7 +21,11 @@ static CONTAINER: LazyLock<Regex> =
     LazyLock::new(|| re(r"offset_of!|CONTAINING_RECORD!|LIST_ENTRY!|\blist_entry\b"));
 static FUNCTION: LazyLock<Regex> = LazyLock::new(|| re(r"\bfn\s+([A-Za-z_]\w*)"));
 static BREAK: LazyLock<Regex> = LazyLock::new(|| re(r"\bbreak\b"));
-static LET_END: LazyLock<Regex> = LazyLock::new(|| re(r"\blet\s+(?:mut\s+)?$"));
+// `let [mut] x =` and the typed `let [mut] x: T =`: in the typed form the ident before `=` is the
+// TYPE's last word (wininet's `let mut check: *mut basicAuthorizationData = ..` named the type
+// as the cursor), and either way it is a fresh binding, never the walk's cursor.
+static LET_END: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\blet\s+(?:mut\s+)?(?:[A-Za-z_]\w*\s*:[^;={}]*?)?$"));
 static CURSOR_ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"([A-Za-z_]\w*)\s*="));
 static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z_]\w*"));
 static FLINK: LazyLock<Regex> = LazyLock::new(|| re(r"\bFlink\b|\bBlink\b"));
@@ -102,6 +106,21 @@ fn scan_text(text: &str) -> Vec<(usize, String, String)> {
             }
             if !CONTAINER.is_match(rhs) || cursor == entry {
                 break;
+            }
+            // The "found" idiom (dmstyle's style_EnumMotif: `if i == index { p = entry(e);
+            // break; }`): assigned only on the path that breaks, inside a conditional, so a
+            // walk that runs off the end leaves the cursor at its initial value, not at the
+            // head. Nothing between the store and its `break` may open or close a block.
+            let nested = body[..whole.start()].matches('{').count()
+                > body[..whole.start()].matches('}').count();
+            let to_break = &body[rhs_end..];
+            if nested {
+                if let Some(b) = BREAK.find(to_break) {
+                    let gap = &to_break[..b.start()];
+                    if !gap.contains('{') && !gap.contains('}') {
+                        break;
+                    }
+                }
             }
             selected = Some((cursor, whole.start()));
             break;
@@ -204,6 +223,32 @@ mod tests {
 
     const BAD: &str = "unsafe fn rearm(t: *mut obj) {\n    let head = core::ptr::addr_of_mut!(pending);\n    let mut other: *mut obj = core::ptr::null_mut();\n    let mut e = (*head).next;\n    while e != head {\n        other = (e as usize - core::mem::offset_of!(obj, entry)) as *mut obj;\n        if (*t).timeout < (*other).timeout {\n            break;\n        }\n        e = (*e).next;\n    }\n    list_add_before(core::ptr::addr_of_mut!((*other).entry), core::ptr::addr_of_mut!((*t).entry));\n}\n";
     const GOOD: &str = "unsafe fn rearm(t: *mut obj) {\n    let head = core::ptr::addr_of_mut!(pending);\n    let mut other: *mut obj = core::ptr::null_mut();\n    let mut e = (*head).next;\n    while e != head {\n        other = (e as usize - core::mem::offset_of!(obj, entry)) as *mut obj;\n        if (*t).timeout < (*other).timeout {\n            break;\n        }\n        e = (*e).next;\n    }\n    list_add_before(e, core::ptr::addr_of_mut!((*t).entry));\n}\n";
+
+    #[test]
+    fn a_typed_let_in_the_body_is_a_fresh_binding_not_the_cursor() {
+        // wininet cache_basic_authorization: the type's last word was taken as the cursor.
+        let typed = BAD.replace(
+            "        other = (e as usize",
+            "        let mut check: *mut obj = (e as usize",
+        );
+        let typed = typed.replace(
+            "list_add_before(core::ptr::addr_of_mut!((*other).entry),",
+            "let n = core::mem::size_of::<obj>(); list_add_before(core::ptr::addr_of_mut!((*t).entry),",
+        );
+        assert!(scan_text(&typed).is_empty(), "{:?}", scan_text(&typed));
+    }
+
+    #[test]
+    fn a_cursor_stored_only_on_the_breaking_path_is_not_flagged() {
+        let found = "unsafe fn enum_motif(this: *mut style, index: u32) -> i32 {\n    let mut p: *const pat = core::ptr::null();\n    let mut i = 0;\n    let mut c = (*this).patterns.next;\n    while c != core::ptr::addr_of!((*this).patterns) {\n        if i == index {\n            p = (c as *mut u8).sub(core::mem::offset_of!(pat, entry)) as *const pat;\n            break;\n        } else {\n            i += 1;\n            c = (*c).next;\n        }\n    }\n    if p.is_null() { return 1; }\n    (*p).v\n}\n";
+        assert!(scan_text(found).is_empty());
+        // Store-then-test is still the bug, even with the store nested in an `if`.
+        let nested_bad = BAD.replace(
+            "        other = (e as usize - core::mem::offset_of!(obj, entry)) as *mut obj;\n        if (*t).timeout < (*other).timeout {\n            break;\n        }\n",
+            "        if true {\n            other = (e as usize - core::mem::offset_of!(obj, entry)) as *mut obj;\n            if (*t).timeout < (*other).timeout {\n                break;\n            }\n        }\n",
+        );
+        assert_eq!(scan_text(&nested_bad).len(), 1);
+    }
 
     #[test]
     fn original_control_fixture_bad_and_good() {

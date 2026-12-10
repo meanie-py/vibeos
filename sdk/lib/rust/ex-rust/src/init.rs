@@ -105,6 +105,9 @@ macro_rules! w {
 // Symbols not in bindgen — declare as extern
 extern "system" {
     static InbvBootDriverInstalled: BOOLEAN;
+    // inbv-rust bootanim.rs; NTAPI in ntoskrnl/inbv/logo.h.
+    fn DisplayBootBitmap(TextMode: BOOLEAN);
+    fn FinalizeBootLogo();
     fn MmFreeLoaderBlock(LoaderBlock: PLOADER_PARAMETER_BLOCK);
     fn MmVerifyImageIsOkForMpUse(Address: PVOID) -> BOOLEAN;
     fn PpInitSystem() -> BOOLEAN;
@@ -168,6 +171,7 @@ struct INIT_BUFFER {
 // build >= 22000 is what tells 11 from 10). RtlGetVersion and the kernel always report this;
 // kernel32's GetVersion* report it capped by the process manifest (6.2 unless it declares
 // Windows 10). Was 5.2 build 3790 until the version flip (docs/engineering/version-flip-audit.md).
+// Also kernel32.dll's file version: keep in step with sdk/include/reactos/version.cmake.
 pub const VIBEOS_BUILD_NUMBER: ULONG = 22631;
 #[no_mangle]
 pub static mut NtMajorVersion: ULONG = 10;
@@ -1344,7 +1348,11 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
     InbvDriverInitialize(LoaderBlock, IDB_MAX_RESOURCES);
 
     if NoGuiBoot == 0 {
+        // The C displays the boot screen here: the logo and rotating bar, or with /SOS the
+        // header and footer bars around the text console. The February EX translation
+        // dropped this call (and FinalizeBootLogo below), so no boot of the port ever drew it.
         InbvEnableDisplayString(SosEnabled);
+        DisplayBootBitmap(SosEnabled);
     } else {
         InbvNotifyDisplayOwnershipLost(None);
         InbvEnableDisplayString(0);
@@ -1741,7 +1749,9 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
 
     InbvUpdateProgressBar(100);
 
+    // Stops the rotating bar's thread and clears the boot screen (C: init.c, end of Phase 1).
     if InbvBootDriverInstalled != 0 {
+        FinalizeBootLogo();
     }
 
     InbvEnableDisplayString(1);

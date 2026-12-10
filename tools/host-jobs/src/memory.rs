@@ -17,7 +17,15 @@ pub struct Snapshot {
 
 /// Read host memory and cap available memory by finite cgroup v2 headroom.
 pub fn snapshot() -> io::Result<Snapshot> {
-    snapshot_from(Path::new("/proc"))
+    let mut snapshot = snapshot_from(Path::new("/proc"))?;
+    // Fixtures pin what the host has free, so "too big for the box" is deterministic.
+    if let Some(mib) = std::env::var("VIBEOS_HOST_MEMORY_AVAILABLE_MIB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        snapshot.available_kib = mib.saturating_mul(1024);
+    }
+    Ok(snapshot)
 }
 
 fn snapshot_from(proc_root: &Path) -> io::Result<Snapshot> {
@@ -266,11 +274,66 @@ pub fn process_tree_rss_kib(pid: u32) -> usize {
     process_rss_kib(&process_tree_pids(pid))
 }
 
+/// Sum VmRSS over `pids`, counting each ADDRESS SPACE once.
+///
+/// A child that is spawned but has not exec'd yet -- `posix_spawn`, which Rust's
+/// `Command`, glibc and CPython all use, is `clone(CLONE_VM | CLONE_VFORK)` -- shares its
+/// parent's address space, and its VmRSS reports all of it. A parent that spawns many
+/// children (vibeos-lint's clang probes, cargo's rustcs) was therefore counted twice
+/// whenever a sample landed in that window: a 6.7 GiB lint was learned as a 13.6 GiB
+/// peak, and a 2.01 GiB process spawning /bin/true as 4.02 GiB, so the job reserved up to
+/// twice what it uses. Such a child still has PF_FORKNOEXEC set; when it shares its
+/// parent's mm (kcmp KCMP_VM), it is skipped.
 pub fn process_rss_kib(pids: &std::collections::HashSet<u32>) -> usize {
     pids.iter()
+        .filter(|&&pid| !aliases_parent_mm(pid, pids))
         .filter_map(|pid| fs::read_to_string(format!("/proc/{pid}/status")).ok())
         .filter_map(|status| parse_vm_rss_kib(&status))
         .sum()
+}
+
+const PF_FORKNOEXEC: u64 = 0x40;
+const KCMP_VM: i32 = 1;
+#[cfg(target_arch = "x86_64")]
+const SYS_KCMP: i64 = 312;
+#[cfg(target_arch = "aarch64")]
+const SYS_KCMP: i64 = 272;
+
+unsafe extern "C" {
+    fn syscall(number: i64, ...) -> i64;
+}
+
+/// `pid`'s parent and kernel task flags, from /proc/<pid>/stat (fields 4 and 9; the comm
+/// in field 2 may hold spaces and parentheses, so fields count from the LAST ')').
+fn parent_and_flags(pid: u32) -> Option<(u32, u64)> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = &stat[stat.rfind(')')? + 1..];
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    Some((fields.get(1)?.parse().ok()?, fields.get(6)?.parse().ok()?))
+}
+
+/// True when `pid` is a forked-not-exec'd child sharing its parent's mm with a parent
+/// that is also being counted.
+fn aliases_parent_mm(pid: u32, pids: &std::collections::HashSet<u32>) -> bool {
+    let Some((parent, flags)) = parent_and_flags(pid) else {
+        return false;
+    };
+    if flags & PF_FORKNOEXEC == 0 || !pids.contains(&parent) {
+        return false;
+    }
+    // SAFETY: kcmp only compares kernel objects of two pids; it reads no memory of ours.
+    // 0 = same address space. An error (pid gone, no permission) counts the process, the
+    // pre-fix behaviour: over-reserving is safe, under-reserving is not.
+    unsafe {
+        syscall(
+            SYS_KCMP,
+            pid as i64,
+            parent as i64,
+            KCMP_VM as i64,
+            0i64,
+            0i64,
+        ) == 0
+    }
 }
 
 pub fn process_tree_pids(pid: u32) -> std::collections::HashSet<u32> {
@@ -309,6 +372,67 @@ fn parse_vm_rss_kib(text: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    /// A child held in exactly the vfork window: a thread calls vfork() and the child
+    /// blocks on a pipe before `_exit`. vfork suspends only the calling thread, so this
+    /// one can measure while the child shares our mm and reports all of it as its VmRSS.
+    #[test]
+    fn a_child_sharing_our_address_space_is_counted_once() {
+        unsafe extern "C" {
+            fn vfork() -> i32;
+            fn pipe(fds: *mut i32) -> i32;
+            fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
+            fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+            fn _exit(code: i32) -> !;
+        }
+        let ballast = std::hint::black_box(vec![1u8; 256 << 20]);
+        let me = std::process::id();
+        let alone = process_rss_kib(&std::collections::HashSet::from([me]));
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { pipe(fds.as_mut_ptr()) }, 0);
+        let (rfd, wfd) = (fds[0], fds[1]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let forker = std::thread::spawn(move || {
+            // SAFETY: the child only calls read and _exit, both async-signal-safe.
+            let child = unsafe { vfork() };
+            if child == 0 {
+                let mut b = 0u8;
+                unsafe {
+                    read(rfd, &mut b, 1);
+                    _exit(0)
+                }
+            }
+            tx.send(child).unwrap();
+        });
+        // vfork returns in the parent only after the child exits; find the child as
+        // our process's new task-less child instead.
+        let child = (0..200)
+            .find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                let kids = fs::read_dir(format!("/proc/{me}/task"))
+                    .ok()?
+                    .flatten()
+                    .find_map(|t| {
+                        let text = fs::read_to_string(t.path().join("children")).ok()?;
+                        text.split_whitespace()
+                            .filter_map(|c| c.parse::<u32>().ok())
+                            .next()
+                    });
+                kids
+            })
+            .expect("vfork child");
+        let both = process_rss_kib(&std::collections::HashSet::from([me, child]));
+        unsafe { write(wfd, [1u8].as_ptr(), 1) };
+        forker.join().unwrap();
+        assert!(rx.recv().unwrap() > 0);
+        std::hint::black_box(&ballast);
+        drop(ballast);
+        assert!(alone >= 256 << 10, "ballast resident: {alone} KiB");
+        assert!(
+            both < alone + (64 << 10),
+            "vfork child double-counted: alone {alone} KiB, with child {both} KiB"
+        );
+    }
+
     use super::*;
     use std::{
         fs,

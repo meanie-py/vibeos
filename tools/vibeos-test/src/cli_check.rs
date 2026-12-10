@@ -456,15 +456,7 @@ fn run_many(
                 shellcheck_bin(python).ok_or_else(|| Error::new("shellcheck is unavailable"))?;
             argv.extend(["--shellcheck".into(), sc.display().to_string()]);
         }
-        let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-        let mut full = vec![
-            broker.display().to_string(),
-            "--kind".into(),
-            "lint".into(),
-            "--".into(),
-        ];
-        full.extend(argv);
-        Ok(full)
+        brokered_lint(repo, argv)
     };
     let cp = match attempt() {
         Ok(argv) => match run {
@@ -801,9 +793,21 @@ pub fn source_lints(
         run_many(Some(run), repo, &ported, python)
     };
     let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
+    // A gate whose build of an arch failed names it here (gate_child::check), so a rule
+    // that cannot judge that build is not a second, misleading red (verdict::classify).
+    let unbuilt: Vec<&str> = env
+        .get("VIBEOS_GATE_UNBUILT")
+        .map(|v| v.split(',').filter(|a| !a.is_empty()).collect())
+        .unwrap_or_default();
     let items: Vec<Value> = todo
         .iter()
-        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok))
+        .map(|s| {
+            let mut v = item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok);
+            if !unbuilt.is_empty() {
+                v["unjudged_arches"] = json!(unbuilt);
+            }
+            v
+        })
         .collect();
     let verdicts = verdicts(repo, "classify", &items)?;
     let verdicts = verdicts.as_array().cloned().unwrap_or_default();
@@ -894,6 +898,27 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
+/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
+/// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
+pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
+    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    let width = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    let mut full = vec![
+        broker.display().to_string(),
+        "--kind".into(),
+        "lint".into(),
+        "--cpus".into(),
+        width.to_string(),
+        "--".into(),
+    ];
+    full.extend(argv);
+    Ok(full)
+}
+
 /// `rustlints.run_binary`.
 fn run_binary(
     run: &mut Run,
@@ -916,6 +941,7 @@ fn run_binary(
             "--python".into(),
             python.into(),
         ];
+        let argv = brokered_lint(repo, argv)?;
         let cp = command(run, repo, &argv, repo, stage)?;
         split_binary_output(&cp, names)
     };
@@ -1086,6 +1112,10 @@ fn write_baselines(
 
 /// `vibeos-cli check`, the native door.
 pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    // Rules that read the toolchain's headers (scan_mingw_c_vtable) need the link a build
+    // makes; on a fresh worktree check is often the first command, so make it here too. A
+    // tree with no sibling toolchain still gets each rule's own fix line.
+    vibeos_build::cli_canon::ensure_toolchain(repo, env)?;
     let python = crate::cli_controller::python(repo, env);
     let text = |k: &str| args[k].as_str().filter(|s| !s.is_empty());
     let request = json!({"update_baseline": args["update_baseline"], "only": args["only"],

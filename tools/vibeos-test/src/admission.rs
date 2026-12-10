@@ -32,7 +32,7 @@ fn on(env: &BTreeMap<String, String>, key: &str) -> bool {
         Some("0" | "false" | "no" | "")
     )
 }
-fn lock_file(path: &Path, exclusive: bool, nonblock: bool) -> Result<Option<File>> {
+pub(crate) fn lock_file(path: &Path, exclusive: bool, nonblock: bool) -> Result<Option<File>> {
     if let Some(p) = path.parent() {
         fs::create_dir_all(p)?;
     }
@@ -57,7 +57,7 @@ fn lock_file(path: &Path, exclusive: bool, nonblock: bool) -> Result<Option<File
         Err(e.into())
     }
 }
-fn write_meta(file: &mut File, value: &Value) -> Result<()> {
+pub(crate) fn write_meta(file: &mut File, value: &Value) -> Result<()> {
     file.set_len(0)?;
     file.seek(SeekFrom::Start(0))?;
     serde_json::to_writer(&mut *file, value)?;
@@ -86,12 +86,17 @@ impl HeldLock {
         }
     }
 }
-struct Ticket {
+pub(crate) struct Ticket {
     _file: File,
     path: PathBuf,
 }
 impl Ticket {
-    fn take(root: &Path, pool: &str, enabled: bool, meta: &Value) -> Result<Option<Self>> {
+    pub(crate) fn take(
+        root: &Path,
+        pool: &str,
+        enabled: bool,
+        meta: &Value,
+    ) -> Result<Option<Self>> {
         if !enabled {
             return Ok(None);
         }
@@ -112,7 +117,7 @@ impl Ticket {
         let file = temp.persist(&path).map_err(|e| error(e.to_string()))?;
         Ok(Some(Self { _file: file, path }))
     }
-    fn first(&self) -> Result<bool> {
+    pub(crate) fn first(&self) -> Result<bool> {
         let dir = self.path.parent().unwrap();
         let mut entries = fs::read_dir(dir)?
             .filter_map(|e| e.ok())

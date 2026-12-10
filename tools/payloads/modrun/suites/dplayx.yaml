@@ -1,0 +1,30 @@
+# dplayx (dll/directx/wine/dplayx -> dplayx-rust). Grades the entry points and class
+# factories, the lobby's DirectPlay address layer (CreateAddress, CreateCompoundAddress,
+# EnumAddress: byte layouts and size negotiation), IDirectPlay4 before any connection, and the
+# lobby's not-lobbied paths.
+# One probe (probes/dplayx.c), staged twice: as dplayx_c.exe it loads the pre-flip C
+# (dplayx_c.dll, from c_oracle.cmake) beside it, under any other name the system dplayx.dll.
+# Objects come from the LOADED module's own DllGetClassObject, never CoCreateInstance (which
+# would reach the registered, Rust, dplayx under both variants). Both print values only, so
+# the outputs must match byte for byte.
+module: dplayx
+variants:
+  c: '%SystemRoot%\bin\modrun\dplayx_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dplayx_probe.exe'
+ninja: [dplayx_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dplayx-{arch}.exe', dest: bin/modrun/dplayx_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dplayx-{arch}.exe', dest: bin/modrun/dplayx_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dplayx/dplayx_c.dll', dest: bin/modrun/dplayx_c.dll}
+cases:
+  - id: logic
+    expect: ['dplay class object hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the NULL-argument calls. The C dereferences three of them -- CreateAddress's size
+  # pointer, EnumAddress's and EnumConnections' callbacks -- and faults 0xc0000005; the Rust
+  # returns DPERR_INVALIDPARAMS, as the C already does for NULL compound elements.
+  - id: invalid
+    args: invalid
+    expect: ['dplay class object hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle dereferences NULL (CreateAddress size, EnumAddress/EnumConnections callback)"

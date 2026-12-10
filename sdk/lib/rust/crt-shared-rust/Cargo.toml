@@ -32,7 +32,7 @@
 # ucrtbase without someone deliberately moving the file here.
 #
 # The build enforces it anyway rather than trusting the boundary —
-# `tools/verify_ucrtbase_cohab.py`, wired into `vibeos-cli check`, asserts the
+# the `verify_ucrtbase_cohab` lint, wired into `vibeos-cli check`, asserts the
 # archive's symbols are a subset of what msvcrt_shared's C objects define.
 [package]
 name = "crt-shared-rust"
@@ -60,7 +60,7 @@ default = []
 # cpp_rtti, and the arch files are the other side of except.c's `#ifndef
 # __i386__` gate. Cohab resolves by first-match, so a half-enabled set would
 # link without complaint and dispatch through two different unwinders.
-cpp = []
+cpp = ["dep:ntdll-sys"]
 
 # undname.c — the name demangler. Separate from `cpp` because it shares nothing
 # with the exception machinery: no locale, no fd table, no global state, just a
@@ -95,3 +95,10 @@ ucrtsupport = []
 ci-thunks = { path = "../ci-thunks", features = ["all"] }
 winedebug-rust = { path = "../winedebug-rust" }
 msvcrt-sys = { path = "../msvcrt-sys" }
+
+# __TRY/__EXCEPT in cpp.c and except*.c (ntdll_sys::seh); only the `cpp` feature needs it,
+# and only on the guest. msvcrt-difftest turns `cpp` on for the HOST (x86_64-linux), where
+# ntdll-sys -- a Windows-layout bindgen island -- cannot compile; src/seh.rs gives the host
+# a no-SEH stand-in instead.
+[target.'cfg(windows)'.dependencies]
+ntdll-sys = { path = "../ntdll-sys", optional = true }

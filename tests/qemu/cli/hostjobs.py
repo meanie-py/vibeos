@@ -55,9 +55,16 @@ def render_status(state: dict) -> str:
     rows = state["jobs"]
     active = sum(row.get("state") == "active" for row in rows)
     granted = sum(row.get("state") == "granted" for row in rows)
+
+    def width(row: dict) -> int:  # a `--cpus N` job holds N slots
+        return max(1, row.get("cpu_weight") or 1)
+
+    held = sum(width(r) for r in rows if r.get("state") in ("active", "granted"))
     lines = [
-        f"host jobs: {active + granted}/{state['cpu_slots']} CPU slots "
-        f"({active} running, {granted} granted), "
+        # Slots are WEIGHTED (a `--cpus 8` job holds 8), jobs are tickets: the old
+        # "4/18 (4 running)" form read a full host as mostly idle (2026-12-08).
+        f"host jobs: {held}/{state['cpu_slots']} CPU slots "
+        f"held by {active} running + {granted} granted jobs, "
         f"{len(rows) - active - granted} waiting; link cap {state['link_slots']}; "
         "landing (integration) priority, half the slots reserved while a gate is present, "
         "every class ages in after 120s"
@@ -76,7 +83,8 @@ def render_status(state: dict) -> str:
         lines.append(f"  job observations: {state['metrics_path']}")
     for row in rows[:12]:
         lines.append(
-            f"  {row['state']} {row['kind']} pid={row['pid']} "
+            f"  {row['state']} {row['kind']}"
+            f"{f' cpus={width(row)}' if width(row) > 1 else ''} pid={row['pid']} "
             f"owner={row['owner_pid']} {row['job_class']} {row['repo'] or row['cwd']}"
         )
     if len(rows) > 12:

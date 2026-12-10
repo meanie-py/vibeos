@@ -36,6 +36,8 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
+from . import facts
+
 # Builds run at a canonical bind-mount path (tools/canon-run.sh), so every path in
 # compile_commands.json is spelled under it regardless of which worktree produced
 # the entry. Rewriting the prefix to THIS worktree is what keeps the reads local.
@@ -141,9 +143,13 @@ def pick_entry(entries: list[dict], source: Path, repo_root: Path) -> dict | Non
         return None
     wanted = os.environ.get(_TARGET_ENV)
     if wanted:
-        named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == wanted]
-        if named:
-            return named[0]
+        # A body-less cargo cell compiles its C in `<target>_shims` (the OBJECT library the
+        # cargo link replays), so that compile speaks for the target. wininet's inflate.c is
+        # also in a leftover `wininet_inflate` with other flags, and the two were refused.
+        for name in (wanted, f"{wanted}_shims"):
+            named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == name]
+            if named:
+                return named[0]
     src_dir = source.resolve().parent
     owned: list[dict] = []
     for e in entries:
@@ -361,6 +367,14 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         derived = profile_derive.derive_source(source, repo_root, arch=arch, usermode=True)
     except profile_derive.NoSourceOwner:
         return None
+    except profile_derive.ProfileDeriveError:
+        # A module its parent adds only on some arches (installfreeldr: i386/amd64) still
+        # parses on the others, and its derive there fails on generated headers that arch
+        # never makes -- which refused the i386 translate. Not configured on this arch means
+        # no command here; anything else stays a refusal.
+        if profile_derive.configured_targets(repo_root, arch, source.resolve().parent):
+            raise
+        return None
     cmake = derived.module.module_dir / "CMakeLists.txt"
     if profile_derive._CARGO_USER_RE.search(cmake.read_text(errors="replace")) is None:
         return None
@@ -381,6 +395,19 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         kept.append(arg)
     includes = [f"-I{d}" for d, _kind in derived.env.search]
     defines = [*derived.module.definitions, *derived.ver_defs]
+    # UNICODE comes from set_module_type(... UNICODE), which a cell no longer has, so the
+    # CMake parse above never sees it: 90 UNICODE cells were synthesized ANSI, and their
+    # c2rust anchors and macro sets saw TCHAR as char and every generic API as its A form.
+    # The native answer reads the pre-flip module; an unsettled one refuses, never guesses.
+    unicode = facts.module_unicode(source)
+    if unicode is None:
+        raise MacroAuthorityError(
+            f"{source}: cannot synthesize its compile command: whether its module compiles "
+            f"with UNICODE is unsettled\nsee: tools/codegen module-facts --tu "
+            f"{rel} (its `unicode` votes)"
+        )
+    if unicode:
+        defines += [d for d in ("-DUNICODE", "-D_UNICODE") if d not in defines]
     return [base[0], *kept, *includes, *defines, str(source)]
 
 

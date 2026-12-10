@@ -25,6 +25,14 @@ use vibeos_build::{
 /// they read `with maintenance.activity(REPO):` in the Python `__main__.py`; a lane whose
 /// native door lacks it is refused, since commands routed here would run unlocked.
 pub const ACTIVITY_INTERLOCK: u32 = 1;
+/// The maintenance interlock protocol this door implements, and that it holds its own
+/// worktree's lock shared for every command (so `prune --only <lane>` can lock just that
+/// one). Scheduled retention reads both from every lane's copy of this file
+/// (`retention::native_protocol` / `worktree_locks`); they replace `maintenance.py`'s
+/// `INTERLOCK_PROTOCOL` / `WORKTREE_LOCKS` when the Python door is retired. Literals, since
+/// they are read as TEXT from other lanes' checkouts; a test pins them to this binary's.
+pub const INTERLOCK_PROTOCOL: u32 = 1;
+pub const WORKTREE_LOCKS: u32 = 1;
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
 pub const NATIVE: &[&str] = &[
@@ -66,8 +74,8 @@ pub const NATIVE: &[&str] = &[
     // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
     "boot",
-    // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
-    // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
+    // `land`, `--direct` (the integrator's landing) included; VIBEOS_LAND_DOOR=python sends
+    // `--direct` back to the Python door.
     "land",
 ];
 
@@ -365,12 +373,19 @@ pub fn render_jobs(state: &Value) -> String {
     let rows = state["jobs"].as_array().unwrap_or(&empty);
     let count = |s: &str| rows.iter().filter(|r| r["state"] == s).count();
     let (active, granted) = (count("active"), count("granted"));
+    // A `--cpus N` job holds N slots; one without the field holds one.
+    let width = |r: &Value| r["cpu_weight"].as_u64().unwrap_or(1).max(1);
+    let held: u64 = rows
+        .iter()
+        .filter(|r| r["state"] == "active" || r["state"] == "granted")
+        .map(width)
+        .sum();
     let gib = |k: &str| state[k].as_f64().unwrap_or(0.0) / 1_048_576.0;
     let mut lines = vec![format!(
-        "host jobs: {}/{} CPU slots ({active} running, {granted} granted), \
+        "host jobs: {}/{} CPU slots held by {active} running + {granted} granted jobs, \
          {} waiting; link cap {}; landing (integration) priority, half the slots reserved \
          while a gate is present, every class ages in after 120s",
-        active + granted,
+        held,
         py_str(&state["cpu_slots"]),
         rows.len() - active - granted,
         py_str(&state["link_slots"]),
@@ -400,8 +415,12 @@ pub fn render_jobs(state: &Value) -> String {
         } else {
             &row["cwd"]
         };
+        let cpus = match width(row) {
+            1 => String::new(),
+            n => format!(" cpus={n}"),
+        };
         lines.push(format!(
-            "  {} {} pid={} owner={} {} {}",
+            "  {} {}{cpus} pid={} owner={} {} {}",
             py_str(&row["state"]),
             py_str(&row["kind"]),
             py_str(&row["pid"]),
@@ -578,15 +597,11 @@ fn land_top(path: &str) -> String {
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
 /// before the commit printed it is how a request names the wrong tree).
-fn land(repo: &Path, args: &Value) -> Result<u8> {
+fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if args["direct"] == true {
-        // The integrator's landing stays on the Python door; the wrapper only routes a
-        // command line without a literal --direct here, so an abbreviation got through.
-        println!(
-            "LAND_REFUSED: --direct (or an abbreviation of it) is the integrator's landing and \
-             runs on the Python door; spell it `--direct`"
-        );
-        return Ok(2);
+        // The integrator's landing, routed here since batch 278 (refusal parity in
+        // tools/vibeos-test/parity/land_direct.sh); VIBEOS_LAND_DOOR=python is the fallback.
+        return crate::cli_land::land_direct(repo, env, args);
     }
     let refuse = |why: String| -> Result<u8> {
         println!("LAND_REFUSED: {why}");
@@ -694,10 +709,21 @@ fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
             return Ok(0);
         }
     }
+    match crate::land_queue::read(repo) {
+        Ok(Some(q)) => {
+            if let Some((rc, line)) = crate::land_queue::explain(repo, &q, &tip) {
+                println!("{line}");
+                return Ok(rc);
+            }
+        }
+        Ok(None) => {}
+        Err(e) => println!("  (the accepted queue is unreadable: {e})"),
+    }
     println!(
-        "  NOT LANDED: {short} is not on origin/master and not in the integrator's current \
-         batch. If you sent it, the integrator has not merged it yet (or bounced it: read \
-         its reply); if you did not, `./vibeos-cli land` prints the message to send."
+        "  NOT LANDED: {short} is not on origin/master, not in the integrator's current \
+         batch, and not in its accepted queue. If you sent it, the integrator has not \
+         accepted it yet (or bounced it: read its reply); if you did not, `./vibeos-cli \
+         land` prints the message to send."
     );
     Ok(1)
 }
@@ -723,15 +749,41 @@ pub(crate) fn boot_leases(env: &Environment) -> Result<i64> {
 /// `vibeos-cli land-status`: who holds the land lock, who waits on it, and the
 /// integrator's current batch. With `--tip <sha>`, answers about one commit instead.
 fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    if let Some(src) = args["set_queue"].as_str() {
+        // The integrator's whole accepted queue, replaced atomically (land_queue.rs).
+        let text = if src == "-" {
+            let mut t = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut t)?;
+            t
+        } else {
+            fs::read_to_string(src).map_err(|e| Error::new(format!("{src}: {e}")))?
+        };
+        return match crate::land_queue::set(repo, &text) {
+            Ok(msg) => {
+                println!("{msg}");
+                Ok(0)
+            }
+            Err(e) => {
+                eprintln!("land-status --set-queue: {e}");
+                Ok(2)
+            }
+        };
+    }
     if let Some(tip) = args["tip"].as_str() {
         return explain_tip(repo, tip);
     }
+    let queue = crate::land_queue::read(repo).unwrap_or(None);
     let dir = hostlock_dir(env);
     let holder = land_holder(&dir);
     let waiters = hostlock::queue_status(&dir, "land", hostlock::Now::read());
     let batch = integration_batch(repo)?;
     if args["json"] == true {
-        let report = json!({"lander": holder, "lock_queue": waiters, INTEGRATION_BRANCH: batch});
+        let report = json!({
+            "lander": holder,
+            "lock_queue": waiters,
+            INTEGRATION_BRANCH: batch,
+            "accepted_queue": queue,
+        });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(0);
     }
@@ -762,6 +814,9 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
             &b[..12.min(b.len())]
         );
+    }
+    for line in queue.iter().flat_map(crate::land_queue::listing) {
+        println!("{line}");
     }
     Ok(0)
 }
@@ -2011,7 +2066,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
         "gate" => crate::cli_gate::gate(repo, &env, args),
-        "land" => land(repo, args),
+        "land" => land(repo, &env, args),
         "conformance" => conformance(repo, &env, args),
         "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
@@ -2108,18 +2163,21 @@ mod tests {
                  "job_class":"lane","repo":"/r","cwd":"/c"},
                 {"state":"waiting","kind":"cargo","pid":11,"owner_pid":null,
                  "job_class":"integration","repo":null,"cwd":"/c"},
+                {"state":"active","kind":"lint","pid":12,"owner_pid":9,"cpu_weight":4,
+                 "job_class":"lane","repo":"/r","cwd":"/c"},
             ],
         });
         assert_eq!(
             render_jobs(&state),
-            "host jobs: 1/8 CPU slots (1 running, 0 granted), 1 waiting; link cap 2; \
+            "host jobs: 5/8 CPU slots held by 2 running + 0 granted jobs, 1 waiting; link cap 2; \
              landing (integration) priority, half the slots reserved while a gate is \
              present, every class ages in after 120s\n\
              \x20 old-lane reservations leave 6 job slots\n\
              \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
              \x20 job observations: /x/metrics.jsonl\n\
              \x20 active build pid=10 owner=9 lane /r\n\
-             \x20 waiting cargo pid=11 owner=None integration /c"
+             \x20 waiting cargo pid=11 owner=None integration /c\n\
+             \x20 active lint cpus=4 pid=12 owner=9 lane /r"
         );
     }
 
@@ -2203,6 +2261,17 @@ mod tests {
             .collect();
         items.sort();
         items
+    }
+
+    #[test]
+    fn this_door_declares_the_interlock_retention_reads_from_it() {
+        assert_eq!(INTERLOCK_PROTOCOL, vibeos_build::retention::INTERLOCK_PROTOCOL);
+        let me = include_str!("cli_front.rs");
+        assert_eq!(vibeos_build::retention::native_protocol(me), Some(INTERLOCK_PROTOCOL));
+        // No Python door, no maintenance.py: still compatible, still per-worktree lockable.
+        assert!(vibeos_build::retention::worktree_locks("", "", Some(me)));
+        let lane = serde_json::json!([{"path": "/native-only", "front": me}]);
+        assert!(vibeos_build::retention::incompatible(b"", lane.as_array().unwrap()).is_empty());
     }
 
     #[test]

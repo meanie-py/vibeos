@@ -71,9 +71,9 @@ impl Fixture {
             .unwrap()
     }
     fn wait(&self, name: &str) {
-        let end = Instant::now() + Duration::from_secs(10);
+        let mut end = test_budget::fixed(Duration::from_secs(10));
         while !self.0.join(name).exists() {
-            assert!(Instant::now() < end, "missing {name}");
+            end.check(|| format!("missing {name}"));
             thread::sleep(Duration::from_millis(10));
         }
     }
@@ -88,6 +88,64 @@ impl Drop for Fixture {
         let _ = self.1.wait();
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+/// A `--cpus N` job on a 4-slot broker with no land reserve: it writes the width it was
+/// granted (the argv placeholder, then VIBEOS_HOST_JOB_CPUS) to `<name>.width`, touches
+/// `<name>`, and holds until released.
+fn spawn_wide(f: &Fixture, cpus: &str, name: &str) -> Child {
+    f.command()
+        .env("VIBEOS_HOST_JOB_SLOTS", "4")
+        .env("VIBEOS_HOST_JOB_LAND_RESERVE", "0")
+        .args(["--kind", "lint", "--cpus", cpus, "--", "sh", "-c"])
+        .arg(format!(
+            "echo \"$0 $VIBEOS_HOST_JOB_CPUS\" > '{w}'; touch '{n}'; while test ! -f '{r}'; do sleep .02; done",
+            w = f.0.join(format!("{name}.width")).display(),
+            n = f.0.join(name).display(),
+            r = f.0.join(format!("release-{name}")).display()
+        ))
+        .arg("@HOST_JOB_CPUS@")
+        .spawn()
+        .unwrap()
+}
+#[test]
+fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
+    let f = Fixture::new();
+    let absent = |name: &str| {
+        thread::sleep(Duration::from_millis(150));
+        assert!(
+            !f.0.join(name).exists(),
+            "{name} started over the slot budget"
+        );
+    };
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut w = spawn_wide(&f, "3", "w");
+    f.wait("w");
+    assert_eq!(
+        fs::read_to_string(f.0.join("w.width")).unwrap().trim(),
+        "3 3"
+    );
+    // 1 + 3 = 4 of 4: a one-slot job waits for a.
+    let mut b = spawn_wide(&f, "1", "b");
+    absent("b");
+    f.release("a", &mut a);
+    f.wait("b");
+    // w (3) + b (1) hold all 4: a 2-wide job needs w's slots, not just b's one.
+    let mut x = spawn_wide(&f, "2", "x");
+    absent("x");
+    f.release("b", &mut b);
+    absent("x");
+    f.release("w", &mut w);
+    f.wait("x");
+    f.release("x", &mut x);
+    // Wider than the pool is clamped to it, not refused and not over-granted.
+    let mut z = spawn_wide(&f, "99", "z");
+    f.wait("z");
+    assert_eq!(
+        fs::read_to_string(f.0.join("z.width")).unwrap().trim(),
+        "4 4"
+    );
+    f.release("z", &mut z);
 }
 #[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
@@ -344,12 +402,12 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
             })
             .count()
     };
-    let end = Instant::now() + Duration::from_secs(10);
+    let mut end = test_budget::fixed(Duration::from_secs(10));
     while count() < 8 {
-        assert!(Instant::now() < end, "pool did not fill");
+        end.check(|| "pool did not fill".into());
         thread::sleep(Duration::from_millis(10));
     }
-    let registered_deadline = Instant::now() + Duration::from_secs(10);
+    let mut registered_deadline = test_budget::fixed(Duration::from_secs(10));
     let status = loop {
         let result = f.command().arg("--status").output().unwrap();
         assert!(result.status.success(), "status query failed: {result:?}");
@@ -370,10 +428,8 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
                 "launcher exited before release-all"
             );
         }
-        assert!(
-            Instant::now() < registered_deadline,
-            "only {registered}/24 launchers registered: {status}"
-        );
+        registered_deadline
+            .check(|| format!("only {registered}/24 launchers registered: {status}"));
         thread::sleep(Duration::from_millis(10));
     };
     assert_eq!(
@@ -456,7 +512,7 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         }
         waiters.0.push(command.spawn().unwrap());
     }
-    let end = Instant::now() + Duration::from_secs(20);
+    let mut end = test_budget::fixed(Duration::from_secs(20));
     loop {
         let registered = fs::read_dir(f.0.join("jobs")).unwrap().count();
         for child in &mut waiters.0 {
@@ -468,10 +524,7 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         if registered == 145 {
             break;
         }
-        assert!(
-            Instant::now() < end,
-            "only {registered}/145 runners registered"
-        );
+        end.check(|| format!("only {registered}/145 runners registered"));
         thread::sleep(Duration::from_millis(20));
     }
     // The exact resource which broke cold fleet builds is absent entirely.
@@ -487,7 +540,11 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
     // contended handoff below does. A fixed 5 s budget measured the host instead
     // of the scheduler: under a merge-queue gate plus four fleet builds it failed
     // at 127/144 and rejected lanes that had not touched host-jobs (2026-10-04).
-    let baseline = {
+    // The probe is 48 uncontended runner starts x 3: what one contended handoff below costs.
+    // It runs once here, before the release, and again at expiry if the budget runs out,
+    // because a baseline taken only BEFORE the contention measured a host that load then
+    // slowed (failed at load ~55 on 2026-12-05, passing 5/5 alone).
+    let probe = || {
         let solo = Fixture::new();
         let t0 = Instant::now();
         for _ in 0..48 {
@@ -501,14 +558,15 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         }
         t0.elapsed() * 3
     };
-    f.release("blocker", &mut blocker);
     // A normal completion must wake the next cohort immediately. The former
     // wake-all/full-scan convoy took over 12 seconds here (against a baseline of
     // about 1 s), and one-second timeout driven handoffs would take minutes; both
     // stay far outside three baselines plus slack, while scheduler noise scales
     // with the baseline it inflates.
-    let budget = (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5));
-    let deadline = Instant::now() + budget;
+    let mut deadline = test_budget::Budget::scaled(probe, |baseline| {
+        (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5))
+    });
+    f.release("blocker", &mut blocker);
     loop {
         let mut finished = 0;
         for child in &mut waiters.0 {
@@ -520,11 +578,9 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         if finished == 144 {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "only {finished}/144 normal handoffs completed in {budget:?} (uncontended baseline \
-             {baseline:?}); possible admission convoy or missed wake"
-        );
+        deadline.check(|| {
+            format!("only {finished}/144 normal handoffs completed; possible admission convoy or missed wake")
+        });
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -553,11 +609,11 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         .args(["--kind", "compile", "--", "true"])
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut deadline = test_budget::fixed(Duration::from_secs(10));
     while fs::read_to_string(format!("/proc/{}/wchan", stopped.id())).unwrap_or_default()
         != "futex_do_wait"
     {
-        assert!(Instant::now() < deadline, "waiter never slept");
+        deadline.check(|| "waiter never slept".into());
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(unsafe { kill(stopped.id() as i32, 19) }, 0); // stop only this test's sleeping waiter
@@ -575,7 +631,7 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         .spawn()
         .unwrap();
     f.release("blocker", &mut blocker);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut deadline = test_budget::fixed(Duration::from_secs(10));
     loop {
         let granted = fs::read_dir(f.0.join("jobs")).unwrap().any(|p| {
             let p = p.unwrap().path();
@@ -590,10 +646,7 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         if granted {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "stopped waiter was not granted its slot"
-        );
+        deadline.check(|| "stopped waiter was not granted its slot".into());
         thread::sleep(Duration::from_millis(10));
     }
     assert!(
@@ -646,6 +699,118 @@ fn memory_waiters_leave_cpu_for_small_jobs_and_survive_owner_death() {
     fs::write(f.0.join("release-large"), "").unwrap();
     f.wait("lint");
     f.release("lint", &mut lint);
+}
+
+#[test]
+fn an_oversize_head_drains_the_queue_runs_alone_then_backfill_resumes() {
+    // 100 MiB free, budget 1024: 200 fits the budget but no idle host here.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "100")
+            .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+            .args([
+                "--kind",
+                "compile",
+                "--",
+                "sh",
+                "-c",
+                &format!(
+                    "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                    f.0.join(name).display(),
+                    f.0.join(format!("release-{name}")).display()
+                ),
+            ])
+            .spawn()
+            .unwrap()
+    };
+    let mut running = spawn("running", "64");
+    f.wait("running");
+    let mut oversize = spawn("oversize", "200");
+    thread::sleep(Duration::from_millis(150));
+    // Queued behind the oversize head; it would fit beside `running`, but must not start.
+    let mut small = spawn("small", "16");
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("oversize").exists(),
+        "oversize waits for the running job"
+    );
+    assert!(
+        !f.0.join("small").exists(),
+        "nothing backfills past a draining head"
+    );
+    f.release("running", &mut running);
+    f.wait("oversize");
+    thread::sleep(Duration::from_millis(300));
+    assert!(!f.0.join("small").exists(), "the oversize job runs alone");
+    f.release("oversize", &mut oversize);
+    f.wait("small");
+    f.release("small", &mut small);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let flagged: Vec<_> = log
+        .lines()
+        .filter(|l| l.contains("\"oversize\":true"))
+        .collect();
+    assert_eq!(
+        flagged.len(),
+        1,
+        "only the oversize grant is flagged: {log}"
+    );
+    assert!(flagged[0].contains("\"oversize_ceiling_kib\":102400"));
+}
+
+#[test]
+fn a_nested_ticket_runs_inside_its_parents_grant_and_never_waits_behind_the_head() {
+    // The 2026-12-08 02:00 stall: a granted parent (a pytest) launches its own brokered
+    // child and waits for it; an aged or oversize head that does not fit stops backfill;
+    // the child queued FIFO behind that head, which waited on memory the parent held.
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let spawn = |mib: &str, script: String| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "100")
+            .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+            .env("VIBEOS_JOB_CLASS", "integration")
+            .args(["--kind", "lint", "--", "sh", "-c", &script])
+            .spawn()
+            .unwrap()
+    };
+    let p = |n: &str| f.0.join(n).display().to_string();
+    // The parent strips VIBEOS_HOST_JOB_HELD, as test_artifact_dlltool does, so its child
+    // takes a ticket of its own rather than the HELD pass-through.
+    let mut parent = spawn(
+        "64",
+        format!(
+            "touch '{}'; while test ! -f '{}'; do sleep .02; done; \
+             env -u VIBEOS_HOST_JOB_HELD -u VIBEOS_JOB_CLASS {broker} --kind compile -- touch '{}'",
+            p("parent"),
+            p("go"),
+            p("child")
+        ),
+    );
+    f.wait("parent");
+    let mut head = spawn("200", format!("touch '{}'", p("head")));
+    thread::sleep(Duration::from_millis(200));
+    fs::write(f.0.join("go"), "").unwrap();
+    f.wait("child"); // before the fix: never, the child sat behind the draining head
+    assert!(parent.wait().unwrap().success());
+    f.wait("head");
+    assert!(head.wait().unwrap().success());
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let child: Vec<_> = log
+        .lines()
+        .filter(|l| l.contains("\"nested_in\":"))
+        .collect();
+    assert_eq!(child.len(), 1, "{log}");
+    // Nothing charged twice, and the child inherits the parent's (landing) class.
+    assert!(child[0].contains("\"memory_kib\":0,"), "{}", child[0]);
+    assert!(
+        child[0].contains("\"job_class\":\"integration\""),
+        "{}",
+        child[0]
+    );
 }
 
 #[test]
@@ -946,4 +1111,89 @@ fn fixture_panic_closes_descendant_output_and_removes_its_directory() {
     assert_eq!(child.wait().unwrap().signal(), Some(9));
     reader.join().unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
+    // 400 MiB free. `held` takes 64; `queued` has no profile yet, so it asks for the 512 MiB
+    // compile floor and cannot start beside `held`. A profile written for it WHILE it waits
+    // (what --forget-profile then a relearn does) must reach it without resubmission.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: Option<&str>| {
+        let mut c = f.command();
+        c.env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "400")
+            .env("VIBEOS_HOST_JOB_REESTIMATE_MS", "50");
+        match mib {
+            Some(m) => c.env("VIBEOS_HOST_JOB_MEMORY_MIB", m),
+            None => c.env_remove("VIBEOS_HOST_JOB_MEMORY_MIB"),
+        };
+        c.args([
+            "--kind",
+            "compile",
+            "--",
+            "sh",
+            "-c",
+            &format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ),
+        ])
+        .spawn()
+        .unwrap()
+    };
+    let mut held = spawn("held", Some("64"));
+    f.wait("held");
+    let mut queued = spawn("queued", None);
+    // Its ticket names the profile key it was estimated from.
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    let (ticket, key) = loop {
+        let found = fs::read_dir(f.0.join("jobs"))
+            .unwrap()
+            .flatten()
+            .find_map(|e| {
+                let body = fs::read_to_string(e.path()).ok()?;
+                if !body.contains("release-queued") {
+                    return None;
+                }
+                let key = body
+                    .split_once("\"profile\":\"")?
+                    .1
+                    .split('"')
+                    .next()?
+                    .to_owned();
+                Some((e.path(), key))
+            });
+        if let Some(found) = found {
+            break found;
+        }
+        end.check(|| "no ticket for `queued`".into());
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(fs::read_to_string(&ticket)
+        .unwrap()
+        .contains("\"memory_kib\":524288,"));
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("queued").exists(),
+        "512 MiB does not fit beside 64 in 400"
+    );
+    let profiles = f.0.join("memory-profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    fs::write(profiles.join(&key), "8192\n").unwrap();
+    // Re-estimated: max(8 MiB x 1.25 + 64 MiB, the 256 MiB profiled minimum) = 256 MiB,
+    // which fits beside `held` -- so it starts while `held` still runs.
+    f.wait("queued");
+    assert!(!f.0.join("release-held").exists());
+    f.release("queued", &mut queued);
+    f.release("held", &mut held);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = log.lines().find(|l| l.contains("release-queued")).unwrap();
+    assert!(row.contains("\"memory_kib\":262144,"), "{row}");
+    assert_eq!(
+        row.matches("\"profile\":").count(),
+        1,
+        "one profile field: {row}"
+    );
 }

@@ -672,7 +672,7 @@ blind here — **the arity matches**; only the width is wrong, and that bucket w
 "mostly benign return-register width" (below), which is true for *returns* and false for
 arguments.
 
-**Whole-crate fix (fastfat, 2026-10-11).** `tools/extern_to_use.py <src> NAMES` turns every
+**Whole-crate fix (fastfat, 2026-10-11).** `tools/codegen extern-to-use <src> NAMES` turns every
 redeclaration of a crate-defined fn into `use crate::<module>::<fn>`. With `--to externs` it
 points them at one canonical declaration of an external symbol instead. Then build: each type
 error is a call site that disagreed with the truth. `rustconv crate-repair` takes the
@@ -926,7 +926,7 @@ reported **3,790** phantom findings against a true count of 15, and the identica
 Rust, assume `->` is there to ruin it.
 
 ### Collapsing a clashing extern to ONE declaration: attributes, struct copies, alias spellings
-Symptom: `tools/extern_to_use.py` (one canonical declaration plus `use` everywhere else) leaves a
+Symptom: `tools/codegen extern-to-use` (one canonical declaration plus `use` everywhere else) leaves a
 crate that won't compile, or that compiles and binds a different symbol. Three causes, one per
 kind of residue (2026-10-17, about 30 crates):
 - **The attributes belong to the declaration.** menuband declared `GetWindowLongPtrW` under
@@ -949,7 +949,7 @@ kind of residue (2026-10-17, about 30 crates):
   from `MENUITEMINFOW` to `tagMENUITEMINFOW` would bless a second layout without checking it
   (void, `char` signedness, COM upcasts and one name under two paths still cast).
 - **A crate's own export, declared `extern` by its callers, is collapsed onto the definition**
-  (`extern_to_use.py --census <json> --crate X sdk/lib/rust` -- `src` is the rust root there,
+  (`tools/codegen extern-to-use sdk/lib/rust --census <json> --crate X` -- `src` is the rust root there,
   and an empty crate is now a hard error, not 0 found). The errors that follow are calls that
   disagreed with their OWN crate's definition: shell32's `SHGetSetSettings` took shellord's
   bit-exact SHELLSTATE while every caller held the island's, and `SH_CreatePropertySheetPageEx`
@@ -957,7 +957,7 @@ kind of residue (2026-10-17, about 30 crates):
 - **A `#[link_name = "T"]` alias is the same symbol under another Rust name.** shell32's 99
   `_RustBridge` aliases once bound C++ forwarders that have since moved into Rust, and kernel32
   calls went through `#[link_name = "HeapAlloc"] fn cpp_com_HeapAlloc(..)` in 60 modules, each
-  with its own SIZE_T. `extern_to_use.py <src> --bridges` turns each into
+  with its own SIZE_T. `tools/codegen extern-to-use <src> --bridges` turns each into
   `use crate::<home>::T as N;`, where home is the crate's own `#[no_mangle]` definition, or the
   island when it declares T on all three arches. It never binds a crate fn that is not exported
   under T (shell32's generic `cfs_folder::HeapAlloc` helper is not kernel32's), never rewrites
@@ -1701,6 +1701,23 @@ leaving the switch. `scan_match_arm_break` gates it; its baseline is the 19 site
 triaged as deliberate (the C had a `goto` to the function's exit, or the Rust is
 hand-written).
 
+### A counted `for` lowered to a `while` that lost its step
+**Symptom.** A hang with the PC in the allocator or a callee, under a loop that should run
+`count` times. strmbase's enum_media_types_Next re-filled `mts[0]` forever whenever the pin
+had media types to give, which hung quartz's avidec and filesource winetest suites (2026-12-05).
+
+**Cause.** `for (i = 0; i < count; ++i)` became `i = 0; while i < count { .. }` with no
+`i += 1`. A `break` inside (for `hr != S_OK`) does not save it. The same shape exists in C, as
+in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the end.
+
+**Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
+`continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
+the body never assigns, borrows mutably or names in a macro. A `break` or `return` in the body
+does NOT excuse it (the strmbase loop had both); two narrower shapes do: a body that leaves on
+every path (it runs once), and a C `for (..; flag; ..)` flag loop (`x != 0`) left by a `break`.
+Its baseline is ramdisk's RamdiskRemoveBusDevice, a C defect over a stub delete (roadmap bug
+registry).
+
 ### A list walk that starts at the head it stops at
 
 **Symptom:** a lookup in a wine/list.h list never finds anything, or a count is always 0.
@@ -2120,6 +2137,20 @@ name an export forwards to (the column classpnp's stubs were named after). Its f
 found kdgdb defining its own `KdComPortInUse`, a HAL *data* export, so the HAL never learned
 the debug port was taken, and four drivers whose empty `RtlAssert` hid every failed ASSERT.
 A data export must be imported through `#[link(kind = "raw-dylib")]`, never defined.
+
+### `(float)sqrt(x)` written in Rust links as `_sqrtf`, which ucrtbase lacks on i386
+**Symptom:** a user-mode cell links on amd64/arm64 but i386 fails on `undefined symbol: _sqrtf`
+(or `_ceilf`, `_floorf`, ...), though no Rust source names the float form.
+**Cause:** ucrtbase and msvcrt export no float `<math.h>` on i386 (`-arch=!i386` in their
+specs). The i386 headers make `sqrtf(x)` a static inline `(float)sqrt(x)`, and the C keeps it
+that way with `-fno-builtin-sqrtf` in its CMakeLists. A Rust wrapper `sqrt(x as f64) as f32`
+has no such flag, and LLVM's libcall simplifier shrinks the widen-call-narrow back into
+`sqrtf` -- the import-side twin of the memcpy fold above. d2d1, 2026-12-08.
+**Fix:** per target, as the C compiles. On i386, widen through `core::hint::black_box(x as f64)`,
+which hides the fpext the simplifier matches (Rust's `-fno-builtin`). On amd64/arm64, import the
+real float functions, which the C calls there. `d2d1-rust/src/prelude.rs` has the pattern.
+msvcrt-family cells on i386 get `ceilf`/`floorf` from `msvcrtex_crt()`'s asm instead; a ucrtbase
+cell (`engine:c:vcstartup`) has no provider at all.
 
 ### captures(none)-class hardening that is still worth doing
 - **Stale/hoisted load through a `static mut` table across a foreign call** — a by-handle
@@ -3190,6 +3221,15 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
   `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
   char pointer; baseline empty.
+- **A Rust string literal with no NUL handed to C as `char *`.** Symptom: printf output runs on
+  into unrelated text (rustc packs literals end to end), or nothing visible at all when the
+  next bytes happen to be 0. Cause: `"%s"` and `b"%s"` carry no terminator; only `c"%s"` does.
+  It arrives through an identity `_T!` in an ANSI module (arp: `_tprintf(_T!("  %-22s")
+  .as_ptr() ..)`, `_putts(_T!("").as_ptr() ..)`) and through hand-written `ERR!`/`DbgPrint`
+  formats; 28 sites in 15 crates. Fix: `b"..\0"` or `c".."`. Gate: `scan_unterminated_c_literal`
+  (vibeos-lint); baseline empty. A model that leaves tchar's `_T("..")` as a CALL in an ANSI
+  module (installfreeldr, 26 sites) is the same job undone: lower it to `b"..\0".as_ptr() as
+  *const TCHAR`, never to an identity macro.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a
@@ -3686,6 +3726,32 @@ of the alias.
 Field access through it still type-checks wherever the two share fields, so the only
 symptom is the size. Before trusting a `size_of::<Y>()` that stands for a C `sizeof`, check
 what Y is bound to.
+
+---
+
+### A layout fix made at one reader of a shared array must reach every reader
+**Symptom.** About half of all Chrome boots on amd64 (20/43) had the crashpad handler hit
+int3 at `chrome_elf.dll+0x11d0c1`, PartitionAlloc's free-path "not in any pool" CHECK. The
+freed pointer (`rdi`) was `chrome.exe+0x31af40`, in `.rdata`. `rbx` sat in a PA reservation
+only because PA had already computed metadata from the bogus pointer, which made it look like
+PA had misclassified its own memory. The stack was `ExitThread -> LdrShutdownThread`.
+
+**Cause.** `PEB.FlsCallback` holds `FLS_CALLBACK_INFO` pairs `{Callback, Unknown}`, and both
+allocators write it that way (kernel32 `FlsAlloc`, ntdll `RtlFlsAllocEx`). kernel32's
+`BaseRundownFls` had been fixed to read pairs. ntdll's thread-exit loop in `LdrShutdownThread`
+still indexed bindgen's `*mut PVOID`, so it took slot n's callback from pair n/2. chrome_elf
+held slot 1 and chrome.exe slot 2, so at thread exit chrome_elf's UCRT `destroy_fls` ran on
+chrome.exe's ptd and freed `_pxcptacttab`, chrome.exe's static exception-action table. It
+only crashed when the exiting thread had a chrome.exe ptd, hence the ~46% rate.
+
+**Fix.** `ldrinit.rs` reads through `rtl::fls::FLS_CALLBACK_INFO`. Result: 0/8 boots, 32/32
+Chrome exits.
+
+**Generalize.** When you fix how one reader interprets a field whose bindgen type is wrong,
+grep every reader of that field (`grep -rn FlsCallback sdk/lib/rust`). The comment on the
+first fix described this exact failure, and the second copy was still live. For a pointer
+the allocator never produced, check which module's section it falls in before suspecting
+the allocator.
 
 ## Constants: invented, guessed, and swallowed match arms
 
@@ -5539,6 +5605,19 @@ a decision to take deliberately, not to reach for because a module will not tran
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
 
+### A dropped call made a whole boot screen dead code (and a ULONG row step hid behind it)
+**Symptom:** no boot logo or progress bar on any arch since the February EX translation; the
+bitmaps, `DisplayBootBitmap` and the rotating bar all existed in inbv-rust. **Cause:**
+`ExpInitializeExecutive`'s translation dropped `InbvEnableDisplayString(SosEnabled);
+DisplayBootBitmap(SosEnabled);` (C init.c Phase 1) and left `if InbvBootDriverInstalled {}`
+empty where the C calls `FinalizeBootLogo()`. Nothing failed: inbv code with no caller is just
+unreached. Restoring it then BUGCHECKed 0xA on amd64 for the first UNCOMPRESSED bitmap, because
+bootvid's `BitBlt` stepped rows with `ptr.add(Delta as usize)`: `VidBitBlt` negates the ULONG
+stride for bottom-up bitmaps, so on 64-bit each row moved ~4 GiB. Every stock bitmap was RLE4, so
+that path had never run. **Fix:** the two calls are back in ex-rust `init.rs`; the step is
+`offset(Delta as i32 as isize)`. A ULONG that C code negates is a signed quantity: widen it via
+`i32`, never `as usize`.
+
 ### An anonymous C struct table comes back with fields the model named
 
 **Symptom:** a table-driven lookup that compiles but matches the wrong column. acppage's
@@ -5974,6 +6053,15 @@ inside CRegFolder, two frames from the bug. Fix: `addr_of_mut!((*this).IShellFol
 The tell is a callee that is a real method of the right OBJECT but the wrong INTERFACE. Grep the
 C++ for `this` in an initializer or argument whose declared type is an interface other than the
 class's first base.
+
+cppapp classes hit the same thing at scale: portcls's workers spelled all 26 `PSUBDEVICE(this)` /
+`PPORTEVENTS(this)` / `PSERVICESINK(this)` casts, in eight `CUnknownImpl<I1, I2, ..>` classes, as
+the primary subobject `addr_of_mut!((*this_).__base0.__base0)`. PcRegisterSubdevice then called
+ISubdevice through IPortTopology's vtable: ac97 logged `Could not create or query TopologyICH`
+on amd64, and on i386 the stdcall arity mismatch smashed InstallSubdevice's frame (BUGCHECK
+0x1E, EIP 0). Smoke never loads AC97; only `--payload modrun` with `MODRUN_SUITES=dsound` does.
+Fix: rustconv's `secondary_base_casts` (run by `port integrate`) reads the right `__baseK` path
+from the cast's own type or its QueryInterface `IID_` branch. Gate: `scan_cpp_secondary_base_cast`.
 
 ### Wiring a `--cpp-com` class: five deterministic-layer gaps, all fixed FREE and RETROACTIVELY
 
@@ -7517,6 +7605,19 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A SECURITY_INFORMATION bit one layer does not name is silently dropped
+
+**Symptom:** `SetSecurityInfo(.., LABEL_SECURITY_INFORMATION, .., sacl)` returns success and
+`GetSecurityInfo(LABEL_SECURITY_INFORMATION)` returns no label, though the kernel supports
+labels (`ilprobe`, 2026-12-05).
+**Cause:** each layer tests the bits it knows and ignores the rest. advapi32 copied the SACL
+into the descriptor only for `SACL_SECURITY_INFORMATION`, and ntmarta returned the SACL only
+for that bit, so a label-only call reached the kernel carrying no SACL, which reads as "remove
+the label". The bit is not rejected anywhere, so nothing fails.
+**Fix:** treat every bit that shares a descriptor slot like its siblings at EVERY layer
+(advapi32 `pSet/pGetSecurityInfoCheck`, ntmarta's get path and access masks, se-rust's
+query/set/access masks). Test it end to end from user mode; a kernel-only test cannot see this.
 
 ### A merged ACL that keeps only the new entries: the object locks out its own creator
 
@@ -9204,6 +9305,17 @@ returning `Result`, with the finally path on both exits. `try_return` must actua
 
 ## Stale artifacts & false greens
 
+### A committed `.rc.res` kept shipping the old resources: nothing compared it with its `.rc`
+**Symptom:** new boot bitmaps under `ntoskrnl/inbv/resources/` built cleanly and the kernel still
+drew the old logo. **Cause:** ntoskrnl, win32k, ntdll and hal link committed
+`sdk/lib/rust/*-cargo/data/<module>-<arch>.rc.res`, regenerated only on demand by
+`tools/codegen <family>-res`. `tools/codegen --all --check` printed "OK: 12" while covering none
+of them, and `committed_drift` compared only the `committed-res` cells. win32k (all arches) and
+hal-i386 had been a version string stale on master. **Fix:** after touching any `.rc`, a
+resource it includes, or the version, run `tools/codegen <family>-res --arch i386,amd64,arm64`.
+`committed_drift` now regenerates and byte-compares all four families per arch, and a recipe
+that cannot run is a DRIFT, not a SKIP (only ntdll without a built `ntstatus.rc` may skip).
+
 ### A source removed from a static library kept linking (thin `ar crT` never drops members)
 **Symptom:** a cohab flip that takes C out of a static library "works" on a warm build, and the
 link map still shows the removed `.obj` (`libvcruntime.a` kept `setjmp.dir/*.s.obj` after
@@ -9675,6 +9787,25 @@ output path; CMake's OLD CMP0116 policy passes it through without normalization.
 **Fix:** Use CMP0116 NEW, or retarget the depfile to Ninja's build-root-relative
 output when supporting OLD. Do not drop the depfile: the real bindgen warm/cold
 fixture proves a nested-header-only constant/layout edit then stays stale.
+
+### A build script that REPLAYS a ninja COMMAND rewrites the real edge's depfile
+
+**Symptom:** two consecutive `ninja livecd` runs with no source change both regenerate
+`lsa_s.c`/`sam_s.c`/`winreg_s.c`/`svcctl_s.c` and relink lsasrv, samsrv, services and
+winlogon. A gate's `ninja-reaffirm` never reaches a no-op, and its "relinked N targets
+invalidated by the optional passes" happens even when no optional pass ran.
+
+**Cause:** the `*-stub` crates' build script (`reactos_link::generate_rpc_stub_rust`)
+replays the widl edge's whole COMMAND with only `-o` redirected to OUT_DIR. That COMMAND
+also carries `--depfile <build>/<name>.c.d` and a chained
+`&& cmake -E cmake_transform_depfile … <build>/CMakeFiles/d/<hash>.d`, so the replay
+rewrote ninja's own depfile for the real edge, naming the OUT_DIR `.c`. Ninja then sees
+a depfile that mentions a different output, calls the edge dirty, and regenerates it. The
+next cell build replays it again (`rerun-if-changed` on build.ninja), so the loop never ends.
+
+**Fix:** a replay writes only under OUT_DIR. Redirect `--depfile` too, and keep only
+`cd … && widl …`, dropping every chained step after it. More generally, when you replay a
+build COMMAND, enumerate EVERY path it writes, not just the ones you meant to move.
 
 ### A configure dependency on a file that does not exist yet is silently dropped
 
@@ -10529,6 +10660,21 @@ the sign of zero is a difference in kind, not in degree.
 other. AMD's SSE2 `sin` computes `(-0.0 * 0.0) * S1` and answers `+0.0` for `sin(-0.0)`, while
 the FMA3 path in the *same file* returns `x` below 2^-27 and answers `-0.0`. Neither is a
 transcription error, and only measurement finds it.
+
+**A second shape: the C's MACROS, not its logic.** quartz's Rust passed two winetests its C
+failed (filtermapper.c:424/446, `Got hr 0x2`), with identical bodies. ReactOS's `winerror.h`
+defines `HRESULT_FROM_WIN32(x)` under `__REACTOS__` as a MACRO that evaluates `x` up to three
+times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))` deletes the
+key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
+`x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
+side-effecting argument to a function-like macro on that path** -- an improvement you cannot
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
 
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds
@@ -13115,7 +13261,7 @@ handed raw to an in/out callee (samsrv `&raw mut Length`) compiles and reads gar
 because the borrow is now the read rustc counts. Never delete a dead store when a pointer
 to the variable can exist at it, i.e. one taken earlier in the fn or anywhere in a loop
 around it. Never trust definite-init for a variable raw-borrowed anywhere in its fn.
-`tools/apply_dead_assignments.py` encodes both rules and prints such sites as SKIP.
+`tools/codegen apply-dead-assignments` encodes both rules and prints such sites as SKIP.
 
 ### Lints as permanent gates
 `tools/` carries the deterministic detectors; all are wired into `vibeos-cli check` at **0 NEW
@@ -13960,6 +14106,16 @@ calling the lock "vacuous" on a UP port. At `-smp 2` vioblk's completion interru
 while `HwStartIo` was mid-submit on CPU 0, matched a token not yet recorded, and handed
 virtio-drivers a zero-length buffer (`assert_ne!` in `queue.rs` `recycle_descriptors`). A lock
 held on one side only is no lock: check the thread side AND the interrupt side.
+
+Fifth, the same one-sided shape in a ported driver: **usbport's `USBPORT_FlushMapTransfers`
+pops `MapTransferList` under `KeRaiseIrql(DISPATCH_LEVEL)` alone, while its producer inserts
+under `MapTransferSpinLock`** (C `usbport.c:2540`, ported verbatim). At `-smp 2` two flushes
+mapped the same transfer twice, so it sat on `Endpoint->TransferList` twice and outlived its
+free. That gave a cross-linked-walk hang, a garbage-Flink panic, and finally a SPECIALPOOL catch
+of the freed entry, 3 in ~360 boots on amd64-bios. Detection recipe: for each list a driver
+declares beside a `KSPIN_LOCK`, grep every `RemoveHeadList`/`IsListEmpty` of it and confirm
+the lock is held there too. A raise to DISPATCH right before the pop is this bug's signature,
+not its alibi.
 
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom:** a threadpool work item takes 0-470 ms to start on an idle guest, every sample near

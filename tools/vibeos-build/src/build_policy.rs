@@ -427,6 +427,44 @@ pub fn regen_reasons(stdout: &str, stderr: &str) -> Option<Vec<String>> {
             .collect(),
     )
 }
+/// How many edges a ninja run actually rewrote: `.ninja_log` entries whose output exists
+/// under `build`, is not cmake's glob-check stamp, and was written at or after `since_ns`
+/// (the log's third field is the output's mtime in ns since the epoch), one per edge
+/// `(start, end, command hash)`.
+///
+/// Not ninja's [n/m] progress lines (`ninja_work`): those also count output-less utility
+/// edges that run on EVERY invocation by design (x86 livecd packaging, arm64's rshell), so
+/// a warm re-affirm on an idle tree read "relinked 1"/"relinked 2" forever. And not "the
+/// lines appended since": a cmake re-run makes ninja recompact the log, rewriting it, so a
+/// byte offset from before lands mid-file (it counted 4874 for a 36-edge re-affirm). An
+/// output's mtime survives recompaction, and a restat'd output the edge left unchanged is
+/// correctly not a relink.
+pub fn ninja_log_edges(log: &str, build: &Path, since_ns: u128) -> usize {
+    let marker = format!(
+        "/{}/",
+        build.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let mut edges = std::collections::BTreeSet::new();
+    for line in log.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if line.starts_with('#') || f.len() != 5 {
+            continue;
+        }
+        if f[2].parse::<u128>().map_or(true, |mtime| mtime < since_ns) {
+            continue;
+        }
+        let out = f[3];
+        // `/tmp/vibeos/build-amd64/x` (canonical mount) -> `x`; relative paths as they are.
+        let rel = match out.find(&marker) {
+            Some(i) if out.starts_with('/') => &out[i + marker.len()..],
+            _ => out,
+        };
+        if rel != "CMakeFiles/cmake.verify_globs" && build.join(rel).is_file() {
+            edges.insert((f[0], f[1], f[4]));
+        }
+    }
+    edges.len()
+}
 /// The `-D` options that move the cached Rust storage shard counts to the requested
 /// ones; a null request leaves the cached value alone.
 pub fn storage_options(build: &Path, shards: &Value, body_shards: &Value) -> Result<Vec<String>> {
@@ -744,6 +782,31 @@ mod tests {
         let reasons = regen_reasons("[1/2] Re-running CMake...\n", &why).unwrap();
         assert_eq!(reasons.len(), 1);
         assert!(reasons[0].contains("build-i386/base/applications/regedit"));
+    }
+    #[test]
+    fn ninja_log_edges_counts_only_files_rewritten_since_the_stage() {
+        let t = tempfile::tempdir().unwrap();
+        let build = t.path().join("build-amd64");
+        fs::create_dir_all(build.join("CMakeFiles")).unwrap();
+        fs::create_dir_all(build.join("dll")).unwrap();
+        fs::write(build.join("CMakeFiles/cmake.verify_globs"), "").unwrap();
+        fs::write(build.join("dll/x.dll"), "").unwrap();
+        fs::write(build.join("dll/old.dll"), "").unwrap();
+        let since = 1_000;
+        // The idle re-affirm of 2026-12-08: the glob check, then livecd's utility edge
+        // (logged relative and canonical, mtime 0, output never exists).
+        let idle = "1\t2\t5000\t/tmp/vibeos/build-amd64/CMakeFiles/cmake.verify_globs\th1\n\
+                    3\t9\t0\tboot/CMakeFiles/livecd\th2\n\
+                    3\t9\t0\t/tmp/vibeos/build-amd64/boot/CMakeFiles/livecd\th2\n";
+        assert_eq!(ninja_log_edges(idle, &build, since), 0);
+        // A relink (two outputs, one edge), an output last written before the stage, and
+        // the same lines again as a recompacted log re-emits them: still one edge.
+        let relink = format!(
+            "# ninja log v5\n7\t8\t900\tdll/old.dll\th4\n{idle}\
+             4\t8\t2000\t/tmp/vibeos/build-amd64/dll/x.dll\th3\n4\t8\t2000\tdll/x.pdb\th3\n"
+        );
+        assert_eq!(ninja_log_edges(&relink, &build, since), 1);
+        assert_eq!(ninja_log_edges(&format!("{relink}{relink}"), &build, since), 1);
     }
     #[test]
     fn ninja_work_counts_executed_edges_only() {

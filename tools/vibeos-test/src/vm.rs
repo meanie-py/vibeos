@@ -342,6 +342,9 @@ pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
 fn default_boot_timeout() -> f64 {
     360.0
 }
+/// savevm/loadvm move the guest's whole RAM through QEMU; far past the interactive QMP deadline
+/// on a large guest under host load, so they get their own.
+pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
 fn default_qmp_timeout() -> f64 {
     10.0
 }
@@ -954,7 +957,7 @@ impl Vm {
                 c.arg(op);
                 c
             } else {
-                let mut c = Command::new(std::env::current_exe()?);
+                let mut c = Command::new(vibeos_build::process::self_exe()?);
                 c.args(["--diagnostic-worker", op]);
                 c
             };
@@ -1571,7 +1574,7 @@ impl Vm {
         let result = (|| {
             let extra = self.drain_paused()?;
             self.boot_output.push_str(&extra);
-            self.qmp.hmp(&format!("savevm {name}"))
+            self.qmp.hmp_with_timeout(&format!("savevm {name}"), SNAPSHOT_TIMEOUT)
         })();
         let resumed = self.qmp.hmp("cont");
         let result = result?;
@@ -1586,7 +1589,7 @@ impl Vm {
         self.qmp.hmp("stop")?;
         let result = (|| {
             self.drain_paused()?;
-            self.qmp.hmp(&format!("loadvm {name}"))
+            self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)
         })();
         let resumed = self.qmp.hmp("cont");
         let result = result?;
@@ -2341,7 +2344,12 @@ impl VmManager {
             "vm_qmp_wait_event" => json!(vm.qmp.wait_event(text("name")?, dur(timeout())?)?),
             "vm_save_snapshot" => {
                 vm.save_snapshot(a["name"].as_str().unwrap_or("ready"))?;
-                Value::Null
+                // The boot output AS OF the snapshot: save_snapshot drained what the guest
+                // printed between the boot marker and `stop` into it. Every later loadvm
+                // resumes after those bytes, so a caller holding the wait_for_boot copy has
+                // lost them for good (6Lc7Fl: modrun's first case, printed in that window,
+                // graded "not on the media" live and PASS from the saved serial).
+                json!(vm.boot_output)
             }
             "vm_restore_snapshot" => {
                 vm.restore_snapshot(a["name"].as_str().unwrap_or("ready"))?;

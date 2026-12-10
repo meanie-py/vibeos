@@ -211,17 +211,7 @@
     [
       ".",
       ".",
-      "tools/test_rank_unused_assignments.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_apply_dead_assignments.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_apply_rustc_suggestions.py"
     ],
     [
       ".",
@@ -366,6 +356,11 @@
     [
       ".",
       ".",
+      "tools/test_scan_sibling_drift.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_link_pulls.py"
     ],
     [
@@ -392,16 +387,6 @@
       ".",
       ".",
       "tools/test_build_codegen.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_verify_ucrtbase_cohab.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_ucrt_tier2_refset.py"
     ],
     [
       ".",
@@ -531,11 +516,6 @@
     [
       ".",
       ".",
-      "tools/test_strip_msvc_cmake.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_scanner_controls.py"
     ],
     [
@@ -547,6 +527,11 @@
       ".",
       ".",
       "tools/test_migrate_debug_assert.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/pytest_plugins/test_host_budget.py"
     ]
   ]
 }

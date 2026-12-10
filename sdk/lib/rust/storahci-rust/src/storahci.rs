@@ -467,7 +467,7 @@ pub unsafe extern "C" fn AhciStartPort(
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn AhciCommandCompletionDpcRoutine(
+pub unsafe extern "system" fn AhciCommandCompletionDpcRoutine(
     Dpc: PSTOR_DPC,
     HwDeviceExtension: PVOID,
     SystemArgument1: PVOID,
@@ -519,7 +519,7 @@ pub unsafe extern "C" fn AhciCommandCompletionDpcRoutine(
     return;
 }
 #[no_mangle]
-pub unsafe extern "C" fn AhciHwPassiveInitialize(
+pub unsafe extern "system" fn AhciHwPassiveInitialize(
     DeviceExtension: PVOID,
 ) -> BOOLEAN {
 

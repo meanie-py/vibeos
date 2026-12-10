@@ -1,0 +1,12 @@
+# Host harness for the UEFI loader's BGRT boot-logo parsing and placement
+# (freeldr-rust/src/bgrt.rs). Not a C-vs-Rust differential: the oracle is synthetic
+# BGRT tables and BMPs. Named *-difftest so `vibeos-cli difftest`, and therefore the
+# gate, runs it; the module's own #[cfg(test)] tests are the suite.
+[package]
+name = "bgrt-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"

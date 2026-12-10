@@ -1,14 +1,15 @@
-"""Filesystem/race tests for the physical artifact inventory."""
+"""Filesystem tests for the physical artifact inventory, through tools/rust_storage_report.py.
 
-import errno
+That file is a facade over the native inventory (vibeos-test cli_inventory.rs), so these
+exercise the shipping code. The tests that monkeypatched Python internals (os.open/os.read
+races, _hash_file, classify) are Rust unit tests in cli_inventory.rs, on its test hook."""
+
 import hashlib
 import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-import pytest
 import rust_storage_report as inventory
 
 SHARD = "body-storage-v1-amd64-0123456789abcdef-0-rustlib"
@@ -158,108 +159,6 @@ def test_no_symlinks_followed_including_root_ancestors(tmp_path):
     assert bad["coverage"]["errors"][0]["stage"] == "root"
 
 
-def test_directory_swap_to_symlink_cannot_escape_scope(tmp_path, monkeypatch):
-    root = tmp_path / "target"
-    put(root, "child/inside.a", b"inside")
-    outside = tmp_path / "outside"
-    put(outside, "secret.a", b"outside")
-    original = os.open
-    swapped = False
-
-    def intercepted(path, flags, mode=0o777, *, dir_fd=None):
-        nonlocal swapped
-        if path == "child" and not swapped:
-            swapped = True
-            (root / "child").rename(root / "moved")
-            (root / "child").symlink_to(outside, target_is_directory=True)
-        return original(path, flags, mode, dir_fd=dir_fd)
-
-    monkeypatch.setattr(os, "open", intercepted)
-    report = inventory.measure(root, detailed=True)
-    assert not report["coverage"]["complete"]
-    assert not any(p["path"].endswith("secret.a") for r in report["inventory"] for p in r["paths"])
-
-
-def test_same_size_same_mtime_rewrite_during_hash_is_rejected(tmp_path, monkeypatch):
-    root = tmp_path / "target"
-    source = put(root, "body.a", b"before")
-    original = os.read
-    changed = False
-
-    def interrupted(fd, length):
-        nonlocal changed
-        result = original(fd, length)
-        if result and not changed:
-            changed = True
-            old = source.stat()
-            source.write_bytes(b"after!")
-            os.utime(source, ns=(old.st_atime_ns, old.st_mtime_ns))
-        return result
-
-    monkeypatch.setattr(os, "read", interrupted)
-    report = inventory.measure(root, detailed=True)
-    assert report["content"]["verified_inodes"] == 0
-    assert report["coverage"]["candidate_status_counts"] == {"raced": 1}
-    assert regular(report)[0]["sha256"] is None
-
-
-def test_path_replacement_after_hash_invalidates_content(tmp_path, monkeypatch):
-    root = tmp_path / "target"
-    source = put(root, "body.a", b"before")
-    original = inventory._hash_file
-
-    def changed(parent_fd, name, expected):
-        result = original(parent_fd, name, expected)
-        replacement = root / "new"
-        replacement.write_bytes(b"other!")
-        replacement.replace(source)
-        return result
-
-    monkeypatch.setattr(inventory, "_hash_file", changed)
-    report = inventory.measure(root, detailed=True)
-    assert report["content"]["verified_inodes"] == 0
-    assert not report["coverage"]["complete"]
-    assert any(e["stage"] == "revalidate" for e in report["coverage"]["errors"])
-
-
-def test_root_replacement_invalidates_content(tmp_path, monkeypatch):
-    root = tmp_path / "target"
-    put(root, "body.a", b"original")
-    original = inventory._hash_file
-
-    def changed(parent_fd, name, expected):
-        result = original(parent_fd, name, expected)
-        root.rename(tmp_path / "moved")
-        root.mkdir()
-        return result
-
-    monkeypatch.setattr(inventory, "_hash_file", changed)
-    report = inventory.measure(root, detailed=True)
-    assert report["content"]["verified_inodes"] == 0
-    assert not report["coverage"]["complete"]
-    assert any(e["stage"] == "root_revalidate" for e in report["coverage"]["errors"])
-
-
-def test_nested_generated_archive_is_not_a_body_primary(tmp_path):
-    path = f"{SHARD}/triple/release/build/helper/out/libnative.a"
-    assert inventory.classify(Path(path))["role"] == "body_other"
-
-
-def test_unreadable_artifact_is_not_zero_or_verified(tmp_path, monkeypatch):
-    root = tmp_path / "target"
-    source = put(root, "body.a")
-
-    def unavailable(*args):
-        raise PermissionError(errno.EACCES, "controlled unreadable fixture")
-
-    monkeypatch.setattr(inventory, "_hash_file", unavailable)
-    report = inventory.measure(root, detailed=True)
-    assert not report["coverage"]["complete"]
-    assert report["coverage"]["candidate_status_counts"] == {"unreadable": 1}
-    assert report["allocated_bytes"] >= source.stat().st_blocks * 512
-    assert report["content"]["duplicate_allocated_bytes"] == 0
-
-
 def test_disabled_hashing_never_claims_content_equality(tmp_path):
     put(tmp_path, "a.a", b"equal")
     put(tmp_path, "b.a", b"equal")
@@ -320,17 +219,3 @@ def test_cli_detailed_output_is_opt_in_file_and_summary_is_bounded(tmp_path):
         text=True,
     )
     assert missing.returncode == 2
-
-
-@pytest.mark.parametrize(
-    ("path", "role"),
-    [
-        (f"{SHARD}/release/deps/libhost.rlib", "body_dependencies"),
-        (f"{SHARD}/triple/release/libmain.a", "body_primary_archive"),
-        ("foo-cargo-arm64-cargo-link/release/deps/libhost.so", "outer_host_dependencies"),
-        ("foo-cargo-arm64-cargo-link/triple/release/foo.exe", "outer_target_other"),
-        ("foo-cargo-foo_rust-rustlib/triple/release/deps/libdep.rlib", "legacy_private_body"),
-    ],
-)
-def test_role_classification(path, role):
-    assert inventory.classify(Path(path))["role"] == role

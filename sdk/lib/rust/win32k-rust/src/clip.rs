@@ -13,7 +13,7 @@ unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
 }
 
 // ---- file-scope preamble (translated) ----
-pub const GDITAG_CLIPOBJ: u32 = 0x6A624F43;
+pub const GDITAG_CLIPOBJ: u32 = 0x76726447; // was 0x6A624F43; win32ss/reactx/ntddraw/d3d.c compiles 0x76726447 (scan_const_vs_clang)
 
 // XCLIPOBJ in C inherits CLIPOBJ + RWNDOBJ via __mingw anonymous struct
 // extension (struct _XCLIPOBJ { CLIPOBJ; RWNDOBJ; ... }). bindgen renders

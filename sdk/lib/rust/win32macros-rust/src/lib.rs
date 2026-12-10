@@ -860,6 +860,63 @@ macro_rules! ASSERT {
     }};
 }
 
+/// C's truth test, for `assert!` below: any scalar or pointer C would accept in `if (x)`.
+pub trait CTruth {
+    fn c_truth(self) -> bool;
+}
+macro_rules! c_truth_int {
+    ($($t:ty)*) => { $(impl CTruth for $t { #[inline(always)] fn c_truth(self) -> bool { self != 0 } })* };
+}
+c_truth_int!(i8 u8 i16 u16 i32 u32 i64 u64 isize usize);
+impl CTruth for bool {
+    #[inline(always)]
+    fn c_truth(self) -> bool {
+        self
+    }
+}
+impl<T: ?Sized> CTruth for *const T {
+    #[inline(always)]
+    fn c_truth(self) -> bool {
+        !self.is_null()
+    }
+}
+impl<T: ?Sized> CTruth for *mut T {
+    #[inline(always)]
+    fn c_truth(self) -> bool {
+        !self.is_null()
+    }
+}
+
+/// `<assert.h>` — `assert(e)` as a module built WITHOUT `NDEBUG` has it (every wine DLL here:
+/// none of their CMakeLists define it): a false expression calls the CRT's `_assert(expr,
+/// file, line)`, which reports and aborts. Unlike `ASSERT!` above this one is LIVE. A client
+/// forwards to it from a `macro_rules! assert` in its `#[macro_use]` prelude (d3d11-rust): that
+/// TEXTUAL scope beats core's `assert!` -- which takes only a `bool` and panics instead of
+/// reaching the CRT -- whereas a glob-imported `pub use` of it is ambiguous with core's (E0659).
+/// First copy was comctl32's prelude; d3d11 was the second (2026-12-06), so it lives here.
+// In its own module so the `macro_rules!` TEXTUAL scope ends there: placed at file scope it
+// would capture every later bare `assert!` in this crate (C_ASSERT's const one, the tests'
+// formatted ones). `#[macro_export]` still publishes it as `win32macros_rust::assert`.
+mod c_assert {
+    #[macro_export]
+    macro_rules! assert {
+        ($e:expr $(,)?) => {{
+            if !$crate::CTruth::c_truth($e) {
+                extern "C" {
+                    fn _assert(message: *const i8, file: *const i8, line: u32);
+                }
+                unsafe {
+                    _assert(
+                        concat!(stringify!($e), "\0").as_ptr() as _,
+                        concat!(file!(), "\0").as_ptr() as _,
+                        line!(),
+                    );
+                }
+            }
+        }};
+    }
+}
+
 /// `ntdef.h` — `C_ASSERT(e)`: a compile-time assertion, usable as a statement in a body. C
 /// asserts the value is NONZERO, so any constant scalar is accepted, as `ASSERT!` accepts
 /// one: cabview's `C_ASSERT(FLATFOLDER)` is a `UINT`. With `assert!($e)` alone rustc blamed
@@ -868,7 +925,7 @@ macro_rules! ASSERT {
 #[macro_export]
 macro_rules! C_ASSERT {
     ($e:expr $(,)?) => {
-        const _: () = assert!(($e) as i64 != 0);
+        const _: () = ::core::assert!(($e) as i64 != 0);
     };
 }
 
@@ -941,6 +998,10 @@ macro_rules! RTL_CONSTANT_STRING {
 #[macro_export]
 macro_rules! DECLARE_CONST_UNICODE_STRING {
     ($name:ident, $s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
+    // The value-only spelling a translation writes as `let Name = DECLARE_..(L"..")`.
+    ($s:expr $(,)?) => {
         $crate::RTL_CONSTANT_STRING!($s)
     };
 }
@@ -1686,6 +1747,22 @@ extern "C" {
 #[inline]
 pub unsafe fn strlenW(s: *const u16) -> usize {
     unsafe { wcslen(s) }
+}
+
+/// `wchar.h:2602` — `__CRT_INLINE wchar_t *wmemchr(const wchar_t *, wchar_t, size_t)`. A header
+/// inline, never a CRT export: the C never imports it, and an `extern` declaration of it in
+/// a Rust crate links only where some other archive happens to define it (jscript-rust's
+/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64).
+#[inline]
+pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
+    let mut i = 0;
+    while i < n {
+        if unsafe { *s.add(i) } == c {
+            return unsafe { s.add(i) } as *mut u16;
+        }
+        i += 1;
+    }
+    core::ptr::null_mut()
 }
 
 /// ReactOS `wine/unicode.h:44` — `#define tolowerW(n) towlower((n))`.

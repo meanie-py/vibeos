@@ -230,6 +230,11 @@ def _strip_vtbl_statics(rust: str) -> str:
     for ln in rust.splitlines():
         if not dropping and _VTBL_STATIC_RE.match(ln):
             dropping, depth = True, 0
+            # ...with its attributes: a `#[no_mangle]` left behind lands on the NEXT item
+            # (d3d10 effect.c: on `pub const TAG_FX10`, "const items should never be
+            # #[no_mangle]").
+            while out and re.match(r"\s*#\[", out[-1]):
+                out.pop()
         if dropping:
             depth += ln.count("[") - ln.count("]") + ln.count("{") - ln.count("}")
             if depth <= 0 and ln.rstrip().endswith(";"):
@@ -877,6 +882,16 @@ def _preamble_has_translatable_content(preamble_src: str, tu_text: str | None = 
     """
     src = re.sub(r"/\*.*?\*/", " ", preamble_src, flags=re.S)  # block comments
     src = re.sub(r"//[^\n]*", " ", src)  # line comments
+    # A `static const <X>Vtbl <name> = {..};` COM vtable table is generated from the
+    # bindgen struct, and the preamble prompt tells the model to SKIP it — so a preamble
+    # of nothing else has an empty correct answer. d3d11's decoder.c (debug channel + one
+    # vtable) got exactly that answer three ways: silence, thinking-only, then prose that
+    # does not parse — and each one hard-failed the file after its functions were paid.
+    src = re.sub(
+        r"\bstatic\s+const\s+(?:struct\s+)?\w+Vtbl\s+\w+\s*=\s*\{[^{}]*\}\s*;",
+        " ",
+        src,
+    )
     for line in src.splitlines():
         stripped = line.strip()
         if not stripped:
@@ -1592,6 +1607,22 @@ def cmd_difftest_gen(args):
     return 0
 
 
+def _crate_package_name(arg: str) -> str:
+    """A cargo package name from a package name OR a crate directory.
+
+    `crate-repair sdk/lib/rust/jscript-rust` reached cargo as `-p sdk/lib/rust/jscript-rust`
+    and died on "invalid character `/` in package name" after a full workspace scan. A
+    directory holding a Cargo.toml is read for its `[package] name`.
+    """
+    toml = Path(arg) / "Cargo.toml"
+    if not toml.is_file():
+        return arg
+    m = re.search(r'(?ms)^\[package\].*?^name\s*=\s*"([^"]+)"', toml.read_text())
+    if m is None:
+        raise SystemExit(f"crate-repair: {toml} has no [package] name")
+    return m.group(1)
+
+
 def cmd_crate_repair(args):
     """Close the mechanical rustc roots of a whole crate deterministically, for $0.
 
@@ -1601,8 +1632,9 @@ def cmd_crate_repair(args):
     >=2 targets independently propose the identical replacement — a cast inferred
     from one arch bakes that arch's width and silently breaks the other two.
     """
+    crate = _crate_package_name(args.crate)
     session = crate_repair.repair_crate(
-        args.crate,
+        crate,
         root=RUST_DIR,
         targets=args.arches,
         rules=args.rules,
@@ -5511,7 +5543,9 @@ def main():
         "crate-repair",
         help="Bounded deterministic repair of a whole-crate cargo check (no LLM)",
     )
-    p.add_argument("crate", help="cargo package name, e.g. wkssvc-rust")
+    p.add_argument(
+        "crate", help="cargo package name (wkssvc-rust) or its directory (sdk/lib/rust/wkssvc-rust)"
+    )
     p.add_argument(
         "--arches",
         nargs="+",

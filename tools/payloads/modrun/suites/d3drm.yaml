@@ -1,0 +1,29 @@
+# d3drm (dll/directx/wine/d3drm -> d3drm-rust). Grades everything that needs no rendering
+# device: the exported vector/quaternion/matrix/colour math, the frame hierarchy and its
+# transforms, the mesh builder's .x loader (materials, normals, texture coordinates), materials,
+# lights, animation keys and interpolation, and IDirect3DRM3::Load's object walk.
+# One probe (probes/d3drm.c), staged twice: as d3drm_c.exe it loads the pre-flip C
+# (d3drm_c.dll, from c_oracle.cmake) beside it, under any other name the system d3drm.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: d3drm
+variants:
+  c: '%SystemRoot%\bin\modrun\d3drm_c.exe'
+  rust: '%SystemRoot%\bin\modrun\d3drm_probe.exe'
+ninja: [d3drm_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/d3drm-{arch}.exe', dest: bin/modrun/d3drm_c.exe}
+  - {src: 'tools/payloads/modrun/probes/d3drm-{arch}.exe', dest: bin/modrun/d3drm_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/d3drm/d3drm_c.dll', dest: bin/modrun/d3drm_c.dll}
+cases:
+  - id: logic
+    expect: ['d3drm create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the NULL-argument calls. The C dereferences four of them -- Frame3::Transform's
+  # vectors, MeshBuilder3::GetTextureCoordinates' u/v, Direct3DRMCreate's out-pointer, and
+  # MeshBuilder3::Load's source (inside d3dxof) -- and faults 0xc0000005; the Rust returns
+  # D3DRMERR_BADVALUE, as the C already does for a NULL GetChildren / GetKeys count.
+  - id: invalid
+    args: invalid
+    expect: ['d3drm create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle dereferences NULL (Frame Transform, GetTextureCoordinates, Direct3DRMCreate, MeshBuilder Load)"

@@ -1356,11 +1356,15 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
 
         n = 1;
         while n <= FlsHighIndex {
-            let raw_cb: PVOID = (*(*NtCurrentTeb()).ProcessEnvironmentBlock)
-                .FlsCallback
-                .offset(n as isize)
-                .read();
-            lpCallback = core::mem::transmute::<PVOID, PFLS_CALLBACK_FUNCTION>(raw_cb);
+            // PEB.FlsCallback holds FLS_CALLBACK_INFO pairs {Callback, Unknown}, the layout
+            // both allocators write (kernel32 FlsAlloc, RtlFlsAllocEx). Indexing it as single
+            // pointers read slot n's callback from pair n/2: with chrome_elf in slot 1 and
+            // chrome.exe in slot 2, chrome_elf's UCRT destroy_fls ran on chrome.exe's ptd and
+            // freed chrome.exe's static exception-action table, and PartitionAlloc's free CHECK
+            // fired (the ~46% crashpad-handler int3 at chrome_elf+0x11d0c1).
+            let callbacks = (*(*NtCurrentTeb()).ProcessEnvironmentBlock).FlsCallback
+                as *const crate::rtl::fls::FLS_CALLBACK_INFO;
+            lpCallback = (*callbacks.add(n as usize)).Callback;
             if lpCallback.is_some() && !(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize)).is_null() {
                 (lpCallback.unwrap())(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize));
             }
@@ -2166,72 +2170,58 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
 
     /* Check if we have Configuration Data */
     if !LoadConfig.is_null() && ConfigSize != 0 {
-        let security_cookie_valid = ConfigSize as usize
-            >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, SecurityCookie)
-                + core::mem::size_of::<PVOID>());
+        // Read the directory at the width the IMAGE declares, not at ntdll's own: in a WoW64
+        // process this (native) ntdll initializes a PE32 image, whose IMAGE_LOAD_CONFIG_DIRECTORY32
+        // agrees with the 64-bit layout only up to CriticalSectionDefaultTimeout. Past it every
+        // SIZE_T field doubles, so the 64-bit view read ProcessHeapFlags from the 32-bit
+        // GuardCFCheckFunctionPointer: an llvm-mingw i386 exe (which carries a load config, unlike
+        // our own) got garbage process-heap flags, RtlCreateHeap failed, and the process died
+        // with STATUS_NO_MEMORY before running an instruction. Same class as
+        // RtlpThrImageStackReserve (rtl/libsupp.rs).
+        let pe32 = !NtHeader.is_null()
+            && (*(NtHeader as PIMAGE_NT_HEADERS32)).OptionalHeader.Magic as u32
+                == IMAGE_NT_OPTIONAL_HDR32_MAGIC;
+        // Some(field) when ConfigSize covers it, at the layout `pe32` selects, widened to u64.
+        macro_rules! cfg_field {
+            ($f:ident) => {{
+                if pe32 {
+                    let c = LoadConfig as *const IMAGE_LOAD_CONFIG_DIRECTORY32;
+                    let end = core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY32, $f)
+                        + core::mem::size_of_val(&(*c).$f);
+                    if ConfigSize as usize >= end { Some((*c).$f as u64) } else { None }
+                } else {
+                    let c = LoadConfig as *const IMAGE_LOAD_CONFIG_DIRECTORY;
+                    let end = core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, $f)
+                        + core::mem::size_of_val(&(*c).$f);
+                    if ConfigSize as usize >= end { Some((*c).$f as u64) } else { None }
+                }
+            }};
+        }
+        let security_cookie_valid = cfg_field!(SecurityCookie).is_some();
         if security_cookie_valid || ConfigSize == (*LoadConfig).Size {
-            if ConfigSize as usize != core::mem::size_of::<IMAGE_LOAD_CONFIG_DIRECTORY>() {
-                // WARN: differing LOAD_CONFIG size
+            if let Some(v) = cfg_field!(GlobalFlagsSet).filter(|&v| v != 0) {
+                (*Peb).NtGlobalFlag |= v as ULONG;
             }
-
-            let gfs_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, GlobalFlagsSet)
-                    + core::mem::size_of::<DWORD>());
-            if gfs_valid && (*LoadConfig).GlobalFlagsSet != 0 {
-                (*Peb).NtGlobalFlag |= (*LoadConfig).GlobalFlagsSet;
+            if let Some(v) = cfg_field!(GlobalFlagsClear).filter(|&v| v != 0) {
+                (*Peb).NtGlobalFlag &= !(v as ULONG);
             }
-
-            let gfc_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, GlobalFlagsClear)
-                    + core::mem::size_of::<DWORD>());
-            if gfc_valid && (*LoadConfig).GlobalFlagsClear != 0 {
-                (*Peb).NtGlobalFlag &= !(*LoadConfig).GlobalFlagsClear;
+            if let Some(v) = cfg_field!(CriticalSectionDefaultTimeout).filter(|&v| v != 0) {
+                RtlpTimeout.QuadPart = ((v as u32) as i64) * (-10000i64);
             }
-
-            let cs_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, CriticalSectionDefaultTimeout)
-                    + core::mem::size_of::<DWORD>());
-            if cs_valid && (*LoadConfig).CriticalSectionDefaultTimeout != 0 {
-                RtlpTimeout.QuadPart =
-                    ((*LoadConfig).CriticalSectionDefaultTimeout as i64) * (-10000i64);
+            if let Some(v) = cfg_field!(DeCommitFreeBlockThreshold).filter(|&v| v != 0) {
+                HeapParameters.DeCommitFreeBlockThreshold = v as SIZE_T;
             }
-
-            let decommit_block_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, DeCommitFreeBlockThreshold)
-                    + core::mem::size_of::<SIZE_T>());
-            if decommit_block_valid && (*LoadConfig).DeCommitFreeBlockThreshold != 0 {
-                HeapParameters.DeCommitFreeBlockThreshold =
-                    (*LoadConfig).DeCommitFreeBlockThreshold as SIZE_T;
+            if let Some(v) = cfg_field!(DeCommitTotalFreeThreshold).filter(|&v| v != 0) {
+                HeapParameters.DeCommitTotalFreeThreshold = v as SIZE_T;
             }
-
-            let decommit_total_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, DeCommitTotalFreeThreshold)
-                    + core::mem::size_of::<SIZE_T>());
-            if decommit_total_valid && (*LoadConfig).DeCommitTotalFreeThreshold != 0 {
-                HeapParameters.DeCommitTotalFreeThreshold =
-                    (*LoadConfig).DeCommitTotalFreeThreshold as SIZE_T;
+            if let Some(v) = cfg_field!(MaximumAllocationSize).filter(|&v| v != 0) {
+                HeapParameters.MaximumAllocationSize = v as SIZE_T;
             }
-
-            let max_alloc_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, MaximumAllocationSize)
-                    + core::mem::size_of::<SIZE_T>());
-            if max_alloc_valid && (*LoadConfig).MaximumAllocationSize != 0 {
-                HeapParameters.MaximumAllocationSize = (*LoadConfig).MaximumAllocationSize as SIZE_T;
+            if let Some(v) = cfg_field!(VirtualMemoryThreshold).filter(|&v| v != 0) {
+                HeapParameters.VirtualMemoryThreshold = v as SIZE_T;
             }
-
-            let vmt_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, VirtualMemoryThreshold)
-                    + core::mem::size_of::<SIZE_T>());
-            if vmt_valid && (*LoadConfig).VirtualMemoryThreshold != 0 {
-                HeapParameters.VirtualMemoryThreshold =
-                    (*LoadConfig).VirtualMemoryThreshold as SIZE_T;
-            }
-
-            let phf_valid = ConfigSize as usize
-                >= (core::mem::offset_of!(IMAGE_LOAD_CONFIG_DIRECTORY, ProcessHeapFlags)
-                    + core::mem::size_of::<DWORD>());
-            if phf_valid && (*LoadConfig).ProcessHeapFlags != 0 {
-                HeapFlags = (*LoadConfig).ProcessHeapFlags;
+            if let Some(v) = cfg_field!(ProcessHeapFlags).filter(|&v| v != 0) {
+                HeapFlags = v as ULONG;
             }
         }
     }

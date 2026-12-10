@@ -58,9 +58,6 @@ impl Drop for TempDir {
     }
 }
 
-fn python() -> String {
-    std::env::var("VIBEOS_LINT_PYTHON").unwrap_or_else(|_| "python3".to_owned())
-}
 fn command(
     root: &Path,
     program: &str,
@@ -231,67 +228,76 @@ fn check_cflags(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
     Ok(())
 }
 
-fn check_res_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<String, String> {
-    let recipes = vibeos_codegen::resources::committed_jobs(&ctx.root, arch)?;
-    let messages = recipes.messages;
-    let Some(jobs) = recipes.jobs else {
-        add(
-            rows,
-            ".res",
-            format!("*-{arch}"),
-            SKIP,
-            format!("no build-{arch}"),
-        );
-        return Ok(messages);
-    };
-    for raw in jobs {
-        let stem = &raw.0;
+/// The per-family committed resources (`tools/codegen <family>-res`): the kernel's and
+/// win32k's `.rc.res` link inputs, ntdll's, and the i386 HAL's. Until this ran nothing
+/// compared these with their sources. A changed boot bitmap left `ntoskrnl-<arch>.rc.res` shipping the old logo,
+/// and hal and win32k had been carrying a stale version string for a release.
+fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
+    let mut families: Vec<(&str, &str)> = vec![
+        ("ntoskrnl", "ntoskrnl"),
+        ("win32k", "win32k"),
+        ("ntdll", "ntdll"),
+        ("ntdll", "ntdll_vista"),
+    ];
+    if arch == "i386" {
+        families.push(("hal", "hal"));
+    }
+    for (family, module) in families {
+        let name = format!("{module}-{arch}");
         let tmp = TempDir::new()?;
-        let job = match vibeos_codegen::resources::localize_job(&ctx.root, &raw, tmp.path()) {
-            Ok(job) => job,
-            Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
-                continue;
+        // ntoskrnl, win32k and hal regenerate from sources and the pinned toolchain alone, so
+        // an error is the checker failing, never a verdict. ntdll's .rc includes the
+        // message-compiled ntstatus.rc that a build generates: "cannot judge" only when that
+        // file is absent (no build-<arch>, or a headers-only one), never on any other error.
+        // A SKIP grades WARN, and a broken checker riding as WARN is how these went stale.
+        let generated = format!("build-{arch}/sdk/include/reactos/mc/ntstatus.rc");
+        let can_skip = family == "ntdll" && !ctx.root.join(&generated).is_file();
+        let unverifiable = |rows: &mut Vec<Row>, error: String| {
+            if can_skip {
+                add(rows, ".res", name.clone(), SKIP, format!("{generated} not built"));
+            } else {
+                add(rows, ".res", name.clone(), DRIFT, format!("cannot regenerate: {error}"));
             }
         };
+        let job =
+            match vibeos_codegen::resources::plan(&ctx.root, family, module, arch, tmp.path()) {
+                Ok(job) => job,
+                Err(error) => {
+                    unverifiable(rows, error);
+                    continue;
+                }
+            };
         let fresh = match vibeos_codegen::resources::execute(&job, tmp.path()) {
             Ok(bytes) => bytes,
             Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
+                unverifiable(rows, error);
                 continue;
             }
         };
         if !job.output.exists() {
-            add(
-                rows,
-                ".res",
-                format!("{stem}-{arch}"),
-                DRIFT,
-                "committed copy MISSING",
-            );
+            add(rows, ".res", name, DRIFT, "committed copy MISSING");
             continue;
         }
         add(
             rows,
             ".res",
-            format!("{stem}-{arch}"),
+            name,
             if read_bytes(&job.output)? == fresh {
                 OK
             } else {
                 DRIFT
             },
-            "regen vs committed",
+            format!("regen vs committed (tools/codegen {family}-res --arch {arch})"),
         );
     }
-    Ok(messages)
+    Ok(())
 }
 
-fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<String, String> {
-    let mut messages = String::new();
+fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
     for arch in selected_arches(ctx) {
-        messages += &check_res_arch(ctx, arch, rows)?;
+        check_family_res(ctx, arch, rows)?;
     }
-    Ok(messages)
+    Ok(())
 }
 
 fn check_bugcodes(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
@@ -416,8 +422,6 @@ fn first_obj(dir: &Path, filename: &str) -> Result<Option<PathBuf>, String> {
 }
 fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
     let nm = ctx.root.join(".build-tools/llvm-mingw/bin/llvm-nm");
-    let py = python();
-    let w2r = ctx.root.join("tools/widl_to_rust.py");
     for (stub, rs_template, c_template, obj_dir) in WIDL_STUBS {
         let src = ctx.root.join(fmt_arch(c_template, arch));
         let object_root = ctx.root.join(fmt_arch(obj_dir, arch));
@@ -443,22 +447,27 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             );
             continue;
         }
-        let tmp = TempDir::new()?;
-        let dst = tmp.path().join("out.rs");
-        let args = vec![
-            w2r.to_string_lossy().into_owned(),
-            src.to_string_lossy().into_owned(),
-            "--symobj".into(),
-            obj.to_string_lossy().into_owned(),
-            "--arch".into(),
-            arch.to_owned(),
-            "--nm".into(),
-            nm.to_string_lossy().into_owned(),
-            "-o".into(),
-            dst.to_string_lossy().into_owned(),
-        ];
-        let output = command(&ctx.root, &py, &args, Some(&ctx.root))?;
-        if !output.status.success() || !dst.exists() {
+        // In-process `tools/codegen widl-to-rust` (vibeos_codegen::widl_rust): the companion
+        // header beside the .c, the symbols from nm.
+        let regenerated = (|| -> Result<String, String> {
+            let c = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+            let header = fs::read_to_string(src.with_extension("h")).unwrap_or_default();
+            let listing = command(
+                &ctx.root,
+                &nm.to_string_lossy(),
+                &[obj.to_string_lossy().into_owned()],
+                Some(&ctx.root),
+            )?;
+            let nm_text = String::from_utf8_lossy(&listing.stdout);
+            vibeos_codegen::widl_rust::translate(&vibeos_codegen::widl_rust::Input {
+                c: &c,
+                header: &header,
+                nm: &nm_text,
+                arch,
+            })
+            .map(|out| out.rust)
+        })();
+        let Ok(regenerated) = regenerated else {
             add(
                 rows,
                 "widl .rs",
@@ -467,7 +476,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
                 "widl_to_rust replay failed",
             );
             continue;
-        }
+        };
         if !committed.exists() {
             add(
                 rows,
@@ -482,10 +491,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             rows,
             "widl .rs",
             format!("{stub}.{arch}"),
-            if compare_text(
-                &committed,
-                &fs::read_to_string(&dst).map_err(|e| e.to_string())?,
-            )? {
+            if compare_text(&committed, &regenerated)? {
                 OK
             } else {
                 DRIFT
@@ -533,28 +539,37 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
         );
         return Ok(());
     }
-    for (name, rel) in [
-        ("size_check", "sdk/lib/rust/ntkrnl-sys/verify_sizes.py"),
-        ("offset_check", "tools/verify_offsets.py"),
-    ] {
-        let temporary = TempDir::new()?;
-        let args = vec![
-            ctx.root.join(rel).to_string_lossy().into_owned(),
-            "--output-dir".into(),
-            temporary.path().to_string_lossy().into_owned(),
-        ];
-        let output = command(&ctx.root, &python(), &args, Some(&ctx.root))?;
-        let matches = output.status.success()
-            && ARCHES.iter().all(|arch| {
-                let filename = format!("{name}_{arch}.rs");
-                match (
-                    fs::read(temporary.path().join(&filename)),
-                    fs::read(ctx.root.join("sdk/lib/rust/ntkrnl-sys/src").join(&filename)),
-                ) {
-                    (Ok(fresh), Ok(committed)) => fresh == committed,
-                    _ => false,
-                }
-            });
+    // In-process `tools/codegen layout-checks` (vibeos_codegen::layout_checks): this
+    // tree's headers, every arch, compared without touching the committed files.
+    compare_layout(ctx, rows, &|name, arch| {
+        let arch = vibeos_codegen::layout_checks::arch(arch)?;
+        let mut log = vec![];
+        if name == "size_check" {
+            vibeos_codegen::layout_checks::size_checks(&ctx.root, arch, &mut log)
+        } else {
+            vibeos_codegen::layout_checks::offset_checks(&ctx.root, arch, &mut log)
+        }
+    });
+    Ok(())
+}
+/// Compare each `<name>_<arch>.rs` that `generate(name, arch)` renders with the committed
+/// copy; a generator failure on any arch is DRIFT, never a skip.
+fn compare_layout(
+    ctx: &BinaryContext,
+    rows: &mut Vec<Row>,
+    generate: &dyn Fn(&str, &str) -> Result<String, String>,
+) {
+    for name in ["size_check", "offset_check"] {
+        let matches = ARCHES.iter().all(|arch| {
+            let filename = format!("{name}_{arch}.rs");
+            match (
+                generate(name, arch),
+                fs::read(ctx.root.join("sdk/lib/rust/ntkrnl-sys/src").join(&filename)),
+            ) {
+                (Ok(fresh), Ok(committed)) => fresh.as_bytes() == committed,
+                _ => false,
+            }
+        });
         add(
             rows,
             "layout",
@@ -563,14 +578,13 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
             "C headers vs committed asserts",
         );
     }
-    Ok(())
 }
 
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut rows = Vec::new();
     check_geninc(ctx, &mut rows)?;
     check_cflags(ctx, &mut rows)?;
-    let messages = check_res(ctx, &mut rows)?;
+    check_res(ctx, &mut rows)?;
     check_widl(ctx, &mut rows)?;
     check_bugcodes(ctx, &mut rows)?;
     check_gendib(ctx, &mut rows)?;
@@ -578,7 +592,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let drift = rows.iter().filter(|row| row.2 == DRIFT).count();
     let checked = rows.iter().filter(|row| row.2 == OK).count();
     let skipped = rows.iter().filter(|row| row.2 == SKIP).count();
-    let mut out = messages;
+    let mut out = String::new();
     for (kind, name, status, detail) in &rows {
         let mark = match *status {
             OK => "✅",
@@ -593,7 +607,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         "\n  {checked} OK, {drift} DRIFT, {skipped} skipped (no build dir)\n"
     ));
     if drift > 0 {
-        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → python3 tools/gen_committed_res.py [--arch …]\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then verify_sizes.py + tools/verify_offsets.py\n");
+        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll, hal)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then verify_sizes.py + tools/verify_offsets.py\n");
         return Ok(CheckOutput::new(out, 1));
     }
     if checked == 0 {
@@ -607,6 +621,39 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_compares_generated_text_and_never_writes_the_committed_files() {
+        let t = TempDir::new().unwrap();
+        let src = t.0.join("sdk/lib/rust/ntkrnl-sys/src");
+        fs::create_dir_all(&src).unwrap();
+        for arch in ARCHES {
+            for name in ["size_check", "offset_check"] {
+                fs::write(src.join(format!("{name}_{arch}.rs")), "correct\n").unwrap();
+            }
+        }
+        let ctx = BinaryContext::new(t.0.clone(), t.0.clone(), "amd64".into());
+        let run = |gen: &dyn Fn(&str, &str) -> Result<String, String>| {
+            let mut rows = vec![];
+            compare_layout(&ctx, &mut rows, gen);
+            rows.iter().map(|r| r.2).collect::<Vec<_>>()
+        };
+        assert_eq!(run(&|_, _| Ok("correct\n".into())), [OK, OK]);
+        fs::write(src.join("offset_check_arm64.rs"), "stale\n").unwrap();
+        assert_eq!(run(&|_, _| Ok("correct\n".into())), [OK, DRIFT]);
+        assert_eq!(
+            fs::read_to_string(src.join("offset_check_arm64.rs")).unwrap(),
+            "stale\n"
+        );
+        // A generator that fails on one arch is DRIFT, not a skip.
+        assert_eq!(
+            run(&|n, a| if n == "size_check" && a == "i386" {
+                Err("clang".into())
+            } else {
+                Ok("correct\n".into())
+            }),
+            [DRIFT, DRIFT]
+        );
+    }
     #[test]
     fn coff_section_and_asmdef_are_decoded() {
         let mut obj = vec![0u8; 20 + 40 + 64];

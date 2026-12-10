@@ -151,13 +151,72 @@ pub fn markers(c: &Config) -> Vec<String> {
         .map(|(g, _)| format!("{g}.exe exit = "))
         .collect()
 }
+/// Serial lines interleave under `-smp`: another CPU's output lands in the middle of
+/// winlogon's DbgPrint, so `[WINLOGON] hello64.exe exit = 0x600d` arrived as
+/// `[WINLOGON] he[IRQL-CHK] PspCreateProcess-after-InitSecurity ...` and, three lines later,
+/// `llo64.exe exit = 0x600d (0x600D = PASS)` -- a passing guest the ladder called "never
+/// reported a verdict" (gate S7rfxB, arm64-fex, 2026-12-08). A `[WINLOGON] ` fragment cut off
+/// by another `[TAG]` is rejoined with the next line that does not open with `[`, which is its
+/// continuation; the interrupting text stays as a line of its own. Every verdict search reads
+/// this text, never the raw serial.
+pub fn rejoin(text: &str) -> String {
+    let cut = re(r"^(.*?)(\[WINLOGON\] [^\[]*?)(\[[A-Z][A-Z0-9_-]*\].*)$");
+    let mut out: Vec<String> = Vec::new();
+    let mut pending: Option<usize> = None;
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(at) = pending {
+            if !line.is_empty() && !line.starts_with('[') {
+                out[at].push_str(line);
+                pending = None;
+                continue;
+            }
+        }
+        if let Some(c) = cut.captures(line) {
+            out.push(c[2].to_owned());
+            pending = Some(out.len() - 1);
+            out.push(format!("{}{}", &c[1], &c[3]));
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+    let mut joined = out.join("\n");
+    joined.push('\n');
+    joined
+}
+/// `[WINLOGON] <guest>.exe exit = 0x..` per guest, over the rejoined text. A guest whose
+/// verdict line is lost anyway falls back to the kernel's own record of the exit:
+/// `[PROC-TERM] PID=<n> ExitStatus=0x..` for the PID its `created (PID n)` line names, the
+/// first such record after that line (arm64 only; the same status GetExitCodeProcess reads).
 pub fn verdicts(text: &str) -> Result<BTreeMap<String, u64>> {
+    let text = rejoin(text);
     let mut seen = BTreeMap::new();
-    for cap in re(r"\[WINLOGON\] ([A-Za-z0-9_]+)\.exe exit = 0x([0-9a-fA-F]+)").captures_iter(text)
+    for cap in re(r"\[WINLOGON\] ([A-Za-z0-9_]+)\.exe exit = 0x([0-9a-fA-F]+)").captures_iter(&text)
     {
         let code = u64::from_str_radix(&cap[2], 16)
             .map_err(|_| Error::new("ladder exit code exceeds u64 range"))?;
         seen.insert(cap[1].into(), code);
+    }
+    let created = re(r"\[WINLOGON\] (?:ARM64: )?([A-Za-z0-9_]+)\.exe [^\n]*?created \(PID (\d+)");
+    for c in created.captures_iter(&text) {
+        if seen.contains_key(&c[1]) {
+            continue;
+        }
+        // Only this process's lifetime: from its created line up to the next created line
+        // naming the same PID. PIDs are reused here (spawn32 and fexprobe saw 704 twice),
+        // so a record before the line, or after a later reuse, belongs to another process.
+        let after = &text[c.get(0).map_or(0, |m| m.end())..];
+        let reuse = re(&format!(r"created \(PID {}\b", &c[2]));
+        let after = &after[..reuse.find(after).map_or(after.len(), |m| m.start())];
+        let term = re(&format!(
+            r"\[PROC-TERM\] PID={} ExitStatus=0x([0-9a-fA-F]+)",
+            &c[2]
+        ));
+        if let Some(t) = term.captures(after) {
+            let code = u64::from_str_radix(&t[1], 16)
+                .map_err(|_| Error::new("ladder exit code exceeds u64 range"))?;
+            seen.insert(c[1].into(), code);
+        }
     }
     Ok(seen)
 }
@@ -208,11 +267,10 @@ pub fn sweeps_unfinished(text: &str) -> Vec<String> {
         .collect()
 }
 pub fn optional_in_flight(c: &Config, text: &str) -> Vec<String> {
+    let seen = verdicts(text).unwrap_or_default();
     c.optional
         .iter()
-        .filter(|(g, _)| {
-            text.contains(&format!("{g}.exe (")) && !text.contains(&format!("{g}.exe exit = "))
-        })
+        .filter(|(g, _)| text.contains(&format!("{g}.exe (")) && !seen.contains_key(g.as_str()))
         .map(|(g, _)| g.clone())
         .collect()
 }
@@ -225,12 +283,13 @@ pub fn watch_complete(
     if program_done_expected {
         return Ok(text.contains(PROGRAM_DONE));
     }
-    if !markers(c).iter().all(|m| text.contains(m)) {
+    let seen = verdicts(text)?;
+    if !c.ladder.iter().all(|(g, _)| seen.contains_key(g)) {
         return Ok(false);
     }
     let mut pending = optional_in_flight(c, text);
     for g in optional_staged {
-        if !text.contains(&format!("{g}.exe exit = ")) && !pending.contains(g) {
+        if !seen.contains_key(g) && !pending.contains(g) {
             pending.push(g.clone());
         }
     }
@@ -671,12 +730,36 @@ pub fn guests_to_refresh(c: &Config, repo: &Path) -> Result<Vec<String>> {
     }
     Ok(out)
 }
+/// Every build-i386 importlib the guest builder links: each `$I386_BUILD/<path>.a` in the
+/// script, plus `guest_prereq`. Read from the script, so the check cannot drift from it.
+pub fn guest_prereqs(c: &Config, script: &str) -> Vec<String> {
+    let re = regex::Regex::new(r#"\$I386_BUILD/([^"\s]+\.a)"#).unwrap();
+    let mut out: Vec<String> = re
+        .captures_iter(script)
+        .map(|m| format!("build-i386/{}", &m[1]))
+        .chain(std::iter::once(c.guest_prereq.clone()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
 pub fn refresh_blocker(c: &Config, repo: &Path) -> Option<String> {
     if !repo.join(&c.guest_toolchain).is_file() {
         return Some(format!("no i386 toolchain at {}", c.guest_toolchain));
     }
-    if !repo.join(&c.guest_prereq).is_file() {
-        return Some("no build-i386 importlibs to link the guests against — build i386 first: ./vibeos-cli build --arch i386".into());
+    // Every importlib, not one: a half-built build-i386 (a build killed or timed out) had
+    // kernel32's, passed here, and the builder then failed GUEST_BUILD_FAIL on the rest.
+    let script = std::fs::read_to_string(repo.join(&c.guest_builder)).unwrap_or_default();
+    let need = guest_prereqs(c, &script);
+    let missing: Vec<&String> = need.iter().filter(|p| !repo.join(p).is_file()).collect();
+    if let Some(first) = missing.first() {
+        return Some(format!(
+            "{} of the {} build-i386 importlibs the guests link are missing ({first}{}) — build \
+             i386 first: ./vibeos-cli build --arch i386",
+            missing.len(),
+            need.len(),
+            if missing.len() > 1 { ", ..." } else { "" }
+        ));
     }
     None
 }
@@ -783,8 +866,9 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "ladder_watch_state" => {
             let text = serial()?;
             let mut pending = optional_in_flight(&config, text);
+            let seen = verdicts(text)?;
             for g in &staged {
-                if !text.contains(&format!("{g}.exe exit = ")) && !pending.contains(g) {
+                if !seen.contains_key(g) && !pending.contains(g) {
                     pending.push(g.clone());
                 }
             }
@@ -864,6 +948,36 @@ mod tests {
         assert!(!watch_complete(&c, &text, &["lua32".into()], false).unwrap());
         assert!(!watch_complete(&c, &text, &[], true).unwrap());
         assert!(watch_complete(&c, &format!("{text}{PROGRAM_DONE}"), &[], true).unwrap());
+    }
+    #[test]
+    fn verdict_split_by_another_cpu_is_rejoined() {
+        // gate S7rfxB (arm64-fex, -smp 2): the verdict cut by [IRQL-CHK] lines.
+        let s = "[WINLOGON] hello64.exe (x86-64 guest) created (PID 752) - waiting\r\n\
+                 [WINLOGON] he[IRQL-CHK] PspCreateProcess-after-InitSecurity irql=0\r\n\
+                 [IRQL-CHK] before-ObInitProcess irql=0\r\n\
+                 llo64.exe exit = 0x600d (0x600D = PASS)\r\n";
+        assert_eq!(verdicts(s).unwrap().get("hello64"), Some(&0x600d));
+        assert!(rejoin(s).contains("[IRQL-CHK] PspCreateProcess-after-InitSecurity irql=0\n"));
+        // An unsplit line, and a [WINLOGON] line holding a bracket, are left alone.
+        let t = "[WINLOGON] a.exe exit = 0x1\n[WINLOGON] b [X] c\n[Y] d\n";
+        assert_eq!(verdicts(t).unwrap().get("a"), Some(&1));
+    }
+    #[test]
+    fn lost_verdict_falls_back_to_proc_term_for_the_created_pid() {
+        let s = "[PROC-TERM] PID=752 ExitStatus=0x00000001\n\
+                 [WINLOGON] hello64.exe (x86-64 guest) created (PID 752) - waiting\n\
+                 [PROC-TERM] PID=75 ExitStatus=0x00000002\n\
+                 [PROC-TERM] PID=752 ExitStatus=0x0000600D\n";
+        assert_eq!(verdicts(s).unwrap().get("hello64"), Some(&0x600d));
+        assert!(!verdicts("[WINLOGON] x.exe created (PID 9)\n")
+            .unwrap()
+            .contains_key("x"));
+        // The guest's own record never printed, and a later process reused the PID: not its.
+        let r = "[WINLOGON] x.exe created (PID 9) - waiting\n\
+                 [WINLOGON] y.exe created (PID 9) - waiting\n\
+                 [PROC-TERM] PID=9 ExitStatus=0x0000600D\n";
+        assert!(!verdicts(r).unwrap().contains_key("x"));
+        assert_eq!(verdicts(r).unwrap().get("y"), Some(&0x600d));
     }
     #[test]
     fn native_x86_never_borrows_arm64_media() {

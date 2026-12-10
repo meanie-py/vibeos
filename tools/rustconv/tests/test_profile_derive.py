@@ -2183,6 +2183,57 @@ def test_a_body_less_cell_owns_its_shims_sources(tmp_path):
     assert m.name == "ddraw" and m.module_type == "win32dll" and m.unicode
 
 
+def test_a_shims_source_spelled_through_a_variable_resolves_repo_rooted(tmp_path):
+    # d3d10: `add_library(d3d10_shims OBJECT ... ${REACTOS_SOURCE_DIR}/dll/.../blob.c)` kept
+    # the entry raw, joined it under the module dir, and crashed reading a path that does
+    # not exist. A bare `${SOURCE}` list name must still stay a list reference.
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "dll" / "d3d10"
+    mod.mkdir(parents=True)
+    other = tmp_path / "dll" / "d3dcompiler_43"
+    other.mkdir(parents=True)
+    (mod / "main.c").write_text("")
+    (mod / "listed.c").write_text("")
+    (other / "blob.c").write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "list(APPEND SOURCE listed.c)\n"
+        "add_library(d3d10_shims OBJECT main.c ${SOURCE}"
+        " ${REACTOS_SOURCE_DIR}/dll/d3dcompiler_43/blob.c)\n"
+        "add_cargo_module(d3d10 d3d10-cargo d3d10.dll\n    KIND win32dll\n"
+        "    DESTINATION reactos/system32)\n"
+    )
+    m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="d3d10")
+    got = sorted(str(p.resolve().relative_to(tmp_path.resolve())) for p in m.compiled_tus)
+    assert got == ["dll/d3d10/listed.c", "dll/d3d10/main.c", "dll/d3dcompiler_43/blob.c"]
+
+
+def test_a_quoted_define_value_survives_into_a_valid_bash_array(tmp_path):
+    # dwrite: `add_definitions(-DSONAME_LIBFREETYPE="libfreetype")`. str.strip('"') ate the
+    # closing quote, the compile db added a shell-escaped twin, and the emitted VER_DEFS
+    # line was a bash syntax error that broke gen_driver_types.sh for EVERY driver.
+    import shlex
+    import subprocess
+
+    from rustconv.profile_derive import _default_ver_defs, _expand, parse_cmakelists
+
+    assert _expand('-DX="y"', {}) == ['-DX="y"']
+    assert _expand('"a b"', {}) == ["a b"]
+    mod = tmp_path / "dll" / "dw"
+    mod.mkdir(parents=True)
+    (mod / "a.c").write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        'add_definitions(-DSONAME_LIBFREETYPE="libfreetype")\n'
+        "add_library(dw MODULE a.c)\nset_module_type(dw win32dll)\n"
+    )
+    m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64")
+    defs = _default_ver_defs(m, ['-DSONAME_LIBFREETYPE=\\"libfreetype\\"'])
+    assert [d for d in defs if "SONAME" in d] == ['-DSONAME_LIBFREETYPE="libfreetype"']
+    line = "A=( " + " ".join(shlex.quote(d) for d in defs) + ' ); printf "%s\\n" "${A[@]}"'
+    out = subprocess.run(["bash", "-c", line], capture_output=True, text=True, check=True)
+    assert '-DSONAME_LIBFREETYPE="libfreetype"' in out.stdout.splitlines()
+
+
 def test_a_usermode_module_gets_ntdll_sys_opaque_types_whole(tmp_path):
     """shlwapi: ntdll-sys forward-declares IStream/IStreamVtbl/tagSTATSTG as
     `{ _unused: [u8; 0] }`; five arms hand-wrote the UNBLOCK. Derived now, typedefs included."""
@@ -2225,6 +2276,26 @@ def test_an_exclusion_only_some_tus_define_stays_out_of_the_island():
     both = ["#define WIN32_LEAN_AND_MEAN", '#include "shlwapi.h"']
     assert partial_exclusions([ordinal, url]) == {"NO_SHLWAPI_PATH"}
     assert partial_exclusions([both, both]) == set()
+
+
+def test_a_layout_define_only_some_tus_set_stays_out_of_the_island(tmp_path):
+    """rpcrt4: ndr_typelib.c's USE_STUBLESS_PROXY gave CInterfaceProxyHeader a leading
+    pStublessProxyInfo for all 22 TUs, and every stubless proxy vtable filled one slot late."""
+    from rustconv.profile_derive import partial_layout_defines
+
+    hdr = tmp_path / "rpcproxy.h"
+    hdr.write_text(
+        "typedef struct tagCInterfaceProxyHeader {\n#ifdef USE_STUBLESS_PROXY\n"
+        "  const void *pStublessProxyInfo;\n#endif\n  const IID *piid;\n} CInterfaceProxyHeader;\n"
+        "#ifdef COBJMACROS\n#define IFoo_Bar(p) (p)->lpVtbl->Bar(p)\n#endif\n"
+    )
+    typelib = ["#define COBJMACROS", "#define USE_STUBLESS_PROXY", '#include "rpcproxy.h"']
+    cpsf = ['#include "rpcproxy.h"']
+    assert partial_layout_defines([typelib, cpsf], [hdr]) == {"USE_STUBLESS_PROXY"}
+    # Every TU agreeing is not a per-TU switch, and a define tested outside any struct body
+    # (COBJMACROS) changes no layout.
+    assert partial_layout_defines([typelib, typelib], [hdr]) == set()
+    assert partial_layout_defines([["#define COBJMACROS"], cpsf], [hdr]) == set()
 
 
 def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
@@ -2362,13 +2433,25 @@ def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_mod
     reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
     "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
 )
-def test_translate_sys_crate_outranks_the_on_disk_guess():
+def test_translate_sys_crate_outranks_the_on_disk_guess(monkeypatch):
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
     translating against com-sys and 15 VT_* labels com-sys carries blocked payment. Here the
-    converse: jscript-rust declares com-sys, an explicit ntdll-sys must still win."""
+    converse: the on-disk guess says com-sys, an explicit ntdll-sys must still win.
+
+    The guess is stubbed rather than read from jscript-rust: that crate was re-ported onto
+    ntdll-sys with VT_* seeded into its prelude, and the test went red on a tree change that
+    had nothing to do with what it guards."""
+    from rustconv import profile_derive
     from rustconv.profile_derive import derive_source
 
+    guessed: list[str] = []
+
+    def guess(*_a, **_k):
+        guessed.append("com-sys")
+        return "com-sys"
+
+    monkeypatch.setattr(profile_derive, "resolve_sys_crate", guess)
     root = Path(__file__).resolve().parents[3]
     src = root / "dll/win32/jscript/jscript_main.c"
     dp = derive_source(
@@ -2381,8 +2464,7 @@ def test_translate_sys_crate_outranks_the_on_disk_guess():
         sys_crate="ntdll-sys",
     )
     assert dp.module.sys_crate == "ntdll-sys"
-    hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
-    assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits
+    assert not any("(com-sys)" in f.detail for f in dp.findings)
 
 
 def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):
@@ -2455,3 +2537,22 @@ def test_wrapper_lines_survive_bash_ansi_c_quoting():
         check=True,
     ).stdout
     assert out.split("\n") == lines
+
+
+def test_a_comment_opened_after_an_include_does_not_leak_into_the_prologue():
+    # wintrust crypt.c: `#include <stdlib.h>   /* ...` continues for two more lines.
+    text = (
+        "#include <stdarg.h>\n"
+        "#include <stdlib.h>   /* moved to plain\n"
+        "                         malloc/free */\n"
+        "#include <stdio.h>\n"
+        "int x;\n"
+    )
+    from rustconv.profile_derive import _prologue_lines
+
+    lines = _prologue_lines(text)
+    assert [ln.strip() for ln in lines if ln.strip()] == [
+        "#include <stdarg.h>",
+        "#include <stdlib.h>",
+        "#include <stdio.h>",
+    ]

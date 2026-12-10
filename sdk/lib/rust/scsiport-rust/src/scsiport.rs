@@ -336,7 +336,7 @@ pub unsafe extern "system" fn ScsiPortGetDeviceBase(
     let device_base = ExAllocatePoolWithTag(
         NonPagedPool,
         (core::mem::size_of::<MAPPED_ADDRESS>()) as SIZE_T,
-        0 /* TAG_SCSIPORT */,
+        TAG_SCSIPORT,
     ) as *mut MAPPED_ADDRESS;
     if device_base.is_null() {
         return mapped_address;
@@ -601,7 +601,7 @@ unsafe fn SpiAllocateCommonBuffer(
     ) as u32;
 
     if (*DeviceExtension).AdapterObject.is_null() {
-        CommonBuffer = ExAllocatePoolWithTag(0 /* NonPagedPool */, CommonBufferLength as SIZE_T, 0x50726F53 /* TAG_SCSIPORT */);
+        CommonBuffer = ExAllocatePoolWithTag(0 /* NonPagedPool */, CommonBufferLength as SIZE_T, TAG_SCSIPORT);
     } else {
         CommonBuffer = HalAllocateCommonBuffer(
             (*DeviceExtension).AdapterObject,
@@ -2027,7 +2027,7 @@ pub unsafe extern "system" fn ScsiPortIsr(
         ServiceContext as *mut SCSI_PORT_DEVICE_EXTENSION;
 
     if InternalDebugLevel != 0 {
-        DbgPrint(b"ScsiPortIsr() called!\n".as_ptr() as *const i8);
+        DbgPrint(b"ScsiPortIsr() called!\n\0".as_ptr() as *const i8);
     }
 
     // Interrupt-storm detector (serial, exponential threshold prints only —

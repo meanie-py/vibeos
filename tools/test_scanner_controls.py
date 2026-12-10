@@ -143,6 +143,32 @@ class Control:
 # request returned 0 (1544 editor failures vs the C's 83); cryptnet's revocation check had
 # the same collapse. GOOD: distinct operands, a mixed chain, a repeated side-effecting call
 # (cmd's strtoclr.c), and string literals that differ only in content.
+# scan_com_vtbl_c_abi. Seeded from urlmon 2026-12-06: c2rust drops __stdcall, so uri.c's
+# IMarshalVtbl came back with `extern "C"` slots -- harmless on 64-bit, a stack imbalance on
+# i386 at every call through the table. GOOD: the `"system"` form, a module-private table with
+# no `*mut <Iface>` slot (cdecl in its C), and a waived cdecl table.
+_COM_VTBL_BAD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "C" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "C" fn(*mut IMarshal) -> ULONG>,
+}
+"""
+_COM_VTBL_GOOD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "system" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "system" fn(*mut IMarshal) -> ULONG>,
+}
+pub struct stgmed_objVtbl {
+    pub release: unsafe extern "C" fn(*mut stgmed_obj_t),
+}
+pub struct IBarVtbl { // nolint: com-vtbl-c-abi (bar.h declares the slots __cdecl)
+    pub f: Option<unsafe extern "C" fn(*mut IBar)>,
+}
+"""
 _DUPCOND_BAD = """
 fn f(dst: *mut X) -> i32 {
     if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
@@ -3080,7 +3106,63 @@ _EXTCOPY_GOOD = """\
 use crate::wow64::Wow64pBTCpuSetContext;
 """
 
+# wall_clock_test_asserts. Seeded from 2026-12-06: host-jobs'
+# more_than_128_waiters_work_with_low_file_descriptor_limit and artifact_executor's lease
+# test failed at load ~40-55 with a fixed `elapsed() < d`, red-lighting batches that never
+# touched them. GOOD: the same wait through test_budget, a LOWER bound (load only helps it),
+# and an upper bound outside test code.
+_WALLCLOCK_BAD = """
+#[test]
+fn waiters_finish() {
+    let t0 = std::time::Instant::now();
+    run_waiters();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "too slow");
+}
+"""
+_WALLCLOCK_GOOD = """
+pub fn deadline_ok(t0: std::time::Instant) -> bool {
+    t0.elapsed() < std::time::Duration::from_secs(5)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiters_finish() {
+        let budget = test_budget::fixed(std::time::Duration::from_secs(5));
+        run_waiters();
+        budget.check("waiters");
+        let t0 = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(10));
+    }
+}
+"""
+
 CONTROLS: list[Control] = [
+    Control(
+        # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
+        name="build_event_on_custom_target",
+        script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
+        bad={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(TARGET rshell POST_BUILD\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll)\n'
+        },
+        good={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(OUTPUT ../explorer/rshell.dll\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll\n'
+            "  DEPENDS rshell.dll rshell)\nadd_library(legide MODULE a.c)\n"
+            "add_custom_command(TARGET legide POST_BUILD COMMAND p)\n"
+        },
+    ),
+    Control(
+        name="wall_clock_test_asserts",
+        script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
+        bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
+        good={"tools/host-jobs/src/lease.rs": _WALLCLOCK_GOOD},
+        pass_files=True,
+    ),
     Control(
         name="scan_sizeof_pointer",
         script="tools/scan_sizeof_pointer.py",
@@ -3715,6 +3797,12 @@ CONTROLS: list[Control] = [
         },
     ),
     Control(
+        name="scan_com_vtbl_c_abi",
+        script="tools/vibeos-lint/src/rules/com_vtbl_c_abi.rs",
+        bad={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_BAD},
+        good={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_GOOD},
+    ),
+    Control(
         name="scan_duplicate_conditions",
         script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
         bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
@@ -3890,6 +3978,11 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "lint_rules_accounted": (
+        "it reads this file, not a fixture tree: its unit tests in "
+        "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
+        "UNCOVERED keys and a decoy dict, and one with no UNCOVERED block, which must error."
+    ),
     "vendor_patch_fresh": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -3967,6 +4060,22 @@ UNCOVERED: dict[str, str] = {
         "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
         "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
+    "scan_hresult_multi_eval": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/hresult_multi_eval.rs: a call handed to "
+        "__HRESULT_FROM_WIN32 and a lowered macro_rules! HRESULT_FROM_WIN32 that repeats $p0 "
+        "must be flagged; a constant, GetLastError(), the #define itself and a `let`-bound "
+        "macro must not."
+    ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4031,6 +4140,28 @@ UNCOVERED: dict[str, str] = {
         "driven directly in tools/test_cargo_cell_gen.py: a module the generator accepts must "
         "read `(convertible)` and a refused one `(refused)`, with a nonzero exit while any remain."
     ),
+    "scan_const_vs_clang": (
+        "it asks clang for each value under the module's real compile command from the "
+        "configured build-<arch>/compile_commands.json, which a fixture directory does not "
+        "have. Its parsing, folding, width normalisation, generated-block exclusion and "
+        "diagnostic reading are unit tests in tools/vibeos-lint/src/rules/const_vs_clang.rs; "
+        "driven on the real tree when it landed, it flagged umpnpmgr's PROCESS_ALL_ACCESS "
+        "(0x1FFFFF, the Vista arm, vs the 0x1F0FFF its _WIN32_WINNT=0x502 compile gets)."
+    ),
+    "scan_struct_vs_clang": (
+        "it needs clang under the module's real compile command from the configured "
+        "build-<arch>/compile_commands.json and a cargo check of each crate per arch, which a "
+        "fixture directory does not have. Its struct parsing, generated-file and block "
+        "exclusion, keyword-escape mapping, record detection, probe lines, rustc read-back and "
+        "manifest mirroring are unit tests in tools/vibeos-lint/src/rules/struct_vs_clang.rs."
+    ),
+    "scan_comment_named_literals": (
+        "it asks clang for each labelled name under the module's real compile command from "
+        "the configured build-<arch>/compile_commands.json, which a fixture directory does not "
+        "have. Its site grammar (trailing `// NAME` and inline `/* NAME */`, prose and "
+        "commented-out code excluded) and the modulo-width agreement are unit tests in "
+        "tools/vibeos-lint/src/rules/comment_named_literals.rs."
+    ),
     "scan_pack_drift": (
         "it maps every flipped module to its crate through the tree's own CMakeLists flip "
         "comments, so a fixture directory has no module to resolve. Driven directly in "
@@ -4073,7 +4204,8 @@ UNCOVERED: dict[str, str] = {
         "each way a faithful translation legitimately SPELLS a literal differently"
     ),
     "verify_ucrtbase_cohab": (
-        "covered by tools/test_verify_ucrtbase_cohab.py (8 tests) — positive control is the "
+        "covered by tools/vibeos-lint/src/rules/verify_ucrtbase_cohab.rs (11 tests) — positive "
+        "control is the "
         "one-line accident the crate split exists to prevent, `crt-shared-cargo` depending on "
         "`msvcrt-crt-rust`, plus the transitive form; negatives are the correct wiring and a "
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
@@ -4219,6 +4351,21 @@ UNCOVERED: dict[str, str] = {
         "pin the once-through `loop { match }` switch idiom, an expression arm, a break of a "
         "loop nested in the arm, and `break;` inside a string."
     ),
+    "scan_containing_record_value": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/containing_record_value.rs. Its "
+        "fire cases are the shape that shipped (rpcrt4's impl_from_IRpcStubBuffer, lpVtbl's "
+        "value minus offset_of!(.., lpVtbl)) and a double-cast wrapping_sub; its must-not cases "
+        "pin addr_of_mut!/&raw mut/& receivers, fastfat's IrpSp->DeviceObject (a pointer TO the "
+        "container's member), and a pointer field minus another field's offset."
+    ),
+    "scan_list_walk_offset": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_offset.rs. Its fire "
+        "case is the shape that shipped (rpcrt4's rpcrt4_protseq_sock_get_wait_array, a walk "
+        "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
+        "the corrected walk and another variable's container arithmetic near the loop."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
@@ -4298,6 +4445,34 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_unlocked_list_pop": (
+        "a cross-function scan of Rust sources keyed on one list field, so a fixture dir would "
+        "only restate its unit tests. tools/vibeos-lint/src/rules/unlocked_list_pop.rs drives "
+        "scan with usbport's MapTransferList flush in both argument forms and under a different "
+        "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
+        "list nobody inserts under a lock (negatives)."
+    ),
+    "scan_cpp_secondary_base_cast": (
+        "pairs each cppapp class's `__baseK` layout with the `this` subobject casts in its "
+        "impl blocks, crate by crate, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/cpp_secondary_base_cast.rs drives run with portcls's "
+        "CPortTopology answering IID_IPortEvents/IID_ISubdevice and passing PcNewRegistryKey "
+        "the primary `__base0.__base0` (positives), the corrected subobjects, and zipfldr's "
+        "IShellFolder reached through its IShellFolder2 field (negatives)."
+    ),
+    "scan_nt_version_sync": (
+        "compares two fixed files (sdk/include/reactos/version.cmake against ex-rust's init.rs), "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/nt_version_sync.rs drives compare with version.cmake bumped "
+        "to 26100 against init.rs at 22631 and an NtBuildLab at 19045 (positives), the agreeing "
+        "pair (negative), and an unparseable side on either end (must error, not pass)."
+    ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
+    ),
     "scan_wide_to_narrow_cast": (
         "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
         "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "
@@ -4343,7 +4518,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
     # corpus and cross-file collection, rather than a retained Python oracle.
     from tests.qemu.cli import rustlints
 
-    if ctl.name in rustlints.PORTED:
+    if ctl.name in rustlints.registry(REPO):
         runner = rustlints.ensure(REPO)
         targets = sorted(root.rglob(f"*{ctl.file_suffix}")) if ctl.pass_files else [root]
         assert targets, f"{ctl.name}: fixture produced no {ctl.file_suffix} files"
@@ -4623,214 +4798,6 @@ def test_rootless_crate_accepts_the_same_banner_escape(tmp_path: Path):
         },
     )
     assert "[ROOTLESS]" not in out, out
-
-
-# --------------------------------------------------------------------------------------
-# Declaration-fixer controls retained after the scan_cc_mismatch Rust migration.
-#
-# These exist because of a live near-miss. A mainline lane taught the scanner about
-# #[link_name]/#[export_name] (the right call: the LINKER pairs on the symbol, not on the
-# Rust identifier), which added a capture group to DEF_RE and DECL_FN_RE. Every *scanner*
-# read was updated. The *fixer* read the same regexes positionally and was not:
-#
-#   * `cfg, cc, name = m.groups()` in crate_def_conventions() -> ValueError, --fix dead.
-#   * `d.group(1)` in fix_file() became the #[link_name] group, which is None for an
-#     ordinary decl -> every decl treated as unnamed -> --fix relocates NOTHING and exits
-#     reporting success. A silent no-op is the failure mode this whole file exists to catch.
-#
-# So the load-bearing assertion below is not "the fixer is correct", it is "the fixer is
-# ALIVE": it must actually move a decl it is supposed to move.
-# --------------------------------------------------------------------------------------
-
-
-def _cc_mod():
-    sys.path.insert(0, str(REPO / "tools"))
-    import fix_cc_mismatch
-
-    return fix_cc_mismatch
-
-
-_CC_MISMATCHED = """\
-extern "C" {
-    pub fn BT958HwStartIO(dev: *mut u8) -> u8;
-}
-
-#[no_mangle]
-pub unsafe extern "stdcall" fn BT958HwStartIO(dev: *mut u8) -> u8 { 0 }
-"""
-
-
-def test_cc_mismatch_scanner_fires_on_a_stdcall_def_behind_a_c_decl(tmp_path: Path):
-    """The buslogic shape: decl says cdecl, definition says stdcall. i386 UB-fold risk."""
-    cc = _cc_mod()
-    src = _materialize(tmp_path, {"src/hw.rs": _CC_MISMATCHED}) / "src"
-    hits = cc.scan_crate(str(src))
-    assert any("BT958HwStartIO" in h for h in hits), hits
-
-
-def test_cc_mismatch_fixer_is_alive(tmp_path: Path):
-    """--fix must MOVE the decl. `moved == []` is the silent-no-op regression, not a pass."""
-    cc = _cc_mod()
-    root = _materialize(tmp_path, {"src/hw.rs": _CC_MISMATCHED})
-    src = root / "src"
-    moved, refused = cc.fix_crate(str(src))
-    assert moved, f"--fix relocated nothing; it is a no-op again. refused={refused}"
-    text = (src / "hw.rs").read_text()
-    assert 'extern "stdcall" {' in text, text
-    # ...and the fix must actually settle the lint it was written to settle.
-    assert not cc.scan_crate(str(src)), cc.scan_crate(str(src))
-
-
-def test_cc_mismatch_flags_one_undefined_symbol_declared_two_ways(tmp_path: Path):
-    """[DECL_CC_SPLIT]: no in-crate definition, two i386 conventions across the crate.
-
-    The fastfat shape, spelled as it shipped: fileinfo.rs said "system" for the cdecl
-    IoGetCurrentIrpStackLocation thunk, on a line that also opens and closes another block,
-    while the other files said "C". The one-view-per-crate fold left esp 4 bytes off after
-    every fileinfo call (i386 BUGCHECK 0x50 saving a file). Both sides must be reported."""
-    cc = _cc_mod()
-    files = {
-        "src/cachesup.rs": (
-            'extern "C" {\n    fn IoGetCurrentIrpStackLocation(irp: *mut u8) -> *mut u8;\n}\n'
-        ),
-        "src/fileinfo.rs": (
-            'extern "system" {\n    fn FatX(a: u32);\n'
-            '    } extern "C" { fn KdPrintEx(c: u32, ...); } extern "system" {\n'
-            "    fn IoGetCurrentIrpStackLocation(Irp: *mut u8) -> *mut u8;\n}\n"
-        ),
-    }
-    hits = cc.scan_crate(str(_materialize(tmp_path, files) / "src"))
-    split = [h for h in hits if "DECL_CC_SPLIT" in h and "IoGetCurrentIrpStackLocation" in h]
-    assert any("cachesup.rs" in h for h in split) and any("fileinfo.rs" in h for h in split), hits
-
-
-def test_cc_mismatch_counts_a_sys_crate_import_as_a_declaration(tmp_path: Path, monkeypatch):
-    """[DECL_CC_SPLIT] where one side is not an extern block at all: pnp.rs imported the cdecl
-    IoCopyCurrentIrpStackLocationToNext from ntkrnl_sys::ddk, flush.rs declared it "system".
-    rustc merged them; FatCommonFlushBuffers' finally returned into its own stack on i386.
-    The import must count, and a crate that only imports must stay quiet."""
-    cc = _cc_mod()
-    lib = _materialize(
-        tmp_path,
-        {
-            "demo-sys/src/bindgen_i386.rs": (
-                'extern "C" {\n    pub fn IoCopyCurrentIrpStackLocationToNext(Irp: *mut u8);\n}\n'
-            ),
-            "fat-rust/src/pnp.rs": (
-                "use demo_sys::ddk::{KeX, IoCopyCurrentIrpStackLocationToNext};\n"
-            ),
-            "fat-rust/src/flush.rs": (
-                'extern "system" {\n    fn IoCopyCurrentIrpStackLocationToNext(Irp: *mut u8);\n}\n'
-            ),
-            "clean-rust/src/pnp.rs": "use demo_sys::ddk::IoCopyCurrentIrpStackLocationToNext;\n",
-        },
-    )
-    monkeypatch.setattr(cc, "BASE", str(lib))
-    monkeypatch.setattr(cc, "_SYS_CACHE", {})
-    hits = cc.scan_crate(str(lib / "fat-rust/src"))
-    split = [h for h in hits if "DECL_CC_SPLIT" in h]
-    assert any("pnp.rs" in h for h in split) and any("flush.rs" in h for h in split), hits
-    assert not cc.scan_crate(str(lib / "clean-rust/src"))
-
-
-def test_cc_mismatch_a_call_into_a_sys_crates_rust_inline_is_not_its_extern(
-    tmp_path: Path, monkeypatch
-):
-    """The A' audio preludes wrap ke.h's FORCEINLINE as `ntkrnl_sys::inline::ke::
-    KeInitializeSpinLock(..)`, a Rust fn with a body. The same crate's bindgen file also
-    declares an extern "C" KeInitializeSpinLock, and the island declares it "system". The
-    qualified call must resolve to the inline, not the extern: no split. The same call to a
-    module that only re-exports the extern still counts."""
-    cc = _cc_mod()
-    lib = _materialize(
-        tmp_path,
-        {
-            "demo-sys/src/bindgen_i386.rs": (
-                'extern "C" {\n    pub fn KeInitializeSpinLock(SpinLock: *mut usize);\n}\n'
-            ),
-            "demo-sys/src/inline/ke.rs": (
-                "pub unsafe fn KeInitializeSpinLock(SpinLock: *mut usize) {\n"
-                "    *SpinLock = 0;\n}\n"
-            ),
-            "audio-rust/src/prelude.rs": (
-                "pub unsafe fn KeInitializeSpinLock(l: *mut usize) {\n"
-                "    demo_sys::inline::ke::KeInitializeSpinLock(l)\n}\n"
-            ),
-            "audio-rust/src/types_i386.rs": (
-                'extern "system" {\n    pub fn KeInitializeSpinLock(SpinLock: *mut usize);\n}\n'
-            ),
-            "split-rust/src/a.rs": (
-                "fn f(l: *mut usize) { demo_sys::ddk::KeInitializeSpinLock(l) }\n"
-            ),
-            "split-rust/src/types_i386.rs": (
-                'extern "system" {\n    pub fn KeInitializeSpinLock(SpinLock: *mut usize);\n}\n'
-            ),
-        },
-    )
-    monkeypatch.setattr(cc, "BASE", str(lib))
-    monkeypatch.setattr(cc, "_SYS_CACHE", {})
-    assert not [h for h in cc.scan_crate(str(lib / "audio-rust/src")) if "DECL_CC_SPLIT" in h]
-    split = [h for h in cc.scan_crate(str(lib / "split-rust/src")) if "DECL_CC_SPLIT" in h]
-    assert split, "a call through a module with no Rust body must still count as the extern"
-
-
-def test_cc_mismatch_ignores_a_commented_out_declaration(tmp_path: Path):
-    """section.rs keeps `// DUPLICATE: fn KeRaiseIrql(..)` inside an extern "system" block
-    next to a live extern "C" one. A comment is not a declaration: no split, no mismatch."""
-    cc = _cc_mod()
-    files = {
-        "src/section.rs": (
-            'extern "C" {\n    fn KeRaiseIrql(n: u8, o: *mut u8);\n}\n'
-            'extern "system" {\n    // DUPLICATE: fn KeRaiseIrql(n: u8, o: *mut u8);\n}\n'
-        ),
-    }
-    hits = cc.scan_crate(str(_materialize(tmp_path, files) / "src"))
-    assert not hits, hits
-
-
-def test_cc_mismatch_pairs_on_the_symbol_not_the_rust_identifier(tmp_path: Path):
-    """#[link_name]/#[export_name] retarget the symbol; scanner AND fixer must follow it.
-
-    Both halves matter. `decl_a` must pair with the export it NAMES (a real mismatch that
-    identifier-keying never compares), and must NOT pair with the same-named local
-    definition beside it (a false positive that identifier-keying invents)."""
-    cc = _cc_mod()
-    files = {
-        "src/hw.rs": """\
-extern "C" {
-    #[link_name = "RealTarget"]
-    pub fn decl_a(x: u32) -> u32;
-}
-
-#[export_name = "RealTarget"]
-pub unsafe extern "stdcall" fn some_other_name(x: u32) -> u32 { x }
-
-#[no_mangle]
-pub unsafe extern "C" fn decl_a(x: u32) -> u32 { x }
-"""
-    }
-    src = _materialize(tmp_path, files) / "src"
-    hits = cc.scan_crate(str(src))
-    assert any("RealTarget" in h for h in hits), f"retargeted pair never compared: {hits}"
-    assert not any("decl_a declared" in h for h in hits), f"paired on identifier: {hits}"
-
-
-def test_cc_mismatch_fixer_refuses_to_edit_a_generated_island(tmp_path: Path):
-    """An island decl is bindgen's transcript of the C prototype — EVIDENCE, not opinion.
-
-    Rewriting it is how e33a810c9ad silenced 8 real callback-ABI bugs and read as progress
-    (305 -> 16 findings). The DEFINITION is the suspect side, so --fix must refuse."""
-    cc = _cc_mod()
-    root = _materialize(tmp_path, {"src/types_i386.rs": _CC_MISMATCHED})
-    src = root / "src"
-    before = (src / "types_i386.rs").read_text()
-    moved, refused = cc.fix_crate(str(src))
-    assert not moved, f"--fix edited a generated island: {moved}"
-    assert any("BT958HwStartIO" in r for r in refused), refused
-    assert (src / "types_i386.rs").read_text() == before
-
-
-# --- scan_bugcheck_stubs: nested checkouts are ANOTHER lane's tree ----------
 
 
 def test_bugcheck_stubs_skips_a_nested_git_checkout(tmp_path: Path):

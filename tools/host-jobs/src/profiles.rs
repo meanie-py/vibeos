@@ -1,4 +1,4 @@
-//! Stable command identities and monotonic peak-memory observations.
+//! Stable command identities and peak-memory observations that age out.
 //!
 //! The profile filename is derived only from a validated hexadecimal key. The
 //! lock and temporary directories use that same key as their only filename.
@@ -20,20 +20,54 @@ const FNV_PRIME: u64 = 0x100000001b3;
 /// compiler inputs and outputs remain part of the identity. Repository roots
 /// and the canonical `/tmp/vibeos` root are normalized to a common token so
 /// equivalent invocations can share history across worktrees.
+///
+/// The repository is `VIBEOS_JOB_REPO`, else the worktree holding the cwd: lint tickets
+/// (check, check-tooling) never set the variable, so every worktree learned its own copy of
+/// each command. And a per-run temporary is not part of what a command IS: pytest's
+/// `--basetemp /tmp/pytest-tooling-<random>/run` made every check-tooling ticket a key never
+/// seen before, so no pytest profile ever matched (2026-12-08: 225,107 profiles on disk, and
+/// 51 of 53 queued lint tickets reserving exactly the 6 GiB default).
 pub fn identity(kind: &str, args: &[std::ffi::OsString]) -> String {
-    let repo = env::var_os("VIBEOS_JOB_REPO").map(PathBuf::from);
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let repo = env::var_os("VIBEOS_JOB_REPO")
+        .filter(|r| !r.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| worktree_of(&cwd));
     let normalized_cwd = normalize_path(&cwd.to_string_lossy(), repo.as_deref());
 
     let mut a = FNV_OFFSET_A;
     let mut b = FNV_OFFSET_B;
     feed(&mut a, &mut b, kind.as_bytes());
     feed(&mut a, &mut b, normalized_cwd.as_bytes());
+    let mut temp_value = false;
     for arg in args {
-        let normalized = normalize_path(&arg.to_string_lossy(), repo.as_deref());
+        let arg = arg.to_string_lossy();
+        let normalized = if std::mem::take(&mut temp_value) {
+            "$TMP".to_owned()
+        } else if let Some(flag) = PER_RUN_TEMP.iter().find(|f| arg.as_ref() == **f) {
+            temp_value = true;
+            (*flag).to_owned()
+        } else if let Some(flag) = PER_RUN_TEMP
+            .iter()
+            .find(|f| arg.strip_prefix(**f).is_some_and(|v| v.starts_with('=')))
+        {
+            format!("{flag}=$TMP")
+        } else {
+            normalize_path(&arg, repo.as_deref())
+        };
         feed(&mut a, &mut b, normalized.as_bytes());
     }
     format!("{a:016x}{b:016x}")
+}
+
+/// Flags whose value is a fresh temporary each run, so never part of a command's identity.
+const PER_RUN_TEMP: &[&str] = &["--basetemp"];
+
+/// The nearest ancestor of `dir` holding `.git` (a directory, or a worktree's file).
+fn worktree_of(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|d| d.join(".git").exists())
+        .map(Path::to_path_buf)
 }
 
 fn feed(a: &mut u64, b: &mut u64, bytes: &[u8]) {
@@ -131,6 +165,44 @@ fn read_peak(path: &Path) -> io::Result<Option<usize>> {
 }
 
 /// Read a recorded peak in KiB. Invalid on-disk values are reported as errors.
+/// A key's current profile and its run window, oldest first. Reads only.
+pub fn show(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    Ok((
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    ))
+}
+
+/// Delete a key's profile and history, under the key's lock, returning what was there. The
+/// next run of that command reserves its kind's floor and learns its peak afresh. This is
+/// the sanctioned correction for a profile learned from bad measurements (the pre-f81f4559dfc
+/// vfork double count left full-lint windows holding peaks of twice the real RSS): delete
+/// only, never a hand-written value.
+pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    let had = (
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    );
+    for path in [root.join(key), history_path(root, key)] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(had)
+}
+
 pub fn load_peak(root: &Path, key: &str) -> io::Result<Option<usize>> {
     validate_key(key)?;
     if !root.exists() {
@@ -140,25 +212,42 @@ pub fn load_peak(root: &Path, key: &str) -> io::Result<Option<usize>> {
     read_peak(&root.join(key))
 }
 
-/// Record the maximum observed peak in KiB; observations never lower history.
-pub fn record_peak(root: &Path, key: &str, peak_kib: usize) -> io::Result<()> {
-    validate_key(key)?;
-    if peak_kib == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "peak memory must be positive",
-        ));
-    }
-    fs::create_dir_all(root)?;
-    let _lock = lock_for(root, key)?;
-    let target = root.join(key);
-    if read_peak(&target)?.is_some_and(|old| old >= peak_kib) {
-        return Ok(());
-    }
+/// How many recent runs the estimate covers: a peak not seen again in this many runs ages out.
+pub const WINDOW: usize = 5;
 
-    // Keep the temporary file in a same-filesystem directory. The per-key
-    // lock makes a fixed hex filename safe and lets a later writer recover
-    // from a process that died before the rename.
+/// The profile a run's peak leads to: the largest of the last WINDOW peaks, but never more
+/// than `max_step_down` below the previous profile. So a one-off spike (a cold cache's first
+/// run: 31.7 GiB, then 7.0 GiB warm, 2026-12-08) ages out instead of reserving forever, and
+/// a run that repeats the old profile is under-reserved by at most `max_step_down` — the
+/// host's memory headroom, which exists to absorb exactly that.
+pub fn next_profile(previous: Option<usize>, window: &[usize], max_step_down: usize) -> usize {
+    let target = window.iter().copied().max().unwrap_or(0);
+    match previous {
+        Some(old) if old > target => target.max(old.saturating_sub(max_step_down)),
+        _ => target,
+    }
+}
+
+fn history_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".history").join(key)
+}
+
+fn read_history(path: &Path) -> io::Result<Vec<usize>> {
+    match fs::read_to_string(path) {
+        // A damaged history only forgets the window; the profile itself still guards.
+        Ok(text) => Ok(text
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .filter(|&v| v > 0)
+            .collect()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Write `text` to `target` through a same-filesystem temporary. The per-key lock makes a
+/// fixed hex filename safe and lets a later writer recover from one that died mid-write.
+fn replace(root: &Path, key: &str, target: &Path, text: &str) -> io::Result<()> {
     let temp_dir = root.join(".tmp");
     fs::create_dir_all(&temp_dir)?;
     let temp = temp_dir.join(key);
@@ -167,9 +256,94 @@ pub fn record_peak(root: &Path, key: &str, peak_kib: usize) -> io::Result<()> {
         .create(true)
         .truncate(true)
         .open(&temp)?;
-    writeln!(file, "{peak_kib}")?;
-    fs::rename(&temp, &target)?;
+    file.write_all(text.as_bytes())?;
+    fs::rename(&temp, target)
+}
+
+/// Record a run's peak in KiB (`next_profile`). The profile file stays ONE number, the
+/// format every older broker reads; the window lives beside it in `.history/<key>`. An older
+/// broker sharing the directory still only ever raises the number, which is safe.
+pub fn record_peak(
+    root: &Path,
+    key: &str,
+    peak_kib: usize,
+    max_step_down: usize,
+) -> io::Result<()> {
+    validate_key(key)?;
+    if peak_kib == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "peak memory must be positive",
+        ));
+    }
+    fs::create_dir_all(root.join(".history"))?;
+    let _lock = lock_for(root, key)?;
+    let target = root.join(key);
+    let history = history_path(root, key);
+    let mut window = read_history(&history)?;
+    window.push(peak_kib);
+    let excess = window.len().saturating_sub(WINDOW);
+    window.drain(..excess);
+    let previous = read_peak(&target)?;
+    let next = next_profile(previous, &window, max_step_down);
+    let line: Vec<String> = window.iter().map(usize::to_string).collect();
+    replace(root, key, &history, &format!("{}\n", line.join(" ")))?;
+    if previous != Some(next) {
+        replace(root, key, &target, &format!("{next}\n"))?;
+    }
     Ok(())
+}
+
+/// A profile untouched this long is gone: its command changed or stopped running. The
+/// history file is rewritten on every recorded run, so its mtime is the key's last use.
+pub const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// Delete every profile (with its history and lock) last used before `max_age` ago; returns
+/// how many. Each key is re-checked under its own lock, so a run recording it meanwhile wins.
+pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
+    let stale = |key: &str| -> bool {
+        let used = fs::metadata(history_path(root, key))
+            .or_else(|_| fs::metadata(root.join(key)))
+            .and_then(|m| m.modified());
+        used.is_ok_and(|t| t.elapsed().is_ok_and(|age| age > max_age))
+    };
+    let mut removed = 0;
+    let entries = match fs::read_dir(root) {
+        Ok(e) => e,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let name = entry?.file_name();
+        let Some(key) = name.to_str() else { continue };
+        if validate_key(key).is_err() || !stale(key) {
+            continue;
+        }
+        let _lock = lock_for(root, key)?;
+        if !stale(key) {
+            continue;
+        }
+        for path in [
+            root.join(key),
+            history_path(root, key),
+            root.join(".locks").join(key),
+        ] {
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+/// Run `prune` on about one recorded run in 256 (the keys are uniform hashes), so the scan
+/// costs nothing per job and the directory cannot grow without bound again.
+pub fn maybe_prune(root: &Path, key: &str) {
+    if key.starts_with("00") {
+        let _ = prune(root, MAX_AGE);
+    }
 }
 
 #[cfg(test)]
@@ -204,18 +378,88 @@ mod tests {
     }
 
     #[test]
-    fn profile_updates_are_monotonic_and_keyed_by_hex_name() {
+    fn profile_rises_at_once_and_keyed_by_hex_name() {
         let fixture = Fixture::new();
         let key = "0123456789abcdef0123456789abcdef";
         assert_eq!(load_peak(&fixture.0, key).unwrap(), None);
-        record_peak(&fixture.0, key, 1024).unwrap();
-        record_peak(&fixture.0, key, 768).unwrap();
-        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(1024));
-        record_peak(&fixture.0, key, 2048).unwrap();
+        record_peak(&fixture.0, key, 1024, 0).unwrap();
+        record_peak(&fixture.0, key, 768, 0).unwrap();
+        assert_eq!(
+            load_peak(&fixture.0, key).unwrap(),
+            Some(1024),
+            "no headroom: no decay"
+        );
+        record_peak(&fixture.0, key, 2048, 0).unwrap();
         assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(2048));
         assert!(fixture.0.join(key).is_file());
     }
 
+    #[test]
+    fn a_one_off_spike_leaves_the_window_then_decays_no_faster_than_the_headroom() {
+        // Tonight's shape in GiB: a 31.7 cold run, then warm runs at 7, headroom 6.
+        let fixture = Fixture::new();
+        let key = "fedcba9876543210fedcba9876543210";
+        record_peak(&fixture.0, key, 317, 60).unwrap();
+        let mut seen = vec![load_peak(&fixture.0, key).unwrap().unwrap()];
+        for _ in 0..WINDOW + 3 {
+            record_peak(&fixture.0, key, 70, 60).unwrap();
+            seen.push(load_peak(&fixture.0, key).unwrap().unwrap());
+        }
+        // Held while the spike is in the window, then down by at most the headroom per run.
+        assert_eq!(seen, [317, 317, 317, 317, 317, 257, 197, 137, 77]);
+        record_peak(&fixture.0, key, 70, 60).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(70));
+        // The file stays the one number older brokers parse.
+        assert_eq!(fs::read_to_string(fixture.0.join(key)).unwrap(), "70\n");
+        // A spike that recurs inside the window keeps the profile up.
+        record_peak(&fixture.0, key, 300, 60).unwrap();
+        for _ in 0..WINDOW - 1 {
+            record_peak(&fixture.0, key, 70, 60).unwrap();
+        }
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(300));
+    }
+
+    #[test]
+    fn a_legacy_profile_with_no_history_decays_from_its_value() {
+        let fixture = Fixture::new();
+        let key = "00112233445566778899aabbccddeeff";
+        fs::write(fixture.0.join(key), "317\n").unwrap();
+        record_peak(&fixture.0, key, 70, 60).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(257));
+    }
+
+    #[test]
+    fn forget_deletes_profile_and_window_and_show_only_reads() {
+        let fixture = Fixture::new();
+        let key = "0123456789abcdef0123456789abcdef";
+        const GIB: usize = 1 << 20;
+        for peak in [9 * GIB, 18 * GIB, 9 * GIB] {
+            record_peak(&fixture.0, key, peak, 0).unwrap();
+        }
+        let shown = show(&fixture.0, key).unwrap();
+        assert_eq!(shown, (Some(18 * GIB), vec![9 * GIB, 18 * GIB, 9 * GIB]));
+        assert_eq!(
+            show(&fixture.0, key).unwrap(),
+            shown,
+            "show must not change anything"
+        );
+        assert_eq!(forget(&fixture.0, key).unwrap(), shown);
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), None);
+        assert!(!history_path(&fixture.0, key).exists());
+        // The next run learns afresh: its peak is the whole window.
+        record_peak(&fixture.0, key, 9 * GIB, 0).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(9 * GIB));
+        forget(&fixture.0, key).unwrap();
+        assert_eq!(
+            forget(&fixture.0, key).unwrap(),
+            (None, Vec::new()),
+            "idempotent"
+        );
+        assert_eq!(
+            forget(&fixture.0, "../escape").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
     #[test]
     fn corrupt_profiles_and_keys_are_rejected() {
         let fixture = Fixture::new();
@@ -230,7 +474,7 @@ mod tests {
             io::ErrorKind::InvalidInput
         );
         assert_eq!(
-            record_peak(&fixture.0, key, 0).unwrap_err().kind(),
+            record_peak(&fixture.0, key, 0, 0).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
     }
@@ -275,5 +519,105 @@ mod tests {
             normalize_path("/worktree/agent-170/sdk/lib.rs", Some(repo)),
             "/worktree/agent-170/sdk/lib.rs"
         );
+    }
+
+    #[test]
+    fn a_per_run_temporary_is_not_part_of_the_identity() {
+        let id = |v: &[&str]| {
+            identity(
+                "lint",
+                &v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>(),
+            )
+        };
+        let a = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp",
+            "/tmp/pytest-tooling-CHsiV5/run",
+        ]);
+        let b = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp",
+            "/tmp/pytest-tooling-Q2x9Zk/run",
+        ]);
+        assert_eq!(a, b);
+        let c = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp=/tmp/pytest-tooling-CHsiV5/run",
+        ]);
+        let d = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp=/tmp/x/run",
+        ]);
+        assert_eq!(c, d);
+        // What the command runs still distinguishes it.
+        assert_ne!(
+            a,
+            id(&[
+                "python",
+                "-m",
+                "pytest",
+                "tools/test_b.py",
+                "--basetemp",
+                "/tmp/y/run"
+            ])
+        );
+        // A value is only skipped right after the flag.
+        assert_ne!(id(&["x", "--basetemp"]), id(&["x", "--basetemp", "y"]));
+    }
+
+    #[test]
+    fn the_worktree_is_found_from_any_directory_inside_it() {
+        let fixture = Fixture::new();
+        let top = fixture.0.join("wt");
+        fs::create_dir_all(top.join("tools/sub")).unwrap();
+        assert_eq!(
+            worktree_of(&top.join("tools/sub")).filter(|p| p.starts_with(&fixture.0)),
+            None
+        );
+        fs::write(top.join(".git"), "gitdir: elsewhere\n").unwrap(); // a worktree's .git file
+        assert_eq!(worktree_of(&top.join("tools/sub")), Some(top.clone()));
+        assert_eq!(
+            normalize_path(&top.join("tools/x.py").to_string_lossy(), Some(&top)),
+            "$REPO/tools/x.py"
+        );
+    }
+
+    #[test]
+    fn stale_profiles_are_pruned_and_recent_ones_kept() {
+        let fixture = Fixture::new();
+        let (old, new) = (
+            "00112233445566778899aabbccddee00",
+            "00112233445566778899aabbccddee01",
+        );
+        record_peak(&fixture.0, old, 100, 0).unwrap();
+        record_peak(&fixture.0, new, 100, 0).unwrap();
+        let ago = std::time::SystemTime::now() - MAX_AGE - std::time::Duration::from_secs(60);
+        for p in [fixture.0.join(old), history_path(&fixture.0, old)] {
+            File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(ago)
+                .unwrap();
+        }
+        assert_eq!(prune(&fixture.0, MAX_AGE).unwrap(), 1);
+        assert!(!fixture.0.join(".locks").join(old).exists()); // before load_peak re-locks it
+        assert!(!history_path(&fixture.0, old).exists());
+        assert_eq!(load_peak(&fixture.0, old).unwrap(), None);
+        assert_eq!(load_peak(&fixture.0, new).unwrap(), Some(100));
+        // Non-key files in the directory are never touched.
+        assert!(fixture.0.join(".history").is_dir());
     }
 }

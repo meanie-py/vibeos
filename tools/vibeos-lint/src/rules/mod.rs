@@ -9,6 +9,8 @@ pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
 pub mod guid_alias_vs_c;
+pub mod hresult_multi_eval;
+pub mod loop_invariant_cond;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -36,6 +38,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bitwise_not_bool;
+pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
@@ -53,6 +56,8 @@ pub mod dangling_transmute;
 pub mod fourcc_literals;
 pub mod gmem_flags;
 pub mod match_arm_break;
+pub mod containing_record_value;
+pub mod list_walk_offset;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -95,6 +100,9 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod comment_named_literals;
+pub mod const_vs_clang;
+pub mod struct_vs_clang;
 
 pub mod bool_width;
 pub mod bugcheck_stubs;
@@ -105,12 +113,16 @@ pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
+pub mod nt_version_sync;
+pub mod cpp_secondary_base_cast;
 pub mod wide_to_narrow_cast;
+pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
 pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
+pub mod build_event_on_custom_target;
 pub mod rawdylib_linkname;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
@@ -173,6 +185,7 @@ pub mod generated_manifests_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
+pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
@@ -180,8 +193,10 @@ pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
 pub mod vendor_patch_fresh;
 pub mod interlocked_plain_store;
+pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
+pub mod lint_rules_accounted;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
@@ -206,6 +221,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
         // = strict: check-tooling keeps master clean.
         Box::new(external_tools::Ruff),
+        // Wall-clock UPPER bounds in our Rust tests must go through tools/test-budget, which
+        // re-measures the host before failing: two fixed-deadline tests failed under load
+        // in one night (2026-12-05) on batches that never touched them. Baseline EMPTY.
+        Box::new(wall_clock_test_asserts::WallClockTestAsserts),
         // verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
         // (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
         // param-count, macro-as-extern, and flex-array-UB checks (verified 2026-07-05:
@@ -232,6 +251,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
+        Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
@@ -310,6 +330,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
         // IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
         Box::new(interlocked_plain_store::InterlockedPlainStore),
+        // A LIST_ENTRY inserted under a spin lock and popped without it (native Rust rule,
+        // tools/vibeos-lint/src/rules/unlocked_list_pop.rs): usbport's FlushMapTransfers
+        // popped MapTransferList under only a DISPATCH raise, a -smp 2 double map and UAF.
+        Box::new(unlocked_list_pop::UnlockedListPop),
         // msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
         // copied — 514 numbers with no compiler check is the one shape where a single wrong
         // entry misclassifies exactly one character and nothing anywhere says so. This is the
@@ -450,6 +474,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
         // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
         Box::new(bitwise_not_bool::BitwiseNotBool),
+        // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
+        // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's
+        // IMarshalVtbl had nine such slots (2026-12-06). Islands are scan_island_abi_normalized's.
+        Box::new(com_vtbl_c_abi::ComVtblCAbi),
         // A C++ qualified base call (`ToolBase::OnEndDraw(b)`, non-virtual) translated as the
         // base's VIRTUAL dispatcher from inside the override itself: infinite recursion. 36 sites
         // shipped in cicero/mspaint/msutb/msctfime (2026-10-16), every mspaint stroke among them,
@@ -822,6 +850,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
         // whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
         Box::new(guid_alias_vs_c::GuidAliasVsC),
+        // HRESULT_FROM_WIN32 must evaluate its argument once (native Rust rule,
+        // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
+        // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
+        Box::new(hresult_multi_eval::HresultMultiEval),
+        // A `while` comparison over locals the body never changes (native Rust rule,
+        // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
+        // enum_media_types_Next lost C's `++i` and hung the quartz winetests.
+        Box::new(loop_invariant_cond::LoopInvariantCond),
         // A ==/!= against a different named constant than the C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.
@@ -891,6 +927,33 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
+        // what the module's own C compiles to, asked of clang under the TU's real compile command
+        // on every built arch, modulo the declared width. The facts seal and `port macros` only
+        // see names the crate can NOT resolve, and scan_const_vs_island only sees the bindgen
+        // island (no `_HRESULT_TYPEDEF_(...)` macros), so the winhttp/uxtheme/winmm ports'
+        // transcribed S_OK/E_*/FOURCC_*/MEVT_* had no anchor (2026-12-05) -- the class of the 61
+        // invented stop codes and msvcrt's permuted `_tzset`. Pointer/struct/GUID values clang
+        // cannot make integers of are LISTED (`const-vs-clang unevaluable:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(const_vs_clang::ConstVsClang),
+        // A hand-written `#[repr(C)]` struct/union whose size or field offsets differ from the
+        // same-named C record in the module's own TUs: clang's sizeof/offsetof through the
+        // const_vs_clang probe, against rustc's own size_of/offset_of! in a mirrored scratch
+        // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
+        // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
+        // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
+        Box::new(struct_vs_clang::StructVsClang),
+        // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
+        // `0 /* SRB_SIMPLE_TAG_REQUEST */`) whose value is not that name's value in the module's
+        // own C, probed like scan_const_vs_clang. The model RECALLS famous values and the comment
+        // then certifies the wrong number: cdrom-rust's autorun sent IOCTL_SCSI_EXECUTE_IN as
+        // 0x4D014 (0x1B0011), usbhub3 had WdfExecutionLevelPassive = 1 (2) (2026-12-08). No seal
+        // sees it: the name is in a comment. Names the C does not declare are only counted.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(comment_named_literals::CommentNamedLiterals),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that
@@ -1028,6 +1091,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // reference per SetTopology, welcome's TranslateEscapes stopped at the first `\x`.
         // The baseline is 19 triaged deliberate exits (goto-to-exit in the C, hand-written Rust).
         Box::new(match_arm_break::MatchArmBreak),
+        Box::new(containing_record_value::ContainingRecordValue),
+        Box::new(list_walk_offset::ListWalkOffset),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).
@@ -1103,7 +1168,17 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // finger/syssetup/winmine/services read EDX garbage from `time() -> i64` on i386, and
         // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
         Box::new(crt_time_width::CrtTimeWidth),
+        // The reported Windows version in its two unlinked homes: the kernel's (ex-rust init.rs,
+        // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
+        // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
+        Box::new(nt_version_sync::NtVersionSync),
+        // `PSUBDEVICE(this)` in a multi-interface C++ class is the ISubdevice SUBOBJECT; cppapp
+        // workers wrote the primary interface's field for all 26 such casts in portcls, so ac97's
+        // topology never registered (amd64) and InstallSubdevice returned to 0 (i386, 0x1E).
+        // Baseline EMPTY.
+        Box::new(cpp_secondary_base_cast::CppSecondaryBaseCast),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
+        Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),
         // Two definitions of one exported symbol, live on the same arch in the same
         // binary. Every PE links with --allow-multiple-definition (load-bearing: each
@@ -1178,6 +1253,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
+        // tools/test_scanner_controls.py; check says so before the gate does.
+        Box::new(lint_rules_accounted::LintRulesAccounted),
         // NOTE: scan_bind_all_matches (bind-all match-arm detector) is intentionally
         // NOT wired here yet. It runs `cargo check` in a SEPARATE cold target dir
         // (to avoid force-warn polluting the shared cache), which cold-triggers

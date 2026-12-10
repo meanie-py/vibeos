@@ -244,3 +244,46 @@ def test_a_macro_that_jumps_to_the_callers_label_is_expanded_as_c_would():
     assert "data->DrvSetContext = " in out
     # Only the label-jumping macros: the rest stay for `port macros`.
     assert "SAFE_RELEASE(p);" in out
+
+
+def test_a_parameter_condition_is_c_truth_and_assert_takes_the_line_as_declared(tmp_path):
+    """portcls's PC_ASSERT(exp): `if !($exp)` compiled for no caller passing a pointer or a
+    ULONG, `file!().as_ptr() as PVOID` trailed its cast, and RtlAssert's line is a ULONG."""
+    from rustconv import local_macros
+
+    reply = (
+        "macro_rules! PC_ASSERT {\n    ($exp:expr $(,)?) => {{\n        if !($exp) {\n"
+        "            RtlAssert(stringify!($exp).as_ptr() as PVOID, file!().as_ptr() as PVOID, "
+        "line!(), NULL);\n        }\n    }};\n}"
+    )
+    out = local_macros.c_truth_conditions(local_macros.c_source_location(reply))
+    assert "if !$crate::prelude::CTruth::c_truth($exp) {" in out
+    assert '(concat!(file!(), "\\0").as_ptr() as *const core::ffi::c_char) as PVOID' in out
+    assert "(line!() as _)" in out
+    assert 'concat!(stringify!($exp), "\\0").as_ptr() as PVOID' in out
+    # Not into an assert: a variadic trace keeps C's `int`.
+    assert "(line!() as core::ffi::c_int)" in local_macros.c_source_location(
+        'DbgPrint("%d", line!())'
+    )
+    # The trait arrives with the block, once, and never over a hand-written one.
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text("// top\n")
+    block = local_macros.render_block({"PC_ASSERT": "// x.hpp:1: PC_ASSERT\n" + out})
+    local_macros.write_block(prelude, block)
+    assert prelude.read_text().count("pub trait CTruth") == 1
+    prelude.write_text("pub trait CTruth { fn c_truth(self) -> bool; }\n")
+    local_macros.write_block(prelude, block)
+    assert prelude.read_text().count("pub trait CTruth") == 1
+
+
+def test_a_mask_compared_with_zero_is_taken_at_cs_promoted_width():
+    """portcls's UartFifoOkForRead(status): `((status & MPU401_DSR) == 0)` with a UCHAR
+    status and a u32 constant -- C promotes both to int; Rust has no `u8 & u32`."""
+    from rustconv.local_macros import c_promoted_masks
+
+    assert (
+        c_promoted_masks("((($status) & MPU401_DSR) == 0)")
+        == "(((($status) as i64) & (MPU401_DSR as i64)) == 0)"
+    )
+    # A mask that is STORED keeps its shape: its width is the destination's business.
+    assert c_promoted_masks("x = (($s) & M);") == "x = (($s) & M);"

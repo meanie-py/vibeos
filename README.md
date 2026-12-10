@@ -25,9 +25,13 @@ For fun, for science, and for absolutely no practical purpose.
 
 ## Screenshots
 
-Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p.
+Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p (December 2026).
 
 ![vibeos on a physical Raspberry Pi 5, captured over HDMI](docs/screenshots/pi5_hdmi_desktop.png)
+
+| DirectX diagnostics on amd64 | The i386 desktop |
+|---|---|
+| ![ReactX Diagnostic Tool on amd64](docs/screenshots/amd64_dxdiag.png) | ![My Computer on the i386 desktop](docs/screenshots/i386_desktop.png) |
 
 | Doom on ARM64 (doomgeneric, Win32 GDI) | Registry Editor on ARM64 |
 |---|---|
@@ -37,11 +41,11 @@ Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p.
 |---|---|
 | ![Control Panel on ARM64](docs/screenshots/arm64_control_panel.png) | ![Notepad Save As dialog on ARM64](docs/screenshots/arm64_notepad_save.png) |
 
-The QEMU shots are from `appstorm`, the payload that opens and closes about 50 stock applications and Control Panel applets on every arch.
+The QEMU shots are from `appstorm`, the payload that opens, screenshots and closes 52 stock applications and Control Panel applets on every arch (55 of 55 checks passed on amd64 on 2026-12-08).
 
 ---
 
-## Status (October 2026)
+## Status (December 2026)
 
 **All three architectures boot to a graphical desktop, and the boot path is entirely Rust.**
 The kernel and HAL compile zero lines of C. One smoke harness boots i386, amd64 and ARM64 with
@@ -58,25 +62,24 @@ and `shell ready` (no idle-detection proxies, no per-arch shortcuts). ARM64 gets
 
 ### Rust translation
 
-**55% of the core OS is Rust, and 89% of the ReactOS-native part.** What is left is mostly
-Wine-derived userland (22% covered) and the DirectX stack. The tree holds 4.1M
-lines of translated Rust (plus 10M lines of generated bindings, which we don't count).
+**76% of the core OS is Rust, and 94% of the ReactOS-native part.** What is left is mostly
+Wine-derived userland (58% covered), including half of the DirectX stack. The tree holds 5.2M
+lines of translated Rust (plus 13M lines of generated bindings, which we don't count).
 
 | Surface | Rust |
 |---|---:|
 | Kernel (`ntoskrnl.exe`), HAL, `ntdll.dll`, CSR | 100% |
-| win32k: USER / GDI / display drivers | 99–100% |
+| Boot loader (freeldr), Setup, in-box applications | 100% |
 | Control Panel applets, keyboard layouts, OpenGL | 100% |
-| Shell, CTF/IME, print spooler, AppCompat | 96–98% |
-| Boot loader (freeldr) | 96% |
-| Driver fleet (storage, filesystems, input, USB, network) | 95% |
-| Services | 92% |
-| In-box applications | 81% |
-| Setup | 51% |
-| Win32 DLLs (mostly Wine) | 34% |
-| DirectX | 0% |
+| win32k: USER / GDI / display drivers | 99–100% |
+| Services, AppCompat, system spine | 99% |
+| Shell, shell extensions, CTF/IME, print spooler | 97–98% |
+| Support libraries | 93% |
+| Driver fleet (storage, filesystems, input, USB, network) | 91% |
+| Win32 DLLs (mostly Wine) | 63% |
+| DirectX (Wine) | 49% |
 
-*Lines of compiled C replaced by Rust, from `python3 tools/port_audit.py` at 2026-10-18.*
+*Lines of compiled C replaced by Rust, from `tools/codegen port-audit` at `82e6cd2947d`, 2026-12-08.*
 
 The per-module ledger, generated from the build graph and stamped with its commit, is
 [`docs/engineering/rust-port-status.md`](docs/engineering/rust-port-status.md).
@@ -85,19 +88,25 @@ The per-module ledger, generated from the build graph and stamped with its commi
 
 vibeos keeps ReactOS's compatibility target and measures it rather than assuming it:
 
-- **Conformance ratchets.** ReactOS's kernel-mode tests (kmtest), 62 user-mode apitest suites
-  and all 128 Wine winetest suites build and run inside the booted guest. Per-assertion results
-  are baselined per arch, and a merge that turns a passing assertion red is rejected.
+- **Conformance ratchets.** ReactOS's kernel-mode tests (kmtest, 108 of them) run on every merge
+  on all three arches; results are baselined per assertion, and a merge that turns a passing
+  assertion red is rejected. ReactOS's 67 user-mode apitest suites and Wine's 139 winetest suites
+  build and run inside the booted guest as a payload; the user-mode ratchet has started with
+  `ntdll_apitest` on amd64.
 - **Rust against its own C.** For a translated module, the original C is built alongside as a
   reference and both run the same test in the same guest. setupapi's Wine test suite produces
   byte-identical output from the Rust and the C. On the host, `difftest` grades shipping Rust
   against the genuine C it replaced, with mutants to prove each test can fail.
-- **Real Windows binaries.** Doom (doomgeneric, Win32 GDI) runs as a payload; `appstorm` opens
-  and closes about 50 stock applications and Control Panel applets on every arch; on ARM64,
+- **Real Windows binaries.** Google's own Chrome 157 (Chrome for Testing, x64, unmodified) runs
+  headless and multi-process with its sandbox switched on, runs the page's JavaScript, and loads
+  HTTPS pages off the internet. Doom (doomgeneric, Win32 GDI) runs as a payload; `appstorm`
+  opens and closes 52 stock applications and Control Panel applets on every arch; on ARM64,
   stock **x86-64** Windows programs run through [FEX](https://github.com/FEX-Emu/FEX).
 
 ## Recent wins
 
+- 🌐 **Google Chrome runs**: the real Chrome 157 binary, multi-process, sandbox on, fetching HTTPS pages through the guest's own Rust network stack. A visible window is the next rung.
+- 🦀 **Three quarters of the core OS is Rust** (76%, up from 55% in October), and DirectX went from 0% to 49%.
 - 🍓 **Boots on a real Raspberry Pi 4**: all four cores, USB, Ethernet, SD card, about 100 s from power-on to desktop.
 - 🍓 **And a Raspberry Pi 5**: 1080p HDMI, USB, SD, Ethernet through RP1 at 360 of 360 pings.
 - 📶 **Wi-Fi on both Pis**: a Rust driver for the CYW43455 (an NDIS 6 miniport over SDIO, with WPA2 group rekeys), up beside Ethernet; 9 hours on the Pi 5 with no link loss.
@@ -158,7 +167,8 @@ a board, checks every service, stages the build (TFTP/HTTP netboot for the Pi 4;
 the Pi 5's own Linux, then a one-shot `tryboot`), power-cycles, and returns a verdict with the
 serial log and the screenshot; `--until TEXT` keeps reading past the desktop for drivers that
 work on after it (the Wi-Fi's join). A Dell OptiPlex 9020 has the same rig with a second
-Pico. Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`.
+Pico. There are two rigs for three boards: as of December 2026 the Pi 4's moved to the Pi 5.
+Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`.
 
 ## What this is *not*
 

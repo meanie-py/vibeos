@@ -5,7 +5,7 @@
 //! `RPC_SERVER_INTERFACE`, `RPC_DISPATCH_TABLE`, the format-string wrappers —
 //! plus a couple of tiny `ExprEval` routines that poke `MIDL_STUB_MESSAGE`.
 //! This crate is the faithful Rust mirror of exactly those types, so the
-//! `widl_to_rust.py`-generated `<iface>_s.rs` can build the same static graph
+//! `codegen widl-to-rust`-generated `<iface>_s.rs` can build the same static graph
 //! with no C. The NDR engine (rpcrt4) walks this graph at dispatch time, so
 //! every field offset must match the C ABI bit-for-bit — the `const _` size and
 //! offset assertions below are the guard (an offset mismatch is a silent RPC

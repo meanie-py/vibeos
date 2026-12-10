@@ -1,0 +1,40 @@
+# dmstyle (dll/directx/wine/dmstyle -> dmstyle-rust). Grades every class DllGetClassObject
+# serves (the factories and the section stub), the style object -- QueryInterface, the
+# IDirectMusicStyle8 methods, its descriptor and ParseDescriptor, and Load from in-memory 'DMST'
+# forms: the style header, the descriptor chunks, the UNFO list, a part with every array chunk,
+# patterns (named, unnamed, with a band and part references), style bands found by GetBand,
+# unknown, malformed, truncated and over-long forms, and the stale-chunk replay the manual
+# StreamCount bookkeeping falls into -- and the six tracks: QueryInterface, IsParamSupported /
+# GetParam / SetParam over the whole GUID table, the play stubs, and Load for the chord
+# ('cord' crdh/crdb), command ('cmnd'), style ('sttr', its references resolved through a fake
+# loader the stream hands out), mute, audition and motif tracks.
+# Band forms load through dmband and the chunk helpers are dmusic's dmobject.c, the same code
+# in both variants.
+# One probe (probes/dmstyle.c), staged twice: as dmstyle_c.exe it loads the pre-flip C
+# (dmstyle_c.dll, from c_oracle.cmake) beside it, under any other name the system dmstyle.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dmstyle
+variants:
+  c: '%SystemRoot%\bin\modrun\dmstyle_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmstyle_probe.exe'
+ninja: [dmstyle_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmstyle-{arch}.exe', dest: bin/modrun/dmstyle_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmstyle-{arch}.exe', dest: bin/modrun/dmstyle_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmstyle/dmstyle_c.dll', dest: bin/modrun/dmstyle_c.dll}
+cases:
+  - id: logic
+    expect: ['dmstyle create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the calls the C cannot survive: Load from an empty stream, which the style, chord and
+  # command tracks parse from a chunk header IStream_Read never filled; a style form with no
+  # chunks, whose first header parse_style_form reads past the end into an uninitialized
+  # Chunk; QueryInterface with a NULL out-pointer; the style track's GetParam with a NULL
+  # param; and a command chunk declaring a 0-byte struct, which the C divides by. The Rust
+  # zero-initializes the headers (the first group returns E_FAIL / S_OK); it dereferences the
+  # NULL pointers and panics on the division just as the C faults.
+  - id: invalid
+    args: invalid
+    expect: ['dmstyle create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle reads uninitialized chunk headers (empty stream into the style, chord and command Load; a chunkless style form), dereferences NULL out-pointers and params (track and style QueryInterface, style track GetParam), and divides by a 0-byte command struct size"

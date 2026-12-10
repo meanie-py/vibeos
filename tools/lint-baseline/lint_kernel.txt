@@ -1224,3 +1224,5 @@
   sdk/lib/rust/wmi-rust/src/smbios.rs:
   sdk/lib/rust/wmi-rust/src/wmidrv.rs:
 Run with --fix to see suggested replacements
+           *Descriptor = new as PSECURITY_DESCRIPTOR;
+    L1109 SepLabelTokenDescriptor(): *Descriptor = ...

@@ -52,16 +52,29 @@ pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Re
         .checked_mul(MIB)
         .ok_or_else(|| io::Error::other("memory estimate overflow"))?;
     // An explicit estimate is useful for known workloads and process fixtures.
-    // Automatically learned peaks can only raise the conservative floor.
     if explicit {
         return Ok(floor);
     }
-    Ok(
-        profiles::load_peak(&root.join("memory-profiles"), key)?.map_or(floor, |peak| {
-            floor.max(peak.saturating_add(peak / 4).saturating_add(64 * MIB))
-        }),
-    )
+    let learned = profiles::load_peak(&root.join("memory-profiles"), key)?
+        .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
+    // A matched profile is this command's own measured peak over its last runs, so it
+    // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
+    // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and
+    // rustc: their compiler can run in an sccache server outside the sampled process tree,
+    // so a measured peak may miss it and the floor stays a minimum. Live MemAvailable is
+    // still checked at admission (`fits`), which catches a profile that undershoots.
+    let cargo = args
+        .first()
+        .is_some_and(|a| Path::new(a).file_stem().is_some_and(|s| s == "cargo"));
+    Ok(match learned {
+        Some(l) if !(rust || cargo) => l.max(MIN_PROFILED),
+        Some(l) => floor.max(l),
+        None => floor,
+    })
 }
+
+/// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
+const MIN_PROFILED: usize = 256 * MIB;
 pub fn requested(body: &str) -> usize {
     number(body, "memory_kib").unwrap_or(4 * GIB) // conservative old-broker ticket
 }
@@ -89,9 +102,153 @@ pub fn fits(
                 .saturating_sub(policy.headroom)
                 .saturating_sub(unconsumed)
 }
+/// A request no IDLE host could satisfy: over the budget, or over what would be available
+/// with every broker job's consumed memory handed back (`available` plus reserved-but-used).
+pub fn oversize(
+    request: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    !fits(
+        request,
+        0,
+        0,
+        policy,
+        available.saturating_add(reserved.saturating_sub(unconsumed)),
+    )
+}
+/// `fits`, except that a request is always admitted when no broker job holds a reservation:
+/// a job too big for the box runs ALONE rather than never. Without this, a request no idle
+/// host could satisfy (a learned 39.7 GiB lint peak against 22.7 GiB of headroom-adjusted
+/// MemAvailable, 2026-12-08) is refused forever, and once it ages past the backfill guard
+/// the dispatcher stops at it: every queued job in the fleet waited behind it with 0 slots
+/// running. The aged guard now drains the queue to it, and then it starts.
+pub fn admits(
+    request: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    reserved == 0 || fits(request, reserved, unconsumed, policy, available)
+}
+/// Backfill behind an AGED head that is blocked on memory but would fit an idle host
+/// (`oversize` false). The head cannot start until running jobs hand back what they reserved
+/// and do not use, so a later job may start now as long as the head, plus everything already
+/// backfilled behind it, plus this job, still fits what the host will have then: `available`
+/// with the running jobs' consumed memory returned, less headroom, and within the budget.
+/// Backfill therefore never delays the head. Before this, an aged head stopped the
+/// dispatcher outright: on 2026-12-09 a 17.4 GiB lint waiting on another lint's 17.4 GiB
+/// reservation (3.6 GiB actually resident) held 60 jobs, 256 MiB compiles included, with 1
+/// of 18 slots in use and ~31 GiB free.
+pub fn backfills(
+    request: usize,
+    head: usize,
+    behind_head: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    let need = request.saturating_add(head).saturating_add(behind_head);
+    let idle = available
+        .saturating_add(reserved.saturating_sub(unconsumed))
+        .saturating_sub(policy.headroom);
+    fits(request, reserved, unconsumed, policy, available)
+        && need <= idle
+        && need
+            <= policy
+                .budget
+                .saturating_sub(reserved.saturating_sub(behind_head))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The 2026-12-09 stall, in GiB: budget 43, headroom 6, one lint reserving 17 with 3.5
+    /// resident, 32 available, an aged 17 lint at the head.
+    #[test]
+    fn backfill_behind_a_memory_blocked_head_never_delays_it() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (reserved, unconsumed, available, head) = (17, 13, 32, 17);
+        assert!(
+            !admits(head, reserved, unconsumed, p, available),
+            "the head is blocked"
+        );
+        assert!(
+            !oversize(head, reserved, unconsumed, p, available),
+            "but fits an idle host"
+        );
+        // idle = 32 + (17 - 13) - 6 = 30, so 13 may go in front of the head.
+        assert!(backfills(1, head, 0, reserved, unconsumed, p, available));
+        assert!(backfills(4, head, 8, reserved, unconsumed, p, available));
+        assert!(
+            !backfills(4, head, 10, reserved, unconsumed, p, available),
+            "head would no longer fit"
+        );
+        // It must also fit NOW.
+        assert!(!backfills(14, 1, 0, reserved, unconsumed, p, available));
+        // And the budget counts the head's claim too.
+        let tight = Policy {
+            budget: 30,
+            headroom: 6,
+        };
+        assert!(!backfills(
+            4, head, 0, reserved, unconsumed, tight, available
+        ));
+    }
+
+    /// Across dispatches: each earlier backfill is now a RUNNING job, and the dispatcher
+    /// seeds `behind_head` with every reservation admitted since the head arrived. A stream
+    /// of 1 GiB jobs, each harmless alone, stops once the total would delay the head.
+    #[test]
+    fn a_stream_of_small_backfills_cannot_starve_the_head() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (mut reserved, unconsumed, mut available, head) = (17, 13, 32, 17);
+        let mut since_head = 0;
+        let mut admitted = 0;
+        for _dispatch in 0..100 {
+            if !backfills(1, head, since_head, reserved, unconsumed, p, available) {
+                break;
+            }
+            // The backfill starts and becomes resident: 1 reserved, all of it consumed.
+            reserved += 1;
+            available -= 1;
+            since_head += 1;
+            admitted += 1;
+        }
+        // Memory would allow 13 (idle = 32 + (17 - 13) - 6 = 30, less the 17 head), but the
+        // budget binds first: 43 - 17 (the running lint) = 26 for the head and its backfills.
+        assert_eq!(admitted, 9);
+        // When the blocking lint ends (17 reserved, 4 resident), the head fits at once.
+        let (reserved, unconsumed, available) = (reserved - 17, unconsumed - 13, available + 4);
+        assert!(fits(head, reserved, unconsumed, p, available));
+    }
+
+    #[test]
+    fn a_request_too_big_for_the_box_runs_alone_rather_than_never() {
+        let p = Policy {
+            budget: 100,
+            headroom: 10,
+        };
+        // 80 can never fit 50 available - 10 headroom; with nothing reserved it runs.
+        assert!(!fits(80, 0, 0, p, 50));
+        assert!(admits(80, 0, 0, p, 50));
+        // With anything else holding a reservation it still waits its turn.
+        assert!(!admits(80, 1, 0, p, 50));
+        assert!(admits(30, 10, 5, p, 50));
+        // Oversize is judged against an idle host: 30 consumed by running jobs comes back.
+        assert!(oversize(80, 40, 10, p, 50));
+        assert!(!oversize(60, 40, 10, p, 50));
+        assert!(oversize(101, 0, 0, p, 1000), "over the budget");
+    }
     #[test]
     fn charges_unconsumed_reservations_and_preserves_headroom() {
         let p = Policy {
@@ -102,5 +259,32 @@ mod tests {
         assert!(!fits(31, 70, 20, p, 100));
         assert!(!fits(30, 70, 21, p, 60));
         assert!(!fits(1, 0, 0, p, 9));
+    }
+    #[test]
+    fn a_matched_profile_replaces_the_floor_except_for_cargo_and_rustc() {
+        let root = std::env::temp_dir().join(format!("admission-estimate-{}", std::process::id()));
+        let profiles_dir = root.join("memory-profiles");
+        let args = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        let pytest = args(&["python", "-m", "pytest", "tools/test_x.py"]);
+        let cargo = args(&["/usr/bin/cargo", "build"]);
+        let (kp, kc) = (
+            profiles::identity("lint", &pytest),
+            profiles::identity("lint", &cargo),
+        );
+        // Unprofiled: the kind's conservative floor.
+        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), 6 * GIB);
+        profiles::record_peak(&profiles_dir, &kp, 8 * MIB, 0).unwrap();
+        profiles::record_peak(&profiles_dir, &kc, 8 * MIB, 0).unwrap();
+        // A few MiB measured: the minimum, not 6 GiB.
+        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), MIN_PROFILED);
+        // cargo's compiler may run outside the sampled tree: the floor stays.
+        assert_eq!(estimate("lint", &cargo, &root, &kc).unwrap(), 6 * GIB);
+        // A large measured peak still raises it, for both.
+        profiles::record_peak(&profiles_dir, &kp, 10 * GIB, 0).unwrap();
+        assert_eq!(
+            estimate("lint", &pytest, &root, &kp).unwrap(),
+            10 * GIB + 10 * GIB / 4 + 64 * MIB
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

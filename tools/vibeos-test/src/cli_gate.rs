@@ -167,9 +167,22 @@ impl ChildHost {
         let attempt = || -> Result<Value> {
             let runner = self.shared.lint_runner()?;
             let repo = self.shared.repo.to_string_lossy().into_owned();
+            let argv = crate::cli_check::brokered_lint(
+                &self.shared.repo,
+                vec![
+                    runner,
+                    "--root".into(),
+                    repo.clone(),
+                    "--binary-rules".into(),
+                    NAME.into(),
+                    "--arch".into(),
+                    a["arch"].as_str().unwrap_or("").into(),
+                    "--python".into(),
+                    self.shared.python.clone(),
+                ],
+            )?;
             let cp = gate_command(&json!({
-                "argv": [runner, "--root", repo, "--binary-rules", NAME,
-                         "--arch", a["arch"], "--python", self.shared.python],
+                "argv": argv,
                 "cwd": repo, "root": self.root, "env": Value::Null, "timeout": Value::Null,
             }))?;
             if cp["returncode"] != 0 {
@@ -264,6 +277,30 @@ fn child(shared: &Arc<Shared>, operation: &str, reports: bool, arguments: Value)
     )
 }
 
+/// The gate's own `check` child (a lint partition, check-tooling or difftest), run once
+/// outside a gate: `land`'s preflights (`gate._lint_once` / `_difftest_once`). Sharing the
+/// call is what keeps a preflight from ever being stricter than the gate.
+pub(crate) fn check_once(
+    repo: &Path,
+    env: &Environment,
+    kind: &str,
+    arch: &str,
+    root: &Path,
+) -> Result<Value> {
+    let shared = Arc::new(Shared {
+        repo: repo.to_owned(),
+        python: crate::cli_tooling::wrapper_python(repo, env),
+        env: env.clone(),
+        run: Mutex::new(None),
+    });
+    child(
+        &shared,
+        "check",
+        false,
+        json!({"kind": kind, "arch": arch, "root": root}),
+    )
+}
+
 /// The child a submitted task DTO names: `GateBindings.submit`'s table.
 fn task(a: &Value) -> Result<(String, bool, Value)> {
     let kind = a["kind"].as_str().unwrap_or("");
@@ -308,10 +345,12 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
+        // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (
             "check".into(),
             false,
-            json!({"kind": "lint", "arch": lane, "root": root}),
+            json!({"kind": "lint", "arch": lane, "root": root, "extra": extra}),
         ),
         "cohab" => ("cohab".into(), false, json!({"arch": lane, "root": root})),
         "tooling" => (
@@ -690,6 +729,9 @@ mod tests {
             t(json!({"kind":"tooling","lane":"","root":r})).2["kind"],
             "tooling"
         );
+        let (op, _, a) = t(json!({"kind":"lint","lane":"source-deferred","root":r,
+                                  "extra":{"unbuilt":["amd64"]}}));
+        assert_eq!((op.as_str(), a["extra"]["unbuilt"].clone()), ("check", json!(["amd64"])));
         assert_eq!(
             t(json!({"kind":"difftest","lane":"","root":r})).2["kind"],
             "difftest"

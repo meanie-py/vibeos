@@ -60,11 +60,15 @@ pub struct _LOADER_SYSTEM_BLOCK {
     pub LoaderBlock: ntkrnl_sys::ddk::_LOADER_PARAMETER_BLOCK,
     pub Extension: ntkrnl_sys::ddk::_LOADER_PARAMETER_EXTENSION,
     pub SetupBlock: ntkrnl_sys::ddk::_SETUP_LOADER_BLOCK,
-    #[cfg(target_arch = "x86")]
+    // EMS on every PC arch (upstream 7fc926974f2); arm64 has no x86 COM ports to redirect.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     pub HeadlessLoaderBlock: ntkrnl_sys::ddk::_HEADLESS_LOADER_BLOCK,
     pub NlsDataBlock: ntkrnl_sys::ddk::_NLS_DATA_BLOCK,
     pub LoadOptions: [::core::ffi::c_char; 256],
     pub ArcBootDeviceName: [::core::ffi::c_char; 261],
+    // Upstream 9baf0933fb8: the firmware system ("HAL") partition, no longer aliased to
+    // ArcBootDeviceName. Loader-internal block, so only the loader sees this layout.
+    pub ArcHalDeviceName: [::core::ffi::c_char; 261],
     pub NtBootPathName: [::core::ffi::c_char; 261],
     pub NtHalPathName: [::core::ffi::c_char; 261],
     pub ArcDiskInformation: ntkrnl_sys::ddk::_ARC_DISK_INFORMATION,
@@ -96,7 +100,7 @@ pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFF; /* 20 bits for the PFN */
 // (MiIsMemoryTypeInvisible), and uniata's above-4 GiB bounce buffer copied over
 // PIO data and past the end of the caller's buffer. Hostile `mem` (6 GiB) boots it.
 #[cfg(target_arch = "x86_64")]
-pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */
+pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */ // nolint: const-vs-clang (deliberate: describe all RAM, not the mm.h 8 GiB cap; see above)
 #[cfg(target_arch = "aarch64")]
 pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */
 pub const TEMP_HEAP_SIZE: SIZE_T = 32 * 1024 * 1024;
@@ -484,9 +488,9 @@ pub const _TYPE_OF_MEMORY_LoaderMaximum: TYPE_OF_MEMORY = 29;
 
 // freeldr layout / PE / heap constants.
 pub type POOL_TYPE = u32;
-pub const FREELDR_BASE: usize = 0xF800;
-pub const FREELDR_PE_BASE: usize = 0x10000;
-pub const FREELDR_SECTION_COUNT: usize = 4;
+pub const FREELDR_BASE: usize = 0xF800; // nolint: const-vs-clang (x86 PC BIOS layout; the arm64 C value is the UEFI image base this path does not use)
+pub const FREELDR_PE_BASE: usize = 0x10000; // nolint: const-vs-clang (x86 PC BIOS layout; the arm64 C value is the UEFI image base this path does not use)
+pub const FREELDR_SECTION_COUNT: usize = 4; // nolint: const-vs-clang (a linker property; meminit.rs checks it as a minimum, the Rust image has more sections)
 // 4 GiB of flat loader address range. arm64's is 0x100000 in mm.h: the i386
 // 0xFFFFF left the last page below 4 GiB out of the loader's page lookup table.
 // The amd64 UEFI loader runs with 4 GiB mapped. The amd64 BIOS loader does NOT: it
@@ -548,7 +552,7 @@ pub unsafe fn MmExtendLoaderIdentityMap() {}
 // The Rust-integrated freeldr_pe.exe is 426KB (.eh_frame/.reloc/.buildid from
 // the Rust toolchain), bugchecking on OptionalHeader.SizeOfImage check.
 pub const MEMORY_MARGIN: usize = 0x90000;
-pub const MAX_FREELDR_PE_SIZE: usize = MEMORY_MARGIN - FREELDR_PE_BASE - MM_PAGE_SIZE;
+pub const MAX_FREELDR_PE_SIZE: usize = MEMORY_MARGIN - FREELDR_PE_BASE - MM_PAGE_SIZE; // nolint: const-vs-clang (x86 BIOS layout via MEMORY_MARGIN; arm64 UEFI loads elsewhere)
 pub const REDZONE_MARK: u64 = 0xCCCCCCCCCCCCCCCC;
 pub const REDZONE_ALLOCATION: usize = 24;
 pub const REDZONE_LOW_OFFSET: usize = 16;

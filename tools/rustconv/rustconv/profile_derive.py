@@ -62,8 +62,10 @@ import argparse
 import functools
 import json
 import re
+import shlex
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -903,6 +905,15 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
+def _unquote(value: str) -> str:
+    """CMake's quoting: an argument that is WHOLLY `"..."` is one string. Only that wrapper
+    comes off. `str.strip('"')` also ate the closing quote of `-DSONAME_LIBFREETYPE="libfreetype"`
+    (dwrite), leaving `"libfreetype` to break the emitted bash array."""
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        return value[1:-1]
+    return value
+
+
 def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
     """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
 
@@ -915,17 +926,17 @@ def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[st
         budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
-            return [value.strip('"')] if value.strip('"') else []
+            return [_unquote(value)] if _unquote(value) else []
         var = m.group(1)
         if var not in vars_:
-            return [value.strip('"')] if value.strip('"') else []
+            return [_unquote(value)] if _unquote(value) else []
         repl = vars_[var]
         head, tail = value[: m.start()], value[m.end() :]
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
         return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
-    return [value.strip('"')]
+    return [_unquote(value)]
 
 
 def _classify_entry(raw: str, module_dir: Path, cond: str | None) -> SourceEntry:
@@ -1182,7 +1193,16 @@ def parse_cmakelists(
             )
         elif name in ("add_library", "add_executable") and args_raw:
             tgt = args[0]
-            srcs = [a for a in args_raw[1:] if a not in ("MODULE", "SHARED", "STATIC", "WIN32")]
+            # A bare `${SOURCE}` stays raw: it names a list resolved later through
+            # entries_by_var. A PATH that merely starts with a variable is expanded here:
+            # d3d10 lists `${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c`
+            # inline, and kept raw it became a module-relative path that does not exist.
+            srcs = [
+                y
+                for a in args_raw[1:]
+                if a not in ("MODULE", "SHARED", "STATIC", "WIN32")
+                for y in ([a] if re.fullmatch(r"\$\{\w+\}", a) else _expand(a, vars_))
+            ]
             targets[tgt] = ("library" if name == "add_library" else "executable", srcs)
         elif name == "add_cargo_module" and len(args_raw) >= 3 and "kernelexe" in args_raw:
             # ntoskrnl.exe graduated to a cargo-driven link: `add_cargo_module(ntoskrnl ...
@@ -1967,6 +1987,55 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+_BARE_DEFINE_RE = re.compile(r"^#\s*define\s+((?!NONAMELESS)[A-Za-z_]\w*)\s*$")
+_STRUCT_OPEN_RE = re.compile(r"\b(?:struct|union)\b[^;{()]*\{")
+
+
+def _tested_inside_a_struct(text: str, name: str) -> bool:
+    """`#ifdef name` / `#ifndef name` / `#if [!]defined(name)` on a line inside a
+    struct/union body: the macro changes that record's LAYOUT."""
+    text = _COMMENT_RE.sub(" ", text)
+    test = re.compile(
+        rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M
+    )
+    for m in test.finditer(text):
+        before = text[: m.start()]
+        opener = None
+        for o in _STRUCT_OPEN_RE.finditer(before):
+            opener = o
+        if opener is None:
+            continue
+        body = before[opener.end() :]
+        if body.count("{") - body.count("}") >= 0:
+            return True
+    return False
+
+
+def partial_layout_defines(prologues: list[list[str]], headers: list[Path]) -> set[str]:
+    """Value-less macros some TUs define in their prologue, and a closure header tests
+    INSIDE a struct body: a per-TU layout switch.
+
+    rpcrt4: only ndr_typelib.c defines USE_STUBLESS_PROXY, which gives rpcproxy.h's
+    CInterfaceProxyHeader a leading pStublessProxyInfo. The merged island took it for all 22
+    TUs, so cpsf/cproxy/cstub -- which advance past that word BY HAND when TableVersion > 1 --
+    skipped it twice, and every stubless proxy vtable was filled one slot late. Unlike an
+    exclusion define, no union is right: the island keeps the layout the OTHER TUs compile,
+    and the defining TU's port declares its variant locally."""
+    per_tu = [
+        {m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues
+    ]
+    if not per_tu:
+        return set()
+    partial = set().union(*per_tu) - set.intersection(*per_tu)
+    texts: list[str] = []
+    for h in headers:
+        try:
+            texts.append(_read(h))
+        except OSError:
+            continue
+    return {n for n in partial if any(n in t and _tested_inside_a_struct(t, n) for t in texts)}
+
+
 def ansi_c_quoted_lines(lines: list[str]) -> str:
     """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
 
@@ -2160,8 +2229,17 @@ def _guid_only_tu(text: str) -> bool:
     return all(not ln.strip() or ln.lstrip().startswith("#") for ln in code.splitlines())
 
 
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+
+
 def _prologue_lines(text: str) -> list[str]:
-    """The TU's lines up to its last `#include` before the first real code line."""
+    """The TU's lines up to its last `#include` before the first real code line.
+
+    Block comments are blanked first (newlines kept, so line numbers hold). wintrust's
+    crypt.c/softpub.c open a three-line comment AFTER `#include <stdlib.h>` on the same line;
+    a line-by-line view copied that include with half a comment into the wrapper, and bindgen
+    died on "unterminated /* comment"."""
+    text = _BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
     lines = text.splitlines()
     end = 0
     in_comment = False
@@ -3716,7 +3794,12 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
                 if val:
                     ver[name] = val
                     set_by_module.add(name)
-            elif d not in extra:
+            else:
+                # compile_commands.json spells a quoted value shell-escaped (`=\"x\"`), the
+                # CMakeLists bare (`="x"`): the same define twice, and the escaped one is not
+                # what the compiler saw. One entry per macro name; the db, read last, wins.
+                d = d.replace('\\"', '"')
+                extra = [e for e in extra if e[2:].partition("=")[0] != name]
                 extra.append(d)
     if "_WIN32_WINNT" in set_by_module and "WINVER" not in set_by_module:
         ver["WINVER"] = ver["_WIN32_WINNT"]  # WINVER tracks _WIN32_WINNT unless set apart
@@ -3737,6 +3820,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
         defs += ["-DUNICODE", "-D_UNICODE"]
     defs.append("-D_CRT_NO_POSIX_ERROR_CODES")  # bindgen-side: errno.h vs winerror.h
     return defs
+
+
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
 
 
 def derive_source(
@@ -3788,6 +3897,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:
@@ -4365,6 +4480,19 @@ def derive(
     flipped = charset_instantiations(prologues, module.unicode)
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
+    layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    if layout_defs:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE",
+                f"{', '.join(sorted(layout_defs))}: defined by only some TUs' prologues and "
+                "tested inside a struct body in the closure; left out of the island (it would "
+                "re-lay that struct for EVERY TU). The defining TU's port must declare its "
+                "variant of the record locally",
+            )
+        )
+        exclusion_defs = exclusion_defs | layout_defs
     if exclusion_defs:
         findings.append(
             Finding(
@@ -4390,7 +4518,10 @@ def derive(
             lines = [
                 ln
                 for ln in lines
-                if not ((m := _EXCLUSION_DEFINE_RE.match(ln)) and m.group(1) in exclusion_defs)
+                if not (
+                    (m := _EXCLUSION_DEFINE_RE.match(ln) or _BARE_DEFINE_RE.match(ln))
+                    and m.group(1) in exclusion_defs
+                )
             ]
         if i in flipped:
             findings.append(
@@ -4894,7 +5025,7 @@ def emit_profile(dp: DerivedProfile) -> str:
             "    # after them, and hoisting one ahead swaps which header an include resolves to."
         )
         out.append("    LATE_INC=( " + " ".join(dp.late_inc) + " )")
-    out.append("    VER_DEFS=( " + " ".join(dp.ver_defs) + " )")
+    out.append("    VER_DEFS=( " + " ".join(shlex.quote(d) for d in dp.ver_defs) + " )")
     if multi:
         out.append(
             f'    OUT_CRATE_DIR="${{OUT_CRATE_DIR:-${{SRC}}/sdk/lib/rust/{dp.crate_name}/src}}"'
@@ -5201,6 +5332,9 @@ pub const CmResourceTypeInterrupt: u8 = 2;
 pub const CmResourceTypeMemory: u8 = 3;
 
 // ================= kernel header helpers ======================================================
+// ntdef.h's `#define VOID void`: a macro, so no island carries it, and `const VOID*` is how
+// the DDK spells an untyped pointer (usbhub3's IsAllZero, 17 E0412).
+pub type VOID = core::ffi::c_void;
 // wdm.h/ntddk.h MACROS and MSVC intrinsics the C calls as functions. ntkrnl-sys has portable
 // wrappers for them outside the `ddk` glob (ke, inline::tier1, inline::ke, interlocked), so
 // they are re-exported here BY NAME -- the C's `_`-prefixed intrinsic spellings included.
@@ -5267,11 +5401,27 @@ pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
 pub unsafe fn __assume(cond: bool) {
     core::hint::assert_unchecked(cond)
 }
-#[macro_export] macro_rules! RTL_BITS_OF { ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) }; }
+// C applies it to an expression too (usbhub3: `RTL_BITS_OF(Child->m_ValidationBits)`). A
+// `ty` fragment that fails to parse aborts the macro instead of trying the next arm, so a
+// plain path goes to `ty` first and a parenthesised place never reaches the `ty` parser.
+#[macro_export] macro_rules! RTL_BITS_OF {
+    ($($p:ident)::+ $(,)?) => { (core::mem::size_of::<$($p)::+>() * 8) };
+    (($($x:tt)*) $($rest:tt)*) => { (core::mem::size_of_val(&(($($x)*) $($rest)*)) * 8) };
+    ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) };
+    ($e:expr $(,)?) => { (core::mem::size_of_val(&$e) * 8) };
+}
 pub use crate::RTL_BITS_OF;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange as _InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::ke::{BitScanForward, BitScanReverse};
+// wdm.h: KeQuerySystemTime is a MACRO on amd64/arm64 (a KSYSTEM_TIME read that retries
+// until High1Time == High2Time) and an export on i386. portcls's PcGetTimeInterval came back
+// with the amd64 expansion hand-inlined -- one plain 64-bit load, torn on i386 and a 64-bit
+// literal that does not fit its usize. ntkrnl-sys's ke_query_system_time is every arch.
+#[inline]
+pub unsafe fn KeQuerySystemTime(CurrentTime: PLARGE_INTEGER) {
+    (*CurrentTime).QuadPart = ntkrnl_sys::ke::ke_query_system_time();
+}
 pub use ntkrnl_sys::inline::ke::{
     BitScanForward as _BitScanForward, BitScanReverse as _BitScanReverse,
 };
@@ -5581,11 +5731,20 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
+    # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
+    # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression
+    # calls the CRT's `_assert`, as these modules are built). refresh_shared_macros applies
+    # the same rule to preludes scaffolded before win32macros gained it: see
+    # CORE_PRELUDE_MACROS.
+    forwarders = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if names:
-        win32_reexport = (
+        win32_reexport += (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
             f"pub use win32macros_rust::{{{', '.join(names)}}};\n"
         )
+    win32_reexport += forwarders
     write(
         out_dir / "Cargo.toml",
         f"""# {crate} — see src/lib.rs for the module map.
@@ -5912,8 +6071,21 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if dp.errors else 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+#: Macros core's prelude also provides. A shared crate's copy of one cannot be re-exported by
+#: name: `pub use win32macros_rust::assert` reaches every module through `use
+#: crate::prelude::*`, a GLOB, and a glob-imported macro is ambiguous with the prelude's
+#: (E0659 at every `assert!` -- dxgi's first check had ten). A `macro_rules!` forwarder in the
+#: `#[macro_use]` prelude is TEXTUAL scope, which beats core's, so that is what these get.
+CORE_PRELUDE_MACROS = frozenset({"assert"})
+
+
+def core_macro_forwarders(krate: str, names: Iterable[str]) -> str:
+    """The textual forwarders for the `CORE_PRELUDE_MACROS` among `names`, as prelude text."""
+    return "".join(
+        f"// <assert.h>-style `{n}!`: {krate}'s, forwarded so it beats core's prelude `{n}!`.\n"
+        f"macro_rules! {n} {{\n    ($($t:tt)*) => {{ ::{krate}::{n}!($($t)*) }};\n}}\n"
+        for n in sorted(set(names) & CORE_PRELUDE_MACROS)
+    )
 
 
 def exported_macro_names(macro_src: Path) -> list[str]:
@@ -5930,3 +6102,7 @@ def exported_macro_names(macro_src: Path) -> list[str]:
             )
         }
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

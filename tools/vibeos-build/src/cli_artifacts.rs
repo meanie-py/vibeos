@@ -655,7 +655,7 @@ pub fn command(a: &Value) -> Result<Value> {
     let out_path = sub.join("stdout.log");
     let err_path = sub.join("stderr.log");
     let receipt = sub.join("exit.json");
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::process::self_exe()?);
     cmd.arg("--root")
         .arg(a["repo"].as_str().unwrap_or("."))
         .arg("cli-command-worker")
@@ -685,15 +685,22 @@ pub fn command(a: &Value) -> Result<Value> {
         })
         .transpose()?;
     let started = mono();
-    let result = crate::artifact_executor::supervised_spool(
+    // `load_scaled`: the timeout is an idle-host budget, re-measured once at expiry.
+    let measure: &dyn Fn() -> f64 = &crate::artifact_executor::oversubscription;
+    let result = crate::artifact_executor::supervised_spool_scaled(
         &mut cmd,
         File::create(&out_path)?,
         File::create(&err_path)?,
         timeout,
+        (a["load_scaled"] == true).then_some(measure),
     );
+    let mut extension = None;
     let mut launch_error = None;
     let (mut code, timed_out) = match result {
-        Ok(value) => value,
+        Ok((code, timed_out, ext)) => {
+            extension = ext;
+            (code, timed_out)
+        }
         Err(error) if error.kind.as_deref() == Some("LaunchError") => {
             launch_error = Some(error.message.clone());
             fs::write(&err_path, error.message)?;
@@ -713,7 +720,12 @@ pub fn command(a: &Value) -> Result<Value> {
     }
     let seconds = mono() - started;
     let label = a["stage"].as_str().unwrap_or(&argv[0]);
-    let timing = json!({"stage":label,"start_seconds":started-a["run_start"].as_f64().unwrap_or(started),"seconds":seconds,"exit":code,"timed_out":timed_out});
+    let mut timing = json!({"stage":label,"start_seconds":started-a["run_start"].as_f64().unwrap_or(started),"seconds":seconds,"exit":code,"timed_out":timed_out});
+    if let Some(e) = extension {
+        // Rounded, so the record reads as the measurement it is.
+        timing["load_factor"] = json!((e.factor * 100.0).round() / 100.0);
+        timing["load_extension_seconds"] = json!(e.granted.as_secs());
+    }
     let lock = OpenOptions::new()
         .create(true)
         .append(true)

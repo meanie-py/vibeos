@@ -40,8 +40,13 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
     About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
     strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
-    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
-    boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". **2026-12-09:** every language's .rc
+    in those five modules says VibeOS (312), the boot menu titles say VibeOS, and the boot screen
+    is back with a 💫 VibeOS logo (317). It had been missing on every arch since the February EX
+    translation dropped `DisplayBootBitmap`/`FinalizeBootLogo`; restoring it also fixed bootvid's
+    row step for uncompressed bitmaps. The logo screen is verified on screen on the non-/SOS entry;
+    the default `/SOS` entry takes `DisplayBootBitmap`'s text-mode branch, smoke-green but not
+    inspected. Still ReactOS: copyright.bmp (authorship).
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
@@ -58,7 +63,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
 ### Tier 2 — Systemic Rust-native fixes (above Wine-DLL translation)
 
 - **⭐ Exported-symbol trampoline refactor** *(new; Size: M, mechanical)* — split every exported symbol into a snake_case **native `nt_foo()`** (plain Rust ABI, holds the logic) + a generated **`NtFoo` trampoline** that is the *only* place `extern "system"/"fastcall"/stdcall` lives. Done mechanically in Python across all ~1,700+ monolith exports (thousands fleet-wide). **This is the capstone of the ghost-tax "two copies of the truth" program**: internal callers hit the native fn, so there is no hand-written `extern` decl left to drift — it kills the ABI-mismatch bug class the crate-split flushes cross-crate, `scan_cc_mismatch` catches same-crate (316 baseline), and `verify_ffi` guards (161). Also the natural substrate for idiomation (§3) and for **generating** crate-split's cross-crate decls instead of hand-writing them — so do it *aware of* the crate-split. **Re-scoped 2026-07-25 — Size is L-XL, not M: the real surface is 24,823 `#[no_mangle]` exports fleet-wide** (the ~1,700 figure was ntoskrnl-only, and is accurate for it; win32k alone is 3,788). It also cannot be an edit campaign over the decls that exist — it must GENERATE them from one authority and retype call sites in the same pass. Two shortcuts were probed and closed as dead ends (decl-follows-def bakes in wrong ABIs; `verify_ffi`'s 6 ABI findings are correctly baselined local shims, not bugs) — see the warnings-burndown lane plan, 2026-07-25, before restarting.
-- **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. `tools/verify_ucrtbase_cohab.py` gates it; see rust-port-status.md's CRT row.
+- **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. the `verify_ucrtbase_cohab` lint gates it; see rust-port-status.md's CRT row.
 - **ntoskrnl crate-split continuation** *(Size: M)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
 
 ### Tier 3 — Resume translation (the through-line)
@@ -464,12 +469,12 @@ it" on 2026-10-03.
 
 **Done 2026-10-03:**
 
-- **`tools/strip_msvc_cmake.py`** partially evaluates every CMake `if`/`elseif` with the
+- **`tools/codegen strip-msvc-cmake`** (was `tools/strip_msvc_cmake.py`) partially evaluates every CMake `if`/`elseif` with the
   MSVC facts fixed (`MSVC`/`MSVC_IDE` false, compiler id never "MSVC") and resolves what
   that decides: dead arms deleted with their attached comments, surviving arms dedented,
   compound conditions rewritten (`MSVC OR X` -> `X`). Its first run resolved 203
   conditions in 144 files. `vibeos-cli check` runs it as `strip_msvc_cmake` with an EMPTY
-  baseline, so **after an upstream merge, run `python3 tools/strip_msvc_cmake.py --write`**
+  baseline, so **after an upstream merge, run `tools/codegen strip-msvc-cmake --write`**
   when the check names new sites. Vendored trees are skipped (their CMake is the tree's).
 - Deleted: `vendor/stlport` (116K lines; registry entry, patch and notices with it),
   `sdk/cmake/msvc.cmake`, `sdk/cmake/baseaddress_msvc.cmake`, `toolchain-msvc.cmake`,
@@ -641,8 +646,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 - [ ] **Rust warnings tail, from the retired `warnings-burndown` lane** (added 2026-11-29):
   clashing_extern ~260 (win32k 209, ntoskrnl 50 -- mostly harmless spellings),
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
-  `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
-  Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+  `tools/codegen warning-census build-* --recheck-store-hits` before starting (native since
+  2026-12-08); its ranker is native too (`tools/codegen rank-unused-assignments`). *(archive/warnings-burndown-plan.md, HANDOFF)*
 - [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
   user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
   registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
@@ -657,6 +662,97 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
+  rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
+  screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
+  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
+    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
+  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
+    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
+    and ReactX version blank (amd64 fills them).
+  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
+    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
+  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
+    (disconnected) overlay.
+  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
+    Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
+    (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
+    Picking a zone at setup, or letting the Date/Time panel stick, is what would fix it.
+- **i386 + amd64 URL cache: CreateUrlCacheEntry/CommitUrlCacheEntry fail ERROR_ACCESS_DENIED
+  (OPEN, found 2026-12-08 by ieflip).** In `wininet_winetest urlcache` on i386, urlcache.c:419 `CommitUrlCacheEntry
+  failed with error 5`, then GetUrlCacheEntryInfo (:423/:427) fails 5 too. Every later check
+  reads a buffer the failed calls never filled, and the test process access-violates
+  formatting a garbage `lpszFileExtension` (:449) or later (:74). Identical with Rust wininet
+  (`20261208-151801-BK7tKk-smoke-i386`) and the genuine C wininet oracle
+  (`20261208-131843-s9egCl-smoke-i386`), so it is not the port. arm64 OK: Rust urlcache
+  389/0/0. amd64 fails too, from the FIRST call (urlcache.c:380 `CreateUrlCacheEntry failed with
+  error 5`), identically under Rust (`20261208-203641-v8sm9D-smoke-amd64`) and C
+  (`20261208-210504-uucoZD-smoke-amd64`); the C urlmon there also logs "Could not get cache file"
+  and fails url.c:1937 and protocol.c:3237 `CreateUrlCacheEntryA failed: 5`. Downstream: urlmon's i386 `url` subtest logs "Could not get cache file" and its
+  ProtocolStream_Seek returns E_FAIL (url.c:1937/1938/1943,
+  `20261208-141350-CQym83-smoke-i386`). Hypothesis, UNVERIFIED and WEAKENED: the `http` subtest,
+  which runs just before and is TIMEOUT-killed on i386 (not on arm64), leaves index.dat or the
+  cache mutex/mapping held. On amd64 `http` ends by itself (NO-END, not killed) and the cache
+  still fails, so a kill is not required; the arch split (arm64 works, x86 both fail) points
+  at something x86-specific under the cache's file/mapping/mutex calls. Cheap discriminator: run the `urlcache` subtest alone, without
+  `http` before it. If it passes, chase handle cleanup on process termination; if it still
+  fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
+- **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
+  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
+  child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
+  child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
+  width; a 64-bit child needs the 64-bit layout, which Windows gets from
+  NtCreateUserProcess doing the work kernel-side. The reverse direction (x86-64 guest
+  starting `syswow64\hello32.exe`) works (wow64-x64-guest-design.md, spawn64 rung 9).
+  sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
+  CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
+  64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
+- **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
+  research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
+  fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
+  and `IDirectMusic8::CreatePort` on the default (synth) port returns E_NOINTERFACE under
+  both the C and the Rust (modrun `dmusic`, all three arches). Unreachable in the guest:
+  every method of the synth port's four interfaces in port.c -- IDirectMusicPort
+  (`synth_port_*`: PlayBuffer, SetReadNotificationHandle, Read, DownloadInstrument,
+  UnloadInstrument, GetLatencyClock, GetRunningStats, Compact, GetCaps, DeviceIoControl,
+  Set/GetNumChannelGroups, Activate, Set/GetChannelPriority, SetDirectSound, GetFormat),
+  IDirectMusicPortDownload (`synth_port_download_*`: GetBuffer, AllocateBuffer, GetDLId,
+  GetAppend, Download, Unload), IDirectMusicThru (`synth_port_thru_ThruChannel`) and
+  IKsControl (`IKsControlImpl_*`). That includes the E_INVALIDARG range check on
+  GetChannelPriority (merge-integrator, d1056050263), which `probes/dmusic.c` already
+  exercises and will pin once a port opens. The MIDI ports (`midi_port_vtbl`,
+  `midi_thru_vtbl`) need no synth and ARE graded (the probe's `midi_ports`), so the ungraded
+  surface is the synth port alone. Owed: a dmsynth build, which needs a vendor.yaml decision
+  on fluidsynth first; then the probe's port block goes live unchanged.
+- **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
+  2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
+  test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
+  test_video_window_caption, whose `wine_dbgstr_w(caption)` / `wine_dbgstr_w(text)` are the
+  only string walks there. Seen with C quartz (fault 0x15E000) and with Rust quartz and
+  strmbase (0x165000, amd64 `20261206-013625-9huWJP`); other runs complete with 1,757 tests
+  and 116 failures. The Rust get_Caption matches the C and always returns a SysAllocString'd,
+  terminated BSTR, so suspect the test's own `text[50]` from GetWindowTextW, or a
+  GetWindowTextLengthW/WM_GETTEXT race on the renderer's window. Owed: symbolize
+  0x140123ec0 against that run's quartz_winetest.exe.
+- **ramdisk: removing the bus device with a disk present hangs (OPEN, latent, inherited from
+  the C; found 2026-12-05 by `scan_loop_invariant_cond`; owner: whoever takes ramdisk).**
+  RamdiskRemoveBusDevice (ramdisk.c:1577, and the Rust beside it) loops
+  `while (NextEntry != ListHead)` without advancing NextEntry. It relies on
+  RamdiskDeleteDiskDevice to unlink the drive and release DiskListLock, but that is an
+  `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
+  mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
+  re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
+- **Mandatory integrity: processes and threads carry no label of their own (OWED, graviton
+  lane, 2026-12-05).** Since e2970400dee the access check enforces an object's label
+  (`se-rust/src/integrity.rs`), but Windows labels a process or thread object with its token's
+  level plus NO_WRITE_UP|NO_READ_UP, and ours carry none, so they read as an unlabelled object:
+  Medium, NO_WRITE_UP. What already holds: a Low process cannot open a Medium process for
+  VM_WRITE / CREATE_THREAD / SET_CONTEXT. The gaps: (1) no NO_READ_UP, so a Low process can open
+  a Medium process for VM_READ and read its memory; (2) levels above Medium are invisible, so a
+  High or System process reads as Medium and a Medium caller is granted write to it. Fix: stamp
+  the token's label (with NO_READ_UP) into the SACL of a new process/thread object at create.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
@@ -732,6 +828,41 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  The trigger is the version: kernel32.dll's FILEVERSION said 42.x, Chrome judged the OS
+  "Unsupported version" and asked for the dump. kernel32 now reports 10.0.22631 (version-lint,
+  batch 284; `scan_nt_version_sync` keeps it equal to the kernel's), and with it unsupported=0 and
+  the dumps stop. The NtClose hang itself is still unexplained.
+
+  **2026-12-08: the dump COMPLETES, then crashpad kills its target with `0x80000003`.**
+  FIXED 2026-12-09 (rpi-bringup, crashpad-nopool 7534da34b18). The crashed process is Chrome's
+  first crashpad handler, killed by its `--monitor-self` watcher, after a CHECK (int3) at
+  `chrome_elf.dll+0x11d0c1`: PartitionAlloc's free path refusing a pointer that is in no
+  pool. Rate before: 20 of 43 boots, master included; a bisect of 291's merges showed master
+  had only been lucky.
+  - The freed pointer is `rdi`, `0x1_4031_af40` in chrome.exe's `.rdata`. `rbx` only lands in a
+    pool because PA derives metadata from that bogus pointer; this entry used to suspect rbx.
+  - The frame is chrome_elf's UCRT `destroy_ptd`. It frees `ptd->_pxcptacttab` when that isn't
+    its own table, and here it held chrome.exe's.
+  - Cause: ntdll `LdrShutdownThread` read `PEB.FlsCallback` as single pointers. The array holds
+    `{Callback, Unknown}` pairs, so slot 2 (chrome.exe's UCRT) got slot 1's callback
+    (chrome_elf's). kernel32's `BaseRundownFls` had already been fixed.
+  - After the fix: 0 of 8 boots, 32/32 Chrome exits, no dumps (`20261209-004326-oSsaj4`). The
+    payload's dumpinfo now prints the memory-info regions of every GPR, which is what settled it.
+- **amd64 `--payload chrome`: sandboxed Chrome (`chrome-s`) times out, its children dying with
+  0xc0000008 in chrome.dll's DLL_THREAD_ATTACH (OPEN, master regression, graviton-spike bisecting,
+  2026-12-06/07).** Renderers never connect ("Terminating current process after 120 seconds with no
+  connection"). Not integrity: it fails with zero integrity code on master. Every probe carries
+  the kernel32 version fix (so the crashpad hang above is out of the way); evidence is
+  `image=chrome.exe exit_status=0xc0000008` count in the payload serial. GOOD: 4e4bb602b23 (4 boots),
+  master first-parent merge #9 f7d90dbd1f0 (`20261206-110144-MC36ZY`). BAD: merge #18
+  4f71450160d (`20261206-110809-CnT9oo`, 16 exits), 81c0eca2526, 72fad6aba27
+  (`20261206-085500-NuBcws`), 914b9ffe434 (`20261206-094516-NdcZX3`). So it landed in master merges
+  #10-#18 (first-parent, counted from 972c03e8de3). Round 2: #12 ea43eec0a96 GOOD
+  (`20261207-224538-O3c5fj`, 0 exits), #14 bdc8c683163 BAD (`20261207-225309-GJfU2u`, 24),
+  #16 b97d15cf823 BAD (`20261207-224848-Rqipos`, 8). So merge #13 (hive_inf/dnsapi) or #14
+  (0cf7675ff68, ksecdd's ChaCha20 DRBG behind RtlGenRandom). #14 is the suspect: advapi32 now
+  caches a \Device\KsecDD handle, which Chrome's sandbox closes in its renderers, so the next
+  RtlGenRandom uses a stale handle under strict handle checks. Fix under test: rtlgenrandom-inproc.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
@@ -830,9 +961,74 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
-- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
-  smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
-  walk in `USBPORT_DmaEndpointActive`:
+- **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
+  (owner: smp-bringup; triaged 2026-12-06).** All four shapes are INHERITED from the C, not
+  dropped by translation. Each is listed with its verdict, so a baseline line is never
+  mistaken for "owed but unexamined":
+  - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
+    TransferList UAF in the entry below. FIXED (pop under `MapTransferSpinLock`); the landing
+    dropped the baseline line, so the rule now guards this site.
+  - storport `PortScheduleComingRequestsOnCompletion` (`AwaitingRequestsListHead`,
+    `FdoBlockedRequestsListHead`): SAFE. Its one caller, `PortCompleteRequest`, holds the
+    flow-control in-stack queued lock across the call (C `srb.c`, "Schedule next IO before we
+    release flow control lock"; Rust `srb.rs` acquire/call/release). The rule cannot see a
+    caller's lock; that is its accepted blind spot.
+  - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
+    `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
+    waits on that event before taking `Spinlock` and refilling, so the two never overlap.
+- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path
+  (ROOT FOUND + FIXED, smp-bringup, 2026-12-06; landed on the code argument 2026-12-08).** The usbp tripwire
+  caught it: farm boot 43 of 185 (`fails/20261205-212430-amd64-bios-BUGCHECK/`, serial.log
+  kept), BUGCHECK 0xA reading freed special pool `0xfffff8807041dd50` at IRQL 2 in
+  `USBPORT_EndpointHasQueuedTransfers` -- `testb $0x8,(%rdx)` = `Transfer->Flags`
+  (endpoint.rs:313), RDX = a `USBPORT_TRANSFER` freed while still on `TransferList`, during
+  steady usbstor I/O (no abort/cancel/reset in the serial). 3 of 357 boots failed in those two
+  farms: this, plus one HANG_TIMEOUT each, consistent with the hang shape below.
+  **Root: `USBPORT_FlushMapTransfers` pops `FdoExtension->MapTransferList` under nothing but
+  `KeRaiseIrql(DISPATCH_LEVEL)`** (C `usbport.c:2540-2552`, ported verbatim) -- a uniprocessor
+  assumption, while the producer `USBPORT_QueueActiveUrbToEndpoint` inserts under
+  `MapTransferSpinLock` and three callers flush. Two CPUs read the same head; both
+  `AllocateAdapterChannel` it, so `USBPORT_MapTransfer` `InsertTailList`s one transfer onto
+  `Endpoint->TransferList` TWICE, and the stale link outlives its one unlink + free (the second
+  CPU's `RemoveHeadList` also drops a transfer that is never mapped). One mechanism for all
+  three shapes: cross-linked walk (hang), garbage Flink (panic), freed entry (this catch).
+  **Fix:** pop under `MapTransferSpinLock`, released before `AllocateAdapterChannel` (its
+  callback takes `EndpointSpinLock`). Found while reading, same SMP class, also fixed:
+  `USBPORT_CancelSplitTransfer` tested the parent's split list AFTER dropping
+  `TransferSpinLock`, racing `USBPORT_DoneSplitTransfer` into completing the parent AND
+  queueing it on `CancelList`. **Verification, and why it is
+  the code argument:** the base rate is ~1/357 boots, which no affordable farm resolves. A
+  double-map detector was armed (`USBPORT_MapTransfer` bugchecks BUGCODE_USB_DRIVER P1=0xD0B1E
+  on a transfer's second map). Farm, -smp 2 SPECIALPOOL=usbp: pre-fix 140/140 ok, post-fix
+  803/803 ok (P≈0.10 under the old rate: suggestive, not proof). A stress payload to make the
+  race frequent (`tools/payloads/usbstorm`) found no usable route to the stick in the time-box,
+  so the fix landed on the reading above plus the `scan_unlocked_list_pop` rule, per the
+  control-plane decision. **The route, found 2026-12-09:** the rig's raw `usb-storage` drive
+  enumerates as a USB HARD DISK (`USBSTOR\Disk&Ven_QEMU&Prod_QEMU_HARDDISK`), not a CD; the
+  "NOT READY CD-ROM" was `\Device\CdRom0` = the machine's default IDE CD drive, which has no
+  medium (sense 2/3A). usbstorm now reads `\\.\PhysicalDriveN` (the one reporting
+  `BusTypeUsb`) raw with `FILE_FLAG_NO_BUFFERING`: post-fix, -smp 2 SPECIALPOOL=usbp, 8 threads,
+  480 s, 549,373 reads / 17.3 GiB / 0 errors, no bugcheck
+  (`/tmp/vibeos-cli/20261209-095435-8kKk32-smoke-amd64-bios`). About 180x a bare boot's
+  usbstor traffic. **But it does NOT reproduce the race:** the negative control (MapTransferList
+  lock removed, detector armed) also PASSED, 521,541 reads / 16.4 GiB, no 0xD0B1E
+  (`/tmp/vibeos-cli/20261209-125228-sJCx6O-smoke-amd64-bios`). usbstor keeps one `ActiveSrb`
+  per device, so a single stick feeds usbport one transfer at a time however many threads read
+  it. Still OWED: a reproducer needs concurrent transfers on different endpoints (a second
+  usb-storage drive in the amd64-bios rig, or storage plus a HID interrupt stream). The fix
+  still rests on the code argument.
+- **SCSI pass-through to a USB disk failed ERROR_INVALID_FUNCTION (ROOT FOUND + FIXED, 2026-12-09).**
+  `IOCTL_SCSI_PASS_THROUGH_DIRECT` on `\\.\PhysicalDrive0` (the usb-storage disk) failed every
+  CDB, INQUIRY included. **Root:** classpnp's hand-built `IOCTL_SCSI_PASS_THROUGH*` codes
+  (`classpnp-rust/src/class_part_b.rs`) had access field FILE_READ_ACCESS where ntddscsi.h
+  has READ|WRITE, giving 0x45xxx against the callers' 0x4Dxxx. So `ClassDeviceControl` never
+  took its pass-through branch (the one that forwards with `MinorFunction = 1`), and usbstor
+  correctly rejected the minor-0 IRP as bypassing the class driver. It was never exercised
+  before: earlier "working" pass-through INQUIRYs went to the IDE CD drive, which cdrom.sys
+  (KMDF, not classpnp) serves. **Verified:** the same INQUIRY returns OK after the fix
+  (`/tmp/vibeos-cli/20261209-155808-d77Bul-smoke-amd64-bios`). **Why no lint caught it:**
+  `scan_const_vs_clang` only scans crates with a `src/prelude.rs`; 178 pre-port hand
+  translations have none. Widening it is in progress (`park/cvc-widen`). History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.

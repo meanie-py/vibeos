@@ -128,7 +128,10 @@ pub fn execute(
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
     if observed > 0 {
-        profiles::record_peak(&root.join("memory-profiles"), key, observed)?;
+        // A learned peak may fall by at most the host's headroom per run (profiles.rs).
+        let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
+        profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
     let pressure_after = pressure()?;
@@ -143,7 +146,7 @@ pub fn execute(
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"profile\":{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{}}}\n", ticket.meta, quote(key), quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib);
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib);
     append(root, &record)?;
     Ok(exit)
 }

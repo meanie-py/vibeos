@@ -25,6 +25,7 @@ nothing here re-states a signature the model already wrote.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,7 @@ from .cpp_model import (
     Field,
     Method,
     ModuleModel,
+    _is_interface,
     atl_base_alias,
     short_name,
 )
@@ -59,8 +61,22 @@ _MEMFNPTR_RE = re.compile(
     r"(?:\s*const)?(?:\s*__attribute__\(\(\w+\)\))?$"
 )
 _FNPTR_RE = re.compile(
-    r"^(?P<ret>.+?)\s*\(\s*(?P<cc>__stdcall|__cdecl|CALLBACK|WINAPI)?\s*\*\s*\)\s*\((?P<args>.*)\)$"
+    r"^(?P<ret>.+?)\s*\(\s*(?P<cc>__stdcall|__cdecl|CALLBACK|WINAPI)?\s*\*\s*\)\s*\((?P<args>.*?)\)"
+    # A C++ TU's desugared `PFN_HUB_TIMER_FIRED`: `void (*)(PVOID) __attribute__((stdcall))`.
+    r"(?:\s*__attribute__\(\((?P<attr>\w+)\)\))?$"
 )
+
+
+def _is_member_fn_ptr(c_type: str, model) -> bool:
+    """A pointer to a member function is TWO words in the Itanium ABI clang uses here --
+    `{ fn-or-vtable-offset, this-adjustment }` -- where its Rust rendering, `Option<unsafe fn>`,
+    is one. The field keeps that Rust type (the bodies call through it) and is followed by a
+    zero `__<name>_adj`, so the object is laid out as C++'s: ucx01000's UcxUsbDevice was a
+    word short after m_PendingOperationDone, harmless only while no C++ ever reads it."""
+    c = " ".join(re.sub(r"\bvolatile\b", " ", c_type).split())
+    for ns in _namespaces(model):
+        c = c.replace(f"{ns}::", "")
+    return _MEMFNPTR_RE.match(c) is not None
 
 
 def short(name: str) -> str:
@@ -81,7 +97,9 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
     """C++ declarator -> Rust type. Module classes and enums by their short name; a
     reference FIELD is a pointer (a struct cannot hold a borrow), a reference parameter or
     return is `&mut T` / `&T`."""
-    c = " ".join(c.split())
+    # Rust has no volatile TYPE, only volatile accesses: CUnknownImpl's `volatile LONG m_Ref`
+    # is touched through InterlockedIncrement/Decrement, which are the atomic accesses.
+    c = " ".join(re.sub(r"\bvolatile\b", " ", c).split())
     for ns in _namespaces(model):
         c = c.replace(f"{ns}::", "")
     mp = _MEMFNPTR_RE.match(c)
@@ -94,7 +112,8 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
     m = _FNPTR_RE.match(c)
     if m:
         args = [a.strip() for a in _split(m.group("args")) if a.strip() not in ("", "void")]
-        abi = "system" if m.group("cc") in ("__stdcall", "CALLBACK", "WINAPI") else "C"
+        stdcall = m.group("cc") in ("__stdcall", "CALLBACK", "WINAPI")
+        abi = "system" if stdcall or m.group("attr") == "stdcall" else "C"
         ret = m.group("ret").strip()
         r = "" if ret == "void" else f" -> {rust_type(ret, model)}"
         return (
@@ -122,6 +141,169 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
             + t.lstrip("&").removeprefix("mut ").strip()
         )
     return t
+
+
+def _init_tree_static(g, model: ModuleModel) -> str | None:
+    """A global whose initializer only clang can lay out -- portcls's
+    `DEFINE_KSPROPERTY_TOPOLOGYSET(PortFilterWaveRTTopologySet, TopologyPropertyHandler);`,
+    a macro that expands to the table -- from cpp_model's InitListExpr tree. The model, given
+    the macro, wrote each of the ten tables from memory: two left every PropertyId 0, one
+    invented `MinGetPropertyDataSize`. Each element is built as clang's literal is: zeroed,
+    then every non-zero member assigned by its path, anonymous unions as bindgen names them."""
+    tree = getattr(g, "init_tree", None)
+    if not tree:
+        return None
+    t = re.sub(r"\b(?:const|volatile|struct|class|union)\b", " ", g.c_type)
+    t = " ".join(t.split())
+
+    def ty(c: str) -> str:
+        return rust_type(c, model)
+
+    wides: list[str] = []
+
+    def wide(lit: str) -> str:
+        units = _wide_units(lit[1:-1])
+        if units is None:
+            raise ValueError(lit)
+        name = f"{g.name.upper()}__W{len(wides)}"
+        wides.append(
+            f"static {name}: [u16; {len(units) + 1}] = [{', '.join(map(str, [*units, 0]))}];"
+        )
+        return f"{name}.as_ptr()"
+
+    def value(v: str) -> str:
+        v = re.sub(r"@@T:(.*?)@@", lambda m: ty(m.group(1)), v)
+        v = enum_members_in(v, model)
+        if v.startswith("@@W:") and v.endswith("@@"):
+            return f"{wide(v[4:-2])} as _"
+        # A bare literal under `as _` is typed i32 BEFORE the cast, so a GUID's
+        # `Data1 = 3878015840` overflowed (overflowing_literals, deny). i64 holds every
+        # C integer constant the fields can take; the cast then narrows exactly as C does.
+        lit = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
+        if lit is not None:
+            n = int(lit.group(2), 0)
+            sfx = "i64" if n <= 2**63 - (0 if lit.group(1) else 1) else "u64"
+            return f"({lit.group(1)}{lit.group(2)}{sfx}) as _"
+        return (
+            v
+            if v.startswith(("Some(", "core::ptr::addr_of!", "true", "false"))
+            or (" as *const () as _" in v)
+            or (v.startswith("unsafe {") and v.endswith(" as _"))
+            else f"({v}) as _"
+        )
+
+    def render(node: dict, rty: str) -> str | None:
+        if node["kind"] == "record":
+            body = "".join(f" __lit{p} = {value(v)};" for p, v in node["sets"])
+            # The assignments in one `unsafe`: a path through a union (KSDATARANGE's
+            # `__bindgen_anon_1`) and `addr_of!(STATIC_MUT[i])` both need it, and a const
+            # initializer allows it.
+            body = f" unsafe {{{body} }}" if body else ""
+            return f"{{ let mut __lit: {rty} = unsafe {{ core::mem::zeroed() }};{body} __lit }}"
+        if node["kind"] == "value":
+            return value(node["text"])
+        return None
+
+    arr = re.fullmatch(r"(.+?)\s*\[(\d*)\]", t)
+    if tree["kind"] == "array":
+        if arr is None:
+            return None
+        ety = ty(arr.group(1))
+        try:
+            items = [render(x, ety) for x in tree["items"]]
+        except ValueError:
+            return None
+        if any(x is None for x in items):
+            return None
+        n = int(arr.group(2) or tree["len"])
+        items += ["unsafe { core::mem::zeroed() }"] * (n - len(items))
+        body = "".join(f"    {x},\n" for x in items)
+        pre = "".join(f"{w}\n" for w in wides)
+        return f"{pre}pub static mut {g.name}: [{ety}; {n}] = [\n{body}];"
+    if arr is not None:
+        return None
+    try:
+        one = render(tree, ty(t))
+    except ValueError:
+        return None
+    pre = "".join(f"{w}\n" for w in wides)
+    return None if one is None else f"{pre}pub static mut {g.name}: {ty(t)} = {one};"
+
+
+def _types_in(v: str | None, model: ModuleModel) -> str | None:
+    """`@@T:<C type>@@` placeholders as the Rust type each names."""
+    return None if v is None else re.sub(r"@@T:(.*?)@@", lambda m: rust_type(m.group(1), model), v)
+
+
+def _data_static_value(
+    v: str, arrays: dict[str, int], c_type: str = "*", scalars: dict[str, str] | None = None
+) -> str | None:
+    """Three initializer values a static's own initializer can only spell one way.
+    portcls's miniport_dmus descriptor tables: a static may take a `static mut`'s ADDRESS
+    but never read it, so `SIZEOF_ARRAY(MiniportPins)` is the array's length and
+    `MiniportPins` (decaying to a pointer) its `addr_of!`; and a C `0`/NULL in a
+    function-pointer slot is `None`, which `0 as Option<fn>` is not -- zeroed is right for
+    an integer, a pointer and an Option<fn> alike."""
+    bare = v.strip()
+    while bare.startswith("(") and bare.endswith(")") and bare.count("(") == 1:
+        bare = bare[1:-1].strip()
+    # Only where the field could be a function pointer: one the island alone lays out
+    # (its type unknown here, "*") or one declared as such. An integer keeps `(0) as _`.
+    if bare in ("0", "NULL", "nullptr", "0L", "0UL") and (c_type == "*" or "(" in c_type):
+        return "unsafe { core::mem::zeroed() }"
+    m = re.fullmatch(r"SIZEOF_ARRAY\s*\(\s*(\w+)\s*\)", bare) or re.fullmatch(
+        # ks.h's DEFINE_KSPROPERTY_SET: `sizeof(PortFilterWaveRTTopologySet) /
+        # sizeof(KSPROPERTY_ITEM)` -- rendered as `size_of::<PortFilterWaveRTTopologySet>()`,
+        # a static measured as if it were a type.
+        r"sizeof\s*\(\s*(\w+)\s*\)\s*/\s*sizeof\s*\(\s*(?:\1\s*\[\s*0\s*\]|[\w\s\*]+)\)",
+        bare,
+    )
+    if m and m.group(1) in arrays:
+        return f"{arrays[m.group(1)]} as _"
+    # The same measure of a NON-array static (pin_wavecyclic's single
+    # `KSEVENT_ITEM PinWaveCyclicStreamingEventSet`): its declared type's size, which needs no
+    # read of the `static mut` -- `size_of_val(&X)` takes a reference to it (E0133).
+    sz = re.fullmatch(
+        r"sizeof\s*\(\s*(\w+)\s*\)\s*/\s*sizeof\s*\(\s*([\w\s\*]+)\)", bare
+    ) or re.fullmatch(r"sizeof\s*\(\s*(\w+)\s*\)()", bare)
+    if sz and scalars and sz.group(1) in scalars:
+        whole = f"core::mem::size_of::<@@T:{scalars[sz.group(1)]}@@>()"
+        part = sz.group(2).strip()
+        return f"({whole} / core::mem::size_of::<@@T:{part}@@>()) as _" if part else f"{whole} as _"
+    if bare in arrays:
+        return f"core::ptr::addr_of!({bare}) as _"
+    # A C pointer cast of an address (ks.h's DEFINE_KSPROPERTY_SET:
+    # `(const KSPROPERTY_ITEM*)&PinWaveCyclicConnectionSet`): `as _` is the cast.
+    cast = re.fullmatch(r"\(\s*(?:const\s+)?[A-Za-z_][\w\s]*\*+\s*\)\s*(&?)\s*(\w+)", bare)
+    if cast and (cast.group(1) or cast.group(2) in arrays):
+        return f"core::ptr::addr_of!({cast.group(2)}) as _"
+    return None
+
+
+_SDK_INCLUDE = Path(__file__).resolve().parents[3] / "sdk" / "include"
+
+
+@functools.cache
+def _static_guid(name: str) -> str | None:
+    """ks.h's `{STATICGUIDOF(KSCATEGORY_AUDIO)}` -- `STATIC_##guid`, whose body is the GUID's
+    eleven numbers -- as a GUID literal. The model wrote it as `GUID { Data1:
+    STATICGUIDOF(..) }` (portcls's miniport_dmus); an extern `__uuid__` static cannot be
+    read in a static's initializer, so the literal is the only exact form."""
+    pat = re.compile(rf"#\s*define\s+STATIC_{re.escape(name)}(?!\w)\s*\\?\s*\n?([^\n]*)")
+    for d in ("psdk", "dxsdk", "ddk"):
+        for h in sorted((_SDK_INCLUDE / d).glob("*.h")):
+            m = pat.search(h.read_text(errors="replace"))
+            if m is None:
+                continue
+            nums = re.findall(r"0[xX][0-9A-Fa-f]+|\d+", m.group(1))
+            if len(nums) != 11:
+                return None
+            n = [re.sub(r"[lLuU]+$", "", x) for x in nums]
+            return (
+                f"GUID {{ Data1: {n[0]}, Data2: {n[1]}, Data3: {n[2]}, "
+                f"Data4: [{', '.join(n[3:])}] }}"
+            )
+    return None
 
 
 def _split(text: str) -> list[str]:
@@ -202,7 +384,15 @@ def _module_interface_slots(
     base = short(cls.bases[0].name)
     if base not in com or any(not f.static for f in cls.fields) or not cls.methods:
         return None
-    if not all(m.pure and m.kind == "method" and not m.static for m in cls.methods):
+    # A virtual declared without PURE and defined nowhere is abstract all the same: portcls's
+    # interfaces.hpp writes `STDMETHOD_(NTSTATUS, Work)(THIS);` in IKsWorkSink and
+    # TerminatePacket in IIrpStream's macro without it, and C++ accepts that because no
+    # such object is ever made. Refused, each became a CLASS calling a `__body` nobody has.
+    if not all(
+        (m.pure or (m.virtual and m.body is None)) and m.kind == "method" and not m.static
+        for m in cls.methods
+        if m.virtual or m.pure  # a non-virtual inline helper (IDmaChannel's) is no slot
+    ):
         return None
     own = [
         ComSlot(
@@ -211,11 +401,84 @@ def _module_interface_slots(
             "" if m.return_type.strip() == "void" else rust_type(m.return_type, model),
         )
         for m in cls.methods
+        if m.virtual or m.pure
     ]
-    return [*com[base], *own]
+    # A re-declared base method OVERRIDES its slot, it adds none: portcls's interfaces.hpp
+    # opens every interface with kcom.h's DEFINE_ABSTRACT_UNKNOWN() (QueryInterface, AddRef,
+    # Release again), and each Vtbl got the three twice -- 735 duplicate fields, and every
+    # thunk after the third pointing one slot off from the C++ layout.
+    inherited = {(s.name, len(s.params)) for s in com[base]}
+    return [*com[base], *(s for s in own if (s.name, len(s.params)) not in inherited)]
 
 
-def _render_module_interface(name: str, slots: list[ComSlot]) -> str:
+_ALIAS_DEFINE = re.compile(
+    r"(?m)^[ \t]*#[ \t]*define[ \t]+(\w+)\(([^)]*)\)[ \t]*\\?\s*"
+    r"(\w+)\(((?:[^()\n]|\([^()\n]*\))*)\)[ \t]*$"
+)
+
+
+@functools.cache
+def _sdk_defines(name: str) -> bool:
+    """Whether any SDK header `#define`s `name` or lists it as an enumerator."""
+    pat = re.compile(
+        rf"(?m)^\s*#\s*define\s+{re.escape(name)}\b|^\s*{re.escape(name)}\s*(?:=[^=]|,|$)"
+    )
+    return any(
+        pat.search(h.read_text(errors="replace"))
+        for h in sorted(_SDK_INCLUDE.rglob("*.h"))
+        if name.encode() in h.read_bytes()
+    )
+
+
+def _alias_methods(name: str, slots: list[ComSlot], header: Path | None) -> list[str]:
+    """portcls.h's `#define FindTranslatedPort(n) FindTranslatedEntry(CmResourceTypePort,
+    (n))`: a METHOD alias only the preprocessor knows, spelled as a method call on an
+    interface. cpp_lower expands it where clang saw it, but a call inside a compiled-out
+    DPRINT never reached clang, and the prelude's DPRINT! type-checks its arguments, so the
+    alias is also a method here: a wrapper over its slot, each parameter typed by the slot
+    position it lands in."""
+    if header is None or not header.is_file():
+        return []
+    by_name = {sl.name: sl for sl in slots}
+    out = []
+    for m in _ALIAS_DEFINE.finditer(header.read_text(errors="replace")):
+        alias, target = m.group(1), m.group(3)
+        sl = by_name.get(target)
+        if sl is None or alias in by_name:
+            continue
+        params = [p.strip() for p in m.group(2).split(",") if p.strip()]
+        args = [a.strip() for a in m.group(4).split(",")] if m.group(4).strip() else []
+        if len(args) != len(sl.params):
+            continue
+        typed: dict[str, str] = {}
+        call = []
+        for (_, ty), a in zip(sl.params, args, strict=True):
+            bare = a.strip("() ")
+            if bare in params:
+                typed[bare] = ty
+                call.append(bare)
+            elif re.fullmatch(r"\d+", bare) or (
+                # portcls.h aliases `CmResourceTypeAssignedResource`, which NO header defines:
+                # the C macro was dead until called, so the wrapper must be too.
+                re.fullmatch(r"[A-Za-z_]\w*", bare) and _sdk_defines(bare)
+            ):
+                call.append(f"({bare}) as _")
+            else:
+                break
+        else:
+            if set(typed) != set(params):
+                continue
+            own = ", ".join(f"{p}: {typed[p]}" for p in params)
+            ret = f" -> {sl.ret}" if sl.ret else ""
+            out.append(
+                f"    /// `#define {alias}(..) {target}(..)` ({header.name}).\n"
+                f"    pub unsafe fn {alias}(&mut self{', ' if own else ''}{own}){ret} {{\n"
+                f"        self.{target}({', '.join(call)})\n    }}"
+            )
+    return out
+
+
+def _render_module_interface(name: str, slots: list[ComSlot], header: Path | None = None) -> str:
     """`IFoo { lpVtbl }`, `IFooVtbl` and the call wrappers, in the island's own shape."""
     fields, calls = [], []
     for sl in slots:
@@ -231,6 +494,7 @@ def _render_module_interface(name: str, slots: list[ComSlot]) -> str:
             f'            None => panic!("{name}::{sl.name}: null vtable slot"),\n'
             "        }\n    }"
         )
+    calls += _alias_methods(name, slots, header)
     return "\n".join(
         [
             f"/// `{name}`: an interface the module declares in C++, laid out as WIDL would.",
@@ -240,7 +504,10 @@ def _render_module_interface(name: str, slots: list[ComSlot]) -> str:
             *fields,
             "}",
             "#[repr(C)]",
-            "#[derive(Copy, Clone)]",
+            # Debug too: the island's `#[derive(Debug)]` records embed a header interface
+            # (portcls's types_* hold an IDmaChannel, IPort, IMiniportWaveRTStream by value)
+            # and now find this definition in place of the island's.
+            "#[derive(Copy, Clone, Debug)]",
             f"pub struct {name} {{",
             f"    pub lpVtbl: *mut {name}Vtbl,",
             "}",
@@ -266,6 +533,8 @@ class Hierarchy:
         self.com = com or {}
         # Every type name the island defines (render_classes sets it): _nested_names.
         self.island_names: frozenset[str] = frozenset()
+        # Statics the crate's `port data` modules define `#[no_mangle]` (portcls's guid.cpp).
+        self.data_names: frozenset[str] = frozenset()
         # island struct -> its field names in order, for a brace-list static initializer.
         self.island_fields: dict[str, list[str]] = {}
         self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
@@ -276,13 +545,18 @@ class Hierarchy:
         # interfaces, not classes -- laid out here as WIDL would, and dispatched like the
         # island's (an implementing class gets a filled IZipVtbl, callers the impl wrappers).
         self.module_ifaces: dict[str, ClassModel] = {}
-        if self.com:
+        # To a fixpoint: an interface is one only once its base is (portcls's IPortTopology
+        # : IPort came first in declaration order, was refused, and became a "class").
+        changed = bool(self.com)
+        while changed:
+            changed = False
             for name, cls in list(self.by_short.items()):
                 slots = _module_interface_slots(cls, self.com, model)
                 if slots is not None:
                     self.com[name] = slots
                     self.module_ifaces[name] = cls
                     del self.by_short[name]
+                    changed = True
 
     def com_bases(self, cls: ClassModel) -> list[tuple[int, str]]:
         out = []
@@ -341,7 +615,15 @@ class Hierarchy:
             # CMemPropertyBag/CRegPropertyBag -- it needs a table of its own for the derived
             # destructors to dispatch through.
             return False
-        if cls.bases and short(cls.bases[0].name) in self.by_short:
+        if (
+            cls.bases
+            and short(cls.bases[0].name) in self.by_short
+            # A COM interface base's vptr is its lpVtbl -- slots only, no room for the
+            # destructor -- so a class with a virtual destructor over one (portcls's
+            # CUnknownImpl<IPortTopology, ..>, once the interfaces it CALLS are recorded) keeps
+            # a table of its own, as it did while the interface was the island's alone.
+            and short(cls.bases[0].name) not in self.module_ifaces
+        ):
             return not self.by_short[short(cls.bases[0].name)].polymorphic
         if cls.bases:
             tb = cpp_templates.template_base(cls.bases[0].name, lambda a: a)
@@ -537,6 +819,7 @@ def render_classes(
     hand_names: frozenset[str] = frozenset(),
     substrate: str = "",
     kernel: bool = False,
+    data_names: frozenset[str] = frozenset(),
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -551,6 +834,7 @@ def render_classes(
     h = Hierarchy(model, parse_com_vtbls(island))
     _close_implicit_copies(model, h)
     h.island_names = island_type_names(island)
+    h.data_names = data_names
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
@@ -572,14 +856,31 @@ def render_classes(
         _KM_HELPERS if kernel else _HELPERS,
         _allocator_helpers(model, kernel=kernel),
     ]
+    # A plain enum's member is bare in C++ and here. A SCOPED one never is: C++ names it only
+    # through its enum, and a glob-exported bare constant shadows every binding of that name
+    # in the crate -- usbhub3's `enum class HubIdKind { Device, .. }` made each parameter
+    # `Device: WDFDEVICE` a constant pattern, and `HubErrataGate { None }` turned every
+    # `None` into a u8. A translation that dropped the qualifier is E0425, which crate-repair's
+    # scoped_enum_member resolves where rustc proves no binding shadows it.
+    bare_unsafe = {
+        id(e): {n for n, _ in e.members if e.scoped or n in RUST_PRELUDE_NAMES} for e in model.enums
+    }
     for e in model.enums:
-        if re.search(rf"^\s*pub type {re.escape(e.name)}\b", island, re.M):
+        if e.name and re.search(rf"^\s*pub type {re.escape(e.name)}\b", island, re.M):
             # The island has it (mspaint's HITTEST, as c_uint): an i32 copy here made every
             # prelude alias of its members a type error, 255 of them.
             continue
         ty = rust_type(e.underlying, model)
-        out.append(f"pub type {e.name} = {ty};")
+        if e.name:
+            out.append(f"pub type {e.name} = {ty};")
         for name, val in e.members:
+            if e.name:
+                # `Enum_Member`, the name enum_member spells `Enum::Member` with (bindgen's).
+                out.append(f"pub const {e.name}_{name}: {e.name} = {val};")
+            if name in bare_unsafe.get(id(e), ()):
+                continue
+            if not e.name and re.search(rf"^\s*pub const {re.escape(name)}\b", island, re.M):
+                continue
             # The value is clang's, from the module's OWN header -- authoritative for this
             # module. A same-named constant in the -sys substrate is a different enum
             # (devmgr's restypes.h INTERFACE_TYPE has Vmcs, so MaximumInterfaceType = 17 where
@@ -590,10 +891,13 @@ def render_classes(
                 if re.search(rf"^pub const {re.escape(name)}\b", substrate, re.M)
                 else ""
             )
-            out.append(f"pub const {name}: {e.name} = {val};{note}")
+            out.append(f"pub const {name}: {e.name or ty} = {val};{note}")
         out.append("")
     for name in h.module_ifaces:
-        out.append(_render_module_interface(name, h.com[name]))
+        # Not h.by_short: a module interface is taken OUT of it (it is no class).
+        icls = next((c for q, c in model.classes.items() if short(q) == name), None)
+        header = _SDK_INCLUDE.parents[1] / icls.file if icls is not None and icls.file else None
+        out.append(_render_module_interface(name, h.com[name], header))
     for cls in model.classes.values():
         if short(cls.qualified) in h.module_ifaces:
             continue
@@ -878,11 +1182,7 @@ def _render_class(
     # A base or by-value member that a DEPENDENCY's cppapp laid out (msctfime's
     # CDefCompFrameGripper : cicero's CUIFGripper) may own a destructor this module cannot see,
     # and is not Copy there; deriving Copy over it fails to compile. Leaving Copy off is safe.
-    dep = h.dep_classes
-    from_dep = any(short(b.name) in dep for b in cls.bases) or any(
-        not f.static and short(f.c_type.replace("const", "").strip()) in dep for f in cls.fields
-    )
-    derive = "" if has_drop(cls, h) or from_dep else "#[derive(Clone, Copy)]\n"
+    derive = "#[derive(Clone, Copy)]\n" if _copyable(cls, h) else ""
     kw = "union" if cls.tag == "union" else "struct"
     repr_ = "C" if cls.pack is None else "C, packed" if cls.pack == 1 else f"C, packed({cls.pack})"
     lines = [
@@ -920,6 +1220,8 @@ def _render_class(
             rust_type(f.c_type, model, field=True), cls, h.island_names, frozenset(h.by_short)
         )
         lines.append(f"    pub {_ident(f.name)}: {ty},")
+        if _is_member_fn_ptr(f.c_type, model):
+            lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append("")
     if island_owned:
@@ -1217,6 +1519,23 @@ _ATL_OWNING = re.compile(
 )
 
 
+def _copyable(cls: ClassModel, h: Hierarchy, seen: frozenset[str] = frozenset()) -> bool:
+    """Whether `cls` derives Copy: nothing destroys it meaningfully, nothing a dependency
+    laid out is in it, and -- the part a per-class check missed -- every base it embeds is
+    Copy too. portcls's CUnknownImpl<..> is not, and the 23 classes deriving from it each
+    failed E0204."""
+    if cls.qualified in seen:
+        return True
+    dep = h.dep_classes
+    if any(short(b.name) in dep for b in cls.bases) or any(
+        not f.static and short(f.c_type.replace("const", "").strip()) in dep for f in cls.fields
+    ):
+        return False
+    if has_drop(cls, h):
+        return False
+    return all(_copyable(b, h, seen | {cls.qualified}) for _, b in h.module_bases(cls))
+
+
 def has_drop(cls: ClassModel, h: Hierarchy) -> bool:
     """A destructor with a body that does something, here or in any base or member."""
     if any(m.kind == "dtor" and m.body and not _empty_body(m) for m in cls.methods):
@@ -1432,8 +1751,13 @@ def _dynamic_cast_target(model: ModuleModel, name: str) -> bool:
 
 
 def _module_subclasses(h: Hierarchy, cls: ClassModel) -> list[ClassModel]:
+    """By RESOLVED base: portcls's CPortTopology names its base as written,
+    `CUnknownImpl<IPortTopology, ISubdevice, IPortEvents>`, never as the instance's name."""
     return [
-        c for c in h.by_short.values() if any(short(b.name) == short(cls.name) for b in c.bases)
+        c
+        for c in h.by_short.values()
+        if any(short(b.name) == short(cls.name) for b in c.bases)
+        or any(b is cls for _, b in h.module_bases(c))
     ]
 
 
@@ -2441,6 +2765,29 @@ def island_struct_fields(island: str) -> dict[str, list[str]]:
     return out
 
 
+@functools.cache
+def _module_object_macros(module_dir: str) -> dict[str, str | None]:
+    """`NAME -> expansion` for the module's own object-like `#define`s whose expansion is ONE
+    identifier or integer literal; None for a name defined two different ways."""
+    out: dict[str, str | None] = {}
+    d = _SDK_INCLUDE.parents[1] / module_dir
+    for f in sorted([*d.glob("*.cpp"), *d.glob("*.h"), *d.glob("*.hpp")]):
+        for m in re.finditer(
+            r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+"
+            r"([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)[ \t]*$",
+            f.read_text(errors="replace"),
+        ):
+            prev = out.get(m.group(1), m.group(2))
+            out[m.group(1)] = m.group(2) if prev == m.group(2) else None
+    return out
+
+
+def _module_macro_alias(v: str, cls: ClassModel | None) -> str | None:
+    if cls is None or not cls.file or not re.fullmatch(r"[A-Za-z_]\w*", v):
+        return None
+    return _module_object_macros(str(Path(cls.file).parent)).get(v)
+
+
 def _static_element(
     v: str, cls=None, model: ModuleModel | None = None, consts: dict[str, str] | None = None
 ) -> str | None:
@@ -2465,14 +2812,51 @@ def _static_element(
             owner = owner or next(
                 (c for c in model.classes.values() if c.name == ref.group(1)), None
             )
+            if owner is None and ref.group(1):
+                # A file-scope class ALIAS: usbhub3's state tables are written against
+                # `typedef HubMachine M;` (`&M::OnAwaitingAddDevice`).
+                owner = model.classes.get(_class_alias(ref.group(1), model, cls) or "")
             if owner is not None and owner.method(ref.group(2)):
                 return f"Some({short(owner.name)}::{ref.group(2)})"
             if owner is not None and any(f.static and f.name == ref.group(2) for f in owner.fields):
                 return f"(&raw const {short(owner.name)}__{ref.group(2)}) as _"
             return None
+        # A static member ARRAY named bare decays to its first element's address: usbhub3's
+        # states carry `ResetDiscards` (`static const HubEvent ResetDiscards[];`).
+        if re.fullmatch(r"[A-Za-z_]\w*", v) and any(
+            f.static and f.name == v and "[" in f.c_type for f in cls.fields
+        ):
+            return f"(&raw const {short(cls.name)}__{v}) as _"
+        # ...and so does a module GLOBAL array (portsm.cpp's file-static `IdleRequests[]`),
+        # rendered under its own name.
+        if re.fullmatch(r"[A-Za-z_]\w*", v) and any(
+            g.name == v and "[" in g.c_type for g in model.globals
+        ):
+            return f"(&raw const {v}) as _"
+    # An OR of flag constants (`SM_STATE_TAKES_REQUESTS | PSM_STATE_IDLE`, usbhub3's port
+    # states): the operands as written, one cast. Mixed operand types are a compile error
+    # that names them, never a silent value.
+    parts = [x.strip() for x in v.split("|")]
+    if len(parts) > 1 and all(
+        re.fullmatch(r"[A-Z_][A-Z0-9_]*|0[xX][0-9A-Fa-f]+|\d+", x) for x in parts
+    ):
+        return f"({' | '.join(parts)}) as _"
+    # A module enum's constant, scoped (`HubEvent::ResetRequested`) or not: cppapp renders
+    # its members as `Enum_Member` consts (ucx01000's `CrEvent_ControllerLost`).
+    e = re.fullmatch(r"([A-Za-z_]\w*)::([A-Za-z_]\w*)", v)
+    if e is not None and model is not None:
+        named = enum_member(e.group(1), e.group(2), model)
+        if named is not None:
+            return f"{named} as _"
     m = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
     if m is not None:
         return f"({m.group(1)}{m.group(2)}i64) as _"
+    alias = _module_macro_alias(v, cls)
+    if alias is not None:
+        # The module's own `#define HSM_PASSIVE SM_STATE_NEEDS_PASSIVE` (usbhub3's hubsm.cpp),
+        # #undef'd at the end of its TU, so no constant of that name exists anywhere: the
+        # expansion is what the C compiled.
+        return _static_element(alias, cls, model, consts)
     if re.fullmatch(r"[A-Z_][A-Z0-9_]*", v):  # an SDK constant (CW_USEDEFAULT): the island's
         return f"{v} as _"
     # A C enum constant (smengine's `SmEventRequest`): bindgen names it after its enum's tag,
@@ -2481,6 +2865,25 @@ def _static_element(
     if consts and re.fullmatch(r"[A-Za-z_]\w*", v) and v in consts:
         return f"{consts[v]} as _"
     return None
+
+
+def _class_alias(name: str, model: ModuleModel, cls=None) -> str | None:
+    """`typedef HubMachine M;` among the module's file-scope typedefs: the class `M` names.
+    Each .cpp may alias a different class to the same short name, so the class whose static
+    is being initialized wins; otherwise only an unambiguous alias is taken."""
+    targets = set()
+    for _file, text in model.typedefs:
+        m = re.fullmatch(
+            r"\s*typedef\s+(?:class\s+|struct\s+)?([A-Za-z_]\w*)\s+"
+            + re.escape(name)
+            + r"\s*;?\s*",
+            text,
+        )
+        if m is not None and m.group(1) in model.classes:
+            targets.add(m.group(1))
+    if cls is not None and cls.name in targets:
+        return cls.name
+    return targets.pop() if len(targets) == 1 else None
 
 
 def _static_member_init(
@@ -2500,6 +2903,13 @@ def _static_member_init(
         return "unsafe { core::mem::zeroed() }"
     if v in ("TRUE", "true"):
         return "true" if ty == "bool" else "1"
+    # `static_cast<USHORT>(DsmEvent::TimerFired)` (usbhub3's SmTimerEventId): the operand,
+    # rendered as an element, then cast to the static's type.
+    sc = re.fullmatch(r"static_cast\s*<[^<>]+>\s*\((.*)\)", v, re.S)
+    if sc is not None:
+        inner = _static_element(sc.group(1), cls, model, consts)
+        if inner is not None and inner.endswith(" as _"):
+            return f"({inner[: -len(' as _')]}) as {ty}"
     m = re.fullmatch(
         r"(?:\(\s*([A-Za-z_][\w ]*?)\s*\))?\s*\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v
     )
@@ -2524,7 +2934,13 @@ def _static_member_init(
         # `const SM_EVENT_INFO EventInfo[8] = { { "ControllerLost", SmEventRequest, FALSE }, ..}`
         elem_ty = arr.group(1)
         items = [e for e in _brace_items(b.group(1))]
-        rendered = [_struct_literal(cls, elem_ty, e, model, fields, consts) for e in items]
+        rendered = [
+            _struct_literal(cls, elem_ty, e, model, fields, consts)
+            if e.strip().startswith("{")
+            # An array of scalars (usbhub3's `HubEvent ResetDiscards[]`): each element alone.
+            else _static_element(e, cls, model, consts)
+            for e in items
+        ]
         whole = [r for r in rendered if r is not None]
         if len(whole) == len(rendered):
             return "[" + ", ".join(whole) + "]"
@@ -2582,18 +2998,26 @@ def _struct_literal(
     if b is None:
         return None
     names = (fields or {}).get(ty)
+    adj: list[str] = []
     if not names:
         mod = model.classes.get(ty) or next(
             (c for c in model.classes.values() if short(c.name) == ty), None
         )
         names = [f.name for f in mod.fields if not f.static] if mod is not None else None
+        # A member-function pointer's second word (`_is_member_fn_ptr`): zero, a non-virtual
+        # member's this-adjustment.
+        adj = [
+            f"__{f.name}_adj: 0"
+            for f in (mod.fields if mod is not None else [])
+            if not f.static and _is_member_fn_ptr(f.c_type, model)
+        ]
     if not names:
         return None
     rendered = [_static_element(e, cls, model, consts) for e in _brace_items(b.group(1))]
     if len(rendered) > len(names) or None in rendered:
         return None
     rendered += ["unsafe { core::mem::zeroed() }"] * (len(names) - len(rendered))
-    body = ", ".join(f"{n}: {r}" for n, r in zip(names, rendered, strict=True))
+    body = ", ".join([*(f"{n}: {r}" for n, r in zip(names, rendered, strict=True)), *adj])
     return f"{ty} {{ {body} }}"
 
 
@@ -2724,6 +3148,14 @@ def _fn_pointer_value(v: str, model: ModuleModel) -> str | None:
 
 
 def aggregate_static(g, h: Hierarchy, model: ModuleModel) -> str | None:
+    """The text zipper (_aggregate_static_text) where it can; clang's own layout of the
+    initializer (_init_tree_static) where it cannot: nested braces, a macro-built table."""
+    if getattr(g, "per_tu", False):
+        return None  # one name, several file-local objects: each TU renders its own
+    return _aggregate_static_text(g, h, model) or _init_tree_static(g, model)
+
+
+def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     """A module struct (or array of them) with a brace initializer, as a Rust static:
     positional C values zipped with the struct's DECLARED field order. The model, given
     `{ID_FREESEL, TOOL_FREESEL}`, invented the field names (`nCommand`, `nTool` for `id`,
@@ -2773,6 +3205,16 @@ def aggregate_static(g, h: Hierarchy, model: ModuleModel) -> str | None:
     rest = wide_lit.sub("", init)
     if '"' in rest or "'" in rest:
         return None
+    arrays = {
+        x.name: int(m.group(1))
+        for x in model.globals
+        if (m := re.fullmatch(r"[^\[]*\[(\d+)\]", x.c_type.strip()))
+    }
+    scalars = {
+        x.name: re.sub(r"\b(?:const|volatile|struct|class|union)\b", " ", x.c_type).strip()
+        for x in model.globals
+        if "[" not in x.c_type and not x.per_tu
+    }
 
     def split(text: str) -> list[str]:  # top-level commas; braces nest too
         out, depth, cur = [], 0, []
@@ -2787,13 +3229,23 @@ def aggregate_static(g, h: Hierarchy, model: ModuleModel) -> str | None:
 
     def one(text: str) -> str | None:
         text = text.strip()
+        sg = re.fullmatch(r"\{\s*STATICGUIDOF\s*\(\s*(\w+)\s*\)\s*\}", text)
+        if sg is not None and [f.name for f in fields] == ["Data1", "Data2", "Data3", "Data4"]:
+            return _static_guid(sg.group(1))
         if not (text.startswith("{") and text.endswith("}")):
             return None
         vals = [v.strip() for v in split(text[1:-1]) if v.strip()]
         if len(vals) > len(fields) or any("{" in v for v in vals):
             return None
+
+        def _scalar_text(v: str) -> str:
+            return _c_scalar(_strip_ns(v, model), model)
+
         parts = [
-            f"{_ident(f.name)}: {wv} as _"
+            f"{_ident(f.name)}: {dv}"
+            if (dv := _types_in(_data_static_value(v, arrays, f.c_type, scalars), model))
+            is not None
+            else f"{_ident(f.name)}: {wv} as _"
             if (wv := wide_value(v)) is not None
             else f"{_ident(f.name)}: {fn_value}"
             if (fn_value := _fn_pointer_value(v, model)) is not None
@@ -2804,10 +3256,12 @@ def aggregate_static(g, h: Hierarchy, model: ModuleModel) -> str | None:
             if _is_reference(f.c_type)
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(a.group(1), model)}) as _"
             if (a := re.fullmatch(r"&\s*(\w+)", v))
-            else f"{_ident(f.name)}: ({_c_sizeof(_strip_ns(v, model), model)}) as _"
+            else f"{_ident(f.name)}: ({_c_sizeof(_scalar_text(v), model)}) as _"
             for f, v in zip(fields, vals, strict=False)
         ]
-        if len(vals) < len(fields):
+        if len(vals) < len(fields) or any(
+            not f.static and _is_member_fn_ptr(f.c_type, model) for f in fields
+        ):
             parts.append("..unsafe { core::mem::zeroed() }")
         return f"{cls.name} {{ {', '.join(parts)} }}"
 
@@ -2961,7 +3415,11 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
             continue
         atl = atl_module_static(g, model)
         if atl is not None:
-            out.append(atl)
+            # A GUID `port data` already stores is the island's extern, not a second
+            # definition: portcls's copy of IID_IIrpTarget shadowed guid.cpp's through the
+            # prelude's explicit re-export (scan_extern_copy).
+            if g.name not in h.data_names:
+                out.append(atl)
             continue
         agg = aggregate_static(g, h, model)
         if agg is not None:
@@ -3139,6 +3597,10 @@ def _allocator_exports(model: ModuleModel) -> str:
         wide = re.sub(r"^(_Z(?:nw|na))j", r"\1y", i386)
         op, _, tag = role.partition(":")
         slug = re.sub(r"\W", "_", role)
+        # The operator by its SYMBOL, through a body-local extern: the translation defines it
+        # `#[no_mangle]` in whichever module its TU became (portcls's miniport_cpp_h), which
+        # cpp_classes neither imports nor can name (E0425 on all three arches). The C ABI is
+        # the contract: a `const T &` tag is a pointer, PVOID is `*mut c_void`.
         if op.startswith("new"):
             sig = (
                 f"n: usize, tag: *const core::ffi::c_void) -> {void}"
@@ -3146,18 +3608,79 @@ def _allocator_exports(model: ModuleModel) -> str:
                 else f"n: usize) -> {void}"
             )
             call = (
-                f"{fn}(n as _, core::mem::transmute(tag)) as {void}"
+                f'extern "C" {{ fn {fn}(n: usize, tag: *const core::ffi::c_void) -> {void}; }} '
+                f"{fn}(n, tag)"
                 if tag
-                else f"{fn}(n as _) as {void}"
+                else f'extern "C" {{ fn {fn}(n: usize) -> {void}; }} {fn}(n)'
             )
         else:
-            sig, call = f"p: {void})", f"{fn}(p as _)"
+            sig = f"p: {void})"
+            call = f'extern "C" {{ fn {fn}(p: {void}); }} {fn}(p)'
+
         out.append(
             f'#[cfg_attr(target_pointer_width = "32", export_name = "{i386}")]\n'
             f'#[cfg_attr(target_pointer_width = "64", export_name = "{wide}")]\n'
             f'pub unsafe extern "C" fn __cxx_export_{slug}({sig} {{ {call} }}'
         )
     return "\n".join(out) + "\n" if out else ""
+
+
+#: Names a bare enum constant must not take: a glob-exported `pub const None` shadows
+#: `Option::None` in every module of the crate (usbhub3's `enum class HubErrataGate {None}`).
+RUST_PRELUDE_NAMES = frozenset(
+    {"None", "Some", "Ok", "Err", "Option", "Result", "Box", "Vec", "String", "Default",
+     "Drop", "Copy", "Clone", "Send", "Sync", "Sized", "Fn", "FnMut", "FnOnce", "Iterator"}
+)  # fmt: skip
+
+
+def enum_member(enum: str, member: str, model: ModuleModel) -> str | None:
+    """How the crate names `Enum::Member`: `Enum_Member`, which every named enum carries --
+    bindgen's name for a header enum, and the renderer emits it for a module one. None when
+    `enum` is no enum of the module, or has no such member."""
+    e = next((x for x in model.enums if x.name and short(x.name) == enum), None)
+    if e is None or member not in {m for m, _ in e.members}:
+        return None
+    return f"{enum}_{member}"
+
+
+def enum_members_in(text: str, model: ModuleModel) -> str:
+    """Every `Enum::Member` of a module enum in `text`, spelled by `enum_member`."""
+    return re.sub(
+        r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",
+        lambda m: enum_member(m.group(1), m.group(2), model) or m.group(0),
+        text,
+    )
+
+
+def prelude_named_enum_members(rust: str, model: ModuleModel) -> str:
+    """A bare `Ok` / `Some` / `Err` that is not called is an ENUM MEMBER, never Rust's
+    constructor (uncalled, that is a fn item): usbhub3's `enum Verdict { Ok, .. }` is
+    written `Result = Ok;`, `== Ok`. The renderer withholds those bare names (they would
+    shadow Rust's prelude), so the use is spelled `Verdict_Ok` -- when exactly one module
+    enum has the member. `None` is left alone: bare, it is Option's as often as not."""
+    owners: dict[str, list[str]] = {}
+    for e in model.enums:
+        if e.name:
+            for n, _ in e.members:
+                if n in ("Ok", "Some", "Err"):
+                    owners.setdefault(n, []).append(short(e.name))
+    for n, es in owners.items():
+        if len(es) == 1:
+            rust = re.sub(rf"(?<![\w.:]){n}\b(?!\s*[(!:])", f"{es[0]}_{n}", rust)
+    return rust
+
+
+def _c_scalar(text: str, model: ModuleModel) -> str:
+    """A C++ scalar initializer as Rust: a module enum's scoped constant as cppapp renders it
+    (`HubFlag::ResetTtOnCancel` -> `HubFlag_ResetTtOnCancel`), and a C cast of one operand as
+    an `as` cast that keeps the cast's narrowing (`(ULONG)HubFlag::X` -> `(HubFlag_X as
+    ULONG)`), from usbhub3's hubregistry.cpp errata tables."""
+    text = enum_members_in(text, model)
+    return re.sub(
+        r"\(\s*([A-Z][A-Z0-9_]*)\s*\)\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)\b",
+        r"(\2 as \1)",
+        text,
+    )
 
 
 def _strip_ns(text: str, model: ModuleModel) -> str:
@@ -3925,6 +4448,167 @@ def system_statics(rust: str, model: ModuleModel) -> str:
     return rust
 
 
+_NAMED_LITERAL = re.compile(
+    r"(?m)^(?P<lhs>[ \t]*[^\n;=]*[^\n;=<>!]=[ \t]*)"
+    r"(?P<lit>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))(?P<cast>[ \t]+as[ \t]+\w+)?;"
+    r"(?P<gap>[ \t]*//[ \t]?)(?P<name>[A-Z][A-Za-z0-9_]*)[ \t]*$"
+)
+
+
+def named_literals(rust: str) -> str:
+    """`x = 1; // WdfExecutionLevelPassive` -> `x = WdfExecutionLevelPassive as _;`. The model
+    wrote the C's constant NAME in a comment and a number it RECALLED as the value; usbhub3 and
+    cdrom shipped wrong ones (WdfExecutionLevelPassive is 2, not 1; cdrom's GESN path sent
+    0x4D014 for IOCTL_SCSI_EXECUTE_IN, 0x1B0011). The name is the C's; spelling it makes rustc
+    the judge, and a name the crate cannot see fails loudly instead of shipping a guess. Only
+    an assignment statement (a comparison or an argument would need type inference this
+    cannot promise), never TRUE/FALSE/NULL, never a `const`/`static` item. Idempotent."""
+
+    def sub(m: re.Match) -> str:
+        if m.group("name") in ("TRUE", "FALSE", "NULL") or re.match(
+            r"\s*(?:pub\s+)?(?:const|static)\b", m.group("lhs")
+        ):
+            return m.group(0)
+        cast = m.group("cast") or " as _"
+        return (
+            f"{m.group('lhs')}{m.group('name')}{cast};{m.group('gap')}C name; was {m.group('lit')}"
+        )
+
+    return _NAMED_LITERAL.sub(sub, rust)
+
+
+def variadic_method_calls(rust: str, model: ModuleModel) -> str:
+    """`Text.Format(fmt, a, b)` -> `HubIdText_Format!(Text, fmt, a, b)` for a C++ member
+    declared with `...`. Stable Rust can neither define a variadic method nor call one, so
+    every such call is E0061 (usbhub3: 13); the class's hand-ported `Class_Method!` macro (in
+    the module prelude) does what the C body does with the arguments in hand. Only a method
+    NAME no other class declares, so the receiver's class is certain. The receiver is a
+    place: a local, `(*p)`, or a `.field` chain of either."""
+    names: dict[str, list[tuple[str, Method]]] = {}
+    for c in model.classes.values():
+        for m in c.methods:
+            names.setdefault(m.rust_name or m.name, []).append((c.name, m))
+    for name, owners in sorted(names.items()):
+        if len(owners) != 1 or not owners[0][1].variadic:
+            continue
+        cls = owners[0][0]
+        call = re.compile(
+            rf"(?<![\w.:])((?:\(\*\w+\)|[A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*)\.{re.escape(name)}\s*\("
+        )
+        out, pos = [], 0
+        for m in call.finditer(rust):
+            if m.start() < pos:
+                continue
+            open_paren = m.end() - 1
+            depth, close = 0, -1
+            for i in range(open_paren, len(rust)):
+                depth += (rust[i] == "(") - (rust[i] == ")")
+                if depth == 0:
+                    close = i
+                    break
+            if close < 0:
+                continue
+            args = rust[open_paren + 1 : close]
+            out.append(rust[pos : m.start()] + f"{cls}_{name}!({m.group(1)}, {args.strip()})")
+            pos = close + 1
+        rust = "".join(out) + rust[pos:]
+    return rust
+
+
+def declaring_macro_statements(rust: str) -> str:
+    """`DECLARE_CONST_UNICODE_STRING!(UxdName, s);` as a STATEMENT -> `let UxdName:
+    UNICODE_STRING = DECLARE_CONST_UNICODE_STRING!(UxdName, s);`. The C macro DECLARES its first
+    argument; the Rust one (win32macros) is an expression, so the statement form the model
+    copied from the C declared nothing and every later `&UxdName` was E0425 (usbhub3,
+    hubregistry). Idempotent: the rewritten line no longer starts with the macro."""
+    return re.sub(
+        r"(?m)^([ \t]*)(DECLARE_CONST_UNICODE_STRING!\(\s*([A-Za-z_]\w*)\s*,)",
+        r"\1let \3: UNICODE_STRING = \2",
+        rust,
+    )
+
+
+def typed_returns(rust: str, model: ModuleModel) -> str:
+    """Give a method head the return type its C declares when the model left it off. A method
+    declared through a function typedef (`static EVT_WDFDEVICE_WDM_IRP_PREPROCESS EvtShutdown;`)
+    was lowered as `void` until cpp_model read the desugared type, and the bodies banked before
+    that fix end in `return STATUS_SUCCESS;` under a head with no `->` -- right body, wrong
+    head, every KMDF callback slot an E0308. Only when the body returns a VALUE, which no
+    unit-returning head can be right about. Idempotent; $0 (replayed bodies)."""
+    for cls in model.classes.values():
+        for meth in cls.methods:
+            ret = " ".join(meth.return_type.split())
+            if not ret or ret == "void" or meth.kind != "method":
+                continue
+            name = meth.rust_name or meth.name
+            for imp in list(re.finditer(rf"(?m)^impl {re.escape(cls.name)} \{{", rust)):
+                lo = imp.end() - 1
+                hi = _fn_end(rust, lo)
+                head = re.compile(
+                    rf"(?m)^\s*pub unsafe (?:extern \"(?:system|C)\" )?fn {re.escape(name)}\s*\("
+                )
+                m = head.search(rust, lo, hi)
+                if m is None:
+                    continue
+                close = m.end() - 1
+                depth = 0
+                for i in range(close, hi):
+                    depth += (rust[i] == "(") - (rust[i] == ")")
+                    if depth == 0:
+                        close = i
+                        break
+                brace = rust.find("{", close)
+                if brace < 0 or rust[close + 1 : brace].strip():
+                    continue  # already typed (or a where-clause): not this shape
+                body_end = _fn_end(rust, brace)
+                body = rust[brace:body_end]
+                # Told `void`, the model also DISCARDED the C's value: `let _ = STATUS_SUCCESS;
+                # return;` for `return STATUS_SUCCESS;` (EvtArmWakeFromS0). Restore it.
+                fixed = re.sub(r"(?m)^([ \t]*)let _ = ([^;]+);\s*return;", r"\1return \2;", body)
+                if fixed == body and not re.search(r"\breturn\s+[^;\s]", body):
+                    continue
+                rt = rust_type(ret, model)
+                rust = (
+                    rust[: close + 1]
+                    + f" -> {rt}"
+                    + rust[close + 1 : brace]
+                    + fixed
+                    + rust[body_end:]
+                )
+    return rust
+
+
+def unthis_free_functions(rust: str, model: ModuleModel) -> str:
+    """Drop a `this_` the model invented on a FREE function. desccheck's
+    `static VOID NTAPI StartCheck(const HubDescContext* Ctx, Verdict* Result)` came back as
+    `fn StartCheck(this_: *mut HubDescContext, Ctx, Result)` -- the class conventions in its
+    prompt, generalized to a free function whose first parameter is a class pointer -- and
+    all 17 callers, passing the C's two arguments, failed. Only when the body never reads
+    `this_`: then the parameter is provably surplus, and its removal restores the C's
+    arity exactly. Idempotent."""
+    free = {f.name for f in model.functions} - {
+        f"{c.name}__{m.rust_name or m.name}" for c in model.classes.values() for m in c.methods
+    }
+    for name in sorted(free):
+        for m in reversed(
+            list(
+                re.finditer(
+                    rf"\bfn {re.escape(name)}\s*\(\s*"
+                    r"(this_\s*:\s*\*(?:mut|const)\s+[\w:]+\s*,?\s*)",
+                    rust,
+                )
+            )
+        ):
+            semi, brace = rust.find(";", m.end()), rust.find("{", m.end())
+            if brace < 0 or 0 <= semi < brace:
+                continue  # a declaration: no body to prove `this_` unused
+            body = rust[brace : _fn_end(rust, m.end())]
+            if re.search(r"\bthis_\b", body):
+                continue
+            rust = rust[: m.start(1)] + rust[m.end(1) :]
+    return rust
+
+
 def unthis_globals(rust: str, model: ModuleModel) -> str:
     """`(*this_).selectionModel` -> `selectionModel` where `selectionModel` is a module
     GLOBAL and no class has a field of that name: the lowered C says `selectionModel.x`,
@@ -3959,6 +4643,75 @@ def qualify_static_calls(rust: str, model: ModuleModel) -> str:
         return f"{next(iter(owners[m.group(1)]))}::{m.group(0)}"
 
     return re.sub(rf"(?<![\w.:>])({alt})\s*\(", fix, rust)
+
+
+def _static_owners(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
+    """Static method name -> the Rust type that declares it, for `cls` and its bases. A
+    name two different bases declare is ambiguous (as in C++) and left out."""
+    found: dict[str, set[str]] = {}
+    seen: set[str] = set()
+
+    def walk(c: ClassModel) -> None:
+        if c.name in seen:
+            return
+        seen.add(c.name)
+        for m in c.methods:
+            if m.static:
+                found.setdefault(m.rust_name or m.name, set()).add(short(c.name))
+        for b in c.bases:
+            base = model.classes.get(b.name)
+            if base is not None:
+                walk(base)
+
+    walk(cls)
+    own = {m.rust_name or m.name for m in cls.methods if m.static}
+    return {
+        n: short(cls.name) if n in own else next(iter(o))
+        for n, o in found.items()
+        if n in own or len(o) == 1
+    }
+
+
+_IMPL_HEAD = re.compile(r"(?m)^impl\s+(\w+)\s*\{[ \t]*$")
+
+
+def inherited_static_calls(rust: str, model: ModuleModel) -> str:
+    """Inside `impl Cls`, a call to a STATIC member of Cls or of one of its bases names its
+    owner. usbhub3's state handlers call smengine.h's `SmHandled()` / `SmTransition(&S)`
+    (statics of `SmMachine<M, E>`) bare or as `(*this_).__base0.SmUnhandled()`: 615
+    E0599s, because Deref reaches a base's METHODS but an associated fn has no receiver.
+    Four instantiations declare them, so `qualify_static_calls` (one owner module-wide)
+    cannot choose; the enclosing impl's class does. A receiver is dropped only when it is a
+    plain `this_` / `self` place, which has no effect to lose."""
+    by_rust = {short(c.name): c for c in model.classes.values()}
+    out, pos = [], 0
+    for head in _IMPL_HEAD.finditer(rust):
+        if head.start() < pos:
+            continue
+        cls = by_rust.get(head.group(1))
+        end = rust.find("\n}", head.end())
+        if cls is None or end < 0:
+            continue
+        owners = _static_owners(cls, model)
+        if not owners:
+            continue
+        alt = "|".join(sorted(map(re.escape, owners), key=len, reverse=True))
+        body = rust[head.end() : end]
+        body = re.sub(
+            rf"(?:\(\*this_\)|\(\*self\)|this_|self)(?:\.__base\d+)*\.({alt})\s*\(",
+            lambda m, owners=owners: f"{owners[m.group(1)]}::{m.group(1)}(",
+            body,
+        )
+
+        def bare(m: re.Match, body: str = body, owners: dict = owners) -> str:
+            if re.search(r"\bfn\s+$", body[max(0, m.start() - 8) : m.start()]):
+                return m.group(0)
+            return f"{owners[m.group(1)]}::{m.group(0)}"
+
+        body = re.sub(rf"(?<![\w.:>])({alt})\s*\(", bare, body)
+        out.append(rust[pos : head.end()] + body)
+        pos = end
+    return "".join(out) + rust[pos:]
 
 
 def _reached_by_calls(model: ModuleModel, ext: list[ClassModel]) -> set[tuple[str, str]]:
@@ -4010,12 +4763,20 @@ def _reached_by_calls(model: ModuleModel, ext: list[ClassModel]) -> set[tuple[st
 def static_paths(rust: str, model: ModuleModel) -> str:
     """`CPaintToolBar__ToolBarWndProc` (the synthetic unit's name for a static method, used
     as a VALUE -- a window procedure pointer) -> `CPaintToolBar::ToolBarWndProc`, its name
-    after assembly. Only for static methods: an instance method has no such value form."""
+    after assembly. An INSTANCE method has a value form too: C++'s `&Cls::Method` member
+    pointer, laid out as `Option<unsafe fn(&mut Cls, ..)>`, which `Cls::Method` coerces to
+    (usbhub3's `AtPassive(&DeviceMachine::ReportMissingAndLeave)`, 41 E0425). A name that is
+    also a static MEMBER (`DeviceMachine__Enumerating`, a state) is that static, never a
+    method."""
+    static_members = {
+        f"{c.name}__{f.name}" for c in model.classes.values() for f in c.fields if f.static
+    }
     pairs = {
         f"{c.name}__{m.rust_name or m.name}": f"{c.name}::{m.rust_name or m.name}"
         for c in model.classes.values()
         for m in c.methods
-        if m.static
+        if (m.static or m.kind == "method")
+        and f"{c.name}__{m.rust_name or m.name}" not in static_members
     }
     if not pairs:
         return rust
@@ -4062,6 +4823,102 @@ def c_linkage_statics(rust: str, model: ModuleModel) -> str:
             flags=re.M,
         )
     return rust
+
+
+def interface_paths(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
+    """Each COM interface `cls` derives from -> the field path of its subobject, as cppapp
+    lays bases out (`__baseK` in declaration order, nested through non-interface bases such
+    as portcls's `CUnknownImpl<IPortTopology, ISubdevice, IPortEvents>`). An interface's own
+    ancestors share its subobject; the FIRST base reaching one wins, as C++'s conversion of
+    `this` to an ambiguous `IUnknown*` is spelled through the primary base everywhere."""
+    out: dict[str, str] = {}
+
+    def ancestors(i: ClassModel, path: str) -> None:
+        out.setdefault(i.name, path)
+        for b in i.bases:
+            a = model.classes.get(short(b.name))
+            if a is not None:
+                ancestors(a, path)
+
+    def walk(c: ClassModel, prefix: str, seen: frozenset[str]) -> None:
+        for k, b in enumerate(c.bases):
+            sub = model.classes.get(short(b.name))
+            if sub is None or sub.name in seen:
+                continue
+            path = f"{prefix}__base{k}"
+            if _is_interface(sub):
+                ancestors(sub, path)
+            else:
+                walk(sub, path + ".", seen | {sub.name})
+
+    walk(cls, "", frozenset({cls.name}))
+    return out
+
+
+_THIS_BASE = re.compile(
+    r"addr_of_mut!\(\(\*this_\)\.((?:__base\d+\.)*__base\d+)\)"
+    r"(?P<cast>\)?\s*as\s+(?:\*mut\s+(?P<ptr>\w+)|(?P<td>P[A-Z0-9_]+)\b))?"
+)
+
+
+def secondary_base_casts(rust: str, model: ModuleModel) -> str:
+    """`PSUBDEVICE(this)` inside a class with several COM interfaces is the address of the
+    ISubdevice SUBOBJECT, not of the object: each interface has its own vptr. Workers spelled
+    every such cast `addr_of_mut!((*this_).__base0.__base0)`, the primary interface, and
+    portcls shipped it in all eight multi-interface classes (21 sites): PcRegisterSubdevice
+    then called ISubdevice methods through IPortTopology's vtable, so ac97's topology never
+    registered on amd64, and on i386 the arity mismatch of those stdcall slots unbalanced the
+    stack until InstallSubdevice returned to 0 (BUGCHECK 0x1E at EIP 0).
+
+    The right subobject is read off the cast where the worker kept its type (`as PSERVICESINK`,
+    `as *mut ISubdevice`), else off the QueryInterface branch it answers (`IID_ISubdevice`).
+    A site naming no interface of the class is left as written."""
+    impl = re.compile(r"(?m)^impl (\w+) \{\n")
+    marks = list(impl.finditer(rust))
+    if not marks:
+        return rust
+    out = [rust[: marks[0].start()]]
+    for n, m in enumerate(marks):
+        end = marks[n + 1].start() if n + 1 < len(marks) else len(rust)
+        block = rust[m.start() : end]
+        cls = model.classes.get(m.group(1))
+        paths = interface_paths(cls, model) if cls is not None else {}
+        if len(set(paths.values())) > 1:
+            block = _fix_block(block, paths)
+        out.append(block)
+    return "".join(out)
+
+
+def _iface_of(name: str, paths: dict[str, str]) -> str | None:
+    """`ISubdevice` or its pointer typedef `PSUBDEVICE` -> the interface's model name."""
+    for i in paths:
+        if name == i or name.upper() == "P" + i[1:].upper():
+            return i
+    return None
+
+
+def _fix_block(block: str, paths: dict[str, str]) -> str:
+    def repl(m: re.Match) -> str:
+        named = m.group("ptr") or m.group("td")
+        if named in ("PVOID", "c_void"):
+            named = None  # `as PVOID` says nothing about which subobject
+        iface = _iface_of(named, paths) if named else None
+        if iface is None and named is None:
+            # Untyped (`as PVOID`): the QueryInterface branch this site answers.
+            head = block[: m.start()]
+            ifs = list(re.finditer(r"\bif\b", head))
+            cond = head[ifs[-1].start() :] if ifs else ""
+            cond = cond[: cond.find("{")] if "{" in cond else cond
+            hits = {paths[i] for i in re.findall(r"IID_(\w+)", cond) if i in paths}
+            if len(hits) == 1:
+                path = hits.pop()
+                return m.group(0).replace(m.group(1), path, 1)
+            return m.group(0)
+        if iface is None:
+            return m.group(0)
+        return m.group(0).replace(m.group(1), paths[iface], 1)
+
+    return _THIS_BASE.sub(repl, block)
 
 
 def ccomptr_new_addrefs(rust: str) -> str:
@@ -4227,6 +5084,8 @@ def _class_api(cls: ClassModel, h: Hierarchy, model: ModuleModel) -> str:
     for f in cls.fields:
         if not f.static:
             lines.append(f"    pub {_ident(f.name)}: {rust_type(f.c_type, model, field=True)},")
+            if _is_member_fn_ptr(f.c_type, model):
+                lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append(f"// methods, called on a `{cls.name}` object `o` as `o.m(args)`:")
     reached = external_reached(model) if cls.external else set()

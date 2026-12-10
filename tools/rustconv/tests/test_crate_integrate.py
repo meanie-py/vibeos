@@ -325,6 +325,25 @@ def test_bound_fn_pointer_expect_becomes_unchecked():
     assert '(*d).Other.expect("non-null function pointer");' in out  # stored, not called
 
 
+def test_bound_fn_pointer_unwrap_becomes_unchecked_only_when_called_in_that_fn():
+    """usbhub3's C++ member-pointer calls: `(this->*m_Then)()` came back as a bound `.unwrap()`.
+    A name called only in a LATER fn does not vouch for this one."""
+    from rustconv.crate_integrate import unchecked_fn_pointer_calls
+
+    src = (
+        "    pub unsafe fn EnterPassiveStep(&mut self) -> SM_RESULT {\n"
+        "        let Then = (*this_).m_Then.unwrap();\n"
+        "        return Then(&mut *obj);\n    }\n"
+        "    pub unsafe fn Other(&mut self) {\n"
+        "        let x = (*this_).m_Count.unwrap();\n        store(x);\n    }\n"
+        "    pub unsafe fn Later(&mut self) {\n        x(1);\n    }\n"
+    )
+    out, n = unchecked_fn_pointer_calls(src)
+    assert n == 1
+    assert "let Then = (*this_).m_Then.unwrap_unchecked();" in out
+    assert "let x = (*this_).m_Count.unwrap();" in out  # called only in Later: left alone
+
+
 def test_rewrapped_fn_pointer_expect_becomes_unchecked():
     from rustconv.crate_integrate import unchecked_fn_pointer_calls
 
@@ -362,3 +381,48 @@ def test_a_path_or_method_call_is_not_the_c_macro():
     out, fixed = fix_macro_calls(src, {"max"}, set())
     assert out == "let n = core::cmp::max(a, b); let m = x.max(y); let k = max!(p, q);\n"
     assert fixed == ["max×1"]
+
+
+def test_a_sibling_import_of_a_name_the_file_now_defines_is_dropped(tmp_path):
+    """portcls's port_topology kept `use crate::portcls::port_dmus_cpp_h::InterfaceGuids;`
+    after its own file-local `InterfaceGuids` came back: E0255."""
+    from rustconv.crate_integrate import drop_stale_sibling_imports
+
+    code = (
+        "use crate::portcls::port_dmus_cpp_h::InterfaceGuids;\n"
+        "pub static mut InterfaceGuids: [GUID; 2] = [];\n"
+    )
+    owners = {"InterfaceGuids": {"crate::portcls::port_dmus_cpp_h"}}
+    out, notes = drop_stale_sibling_imports(code, tmp_path, owners, set())
+    assert out == "pub static mut InterfaceGuids: [GUID; 2] = [];\n" and notes
+    # A file that does NOT define it keeps the import.
+    other = "use crate::portcls::port_dmus_cpp_h::InterfaceGuids;\nfn f() {}\n"
+    assert drop_stale_sibling_imports(other, tmp_path, owners, set())[0] == other
+
+
+def test_an_extern_guess_at_a_sibling_function_is_dropped_for_the_import(tmp_path):
+    """portcls: seven files declared `extern "C" { fn cxx_operator_new(size: usize, a: u32,
+    b: u32) .. }` -- each a different guess -- beside miniport.cpp's real definition."""
+    from rustconv.crate_integrate import integrate
+
+    src_dir = tmp_path / "src"
+    (src_dir / "m").mkdir(parents=True)
+    (src_dir / "prelude.rs").write_text("")
+    (src_dir / "lib.rs").write_text("pub mod prelude;\npub mod m;\n")
+    (src_dir / "m" / "mod.rs").write_text("pub mod alloc;\npub mod user;\n")
+    (src_dir / "m" / "alloc.rs").write_text(
+        '#[no_mangle]\npub unsafe extern "C" fn cxx_operator_new(s: usize, p: POOL_TYPE, t: u32)'
+        " -> PVOID {\n    core::ptr::null_mut()\n}\n"
+    )
+    user = (
+        "use crate::prelude::*;\n"
+        'extern "C" {\n    fn cxx_operator_new(size: usize, a: usize, b: usize) -> *mut c_void;\n}\n'
+        "pub unsafe fn f() { cxx_operator_new(8, 0, 0); }\n"
+    )
+    out, report = integrate(user, tmp_path, module="user")
+    assert "fn cxx_operator_new(size" not in out
+    assert "cxx_operator_new" in report.dropped_provided
+    assert "use crate::m::alloc::cxx_operator_new;\n" in out
+    # Idempotent: a second integrate neither re-adds nor drops it.
+    again, _ = integrate(out, tmp_path, module="user")
+    assert again == out

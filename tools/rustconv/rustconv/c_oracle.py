@@ -121,12 +121,29 @@ def _words(args: str) -> list[str]:
     return re.findall(r'"[^"]*"|[^\s"]+', re.sub(r"#[^\n]*", "", args))
 
 
-def source_lists(text: str, *, all_lists: bool = False) -> dict[str, list[str]]:
+def source_lists(
+    text: str,
+    *,
+    all_lists: bool = False,
+    conditional: dict[int, tuple[str, list[str]]] | None = None,
+) -> dict[str, list[str]]:
     """Each `list(APPEND V ..)` / `set(V ..)` holding a flipped TU -> its pre-flip entries
-    (every such list with `all_lists`)."""
+    (every such list with `all_lists`).
+
+    `conditional`: an APPEND inside an `if()` is NOT merged into the result (which the
+    oracle states unconditionally) but recorded here, by its index in `commands(text)`, so
+    the oracle can append it in place under the same condition. Merging it hoisted
+    uxtheme's `if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600) list(APPEND SOURCE pngsup.cpp)`
+    out of its `if`: uxtheme_c compiled pngsup.cpp on a 0x502 build, whose import branch
+    has no gdiplus, and failed to link on GdipAlloc."""
     lists: dict[str, list[str]] = {}
     flipped: set[str] = set()
-    for cmd in commands(text):
+    depth = 0
+    for index, cmd in enumerate(commands(text)):
+        if cmd.name == "if":
+            depth += 1
+        elif cmd.name == "endif":
+            depth -= 1
         m = re.match(r"\s*(?:APPEND\s+)?([A-Za-z_]\w*)", cmd.args)
         if cmd.name not in ("list", "set") or m is None:
             continue
@@ -143,6 +160,10 @@ def source_lists(text: str, *, all_lists: bool = False) -> dict[str, list[str]]:
             # All of the flip's rust_*.c scaffolding: netsh's oracle compiled
             # rust_varargs_shim.c, whose trampolines redefine netsh.c's own variadics.
             entries += [w for w in _words(line) if not Path(w).name.startswith("rust_")]
+        if conditional is not None and depth > 0 and cmd.name == "list":
+            conditional[index] = (var, entries)
+            lists.setdefault(var, [])
+            continue
         lists.setdefault(var, []).extend(entries)
     return {v: lists[v] for v in lists if v in flipped or all_lists}
 
@@ -216,7 +237,8 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
     `foreign`: static libraries OTHER modules oracle (`cicero` has `cicero_c`). An oracled
     target linking one links its C copy: msctf_c linked `cicero`, whose TUs are all Rust now
     and export no C++ symbols, and failed on `operator new(.., CicNoThrow const&)`."""
-    lists = source_lists(cml)
+    conditional: dict[int, tuple[str, list[str]]] = {}
+    lists = source_lists(cml, conditional=conditional)
     inline = inline_sources(cml)
     interface = interface_sources(cml)
     for target, entries in interface.items():
@@ -254,7 +276,7 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
     # A list the oracle names that the flip did NOT touch is copied too: the cargo flip
     # deletes `list(APPEND PCH_SKIP_SOURCE .._stubs.c)` along with the sources, so imagehlp_c
     # read an empty ${PCH_SKIP_SOURCE}, lost spec2def's stubs, and failed to link.
-    every = source_lists(cml, all_lists=True)
+    every = source_lists(cml, all_lists=True, conditional=conditional)
     used = {
         v
         for cmd in cmds
@@ -263,6 +285,18 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         if v in every and v not in lists
     }
     lists = {**lists, **{v: every[v] for v in used}}
+    # ... and, transitively, a list one of THOSE names: rpcrt4's PCH_SKIP_SOURCE holds
+    # ${RPCRT4_SEH_SOURCE}, which the flip emptied, so the oracle lost cstub.c, ndr_stubless.c
+    # and rpc_server.c while still configuring and linking (the C was simply absent).
+    grew = True
+    while grew:
+        grew = False
+        for entries in list(lists.values()):
+            for e in entries:
+                for v in re.findall(r"\$\{(\w+)\}", e):
+                    if v in every and v not in lists:
+                        lists[v] = every[v]
+                        grew = True
 
     defined = _defined_targets(cml)
 
@@ -278,11 +312,25 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         return oracle.get(word, word)
 
     body: list[str] = []
-    for cmd in cmds:
+    for index, cmd in enumerate(cmds):
         if cmd.name in _CONTROL:
             body.append(f"{cmd.name}({cmd.args.strip()})")
             continue
+        if index in conditional:
+            var, entries = conditional[index]
+            if var in lists and entries:
+                body.append(f"list(APPEND {var}_C_ORACLE {' '.join(entries)})")
+            continue
         target = _target_of(cmd)
+        if cmd.name == "set_source_files_properties" and any(
+            f"${{{v}}}" in cmd.args for v in lists
+        ):
+            # Per-SOURCE configuration of a copied list names no target, so the target filter
+            # below dropped it: rpcrt4's oracle compiled its RPC-contract TUs without
+            # _USE_NATIVE_SEH, i.e. with every __EXCEPT dead -- not the C that shipped.
+            words = [r for w in _words(cmd.args) if (r := rewrite(w)) is not None]
+            body.append(f"{cmd.name}({' '.join(words)})")
+            continue
         if cmd.name in _SKIP or cmd.name.startswith("rust_") or target not in oracle:
             continue
         raw = _words(cmd.args)
@@ -336,9 +384,26 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         "# the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only",
         "# on request (`ninja <target>_c`), never shipped.",
     ]
-    for v, entries in sorted(lists.items()):
+    # Dependency order, then by name: CMake expands ${X} when set() runs, so a list naming
+    # another must come after it (PCH_SKIP_SOURCE after RPCRT4_SEH_SOURCE, not before).
+    order: list[str] = []
+
+    def visit(v: str) -> None:
+        if v in order:
+            return
+        order.append("")  # placeholder against a cycle
+        for e in lists[v]:
+            for w in re.findall(r"\$\{(\w+)\}", e):
+                if w in lists and w != v:
+                    visit(w)
+        order.remove("")
+        order.append(v)
+
+    for v in sorted(lists):
+        visit(v)
+    for v, entries in ((v, lists[v]) for v in order):
         head.append(f"set({v}_C_ORACLE")
-        head += [f"    {e}" for e in entries]
+        head += [f"    {rewrite(e) or e}" for e in entries]
         head.append(")")
     return "\n".join(head + body) + "\n"
 
@@ -439,6 +504,19 @@ def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
                 out.append(line)
                 line = f"{indent})"
         out.append(line)
+    # A TU flipped BEFORE the text being reflipped was written has no source-list entry to
+    # mark: jscript's decode.c was already Rust (linked as `${JSCRIPT_RUST_LIB}`, a Rust
+    # piece the oracle drops) when it went to cargo, so jscript_c linked without
+    # decode_source. Put it back, flipped, at the head of the first flipped list.
+    named = {f.group(1) for ln in old.splitlines() if (f := _FLIPPED.match(ln))}
+    for ln in old.splitlines():
+        if not ln.lstrip().startswith("#"):
+            named |= set(re.findall(r"[\w./${}-]+", ln))
+    missing = sorted(flipped - named)
+    first = next((i for i, ln in enumerate(out) if _FLIPPED.match(ln)), None)
+    if missing and first is not None:
+        indent = out[first][: len(out[first]) - len(out[first].lstrip())]
+        out[first:first] = [f"{indent}# {m}  # replaced by Rust" for m in missing]
     return "\n".join(out) + "\n"
 
 

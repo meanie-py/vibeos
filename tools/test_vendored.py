@@ -1,12 +1,23 @@
-"""Unit tests for the vendored-C registry (tools/vendored.py + vendor.yaml).
+"""Unit tests for the vendored-C registry (vendor.yaml).
 
 The registry's whole job is to be the ONE answer to "is this C ours to translate", so
 the tests that matter are the ones proving it can say NO — a check that cannot fail is
 worse than no check, because green stops anyone looking again.
+
+The model (`load`, `Registry`, `RegistryError`) is tools/vendored.py. The audit is the
+native lint rule `vendored_registry` and the writers and reports are `tools/codegen
+vendored`; the helpers below run those on a fixture's `reg.repo`, so these tests check
+what actually ships. Tests of functions with no CLI of their own (the structural check,
+licence-text extraction, the grant gate's accepted direction) live with the Rust
+(vibeos_codegen::vendor_audit, vibeos-lint's vendored_registry rule).
 """
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -14,6 +25,113 @@ import pytest
 import vendored
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from tests.qemu.cli import rustlints  # noqa: E402
+
+_RULE = "vendored_registry"
+
+
+def check(reg: vendored.Registry) -> list[str]:
+    """The rule's problem LINES for `reg.repo` ([] when it passes). The runner sorts its
+    output, so a multi-line problem comes back as separate lines: assert on substrings
+    that share a line of the problem."""
+    cp = subprocess.run(
+        [str(rustlints.ensure(REPO)), "--root", str(reg.repo), "--rules", _RULE],
+        capture_output=True,
+        text=True,
+    )
+    assert cp.returncode == 0 and not cp.stderr.strip(), cp.stderr
+    lines = [ln.split("\t", 1)[1] for ln in cp.stdout.splitlines() if ln.startswith(_RULE + "\t")]
+    return [
+        ln
+        for ln in lines
+        if not ln.startswith("[vendored] ")
+        and "vendor.yaml is the source of truth" not in ln
+        and ln.strip()
+    ]
+
+
+_REPO_RUNS: dict[tuple[str, ...], subprocess.CompletedProcess] = {}
+
+
+def _vendored(reg: vendored.Registry, *argv: str) -> subprocess.CompletedProcess:
+    """`tools/codegen vendored ARGV --repo <reg.repo>`. A read-only run over the real repo
+    is made once per session: REPO does not change under the tests, and each is a full
+    inventory of it."""
+    cmd = [str(REPO / "tools/codegen"), "vendored", *argv, "--repo", str(reg.repo)]
+    cached = reg.repo.resolve() == REPO and "--write-stamps" not in argv
+    if cached and tuple(argv) in _REPO_RUNS:
+        return _REPO_RUNS[tuple(argv)]
+    cp = subprocess.run(cmd, capture_output=True, text=True)
+    if cached:
+        _REPO_RUNS[tuple(argv)] = cp
+    return cp
+
+
+def write_stamps(reg: vendored.Registry) -> list[str]:
+    """Stamps written (`path`) and orphans removed (`removed path`), as the CLI reports."""
+    cp = _vendored(reg, "--write-stamps")
+    assert cp.returncode == 0, cp.stderr
+    return [ln.strip().removeprefix("wrote ") for ln in cp.stdout.splitlines() if ln.strip()]
+
+
+def notices(reg: vendored.Registry) -> str:
+    cp = _vendored(reg, "--notices")
+    assert cp.returncode == 0, cp.stderr
+    return cp.stdout.removesuffix("\n")  # print() added it
+
+
+def _report(reg: vendored.Registry, flag: str) -> list[str]:
+    cp = _vendored(reg, flag)
+    assert cp.returncode in (0, 1), cp.stderr
+    return cp.stdout.splitlines()
+
+
+def suspects(reg: vendored.Registry) -> list[tuple[str, int]]:
+    """(directory, files) of every unclassified directory with >= 5 foreign files."""
+    rows = []
+    for ln in _report(reg, "--suspects"):
+        m = re.fullmatch(r"  (\S+)\s+(\d+) files", ln)
+        if m:
+            rows.append((m[1], int(m[2])))
+    return rows
+
+
+def license_drift(reg: vendored.Registry) -> list[tuple[str, str, dict[str, int]]]:
+    """(path, recorded, {licence: files}) per tree whose files declare more."""
+    out: list[tuple[str, str, dict[str, int]]] = []
+    lines = _report(reg, "--licences")
+    for i, ln in enumerate(lines):
+        if ln.startswith("      recorded: "):
+            listed = lines[i + 1].removeprefix("      in-tree:  ")
+            found = {}
+            for item in listed.split(", "):
+                lic, _, n = item.rpartition(" x")
+                found[lic] = int(n)
+            out.append((lines[i - 1].strip(), ln.removeprefix("      recorded: "), found))
+    return out
+
+
+def declared_licences(reg: vendored.Registry) -> list[tuple[str, str, int]]:
+    """(value, example, files) per non-FLOSS licence declaration."""
+    out = []
+    lines = _report(reg, "--declared")
+    for i, ln in enumerate(lines):
+        m = re.fullmatch(r"  +(\d+) file\(s\)  `(.*)`", ln)
+        if m:
+            out.append((m[2], lines[i + 1].strip().removeprefix("e.g. "), int(m[1])))
+    return out
+
+
+def grant_gaps(reg: vendored.Registry) -> tuple[list[tuple[str, int, str]], dict[str, tuple]]:
+    """([(dir, files, example)], {pointer: (refs, example)}), as `--grants` prints them."""
+    no_grant, dangling = [], {}
+    for ln in _report(reg, "--grants"):
+        if m := re.fullmatch(r"  +(\d+) refs -> (\S+)\s+e\.g\. (.*)", ln):
+            dangling[m[2]] = (int(m[1]), m[3])
+        elif m := re.fullmatch(r"  (\S+)\s+(\d+) files  e\.g\. (.*)", ln):
+            no_grant.append((m[1], int(m[2]), m[3]))
+    return no_grant, dangling
 
 
 def _write(tmp: Path, body: str) -> Path:
@@ -28,7 +146,7 @@ def _write(tmp: Path, body: str) -> Path:
 def test_the_committed_registry_agrees_with_the_tree():
     """`vibeos-cli check` runs exactly this."""
     reg = vendored.load(REPO)
-    assert vendored.check(reg) == []
+    assert check(reg) == []
 
 
 def test_the_committed_registry_registers_the_trees_that_motivated_it():
@@ -112,7 +230,7 @@ def test_unregistered_tree_in_a_container_fails(tmp_path):
     (tmp_path / "libs" / "known").mkdir(parents=True)
     (tmp_path / "libs" / "surprise").mkdir()
     reg = vendored.load(tmp_path)
-    problems = vendored.check(reg)
+    problems = check(reg)
     assert any("UNREGISTERED" in p and "libs/surprise" in p for p in problems)
 
 
@@ -127,7 +245,7 @@ def test_missing_path_fails(tmp_path):
             reason: test
     """,
     )
-    assert any("does not exist" in p for p in vendored.check(vendored.load(tmp_path)))
+    assert any("does not exist" in p for p in check(vendored.load(tmp_path)))
 
 
 def test_stale_version_probe_fails(tmp_path):
@@ -146,7 +264,7 @@ def test_stale_version_probe_fails(tmp_path):
     )
     (tmp_path / "libs" / "x").mkdir(parents=True)
     (tmp_path / "libs" / "x" / "v.h").write_text('#define X_RENAMED_VERSION "9"\n')
-    assert any("no match" in p for p in vendored.check(vendored.load(tmp_path)))
+    assert any("no match" in p for p in check(vendored.load(tmp_path)))
 
 
 def test_stale_stamp_fails(tmp_path):
@@ -163,11 +281,11 @@ def test_stale_stamp_fails(tmp_path):
     )
     (tmp_path / "libs" / "x").mkdir(parents=True)
     reg = vendored.load(tmp_path)
-    assert any("missing" in p and "VENDORED" in p for p in vendored.check(reg))
-    vendored.write_stamps(reg)
-    assert vendored.check(reg) == []
+    assert any("missing" in p and "VENDORED" in p for p in check(reg))
+    write_stamps(reg)
+    assert check(reg) == []
     (tmp_path / "libs" / "x" / "VENDORED").write_text("something else\n")
-    assert any("STALE" in p for p in vendored.check(reg))
+    assert any("STALE" in p for p in check(reg))
 
 
 def test_a_single_file_tree_is_registered_without_a_stamp(tmp_path):
@@ -193,14 +311,14 @@ def test_a_single_file_tree_is_registered_without_a_stamp(tmp_path):
     (tmp_path / "app" / "tree.h").write_text("int a;\n")
     (tmp_path / "app" / "main.c").write_text("int main;\n")
     reg = vendored.load(tmp_path)
-    assert vendored.check(reg) == []
-    assert vendored.write_stamps(reg) == []
+    assert check(reg) == []
+    assert write_stamps(reg) == []
     assert reg.is_vendored("app/tree.c") and reg.is_vendored("app/tree.h")
     assert not reg.is_vendored("app/main.c")
     assert not reg.is_vendored("app/tree.cpp")
     assert reg.loc_path("app/tree.c") == 2
     (tmp_path / "app" / "tree.h").unlink()
-    assert any("header path does not exist" in p for p in vendored.check(reg))
+    assert any("header path does not exist" in p for p in check(reg))
 
 
 def test_duplicate_path_is_a_registry_error(tmp_path):
@@ -239,7 +357,7 @@ def test_absent_registry_hard_fails_rather_than_reading_as_empty(tmp_path):
 def test_suspects_never_reports_an_already_registered_tree():
     """The discovery scan must not re-surface what the registry already answers."""
     reg = vendored.load(REPO)
-    for d, _n in vendored.suspects(reg):
+    for d, _n in suspects(reg):
         assert not reg.is_vendored(d), f"{d} is registered yet reported as a suspect"
 
 
@@ -251,7 +369,7 @@ def test_every_foreign_copyright_directory_is_classified():
     remaining hit as a finding: the list is undecided trees, not foreign ones.
     """
     reg = vendored.load(REPO)
-    assert vendored.suspects(reg) == []
+    assert suspects(reg) == []
 
 
 def test_the_two_halves_disagree_about_nothing():
@@ -294,8 +412,8 @@ def test_an_undecided_foreign_tree_fails_the_check(tmp_path):
             "/* Copyright (c) Microsoft Corporation */\n"
         )
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    assert any("UNCLASSIFIED" in p and "newly_imported" in p for p in vendored.check(reg))
+    write_stamps(reg)
+    assert any("UNCLASSIFIED" in p and "newly_imported" in p for p in check(reg))
 
 
 def test_a_nested_worktree_is_not_this_tree(tmp_path):
@@ -324,8 +442,8 @@ def test_a_nested_worktree_is_not_this_tree(tmp_path):
         (lane / f"f{i}.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
 
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    assert vendored.check(reg) == [], "another worktree's files were reported as ours"
+    write_stamps(reg)
+    assert check(reg) == [], "another worktree's files were reported as ours"
 
     # ...but the same files in OUR tree still have to be found, or the prune has
     # quietly become a way to hide foreign code from the registry.
@@ -334,7 +452,7 @@ def test_a_nested_worktree_is_not_this_tree(tmp_path):
     for i in range(8):
         (ours / f"f{i}.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
     reg = vendored.load(tmp_path)
-    assert any("UNCLASSIFIED" in p and "our-import" in p for p in vendored.check(reg))
+    assert any("UNCLASSIFIED" in p and "our-import" in p for p in check(reg))
 
 
 def test_a_primary_checkout_nested_in_the_tree_is_also_skipped(tmp_path):
@@ -353,8 +471,8 @@ def test_a_primary_checkout_nested_in_the_tree_is_also_skipped(tmp_path):
     for i in range(8):
         (clone / f"f{i}.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    assert vendored.check(reg) == []
+    write_stamps(reg)
+    assert check(reg) == []
 
 
 def test_declaring_it_ours_settles_it_without_pretending_it_is_vendored(tmp_path):
@@ -375,8 +493,8 @@ def test_declaring_it_ours_settles_it_without_pretending_it_is_vendored(tmp_path
             "/* Copyright (c) Microsoft Corporation */\n"
         )
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    assert vendored.check(reg) == []
+    write_stamps(reg)
+    assert check(reg) == []
     # An `ours:` tree is IN the denominator, so it must not be marked as excluded from it.
     assert not (tmp_path / "newly_imported" / "VENDORED").exists()
     assert not reg.is_vendored("newly_imported/f0.c")
@@ -411,8 +529,8 @@ def test_a_missing_ours_path_fails(tmp_path):
     )
     (tmp_path / "vend").mkdir()
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    assert any("`ours:` path does not exist" in p for p in vendored.check(reg))
+    write_stamps(reg)
+    assert any("`ours:` path does not exist" in p for p in check(reg))
 
 
 def test_suspects_ignores_a_registered_tree_in_a_temp_repo(tmp_path):
@@ -424,13 +542,14 @@ def test_suspects_ignores_a_registered_tree_in_a_temp_repo(tmp_path):
           - {path: vend, name: V, reason: r}
     """,
     )
-    (tmp_path / "vend").mkdir()
-    (tmp_path / "vend" / "a.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
-    (tmp_path / "ours").mkdir()
-    (tmp_path / "ours" / "b.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
+    # Five each: `--suspects` reports a directory from five foreign files up.
+    for d in ("vend", "ours"):
+        (tmp_path / d).mkdir()
+        for i in range(5):
+            (tmp_path / d / f"{d}{i}.c").write_text("/* Copyright (c) Microsoft Corporation */\n")
     reg = vendored.load(tmp_path)
-    vendored.write_stamps(reg)
-    found = dict(vendored.suspects(reg, min_files=1))
+    write_stamps(reg)
+    found = dict(suspects(reg))
     assert "ours" in found
     assert "vend" not in found
 
@@ -438,37 +557,9 @@ def test_suspects_ignores_a_registered_tree_in_a_temp_repo(tmp_path):
 # ── the structural check: a field swallowed by the value above it ───────────
 
 
-def test_structural_check_catches_a_field_joined_onto_the_previous_value(tmp_path):
-    """The failure this exists for is NOT a syntax error, which is what makes it
-    dangerous: `license: MIT    modified: yes` parses fine and `modified` silently
-    stops being a field. Broke vendor.yaml three times in one session this way."""
-    f = tmp_path / "vendor.yaml"
-    f.write_text("trees:\n  - path: a    modified: yes\n    name: A\n")
-    problems = vendored.structural_problems(f)
-    assert len(problems) == 1 and "modified:" in problems[0]
-
-
-def test_structural_check_catches_a_field_swallowed_by_a_block_scalar(tmp_path):
-    """The other shape: a `>` block eats the next key because the inserted prose had
-    no trailing newline."""
-    f = tmp_path / "vendor.yaml"
-    f.write_text("    review: >\n      some prose here.    reason: X\n")
-    assert len(vendored.structural_problems(f)) == 1
-
-
-def test_structural_check_does_not_fire_on_ordinary_prose(tmp_path):
-    """It must be able to pass: prose inside a block scalar routinely contains colons,
-    and a check that flags those would be deleted within a week."""
-    f = tmp_path / "vendor.yaml"
-    f.write_text(
-        "trees:\n  - path: a\n    modified: yes\n    reason: fine\n"
-        "    review: >\n      prose mentioning a colon: like this, and review of things\n"
-    )
-    assert vendored.structural_problems(f) == []
-
-
-def test_the_committed_registry_has_no_swallowed_fields():
-    assert vendored.structural_problems(REPO / "vendor.yaml") == []
+# The structural check (a field swallowed by the value above it) is part of the rule, so
+# test_the_committed_registry_agrees_with_the_tree covers the committed registry; its three
+# fixture cases are vibeos_codegen::vendor_audit tests.
 
 
 # ── generated notices ───────────────────────────────────────────────────────
@@ -489,22 +580,19 @@ def test_the_committed_notices_file_is_current():
         f"generate with: tools/vendored.py --notices {vendored.NOTICES_PATH}"
     )
     committed = path.read_text(encoding="utf-8")
-    assert committed == vendored.notices(reg), (
+    assert committed == notices(reg), (
         f"{vendored.NOTICES_PATH} is stale — "
         f"regenerate with: tools/vendored.py --notices {vendored.NOTICES_PATH}"
     )
 
 
-def test_every_tree_has_a_reproducible_grant_or_says_why_not():
-    reg = vendored.load(REPO)
-    for t in reg.trees:
-        source, text = vendored.license_text(reg, t)
-        assert text.strip(), f"{t.name}: empty licence text from {source}"
+# test_every_tree_has_a_reproducible_grant_or_says_why_not is now the vibeos-lint
+# vendored_registry test of the same name.
 
 
 def test_notices_name_every_registered_tree():
     reg = vendored.load(REPO)
-    doc = vendored.notices(reg)
+    doc = notices(reg)
     for t in reg.trees:
         assert f"## {t.name}" in doc, f"{t.name} has no section in the notices"
 
@@ -513,7 +601,7 @@ def test_notices_carry_the_extra_licences_not_just_the_headline():
     """FEX is recorded MIT and also carries LGPL/GPL; a notices file built from
     `license:` alone would be wrong about it."""
     reg = vendored.load(REPO)
-    doc = vendored.notices(reg)
+    doc = notices(reg)
     fex = next(t for t in reg.trees if t.name == "FEX-Emu")
     assert fex.license_extra, "FEX should still record extra licences"
     for lic in fex.license_extra:
@@ -533,7 +621,7 @@ def test_a_tree_with_no_grant_and_no_note_fails(tmp_path):
     """,
     )
     (tmp_path / "libs" / "thing").mkdir(parents=True)
-    problems = vendored.check(vendored.load(tmp_path))
+    problems = check(vendored.load(tmp_path))
     assert any("--notices to quote" in p for p in problems)
 
 
@@ -551,74 +639,15 @@ def test_a_license_note_satisfies_the_grant_requirement(tmp_path):
     """,
     )
     (tmp_path / "libs" / "thing").mkdir(parents=True)
-    problems = vendored.check(vendored.load(tmp_path))
+    problems = check(vendored.load(tmp_path))
     assert not any("--notices to quote" in p for p in problems)
-    reg = vendored.load(tmp_path)
-    source, text = vendored.license_text(reg, reg.trees[0])
-    assert source == "NO GRANT IN TREE"
-    assert "shipped no LICENSE file" in text
+    doc = notices(vendored.load(tmp_path))
+    assert "the tree carries no licence grant" in doc
+    assert "shipped no LICENSE file" in doc
 
 
-def test_license_ref_extraction_stops_at_the_end_of_the_header_comment(tmp_path):
-    """Regression: `#` was treated as a comment lead, so extraction ran past the
-    licence and emitted the file's `#ifndef`/`#include` lines with hashes stripped."""
-    _write(
-        tmp_path,
-        """
-        containers: []
-        trees:
-          - path: libs/thing
-            name: Thing
-            license: MIT
-            license_ref: libs/thing/thing.h
-            reason: test
-    """,
-    )
-    d = tmp_path / "libs" / "thing"
-    d.mkdir(parents=True)
-    (d / "thing.h").write_text(
-        "/*\n"
-        " * Copyright (c) 1999 Somebody\n"
-        " * Permission is hereby granted, free of charge.\n"
-        " */\n"
-        "\n"
-        "#ifndef THING_H\n"
-        "#define THING_H\n"
-        "#include <stdio.h>\n"
-        "#endif\n"
-    )
-    reg = vendored.load(tmp_path)
-    _source, text = vendored.license_text(reg, reg.trees[0])
-    assert "Permission is hereby granted" in text
-    assert "ifndef" not in text
-    assert "include" not in text
-
-
-def test_license_ref_extraction_handles_line_comments(tmp_path):
-    _write(
-        tmp_path,
-        """
-        containers: []
-        trees:
-          - path: libs/thing
-            name: Thing
-            license: MIT
-            license_ref: libs/thing/thing.c
-            reason: test
-    """,
-    )
-    d = tmp_path / "libs" / "thing"
-    d.mkdir(parents=True)
-    (d / "thing.c").write_text(
-        "// Copyright (c) 2001 Somebody\n"
-        "// Redistribution is permitted.\n"
-        "\n"
-        "int main(void) { return 0; }\n"
-    )
-    reg = vendored.load(tmp_path)
-    _source, text = vendored.license_text(reg, reg.trees[0])
-    assert "Redistribution is permitted." in text
-    assert "int main" not in text
+# The two license_ref extraction tests are vibeos_codegen::vendor_audit tests:
+# license_text has no CLI of its own.
 
 
 # ── the prose half of the licence scan (added 2026-09-20) ───────────────────
@@ -654,7 +683,7 @@ def test_a_prose_licence_name_with_no_spdx_tag_is_caught(tmp_path):
         "/* This library is free software under the terms of the\n"
         " * GNU Lesser General Public License as published by the FSF. */\n",
     )
-    drift = vendored.license_drift(reg)
+    drift = license_drift(reg)
     assert drift, "an LGPL file inside an MIT tree must be reported"
     assert "LGPL (prose)" in drift[0][2]
 
@@ -668,7 +697,7 @@ def test_an_lgpl_tree_does_not_absorb_a_real_gpl_file(tmp_path):
         "LGPL-2.1",
         "/* Licensed under the GNU General Public License, version 2. */\n",
     )
-    drift = vendored.license_drift(reg)
+    drift = license_drift(reg)
     assert drift, "a GPL file inside an LGPL tree must be reported"
     assert "GPL (prose)" in drift[0][2]
 
@@ -679,7 +708,7 @@ def test_an_lgpl_file_in_an_lgpl_tree_is_quiet(tmp_path):
         "LGPL-2.1",
         "/* GNU Lesser General Public License, version 2.1 or later. */\n",
     )
-    assert vendored.license_drift(reg) == []
+    assert license_drift(reg) == []
 
 
 def test_lesser_is_tried_before_plain_gpl(tmp_path):
@@ -691,7 +720,7 @@ def test_lesser_is_tried_before_plain_gpl(tmp_path):
         "MIT",
         "/* GNU Lesser General Public License */\n",
     )
-    found = vendored.license_drift(reg)[0][2]
+    found = license_drift(reg)[0][2]
     assert "LGPL (prose)" in found and "GPL (prose)" not in found
 
 
@@ -706,7 +735,7 @@ def test_a_permissive_notice_body_does_not_fire(tmp_path):
         " * modification, are permitted provided that the following conditions\n"
         " * are met: ... THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AS IS */\n",
     )
-    assert vendored.license_drift(reg) == []
+    assert license_drift(reg) == []
 
 
 def test_an_spdx_tag_suppresses_the_prose_pass_for_that_file(tmp_path):
@@ -719,7 +748,7 @@ def test_an_spdx_tag_suppresses_the_prose_pass_for_that_file(tmp_path):
         "/* SPDX-License-Identifier: MIT\n"
         " * Portions derived from code under the GNU General Public License. */\n",
     )
-    assert vendored.license_drift(reg) == []
+    assert license_drift(reg) == []
 
 
 def test_license_extra_settles_a_prose_finding(tmp_path):
@@ -730,7 +759,7 @@ def test_license_extra_settles_a_prose_finding(tmp_path):
         extra="            license_extra:\n"
         "              LGPL-2.1-or-later: the one vendored dependency\n",
     )
-    assert vendored.license_drift(reg) == []
+    assert license_drift(reg) == []
 
 
 def test_the_three_trees_the_prose_pass_actually_found_stay_recorded():
@@ -748,16 +777,34 @@ def test_the_three_trees_the_prose_pass_actually_found_stay_recorded():
 # ── the Rust-crate half (added 2026-09-20) ─────────────────────────────────
 
 
+def _lock_crates() -> set[tuple[str, str]]:
+    """External (name, version) pairs in sdk/lib/rust/Cargo.lock (`source` = not ours)."""
+    text = (REPO / "sdk/lib/rust/Cargo.lock").read_text(encoding="utf-8", errors="replace")
+    out = set()
+    for block in text.split("[[package]]")[1:]:
+        name = re.search(r'^name = "(.+)"', block, re.M)
+        ver = re.search(r'^version = "(.+)"', block, re.M)
+        if name and ver and re.search(r"^source = ", block, re.M):
+            out.add((name[1], ver[1]))
+    return out
+
+
+def _snapshot_crates() -> list[dict]:
+    import yaml
+
+    return yaml.safe_load((REPO / vendored.CRATES_PATH).read_text())["crates"]
+
+
 def test_every_external_crate_in_the_lockfile_is_recorded():
     """The gap that motivated this: smoltcp — the TCP/IP stack — shipped for months
     with no entry anywhere, because the registry modelled vendored C and nothing
     modelled what cargo pulls in."""
-    lock = set(vendored.cargo_lock_crates(REPO))
-    snap = {(n, v) for n, v, _lic, _ships in vendored.crates_rows(REPO)}
+    lock = _lock_crates()
+    snap = {(c["name"], str(c["version"])) for c in _snapshot_crates()}
     assert lock == snap, (
         f"in Cargo.lock but not recorded: {sorted(lock - snap)}\n"
         f"recorded but gone from Cargo.lock: {sorted(snap - lock)}\n"
-        "regenerate with: tools/vendored.py --write-crates"
+        "regenerate with: tools/codegen vendored --write-crates"
     )
 
 
@@ -767,7 +814,7 @@ def test_the_crates_the_os_actually_links_are_marked_shipping():
     hardware, zlib-rs is compression. If a refactor of the reachability walk quietly
     marked them host-only, the notices file would stop listing them and nothing else
     would notice."""
-    ships = {n for n, _v, _l, s in vendored.crates_rows(REPO) if s}
+    ships = {c["name"] for c in _snapshot_crates() if c["ships"]}
     for name in ("smoltcp", "virtio-drivers", "safe-mmio", "zlib-rs"):
         assert name in ships, f"{name} is no longer marked as shipping"
 
@@ -776,7 +823,7 @@ def test_proc_macro_crates_are_never_marked_shipping():
     """A proc-macro runs inside the compiler and cannot be in the product. This is the
     one half of the split that is provable rather than best-effort, so it is the half
     worth asserting."""
-    rows = {n: s for n, _v, _l, s in vendored.crates_rows(REPO)}
+    rows = {c["name"]: c["ships"] for c in _snapshot_crates()}
     for name in ("zerocopy-derive", "thiserror-impl", "defmt-macros", "enumn"):
         assert name in rows, f"{name} vanished from the snapshot"
         assert not rows[name], f"{name} is a proc-macro and must not be marked shipping"
@@ -804,12 +851,12 @@ def test_a_lockfile_crate_missing_from_the_snapshot_fails_the_check(tmp_path):
     )
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "rust-crates.yaml").write_text("crates:\n")
-    problems = vendored.check(vendored.load(tmp_path))
+    problems = check(vendored.load(tmp_path))
     assert any("brand-new-crate 1.0.0" in p for p in problems), problems
 
 
 def test_the_notices_file_lists_the_shipped_crates():
-    doc = vendored.notices(vendored.load(REPO))
+    doc = notices(vendored.load(REPO))
     assert "## Rust crates" in doc
     for name in ("smoltcp", "virtio-drivers", "zlib-rs"):
         assert f"| {name} |" in doc, f"{name} is missing from the notices table"
@@ -826,8 +873,8 @@ def test_no_file_declares_a_non_floss_licence():
     to every other scan here because atapi.c and atapi.h contain no copyright line at
     all and the directory does ship a licence file — it is just a EULA."""
     reg = vendored.load(REPO)
-    rows = vendored.declared_licences(reg)
-    assert rows == [], "\n".join(f"{n} file(s) declare `{v}` — e.g. {ex}" for v, ex, n, _d in rows)
+    rows = declared_licences(reg)
+    assert rows == [], "\n".join(f"{n} file(s) declare `{v}` — e.g. {ex}" for v, ex, n in rows)
 
 
 def test_a_pointer_is_not_a_licence(tmp_path):
@@ -851,8 +898,8 @@ def test_a_pointer_is_not_a_licence(tmp_path):
     (tmp_path / "drivers" / "d.c").write_text(
         "/*\n * LICENSE:  DDK - see license.txt in the root dir\n */\n"
     )
-    rows = vendored.declared_licences(vendored.load(tmp_path))
-    assert any("DDK" in v for v, _e, _n, _d in rows), rows
+    rows = declared_licences(vendored.load(tmp_path))
+    assert any("DDK" in v for v, _e, _n in rows), rows
 
 
 def test_a_registered_tree_is_not_re_reported(tmp_path):
@@ -873,7 +920,7 @@ def test_a_registered_tree_is_not_re_reported(tmp_path):
     d = tmp_path / "drivers" / "weird"
     d.mkdir(parents=True)
     (d / "d.c").write_text("/*\n * LICENSE:  DDK - see license.txt\n */\n")
-    assert vendored.declared_licences(vendored.load(tmp_path)) == []
+    assert declared_licences(vendored.load(tmp_path)) == []
 
 
 def test_reactos_own_gpl_headers_do_not_fire():
@@ -882,7 +929,7 @@ def test_reactos_own_gpl_headers_do_not_fire():
     them on day one would have been turned off on day two."""
     assert (REPO / "COPYING").exists()
     reg = vendored.load(REPO)
-    assert not any("COPYING" in v for v, _e, _n, _d in vendored.declared_licences(reg))
+    assert not any("COPYING" in v for v, _e, _n in declared_licences(reg))
 
 
 # ── the grant ratchet: what counts as a grant, and what only looks like one ──
@@ -924,7 +971,7 @@ def test_a_pointer_to_a_todo_list_is_not_a_grant(tmp_path):
     d = repo / "drivers" / "uniata"
     _claim(d, "id_ata", "Notes: see todo.txt for what is left")
     (d / "todo.txt").write_text("- make it faster\n")
-    no_grant, _ = vendored.grant_gaps(vendored.load(repo))
+    no_grant, _ = grant_gaps(vendored.load(repo))
     assert [x[0] for x in no_grant] == ["drivers/uniata"]
 
 
@@ -939,7 +986,7 @@ def test_a_prose_pointer_to_a_real_licence_is_a_grant(tmp_path):
         "cvmod",
         "See the file CDDL.Schily.txt in this distribution for details.",
     )
-    no_grant, dangling = vendored.grant_gaps(vendored.load(repo))
+    no_grant, dangling = grant_gaps(vendored.load(repo))
     assert no_grant == []
     assert dangling == {}
 
@@ -950,7 +997,7 @@ def test_a_sentence_ending_full_stop_is_not_part_of_the_filename(tmp_path):
     dangling pointer across 40 files."""
     repo = _grant_repo(tmp_path)
     _claim(repo / "app", "gdb2", "along with this program; see the file COPYING.  If not,")
-    no_grant, dangling = vendored.grant_gaps(vendored.load(repo))
+    no_grant, dangling = grant_gaps(vendored.load(repo))
     assert dangling == {}
     assert no_grant == []
 
@@ -960,7 +1007,7 @@ def test_the_pointer_the_tree_ships_under_another_name_resolves(tmp_path):
     before the file was called COPYING.LIB. The text is there; the name is not."""
     repo = _grant_repo(tmp_path)
     _claim(repo / "dll" / "psapi", "psapi", "LICENSE: See LGPL.txt in the top level directory")
-    _, dangling = vendored.grant_gaps(vendored.load(repo))
+    _, dangling = grant_gaps(vendored.load(repo))
     assert dangling == {}
 
 
@@ -970,7 +1017,7 @@ def test_an_alias_cannot_invent_a_grant(tmp_path):
     repo = _grant_repo(tmp_path)
     (repo / "COPYING.LIB").unlink()
     _claim(repo / "dll" / "psapi", "psapi", "LICENSE: See LGPL.txt in the top level directory")
-    _, dangling = vendored.grant_gaps(vendored.load(repo))
+    _, dangling = grant_gaps(vendored.load(repo))
     assert "lgpl.txt" in dangling
 
 
@@ -982,7 +1029,7 @@ def test_the_pointer_may_sit_on_the_copyright_line(tmp_path):
     _claim(
         repo / "drivers" / "hdaudbus", "hda", "COPYRIGHT: See COPYING in the top level directory"
     )
-    no_grant, _ = vendored.grant_gaps(vendored.load(repo))
+    no_grant, _ = grant_gaps(vendored.load(repo))
     assert no_grant == []
 
 
@@ -1002,7 +1049,7 @@ def test_a_component_licence_covers_its_subtree_but_a_collection_one_does_not(tm
     (ncftp / "LICENSE.txt").write_text("The Clarified Artistic License\n")
     _claim(ncftp / "libncftp", "cmds", "NCEMRSoft. All rights reserved.")
 
-    no_grant, _ = vendored.grant_gaps(vendored.load(repo))
+    no_grant, _ = grant_gaps(vendored.load(repo))
     assert [x[0] for x in no_grant] == ["modules/rosapps/drivers/vfd"]
 
 
@@ -1029,7 +1076,7 @@ def test_a_registered_tree_may_keep_its_licence_text_elsewhere(tmp_path):
     inc = repo / "sdk" / "include" / "libs" / "libpng"
     inc.mkdir(parents=True)
     (inc / "png.h").write_text("/* Copyright (c) 2024 PNG authors, see LICENSE */\n")
-    _, dangling = vendored.grant_gaps(vendored.load(repo))
+    _, dangling = grant_gaps(vendored.load(repo))
     assert dangling == {}
 
 
@@ -1040,7 +1087,7 @@ def test_the_real_tree_still_reports_the_finding_that_needs_a_decision(tmp_path)
     one and it was RESOLVED by deleting the ungranted C, which is why no
     directory finding survives: if that list ever grows again, it is a real
     finding, not a regression in here."""
-    no_grant, dangling = vendored.grant_gaps(vendored.load(REPO))
+    no_grant, dangling = grant_gaps(vendored.load(REPO))
     assert no_grant == []
     assert "copying.bsd" in dangling
 
@@ -1050,23 +1097,21 @@ def test_a_new_grant_finding_fails_the_gate(tmp_path):
     the tree conditional on somebody remembering to run it."""
     repo = _grant_repo(tmp_path)
     _claim(repo / "drivers" / "mystery", "m", "Notes: THIS SOFTWARE IS PROVIDED AS IS")
-    problems = vendored.check(vendored.load(repo))
+    problems = check(vendored.load(repo))
     assert any("NEW licence-grant finding `dir:drivers/mystery`" in p for p in problems), problems
 
 
 def test_the_real_tree_passes_its_own_grant_gate():
     """...and the two findings it does carry are accepted BY NAME, with the
     argument written down beside them."""
-    assert not [p for p in vendored.check(vendored.load(REPO)) if "licence-grant" in p]
-    assert set(vendored._GRANTS_ACCEPTED) == {"ptr:copying.bsd"}
+    assert not [p for p in check(vendored.load(REPO)) if "licence-grant" in p]
+    accepted = json.loads((REPO / "tools/vendor-grants.json").read_text())
+    assert set(accepted) == {"ptr:copying.bsd"}
 
 
-def test_an_accepted_finding_that_got_fixed_fails_too(monkeypatch):
-    """A tolerated finding that has quietly gone away is one nobody will re-read,
-    so the gate runs in both directions."""
-    monkeypatch.setitem(vendored._GRANTS_ACCEPTED, "dir:drivers/does/not/exist", "invented")
-    problems = vendored.check(vendored.load(REPO))
-    assert any("no longer reports it" in p for p in problems), problems
+# test_an_accepted_finding_that_got_fixed_fails_too is vendor_audit's
+# test_the_grant_gate_runs_in_both_directions: the accepted set is compiled in, so it is
+# injected there rather than monkeypatched.
 
 
 def test_every_committed_tree_carries_a_valid_translate_verdict():
@@ -1095,5 +1140,46 @@ def test_a_bare_no_is_rejected_because_yaml_reads_it_as_false(tmp_path):
     )
     (tmp_path / "lib").mkdir()
     (tmp_path / "lib" / "a.c").write_text("int a;\n")
-    problems = vendored.check(vendored.load(tmp_path))
+    problems = check(vendored.load(tmp_path))
     assert any("translate: 'False'" in p for p in problems), problems
+
+
+def test_orphan_stamps_fails_loud_when_a_checkout_git_cannot_read(tmp_path):
+    # A real checkout whose git is broken must raise, never fall back to walking the disk:
+    # the walk would count untracked stamps (build dirs, scratch) and silently change the
+    # answer. A `.git` file pointing nowhere is the broken-worktree-link case.
+    _write(
+        tmp_path,
+        """
+        containers: []
+        trees:
+          - {path: vend, name: V, reason: r}
+    """,
+    )
+    (tmp_path / "vend").mkdir()
+    (tmp_path / ".git").write_text("gitdir: /nonexistent/.git/worktrees/gone\n")
+    cp = _vendored(vendored.load(tmp_path), "--write-stamps")
+    assert cp.returncode != 0 and "git ls-files" in cp.stderr, cp.stderr
+
+
+def test_orphan_stamps_walks_a_plain_directory_but_not_nested_checkouts(tmp_path):
+    _write(
+        tmp_path,
+        """
+        containers: []
+        trees:
+          - {path: vend, name: V, reason: r}
+    """,
+    )
+    (tmp_path / "vend").mkdir()
+    gen = "/* @generated by tools/vendored.py */\n"
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "VENDORED").write_text(gen)
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    (lane / ".git").write_text("gitdir: /elsewhere\n")
+    (lane / "x").mkdir()
+    (lane / "x" / "VENDORED").write_text(gen)
+    removed = [w for w in write_stamps(vendored.load(tmp_path)) if w.startswith("removed ")]
+    assert removed == ["removed old/VENDORED"]
+    assert (lane / "x" / "VENDORED").exists()

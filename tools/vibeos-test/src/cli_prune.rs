@@ -7,8 +7,9 @@
 //! the maintenance lock, the printout, and the delete loop, which rechecks the kill switch
 //! and live QEMUs/builds before EVERY directory.
 //!
-//! The interlock protocol is still declared by tests/qemu/cli/maintenance.py, the reference
-//! scheduled retention compares every lane against; that file stays.
+//! The interlock protocol is declared twice: tests/qemu/cli/maintenance.py (the reference
+//! scheduled retention compares every lane against) and cli_front.rs's INTERLOCK_PROTOCOL /
+//! WORKTREE_LOCKS, which a lane is judged by once its maintenance.py is retired.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -145,22 +146,25 @@ impl Fleet<'_> {
         Ok(held)
     }
 
-    /// `prune._select`.
-    fn select(worktrees: Vec<PathBuf>, only: &[String]) -> Result<Vec<PathBuf>> {
-        if only.is_empty() {
-            return Ok(worktrees);
-        }
+    /// `prune._select`, plus `--exclude`: the `--only` worktrees (all when unset) minus
+    /// the excluded ones. A name in either list that matches no worktree is REFUSED: an
+    /// exclusion is how a tree is kept out of a delete, so a typo must stop the run, not
+    /// quietly let it act on the tree it was meant to protect.
+    fn select(worktrees: Vec<PathBuf>, only: &[String], exclude: &[String]) -> Result<Vec<PathBuf>> {
         let names: std::collections::BTreeMap<String, PathBuf> = worktrees.iter().map(|w| (name(w), w.clone())).collect();
-        let mut unknown: Vec<&String> = only.iter().filter(|n| !names.contains_key(*n)).collect();
-        unknown.sort();
-        unknown.dedup();
-        if !unknown.is_empty() {
-            let have: Vec<&String> = names.keys().collect();
-            return Err(refused(format!("--only names no worktree: {} (have: {})",
-                unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
-                have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+        for (flag, list) in [("--only", only), ("--exclude", exclude)] {
+            let mut unknown: Vec<&String> = list.iter().filter(|n| !names.contains_key(*n)).collect();
+            unknown.sort();
+            unknown.dedup();
+            if !unknown.is_empty() {
+                let have: Vec<&String> = names.keys().collect();
+                return Err(refused(format!("{flag} names no worktree: {} (have: {})",
+                    unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
+                    have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+            }
         }
-        Ok(only.iter().map(|n| names[n].clone()).collect())
+        let chosen: Vec<PathBuf> = if only.is_empty() { worktrees } else { only.iter().map(|n| names[n].clone()).collect() };
+        Ok(chosen.into_iter().filter(|w| !exclude.contains(&name(w))).collect())
     }
 
     /// `retention.verify_fleet`: every lane's CLI honours the interlock; optionally a quiet
@@ -171,7 +175,12 @@ impl Fleet<'_> {
             return Err(refused("cannot enumerate fleet for maintenance cutover"));
         }
         let ref_path = self.repo.join("tests/qemu/cli/maintenance.py");
-        let reference = std::fs::read(&ref_path).map_err(|e| refused(py_oserror(&e, &ref_path)))?;
+        // Absent once the Python door is retired: an empty reference means "this binary's
+        // native INTERLOCK_PROTOCOL" (retention::incompatible). Any other read error refuses.
+        let reference = match std::fs::read(&ref_path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            r => r.map_err(|e| refused(py_oserror(&e, &ref_path)))?,
+        };
         let lanes: Vec<Value> = worktrees.iter().map(|wt| json!({
             "path": wt,
             "maintenance": read(&wt.join("tests/qemu/cli/maintenance.py")),
@@ -203,6 +212,7 @@ struct Opts {
     min_free_gib: Option<f64>,
     idle_hours: f64,
     only: Vec<String>,
+    exclude: Vec<String>,
 }
 
 /// `prune._prune`: plan, print, and (with apply) delete the eligible trees.
@@ -212,7 +222,7 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let worktrees = Fleet::select(all, &o.only)?;
+    let worktrees = Fleet::select(all, &o.only, &o.exclude)?;
     if o.apply {
         let control = resolve(&f.hostlock);
         if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
@@ -223,6 +233,9 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         None => Value::Null,
         Some(_) => json!(vibeos_build::diskspace::free_bytes(f.repo)?),
     };
+    // The survey reads every lane's build outputs; say so before a silence that can last a
+    // minute on a cold cache, or the operator kills it as hung.
+    eprintln!("prune: measuring build outputs in {} worktree(s)...", worktrees.len());
     let plan = prune_op(f.repo, "plan", json!({
         "repo": f.repo, "worktrees": worktrees, "live": f.live_qemu(&worktrees)?,
         "active": f.active_builds(&worktrees)?, "now": now(), "allow_self": o.allow_self,
@@ -342,8 +355,8 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
 }
 
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
-fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> {
-    let worktrees = Fleet::select(f.git_worktrees()?, only)?;
+fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[String]) -> Result<u8> {
+    let worktrees = Fleet::select(f.git_worktrees()?, only, exclude)?;
     if worktrees.is_empty() {
         println!("prune: no git worktrees found");
         return Ok(1);
@@ -359,7 +372,14 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     let n = |p: &Value, k: &str| p[k].as_u64().unwrap_or(0);
     let mut plans: Vec<(PathBuf, Value)> = Vec::new();
     for wt in &worktrees {
-        plans.push((wt.clone(), op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))?));
+        // Lanes remove worktrees while a fleet trim runs (2026-12-06: the whole --apply died
+        // "No such file or directory (os error 2)"). One that vanished is skipped by name; an
+        // error on a worktree that is still there stays fatal.
+        match op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle})) {
+            Ok(p) => plans.push((wt.clone(), p)),
+            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
+            Err(e) => return Err(e),
+        }
     }
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
@@ -392,7 +412,14 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     for (wt, p) in &plans {
         let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
             "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches")});
-        let r = op(f.repo, "trim_apply", json!({"root": wt, "plan": plan}))?;
+        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": plan})) {
+            Ok(r) => r,
+            Err(_) if vanished(wt) => {
+                println!("  SKIPPED {}: worktree removed during the trim", name(wt));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         for line in r["failures"].as_array().into_iter().flatten() {
             println!("  FAILED {}", line.as_str().unwrap_or(""));
         }
@@ -404,6 +431,11 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     }
     println!("  freed {}.", fmt_size(freed));
     Ok(u8::from(failures > 0))
+}
+
+/// A worktree that no longer exists: removed by its lane since `git worktree list` named it.
+fn vanished(wt: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(wt), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// `--pin-owner` / `--unpin-owner`: arm or disarm --apply for this checkout.
@@ -474,8 +506,10 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 fn unhonoured(args: &Value) -> Option<String> {
     let mode = ["pin_owner", "unpin_owner", "runs", "trim"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
-    if args["only"].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
-        return Some(format!("--only selects worktrees, and {flag} does not act on worktrees"));
+    for sel in ["only", "exclude"] {
+        if args[sel].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
+            return Some(format!("--{sel} selects worktrees, and {flag} does not act on worktrees"));
+        }
     }
     for knob in ["retain_gib", "min_free_gib"] {
         if !args[knob].is_null() && matches!(mode, "trim" | "runs") {
@@ -492,7 +526,10 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         println!("PRUNE_REFUSED: {r}");
         return Ok(2);
     }
-    let only: Vec<String> = args["only"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+    let names = |k: &str| -> Vec<String> {
+        args[k].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+    };
+    let (only, exclude) = (names("only"), names("exclude"));
     let apply = args["apply"] == true;
     let result = (|| -> Result<u8> {
         if args["pin_owner"] == true || args["unpin_owner"] == true {
@@ -502,7 +539,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             return runs(&f, apply, args["max_age_days"].as_f64());
         }
         if args["trim"] == true {
-            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only);
+            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
         }
         let o = Opts {
             apply,
@@ -512,6 +549,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: args["min_free_gib"].as_f64(),
             idle_hours: args["idle_hours"].as_f64().unwrap_or(0.0),
             only: only.clone(),
+            exclude: exclude.clone(),
         };
         if !apply {
             return full_prune(&f, &o);
@@ -660,6 +698,7 @@ pub fn retention(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: policy["min_free_gib"].as_f64(),
             idle_hours: policy["idle_hours"].as_f64().unwrap_or(0.0),
             only: Vec::new(),
+            exclude: Vec::new(),
         })
     })();
     match result {
@@ -689,5 +728,21 @@ mod tests {
         assert!(unhonoured(&json!({"runs": true, "only": ["a"]})).unwrap().contains("--runs does not act"));
         assert!(unhonoured(&json!({"trim": true, "retain_gib": 5.0})).unwrap().starts_with("--retain-gib"));
         assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
+        assert_eq!(unhonoured(&json!({"trim": true, "exclude": ["a"]})), None);
+        assert!(unhonoured(&json!({"runs": true, "exclude": ["a"]})).unwrap().starts_with("--exclude selects"));
+    }
+    #[test]
+    fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
+        let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let names = |r: Vec<PathBuf>| r.iter().map(|p| name(p)).collect::<Vec<_>>();
+        // --trim with no --only: every tree but the excluded one
+        assert_eq!(names(Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv3"])).unwrap()), ["vibeos", "vibeos-fex"]);
+        // an --only that names the excluded tree still leaves it out
+        assert_eq!(names(Fleet::select(fleet.clone(), &s(&["vibeos-gicv3", "vibeos-fex"]), &s(&["vibeos-gicv3"])).unwrap()), ["vibeos-fex"]);
+        // a typo would otherwise trim the very tree it meant to protect
+        let e = Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv"])).unwrap_err();
+        assert!(e.message.contains("--exclude names no worktree: vibeos-gicv"), "{}", e.message);
+        assert_eq!(Fleet::select(fleet.clone(), &[], &[]).unwrap(), fleet);
     }
 }

@@ -57,7 +57,11 @@ pub unsafe fn BitBlt(
             Pixel += 1;
         }
 
-        BufferPtr = BufferPtr.add(Delta as usize);
+        // Delta is a SIGNED row step carried in a ULONG: VidBitBlt negates it for a bottom-up
+        // bitmap. The C's `Buffer += Stride` zero-extends it on 64-bit, so each row stepped
+        // ~4 GiB forward and the first uncompressed boot bitmap (every stock one is RLE4)
+        // BUGCHECKed 0xA on amd64 at the next row. Diverges from the C deliberately.
+        BufferPtr = BufferPtr.offset(Delta as i32 as isize);
         Y += 1;
     }
 }

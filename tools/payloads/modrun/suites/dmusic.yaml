@@ -2,7 +2,11 @@
 # (port and clock enumeration, the default port, CreateMusicBuffer and CreatePort with their
 # argument checks), IDirectMusicBuffer (pack, read back, overflow, flush), and the collection
 # object loading a minimal DLS from memory and three corrupt ones. modrun boots with an AC97
-# (payload.yaml), so the default synth port exists.
+# (payload.yaml), so the default synth port is ENUMERATED -- but CreatePort cannot open it:
+# dmsynth is not built (dll/directx/wine/CMakeLists.txt, it needs fluidsynth), so
+# CoCreateInstance(CLSID_DirectMusicSynth) fails under both variants and the synth port's
+# methods are unreached until it is. The MIDI ports need no synth: every IDirectMusicPort and
+# IDirectMusicThru method is graded on each enumerated one (the mapper and each MIDI device).
 # One probe (probes/dmusic.c), staged twice: as dmusic_c.exe it loads the pre-flip C
 # (dmusic_c.dll, from c_oracle.cmake) beside it, under any other name the system dmusic.dll.
 # Both print values only, so the outputs must match byte for byte.
@@ -21,9 +25,13 @@ cases:
     timeout: 180
   # Plus the NULL out-pointer calls. The C stores through them -- IReferenceClock::GetTime's
   # `REFERENCE_TIME *`, IDirectMusic8::GetDefaultPort's `GUID *` -- and faults 0xc0000005;
-  # the Rust returns E_POINTER.
+  # the Rust returns E_POINTER. And IDirectMusic8::Activate after the MIDI ports are released:
+  # the C MIDI port never leaves dm's `ports` array, so Activate calls through freed memory;
+  # the Rust MIDI port removes itself on release, as the synth port does. The probe also asks IDirectMusicPort::GetChannelPriority out of
+  # range (group 0, group 2, channel 16; the C reads group[g - 1].channel[c] out of bounds, the
+  # Rust answers E_INVALIDARG), but only once a port opens -- see the dmsynth note above.
   - id: invalid
     args: invalid
     expect: ['dmusic create hr=00000000', 'probe done']
     timeout: 180
-    xfail: "the C oracle stores through NULL out-pointers (GetTime, GetDefaultPort)"
+    xfail: "the C oracle stores through NULL out-pointers (GetTime, GetDefaultPort) and calls through released MIDI ports (IDirectMusic8::Activate)"

@@ -44,7 +44,12 @@ use acpica_sys::{
 pub const ACPI_STATE_D0: u32 = 0; // (UINT8) 0   actypes.h:633
 pub const ACPI_STATE_D1: u32 = 1; // (UINT8) 1   actypes.h:634
 pub const ACPI_STATE_D2: u32 = 2; // (UINT8) 2   actypes.h:635
-pub const ACPI_STATE_D3: u32 = 3; // (UINT8) 3   actypes.h:636
+// ACPI_STATE_D3_HOT, not ACPI_STATE_D3: this driver (bus.c/buspdo.c, from old Linux) indexes
+// `power.states[4]` (acpi_bus.h, D0-D3) and evaluates `_PS<state>`, the pre-D3_COLD scheme
+// where D3 was 3. The vendored ACPICA now defines ACPI_STATE_D3 as ACPI_STATE_D3_COLD = 4, so
+// the C, compiled against it, indexes states[4] past the array and asks for a `_PS4` no
+// firmware has. 3 is what the code means; the C is wrong (scan_const_vs_clang, 2026-12-09).
+pub const ACPI_STATE_D3_HOT: u32 = 3; // (UINT8) 3   actypes.h:636
 pub const ACPI_STATE_UNKNOWN: u32 = 0xFF; // (UINT8) 0xFF  actypes.h:622
 
 pub const ACPI_NOTIFY_BUS_CHECK: u32 = 0x00; // actypes.h:656
@@ -485,7 +490,7 @@ pub unsafe extern "C" fn acpi_bus_set_power(
         return result;
     }
 
-    if state < ACPI_STATE_D0 as c_int || state > ACPI_STATE_D3 as c_int {
+    if state < ACPI_STATE_D0 as c_int || state > ACPI_STATE_D3_HOT as c_int {
         return AE_BAD_PARAMETER as c_int;
     }
 
@@ -636,7 +641,7 @@ unsafe fn acpi_bus_get_power_flags(device: *mut acpi_device) -> i32 {
     }
 
     i = ACPI_STATE_D0 as UINT32;
-    while i <= ACPI_STATE_D3 as UINT32 {
+    while i <= ACPI_STATE_D3_HOT as UINT32 {
         let ps: *mut acpi_device_power_state = &mut (*device).power.states[i as usize];
         let mut object_name: [i8; 5] = [
             '_' as i8,
@@ -680,8 +685,8 @@ unsafe fn acpi_bus_get_power_flags(device: *mut acpi_device) -> i32 {
 
     (*device).power.states[ACPI_STATE_D0 as usize].flags.set_valid(1);
     (*device).power.states[ACPI_STATE_D0 as usize].power = 100;
-    (*device).power.states[ACPI_STATE_D3 as usize].flags.set_valid(1);
-    (*device).power.states[ACPI_STATE_D3 as usize].power = 0;
+    (*device).power.states[ACPI_STATE_D3_HOT as usize].flags.set_valid(1);
+    (*device).power.states[ACPI_STATE_D3_HOT as usize].power = 0;
 
     (*device).power.state = ACPI_STATE_UNKNOWN as i32;
 

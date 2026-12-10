@@ -1,5 +1,6 @@
 mod binding_cli;
 mod build_cli;
+mod burndown_cli;
 mod cell_cli;
 mod compiler_cli;
 mod facts_cli;
@@ -8,6 +9,8 @@ mod marshal_cli;
 mod module_cli;
 mod nls_cli;
 mod payload_cli;
+mod layout_cli;
+mod widl_cli;
 mod wow64_cli;
 use std::path::{Path, PathBuf};
 use std::{fs, io::Write};
@@ -31,12 +34,17 @@ Generators: apisets-table, bugcodes, bugcodes-h, error-tables, winerror-consts,
 --module NAME   ntdll-res module selection (default: ntdll,ntdll_vista).
 --jobs-json     Show resource recipes without executing them.
 
+Layout: layout-checks [--arch A,B] [--output-dir DIR | --check] (ntkrnl-sys size/offset asserts).
+RPC: widl-to-rust C_FILE --symobj OBJ --arch ARCH [--nm NM] -o OUT (widl server stub → Rust).
+
 Binding commands: com-macros, enum-consts, ioctl-consts, ks386-inc, ref-protos,
                   rpc-guards, delaylib. See tools/vibeos-codegen/README.md.
 
 Cargo cell command: cargo-cell TARGET... [--apply | --convert].
   --survey, --check DIR, --save-baseline DIR, --own-rc, --own-c, --remap,
   --rc-template, --c-template, --clib-recipes and --reshell DIR are supported.
+
+Report: ucrt-burndown [--arch A] [--top N] [--file SRC] (how much of ucrtbase is still Microsoft's).
 
 Module commands: cnt, cohab-registry, global-barrier.
   cnt writes three outputs; --output-dir redirects them.
@@ -60,7 +68,7 @@ Compiler commands: ctype-tables, msvcrt-consts, seh-layout, ucrt-cases.
   CRT probes require local generated headers: build --arch ARCH --headers-only.
   ucrt-cases requires --arch; --ast-json inspects compiler declarations.
 
-Resource commands: hal-res, ntdll-res, ntoskrnl-res, win32k-res, committed-res.
+Resource commands: hal-res, ntdll-res, ntoskrnl-res, win32k-res.
 --all selects the text recipes above; resources require an explicit command/arch.
 
 Without --check/--stdout, write changed outputs. All rendering succeeds before writes.
@@ -233,37 +241,34 @@ fn run(args: Args) -> Result<u8, String> {
             }
         );
     }
+    if args.all {
+        // `--all` covers the single-output generators only. An "OK" that does not name the
+        // per-arch resource families is how ntoskrnl/win32k/hal .res went stale unseen.
+        eprintln!(
+            "NOT covered by --all: the per-arch resource generators ({}). Check them with \
+             `tools/codegen <name> --check --arch i386,amd64,arm64`; the gate's \
+             committed_drift checks them per arch.",
+            resources::NAMES.join(", ")
+        );
+    }
     Ok(u8::from(stale))
 }
 
 fn run_resources(root: &Path, args: &Args) -> Result<u8, String> {
     let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let name = args.name.as_deref().unwrap();
-    if args.jobs_json && name == "committed-res" {
-        if args.arches.len() != 1 || !args.modules.is_empty() {
-            return Err(
-                "committed-res --jobs-json requires exactly one --arch and no --module".into(),
-            );
-        }
-        println!(
-            "{}",
-            resources::committed_jobs(&root, &args.arches[0])?.json()
-        );
-        return Ok(0);
-    }
     let tmp = resources::TempDir::new()?;
     let work = if args.jobs_json {
         Path::new("{WORK}")
     } else {
         tmp.path()
     };
-    let (jobs, messages) = resources::selection(
+    let jobs = resources::selection(
         &root,
         name,
         &args.arches,
         &args.modules,
         work,
-        !args.jobs_json,
     )?;
     if (args.stdout || args.output.is_some()) && jobs.len() != 1 {
         return Err("resource output overrides require exactly one selected output".into());
@@ -280,7 +285,7 @@ fn run_resources(root: &Path, args: &Args) -> Result<u8, String> {
                 )
             })
             .collect();
-        println!("{}", serde_json::json!({"jobs":raw,"messages":messages}));
+        println!("{}", serde_json::json!({"jobs":raw}));
         return Ok(0);
     }
     let mut outputs = Vec::new();
@@ -397,11 +402,19 @@ fn command_name(args: &[String]) -> Option<&str> {
 
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.iter().any(|s| s == "--help" || s == "-h") {
+    // `-h`/`--list` are global flags, except after a command that owns its argparse: the
+    // native ports of Python tools (`win10-surface -h`, `msvcrt-export-coverage --list`)
+    // answer them themselves, as the Python did. Intercepting them anywhere in argv made
+    // `--list` print this binary's generator list and exit 0 instead of running.
+    let owned = command_name(&args)
+        .filter(|n| burndown_cli::NAMES.contains(n))
+        .and_then(|n| args.iter().position(|a| a == n));
+    let global = &args[..owned.unwrap_or(args.len())];
+    if global.iter().any(|s| s == "--help" || s == "-h") {
         print!("{HELP}");
         return 0.into();
     }
-    if args.iter().any(|s| s == "--list") {
+    if global.iter().any(|s| s == "--list") {
         for name in GENERATORS
             .iter()
             .chain(resources::NAMES)
@@ -416,13 +429,22 @@ fn main() -> std::process::ExitCode {
             .chain(facts_cli::NAMES)
             .chain(nls_cli::NAMES)
             .chain(guid_cli::NAMES)
+            .chain(widl_cli::NAMES)
+            .chain(layout_cli::NAMES)
+            .chain(burndown_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| layout_cli::NAMES.contains(&n)) {
+        layout_cli::run(args)
+    } else if name.is_some_and(|n| widl_cli::NAMES.contains(&n)) {
+        widl_cli::run(args)
+    } else if name.is_some_and(|n| burndown_cli::NAMES.contains(&n)) {
+        burndown_cli::run(args)
+    } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
     } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
         nls_cli::run(args)

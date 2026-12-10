@@ -494,7 +494,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOST_JOB_MEMORY_MIB` overrides the current command's estimate.
   The strictest queued policy applies. A request larger than its own budget
   fails before execution. After 120 seconds a memory-blocked job stops smaller
-  jobs backfilling behind it, allowing active reservations to drain.
+  jobs backfilling behind it, allowing active reservations to drain. CPU width is
+  different: a `--cpus N` ticket waits 120 seconds for all N slots, then takes what is
+  free (at least one) rather than blocking the queue. The command sees the granted
+  width through `@HOST_JOB_CPUS@` and `VIBEOS_HOST_JOB_CPUS`.
   Older brokers cannot enforce this policy for their own commands; new brokers
   conservatively account for old tickets and recheck grants before execution.
 - **Memory observations live beside the shared job queue.** `host-status` shows
@@ -511,10 +514,16 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `cache_scan_denied` reports denied environment reads (including transient exec
   restrictions and inaccessible workers). Zero observed workers may
   mean a short invocation, not necessarily a cache hit. Discovery starts after
-  100 ms so short cache hits avoid scanning the process table. All observations can raise reservations
-  (peak plus 25% and 64 MiB), never lower the conservative defaults.
-  Profiles use command arguments and working directory with repository roots
-  normalized; memory history is advisory, not a build artifact. Metrics rotate
+  100 ms so short cache hits avoid scanning the process table. A command's learned
+  profile (peak plus 25% and 64 MiB, at least 256 MiB) replaces its kind's
+  conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
+  except for `cargo` and rustc commands, where it can only raise the default:
+  their compiler may run in an sccache server the sampler cannot attribute.
+  Profiles use command arguments and working directory with the worktree root
+  normalized (`VIBEOS_JOB_REPO`, else the cwd's enclosing `.git`), and per-run
+  temporaries (`--basetemp`) dropped, so a command learns once for the whole
+  fleet. A profile unused for 7 days is pruned. Memory history is advisory, not
+  a build artifact. Metrics rotate
   at 64 MiB, retaining one previous file. Compiler exit wakes the sampler
   immediately, so short jobs do not wait for the next 100 ms sample.
 - **Measure builds and lint together with `build-bench`.** For example,
@@ -617,11 +626,20 @@ Details:
   would reopen the very race. `VIBEOS_LAND_LOCK=0` opts out; the `pre-push` hook
   is still the backstop either way.
 
-### `land-status [--json] [--tip SHA]`
+### `land-status [--json] [--tip SHA] [--set-queue FILE]`
 Who holds the land lock and who waits on it, plus the integrator's current batch
-(the shared `integration` branch). `--tip SHA` answers about one commit: LANDED
-(on origin/master), IN BATCH (merged into `integration`, so gating or about to),
-or NOT LANDED. The lock holder also appears in `host-status` as a `LANDING :` line.
+(the shared `integration` branch) and its accepted queue. `--tip SHA` answers about
+one commit: LANDED (on origin/master), IN BATCH (merged into `integration`, so gating
+or about to), ACCEPTED (in the integrator's queue: its slot, state and what it waits
+behind; exit 1 with "your N newer commits are NOT queued" when SHA descends from the
+queued one), or NOT LANDED. The lock holder also appears in `host-status` as a
+`LANDING :` line.
+
+`--set-queue FILE` (`-` for stdin) is the integrator's: it replaces the WHOLE accepted
+queue, `{"slots": [{"label", "state": gating|queued|held, "tips": [{"branch", "sha"}]}]}`
+in gating order, in `$GIT_COMMON_DIR/vibeos-land-queue.json`, which every worktree reads.
+A malformed queue or a sha that is not a commit here is refused whole. `land --direct`
+drops the slots its push landed; a queue not rewritten for 6 h is reported STALE.
 
 ### `disk-status [--sizes]`
 
@@ -860,7 +878,7 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
-### `prune [--apply] [--self] [--only WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
@@ -878,7 +896,10 @@ attributed through the compiler's own `/proc/<pid>/mountinfo` (the bind source n
 real worktree); only a build whose mount cannot be read protects the whole fleet. Before
 2026-10-12 every canonical build did, and one gate anywhere made all 816 G "in flight".
 `--only vibeos-a vibeos-b` restricts the run to named worktrees (closed lanes, while live
-ones keep their warm builds) and refuses an unknown name. `--wait-minutes N` makes
+ones keep their warm builds) and refuses an unknown name. `--exclude vibeos-x` keeps
+named worktrees out of a full prune or `--trim` (a tree a standing rule says not to
+touch), and refuses an unknown name too: a misspelt exclusion must stop the run, not
+delete from the tree it was meant to protect. `--wait-minutes N` makes
 `--apply` wait for the exclusive maintenance lock, which any running `vibeos-cli` command
 blocks, instead of refusing at once.
 
@@ -926,8 +947,9 @@ every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
-a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
-nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
+(`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole
+once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
 oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).

@@ -84,6 +84,9 @@ static void collection(void)
     }
     if (ps)
     {
+        /* Zeroed first: the C answers E_NOTIMPL without writing it, so printing it unset was
+         * stack garbage that moved whenever the probe's frame layout did. */
+        memset(&cls, 0, sizeof(cls));
         HR("collection classid", IPersistStream_GetClassID(ps, &cls));
         guid("  clsid", &cls);
         HR("collection isdirty", IPersistStream_IsDirty(ps));
@@ -210,6 +213,87 @@ static void buffer(IDirectMusic8 *dm)
     printf("buffer release %lu\n", IDirectMusicBuffer_Release(b));
 }
 
+/* The MIDI ports (port.c midi_port_vtbl / midi_thru_vtbl) need no synth, so unlike the synth
+ * port they open here: EnumPort lists the MIDI mapper and each MIDI out/in device, each with a
+ * fake GUID (IID_IUnknown, Data1 = index + 1). Every method, on each enumerated port. */
+static void midi_ports(IDirectMusic8 *dm)
+{
+    DMUS_PORTCAPS caps;
+    DMUS_PORTPARAMS params;
+    IDirectMusicPort *port;
+    IDirectMusicThru *thru;
+    IReferenceClock *clock;
+    IUnknown *unk;
+    DWORD i, n, fmt_size, buf_size;
+    HRESULT hr;
+
+    for (i = 0; i < 8; i++)
+    {
+        memset(&caps, 0, sizeof(caps));
+        caps.dwSize = sizeof(caps);
+        if (IDirectMusic8_EnumPort(dm, i, &caps) != S_OK)
+            break;
+        memset(&params, 0, sizeof(params));
+        params.dwSize = sizeof(params);
+        port = NULL;
+        hr = IDirectMusic8_CreatePort(dm, &caps.guidPort, &params, &port, NULL);
+        printf("midi port %lu class %lu flags %08lx create hr=%08lx\n", i, caps.dwClass,
+               caps.dwFlags, (unsigned long)hr);
+        if (!port)
+            continue;
+        HR("  play", IDirectMusicPort_PlayBuffer(port, NULL));
+        HR("  read notify", IDirectMusicPort_SetReadNotificationHandle(port, NULL));
+        HR("  read", IDirectMusicPort_Read(port, NULL));
+        HR("  download", IDirectMusicPort_DownloadInstrument(port, NULL, NULL, NULL, 0));
+        HR("  unload", IDirectMusicPort_UnloadInstrument(port, NULL));
+        clock = NULL;
+        HR("  latency clock", IDirectMusicPort_GetLatencyClock(port, &clock));
+        if (clock)
+        {
+            unk = NULL;
+            HR("  clock qi", IReferenceClock_QueryInterface(clock, &IID_IReferenceClock,
+                                                            (void **)&unk));
+            if (unk)
+                IUnknown_Release(unk);
+            printf("  clock release %lu\n", IReferenceClock_Release(clock));
+        }
+        HR("  stats", IDirectMusicPort_GetRunningStats(port, NULL));
+        HR("  compact", IDirectMusicPort_Compact(port));
+        HR("  caps", IDirectMusicPort_GetCaps(port, &caps));
+        HR("  ioctl", IDirectMusicPort_DeviceIoControl(port, 0, NULL, 0, NULL, 0, NULL, NULL));
+        HR("  set groups", IDirectMusicPort_SetNumChannelGroups(port, 2));
+        n = 0;
+        HR("  get groups", IDirectMusicPort_GetNumChannelGroups(port, &n));
+        HR("  activate", IDirectMusicPort_Activate(port, TRUE));
+        HR("  deactivate", IDirectMusicPort_Activate(port, FALSE));
+        HR("  set priority", IDirectMusicPort_SetChannelPriority(port, 1, 0, 5));
+        n = 0;
+        HR("  get priority", IDirectMusicPort_GetChannelPriority(port, 1, 0, &n));
+        HR("  set dsound", IDirectMusicPort_SetDirectSound(port, NULL, NULL));
+        fmt_size = buf_size = 0;
+        HR("  format", IDirectMusicPort_GetFormat(port, NULL, &fmt_size, &buf_size));
+        thru = NULL;
+        HR("  qi thru", IDirectMusicPort_QueryInterface(port, &IID_IDirectMusicThru,
+                                                        (void **)&thru));
+        if (thru)
+        {
+            HR("  thru channel", IDirectMusicThru_ThruChannel(thru, 1, 0, 1, 1, NULL));
+            unk = NULL;
+            HR("  thru qi port", IDirectMusicThru_QueryInterface(thru, &IID_IDirectMusicPort,
+                                                                (void **)&unk));
+            if (unk)
+                printf("  thru port release %lu\n", IUnknown_Release(unk));
+            printf("  thru release %lu\n", IDirectMusicThru_Release(thru));
+        }
+        unk = (IUnknown *)0x1;
+        hr = IDirectMusicPort_QueryInterface(port, &IID_IDirectMusicPortDownload, (void **)&unk);
+        printf("  qi download hr=%08lx null=%d\n", (unsigned long)hr, unk == NULL);
+        if (invalid)
+            HR("  latency clock null", IDirectMusicPort_GetLatencyClock(port, NULL));
+        printf("  port release %lu\n", IDirectMusicPort_Release(port));
+    }
+}
+
 static void ports(IDirectMusic8 *dm)
 {
     DMUS_PORTCAPS caps;
@@ -286,6 +370,21 @@ static void ports(IDirectMusic8 *dm)
         caps.dwSize = sizeof(caps);
         HR("port caps", IDirectMusicPort_GetCaps(port, &caps));
         printf("  class %lu type %lu\n", caps.dwClass, caps.dwType);
+        {
+            static const DWORD at[][2] = {{1, 0}, {1, 9}, {1, 15}, {0, 0}, {2, 0}, {1, 16}};
+            DWORD i, prio;
+            /* Unreached while dmsynth is unbuilt (CreatePort fails without a synth); live once
+             * it is. The port has one channel group of 16 channels. `invalid` adds the out-of-range
+             * ones: the C indexes group[g - 1].channel[c] unchecked and reads out of bounds;
+             * the Rust answers E_INVALIDARG. */
+            for (i = 0; i < (invalid ? 6 : 3); i++)
+            {
+                prio = 0xdeadbeef;
+                hr = IDirectMusicPort_GetChannelPriority(port, at[i][0], at[i][1], &prio);
+                printf("  priority g%lu c%lu hr=%08lx prio=%08lx\n", at[i][0], at[i][1],
+                       (unsigned long)hr, (unsigned long)(SUCCEEDED(hr) ? prio : 0));
+            }
+        }
         HR("port activate", IDirectMusicPort_Activate(port, TRUE));
         HR("port deactivate", IDirectMusicPort_Activate(port, FALSE));
         printf("port release %lu\n", IDirectMusicPort_Release(port));
@@ -328,7 +427,29 @@ int main(int argc, char **argv)
     ports(dm);
     HR("activate", IDirectMusic8_Activate(dm, TRUE));
     HR("deactivate", IDirectMusic8_Activate(dm, FALSE));
-    printf("dmusic release %lu\n", IDirectMusic8_Release(dm));
+    midi_ports(dm);
+    /* CreatePort lists every port in dm's `ports` array, which Activate walks. The C MIDI port
+     * never leaves it on release, so this Activate calls through freed ports (0xc0000005);
+     * the Rust MIDI port removes itself, as the synth port does. */
+    if (invalid)
+        HR("activate after ports released", IDirectMusic8_Activate(dm, TRUE));
+    {
+        /* The other order: dm released first, its MIDI port after. Safe in the C (the MIDI port
+         * never touches dm) and must stay so in the Rust, whose dm orphans the port first. */
+        DMUS_PORTCAPS caps;
+        DMUS_PORTPARAMS params;
+        IDirectMusicPort *port = NULL;
+        memset(&caps, 0, sizeof(caps));
+        caps.dwSize = sizeof(caps);
+        memset(&params, 0, sizeof(params));
+        params.dwSize = sizeof(params);
+        if (IDirectMusic8_EnumPort(dm, 0, &caps) == S_OK)
+            HR("port outliving dm", IDirectMusic8_CreatePort(dm, &caps.guidPort, &params, &port,
+                                                             NULL));
+        printf("dmusic release %lu\n", IDirectMusic8_Release(dm));
+        if (port)
+            printf("orphan port release %lu\n", IDirectMusicPort_Release(port));
+    }
 
     collection();
     HR("can unload", ((CANUNLOAD)dx_proc("DllCanUnloadNow"))());

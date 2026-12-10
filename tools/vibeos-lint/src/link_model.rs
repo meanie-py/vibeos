@@ -1,5 +1,6 @@
 //! Source link model: cfg conjunctions and Cargo feature unification.
-//! Contracts follow tools/rust_link_model.py; filesystem inputs belong to Corpus.
+//! Ported from tools/rust_link_model.py (retired; parity-proven with the duplicate_symbols
+//! scanner in 3f09e0df54c). Filesystem inputs belong to Corpus.
 use crate::modules::normalize;
 use crate::{Corpus, SourceSet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};

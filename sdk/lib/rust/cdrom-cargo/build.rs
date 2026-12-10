@@ -54,7 +54,7 @@ fn main() {
     link
         .rust_staticlib("cdrom-rust")
         .rust_user_target()
-        .c_from_compile_db("cdrom_shims", &["drivers/storage/class/cdrom/guid.c", "drivers/storage/class/cdrom/rust_dbgprint_shim.c"])
+        .c_from_compile_db("cdrom_shims", &["drivers/storage/class/cdrom/guid.c"])
         .rc("drivers/storage/class/cdrom/cdrom.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("sdk/lib/drivers/wdfldr/wdfldr.spec", "wdfldr.sys", "wdfldr")
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")

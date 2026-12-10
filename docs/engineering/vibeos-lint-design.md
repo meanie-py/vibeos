@@ -403,8 +403,9 @@ the original scanners' behavior. No baseline or OS source changed.
 
 Python scanner entrypoints and their dedicated pytest files are retired. The
 translation pipeline keeps pure case-pattern helpers in `tools/case_patterns.py`;
-the separate declaration fixer remains in `tools/fix_cc_mismatch.py`, with its
-write-path controls. Those utilities do not run as source lint stages.
+the declaration fixer is `vibeos-lint --fix-cc-mismatch` (ported 2026-12-08; it shares
+the scanner's regexes and i386 file filter, so the two judge one declaration set), and
+does not run as a source lint stage.
 
 Additional candidate plugins and shared compiler/history/module facts are
 checkpointed on this branch, but are not routed until their own parity is proven.
@@ -443,7 +444,7 @@ argv, streams and helpers at `e5ffbfc1e578`, with Python fact caches disabled.
 Reports assembled from reruns are parity evidence, not combined benchmarks.
 
 Retired Python lint entrypoints are removed. Separate write/report APIs remain:
-`strip_msvc_cmake.py --write`, `null_offset_to_offset_of.py --apply`, cohab census,
+`strip_msvc_cmake.py --write` (now `tools/codegen strip-msvc-cmake --write`), `null_offset_to_offset_of.py --apply`, cohab census,
 and `rustconv.shell32_inventory`. The translation
 pipeline retains pure loop checks in `tools/loop_patterns.py`. Their dedicated
 utility tests remain; source controls exercise the shipping Rust plugins.

@@ -46,6 +46,7 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         dir_lock: None,
         source_locks: Vec::new(),
         reservation: None,
+        growth: None,
         supervisor: None,
     };
     let request = door.entry_kwargs();
@@ -73,6 +74,9 @@ struct Door<'a> {
     dir_lock: Option<fs::File>,
     source_locks: Vec<fs::File>,
     reservation: Option<vibeos_build::diskspace::Lease>,
+    /// What the build dir has grown by since the reservation, recorded on the lease so
+    /// admission stops charging it twice (diskspace::reserved_on).
+    growth: Option<Growth>,
     supervisor: Option<rt::Supervisor>,
 }
 
@@ -268,9 +272,74 @@ impl Door<'_> {
 
     fn close_resources(&mut self) {
         self.reservation = None;
+        self.growth = None;
         self.source_locks.clear();
         self.dir_lock = None;
         self.policy_lock = None;
+    }
+
+    /// The scope `_build_supervised` runs in: a fresh EntryBindings sharing only the run and
+    /// the args, so its own locks and supervisor, all closed on return. NOT its own disk
+    /// reservation: the supervised build never opens one, it runs under the one
+    /// `build_reservation_open` took just before it, so that lease and its growth stay in
+    /// place for the nested commands and survive for the caller's `build_reservation_close`.
+    /// Moving them out with the locks left every nested `command` unmeasured
+    /// (`command_measured` saw None): a full build's lease never gained `consumed` and was
+    /// charged its whole 12 GiB for its whole life (gate 20261208-130337: 8 live build
+    /// leases, none with `consumed`; amd64 refused admission with 137 GiB free).
+    fn supervised_scope<T>(&mut self, nested: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = (
+            self.policy_lock.take(),
+            self.dir_lock.take(),
+            std::mem::take(&mut self.source_locks),
+            self.supervisor.take(),
+        );
+        let result = nested(self);
+        // close_resources also drops the reservation: keep it for the caller.
+        let held = (self.reservation.take(), self.growth.take());
+        self.close_supervisor();
+        self.close_resources();
+        (self.policy_lock, self.dir_lock, self.source_locks, self.supervisor) = outer;
+        (self.reservation, self.growth) = held;
+        result
+    }
+
+    /// `refresh` on the held lease, after a command and between the watcher's samples.
+    fn refresh_growth(&mut self) {
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return;
+        };
+        if let Some(detail) = refresh(lease, g, &self.build_dir, MEASURE_EVERY) {
+            self.overrun(detail);
+        }
+    }
+
+    fn overrun(&mut self, detail: String) {
+        if let Ok(run) = self.bindings.run() {
+            run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
+        }
+    }
+
+    /// Run one door `command` (configure, a whole ninja step) while a thread re-measures the
+    /// build dir every minute. Measuring only BETWEEN commands left the growth unrecorded
+    /// for a build's whole ninja step, its entire life: on 2026-12-08, 11 of 12 live build
+    /// leases (36 min to 2 h old) had no `consumed` at all, so each was charged its full
+    /// 12 GiB and a gate's builds were refused admission with 172 GiB free.
+    fn command_measured(&mut self, op: &str, a: Value) -> Result<Value> {
+        let (Some(lease), Some(g)) = (self.reservation.take(), self.growth.take()) else {
+            return self.bindings.call(op, a);
+        };
+        let dir = self.build_dir.clone();
+        let bindings = &mut self.bindings;
+        let (result, lease, g, warnings) =
+            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        self.reservation = Some(lease);
+        self.growth = Some(g);
+        for w in warnings {
+            self.overrun(w);
+        }
+        self.refresh_growth();
+        result
     }
 
     /// `diskspace.reserve(repo, "build")`, held until `build_reservation_close`.
@@ -291,6 +360,13 @@ impl Door<'_> {
             let _ = std::io::stdout().flush();
         })?;
         self.reservation = Some(lease);
+        // The baseline, so a warm tree's existing bytes are not mistaken for this build's.
+        let device = std::fs::metadata(self.repo()).map(|m| std::os::unix::fs::MetadataExt::dev(&m).to_string());
+        if let Ok(device) = device {
+            let baseline = vibeos_build::prune::disk_usage_bytes(&self.build_dir).unwrap_or(0);
+            let last = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+            self.growth = Some(Growth { root, device, baseline, last, warned: false });
+        }
         Ok(())
     }
 
@@ -550,30 +626,20 @@ impl Host for Door<'_> {
             }
             "build_reservation_close" => {
                 self.reservation = None;
+                self.growth = None;
                 Ok(Value::Null)
             }
             "build_locked" => self.locked(&a),
             "build_supervised" => {
-                // `_build_supervised` is a fresh EntryBindings sharing only the run and the
-                // args: its own locks, reservation and supervisor, all closed on return.
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
-                let outer = (
-                    self.policy_lock.take(),
-                    self.dir_lock.take(),
-                    std::mem::take(&mut self.source_locks),
-                    self.reservation.take(),
-                    self.supervisor.take(),
-                );
-                let result = vibeos_build::cli_build_entry::dispatch(
-                    &repo,
-                    &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
-                    self,
-                );
-                self.close_supervisor();
-                self.close_resources();
-                (self.policy_lock, self.dir_lock, self.source_locks, self.reservation, self.supervisor) = outer;
-                result
+                self.supervised_scope(|door| {
+                    vibeos_build::cli_build_entry::dispatch(
+                        &repo,
+                        &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
+                        door,
+                    )
+                })
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),
@@ -597,7 +663,152 @@ impl Host for Door<'_> {
                 }
                 self.bindings.call(op, a)
             }
+            "command" => self.command_measured(op, a),
             _ => self.bindings.call(op, a),
         }
+    }
+}
+
+const MEASURE_EVERY: Duration = Duration::from_secs(60);
+
+/// Re-measure the build dir's growth and record it on the lease, at most once per `every`
+/// (MEASURE_EVERY in a build: a du of a 100 GiB tree is seconds, and runs outside the admission lock).
+/// Stale between measurements, which over-reserves: the safe direction. A failed
+/// measurement keeps the last number for the same reason. Returns the overrun warning, once.
+fn refresh(
+    lease: &mut vibeos_build::diskspace::Lease,
+    g: &mut Growth,
+    build_dir: &Path,
+    every: Duration,
+) -> Option<String> {
+    if g.last.elapsed() < every {
+        return None;
+    }
+    g.last = Instant::now();
+    let now = vibeos_build::prune::disk_usage_bytes(build_dir).ok()?;
+    lease
+        .record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline))
+        .ok()?;
+    if g.warned {
+        return None;
+    }
+    let (device, used, budget) = vibeos_build::diskspace::overruns(&lease.meta).pop()?;
+    g.warned = true;
+    let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
+    Some(format!(
+        "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
+         reservation: the build budget in diskspace::REQUESTS is too small",
+        gib(used),
+        gib(budget)
+    ))
+}
+
+/// Run `f` while a thread `refresh`es the lease every `every`; hands both back with any
+/// overrun warnings once `f` returns.
+fn measured<T>(
+    mut lease: vibeos_build::diskspace::Lease,
+    mut g: Growth,
+    dir: &Path,
+    every: Duration,
+    f: impl FnOnce() -> T,
+) -> (T, vibeos_build::diskspace::Lease, Growth, Vec<String>) {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        let watcher = s.spawn(move || {
+            let mut warnings = vec![];
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(every) {
+                warnings.extend(refresh(&mut lease, &mut g, dir, every));
+            }
+            (lease, g, warnings)
+        });
+        let result = f();
+        let _ = done.send(());
+        let (lease, g, warnings) = watcher.join().expect("disk growth watcher panicked");
+        (result, lease, g, warnings)
+    })
+}
+
+/// The build dir's growth since its disk reservation: `device` is the lease key it is
+/// recorded under (the build dir lives on the worktree's device).
+struct Growth {
+    root: PathBuf,
+    device: String,
+    baseline: u64,
+    last: Instant,
+    warned: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn growth_is_recorded_while_a_long_command_runs_not_only_after_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let build = tmp.path().join("build");
+        fs::create_dir_all(&build).unwrap();
+        let volumes = vec![json!({"device": "1", "path": "/fixture", "free_bytes": 100u64 << 30})];
+        let lease = vibeos_build::diskspace::claim_lease(&root, "build", &volumes, tmp.path()).unwrap();
+        let g = Growth {
+            root: root.clone(),
+            device: "1".into(),
+            baseline: 0,
+            last: Instant::now() - Duration::from_secs(1),
+            warned: false,
+        };
+        let seen = |p: &Path| -> u64 {
+            let leases = vibeos_build::diskspace::live(p, false).unwrap();
+            leases[0]["consumed"]["1"].as_u64().unwrap_or(0)
+        };
+        // A "ninja step": writes 4 MiB, then keeps running. The lease must show the bytes
+        // DURING the step, which is what a concurrent admission reads.
+        let (during, lease, _g, warnings) = measured(lease, g, &build, Duration::from_millis(20), || {
+            fs::write(build.join("obj.o"), vec![1u8; 4 << 20]).unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            seen(&root)
+        });
+        assert!(during >= 4 << 20, "consumed during the command: {during}");
+        assert!(warnings.is_empty());
+        assert!(lease.meta["consumed"]["1"].as_u64().unwrap() >= 4 << 20);
+    }
+
+    /// The door's real `build_supervised` scope, the one the full-build path takes. The
+    /// nested build must see the outer reservation (or none of its commands is measured),
+    /// and the caller must still hold it afterwards; the locks are the nested scope's own.
+    #[test]
+    fn the_supervised_build_runs_under_the_outer_reservation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let volumes = vec![json!({"device": "1", "path": "/fixture", "free_bytes": 100u64 << 30})];
+        let lease = vibeos_build::diskspace::claim_lease(&root, "build", &volumes, tmp.path()).unwrap();
+        let mut door = Door {
+            bindings: Bindings { repo: tmp.path(), run: None },
+            args: json!({}),
+            arch: "amd64".into(),
+            cfg: json!({}),
+            build_dir: tmp.path().join("build-amd64"),
+            cold: false,
+            hooks: Vec::new(),
+            policy_lock: Some(fs::File::open(tmp.path()).unwrap()),
+            dir_lock: None,
+            source_locks: Vec::new(),
+            reservation: Some(lease),
+            growth: Some(Growth {
+                root: root.clone(),
+                device: "1".into(),
+                baseline: 0,
+                last: Instant::now(),
+                warned: false,
+            }),
+            supervisor: None,
+        };
+        let inside = door.supervised_scope(|d| {
+            (d.reservation.is_some(), d.growth.is_some(), d.policy_lock.is_some())
+        });
+        assert_eq!(inside, (true, true, false), "reservation, growth, outer lock");
+        assert!(door.reservation.is_some() && door.growth.is_some());
+        assert!(door.policy_lock.is_some(), "the outer lock comes back");
+        assert_eq!(vibeos_build::diskspace::live(&root, false).unwrap().len(), 1);
     }
 }
