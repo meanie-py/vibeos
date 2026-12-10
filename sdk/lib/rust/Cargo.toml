@@ -1483,6 +1483,7 @@ members = [
     "dpvoice-rust",
     "wintrust-rust",
     "itss-rust",
+    "d3dxof-rust",
 ]
 resolver = "2"
 
