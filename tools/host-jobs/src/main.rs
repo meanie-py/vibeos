@@ -672,6 +672,13 @@ impl Broker {
                     // jobs that leave it room may still start (`backfills`).
                     if !is_nested(&body) {
                         if oversize {
+                            // Tell the ticket it is the head the fleet is draining for, so its
+                            // own reestimate can check whether its profile is still its tool's.
+                            if !body.contains(OVERSIZE_HEAD) {
+                                if let Some(open) = body.strip_suffix('}') {
+                                    fs::write(path, format!("{open},{OVERSIZE_HEAD}}}"))?;
+                                }
+                            }
                             break;
                         }
                         if now().saturating_sub(born) >= 120_000 {
@@ -754,7 +761,24 @@ impl Broker {
             return Ok(());
         }
         t.last_estimate = std::time::Instant::now();
-        let new = admission::estimate(&t.kind, args, &self.root, key)?;
+        // An oversize head drains the whole fleet before it runs (dispatch's `break`). That is
+        // the right price for a TRUE profile, and the wrong one when the tool that wrote the
+        // profile has changed since: on 2026-12-10 batch 330 carried a lint fix (10.8G ->
+        // 6.9G) and still waited ~40 min to drain for the pre-fix 14.9G window, because the
+        // profile key is the argv alone. Then, and only then, fall back to the kind's
+        // default; the run relearns the key. A changed tool that fits normally keeps its
+        // conservative profile, and an unchanged tool keeps draining.
+        // Sticky once decided: rewriting the ticket below drops the dispatcher's mark, and
+        // the next pass must not flip back to the stale number.
+        let head = fs::read_to_string(&t.path)?.contains(OVERSIZE_HEAD);
+        let stale = number(&t.meta, "stale_profile_kib").is_some()
+            || head && profiles::tool_changed(&self.root.join("memory-profiles"), key, args);
+        let new = admission::estimate_with(&t.kind, args, &self.root, key, !stale)?;
+        if stale && number(&t.meta, "stale_profile_kib").is_none() {
+            // Appended, not with_number: that only rewrites a field already present.
+            let old = number(&t.meta, "memory_kib").unwrap_or(0);
+            t.meta = format!("{},\"stale_profile_kib\":{old}", t.meta);
+        }
         if new > self.memory.budget || number(&t.meta, "memory_kib") == Some(new) {
             return Ok(());
         }
@@ -875,6 +899,8 @@ impl Broker {
 }
 /// How often a waiting ticket re-reads its profile. Profiles change once per finished run,
 /// so this only bounds how long a correction takes to reach the queue.
+/// Marks the waiting ticket the dispatcher stopped at as too big for the host right now.
+const OVERSIZE_HEAD: &str = "\"oversize_head\":true";
 const REESTIMATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// `body` with the value of `"key":<digits>` replaced by `value` (unchanged if absent).

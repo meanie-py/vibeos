@@ -71,7 +71,7 @@ pub fn execute(
                 let rss = if cached && samples > 0 {
                     let mut pids = memory::process_tree_pids(pid);
                     workers.extend(&mut pids, pid);
-                    memory::process_rss_kib(&pids)
+                    memory::process_rss_kib(&pids) + memory::process_hwm_kib(&workers.live())
                 } else if cached {
                     // Delay daemon discovery until 100ms: short cache hits do
                     // not need a process-table scan. Avoid charging a server
@@ -100,7 +100,7 @@ pub fn execute(
                     break;
                 }
             }
-            (peak, error, workers.matched.len(), workers.unreadable)
+            (peak, error, workers.matched.len(), workers.unreadable, workers.exited)
         });
     let waited = loop {
         let result = unsafe { wait4(child.id() as i32, &mut status, 0, &mut usage) };
@@ -116,7 +116,7 @@ pub fn execute(
     stop.1.notify_one();
     // Even if the OS refused the sampler thread, reap the command above
     // before releasing its leases or returning the telemetry error.
-    let (peak, error, cache_worker_pids, cache_scan_denied) = sampler?
+    let (peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
@@ -134,6 +134,13 @@ pub fn execute(
         let (before, after) =
             profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
         profile = (before, Some(after));
+        // Which build wrote this reading: an oversize head whose tool has changed since may
+        // be re-estimated without it (main.rs reestimate).
+        let argv: Vec<std::ffi::OsString> = std::iter::once(cmd.get_program())
+            .chain(cmd.get_args())
+            .map(ToOwned::to_owned)
+            .collect();
+        profiles::record_tool(&root.join("memory-profiles"), key, &argv)?;
         profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
@@ -144,15 +151,35 @@ pub fn execute(
         "process-tree-samples-and-wait4"
     };
     let elapsed = started.elapsed().as_millis();
+    let observation = if cached {
+        quote(cache_observation(cache_worker_pids, cache_worker_exited, elapsed))
+    } else {
+        "null".into()
+    };
     let queued = start_ms.saturating_sub(
         super::number(&ticket.meta, "created_ms").unwrap_or(start_ms as usize) as u64,
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
     append(root, &record, kept(&ticket.meta, profile))?;
     Ok(exit)
 }
+/// What the sampler saw of a cached request's daemon side. A cache HIT runs no worker,
+/// so "no worker" alone cannot tell a hit from a miss the scan never caught. The scan
+/// runs every 100ms from the second sample, so a miss whose rustc outlives ~300ms is
+/// always seen at least as a candidate. `none_long` is therefore the suspicious bucket:
+/// near zero means unmatched requests are hits or short misses, and the learned peaks
+/// can be trusted.
+pub(crate) fn cache_observation(matched: usize, exited: usize, elapsed_ms: u128) -> &'static str {
+    match (matched, exited) {
+        (1.., _) => "worker",
+        (0, 1..) => "exited",
+        _ if elapsed_ms >= 300 => "none_long",
+        _ => "none_short",
+    }
+}
+
 fn atomic_live(path: &Path, contents: &str) -> io::Result<()> {
     let temp = path.with_extension("tmp");
     fs::write(&temp, contents)?;
@@ -215,6 +242,15 @@ fn pressure() -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cached_request_names_what_its_daemon_side_showed() {
+        assert_eq!(cache_observation(2, 0, 50), "worker");
+        assert_eq!(cache_observation(1, 3, 9000), "worker");
+        assert_eq!(cache_observation(0, 2, 9000), "exited");
+        assert_eq!(cache_observation(0, 0, 300), "none_long", "long enough that a miss is seen");
+        assert_eq!(cache_observation(0, 0, 299), "none_short");
+    }
+
     use super::*;
 
     #[test]
