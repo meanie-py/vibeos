@@ -13,6 +13,14 @@
 //! ordered with `<`/`>`) are not classed. A literal the two sides compare the same number of
 //! times with different EQ/NE counts is reported. `// nolint: strcmp-polarity-vs-c (why)` on the
 //! `fn` line suppresses. Baseline EMPTY.
+//!
+//! A wide literal sealed by `rustconv translate --seal-wide` reaches the Rust as a
+//! `RUSTCONV_WSTR_<hash>` static (`[u16; N]` code units), not as text. Its name is
+//! content-addressed, so the corpus-wide map from name to decoded text is exact, and such an
+//! argument is keyed by that text -- the same key as the C's `L"..."`. dxdiagn shipped
+//! `!lstrcmpW(L"conf.exe", name)` as `lstrcmpW(RUSTCONV_WSTR_.., name) != 0` (NetMeeting
+//! "running" whenever any other process was), past this rule, because only narrow literals
+//! were keys.
 use crate::{twins, Corpus, Rule};
 use rayon::prelude::*;
 use regex::Regex;
@@ -29,6 +37,7 @@ impl Rule for StrcmpPolarityVsC {
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
         let index = c.c_twins();
+        let wide = sealed_wide(c.rust_files().map(|f| f.text.as_str()));
         let files: Vec<_> = c
             .rust_files()
             .filter(|f| CALL.is_match(&f.text))
@@ -37,7 +46,7 @@ impl Rule for StrcmpPolarityVsC {
         let mut out: Vec<String> = files
             .par_iter()
             .flat_map_iter(|f| {
-                scan(&f.text, &f.path, index, c)
+                scan(&f.text, &f.path, index, c, &wide)
                     .into_iter()
                     .map(move |x| format!("{}:{x}", f.path.display()))
             })
@@ -55,6 +64,44 @@ static CALL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:_?str(?:case|n|ncase)?cmp|_?str(?:n)?i(?:cmp)|_?mbs(?:n)?i?cmp|_?wcs(?:n)?i?cmp|lstrcmpi?[AW]?|_?stricmp|_?strnicmp|_?wcsicmp|_?wcsnicmp|CompareStringA?)\s*\(").unwrap()
 });
 static LITERAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"b?"((?:\\.|[^"\\])*)""#).unwrap());
+/// A sealed wide literal used as an argument.
+static SEALED_USE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bRUSTCONV_WSTR_([0-9A-Fa-f]+)\b").unwrap());
+/// A sealed wide literal's definition: `static RUSTCONV_WSTR_<hash>: [u16; N] = [0x0063u16, ..];`
+static SEALED_DEF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"static\s+RUSTCONV_WSTR_([0-9A-Fa-f]+)\s*:\s*\[u16;\s*\d+\]\s*=\s*\[([^\]]*)\]").unwrap()
+});
+static CODE_UNIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"0x([0-9A-Fa-f]+)(?:u16)?").unwrap());
+
+/// Hash -> text of every sealed wide literal defined in `texts` (the trailing NUL dropped). A
+/// definition that is not plain hex code units is left out, so its uses stay unkeyed.
+fn sealed_wide<'a>(texts: impl Iterator<Item = &'a str>) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for text in texts.filter(|t| t.contains("RUSTCONV_WSTR_")) {
+        for d in SEALED_DEF.captures_iter(text) {
+            let units: Option<Vec<u16>> = d[2]
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| {
+                    CODE_UNIT
+                        .captures(s)
+                        .filter(|m| m.get(0).is_some_and(|m| m.as_str() == s))
+                        .and_then(|m| u16::from_str_radix(&m[1], 16).ok())
+                })
+                .collect();
+            let Some(mut units) = units else { continue };
+            while units.last() == Some(&0) {
+                units.pop();
+            }
+            if let Ok(s) = String::from_utf16(&units) {
+                out.insert(d[1].to_ascii_uppercase(), s);
+            }
+        }
+    }
+    out
+}
 static NOLINT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bnolint:[\w\s,-]*\bstrcmp-polarity-vs-c\b").unwrap());
 static EQ_ZERO: LazyLock<Regex> =
@@ -76,27 +123,50 @@ struct Tally {
 /// The literal (NUL stripped) of each classed compare call in `raw`, with its polarity.
 /// `blanked` is `raw` with strings and comments blanked (same byte offsets), used to find calls
 /// and parentheses outside literals.
-fn polarities(raw: &str, blanked: &str, c: bool) -> BTreeMap<String, Tally> {
+fn polarities(
+    raw: &str,
+    blanked: &str,
+    c: bool,
+    wide: &BTreeMap<String, String>,
+) -> BTreeMap<String, Tally> {
     let mut out: BTreeMap<String, Tally> = BTreeMap::new();
     for m in CALL.find_iter(blanked) {
         let open = m.end() - 1;
         let Some(close) = match_paren(blanked, open) else {
             continue;
         };
-        let Some(lit) = LITERAL.captures(&raw[open..close]) else {
+        let args = &raw[open..close];
+        let lit = if let Some(l) = LITERAL.captures(args) {
+            l[1].trim_end_matches("\\0").to_owned()
+        } else if let Some(text) = (!c)
+            .then(|| SEALED_USE.captures(args))
+            .flatten()
+            .and_then(|h| wide.get(&h[1].to_ascii_uppercase()))
+        {
+            text.clone()
+        } else {
             continue;
         };
-        let lit = lit[1].trim_end_matches("\\0").to_owned();
         if lit.is_empty() {
             continue;
         }
         let before = &blanked[..m.start()];
         let after = &blanked[close + 1..];
         let negated = before.trim_end().ends_with('!') && !before.trim_end().ends_with("!=");
+        // A zero test wrapped in a negated group, `!(f(..) == 0)`, is not classed. It is either
+        // a negated test (wbemprox's eval_boolcmp writes `!wcsicmp(v, L"True")` as
+        // `!(wcsicmp(..) != 0)`) or c2rust's inverted branch (quartz lowers
+        // `if (!wcscmp(k, L"Extensions")) continue;` to `if !(wcscmp(..) == 0) { rest }`), and
+        // a polarity count cannot tell the two apart.
+        let wrapped = {
+            let b = before.trim_end();
+            b.ends_with("!(") && !b.ends_with("!=(")
+        };
         let eq = if negated {
             Some(true)
         } else if let Some(z) = EQ_ZERO.captures(after) {
-            Some(&z[1] == "==")
+            let closes = after[z.get(0).map_or(0, |m| m.end())..].trim_start().starts_with(')');
+            (!(wrapped && closes)).then(|| &z[1] == "==")
         } else if ORDERED.is_match(after) {
             None
         } else if c && TRUTHY_BEFORE.is_match(before) && TRUTHY_AFTER.is_match(after) {
@@ -135,7 +205,13 @@ fn match_paren(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-fn scan(text: &str, path: &std::path::Path, index: &twins::CIndex, corpus: &Corpus) -> Vec<String> {
+fn scan(
+    text: &str,
+    path: &std::path::Path,
+    index: &twins::CIndex,
+    corpus: &Corpus,
+    wide: &BTreeMap<String, String>,
+) -> Vec<String> {
     let blank = twins::blank_rust(text);
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
@@ -158,7 +234,7 @@ fn scan(text: &str, path: &std::path::Path, index: &twins::CIndex, corpus: &Corp
         let Some(raw) = text.get(fun.body_start..end) else {
             continue;
         };
-        let rust = polarities(raw, &fun.body, false);
+        let rust = polarities(raw, &fun.body, false, wide);
         if rust.is_empty() {
             continue;
         }
@@ -173,7 +249,7 @@ fn scan(text: &str, path: &std::path::Path, index: &twins::CIndex, corpus: &Corp
         else {
             continue;
         };
-        let c = polarities(c_raw, &twin.body, true);
+        let c = polarities(c_raw, &twin.body, true, wide);
         for (lit, r) in &rust {
             let Some(ct) = c.get(lit) else { continue };
             if r.eq + r.ne == ct.eq + ct.ne && r != ct {
@@ -204,7 +280,37 @@ mod tests {
         } else {
             twins::blank_rust(raw)
         };
-        polarities(raw, &blanked, c)
+        polarities(raw, &blanked, c, &BTreeMap::new())
+    }
+
+    #[test]
+    fn a_sealed_wide_literal_is_keyed_by_its_text() {
+        // dxdiagn's is_netmeeting_running, as shipped and as fixed.
+        let def = "pub static RUSTCONV_WSTR_12405FF30F2B: [u16; 9] = [0x0063u16, 0x006F, 0x006E, 0x0066, 0x002E, 0x0065, 0x0078, 0x0065, 0x0000];";
+        let wide = sealed_wide([def].into_iter());
+        assert_eq!(wide["12405FF30F2B"], "conf.exe");
+        let c = r#"if (get(pid) && !lstrcmpW(L"conf.exe", process_name)) return TRUE;"#;
+        let bad = "if get(pid) != 0 && lstrcmpW(RUSTCONV_WSTR_12405FF30F2B.as_ptr(), name) != 0 { return 1; }";
+        let good = bad.replace(") != 0 {", ") == 0 {");
+        let p = |raw: &str, c: bool| {
+            let b = if c { twins::blank_c(raw) } else { twins::blank_rust(raw) };
+            polarities(raw, &b, c, &wide)
+        };
+        let ct = p(c, true)["conf.exe"];
+        assert_eq!(ct, Tally { eq: 1, ne: 0 });
+        assert_ne!(p(bad, false)["conf.exe"], ct);
+        assert_eq!(p(&good, false)["conf.exe"], ct);
+        // `!(f(..) != 0)` (a negated test) and `!(f(..) == 0)` (c2rust's inverted `continue`)
+        // are not classed either way.
+        for wrapped in [
+            "lval = if !(wcsicmp(v, RUSTCONV_WSTR_12405FF30F2B.as_ptr()) != 0) { -1 } else { 0 };",
+            "if !(wcscmp(k, RUSTCONV_WSTR_12405FF30F2B.as_ptr()) == 0) { rest(); }",
+        ] {
+            assert!(p(wrapped, false).is_empty(), "{wrapped}");
+        }
+        // A sealed name with no definition in the corpus is not keyed at all.
+        let unknown = "if lstrcmpW(RUSTCONV_WSTR_DEADBEEF.as_ptr(), n) != 0 { f(); }";
+        assert!(p(unknown, false).is_empty());
     }
 
     #[test]

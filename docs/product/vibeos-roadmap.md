@@ -662,6 +662,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **wbemprox's Win32_Processor is EMPTY under QEMU's SMBIOS 2.8 tables (OPEN, found 2026-12-10
+  by fsaudit-2; observed on i386 and amd64. arm64's firmware does yield a row).** `fill_processor` skips any SMBIOS type-4 entry shorter than
+  `sizeof(struct smbios_processor)`. That packed struct is 48 bytes because it ends in the
+  SMBIOS 3.0 `core_count2`/`enabled_core_count2`/`thread_count2`. QEMU's tables are SMBIOS
+  2.8, whose type-4 entry is 0x2A (42) bytes, so the guest's one processor
+  (`rsmb types 1 3 4 16 17 19 32 0 127`, printed by the dxdiagn modrun probe in
+  `20261210-033713-SY4bxF-smoke-amd64`) produces no row. This is identical in the C
+  (`dll/win32/wbemprox/builtin.c:4020`) and the Rust, so it is upstream Wine behaviour: Wine
+  synthesizes its own 3.0 tables on Linux and never meets a 2.x entry. Fix in the Rust as an
+  exceed-the-C divergence: accept a 2.x entry (≥ 0x28 bytes) and fall back to the byte-wide
+  `core_count`/`thread_count` when `core_count2` is absent. `get_physical_processor_count`
+  already counts the entry, so only the row gate and the two `*2` reads need it. Downstream:
+  dxdiagn's Initialize took `Next`'s WBEM_S_FALSE for an object and crashed in the C. The Rust
+  now fails Initialize instead, so `dxdiagn.tree-noprocessor` (i386/amd64) stays XFAIL until
+  this lands.
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
