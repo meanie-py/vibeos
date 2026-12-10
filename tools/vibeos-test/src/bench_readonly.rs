@@ -81,12 +81,17 @@ fn print(host: &mut dyn Host, text: String) -> Result<()> {
     host.call("print", json!({"text":text}))?;
     Ok(())
 }
-pub fn configured(root: &Path, env: &Env) -> Result<bool> {
+/// The plug `board`'s profile names (`tools/<board>/env.sh`), or None when it names none.
+/// A board's gear moves (the Pi 4's plug and Pico went to the Pi 5 on 2026-11-06), and a
+/// default that still names the old plug reads, and power-cycles, the OTHER board: the
+/// "under 20 W, so a Pi" check cannot tell a Pi 4 from a Pi 5. So status names the plug it
+/// read, and nothing reads or cycles a board whose profile names no plug.
+pub fn plug(root: &Path, env: &Env, board: &str) -> Result<Option<String>> {
     let mut cmd = Command::new("bash");
     cmd.arg("-c")
         .arg(". \"$1\"; printf %s \"$PI4_PLUG\"")
         .arg("bench-plug")
-        .arg(root.join("tools/pi5/env.sh"))
+        .arg(root.join(format!("tools/{board}/env.sh")))
         .env_clear()
         .envs(env)
         .current_dir(root);
@@ -96,11 +101,22 @@ pub fn configured(root: &Path, env: &Env) -> Result<bool> {
     )?;
     if result.code != 0 {
         return Err(Error::new(format!(
-            "Pi 5 environment failed: {}",
+            "{board} environment failed: {}",
             result.stderr
         )));
     }
-    Ok(!result.stdout.trim().is_empty() && result.stdout.trim() != "none.invalid")
+    let name = result.stdout.trim();
+    Ok((!name.is_empty() && name != "none.invalid").then(|| name.to_owned()))
+}
+pub fn configured(root: &Path, env: &Env) -> Result<bool> {
+    Ok(plug(root, env, "pi5")?.is_some())
+}
+fn plug_var(board: &str) -> &'static str {
+    if board == "pi5" {
+        "PI5_PLUG"
+    } else {
+        "PI4_PLUG"
+    }
 }
 fn lease_err(e: vibeos_bench::Error) -> Error {
     Error::new(e.message)
@@ -114,14 +130,21 @@ pub fn status(root: &Path, env: &Env, board: &str, host: &mut dyn Host) -> Resul
             vibeos_bench::lease::describe(&lease, None).map_err(lease_err)?
         ),
     )?;
-    if board == "pi5" && !configured(root, env)? {
-        print(host, "power  : no plug named (tools/pi5/env.sh)".into())?;
-    } else {
-        let (rc, out) = run(root, env, board, "power.sh", &["status"], 60)?;
-        print(
+    match plug(root, env, board)? {
+        None => print(
             host,
-            format!("power  : {}", if rc == 0 { &out } else { "unreachable" }),
-        )?;
+            format!("power  : no plug wired to the {board} (tools/{board}/env.sh)"),
+        )?,
+        Some(name) => {
+            let (rc, out) = run(root, env, board, "power.sh", &["status"], 60)?;
+            print(
+                host,
+                format!(
+                    "power  : {}  (plug {name})",
+                    if rc == 0 { &out } else { "unreachable" }
+                ),
+            )?;
+        }
     }
     let (_, out) = run(root, env, board, "pico.sh", &["usb"], 60)?;
     print(
@@ -199,13 +222,13 @@ pub fn doctor(
     host: &mut dyn Host,
 ) -> Result<()> {
     let mut power = json!({});
-    if board == "pi5" && !configured(root, env)? {
+    if plug(root, env, board)?.is_none() {
         stage(
             host,
             "plug",
             "warn",
             "no plug named",
-            json!(["set PI5_PLUG before power cycling"]),
+            json!([format!("set {} before power cycling", plug_var(board))]),
         )?;
     } else {
         let (rc, out) = run(root, env, board, "power.sh", &["status"], 60)?;
@@ -450,6 +473,11 @@ mod tests {
         fs::create_dir_all(&scripts).unwrap();
         fs::write(scripts.join("power.sh"), "echo 'on 4.0 W'\n").unwrap();
         fs::write(
+            scripts.join("env.sh"),
+            "export PI4_PLUG=test-plug PI4_PICO_HOST=picousb\n",
+        )
+        .unwrap();
+        fs::write(
             scripts.join("pico.sh"),
             "echo 'uptime=5s mounted=True suspended=False target_powered=False'\n",
         )
@@ -501,6 +529,7 @@ mod tests {
 #[cfg(test)]
 mod path_controls {
     use super::*;
+    use std::fs;
     #[test]
     fn maintained_bench_defaults() {
         assert_eq!(
@@ -511,5 +540,30 @@ mod path_controls {
             bench(&Env::new(), "pi5"),
             PathBuf::from("/mnt/d/home/vibeos-rpi5-setup")
         );
+    }
+
+    #[test]
+    fn a_board_with_no_plug_is_never_read_or_cycled() {
+        // The Pi 4's plug moved to the Pi 5: a stale default reported the Pi 5's draw as the
+        // Pi 4's. Unwired, status says so and never runs power.sh.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let scripts = root.join("tools/pi4");
+        fs::create_dir_all(&scripts).unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/pi4/env.sh"),
+            scripts.join("env.sh"),
+        )
+        .unwrap();
+        fs::write(scripts.join("power.sh"), "echo 'on 7.3 W'\n").unwrap();
+        fs::write(scripts.join("pico.sh"), "echo 'no answer'\n").unwrap();
+        let env = Env::from([
+            ("PATH".into(), std::env::var("PATH").unwrap()),
+            ("PI4_BENCH".into(), root.join("bench").to_string_lossy().into_owned()),
+        ]);
+        assert_eq!(plug(root, &env, "pi4").unwrap(), None);
+        let mut wired = env.clone();
+        wired.insert("PI4_PLUG".into(), "shelly-x".into());
+        assert_eq!(plug(root, &wired, "pi4").unwrap().as_deref(), Some("shelly-x"));
     }
 }

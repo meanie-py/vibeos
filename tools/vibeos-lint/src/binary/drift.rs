@@ -228,67 +228,76 @@ fn check_cflags(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
     Ok(())
 }
 
-fn check_res_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<String, String> {
-    let recipes = vibeos_codegen::resources::committed_jobs(&ctx.root, arch)?;
-    let messages = recipes.messages;
-    let Some(jobs) = recipes.jobs else {
-        add(
-            rows,
-            ".res",
-            format!("*-{arch}"),
-            SKIP,
-            format!("no build-{arch}"),
-        );
-        return Ok(messages);
-    };
-    for raw in jobs {
-        let stem = &raw.0;
+/// The per-family committed resources (`tools/codegen <family>-res`): the kernel's and
+/// win32k's `.rc.res` link inputs, ntdll's, and the i386 HAL's. Until this ran nothing
+/// compared these with their sources. A changed boot bitmap left `ntoskrnl-<arch>.rc.res` shipping the old logo,
+/// and hal and win32k had been carrying a stale version string for a release.
+fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
+    let mut families: Vec<(&str, &str)> = vec![
+        ("ntoskrnl", "ntoskrnl"),
+        ("win32k", "win32k"),
+        ("ntdll", "ntdll"),
+        ("ntdll", "ntdll_vista"),
+    ];
+    if arch == "i386" {
+        families.push(("hal", "hal"));
+    }
+    for (family, module) in families {
+        let name = format!("{module}-{arch}");
         let tmp = TempDir::new()?;
-        let job = match vibeos_codegen::resources::localize_job(&ctx.root, &raw, tmp.path()) {
-            Ok(job) => job,
-            Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
-                continue;
+        // ntoskrnl, win32k and hal regenerate from sources and the pinned toolchain alone, so
+        // an error is the checker failing, never a verdict. ntdll's .rc includes the
+        // message-compiled ntstatus.rc that a build generates: "cannot judge" only when that
+        // file is absent (no build-<arch>, or a headers-only one), never on any other error.
+        // A SKIP grades WARN, and a broken checker riding as WARN is how these went stale.
+        let generated = format!("build-{arch}/sdk/include/reactos/mc/ntstatus.rc");
+        let can_skip = family == "ntdll" && !ctx.root.join(&generated).is_file();
+        let unverifiable = |rows: &mut Vec<Row>, error: String| {
+            if can_skip {
+                add(rows, ".res", name.clone(), SKIP, format!("{generated} not built"));
+            } else {
+                add(rows, ".res", name.clone(), DRIFT, format!("cannot regenerate: {error}"));
             }
         };
+        let job =
+            match vibeos_codegen::resources::plan(&ctx.root, family, module, arch, tmp.path()) {
+                Ok(job) => job,
+                Err(error) => {
+                    unverifiable(rows, error);
+                    continue;
+                }
+            };
         let fresh = match vibeos_codegen::resources::execute(&job, tmp.path()) {
             Ok(bytes) => bytes,
             Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
+                unverifiable(rows, error);
                 continue;
             }
         };
         if !job.output.exists() {
-            add(
-                rows,
-                ".res",
-                format!("{stem}-{arch}"),
-                DRIFT,
-                "committed copy MISSING",
-            );
+            add(rows, ".res", name, DRIFT, "committed copy MISSING");
             continue;
         }
         add(
             rows,
             ".res",
-            format!("{stem}-{arch}"),
+            name,
             if read_bytes(&job.output)? == fresh {
                 OK
             } else {
                 DRIFT
             },
-            "regen vs committed",
+            format!("regen vs committed (tools/codegen {family}-res --arch {arch})"),
         );
     }
-    Ok(messages)
+    Ok(())
 }
 
-fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<String, String> {
-    let mut messages = String::new();
+fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
     for arch in selected_arches(ctx) {
-        messages += &check_res_arch(ctx, arch, rows)?;
+        check_family_res(ctx, arch, rows)?;
     }
-    Ok(messages)
+    Ok(())
 }
 
 fn check_bugcodes(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
@@ -575,7 +584,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut rows = Vec::new();
     check_geninc(ctx, &mut rows)?;
     check_cflags(ctx, &mut rows)?;
-    let messages = check_res(ctx, &mut rows)?;
+    check_res(ctx, &mut rows)?;
     check_widl(ctx, &mut rows)?;
     check_bugcodes(ctx, &mut rows)?;
     check_gendib(ctx, &mut rows)?;
@@ -583,7 +592,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let drift = rows.iter().filter(|row| row.2 == DRIFT).count();
     let checked = rows.iter().filter(|row| row.2 == OK).count();
     let skipped = rows.iter().filter(|row| row.2 == SKIP).count();
-    let mut out = messages;
+    let mut out = String::new();
     for (kind, name, status, detail) in &rows {
         let mark = match *status {
             OK => "✅",
@@ -598,7 +607,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         "\n  {checked} OK, {drift} DRIFT, {skipped} skipped (no build dir)\n"
     ));
     if drift > 0 {
-        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → python3 tools/gen_committed_res.py [--arch …]\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then verify_sizes.py + tools/verify_offsets.py\n");
+        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll, hal)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then verify_sizes.py + tools/verify_offsets.py\n");
         return Ok(CheckOutput::new(out, 1));
     }
     if checked == 0 {

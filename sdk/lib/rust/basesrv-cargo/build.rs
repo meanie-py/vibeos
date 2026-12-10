@@ -12,7 +12,7 @@
 //! basesrv is a FULL Rust flip (smss-csrss-rust/src/basesrv/*, basesrv_dll_only
 //! feature — all 7 .c gone). The only C residue is basesrv_rust_stub.c (the
 //! macro/intrinsic shim) and basesrv.rc, both compiled IN-cargo here
-//! (c_from_compile_db + resource_from_rc). basesrv_dll_only is additive over the
+//! (c_from_compile_db + .rc). basesrv_dll_only is additive over the
 //! sole default ntddi_ws03 → exactly cmake's `--no-default-features --features
 //! basesrv_dll_only,ntddi_ws03`. csrsrv + ntdll import libs self-hosted from
 //! each .spec; chkstk + pseh leaf statics reused.

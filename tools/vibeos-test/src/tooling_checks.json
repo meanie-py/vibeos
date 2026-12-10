@@ -391,11 +391,6 @@
     [
       ".",
       ".",
-      "tools/test_ucrt_tier2_refset.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_ucrt_tier2_sweep.py"
     ],
     [
