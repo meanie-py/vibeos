@@ -5,14 +5,16 @@ winwatch prints the matched window, 4x4-averaged, as `[WINWATCH-IMG] <row> <hex 
 after a `[WINWATCH-IMG] <w> <h>` header, since nothing else survives a smoke boot.
 Usage: winshot.py <serial.log> <out.png>
 """
+
 import re
 import sys
+from pathlib import Path
 
 from PIL import Image
 
 
 def main():
-    text = open(sys.argv[1], "rb").read().decode("latin-1")
+    text = Path(sys.argv[1]).read_bytes().decode("latin-1")
     # The sweep runner relays a child's stdout in chunks, each behind an `[APITEST:<command>] `
     # prefix and not on line boundaries, so drop the prefixes and line breaks and split on
     # the marker itself.
@@ -37,7 +39,8 @@ def main():
         row = rows.get(y, b"")
         for x in range(min(w, len(row))):
             v = row[x]
-            img.putpixel((x, y), ((v & 0xE0) | 0x10, ((v << 3) & 0xE0) | 0x10, ((v << 6) & 0xC0) | 0x20))
+            rgb = ((v & 0xE0) | 0x10, ((v << 3) & 0xE0) | 0x10, ((v << 6) & 0xC0) | 0x20)
+            img.putpixel((x, y), rgb)
     img.resize((w * 4, h * 4), Image.NEAREST).save(sys.argv[2])
     print(f"{sys.argv[2]}: {w}x{h} blocks, {len(rows)} rows")
 
