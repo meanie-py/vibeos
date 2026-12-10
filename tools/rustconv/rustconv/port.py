@@ -2212,15 +2212,39 @@ GUID_BEGIN = "// ==== port resolve: INITGUID storage (generated) ===="
 GUID_END = "// ==== end INITGUID storage ===="
 
 
+_TARGET_LINKS = re.compile(r"target_link_libraries\(\s*([\w$\{\}]+)([^)]*)\)")
+_OBJECT_LIBRARY = re.compile(r"add_library\(\s*(\w+)\s+OBJECT\b")
+_LINK_SCAN_ROOTS = (
+    "base",
+    "boot",
+    "dll",
+    "drivers",
+    "hal",
+    "modules",
+    "ntoskrnl",
+    "sdk",
+    "win32ss",
+)
+
+
 def guid_libraries(cmakelists: Path) -> list[str]:
-    """The sdk/lib static libraries a target links (candidates for GUID storage)."""
+    """The sdk/lib static libraries a target links (candidates for GUID storage).
+
+    An OBJECT library links nothing of its own that matters here: its objects land in the
+    targets that consume it, so ITS GUID libraries are theirs. shellbars (an OBJECT library
+    of browseui) named no uuid, the filter saw nothing, and the translation's
+    IID_IServiceProvider / IID_IImageList shipped `#[no_mangle]` -- a strong duplicate of
+    uuid's in rshell's link (2026-12-09)."""
     if not cmakelists.is_file():
         return []
-    linked = " ".join(
-        re.findall(
-            r"target_link_libraries\(\s*\w+([^)]*)\)", cmakelists.read_text(errors="replace")
-        )
-    ).split()
+    text = pd._strip_cmake_comments(cmakelists.read_text(errors="replace"))
+    linked = [lib for _t, args in _TARGET_LINKS.findall(text) for lib in args.split()]
+    for obj in _OBJECT_LIBRARY.findall(text):
+        for target, args in _target_links_index(REPO):
+            if obj in args and target != obj:
+                # Not the OBJECT library itself: its Rust crate is the one being integrated,
+                # and counting it would cut the module's own GUID definitions.
+                linked += [lib for lib in args if lib != obj]
     # A library ported to Rust has no sdk/lib/<name> left, only sdk/lib/rust/<name>-rust:
     # dx10guid did, and the filter then never saw its GUIDs -- d3d11's prelude defined
     # IID_ID3D11Device/IID_IDXGIDevice/IID_IDXGIFactory a second time and link-guard refused
@@ -2230,6 +2254,30 @@ def guid_libraries(cmakelists: Path) -> list[str]:
         for lib in dict.fromkeys(linked)
         if (REPO / "sdk" / "lib" / lib).is_dir() or _rust_guid_crate(lib) is not None
     ]
+
+
+@functools.lru_cache(maxsize=4)
+def _target_links_index(repo: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Every `target_link_libraries(<target> <libs>)` in the source tree, as (target, libs).
+    Pruned during the descent: build dirs, cargo targets and .git are never entered."""
+    out: list[tuple[str, tuple[str, ...]]] = []
+    for top in _LINK_SCAN_ROOTS:
+        for dirpath, dirnames, filenames in os.walk(repo / top):
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not (d.startswith((".", "build-")) or d == "target" or d.endswith("-target"))
+            ]
+            if "CMakeLists.txt" not in filenames:
+                continue
+            cm = Path(dirpath) / "CMakeLists.txt"
+            try:
+                text = pd._strip_cmake_comments(cm.read_text(errors="replace"))
+            except OSError:
+                continue
+            for target, args in _TARGET_LINKS.findall(text):
+                out.append((target, tuple(args.split())))
+    return tuple(out)
 
 
 def _rust_guid_crate(lib: str) -> Path | None:

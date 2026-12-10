@@ -1862,6 +1862,35 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
 
 
+def test_an_object_librarys_guid_libraries_are_its_consumers(tmp_path, monkeypatch):
+    # shellbars is an OBJECT library; uuid comes from browseui, which links it. Reading only
+    # shellbars' own CMakeLists found no GUID library, so its IID copies shipped #[no_mangle].
+    for lib in ("uuid", "atl_classes"):
+        (tmp_path / "sdk" / "lib" / lib).mkdir(parents=True)
+    obj = tmp_path / "dll" / "win32" / "browseui" / "shellbars"
+    obj.mkdir(parents=True)
+    (obj / "CMakeLists.txt").write_text(
+        "add_library(shellbars OBJECT ${SOURCE})\n"
+        "target_link_libraries(shellbars PRIVATE atl_classes)\n"
+    )
+    (obj.parent / "CMakeLists.txt").write_text(
+        "# target_link_libraries(unrelated PRIVATE shellbars dxguid)\n"
+        "target_link_libraries(browseui_shims PRIVATE shellbars uuid wine)\n"
+    )
+    (tmp_path / "build-amd64" / "dll").mkdir(parents=True)
+    (tmp_path / "build-amd64" / "dll" / "CMakeLists.txt").write_text(
+        "target_link_libraries(stale PRIVATE shellbars strmiids)\n"
+    )
+    (tmp_path / "sdk" / "lib" / "dxguid").mkdir()
+    (tmp_path / "sdk" / "lib" / "strmiids").mkdir()
+    # Its own Rust crate is the one being integrated, not a GUID library it links.
+    (tmp_path / "sdk" / "lib" / "rust" / "shellbars-rust" / "src").mkdir(parents=True)
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    port._target_links_index.cache_clear()
+    assert port.guid_libraries(obj / "CMakeLists.txt") == ["atl_classes", "uuid"]
+    port._target_links_index.cache_clear()
+
+
 def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
     # dx10guid exists only as sdk/lib/rust/dx10guid-rust: without this, d3d11's INITGUID block
     # defined 72 GUIDs dx10guid also exports and link-guard refused d3d11.dll (2026-12-06).

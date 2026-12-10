@@ -83,12 +83,13 @@ and one-caller helpers are expected entries. The Python prototype stays parked a
 | trivial_c DbgPrint class: 12 restored calls (verifier 2, activeds 6, bmfd 3, zipfldr 1) | $0.00 | hand edits; `port replay` cannot re-lower activeds/bmfd (incomplete banks; it regressed bmfd's hand integration, so that output was discarded) |
 | **total** | **$0.20** | |
 
-Owed from shellbars (tool fix, not yet made): `port integrate`'s `guid_libraries` reads only the
+From shellbars (tool fix, made 2026-12-10): `port integrate`'s `guid_libraries` read only the
 module's own CMakeLists. shellbars is an OBJECT library whose uuid.lib comes from the DLLs
 that link it, so `drop_guid_library_copies` saw no GUID library, and the translation's
 `IID_IServiceProvider` / `IID_IImageList` copies were exported `#[no_mangle]` (a strong
-duplicate of uuid's in rshell's link). Removed by hand, with the island's externs restored.
-Mechanize: for an OBJECT library, take the GUID libraries of the targets that link it.
+duplicate of uuid's in rshell's link); they were removed by hand. `guid_libraries` now adds,
+for each `add_library(X OBJECT ..)`, the libraries of every target that links X (X itself
+excluded), from a pruned walk of the source tree: shellbars resolves to uuid + cpprt.
 
 ### CRT residue triage (2026-12-09)
 
