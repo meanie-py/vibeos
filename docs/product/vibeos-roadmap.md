@@ -2599,8 +2599,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   passes on arm64; `fsprobe` (renames of each kind, 52 live long names) on arm64 and amd64.
   `UCRTDIFF_FASTFAT_OPLOCK_BUGCHECKS` is now 0: rename/_wrename/_mktemp/_wmktemp/_mktemp_s/
   _wmktemp_s all grade MATCH. The plain arm64 ucrtdiff build stops at pecheck
-  (`__doserrno`/`_open_osfhandle` graded but not imported); grade through
-  `ucrt_tier2_sweep.py --takeover-from d888eadd919^`, narrowed with `UCRTDIFF_ONLY=`.
+  (`__doserrno`/`_open_osfhandle` graded but not imported); they were graded through
+  `ucrt_tier2_sweep.py --takeover-from d888eadd919^`, narrowed with `UCRTDIFF_ONLY=`. That
+  flag was removed 2026-12-10 (it rewrote CMakeLists and pre-built Microsoft's C into the
+  real build dir). Re-grade on the host with `sdk/lib/rust/ucrt-difftest`, which extracts
+  the genuine UCRT from git at its `REFERENCE_REV`.
+  **Owed, if ever needed: an in-guest ucrt re-grade** goes through `python -m
+  rustconv.c_oracle` plus a `tools/payloads/modrun` suite. That builds the C as a separate
+  `<target>_c` beside the Rust, with no build-dir rewrite. There is no in-guest Microsoft-C
+  reference until then.
 - **fastfat's `NTDDI >= WIN7` blocks are still translated ungated — OPEN (audit owed)**
   (2026-10-03). The WIN8 audit above does not cover them. Ten are oplock calls on FILE FCBs
   (valid storage, so no corruption; a behaviour divergence: key checks, `FsRtlOplockBreakH`,
@@ -3560,7 +3567,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   2026-10-03: `sdk/include/ucrt` is deleted, so "the headers the DLL is built against" is
   now sdk/include/crt, which declares less, not more. The honest source of the export
   list is `ucrtbase.spec`; the declarations for the ones mingw lacks come from git
-  history at the `--takeover-from` revision, the same place the reference C now lives.
+  history at ucrt-difftest's `REFERENCE_REV` (af738a3b14e, which still carries
+  `sdk/include/ucrt`), the same place the reference C now lives.
 
 - **`test_payload_launched` misses a launch marker that IS in its own serial log.
   ROOT-CAUSED + FIXED 2026-09-26: `restore_snapshot`'s flush ate it.** A fast payload
