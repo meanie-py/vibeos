@@ -878,7 +878,7 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
-### `prune [--apply] [--self] [--only WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
@@ -896,7 +896,10 @@ attributed through the compiler's own `/proc/<pid>/mountinfo` (the bind source n
 real worktree); only a build whose mount cannot be read protects the whole fleet. Before
 2026-10-12 every canonical build did, and one gate anywhere made all 816 G "in flight".
 `--only vibeos-a vibeos-b` restricts the run to named worktrees (closed lanes, while live
-ones keep their warm builds) and refuses an unknown name. `--wait-minutes N` makes
+ones keep their warm builds) and refuses an unknown name. `--exclude vibeos-x` keeps
+named worktrees out of a full prune or `--trim` (a tree a standing rule says not to
+touch), and refuses an unknown name too: a misspelt exclusion must stop the run, not
+delete from the tree it was meant to protect. `--wait-minutes N` makes
 `--apply` wait for the exclusive maintenance lock, which any running `vibeos-cli` command
 blocks, instead of refusing at once.
 
