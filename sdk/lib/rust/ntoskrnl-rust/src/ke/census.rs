@@ -53,7 +53,7 @@ use ntkrnl_sys::ddk::{
 // 0x1F03FF = STANDARD_RIGHTS_REQUIRED|SYNCHRONIZE|0x3FF, the NT5 THREAD_ALL_ACCESS. The
 // thread type has accepted the NT6 0x1FFFFF since upstream 4b4063a01d6; the NT5 subset
 // is all this thread's creator needs.
-const THREAD_ALL_ACCESS: u32 = 0x001F_03FF;
+const THREAD_ALL_ACCESS: u32 = 0x001F_03FF; // nolint: const-vs-clang (the NT5 subset is deliberate, see above)
 
 use super::ke_defs::{kt_State, kt_WaitTime};
 use super::synctrace::{synctrace_dropped, synctrace_lookup};

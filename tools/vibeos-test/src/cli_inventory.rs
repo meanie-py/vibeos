@@ -1,5 +1,6 @@
 //! `vibeos-cli artifact-store inventory`: the read-only allocated-block/content inventory of
-//! explicit local Rust output roots (`tools/rust_storage_report.py` `measure`, ported).
+//! explicit local Rust output roots. Native-only: the Python it was ported from
+//! (`tools/rust_storage_report.py`) and its facade are retired, and their tests live below.
 //!
 //! Paths label roles, never content identity. SHA-256 reads every archive/rlib/rmeta once per
 //! inode, checks metadata around the read, and revalidates aliases at the end. Live trees are
@@ -850,26 +851,9 @@ fn method_json() -> Ordered {
     ])
 }
 
-/// `inventory_measure`: the library form of `measure`, for the Python compatibility facade
-/// (`tools/rust_storage_report.py`) and the economics tests that build inventories with it.
-pub fn dispatch(request: &Value) -> Result<Value> {
-    let a = &request["kwargs"];
-    let root = a["root"].as_str().ok_or("inventory_measure: root")?;
-    let kind = match a["root_kind"].as_str().unwrap_or("workspace") {
-        "workspace" => "workspace",
-        "build" => "build",
-        other => return Err(Error::new(format!("invalid root kind: {other}"))),
-    };
-    let build_roots: Vec<PathBuf> =
-        a["build_roots"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(PathBuf::from)).collect();
-    let report = measure(Path::new(root), kind, a["hash_content"] != false, &build_roots, a["detailed"] == true);
-    // As TEXT: a serde map would sort the keys, and the report's key order is part of it.
-    Ok(Value::String(report.text()))
-}
-
 /// The stdout form of a report: everything but the per-inode detail, with coverage errors
 /// capped at ten and counted (the full list is durable in `--output`), as
-/// `rust_storage_report.py` printed it -- bounded even on a live build tree.
+/// the retired `rust_storage_report.py` printed it -- bounded even on a live build tree.
 fn summary(report: Ordered) -> Ordered {
     let Ordered::O(fields) = report else { return report };
     Ordered::O(
@@ -1126,5 +1110,394 @@ mod tests {
         assert_eq!(suffix("a.b.RLIB"), ".RLIB");
         assert_eq!(suffix("foo."), "");
         assert_eq!(abspath(Path::new("/a/./b/../c")), PathBuf::from("/a/c"));
+    }
+
+    // ---- Ported from tools/test_rust_storage_report.py (it ran these through the retired
+    // Python facade; the assertions are unchanged). ----
+
+    fn survey(root: &Path, hash: bool, builds: &[PathBuf], detailed: bool) -> Value {
+        serde_json::from_str(&measure(root, "workspace", hash, builds, detailed).text()).unwrap()
+    }
+    fn detailed(root: &Path) -> Value {
+        survey(root, true, &[], true)
+    }
+    fn regular(r: &Value) -> Vec<Value> {
+        r["inventory"].as_array().unwrap().iter().filter(|i| i["kind"] == "regular").cloned().collect()
+    }
+    fn blocks(p: &Path) -> u64 {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(p).unwrap().blocks() * 512
+    }
+
+    #[test]
+    fn hardlinks_count_once_keep_all_roles_and_aliases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, &format!("{SHARD}/triple/release/libbody.a"), b"archive");
+        let hashed = source.parent().unwrap().join("deps/libbody-aaaaaaaaaaaaaaaa.a");
+        std::fs::create_dir(hashed.parent().unwrap()).unwrap();
+        std::fs::hard_link(&source, &hashed).unwrap();
+        let snapshot = root.join("foo-cargo-amd64-cargo-link/triple/release/build/foo/out/body-storage/id/libbody.a");
+        std::fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
+        std::fs::hard_link(&source, &snapshot).unwrap();
+        let r = detailed(&root);
+        let files = regular(&r);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0]["paths"].as_array().unwrap().len(), 3);
+        assert_eq!(files[0]["roles"], json!(["body_primary_archive", "consumer_snapshot"]));
+        assert_eq!(r["roles"]["ambiguous"]["allocated_bytes"], blocks(&source));
+        assert_eq!(r["content"]["duplicate_inodes"], 0);
+        assert_eq!(r["content"]["hashed_bytes_read"], 7);
+        assert_eq!(r["coverage"]["complete"], true);
+        let sum: u64 = r["roles"].as_object().unwrap().values().map(|v| v["allocated_bytes"].as_u64().unwrap()).sum();
+        assert_eq!(json!(sum), r["allocated_bytes"]);
+    }
+
+    #[test]
+    fn equal_names_are_not_identity_different_names_are() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, &format!("{SHARD}/triple/release/deps/libx-aaaaaaaaaaaaaaaa.rlib"), b"aaa");
+        put(&root, "body-storage-v1-amd64-0123456789abcdef-1-rustlib/triple/release/deps/libx-aaaaaaaaaaaaaaaa.rlib", b"bbb");
+        put(&root, "foo-cargo-amd64-cargo-link/release/deps/libdifferent.rmeta", b"aaa");
+        let r = detailed(&root);
+        assert_eq!(r["content"]["verified_inodes"], 3);
+        assert_eq!(r["content"]["distinct_contents"], 2);
+        assert_eq!(r["content"]["duplicate_inodes"], 1);
+        let groups = r["content_groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0]["sha256"], json!(format!("{:x}", sha2::Sha256::digest(b"aaa"))));
+        assert_eq!(groups[0]["roles"], json!(["body_dependencies", "outer_host_dependencies"]));
+        assert_eq!(groups[0]["cross_role"], true);
+        assert_eq!(r["configurations"][0]["observed_shards"], json!([0, 1]));
+    }
+
+    #[test]
+    fn snapshot_bytes_and_old_private_layout_separate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, &format!("{SHARD}/triple/release/libfoo.a"), b"archive");
+        let snapshot = put(&root, "foo-cargo-amd64-cargo-link/triple/release/build/foo/out/body-storage/namespace/libfoo.a", b"archive");
+        let old = put(&root, "foo-cargo-foo_rust-rustlib/triple/release/libfoo.a", b"old");
+        put(&root, "foo-cargo-amd64-cargo-link/release/deps/libhost.rlib", b"host");
+        let r = detailed(&root);
+        assert_eq!(r["roles"]["consumer_snapshot"]["allocated_bytes"], blocks(&snapshot));
+        assert!(r["roles"]["legacy_private_body"]["allocated_bytes"].as_u64().unwrap() >= blocks(&old));
+        assert_eq!(r["roles"]["outer_host_dependencies"]["regular_inodes"], 1);
+        assert_eq!(r["content_groups"][0]["snapshot_allocated_bytes"], blocks(&snapshot));
+        assert_eq!(r["layouts"]["legacy_private_body"]["regular_inodes"], 1);
+    }
+
+    #[test]
+    fn sparse_duplicate_bound_uses_allocated_blocks_not_sizes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let dense = put(&root, "dense.a", &vec![0u8; 1024 * 1024]);
+        let sparse = root.join("sparse.rlib");
+        std::fs::File::create(&sparse).unwrap().set_len(1024 * 1024).unwrap();
+        let r = detailed(&root);
+        assert_eq!(r["content"]["duplicate_allocated_bytes"], blocks(&dense).min(blocks(&sparse)));
+        assert_eq!(r["content"]["duplicate_inodes"], 1);
+        assert_eq!(r["content"]["unique_content_allocated_bytes"], blocks(&dense).max(blocks(&sparse)));
+    }
+
+    #[test]
+    fn multiple_roots_globally_dedup_inodes_and_distinguish_direct_cmake() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, &format!("{SHARD}/triple/release/deps/libshared.rlib"), b"archive");
+        let build = tmp.path().join("build");
+        let destination = build.join("rust-shared-2-target/triple/release/deps/libshared.rlib");
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::hard_link(&source, &destination).unwrap();
+        let direct = put(&build, "sdk/rust-private-target/triple/release/libdirect.a", b"direct");
+        put(&build, "CMakeFiles/foo.o", b"object");
+        let r = survey(&root, true, &[build], true);
+        let shared = regular(&r).into_iter().find(|f| f["paths"].as_array().unwrap().len() == 2).unwrap();
+        assert_eq!(shared["roles"], json!(["body_dependencies", "direct_cmake_dependencies"]));
+        assert_eq!(r["roles"]["direct_cmake_primary_archive"]["allocated_bytes"], blocks(&direct));
+        assert_eq!(r["roles"]["build_other"]["regular_inodes"], 1);
+        assert_eq!(r["content"]["verified_inodes"], 2);
+        assert_eq!(r["content"]["duplicate_inodes"], 0);
+    }
+
+    #[test]
+    fn overlapping_roots_do_not_double_count_same_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, "foo.a", b"data");
+        let r = survey(&root, true, &[root.clone()], true);
+        let files = regular(&r);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0]["paths"].as_array().unwrap().len(), 2); // two scope/role annotations on one path
+        assert_eq!(r["path_count"], 2); // root directory and regular file
+        assert_eq!(r["content"]["hashed_bytes_read"], 4);
+        assert_eq!(r["coverage"]["regular_inodes_with_unobserved_hardlinks"], 0);
+    }
+
+    #[test]
+    fn no_symlinks_followed_including_root_ancestors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outside = tmp.path().join("outside");
+        put(&outside, "secret.a", b"outside");
+        let root = tmp.path().join("target");
+        std::fs::create_dir(&root).unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.a"), root.join("file.a")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("directory")).unwrap();
+        let r = detailed(&root);
+        assert!(regular(&r).is_empty());
+        assert_eq!(r["coverage"]["symlink_inodes_skipped"], 2);
+        assert_eq!(r["content"]["verified_inodes"], 0);
+        let alias = tmp.path().join("aliased");
+        std::os::unix::fs::symlink(tmp.path(), &alias).unwrap();
+        let bad = survey(&alias.join("target"), true, &[], false);
+        assert_eq!(bad["coverage"]["complete"], false);
+        assert_eq!(stages(&bad)[0], "root");
+    }
+
+    #[test]
+    fn disabled_hashing_never_claims_content_equality() {
+        let tmp = tempfile::tempdir().unwrap();
+        put(tmp.path(), "a.a", b"equal");
+        put(tmp.path(), "b.a", b"equal");
+        let r = survey(tmp.path(), false, &[], false);
+        assert_eq!(r["duplicates"], json!({}));
+        assert_eq!(r["content_hashed"], false);
+        assert_eq!(r["content"]["verified_inodes"], 0);
+        assert_eq!(statuses(&r), json!({"disabled": 2}));
+        assert_eq!(r["coverage"]["complete"], true);
+        assert_eq!(r["coverage"]["hash_complete"], false);
+    }
+
+    #[test]
+    fn missing_root_fails_coverage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = survey(&tmp.path().join("missing"), true, &[], false);
+        assert_eq!(r["coverage"]["complete"], false);
+        assert_eq!(stages(&r)[0], "root");
+    }
+
+    #[test]
+    fn external_hardlinks_are_visible() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        let source = put(&root, "a.a", b"archive");
+        std::fs::hard_link(&source, tmp.path().join("external.a")).unwrap();
+        let r = survey(&root, true, &[], false);
+        assert_eq!(r["coverage"]["regular_inodes_with_unobserved_hardlinks"], 1);
+    }
+
+    /// From tools/test_rust_storage.py: hash on and off agree on bytes; one hardlink, one
+    /// symlink to a file outside the root.
+    #[test]
+    fn report_counts_inodes_once_and_does_not_follow_symlinks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        put(&root, "one.rmeta", b"metadata");
+        std::fs::hard_link(root.join("one.rmeta"), root.join("hardlink.rmeta")).unwrap();
+        put(&root, "two.rmeta", b"metadata");
+        let foreign = put(tmp.path(), "foreign.rmeta", b"foreign");
+        std::os::unix::fs::symlink(&foreign, root.join("symlink.rmeta")).unwrap();
+        let hashed = survey(&root, true, &[], false);
+        let plain = survey(&root, false, &[], false);
+        assert_eq!(plain["allocated_bytes"], hashed["allocated_bytes"]);
+        assert_eq!(plain["content_hashed"], false);
+        assert_eq!(plain["duplicates"], json!({}));
+        assert_eq!(hashed["content"]["verified_logical_bytes"], 16);
+        assert_eq!(hashed["content"]["duplicate_inodes"], 1);
+        assert_eq!(hashed["content"]["distinct_contents"], 1);
+    }
+
+    /// The CLI door: the detailed report only goes to a file; stdout is bounded; an output
+    /// inside a surveyed root or an incomplete survey exits 2 without writing. (The last
+    /// half is the old tests/qemu/cli test of the Python door's inventory_command.)
+    #[test]
+    fn cli_detailed_output_is_opt_in_file_and_incomplete_is_failure() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("target");
+        put(&root, "a.a", b"archive");
+        let output = tmp.path().join("report.json");
+        assert_eq!(inventory(tmp.path(), &json!({"root": root, "output": output})).unwrap(), 0);
+        let written: Value = serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
+        assert!(!written["inventory"].as_array().unwrap().is_empty());
+        let bounded = summary(measure(&root, "workspace", true, &[], false)).text();
+        assert!(!bounded.contains("\"inventory\"") && bounded.len() < 15000);
+        let bad = root.join("bad.json");
+        assert_eq!(inventory(tmp.path(), &json!({"root": root, "output": bad})).unwrap(), 2);
+        assert!(!bad.exists());
+        assert_eq!(inventory(tmp.path(), &json!({"root": root.join("missing")})).unwrap(), 2);
+        let evidence = tmp.path().join("evidence.json");
+        assert_eq!(inventory(tmp.path(), &json!({"root": root.join("missing"), "output": evidence})).unwrap(), 2);
+        let report: Value = serde_json::from_slice(&std::fs::read(&evidence).unwrap()).unwrap();
+        assert_eq!(stages(&report)[0], "root");
+        std::fs::write(&evidence, "prior evidence").unwrap();
+        assert_eq!(inventory(tmp.path(), &json!({"root": root.join("missing"), "output": evidence})).unwrap(), 2);
+        assert_eq!(std::fs::read_to_string(&evidence).unwrap(), "prior evidence");
+    }
+
+    // ---- Ported from tools/test_artifact_economics.py: economics over a real inventory. ----
+    mod economics {
+        use super::*;
+        use vibeos_build::artifact_economics::{analyze, map_bodies, marker_fields, size_model, EconomicsOptions};
+
+        fn fields(values: &[&[u8]]) -> Vec<u8> {
+            values.iter().flat_map(|v| (v.len() as u64).to_le_bytes().into_iter().chain(v.iter().copied())).collect()
+        }
+
+        struct Fixture { _tmp: tempfile::TempDir, repo: PathBuf, root: PathBuf, marker: PathBuf }
+
+        fn fixture(force: bool, staticlib: bool, filename: &str) -> Fixture {
+            let tmp = tempfile::tempdir().unwrap();
+            let repo = tmp.path().join("repo");
+            let kind = if staticlib { "staticlib" } else { "rlib" };
+            put(&repo, "sdk/lib/rust/body-rust/Cargo.toml",
+                format!("[package]\nname=\"body-rust\"\nversion=\"0.1.0\"\n[lib]\nname=\"special_body\"\ncrate-type=[\"{kind}\"]\n").as_bytes());
+            let root = tmp.path().join("target");
+            let out = root.join("outer-cargo-amd64-cargo-link/triple/release/build/outer/out/body-storage/id");
+            put(&out, filename, b"archive");
+            let request = format!("body-rust|[\"feature\"]|false|true|{force}|config");
+            let marker = put(&out, ".body-storage.request-v1",
+                &fields(&[b"amd64", b"body-rust", b"config", request.as_bytes(), filename.as_bytes()]));
+            Fixture { _tmp: tmp, repo, root, marker }
+        }
+        fn standard() -> Fixture {
+            fixture(false, true, "libspecial_body.a")
+        }
+        fn opts() -> EconomicsOptions {
+            EconomicsOptions::default()
+        }
+
+        #[test]
+        fn manifest_staticlib_without_force_and_custom_lib_name() {
+            let f = standard();
+            let r = map_bodies(&detailed(&f.root), &f.repo).unwrap();
+            assert_eq!(r["unknown"], json!([]));
+            let body = &r["bodies"]["body-rust"];
+            assert_eq!(body["library_name"], "special_body");
+            let requests = body["configurations"][0]["requests"].as_array().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0]["staticlib"], true);
+            assert_eq!(requests[0]["force_staticlib"], false);
+            assert_eq!(requests[0]["features"], json!(["feature"]));
+            assert_eq!(requests[0]["default_features"], false);
+        }
+
+        #[test]
+        fn forced_staticlib_on_rlib_manifest() {
+            let f = fixture(true, false, "libspecial_body.a");
+            let r = map_bodies(&detailed(&f.root), &f.repo).unwrap();
+            assert_eq!(r["unknown"], json!([]));
+            let requests = r["bodies"]["body-rust"]["configurations"][0]["requests"].as_array().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert!(requests[0]["staticlib"] == true && requests[0]["force_staticlib"] == true);
+        }
+
+        #[test]
+        fn wrong_filename_is_unknown_never_package_guess() {
+            let f = fixture(false, true, "libbody_rust.a");
+            let r = map_bodies(&detailed(&f.root), &f.repo).unwrap();
+            assert_eq!(r["attributed_bodies"], 0);
+            assert!(r["unknown"][0]["reason"].as_str().unwrap().contains("manifest lib name"));
+        }
+
+        #[test]
+        fn changed_request_marker_is_unknown() {
+            let f = standard();
+            let saved = detailed(&f.root);
+            let mut bytes = std::fs::read(&f.marker).unwrap();
+            bytes.extend_from_slice(b"changed");
+            std::fs::write(&f.marker, bytes).unwrap();
+            let r = map_bodies(&saved, &f.repo).unwrap();
+            assert_eq!(r["attributed_bodies"], 0);
+            assert!(r["unknown"][0]["reason"].as_str().unwrap().contains("changed since inventory"));
+        }
+
+        #[test]
+        fn bad_request_format_rejected() {
+            let mut short = 999u64.to_le_bytes().to_vec();
+            short.extend_from_slice(b"short");
+            for payload in [b"x".to_vec(), fields(&[b"one"]), short] {
+                assert!(marker_fields(&payload).is_err());
+            }
+        }
+
+        #[test]
+        fn archive_only_net_keeps_primaries_and_all_intermediates() {
+            let f = standard();
+            let first = f.marker.parent().unwrap().to_path_buf();
+            let second = f.root.join("second-cargo-amd64-cargo-link/triple/release/build/second/out/body-storage/id");
+            put(&second, ".body-storage.request-v1", &std::fs::read(&f.marker).unwrap());
+            put(&second, "libspecial_body.a", b"archive");
+            let primary = f.root.join("body-storage-v1-amd64-0123456789abcdef-0-rustlib/triple/release");
+            put(&primary, "libspecial_body.a", b"archive");
+            put(&primary, "deps/libdependency.rlib", &b"large retained dependency".repeat(4096));
+            let result = analyze(&detailed(&f.root), &f.repo, &opts()).unwrap();
+            let model = &result["all_bodies_archive_only_model"];
+            let allocation = blocks(&first.join("libspecial_body.a")) as i64;
+            assert_eq!(model["snapshot_inodes"], 2);
+            assert_eq!(model["unique_content_groups"], 1);
+            assert_eq!(model["snapshot_allocated_bytes"], 2 * allocation);
+            assert_eq!(model["new_store_blobs_allocated_bytes"], allocation);
+            assert_eq!(model["direct_archive_only_net_before_overheads_bytes"], allocation);
+            assert_eq!(model["copying_archive_only_net_before_overheads_bytes"], -allocation);
+            assert_eq!(model["shared_intermediate_reclaim_credit_bytes"], 0);
+            assert_eq!(model["primary_archive_reclaim_credit_bytes"], 0);
+            assert_eq!(result["source_eligible_archive_only_model"]["snapshot_inodes"], 0);
+            assert_eq!(&result["all_bodies_by_architecture"]["amd64"], model);
+            assert_eq!(result["complete"], true);
+        }
+
+        #[test]
+        fn sparse_content_retention_conservative_and_ambiguous_excluded() {
+            let row = |bytes: u64, roles: Value| json!({"hash_status": "verified", "roles": roles, "sha256": "same", "allocated_bytes": bytes});
+            let rows = [
+                row(8192, json!(["consumer_snapshot"])),
+                row(4096, json!(["consumer_snapshot"])),
+                row(65536, json!(["consumer_snapshot", "body_primary_archive"])),
+            ];
+            let result = size_model(&rows).unwrap();
+            assert_eq!(result["new_store_blobs_allocated_bytes"], 8192);
+            assert_eq!(result["direct_archive_only_net_before_overheads_bytes"], 4096);
+            assert_eq!(result["unknown_or_ambiguous_snapshot_inodes"], 1);
+        }
+
+        #[test]
+        fn missing_hashes_are_explicitly_incomplete() {
+            let f = standard();
+            let r = analyze(&survey(&f.root, false, &[], true), &f.repo, &opts()).unwrap();
+            assert_eq!(r["complete"], false);
+            assert_eq!(r["all_bodies_archive_only_model"]["snapshot_inodes"], 1);
+            assert_eq!(r["all_bodies_archive_only_model"]["verified_exclusive_snapshot_inodes"], 0);
+        }
+
+        #[test]
+        fn optional_source_discovery_uses_actual_request_and_no_context() {
+            let f = fixture(true, false, "libspecial_body.a");
+            let workspace = f.repo.join("sdk/lib/rust");
+            put(&workspace, "Cargo.toml", b"[workspace]\nresolver=\"2\"\nmembers=[\"body-rust\"]\n");
+            put(&workspace, "Cargo.lock", b"version=4\n[[package]]\nname=\"body-rust\"\nversion=\"0.1.0\"\n");
+            let manifest = workspace.join("body-rust/Cargo.toml");
+            let mut text = std::fs::read_to_string(&manifest).unwrap();
+            text.push_str("[features]\nfeature=[]\n");
+            std::fs::write(&manifest, text).unwrap();
+            put(&workspace, "body-rust/src/lib.rs", b"pub fn fixture() {}\n");
+            // The cargo running this test: a real resolver, no network (--offline, no deps).
+            let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+            let scratch = f.root.parent().unwrap().join("scratch");
+            let options = EconomicsOptions { eligibility_top: 1, cargo: cargo.clone(), scratch: Some(scratch), ..opts() };
+            let r = analyze(&detailed(&f.root), &f.repo, &options).unwrap();
+            let (source_id, discovery) = r["source_discovery"].as_object().unwrap().iter().next().unwrap();
+            assert_eq!(serde_json::from_str::<Value>(source_id).unwrap(),
+                json!({"body": "body-rust", "features": ["feature"], "default_features": false, "force_staticlib": true}));
+            let command: Vec<&str> = discovery["provenance"]["resolution"]["command"].as_array().unwrap()
+                .iter().map(|v| v.as_str().unwrap()).collect();
+            assert_eq!(command[0], cargo);
+            assert_eq!(command[command.iter().position(|a| *a == "--features").unwrap() + 1], "feature");
+            assert!(command.contains(&"--no-default-features"));
+            assert_eq!(r["source_eligible_archive_only_model"]["snapshot_inodes"], 1);
+            assert_eq!(discovery["action_key"], Value::Null);
+            let missing: BTreeSet<&str> = discovery["missing_context"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+            assert_eq!(missing, BTreeSet::from(["target", "effective_flags", "effective_config", "toolchain", "environment", "execution_policy"]));
+        }
     }
 }
