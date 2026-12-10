@@ -15,7 +15,7 @@ use crate::rect::{RECTL_bUnionRect, RECTL_vMakeWellOrdered};
 use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_bApplyXform};
 use crate::error::SetLastNtError;
 
-// GDITAG_REGION = 'ngrG' (C multichar literal, big-endian) = 0x6E677247.
+// tags.h: TAG_REGION is GDITAG_HMGR_LOOKASIDE_RGN_TYPE ('Gla4'), not GDITAG_REGION ('ngrG').
 const TAG_REGION: u32 = 0x34616C47; // was 0x6E677247; win32ss/reactx/ntddraw/d3d.c compiles 0x34616C47 (scan_const_vs_clang)
 // bindgen types these as u32; region uses them as INT (i32). Shadow locally.
 const INT_MAX: INT = i32::MAX;

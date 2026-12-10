@@ -160,7 +160,7 @@ pub fn consts(text: &str, all: bool) -> Vec<HandConst> {
 
 /// Every file-scope `[pub] const NAME: T = expr;` of a module file (generated blocks skipped).
 static WAIVER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"//.*\bnolint:\s*const-(?:vs-clang|contradiction)\s*\(\S").unwrap());
+    LazyLock::new(|| Regex::new(r"//.*\bnolint:\s*const-vs-clang\s*\(\S").unwrap());
 
 pub fn module_consts(text: &str) -> Vec<HandConst> {
     consts_by(text, false, &MODULE_DECL)
@@ -211,8 +211,9 @@ fn consts_by(text: &str, all: bool, decl: &Regex) -> Vec<HandConst> {
             continue;
         }
         // `// nolint: const-vs-clang (why)` on the const's last line waives a deliberate
-        // divergence where the reader sees it; the reason is required. A const-contradiction
-        // waiver says the same thing (this const deliberately differs from the C) and counts. Kept beside the code
+        // divergence where the reader sees it; the reason is required. Only this rule's own
+        // waiver counts: a const-contradiction one says two crates' same-named consts are
+        // different things, not that this value may differ from its C. Kept beside the code
         // rather than in the baseline, which --update-baseline regenerates.
         let end_line = text[..j].rfind('\n').map_or(0, |p| p + 1);
         let tail = &text[end_line..text[j..].find('\n').map_or(text.len(), |p| j + p)];
@@ -3242,10 +3243,10 @@ mod tests {
         let t = "const A: u32 = 1; // nolint: const-vs-clang (deliberate)\n\
                  const B: u32 = 2; // nolint: const-vs-clang\n\
                  const C: u32 = 3; /* note */ // nolint: const-vs-clang (why)\n\
-                 const E: u32 = 5; // nolint: const-contradiction (the sibling rule's waiver)\n\
+                 const E: u32 = 5; // nolint: const-contradiction (a collision waiver is not this rule's)\n\
                  const D: u32 =\n    4; // nolint: const-vs-clang (multi-line, waived on its last line)\n";
         let names: Vec<_> = module_consts(t).into_iter().map(|h| h.name).collect();
-        assert_eq!(names, ["B"]);
+        assert_eq!(names, ["B", "E"]);
     }
 
     #[test]

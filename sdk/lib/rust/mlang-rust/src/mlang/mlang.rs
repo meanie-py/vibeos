@@ -3359,12 +3359,12 @@ pub unsafe extern "system" fn fnIMultiLanguage3_GetRfc1766FromLcid(
     lcid: u32,
     pbstrRfc1766: *mut *mut u16,
 ) -> i32 {
-    const MAX_RFC1766_NAME: usize = 65;
+    // mlang.h's MAX_RFC1766_NAME (6), as the C sizes buf with it; a local 65 used to shadow it.
     const E_INVALIDARG: i32 = 0x80070057u32 as i32;
     const E_FAIL: i32 = 0x80004005u32 as i32;
     const S_OK: i32 = 0;
 
-    let mut buf: [u16; 65] = [0u16; 65];
+    let mut buf: [u16; MAX_RFC1766_NAME] = [0u16; MAX_RFC1766_NAME];
 
     // TRACE("%p %04x %p\n", iface, lcid, pbstrRfc1766);
     let fmt = b"%p %04x %p\n\0".as_ptr() as *const i8;
@@ -3396,8 +3396,10 @@ pub unsafe extern "system" fn fnIMultiLanguage3_GetRfc1766Info(
         const E_FAIL: HRESULT = 0x80004005u32 as i32;
         const LOCALE_SLANGUAGE: LCTYPE = 2;
         const LOCALE_SENGLANGUAGE: LCTYPE = 0x1001;
-        const MAX_LOCALE_NAME: i32 = 85;
-        const MAX_RFC1766_NAME: usize = 65;
+        // No local MAX_LOCALE_NAME (was 85) / MAX_RFC1766_NAME (was 65): these are the buffer
+        // counts for RFC1766INFO's wszLocaleName[32] and wszRfc1766[6], and the module's mlang.h
+        // values are those sizes. The local shadows let GetLocaleInfoW write a long locale name
+        // past wszLocaleName into the caller's memory.
 
         extern "system" {
             fn GetLocaleInfoW(Locale: LCID, LCType: LCTYPE, lpLCData: LPWSTR, cchData: i32) -> i32;

@@ -48,8 +48,6 @@ const UserFileOpen: i32 = crate::types::_TYPE_OF_OPEN_UserFileOpen as i32; // 2 
 const DEBUG_TRACE_LOCKCTRL: i32 = 0x0800; // placeholder for Dbg macro
 const STATUS_INVALID_PARAMETER: u32 = 0xC000000D; // from ntkrnl_sys::constants
 
-#[allow(non_upper_case_globals)]
-const Dbg: i32 = 0x00002000; // lockctrl.c `#define Dbg (DEBUG_TRACE_LOCKCTRL)`; DBG is the build flag
 
 
 #[no_mangle]

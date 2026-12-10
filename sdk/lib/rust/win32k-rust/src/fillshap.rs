@@ -776,7 +776,7 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     pTemp = ExAllocatePoolWithTag(
         PagedPool,
         temp_bytes as SIZE_T,
-        0x70616853u32,
+        TAG_SHAPE,
     );
     if pTemp.is_null() {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
@@ -816,7 +816,7 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     }
 
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        ExFreePoolWithTag(pTemp, TAG_SHAPE);
         return 0;
     }
 
@@ -826,14 +826,14 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
 
         hrgn = GreCreatePolyPolygonRgn(SafePoints as *const POINTL, SafeCounts, Count, iMode) as usize;
 
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        ExFreePoolWithTag(pTemp, TAG_SHAPE);
         return hrgn;
     }
 
     dc = DC_LockDc(hDC);
     if dc.is_null() {
         EngSetLastError(0x6);
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        ExFreePoolWithTag(pTemp, TAG_SHAPE);
         return 0;
     }
 
@@ -872,7 +872,7 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
 
     DC_vFinishBlit(dc, core::ptr::null_mut());
     DC_UnlockDc(dc);
-    ExFreePoolWithTag(pTemp, 0x70616853u32);
+    ExFreePoolWithTag(pTemp, TAG_SHAPE);
     return Ret as usize;
 }
 
