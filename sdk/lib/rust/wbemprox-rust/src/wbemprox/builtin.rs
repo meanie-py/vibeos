@@ -10330,7 +10330,7 @@ unsafe extern "C" fn fill_cache_memory(mut table: *mut table, mut cond: *const e
     return status;
 }
 
-unsafe extern "C" fn fill_processor(mut table: *mut table, mut cond: *const expr) -> fill_status {
+unsafe extern "C" fn fill_processor(mut table: *mut table, mut cond: *const expr) -> fill_status { // nolint: sizeof-vs-c (the C's sizeof(smbios_processor) row gate is SMBIOS_PROCESSOR_MIN_LENGTH by design; see the divergence note)
     let mut device_id: [WCHAR; 14] = [0; 14];
     let mut processor_id: [WCHAR; 17] = [0; 17];
     let mut version: [WCHAR; 50] = [0; 50];
