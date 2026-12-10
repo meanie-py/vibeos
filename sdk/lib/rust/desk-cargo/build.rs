@@ -46,7 +46,6 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("desk-rust")
-        .c_from_compile_db("desk_shims", &["dll/cpl/desk/guid.c"])
         .rc("dll/cpl/desk/desk.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/cpl/desk/desk.spec", "desk.cpl")
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")
