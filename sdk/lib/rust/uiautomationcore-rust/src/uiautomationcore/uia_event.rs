@@ -1500,7 +1500,7 @@ pub unsafe extern "C" fn create_serverside_uia_event(out_event: *mut *mut uia_ev
         );
         !rb_entry.is_null()
     } {
-        *out_event = RB_ENTRY_VALUE(rb_entry, uia_event, u.serverside.serverside_event_entry);
+        *out_event = RB_ENTRY_VALUE!(rb_entry, uia_event, u.serverside.serverside_event_entry);
         hr = S_FALSE;
         // goto exit
         LeaveCriticalSection(core::ptr::addr_of_mut!(event_map_cs));

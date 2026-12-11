@@ -13399,8 +13399,4 @@ pub struct _NDR_PROC_CONTEXT {
 pub struct uia_provider_thread_map_entry {
     pub _address: u8,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct uia_event_map_entry {
-    pub _address: u8,
-}
+use crate::uiautomationcore::uia_event::uia_event_map_entry; // whole in the TU that defines it (port resolve)

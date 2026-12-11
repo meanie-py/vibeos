@@ -2421,7 +2421,7 @@ pub unsafe extern "system" fn UiaDisconnectAllProviders() -> HRESULT {
         !rb_entry.is_null()
     } {
         uia_provider_thread_disconnect_node(
-            (*(RB_ENTRY_VALUE(rb_entry, uia_provider_thread_map_entry, entry))).runtime_id,
+            (*(RB_ENTRY_VALUE!(rb_entry, uia_provider_thread_map_entry, entry))).runtime_id,
         );
     }
     LeaveCriticalSection(&raw mut provider_thread_cs);
