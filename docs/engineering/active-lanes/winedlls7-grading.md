@@ -1,5 +1,47 @@
 # winedlls7: combase / uiautomationcore / mscoree / atl port + cohab-flip grading
 
+## RESUME HERE (parked 2026-12-10 evening, until Friday 12-11 evening)
+
+**atl, mscoree: DONE; Rust and C match on every subtest on all 3 arches.** Ported, flipped
+(5026d7c0d59, 291722b9e7b), plain smoke WARN (= the WARM-build note) on i386/amd64/arm64, and
+graded: Rust vs C (`<m>_c`, c_oracle) is identical on every subtest. Records: staging
+`winedlls7-grades/runs/<arch>-<payload>/` (summary.json, payload-serial.log.gz, run-dir.txt) and
+`rvc-all.txt`.
+
+| arch | mscoree (debugging / metahost / mscoree) | atl (atl_ax / module / registrar) | fusion (asmcache / asmenum / asmname / fusion) | Rust = C |
+|---|---|---|---|---|
+| i386 | 5 / 58 / 67 pass, 0 fail (run 20261210-111810-iwkXCX vs -112718-zbFmOU) | 12 / 550 / 31, 0 fail (-113810-iVKv4F vs -114444-3kqomP) | 1+1F / 14 (1 skip) / 1025 / 17 (-114840-Hv2RlI vs -115727-Qoj0TA) | 10/10 subtests identical |
+| amd64 | same (-140557-2VQ0d6 vs -141535-XusnQr) | same (-142439-qbFvsK vs -143158-G6r9AH) | same as i386 (-144037-uf9GJy vs -145139-CehxQl) | 10/10 identical |
+| arm64 | same (-175727-KhsQgD vs -180307-Zi8hF8) | same (-181507-nqSook vs -182835-6aVysV) | 185+10F / 78 / 1025 / 17 (-183919-9mgKsH vs -184657-jqjty5) | 10/10 identical |
+
+Fusion uses the C fusion (no Rust fusion on this branch). x86 matches fex's amd64 baseline exactly.
+On arm64, asmcache and asmenum get further (more checks run) under BOTH builds, so that is not a
+Rust effect. asmcache's failures are the known pre-existing ones.
+
+**combase, uiautomationcore: translated, NOT yet cargo-check clean; work is on branch
+`winedlls7-crates` (worktree `../vibeos-winedlls7-crates`, tip 7fe6da4d93c).**
+Last measured: combase 137 errors (i386) after round 4; uia 1348 before round 2's macros
+(round 2 lowered 113 constants + 6 module macros, and integrate never ran).
+- **Next step:** `port integrate` fails in that worktree with "INITGUID storage: no llvm-mingw nm
+  under .build-tools". Give it the toolchain: `.build-tools` is the pinned, content-addressed
+  toolchain, which may be shared. Then re-run
+  `round-crates.sh combase combase-round6` and `round-crates.sh uiautomationcore uia-round3`.
+  After that, fix residuals by class: combase has 17 `list.Flink` sites (winelist vs
+  LIST_ENTRY), 7 `_RTL_CRITICAL_SECTION_DEBUG.c2rust_unnamed` initialisers, and
+  InterlockedExchangeAdd / ReadNoFence / debugstr_hstring.
+- Then review the propvar_validatetype VT_ or-pattern (`(VT_I1 | VT_VECTOR)` is a parenthesised
+  OR of consts in a `match`, which is the case-bitor-pattern lint's class; it needs guards), the
+  combase `__REACTOS__` arms, and polarity. Bank the rpc.rs / usrmarshal.rs hand edits
+  (`port hand`).
+- uia tables: the 4 UNVERIFIED tables were checked by `tblcmp.py` (175/36/34/41 entries, 0
+  differ, mutation-tested). uia_provider's wcscmp polarity is correct.
+- **OWED: merge `winedlls7-crates` into `winedlls7`** (ordinary merge, with no build running),
+  then `git worktree remove ../vibeos-winedlls7-crates` and `git branch -d winedlls7-crates`.
+- Then: full `./vibeos-cli check` + `check-tooling`, and clear the parked crates' lint findings.
+- Hand fixes are banked (`port hand`): atl per function, mscoree as whole modules, so a
+  `port replay` keeps them.
+- Not pushed and not sent to the integrator (per the brief).
+
 Lane `winedlls7` (worktree `vibeos-winedlls7`, from master e4e4c948235, with `winedlls4` merged
 and winedlls5's rustconv fixes taken as bb74e54d64e) ports four Wine DLLs to Rust
 (`sdk/lib/rust/<m>-rust`) with `rustconv port` (Haiku, sealed facts/calls/wide). It grades
@@ -16,15 +58,15 @@ the same shape winedlls4 used. Grading record: `~/vibeos-rust-staging/winedlls7-
   `Ole32DllGetClassObject` / `DestroyRunningObjectTable`, which exist only after the COM split,
   and our ole32 is monolithic Rust. uiautomationcore imports combase. ole32.spec is not touched.
 
-## RESUME HERE
+## Fusion baseline (from fex, via the coordinator, 2026-12-10)
 
-- atl and mscoree: ported, cargo-check clean on all 3 targets, flipped (commit 5026d7c0d59).
-  `chain.sh i386 amd64 arm64` (staging) builds, smokes and grades the six payloads, strictly
-  one arch after another; its log is `runs.txt`. Next: read `rvc.py` tables per arch.
-- combase / uiautomationcore: translated; crates still converging to cargo-check clean
-  (`round.sh <stem> <log>` = macros, integrate, resolve, crate-repair x3, resolve, check).
-- Hand fixes are banked (`port hand`): atl per function, mscoree as whole modules
-  (`corruntimehost.rs:*` etc.), so a `port replay` keeps them.
+fex ran Wine's fusion suite on amd64 against the C mscoree, with C fusion in all three
+`Microsoft.NET\Framework\v*` dirs: fusion 17/0 failures, asmname 1025/0, asmenum 14/0 (1 skip:
+Wine.dll not in the GAC), asmcache 2/1 failure. Our image already stages the C fusion in all three
+dirs (`dll/win32/fusion{,/fusion_1_1,/fusion_2_0}`, cargo cells that link the C; this branch has
+no Rust fusion), so `fusionwinetest` (Rust mscoree) vs `fusionwinetestc` (C mscoree) is the
+same comparison. A drop, and above all a whole-suite `win_skip`, points first at
+LoadLibraryShim (winetest fusion.c:38-55).
 
 ## Spend (Haiku 5.5)
 
@@ -38,7 +80,8 @@ higher because translate re-sends context per function.
 | combase | $0.08 | $3.00 | $0.2432 + $0.0275 | $0 (rpc.c reassembled) | $0.271 |
 | uiautomationcore | $0.08 | $3.00 | $0.2716 + $0.0100 | - | $0.282 |
 
-Plus `port macros` purchases: mscoree $0.0005. Total about $0.85 of the $15 budget.
+Plus `port macros` purchases: mscoree $0.0005, combase $0.0008, uiautomationcore $0.0022.
+Total about $0.85 of the $15 budget.
 
 ## Translation bugs found and fixed (by reading the Rust against the C)
 
