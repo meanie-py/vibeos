@@ -47,7 +47,7 @@ is a lead.
   - **Wine's libxml2/libxslt extension vendored:** `_private2`/`_pad` slots in tree.h, xpath.c's xmlNs initializer, and `userData` in xsltInternals.h. Recorded in vendor-patches/libxml2.patch and libxslt.patch, and in vendor.yaml. 11.23's node.c and selection.c do not compile without it. That was the real cause of node.c's c2rust "TagTypeUnknown" panic.
   - asptlb.idl taken from Wine: it adds IRequest and fixes IRequestDictionary, which had IResponse's uuid. uuid-rust regenerated.
   - `VT_INT` added to the msxml3 prelude.
-  - **Paid translate RUNNING at park:**
+  - **Paid translate FINISHED after park: $0.7827** (Haiku; pass 1 $0.7705, thinking-on rejects $0.0122). The DX/msxml3 line is now about $4.69 of $60. 26 of 31 TUs returned rc=2 (audit findings or rejects): read each `translate-<tu>-thinking-on.log` before integrating. Run details:
     - Haiku, `--escalate --cost-cap 15`, about 1593 functions (712 changed, 686 new, 195 node.c).
     - Log: `~/vibeos-rust-staging/msxml3-buy.log`. The output banks in `.responses`.
     - Its spend gets added to the DX/msxml3 line (was $3.91 of $60).

@@ -53,6 +53,7 @@ pub mod msxml3 {
     pub mod entity;
     pub mod xmlregexp;
     pub mod xpath;
+    pub mod notation;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
