@@ -1173,6 +1173,7 @@ dll/directx/wine/dxgi/CMakeLists.txt	1	# output.c # replaced by Rust (sdk/lib/ru
 dll/directx/wine/dxgi/CMakeLists.txt	1	# resource.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/resource.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# swapchain.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/swapchain.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# utils.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/utils.rs)
+dll/directx/wine/dxva2/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/dxva2-rust/src/dxva2/main.rs)
 dll/directx/wine/quartz/CMakeLists.txt	1	# acmwrapper.c # replaced by Rust (sdk/lib/rust/quartz-rust/src/quartz/acmwrapper.rs)
 dll/directx/wine/quartz/CMakeLists.txt	1	# avidec.c # replaced by Rust (sdk/lib/rust/quartz-rust/src/quartz/avidec.rs)
 dll/directx/wine/quartz/CMakeLists.txt	1	# decoder.c # replaced by Rust (sdk/lib/rust/quartz-rust/src/quartz/decoder.rs)

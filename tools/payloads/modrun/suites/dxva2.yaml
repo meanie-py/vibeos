@@ -1,0 +1,36 @@
+# dxva2 (dll/directx/wine/dxva2 -> dxva2-rust). A device manager -- a token-guarded table of
+# device handles over one IDirect3DDevice9, with lock/unlock and saved state blocks -- a
+# video-processor service over it, a software VideoProcessBlt, and ~35 monitor stubs. The
+# device, surfaces and state blocks are fakes that count what dxva2 does to them, so the whole
+# state machine and the blit's background colour and clipping are graded without Direct3D.
+# One probe (probes/dxva2.c), staged twice: as dxva2_c.exe it loads the pre-flip C
+# (dxva2_c.dll, from c_oracle.cmake) beside it, under any other name the system dxva2.dll.
+# Both print values only (handles are 1-based slot numbers), so the outputs must match.
+module: dxva2
+variants:
+  c: '%SystemRoot%\bin\modrun\dxva2_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dxva2_probe.exe'
+ninja: [dxva2_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dxva2-{arch}.exe', dest: bin/modrun/dxva2_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dxva2-{arch}.exe', dest: bin/modrun/dxva2_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dxva2/dxva2_c.dll', dest: bin/modrun/dxva2_c.dll}
+cases:
+  - id: logic
+    expect: ['reset hr=00000000', 'open three hr=00000000 handles 1 2 3', 'service h2 hr=00000000', 'create service processor hr=00000000', 'probe done']
+    timeout: 180
+  # Close a handle in the middle and open another. The C's scan for a closed slot `break`s and
+  # then appends anyway: the caller gets handle 4 and slot 2 is left OPEN with nothing naming
+  # it. The Rust hands slot 2 back.
+  - id: reuse
+    args: reuse
+    expect: ['probe done']
+    timeout: 120
+    xfail: "the C's OpenDeviceHandle reuses a closed slot and then appends a new one anyway, leaking the slot (Rust returns the reused handle)"
+  # Saturated background colours: r/g/b leave 0..255, where the C's double -> BYTE is
+  # undefined (x86 wraps it); the Rust saturates.
+  - id: colors
+    args: colors
+    expect: ['probe done']
+    timeout: 120
+    xfail: "the C converts an out-of-range double to BYTE (undefined; wraps on x86) where the Rust saturates"

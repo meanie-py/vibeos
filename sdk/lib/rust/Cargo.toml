@@ -1486,6 +1486,7 @@ members = [
     "itss-rust",
     "d3dxof-rust",
     "dxdiagn-rust",
+    "dxva2-rust",
 ]
 resolver = "2"
 
