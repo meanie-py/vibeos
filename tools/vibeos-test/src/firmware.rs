@@ -65,13 +65,20 @@ pub fn ensure(root: &Path, name: &str) -> Result<PathBuf> {
          or set VIBEOS_FIRMWARE_DIR)",
         src.display()
     );
+    // Name the missing blob in every failure, including a tree with no pins file: the
+    // provisioning preflight reports each one as its own actionable finding.
+    let want = pinned(root, name).map_err(|e| {
+        Error::new(format!(
+            "UEFI firmware {name} is missing from {} ({e})\n    {fix}",
+            dest.display()
+        ))
+    })?;
     if !src.is_file() {
         return Err(Error::new(format!(
             "UEFI firmware {name} is missing from {} and from the store\n    {fix}",
             dest.display()
         )));
     }
-    let want = pinned(root, name)?;
     let got = sha256(&src)?;
     if got != want {
         return Err(Error::new(format!(
@@ -108,6 +115,14 @@ pub fn ensure_for(root: &Path, arch: &str) -> Result<()> {
         ensure(root, name)?;
     }
     Ok(())
+}
+
+/// Every blob `arch` is missing and cannot be provisioned, one actionable finding each.
+pub fn gaps_for(root: &Path, arch: &str) -> Vec<String> {
+    names_for(arch)
+        .iter()
+        .filter_map(|n| ensure(root, n).err().map(|e| e.to_string()))
+        .collect()
 }
 
 #[cfg(test)]

@@ -141,9 +141,7 @@ pub fn provisioning_gaps(root: &Path, arch: &str) -> Vec<String> {
         gaps.push(format!("missing {} -> mkramdisk fails with \"payload 'kmtest': src missing\"\n    fix: bash tools/payloads/kmtest/build.sh {arch}",p.display()));
     }
     // Firmware is provisioned from the pinned store (crate::firmware), not hand-copied.
-    if let Err(e) = crate::firmware::ensure_for(root, arch) {
-        gaps.push(e.to_string());
-    }
+    gaps.extend(crate::firmware::gaps_for(root, arch));
     gaps
 }
 /// Intentional tightening: even a payload-bearing image must prove current source.

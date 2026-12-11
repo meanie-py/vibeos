@@ -102,8 +102,14 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
         # Our firmware is not in git; provision it from the pinned store (qemu/firmware.sh).
         for blob in (code, template):
             subprocess.run(
-                ["bash", "-c", 'source "$1" && ensure_firmware "$2"', "_",
-                 str(QEMU_DIR / "firmware.sh"), blob.name],
+                [
+                    "bash",
+                    "-c",
+                    'source "$1" && ensure_firmware "$2"',
+                    "_",
+                    str(QEMU_DIR / "firmware.sh"),
+                    blob.name,
+                ],
                 check=True,
             )
     raw, vars_ = work_dir / "ovmf_vars.fd", work_dir / "ovmf_vars.qcow2"
