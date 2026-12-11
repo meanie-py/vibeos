@@ -161,6 +161,7 @@ pub const VT_ERROR: i32 = 0xA; // clang, httprequest.c
 pub const VT_NULL: i32 = 1; // clang, domdoc.c
 pub const VT_UI1: i32 = 0x11; // clang, domdoc.c
 pub const VT_UNKNOWN: i32 = 0xD; // clang, domdoc.c
+pub const VT_INT: i32 = 22; // wtypes.h VARENUM; node.c (11.23) switches on it
 pub const XMLPARSER_IDLE: i32 = 0; // clang, xmlparser.c
 pub const XML_E_BADCHARINSTRING: u32 = 0xC00CE506; // clang, pi.c
 pub const XML_E_MISSINGEQUALS: u32 = 0xC00CE501; // clang, pi.c

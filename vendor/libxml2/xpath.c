@@ -226,6 +226,7 @@ xmlXPathIsInf(double val) {
 
 static const xmlNs xmlXPathXMLNamespaceStruct = {
     NULL,
+    NULL, /* _pad (Wine extension, tree.h) */
     XML_NAMESPACE_DECL,
     XML_XML_NAMESPACE,
     BAD_CAST "xml",

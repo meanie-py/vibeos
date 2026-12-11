@@ -1,11 +1,52 @@
 use crate::msxml3::xmldoc::bsc;
 use crate::msxml3::domdoc::dom_document_create;
-use crate::prelude::*;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
+use ntdll_sys::nt::*;
+pub static RUSTCONV_WSTR_3830889FE8BF: [u16; 16] = [
+    0x0058u16, 0x004D, 0x004C, 0x0042, 0x0075, 0x0066, 0x0066, 0x0065, 0x0072, 0x0053,
+    0x0074, 0x0072, 0x0065, 0x0061, 0x006D, 0x0000,
+];
+pub static RUSTCONV_WSTR_6180B43F8800: [u16; 14] = [
+    0x0058u16, 0x0053, 0x004C, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074,
+    0x0065, 0x0072, 0x0073, 0x0000,
+];
+pub static RUSTCONV_WSTR_7F8358217CC3: [u16; 6] = [0x0058u16, 0x0050, 0x0061, 0x0074, 0x0068, 0x0000];
+pub static RUSTCONV_WSTR_843EFE9EF697: [u16; 18] = [
+    0x005Fu16, 0x005F, 0x0048, 0x0054, 0x004D, 0x004C, 0x004C, 0x004F, 0x0041, 0x0044,
+    0x004F, 0x0050, 0x0054, 0x0049, 0x004F, 0x004E, 0x0053, 0x0000,
+];
+pub static RUSTCONV_WSTR_9673FFED05EC: [u16; 18] = [
+    0x0053u16, 0x0065, 0x006C, 0x0065, 0x0063, 0x0074, 0x0069, 0x006F, 0x006E, 0x004C,
+    0x0061, 0x006E, 0x0067, 0x0075, 0x0061, 0x0067, 0x0065, 0x0000,
+];
+pub static RUSTCONV_WSTR_AAF59CB8B172: [u16; 6] = [0x0068u16, 0x0072, 0x0065, 0x0066, 0x003D, 0x0000];
+pub static RUSTCONV_WSTR_AC29ED06AD16: [u16; 14] = [
+    0x005Fu16, 0x005F, 0x0044, 0x0057, 0x004E, 0x0042, 0x0049, 0x004E, 0x0044, 0x0049,
+    0x004E, 0x0046, 0x004F, 0x0000,
+];
+pub static RUSTCONV_WSTR_D35E2EC05CBF: [u16; 41] = [
+    0x0070u16, 0x0072, 0x006F, 0x0063, 0x0065, 0x0073, 0x0073, 0x0069, 0x006E, 0x0067,
+    0x002D, 0x0069, 0x006E, 0x0073, 0x0074, 0x0072, 0x0075, 0x0063, 0x0074, 0x0069,
+    0x006F, 0x006E, 0x0028, 0x0027, 0x0078, 0x006D, 0x006C, 0x002D, 0x0073, 0x0074,
+    0x0079, 0x006C, 0x0065, 0x0073, 0x0068, 0x0065, 0x0065, 0x0074, 0x0027, 0x0029,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_F2F2409342CF: [u16; 14] = [
+    0x005Fu16, 0x0042, 0x0053, 0x0043, 0x0042, 0x005F, 0x0048, 0x006F, 0x006C, 0x0064,
+    0x0065, 0x0072, 0x005F, 0x0000,
+];
+
+use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
+
+extern "C" {
+    static mut __wine_dbch___default: __wine_debug_channel;
+    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
+}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub static SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
+pub const SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
     '{' as i32 as WCHAR,
     'd' as i32 as WCHAR,
     '4' as i32 as WCHAR,
@@ -51,6 +92,19 @@ pub static SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel declaration, emitted as a comment.
 
 #[repr(C)]
+pub struct XMLView {
+    pub IPersistMoniker_iface: IPersistMoniker,
+    pub IPersistHistory_iface: IPersistHistory,
+    pub IOleCommandTarget_iface: IOleCommandTarget,
+    pub IOleObject_iface: IOleObject,
+
+    pub ref_: LONG,
+
+    pub html_doc: *mut IUnknown,
+    pub mon: *mut IMoniker,
+}
+
+#[repr(C)]
 pub struct Moniker {
     pub IMoniker_iface: IMoniker,
     pub ref_: LONG,
@@ -93,7 +147,7 @@ unsafe extern "system" fn XMLView_Binding_QueryInterface(
 ) -> HRESULT {
     let This: *mut Binding = impl_from_IBinding(iface);
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IBinding)) != false {
+    if IsEqualGUID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 || IsEqualGUID(riid, core::ptr::addr_of!(IID_IBinding)) != 0 {
         *ppvObject = iface as *mut core::ffi::c_void;
         IBinding_AddRef(iface);
         return S_OK;
@@ -144,7 +198,23 @@ unsafe extern "system" fn XMLView_Binding_SetPriority(
     nPriority: LONG,
 ) -> HRESULT {
     let mut This: *mut Binding = impl_from_IBinding(iface);
-    WINE_TRACE!("%p, %ld.\n", iface, nPriority);
+    if (*__wine_dbch___default).flags as i32
+        & (1i32 << __WINE_DBCL_TRACE as i32)
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_Binding_SetPriority\0".as_ptr() as *const i8,
+            151i32,
+            b"%p, %ld.\n\0".as_ptr() as *const i8,
+            iface,
+            nPriority,
+        );
+    }
     return IBinding_SetPriority((*This).binding, nPriority);
 }
 
@@ -153,25 +223,58 @@ unsafe extern "system" fn XMLView_Binding_GetPriority(
     pnPriority: *mut LONG,
 ) -> HRESULT {
     let This: *mut Binding = impl_from_IBinding(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, pnPriority);
+    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_TRACE as i32))) != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_Binding_GetPriority\0".as_ptr() as *const i8,
+            160 as i32,
+            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
+            This,
+            pnPriority,
+        );
+    }
     return IBinding_GetPriority((*This).binding, pnPriority);
 }
 
 unsafe extern "system" fn XMLView_Binding_GetBindResult(iface: *mut IBinding, pclsidProtocol: *mut CLSID, pdwResult: *mut DWORD, pszResult: *mut LPOLESTR, pdwReserved: *mut DWORD) -> HRESULT {
     let mut This: *mut Binding = impl_from_IBinding(iface);
-    WINE_FIXME!("(%p)->(%s %p %p %p)\n", This, debugstr_guid(pclsidProtocol), pdwResult, pszResult, pdwReserved);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Binding_GetBindResult\0" as *const u8 as *const ::core::ffi::c_char,
+            171 as ::core::ffi::c_int,
+            b"(%p)->(%s %p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            debugstr_guid(pclsidProtocol),
+            pdwResult,
+            pszResult,
+            pdwReserved,
+        );
+    }
     return E_NOTIMPL;
 }
 
 unsafe extern "C" fn XMLView_Binding_Create(binding: *mut IBinding, ret: *mut *mut IBinding) -> HRESULT {
     let mut bind: *mut Binding;
 
-    bind = calloc(1, (core::mem::size_of::<Binding>()) as _) as *mut Binding;
+    bind = calloc(1, core::mem::size_of::<Binding>()) as *mut Binding;
     if bind.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*bind).IBinding_iface.lpVtbl = core::ptr::addr_of!(XMLView_BindingVtbl) as _;
+    (*bind).IBinding_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_BindingVtbl);
     (*bind).ref_ = 1;
 
     (*bind).binding = binding;
@@ -196,8 +299,8 @@ unsafe extern "system" fn XMLView_BindStatusCallback_QueryInterface(
     let This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
     TRACE!("(%p)->(%s %p)\n", This, debugstr_guid(riid as *const GUID), ppvObject);
 
-    if IsEqualGUID!(riid as *const GUID, core::ptr::addr_of!(IID_IUnknown)) != false
-        || IsEqualGUID!(riid as *const GUID, core::ptr::addr_of!(IID_IBindStatusCallback)) != false
+    if IsEqualGUID(riid as *const GUID, core::ptr::addr_of!(IID_IUnknown)) != 0
+        || IsEqualGUID(riid as *const GUID, core::ptr::addr_of!(IID_IBindStatusCallback)) != 0
     {
         *ppvObject = iface as *mut ::core::ffi::c_void;
         IBindStatusCallback_AddRef(iface);
@@ -268,9 +371,9 @@ unsafe extern "system" fn XMLView_BindStatusCallback_GetPriority(
         let __dbch: *mut core::ffi::c_void = __wine_dbch___default as *mut core::ffi::c_void;
         let __dbcl: i32 = __WINE_DBCL_FIXME as i32;
         ros_dbg_log(
-            (__dbcl) as __wine_debug_class,
-            (__dbch).cast(),
-            b"dll/win32/msxml3/xmlview.c\0".as_ptr()
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr()
                 as *const core::ffi::c_char,
             b"XMLView_BindStatusCallback_GetPriority\0".as_ptr() as *const core::ffi::c_char,
             287i32,
@@ -356,17 +459,20 @@ unsafe extern "C" fn report_data(This: *mut BindStatusCallback) -> HRESULT {
     };
     let mut stgmedium: STGMEDIUM = tagSTGMEDIUM {
         tymed: 0,
-        __bindgen_anon_1: tagSTGMEDIUM__bindgen_ty_1 { hBitmap: core::ptr::null_mut::<HBITMAP__>(),
+        c2rust_unnamed: C2RustUnnamed_8 {
+            hBitmap: core::ptr::null_mut::<HBITMAP__>(),
         },
         pUnkForRelease: core::ptr::null_mut::<IUnknown>(),
     };
     let mut off: LARGE_INTEGER = _LARGE_INTEGER {
-        __bindgen_anon_1: _LARGE_INTEGER__bindgen_ty_1 { LowPart: 0,
+        c2rust_unnamed: C2RustUnnamed_0 {
+            LowPart: 0,
             HighPart: 0,
         },
     };
     let mut size: ULARGE_INTEGER = _ULARGE_INTEGER {
-        __bindgen_anon_1: _ULARGE_INTEGER__bindgen_ty_1 { LowPart: 0,
+        c2rust_unnamed: C2RustUnnamed_2 {
+            LowPart: 0,
             HighPart: 0,
         },
     };
@@ -394,7 +500,7 @@ unsafe extern "C" fn report_data(This: *mut BindStatusCallback) -> HRESULT {
     }
 
     stgmedium.tymed = TYMED_ISTREAM as DWORD;
-    stgmedium.__bindgen_anon_1.pstm = (*This).stream;
+    stgmedium.c2rust_unnamed.pstm = (*This).stream;
     stgmedium.pUnkForRelease = core::ptr::null_mut::<IUnknown>();
 
     hres = IBindStatusCallback_OnDataAvailable(
@@ -415,71 +521,66 @@ unsafe extern "C" fn display_error_page(This: *mut BindStatusCallback) -> HRESUL
     report_data(This)
 }
 
+unsafe extern "C" fn dom_document_use_xpath(doc: *mut IXMLDOMDocument3) {
+    let mut name: BSTR = core::ptr::null_mut::<OLECHAR>();
+    let mut v: VARIANT = core::mem::zeroed();
+
+    (*(&mut v as *mut VARIANT as *mut tagVARIANT)).n1.n2.vt = VT_BSTR;
+    V_BSTR(&mut v) = SysAllocString(RUSTCONV_WSTR_7F8358217CC3.as_ptr());
+    name = SysAllocString(RUSTCONV_WSTR_9673FFED05EC.as_ptr());
+    IXMLDOMDocument3_setProperty(doc, name, v);
+    SysFreeString(name);
+    VariantClear(&mut v);
+}
+
 unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
-    static mut selectW: [u16; 41] = [
-    0x0070u16, 0x0072, 0x006F, 0x0063, 0x0065, 0x0073, 0x0073, 0x0069, 0x006E, 0x0067,
-    0x002D, 0x0069, 0x006E, 0x0073, 0x0074, 0x0072, 0x0075, 0x0063, 0x0074, 0x0069,
-    0x006F, 0x006E, 0x0028, 0x0027, 0x0078, 0x006D, 0x006C, 0x002D, 0x0073, 0x0074,
-    0x0079, 0x006C, 0x0065, 0x0073, 0x0068, 0x0065, 0x0065, 0x0074, 0x0027, 0x0029,
-    0x0000,
-];
-    static mut hrefW: [u16; 6] = [0x0068u16, 0x0072, 0x0065, 0x0066, 0x003D, 0x0000];
-
-    let mut xml: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-    let mut xsl: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-    let mut stylesheet: *mut IXMLDOMNode = core::ptr::null_mut::<IXMLDOMNode>();
-    let mut pbc: *mut IBindCtx = core::ptr::null_mut::<IBindCtx>();
-    let mut mon: *mut IMoniker = core::ptr::null_mut::<IMoniker>();
-    let mut xsl_url: LPOLESTR = core::ptr::null_mut::<OLECHAR>();
-    let mut off: LARGE_INTEGER = core::mem::zeroed::<LARGE_INTEGER>();
+    let mut xml: *mut IXMLDOMDocument3 = core::ptr::null_mut();
+    let mut xsl: *mut IXMLDOMDocument3 = core::ptr::null_mut();
+    let mut stylesheet: *mut IXMLDOMNode = core::ptr::null_mut();
+    let mut pbc: *mut IBindCtx = core::ptr::null_mut();
+    let mut mon: *mut IMoniker = core::ptr::null_mut();
+    let mut xsl_url: LPOLESTR = core::ptr::null_mut();
+    let mut off: LARGE_INTEGER = core::mem::zeroed();
     let mut succ: VARIANT_BOOL = 0;
-    let mut var: VARIANT = core::mem::zeroed::<VARIANT>();
-    let mut href: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-    let mut p: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-    let mut bstr: BSTR = core::ptr::null_mut::<OLECHAR>();
-    let mut hres: HRESULT = 0;
+    let mut var: VARIANT = core::mem::zeroed();
+    let mut href: *mut WCHAR = core::ptr::null_mut();
+    let mut p: *mut WCHAR = core::ptr::null_mut();
+    let mut bstr: BSTR = core::ptr::null_mut();
+    let mut hres: HRESULT;
 
-    off.QuadPart = 0 as LONGLONG;
-    hres = IStream_Seek(
-        (*This).stream,
-        off,
-        STREAM_SEEK_SET as DWORD,
-        core::ptr::null_mut::<ULARGE_INTEGER>(),
-    );
+    *off.QuadPart_mut() = 0;
+    hres = IStream_Seek((*This).stream, off, STREAM_SEEK_SET, core::ptr::null_mut());
     if hres < 0 {
         return display_error_page(This);
     }
 
-    hres = dom_document_create(
-        MSXML_DEFAULT,
-        &raw mut xml as *mut *mut core::ffi::c_void,
-    );
+    hres = dom_document_create(MSXML_DEFAULT, &mut xml as *mut _ as *mut *mut core::ffi::c_void);
     if hres < 0 {
         return display_error_page(This);
     }
+    dom_document_use_xpath(xml);
 
-    var.n1.n2.vt = VT_UNKNOWN as VARTYPE;
-    var.n1.n2.n3.punkVal = (*This).stream as *mut IUnknown;
-    hres = IXMLDOMDocument3_load(xml, var, &raw mut succ);
+    var.n1.n2_mut().vt = VT_UNKNOWN;
+    var.n1.n2_mut().n3.punkVal = (*This).stream as *mut IUnknown;
+    hres = IXMLDOMDocument3_load(xml, var, &mut succ);
     if hres < 0 || succ == 0 {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
-    var.n1.n2.vt = VT_EMPTY as VARTYPE;
+    var.n1.n2_mut().vt = VT_EMPTY;
 
-    bstr = SysAllocString(&raw const selectW as *const OLECHAR);
-    hres = IXMLDOMDocument3_selectSingleNode(xml, bstr, &raw mut stylesheet);
+    bstr = SysAllocString(RUSTCONV_WSTR_D35E2EC05CBF.as_ptr());
+    hres = IXMLDOMDocument3_selectSingleNode(xml, bstr, &mut stylesheet);
     SysFreeString(bstr);
     if hres != S_OK {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = IXMLDOMNode_get_nodeValue(stylesheet, &raw mut var);
+    hres = IXMLDOMNode_get_nodeValue(stylesheet, &mut var);
     IXMLDOMNode_Release(stylesheet);
-    if hres >= 0 && var.n1.n2.vt as i32 != VT_BSTR {
-        FIXME!("Variant type %d not supported\n", var.n1.n2.vt as i32);
-        VariantClear(&raw mut var);
+    if hres >= 0 && var.n1.n2.vt != VT_BSTR {
+        VariantClear(&mut var);
         hres = E_FAIL;
     }
     if hres < 0 {
@@ -488,50 +589,34 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
     }
 
     /* TODO: fix parsing processing instruction value */
-    p = wcsstr(
-        var.n1.n2.n3.bstrVal as *const WCHAR,
-        &raw const hrefW as *const WCHAR,
-    ) as *mut WCHAR;
+    p = wcsstr(var.n1.n2.n3.bstrVal, RUSTCONV_WSTR_AAF59CB8B172.as_ptr());
     if !p.is_null() {
-        p = p.add(
-            (core::mem::size_of::<[u16; 6]>() / core::mem::size_of::<u16>())
-                - (1 as usize),
-        );
-        if *p != '\'' as u16 && *p != '"' as u16 {
-            p = core::ptr::null_mut::<WCHAR>();
+        p = p.offset((ARRAY_SIZE!(RUSTCONV_WSTR_AAF59CB8B172.as_ptr()) - 1) as isize);
+        if *p != '\'' as WCHAR && *p != '"' as WCHAR {
+            p = core::ptr::null_mut();
         } else {
-            href = p.add(1 as usize);
+            href = p.offset(1 as isize);
             p = wcschr(href, *p) as *mut WCHAR;
         }
     }
     if !p.is_null() {
         *p = 0 as WCHAR;
     } else {
-        VariantClear(&raw mut var);
+        VariantClear(&mut var);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = CreateURLMonikerEx(
-        (*This).mon,
-        href as LPCWSTR,
-        &raw mut mon,
-        0 as DWORD,
-    );
-    VariantClear(&raw mut var);
+    hres = CreateURLMonikerEx((*This).mon, href, &mut mon, 0);
+    VariantClear(&mut var);
     if hres < 0 {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = CreateBindCtx(0 as DWORD, &raw mut pbc);
+    hres = CreateBindCtx(0, &mut pbc);
     if hres >= 0 {
-        hres = IMoniker_GetDisplayName(
-            mon,
-            pbc,
-            core::ptr::null_mut::<IMoniker>(),
-            &raw mut xsl_url,
-        );
+        hres = IMoniker_GetDisplayName(mon, pbc, core::ptr::null_mut(), &mut xsl_url);
         IMoniker_Release(mon);
         IBindCtx_Release(pbc);
     }
@@ -540,46 +625,39 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
         return display_error_page(This);
     }
 
-    var.n1.n2.vt = VT_BSTR as VARTYPE;
-    var.n1.n2.n3.bstrVal = SysAllocString(xsl_url as *const OLECHAR);
-    CoTaskMemFree(xsl_url as LPVOID);
+    var.n1.n2_mut().vt = VT_BSTR;
+    var.n1.n2_mut().n3.bstrVal = SysAllocString(xsl_url);
+    CoTaskMemFree(xsl_url);
     if var.n1.n2.n3.bstrVal.is_null() {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = dom_document_create(
-        MSXML_DEFAULT,
-        &raw mut xsl as *mut *mut core::ffi::c_void,
-    );
+    hres = dom_document_create(MSXML_DEFAULT, &mut xsl as *mut _ as *mut *mut core::ffi::c_void);
     if hres < 0 {
-        VariantClear(&raw mut var);
+        VariantClear(&mut var);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
+    dom_document_use_xpath(xsl);
 
     /* TODO: do the binding asynchronously */
-    hres = IXMLDOMDocument3_load(xsl, var, &raw mut succ);
-    VariantClear(&raw mut var);
+    hres = IXMLDOMDocument3_load(xsl, var, &mut succ);
+    VariantClear(&mut var);
     if hres < 0 || succ == 0 {
         IXMLDOMDocument3_Release(xsl);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = IXMLDOMDocument3_transformNode(xml, xsl as *mut IXMLDOMNode, &raw mut bstr);
+    hres = IXMLDOMDocument3_transformNode(xml, xsl as *mut IXMLDOMNode, &mut bstr);
     IXMLDOMDocument3_Release(xsl);
     IXMLDOMDocument3_Release(xml);
     if hres < 0 {
         return display_error_page(This);
     }
 
-    hres = IStream_Seek(
-        (*This).stream,
-        off,
-        STREAM_SEEK_SET as DWORD,
-        core::ptr::null_mut::<ULARGE_INTEGER>(),
-    );
+    hres = IStream_Seek((*This).stream, off, STREAM_SEEK_SET, core::ptr::null_mut());
     if hres < 0 {
         SysFreeString(bstr);
         return display_error_page(This);
@@ -587,10 +665,9 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
 
     hres = IStream_Write(
         (*This).stream,
-        bstr as *mut BYTE as *const core::ffi::c_void,
-        (SysStringLen(bstr) as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize)
-            as ULONG,
-        core::ptr::null_mut::<ULONG>(),
+        bstr as *mut BYTE,
+        SysStringLen(bstr) * core::mem::size_of::<WCHAR>() as ULONG,
+        core::ptr::null_mut(),
     );
     SysFreeString(bstr);
     if hres < 0 {
@@ -619,7 +696,7 @@ unsafe extern "system" fn XMLView_BindStatusCallback_OnDataAvailable(
 
     loop {
         hres = IStream_Read(
-            (*pstgmed).__bindgen_anon_1.pstm,
+            (*pstgmed).pstm,
             core::ptr::addr_of_mut!(buf) as *mut core::ffi::c_char as *mut core::ffi::c_void,
             core::mem::size_of_val(&buf) as ULONG,
             core::ptr::addr_of_mut!(size),
@@ -650,7 +727,26 @@ unsafe extern "system" fn XMLView_BindStatusCallback_OnObjectAvailable(
     punk: *mut IUnknown,
 ) -> HRESULT {
     let mut This: *mut BindStatusCallback = impl_from_IBindStatusCallback(iface);
-    WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_guid(riid as *const _GUID), punk);
+    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
+        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_BindStatusCallback_OnObjectAvailable\0" as *const u8
+                as *const ::core::ffi::c_char,
+            538 as ::core::ffi::c_int,
+            b"(%p)->(%s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            debugstr_guid(riid as *const _GUID),
+            punk,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -661,11 +757,11 @@ unsafe extern "C" fn XMLView_BindStatusCallback_Create(
     mut ret: *mut *mut IBindStatusCallback,
 ) -> HRESULT {
     let mut bsc: *mut BindStatusCallback = core::ptr::null_mut::<BindStatusCallback>();
-    bsc = calloc(1, (core::mem::size_of::<BindStatusCallback>() as usize) as _) as *mut BindStatusCallback;
+    bsc = calloc(1, core::mem::size_of::<BindStatusCallback>() as usize) as *mut BindStatusCallback;
     if bsc.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*bsc).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of!(XMLView_BindStatusCallbackVtbl) as _;
+    (*bsc).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_BindStatusCallbackVtbl);
     (*bsc).ref_ = 1 as LONG;
     (*bsc).bsc = bsc_html;
     IBindStatusCallback_AddRef(bsc_html);
@@ -688,10 +784,10 @@ unsafe extern "system" fn XMLView_Moniker_QueryInterface(
 ) -> HRESULT {
     let This: *mut Moniker = impl_from_IMoniker(iface);
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IPersist)) != false
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IPersistStream)) != false
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IMoniker)) != false
+    if IsEqualGUID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+        || IsEqualGUID(riid, core::ptr::addr_of!(IID_IPersist)) != 0
+        || IsEqualGUID(riid, core::ptr::addr_of!(IID_IPersistStream)) != 0
+        || IsEqualGUID(riid, core::ptr::addr_of!(IID_IMoniker)) != 0
     {
         *ppvObject = iface as *mut core::ffi::c_void;
         IMoniker_AddRef(iface);
@@ -704,14 +800,44 @@ unsafe extern "system" fn XMLView_Moniker_QueryInterface(
 unsafe extern "system" fn XMLView_Moniker_AddRef(mut iface: *mut IMoniker) -> ULONG {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
+            607 as ::core::ffi::c_int,
+            b"%p, refcount %lu.\n\0" as *const u8 as *const ::core::ffi::c_char,
+            iface,
+            ref_0,
+        );
+    }
     return ref_0 as ULONG;
 }
 
 unsafe extern "system" fn XMLView_Moniker_Release(iface: *mut IMoniker) -> ULONG {
     let This: *mut Moniker = impl_from_IMoniker(iface);
     let mut ref_0: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as ULONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
+    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_TRACE as i32)) != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const core::ffi::c_char,
+            b"XMLView_Moniker_Release\0".as_ptr() as *const core::ffi::c_char,
+            617 as core::ffi::c_int,
+            b"%p, refcount %lu.\n\0".as_ptr() as *const core::ffi::c_char,
+            iface,
+            ref_0,
+        );
+    }
     if ref_0 == 0 {
         IMoniker_Release((*This).mon);
         free(This as *mut core::ffi::c_void);
@@ -724,7 +850,20 @@ unsafe extern "system" fn XMLView_Moniker_GetClassID(
     pClassID: *mut CLSID,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pClassID);
+    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0" as *const u8 as *const i8,
+            b"XMLView_Moniker_GetClassID\0" as *const u8 as *const i8,
+            629 as i32,
+            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
+            This,
+            pClassID,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -736,13 +875,44 @@ unsafe extern "system" fn XMLView_Moniker_IsDirty(iface: *mut IMoniker) -> HRESU
 
 unsafe extern "system" fn XMLView_Moniker_Load(iface: *mut IMoniker, pStm: *mut IStream) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pStm);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_Load\0" as *const u8 as *const ::core::ffi::c_char,
+            643 as ::core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pStm,
+        );
+    }
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn XMLView_Moniker_Save(iface: *mut IMoniker, pStm: *mut IStream, fClearDirty: BOOL) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %x)\n", This, pStm, fClearDirty);
+    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_Moniker_Save\0".as_ptr() as *const i8,
+            651i32,
+            b"(%p)->(%p %x)\n\0".as_ptr() as *const i8,
+            This,
+            pStm,
+            fClearDirty,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -762,14 +932,34 @@ unsafe extern "system" fn XMLView_Moniker_BindToObject(
     mut ppvResult: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %p %s %p)\n", This, pbc, pmkToLeft, debugstr_guid(riidResult as *const _GUID), ppvResult);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_BindToObject\0" as *const u8 as *const ::core::ffi::c_char,
+            668 as ::core::ffi::c_int,
+            b"(%p)->(%p %p %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pbc,
+            pmkToLeft,
+            debugstr_guid(riidResult as *const _GUID),
+            ppvResult,
+        );
+    }
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn XMLView_Moniker_BindToStorage(iface: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const GUID, ppvObj: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut Moniker = impl_from_IMoniker(iface);
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IStream)) != false {
+    if IsEqualGUID(riid, core::ptr::addr_of!(IID_IStream)) != 0 {
         if (*This).stream.is_null() {
             return E_FAIL;
         }
@@ -799,7 +989,26 @@ unsafe extern "system" fn XMLView_Moniker_ComposeWith(
     ppmkComposite: *mut *mut IMoniker,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %x %p)\n", This, pmkRight, fOnlyIfNotGeneric, ppmkComposite);
+    if (*__wine_dbch___default).flags as i32
+        & (1 as i32) << __WINE_DBCL_FIXME as i32
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const i8,
+            b"XMLView_Moniker_ComposeWith\0" as *const u8 as *const i8,
+            702 as i32,
+            b"(%p)->(%p %x %p)\n\0" as *const u8 as *const i8,
+            This,
+            pmkRight,
+            fOnlyIfNotGeneric,
+            ppmkComposite,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -809,7 +1018,7 @@ unsafe extern "system" fn XMLView_Moniker_Enum(
     ppenumMoniker: *mut *mut IEnumMoniker,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    FIXME!("(%p)->(%x %p)\n", This, fForward, ppenumMoniker);
+    DPRINT1!("(%p)->(%x %p)\n", This, fForward, ppenumMoniker);
     return E_NOTIMPL;
 }
 
@@ -818,7 +1027,23 @@ unsafe extern "system" fn XMLView_Moniker_IsEqual(
     pmkOtherMoniker: *mut IMoniker,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pmkOtherMoniker);
+    if (*__wine_dbch___default).flags as i32
+        & (1 as i32) << __WINE_DBCL_FIXME as i32
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_Moniker_IsEqual\0".as_ptr() as *const i8,
+            718 as i32,
+            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
+            This,
+            pmkOtherMoniker,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -827,7 +1052,24 @@ unsafe extern "system" fn XMLView_Moniker_Hash(
     mut pdwHash: *mut DWORD,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pdwHash);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_Hash\0" as *const u8 as *const ::core::ffi::c_char,
+            725 as ::core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pdwHash,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -849,7 +1091,26 @@ unsafe extern "system" fn XMLView_Moniker_GetTimeOfLastChange(
     pFileTime: *mut FILETIME,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %p %p)\n", This, pbc, pmkToLeft, pFileTime);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_GetTimeOfLastChange\0" as *const u8 as *const ::core::ffi::c_char,
+            741 as ::core::ffi::c_int,
+            b"(%p)->(%p %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pbc,
+            pmkToLeft,
+            pFileTime,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -858,7 +1119,24 @@ unsafe extern "system" fn XMLView_Moniker_Inverse(
     ppmk: *mut *mut IMoniker,
 ) -> HRESULT {
     let This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, ppmk);
+    if (*core::ptr::addr_of!(__wine_dbch___default)).flags as i32
+        & (1i32) << __WINE_DBCL_FIXME as i32
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr()
+                as *const core::ffi::c_char,
+            b"XMLView_Moniker_Inverse\0".as_ptr() as *const core::ffi::c_char,
+            748i32,
+            b"(%p)->(%p)\n\0".as_ptr() as *const core::ffi::c_char,
+            This,
+            ppmk,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -868,7 +1146,25 @@ unsafe extern "system" fn XMLView_Moniker_CommonPrefixWith(
     ppmkPrefix: *mut *mut IMoniker,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %p)\n", This, pmkOther, ppmkPrefix);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_CommonPrefixWith\0" as *const u8 as *const ::core::ffi::c_char,
+            756 as ::core::ffi::c_int,
+            b"(%p)->(%p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pmkOther,
+            ppmkPrefix,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -889,7 +1185,22 @@ unsafe extern "system" fn XMLView_Moniker_GetDisplayName(
     ppszDisplayName: *mut LPOLESTR,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_TRACE!("(%p)->(%p %p %p)\n", This, pbc, pmkToLeft, ppszDisplayName);
+    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_Moniker_GetDisplayName\0".as_ptr() as *const i8,
+            772i32,
+            b"(%p)->(%p %p %p)\n\0".as_ptr() as *const i8,
+            This,
+            pbc,
+            pmkToLeft,
+            ppszDisplayName,
+        );
+    }
     return IMoniker_GetDisplayName((*This).mon, pbc, pmkToLeft, ppszDisplayName);
 }
 
@@ -902,7 +1213,28 @@ unsafe extern "system" fn XMLView_Moniker_ParseDisplayName(
     ppmkOut: *mut *mut IMoniker,
 ) -> HRESULT {
     let mut This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %p %s %p %p)\n", This, pbc, pmkToLeft, debugstr_w(pszDisplayName as *const WCHAR), pchEaten, ppmkOut);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_Moniker_ParseDisplayName\0" as *const u8 as *const ::core::ffi::c_char,
+            782 as ::core::ffi::c_int,
+            b"(%p)->(%p %p %s %p %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pbc,
+            pmkToLeft,
+            debugstr_w(pszDisplayName as *const WCHAR),
+            pchEaten,
+            ppmkOut,
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_Moniker_IsSystemMoniker(
@@ -910,7 +1242,24 @@ unsafe extern "system" fn XMLView_Moniker_IsSystemMoniker(
     pdwMksys: *mut DWORD,
 ) -> HRESULT {
     let This: *mut Moniker = impl_from_IMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pdwMksys);
+    if ((*__wine_dbch___default).flags as core::ffi::c_int
+        & ((1 as core::ffi::c_int) << (__WINE_DBCL_FIXME as core::ffi::c_int)))
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"XMLView_Moniker_IsSystemMoniker\0" as *const u8 as *const core::ffi::c_char,
+            790 as core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
+            This,
+            pdwMksys,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -920,11 +1269,11 @@ unsafe extern "C" fn XMLView_Moniker_Create(
     mut ret: *mut *mut IMoniker,
 ) -> HRESULT {
     let mut wrap: *mut Moniker = core::ptr::null_mut::<Moniker>();
-    wrap = calloc((1 as size_t) as _, (core::mem::size_of::<Moniker>() as size_t) as _) as *mut Moniker;
+    wrap = calloc(1 as size_t, core::mem::size_of::<Moniker>() as size_t) as *mut Moniker;
     if wrap.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*wrap).IMoniker_iface.lpVtbl = core::ptr::addr_of!(XMLView_MonikerVtbl) as _;
+    (*wrap).IMoniker_iface.lpVtbl = &raw mut XMLView_MonikerVtbl;
     (*wrap).ref_ = 1 as LONG;
     (*wrap).mon = mon;
     IMoniker_AddRef(mon);
@@ -945,13 +1294,13 @@ unsafe extern "system" fn XMLView_PersistMoniker_QueryInterface(
 ) -> HRESULT {
     let This: *mut XMLView = impl_from_IPersistMoniker(iface);
 
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false || IsEqualGUID!(riid, &raw const IID_IPersistMoniker) != false {
+    if IsEqualGUID(riid, &raw const IID_IUnknown) != 0 || IsEqualGUID(riid, &raw const IID_IPersistMoniker) != 0 {
         *ppvObject = &raw mut (*This).IPersistMoniker_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IPersistHistory) != false || IsEqualGUID!(riid, &raw const IID_IPersist) != false {
+    } else if IsEqualGUID(riid, &raw const IID_IPersistHistory) != 0 || IsEqualGUID(riid, &raw const IID_IPersist) != 0 {
         *ppvObject = &raw mut (*This).IPersistHistory_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IOleCommandTarget) != false {
+    } else if IsEqualGUID(riid, &raw const IID_IOleCommandTarget) != 0 {
         *ppvObject = &raw mut (*This).IOleCommandTarget_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IOleObject) != false {
+    } else if IsEqualGUID(riid, &raw const IID_IOleObject) != 0 {
         *ppvObject = &raw mut (*This).IOleObject_iface as *mut core::ffi::c_void;
     } else {
         return IUnknown_QueryInterface((*This).html_doc, riid, ppvObject);
@@ -999,30 +1348,14 @@ unsafe extern "system" fn XMLView_PersistMoniker_IsDirty(iface: *mut IPersistMon
     }
     return E_NOTIMPL;
 }
-
-unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMoniker, fFullyAvailable: BOOL, pimkName: *mut IMoniker, pibc: LPBC, grfMode: DWORD) -> HRESULT {
-    static XSLParametersW: [u16; 14] = [
-    0x0058u16, 0x0053, 0x004C, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074,
-    0x0065, 0x0072, 0x0073, 0x0000,
-];
-    static XMLBufferStreamW: [u16; 16] = [
-    0x0058u16, 0x004D, 0x004C, 0x0042, 0x0075, 0x0066, 0x0066, 0x0065, 0x0072, 0x0053,
-    0x0074, 0x0072, 0x0065, 0x0061, 0x006D, 0x0000,
-];
-    static DWNBINDINFOW: [u16; 14] = [
-    0x005Fu16, 0x005F, 0x0044, 0x0057, 0x004E, 0x0042, 0x0049, 0x004E, 0x0044, 0x0049,
-    0x004E, 0x0046, 0x004F, 0x0000,
-];
-    static HTMLLOADOPTIONSW: [u16; 18] = [
-    0x005Fu16, 0x005F, 0x0048, 0x0054, 0x004D, 0x004C, 0x004C, 0x004F, 0x0041, 0x0044,
-    0x004F, 0x0050, 0x0054, 0x0049, 0x004F, 0x004E, 0x0053, 0x0000,
-];
-    static BSCBHolderW: [u16; 14] = [
-    0x005Fu16, 0x0042, 0x0053, 0x0043, 0x0042, 0x005F, 0x0048, 0x006F, 0x006C, 0x0064,
-    0x0065, 0x0072, 0x005F, 0x0000,
-];
-
-    let mut This: *mut XMLView = impl_from_IPersistMoniker(iface);
+unsafe extern "system" fn XMLView_PersistMoniker_Load(
+    iface: *mut IPersistMoniker,
+    fFullyAvailable: BOOL,
+    pimkName: *mut IMoniker,
+    pibc: LPBC,
+    grfMode: DWORD,
+) -> HRESULT {
+    let This: *mut XMLView = impl_from_IPersistMoniker(iface);
     let mut html_persist_mon: *mut IPersistMoniker = core::ptr::null_mut();
     let mut bsc: *mut IBindStatusCallback = core::ptr::null_mut();
     let mut bsc_html: *mut IBindStatusCallback = core::ptr::null_mut();
@@ -1030,39 +1363,39 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
     let mut stream: *mut IStream = core::ptr::null_mut();
     let mut mon: *mut IMoniker = core::ptr::null_mut();
     let mut unk: *mut IUnknown = core::ptr::null_mut();
-    let mut hres: HRESULT = 0;
+    let mut hres: HRESULT;
 
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const XSLParametersW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_6180B43F8800.as_ptr(), &mut unk);
     if hres >= 0 {
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const XMLBufferStreamW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_3830889FE8BF.as_ptr(), &mut unk);
     if hres >= 0 {
         IUnknown_Release(unk);
     }
 
-    hres = CreateBindCtx(0 as DWORD, &raw mut bindctx);
+    hres = CreateBindCtx(0, &mut bindctx);
     if hres < 0 {
         return hres;
     }
 
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const DWNBINDINFOW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_AC29ED06AD16.as_ptr(), &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const DWNBINDINFOW as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, RUSTCONV_WSTR_AC29ED06AD16.as_ptr(), unk);
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const HTMLLOADOPTIONSW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_843EFE9EF697.as_ptr(), &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const HTMLLOADOPTIONSW as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, RUSTCONV_WSTR_843EFE9EF697.as_ptr(), unk);
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const SZ_HTML_CLIENTSITE_OBJECTPARAM as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, SZ_HTML_CLIENTSITE_OBJECTPARAM as LPOLESTR, &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const SZ_HTML_CLIENTSITE_OBJECTPARAM as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, SZ_HTML_CLIENTSITE_OBJECTPARAM as LPOLESTR, unk);
         IUnknown_Release(unk);
     }
 
-    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE as BOOL, &raw mut stream);
+    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE, &mut stream);
     if hres < 0 {
         IBindCtx_Release(bindctx);
         return hres;
@@ -1074,14 +1407,18 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
     (*This).mon = pimkName;
     IMoniker_AddRef((*This).mon);
 
-    hres = XMLView_Moniker_Create((*This).mon, stream, &raw mut mon);
+    hres = XMLView_Moniker_Create((*This).mon, stream, &mut mon);
     if hres < 0 {
         IStream_Release(stream);
         IBindCtx_Release(bindctx);
         return hres;
     }
 
-    hres = IUnknown_QueryInterface((*This).html_doc, &raw const IID_IPersistMoniker, &raw mut html_persist_mon as *mut *mut core::ffi::c_void);
+    hres = IUnknown_QueryInterface(
+        (*This).html_doc,
+        &IID_IPersistMoniker,
+        &mut html_persist_mon as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hres < 0 {
         IMoniker_Release(mon);
         IStream_Release(stream);
@@ -1089,7 +1426,13 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
         return hres;
     }
 
-    hres = IPersistMoniker_Load(html_persist_mon, FALSE as BOOL, mon, bindctx as LPBC, 0 as DWORD);
+    hres = IPersistMoniker_Load(
+        html_persist_mon,
+        FALSE,
+        mon,
+        bindctx,
+        0,
+    );
     IPersistMoniker_Release(html_persist_mon);
     IMoniker_Release(mon);
     if hres < 0 {
@@ -1098,38 +1441,44 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
         return hres;
     }
 
-    hres = IBindCtx_GetObjectParam(bindctx, &raw const BSCBHolderW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(bindctx, RUSTCONV_WSTR_F2F2409342CF.as_ptr(), &mut unk);
     IBindCtx_Release(bindctx);
     if hres < 0 {
         IStream_Release(stream);
         return hres;
     }
-    hres = IUnknown_QueryInterface(unk, &raw const IID_IBindStatusCallback, &raw mut bsc_html as *mut *mut core::ffi::c_void);
+    hres = IUnknown_QueryInterface(unk, &IID_IBindStatusCallback, &mut bsc_html as *mut _ as *mut *mut core::ffi::c_void);
     IUnknown_Release(unk);
     if hres < 0 {
         IStream_Release(stream);
         return hres;
     }
 
-    hres = XMLView_BindStatusCallback_Create(bsc_html, (*This).mon, stream, &raw mut bsc);
+    hres = XMLView_BindStatusCallback_Create(bsc_html, (*This).mon, stream, &mut bsc);
     IStream_Release(stream);
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
 
-    hres = RegisterBindStatusCallback(pibc as *mut IBindCtx, bsc, core::ptr::null_mut(), 0 as DWORD);
+    hres = RegisterBindStatusCallback(pibc, bsc, core::ptr::null_mut(), 0);
     IBindStatusCallback_Release(bsc);
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
 
-    hres = IMoniker_BindToStorage(pimkName, pibc as *mut IBindCtx, core::ptr::null_mut(), &raw const IID_IStream, &raw mut stream as *mut *mut core::ffi::c_void);
+    hres = IMoniker_BindToStorage(
+        pimkName,
+        pibc,
+        core::ptr::null_mut(),
+        &IID_IStream,
+        &mut stream as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
@@ -1143,7 +1492,7 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
 
 unsafe extern "system" fn XMLView_PersistMoniker_Save(iface: *mut IPersistMoniker, pimkName: *mut IMoniker, pbc: LPBC, fRemember: BOOL) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistMoniker(iface);
-    FIXME!("(%p)->(%p %p %x)\n", This, pimkName, pbc, fRemember);
+    DPRINT1!("(%p)->(%p %p %x)\n", This, pimkName, pbc, fRemember);
     return E_NOTIMPL;
 }
 
@@ -1153,7 +1502,21 @@ unsafe extern "system" fn XMLView_PersistMoniker_SaveCompleted(
     pibc: LPBC,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistMoniker(iface);
-    WINE_FIXME!("(%p)->(%p %p)\n", This, pimkName, pibc);
+    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_PersistMoniker_SaveCompleted\0".as_ptr() as *const i8,
+            1052i32,
+            b"(%p)->(%p %p)\n\0".as_ptr() as *const i8,
+            This,
+            pimkName,
+            pibc,
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_PersistMoniker_GetCurMoniker(
@@ -1161,7 +1524,24 @@ unsafe extern "system" fn XMLView_PersistMoniker_GetCurMoniker(
     mut ppimkName: *mut *mut IMoniker,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistMoniker(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, ppimkName);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_PersistMoniker_GetCurMoniker\0" as *const u8 as *const ::core::ffi::c_char,
+            1060 as ::core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            ppimkName,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -1207,7 +1587,24 @@ unsafe extern "system" fn XMLView_PersistHistory_SaveHistory(
     pStream: *mut IStream,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistHistory(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pStream);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_PersistHistory_SaveHistory\0" as *const u8 as *const ::core::ffi::c_char,
+            1120 as ::core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pStream,
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_PersistHistory_SetPositionCookie(
@@ -1223,7 +1620,7 @@ unsafe extern "system" fn XMLView_PersistHistory_GetPositionCookie(
     pdwPositioncookie: *mut DWORD,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistHistory(iface);
-    FIXME!("(%p)->(%p)\n", This, pdwPositioncookie);
+    DPRINT1!("(%p)->(%p)\n", This, pdwPositioncookie);
     return E_NOTIMPL;
 }
 
@@ -1253,7 +1650,27 @@ unsafe extern "system" fn XMLView_OleCommandTarget_QueryStatus(
     mut prgCmds: *mut OLECMD,
     mut pCmdText: *mut OLECMDTEXT,
 ) -> HRESULT {
-    WINE_FIXME!("%p, %p, %lu, %p, %p.\n", iface, pguidCmdGroup, cCmds, prgCmds, pCmdText);
+    if (*core::ptr::addr_of!(__wine_dbch___default)).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_OleCommandTarget_QueryStatus\0" as *const u8 as *const ::core::ffi::c_char,
+            1177 as ::core::ffi::c_int,
+            b"%p, %p, %lu, %p, %p.\n\0" as *const u8 as *const ::core::ffi::c_char,
+            iface,
+            pguidCmdGroup,
+            cCmds,
+            prgCmds,
+            pCmdText,
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_OleCommandTarget_Exec(
@@ -1295,7 +1712,24 @@ unsafe extern "system" fn XMLView_OleObject_SetClientSite(
     pClientSite: *mut IOleClientSite,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IOleObject(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pClientSite);
+    if (*__wine_dbch___default).flags as core::ffi::c_int
+        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"XMLView_OleObject_SetClientSite\0" as *const u8 as *const core::ffi::c_char,
+            1226 as core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const core::ffi::c_char,
+            This,
+            pClientSite,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -1312,7 +1746,25 @@ unsafe extern "system" fn XMLView_OleObject_SetHostNames(
     mut szContainerObj: LPCOLESTR,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IOleObject(iface);
-    WINE_FIXME!("(%p)->(%s %s)\n", This, debugstr_w(szContainerApp as *const WCHAR), debugstr_w(szContainerObj as *const WCHAR));
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_OleObject_SetHostNames\0" as *const u8 as *const ::core::ffi::c_char,
+            1242 as ::core::ffi::c_int,
+            b"(%p)->(%s %s)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            debugstr_w(szContainerApp as *const WCHAR),
+            debugstr_w(szContainerObj as *const WCHAR),
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_OleObject_Close(
@@ -1375,16 +1827,16 @@ pub unsafe extern "system" fn XMLView_OleObject_EnumVerbs(
     ppEnumOleVerb: *mut *mut IEnumOLEVERB,
 ) -> HRESULT {
     let This: *mut XMLView = impl_from_IOleObject(iface);
-    if (*(*core::ptr::addr_of_mut!(__wine_dbch___default))).flags as i32
+    if (*core::ptr::addr_of_mut!(__wine_dbch___default)).flags as i32
         & (1i32 << __WINE_DBCL_FIXME)
         != 0
     {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
         let __dbcl: i32 = __WINE_DBCL_FIXME;
         ros_dbg_log(
-            (__dbcl) as __wine_debug_class,
+            __dbcl,
             __dbch,
-            b"dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
             b"XMLView_OleObject_EnumVerbs\0".as_ptr() as *const i8,
             1293,
             b"(%p)->{%p)\n\0".as_ptr() as *const i8,
@@ -1397,7 +1849,19 @@ pub unsafe extern "system" fn XMLView_OleObject_EnumVerbs(
 
 unsafe extern "system" fn XMLView_OleObject_Update(iface: *mut IOleObject) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IOleObject(iface);
-    WINE_FIXME!("(%p)\n", This);
+    if ((*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32)) != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
+            b"XMLView_OleObject_Update\0".as_ptr() as *const i8,
+            1300i32,
+            b"(%p)\n\0".as_ptr() as *const i8,
+            This,
+        );
+    }
     return E_NOTIMPL;
 }
 
@@ -1412,7 +1876,21 @@ unsafe extern "system" fn XMLView_OleObject_GetUserClassID(
     mut pClsid: *mut CLSID,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IOleObject(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pClsid);
+    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0" as *const u8
+                as *const i8,
+            b"XMLView_OleObject_GetUserClassID\0" as *const u8 as *const i8,
+            1314 as i32,
+            b"(%p)->(%p)\n\0" as *const u8 as *const i8,
+            This,
+            pClsid,
+        );
+    }
     return E_NOTIMPL;
 }
 unsafe extern "system" fn XMLView_OleObject_GetUserType(
@@ -1478,22 +1956,39 @@ unsafe extern "system" fn XMLView_OleObject_SetColorScheme(
     pLogpal: *mut LOGPALETTE,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IOleObject(iface);
-    WINE_FIXME!("(%p)->(%p)\n", This, pLogpal);
+    if (*__wine_dbch___default).flags as ::core::ffi::c_int
+        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            b"XMLView_OleObject_SetColorScheme\0" as *const u8 as *const ::core::ffi::c_char,
+            1373 as ::core::ffi::c_int,
+            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
+            This,
+            pLogpal,
+        );
+    }
     return E_NOTIMPL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn XMLView_create(ppObj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+pub unsafe extern "C" fn XMLView_create(ppObj: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut XMLView = core::ptr::null_mut::<XMLView>();
     let mut hres: HRESULT;
 
-    This = calloc((1 as size_t) as _, (core::mem::size_of::<XMLView>() as size_t) as _) as *mut XMLView;
+    This = calloc(1 as size_t, core::mem::size_of::<XMLView>() as size_t) as *mut XMLView;
     if This.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*This).IPersistMoniker_iface.lpVtbl = core::ptr::addr_of!(XMLView_PersistMonikerVtbl) as _;
-    (*This).IPersistHistory_iface.lpVtbl = core::ptr::addr_of!(XMLView_PersistHistoryVtbl) as _;
-    (*This).IOleCommandTarget_iface.lpVtbl = core::ptr::addr_of!(XMLView_OleCommandTargetVtbl) as _;
-    (*This).IOleObject_iface.lpVtbl = core::ptr::addr_of!(XMLView_OleObjectVtbl) as _;
+    (*This).IPersistMoniker_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_PersistMonikerVtbl);
+    (*This).IPersistHistory_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_PersistHistoryVtbl);
+    (*This).IOleCommandTarget_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_OleCommandTargetVtbl);
+    (*This).IOleObject_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_OleObjectVtbl);
     (*This).ref_ = 1 as LONG;
 
     hres = CoCreateInstance(
@@ -1526,7 +2021,7 @@ pub static XMLView_BindingVtbl: IBindingVtbl = IBindingVtbl {
     GetBindResult: Some(XMLView_Binding_GetBindResult),
 };
 
-/// xmlview.c:542 `static const IBindStatusCallbackVtbl XMLView_BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:552 `static const IBindStatusCallbackVtbl XMLView_BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatusCallbackVtbl {
     QueryInterface: Some(XMLView_BindStatusCallback_QueryInterface),
     AddRef: Some(XMLView_BindStatusCallback_AddRef),
@@ -1541,7 +2036,7 @@ pub static XMLView_BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatus
     OnObjectAvailable: Some(XMLView_BindStatusCallback_OnObjectAvailable),
 };
 
-/// xmlview.c:794 `static const IMonikerVtbl XMLView_MonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:804 `static const IMonikerVtbl XMLView_MonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_MonikerVtbl: IMonikerVtbl = IMonikerVtbl {
     QueryInterface: Some(XMLView_Moniker_QueryInterface),
     AddRef: Some(XMLView_Moniker_AddRef),
@@ -1568,7 +2063,7 @@ pub static XMLView_MonikerVtbl: IMonikerVtbl = IMonikerVtbl {
     IsSystemMoniker: Some(XMLView_Moniker_IsSystemMoniker),
 };
 
-/// xmlview.c:1064 `static const IPersistMonikerVtbl XMLView_PersistMonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:1068 `static const IPersistMonikerVtbl XMLView_PersistMonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_PersistMonikerVtbl: IPersistMonikerVtbl = IPersistMonikerVtbl {
     QueryInterface: Some(XMLView_PersistMoniker_QueryInterface),
     AddRef: Some(XMLView_PersistMoniker_AddRef),
@@ -1581,7 +2076,7 @@ pub static XMLView_PersistMonikerVtbl: IPersistMonikerVtbl = IPersistMonikerVtbl
     GetCurMoniker: Some(XMLView_PersistMoniker_GetCurMoniker),
 };
 
-/// xmlview.c:1139 `static const IPersistHistoryVtbl XMLView_PersistHistoryVtbl`  (slot order: rust:types_amd64.rs)
+/// xmlview.c:1143 `static const IPersistHistoryVtbl XMLView_PersistHistoryVtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLView_PersistHistoryVtbl: IPersistHistoryVtbl = IPersistHistoryVtbl {
     QueryInterface: Some(XMLView_PersistHistory_QueryInterface),
     AddRef: Some(XMLView_PersistHistory_AddRef),
@@ -1593,7 +2088,7 @@ pub static XMLView_PersistHistoryVtbl: IPersistHistoryVtbl = IPersistHistoryVtbl
     GetPositionCookie: Some(XMLView_PersistHistory_GetPositionCookie),
 };
 
-/// xmlview.c:1190 `static const IOleCommandTargetVtbl XMLView_OleCommandTargetVtbl`  (slot order: rust:types_amd64.rs)
+/// xmlview.c:1194 `static const IOleCommandTargetVtbl XMLView_OleCommandTargetVtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLView_OleCommandTargetVtbl: IOleCommandTargetVtbl = IOleCommandTargetVtbl {
     QueryInterface: Some(XMLView_OleCommandTarget_QueryInterface),
     AddRef: Some(XMLView_OleCommandTarget_AddRef),
@@ -1602,7 +2097,7 @@ pub static XMLView_OleCommandTargetVtbl: IOleCommandTargetVtbl = IOleCommandTarg
     Exec: Some(XMLView_OleCommandTarget_Exec),
 };
 
-/// xmlview.c:1377 `static const IOleObjectVtbl XMLView_OleObjectVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:1381 `static const IOleObjectVtbl XMLView_OleObjectVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_OleObjectVtbl: IOleObjectVtbl = IOleObjectVtbl {
     QueryInterface: Some(XMLView_OleObject_QueryInterface),
     AddRef: Some(XMLView_OleObject_AddRef),

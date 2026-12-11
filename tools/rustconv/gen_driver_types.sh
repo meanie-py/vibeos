@@ -11165,22 +11165,23 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x602 -D_WIN32_WINNT=0x602 -DNTDDI_VERSION=0x06020000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_CRYPT32_ -D_DLL -D_WINE -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   msxml3)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-11-22 from dll/win32/msxml3/CMakeLists.txt
-    # (33 compiled TU(s), 212 headers in the include closure, 117 switch constant(s)).
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-10 from dll/win32/msxml3/CMakeLists.txt
+    # (36 compiled TU(s), 219 headers in the include closure, 193 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
     REAL_UNIONS=1
-    # BLOCKLIST_FUNCS, MEASURED: 236 external prototype(s) declared by the include closure, 28 called but declared nowhere in it.
+    # BLOCKLIST_FUNCS, MEASURED: 200 external prototype(s) declared by the include closure, 35 called but declared nowhere in it.
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/msxml3"
-    WRAPPER_INC=$'#define COBJMACROS\n#include <stdarg.h>\n#include <assert.h>\n#include <libxml/parser.h>\n#include <libxml/xmlerror.h>\n#include <libxml/tree.h>\n#include <libxml/xmlschemas.h>\n#include <libxml/schemasInternals.h>\n#include <libxml/hash.h>\n#include <libxml/xpathInternals.h>\n# include <libxml/xmlsave.h>\n#include <libxslt/pattern.h>\n#include <libxslt/transform.h>\n#include <libxslt/imports.h>\n#include <libxslt/xsltutils.h>\n#include <libxslt/variables.h>\n#include <libxslt/xsltInternals.h>\n#include <libxslt/documents.h>\n#include <libxslt/extensions.h>\n#include <libxslt/extra.h>\n#include <libxml/SAX2.h>\n#include <libxml/parserInternals.h>\n#include <libxml/xmlIO.h>\n#include <libxml/xmlversion.h>\n#include <libxml/xpath.h>\n#include <libxml/HTMLtree.h>\n#include "windef.h"\n#include "winbase.h"\n#include "wingdi.h"\n#include "winuser.h"\n#include "winnls.h"\n#include "ole2.h"\n#include "rpcproxy.h"\n#include "msxml.h"\n#include "olectl.h"\n#include "msxml2.h"\n#include "msxml2did.h"\n#include "dispex.h"\n#include "msxml6.h"\n#include "xmlparser.h"\n#undef CLSID_DOMDocument\n#include "wininet.h"\n#include "urlmon.h"\n#include "winreg.h"\n#include "mshtml.h"\n#include "mshtmhst.h"\n#include "perhist.h"\n#include "shlwapi.h"\n#include "ocidl.h"\n#include "objsafe.h"\n#include "docobj.h"\n#include "msxml_private.h"\n#include "initguid.h"\n#include "asptlb.h"\n#include "wine/debug.h"\n#include "msxml_dispex.h"'
-    ALLOW_FILES=( --allowlist-file '.*[/\\]asptlb\.h' --allowlist-file '.*[/\\]dispex\.h'
+    WRAPPER_INC=$'#include <math.h>\n#define COBJMACROS\n#include <stdarg.h>\n#include <assert.h>\n#include <libxml/parser.h>\n#include <libxml/parserInternals.h>\n#include <libxml/xpathInternals.h>\n#include <libxml/xmlerror.h>\n#include <libxml/HTMLtree.h>\n#include <libxml/tree.h>\n#include <libxml/xmlschemas.h>\n#include <libxml/schemasInternals.h>\n#include <libxml/hash.h>\n#include <libxml/xmlIO.h>\n#include <libxml/xmlversion.h>\n#include <libxml/xpath.h>\n#include <libxml/xmlsave.h>\n#include <libxslt/pattern.h>\n#include <libxslt/transform.h>\n#include <libxslt/imports.h>\n#include <libxslt/xsltutils.h>\n#include <libxslt/variables.h>\n#include <libxslt/xsltInternals.h>\n#include <libxslt/documents.h>\n#include <libxslt/extensions.h>\n#include <libxslt/extra.h>\n#include "windef.h"\n#include "winbase.h"\n#include "wingdi.h"\n#include "winuser.h"\n#include "winnls.h"\n#include "ole2.h"\n#include "rpcproxy.h"\n#include "olectl.h"\n#include "msxml6.h"\n#include <activscp.h>\n#include "wininet.h"\n#include "urlmon.h"\n#include "winreg.h"\n#include "mshtml.h"\n#include "mshtmhst.h"\n#include "perhist.h"\n#include "shlwapi.h"\n#include "winternl.h"\n#include "ocidl.h"\n#include "objsafe.h"\n#include "docobj.h"\n#include "asptlb.h"\n#include "msxml.h"\n#include "msxml2.h"\n#include "msxml2did.h"\n#include "dispex.h"\n#include "xmlparser.h"\n#undef CLSID_DOMDocument\n#include "wine/debug.h"\n#include "msxml_dispex.h"\n#include "msxml_private.h"\n#include "xmlregexp.h"\n#include "saxreader_extensions.h"\n#include "xpath.h"\n#include "initguid.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]activscp\.h' --allowlist-file '.*[/\\]asptlb\.h'
+                  --allowlist-file '.*[/\\]dispex\.h'
                   --allowlist-file '.*[/\\]docobj\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
                   --allowlist-file '.*[/\\]libxml[/\\]HTMLtree\.h'
-                  --allowlist-file '.*[/\\]libxml[/\\]SAX2\.h'
+                  --allowlist-file '.*[/\\]libxml[/\\]encoding\.h'
                   --allowlist-file '.*[/\\]libxml[/\\]hash\.h'
                   --allowlist-file '.*[/\\]libxml[/\\]parserInternals\.h'
                   --allowlist-file '.*[/\\]libxml[/\\]parser\.h'
@@ -11208,6 +11209,7 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]msxml6\.h'
                   --allowlist-file '.*[/\\]msxml\.h'
                   --allowlist-file '.*[/\\]oaidl\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
                   --allowlist-file '.*[/\\]objidl\.h'
                   --allowlist-file '.*[/\\]objsafe\.h'
                   --allowlist-file '.*[/\\]ocidl\.h'
@@ -11219,6 +11221,7 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]rpc\.h'
                   --allowlist-file '.*[/\\]rpcndr\.h'
                   --allowlist-file '.*[/\\]rpcproxy\.h'
+                  --allowlist-file '.*[/\\]saxreader_extensions\.h'
                   --allowlist-file '.*[/\\]servprov\.h'
                   --allowlist-file '.*[/\\]shlwapi\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
@@ -11227,20 +11230,22 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]wininet\.h'
                   --allowlist-file '.*[/\\]winnls\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
                   --allowlist-file '.*[/\\]xmlparser\.h'
                   --allowlist-file '.*[/\\]xsltInternals\.h'
                   --allowlist-file '.*msxml3[/\\].*\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="IStream PIStream IStreamVtbl tagSTATSTG STATSTG LPSTREAM"
+    UNBLOCK="IStream PIStream IStreamVtbl IStreamVtbl PIStreamVtbl tagSTATSTG STATSTG PSTATSTG"
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
-    EXTRA_BL_ITEMS=( list )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
     EXTRA_INC=( -I"${SRC}/dll/win32/msxml3" -I"${SRC}/build-i386/dll/win32/msxml3" -I"${SRC}/sdk/include/wine" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/vendor/libxslt/include" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/libxml2/include" -I"${SRC}/vendor/libxml2/include/libxml" -I"${SRC}/vendor/libwin-iconv" -I"${SRC}/vendor/zlib/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
-    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__ROS_LONG64__ -D_WINE -DLIBXML_STATIC -DCOM_NO_WINDOWS_H -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DCOM_NO_WINDOWS_H -DLIBXML_STATIC -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_WINE -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   shlwapi_autocomp)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-11-29 from dll/win32/shlwapi/CMakeLists.txt

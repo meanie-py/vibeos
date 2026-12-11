@@ -36,6 +36,33 @@ is a lead.
 
 ---
 
+## RESUME HERE (2026-12-10 night, PARKED until 12-11 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **d3dx9: done, 0 errors.** `upstream-sync-d3dx9 @ 7bed765383a` is ACCEPTED at the integrator, slot 8 of 8, SOLO, last. It carries the DX tip 0bc7723a7da with it. Check it with `./vibeos-cli land-status --tip 7bed765383a`.
+- **msxml3 at wine-11.23: in progress on `upstream-sync-msxml3`.** The WIP commit is on top of 7bed765383a.
+  - Done:
+    - C synced with `wine_pin sync --merge` (all 19 merges clean vs wine-10.0).
+    - New TUs entity.c, notation.c, xpath.c and xmlregexp.c, plus saxreader_extensions.idl.
+    - Deleted what upstream deleted: xmlelem.c and the xslpattern grammar (xpath.c replaces it).
+  - **Wine's libxml2/libxslt extension vendored:** `_private2`/`_pad` slots in tree.h, xpath.c's xmlNs initializer, and `userData` in xsltInternals.h. Recorded in vendor-patches/libxml2.patch and libxslt.patch, and in vendor.yaml. 11.23's node.c and selection.c do not compile without it. That was the real cause of node.c's c2rust "TagTypeUnknown" panic.
+  - asptlb.idl taken from Wine: it adds IRequest and fixes IRequestDictionary, which had IResponse's uuid. uuid-rust regenerated.
+  - `VT_INT` added to the msxml3 prelude.
+  - **Paid translate RUNNING at park:**
+    - Haiku, `--escalate --cost-cap 15`, about 1593 functions (712 changed, 686 new, 195 node.c).
+    - Log: `~/vibeos-rust-staging/msxml3-buy.log`. The output banks in `.responses`.
+    - Its spend gets added to the DX/msxml3 line (was $3.91 of $60).
+  - **Next:**
+    1. Read the buy log: spend, then rejects.
+    2. `port integrate msxml3`, then `wine_pin residue dll/win32/msxml3 --rust sdk/lib/rust/msxml3-rust/src --base wine-10.0`.
+    3. Archive the Rust of removed functions to `~/vibeos-rust-staging/port/msxml3/removed-upstream-11.23/`. This includes xmlelem.rs: xmldoc.c absorbed it.
+    4. Run `port macros/resolve/check` until cargo check is clean on 3 arches, then build and smoke x3.
+  - The tree at this WIP commit does NOT build msxml3: the islands carry the new libxml2 layout and the bodies are still 10.0. Do not submit it.
+- **Tooling fixed tonight:**
+  - The bank_import pre-buy guard counted staging logs (`msxml3-*.log`) as a sibling bank.
+  - c_oracle now drops sources an upstream sync deleted (drop_deleted).
+  - d3dx9 check fixes: see 7bed765383a.
+- **Then:** d3dx10_43 (template flip; watch the dxguid GUID trap).
+
 ## RESUME HERE (2026-12-10; branch `upstream-sync-d3dx9`, worktree `vibeos-d3dx9`)
 
 - **d3dx9_36 is FLIPPED at wine-11.23.** All 20 cells (`d3dx9_24`..`d3dx9_43`) link one `d3dx9_36-rust` body. Per-cell behaviour comes from `__d3dx9_sdk_version` in `sdk_version.c`: D3DXCheckVersion, shader compile flags, the vkd3d path, and the effect vtable (`ID3DXEffectVtbl_v24` for versions below 26).
@@ -51,7 +78,7 @@ is a lead.
   1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
   2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
   3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
-  4. An arm64 build panicked once in host-jobs while running spec2def for amstream ("comparison function does not correctly implement a total order"). The rerun passed. host-jobs has no `sort_by`; the comparator is still unfound.
+  4. ~~host-jobs panic during amstream spec2def~~ ("comparison function does not correctly implement a total order"). Root-caused by lint-rs: the dispatch sort read the clock on every comparison, so a ticket crossing its 120 s aging boundary mid-sort broke the order. The fix is `dispatch-sort @ d545c2654c6`; rerun the build until it lands.
 
 ## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
 

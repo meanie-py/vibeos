@@ -177,6 +177,8 @@ def test_a_cargo_module_is_oracled_from_its_pre_cargo_text(tmp_path):
     _git(tmp_path, "init", "-q")
     cml = tmp_path / "CMakeLists.txt"
     cml.write_text(_PLAIN_C)
+    for name in ("a.c", "b.c", "rsrc.rc"):  # on disk, as a real module's are (drop_deleted)
+        (tmp_path / name).write_text("")
     _cell(tmp_path, "cs", ["ole32", "msvcrt", "kernel32", "ntdll"])
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "c")
@@ -476,5 +478,40 @@ add_library(x MODULE ${SOURCE})
     head, _, body = out.partition("add_library")
     assert "png.cpp" not in head.split("if(")[0]
     assert "a.c" in head and "b.c" in head
-    assert "if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)\nlist(APPEND SOURCE_C_ORACLE png.cpp)\nendif()" in out
+    assert (
+        "if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)\nlist(APPEND SOURCE_C_ORACLE png.cpp)\nendif()"
+        in out
+    )
     assert out.index("list(APPEND SOURCE_C_ORACLE png.cpp)") < out.index("add_library(x_c")
+
+
+def test_drop_deleted_forgets_what_an_upstream_sync_removed(tmp_path):
+    # msxml3 at wine-11.23 (2026-12-10): xmlelem.c and the xslpattern grammar were deleted,
+    # and the oracle, replaying the pre-cargo CMakeLists, went on naming them.
+    for name in ("node.c", "xpath.c"):
+        (tmp_path / name).write_text("")
+    old = (
+        "list(APPEND SOURCE\n"
+        "    # node.c  # replaced by Rust\n"
+        "    # xmlelem.c  # replaced by Rust\n"
+        "    xpath.c\n"
+        "    gone.c)\n"
+        "FLEX_TARGET(xslpattern_scanner xslpattern.l ${CMAKE_CURRENT_BINARY_DIR}/x.yy.c)\n"
+        "BISON_TARGET(xslpattern_parser xslpattern.y ${CMAKE_CURRENT_BINARY_DIR}/x.tab.c)\n"
+        "ADD_FLEX_BISON_DEPENDENCY(xslpattern_scanner xslpattern_parser)\n"
+        "set(PCH_SKIP_SOURCE\n"
+        "    ${FLEX_xslpattern_scanner_OUTPUTS}\n"
+        "    ${BISON_xslpattern_parser_OUTPUTS}\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/msxml3_stubs.c)\n"
+    )
+
+    got = co.drop_deleted(old, tmp_path)
+
+    assert got == (
+        "list(APPEND SOURCE\n"
+        "    # node.c  # replaced by Rust\n"
+        "    xpath.c\n"
+        "    )\n"
+        "set(PCH_SKIP_SOURCE\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/msxml3_stubs.c)\n"
+    )
