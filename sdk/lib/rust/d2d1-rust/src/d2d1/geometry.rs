@@ -1117,7 +1117,7 @@ unsafe extern "C" fn d2d_figure_add_vertex(figure: *mut d2d_figure, mut vertex: 
             (*figure).vertices.add(last) as *const core::ffi::c_void,
             core::ptr::addr_of_mut!(vertex) as *const core::ffi::c_void,
             core::mem::size_of::<D2D1_POINT_2F>() as size_t,
-        ) != 0
+        ) == 0
     {
         return (TRUE) as BOOL;
     }

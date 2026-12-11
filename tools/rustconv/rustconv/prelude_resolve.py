@@ -864,6 +864,13 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
         # island declaration outvotes everything, and a 64-bit one never votes on the ABI.
         # Before this, one crate's `extern "C" { fn CloseHandle(..) }` (a stdcall import --
         # the i386 link bug) vetoed CloseHandle/GetLastError for every new module.
+        # A C++ island (LANG_ARGS `-x c++`) transcribes the C++ overload set: the CRT's
+        # `_CONST_RETURN char *strstr(const char *, ..)` is `const char *` there and `char *`
+        # in C, so tftpd's island gave inetcomm a `-> *const c_char` strstr/strchr and 12
+        # E0308s at `char *end = strstr(..)`. It never votes over a C declaration.
+        c_fns = [i for i in fns if not _cxx_island(i.path)]
+        if c_fns:
+            fns = c_fns
         island32 = [i for i in fns if _is_bindgen(i.path) and "i386" in i.path]
         voters = island32 or [i for i in fns if not _is_bindgen(i.path)]
         if voters:
@@ -892,6 +899,30 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
     if any(i.kind == "type" for i in items):
         return None, "a type: add its header to the island allowlist"
     return None, "mixed kinds"
+
+
+_CXX_ARMS: set[str] | None = None
+
+
+def _cxx_island(path: str) -> bool:
+    """A bindgen island gen_driver_types.sh generates as C++ (its arm sets `LANG_ARGS=( -x
+    c++ ..)`); the arm `<name>)` writes `sdk/lib/rust/<name>-rust/src`."""
+    global _CXX_ARMS
+    if not _is_bindgen(path):
+        return False
+    if _CXX_ARMS is None:
+        gen = Path(__file__).resolve().parents[1] / "gen_driver_types.sh"
+        arms: set[str] = set()
+        arm = None
+        for line in gen.read_text(errors="replace").splitlines() if gen.is_file() else []:
+            m = re.match(r"^  ([A-Za-z0-9_.+-]+)\)\s*$", line)
+            if m:
+                arm = m.group(1)
+            elif arm and re.match(r"^\s*LANG_ARGS=\(.*-x\s+c\+\+", line):
+                arms.add(arm)
+        _CXX_ARMS = arms
+    m = re.search(r"(?:^|/)([^/]+)-rust/src/[^/]+$", path.replace("\\", "/"))
+    return bool(m) and m.group(1) in _CXX_ARMS
 
 
 def _is_bindgen(path: str) -> bool:
@@ -1871,7 +1902,9 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
-_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+# Delay imports count here too: cryptui's cell delay-imports wintrust and urlmon, and resolve
+# refused WinVerifyTrust / HlinkSimpleNavigateToString as "no import library this module links".
+_CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
 def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:

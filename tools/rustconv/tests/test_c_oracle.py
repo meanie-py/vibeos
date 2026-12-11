@@ -57,6 +57,22 @@ def test_the_oracle_is_the_pre_flip_c_with_the_rust_dropped():
     assert "x_static" not in out
 
 
+def test_another_crates_rust_the_c_linked_is_kept():
+    # rshell: CMenuBand was Rust (menuband-rust) before rshell's own TUs flipped.
+    cml = (
+        "list(APPEND SOURCE\n    # misc.cpp  # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/misc.rs)\n"
+        "    rust_cohab_stub.cpp)\n"
+        "add_library(rshell MODULE ${SOURCE})\n"
+        "add_dependencies(rshell rust_rshell_rust)\n"
+        "target_link_libraries(rshell shellbars ${rshell_rust_LIB} ${MENUBAND_RUST_LIB})\n"
+        "add_dependencies(rshell rust_menuband)\n"
+    )
+    out = co.generate(cml).split("never shipped.")[1]
+    assert "target_link_libraries(rshell_c shellbars ${MENUBAND_RUST_LIB})" in out
+    assert "add_dependencies(rshell_c rust_menuband)" in out
+    assert "rshell_rust" not in out and "rust_cohab_stub" not in out
+
+
 def test_an_unflipped_module_has_no_oracle():
     with pytest.raises(co.OracleError, match="nothing flipped"):
         co.generate("add_executable(x x.c)\n")

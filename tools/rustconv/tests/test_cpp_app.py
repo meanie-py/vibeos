@@ -1420,6 +1420,53 @@ def test_a_module_declared_interface_is_laid_out_as_an_interface_not_a_class():
     assert "pub unsafe fn getZip(&mut self) -> unzFile {" in text
 
 
+_IUNKNOWN_ISLAND = (
+    "pub struct IUnknownVtbl {\n"
+    '    pub QueryInterface: ::core::option::Option<unsafe extern "system" fn(This: *mut '
+    "IUnknown, riid: *const IID, ppvObject: *mut *mut c_void) -> HRESULT>,\n"
+    '    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) '
+    "-> ULONG>,\n"
+    '    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) '
+    "-> ULONG>,\n}\n"
+)
+
+
+def _iwineventhandler():
+    # shlobj_undoc.h: DECLARE_INTERFACE_(IWinEventHandler, IUnknown) re-declares
+    # QueryInterface/AddRef/Release before its own two methods.
+    return ClassModel(
+        "IWinEventHandler",
+        "IWinEventHandler",
+        "struct",
+        "shlobj_undoc.h",
+        polymorphic=True,
+        bases=[Base("IUnknown", "public")],
+        methods=[
+            # with the base's own arity, as the header declares it: the override is
+            # keyed by (name, arity), so a fixture without the parameters adds a slot
+            _m(
+                "QueryInterface",
+                params=[("riid", "REFIID"), ("ppvObject", "void **")],
+                ret="HRESULT",
+                virtual=True,
+                pure=True,
+            ),
+            _m("AddRef", ret="ULONG", virtual=True, pure=True),
+            _m("Release", ret="ULONG", virtual=True, pure=True),
+            _m("OnWinEvent", ret="HRESULT", virtual=True, pure=True),
+            _m("IsWindowOwner", ret="HRESULT", virtual=True, pure=True),
+        ],
+    )
+
+
+def test_a_redeclared_base_method_overrides_its_slot_and_adds_none():
+    model = ModuleModel(classes={"IWinEventHandler": _iwineventhandler()})
+    h = cpp_app.Hierarchy(model, cpp_app.parse_com_vtbls(_IUNKNOWN_ISLAND))
+    assert [s.name for s in h.com["IWinEventHandler"]] == [
+        "QueryInterface", "AddRef", "Release", "OnWinEvent", "IsWindowOwner"
+    ]
+
+
 def test_c_comments_are_stripped_but_literals_kept():
     text = '{ A, 1 }, // { B, 2 },\n/* { C, 3 }, */ { D, L"//x" }'
     assert cpp_app._strip_c_comments(text) == '{ A, 1 }, \n { D, L"//x" }'
@@ -2077,3 +2124,48 @@ def test_a_member_function_pointer_is_two_words():
     )
     assert not cpp_app._is_member_fn_ptr("void (*)(void)", m)
     assert not cpp_app._is_member_fn_ptr("PVOID", m)
+
+
+def test_a_dropped_generated_static_takes_its_attributes():
+    text = (
+        "// ---- file-scope preamble (translated) ----\n"
+        "#[no_mangle]\n"
+        "pub static CLSID_X: GUID = GUID { Data1: 1, Data4: [0; 8] };\n"
+        "\n"
+        "#[no_mangle]\n"
+        "pub unsafe extern \"system\" fn Keep() {}\n"
+    )
+    got = cpp_app.drop_generated_statics(text, {"CLSID_X"})
+    assert got == (
+        "// ---- file-scope preamble (translated) ----\n"
+        "\n"
+        "#[no_mangle]\n"
+        "pub unsafe extern \"system\" fn Keep() {}\n"
+    )
+
+
+def test_a_creator_class_call_lowers_to_the_atl_creator():
+    plain = ClassModel("CFoo", "CFoo", "class", "f.h", polymorphic=True)
+    model = ModuleModel(classes={"CFoo": plain})
+    rust = "    return CFoo::_CreatorClass::CreateInstance(pUnkOuter, riid, ppv);\n"
+    assert cpp_app.lower_creator_class(rust, model) == (
+        "    return atl_rust::dll::creator::<CFoo>(pUnkOuter as _, riid as _, ppv as _);\n"
+    )
+    nested = "CFoo::_CreatorClass::CreateInstance(f(a), riid, ppv)"
+    assert cpp_app.lower_creator_class(nested, model) == nested
+
+
+def test_an_aggregatable_creator_class_lowers_to_the_aggregating_creator():
+    # shellbars' CBandSite: explorer's taskbar site aggregates it, and the non-aggregating
+    # creator would answer CLASS_E_NOAGGREGATION.
+    agg = ClassModel("CBandSite", "CBandSite", "class", "b.h", polymorphic=True)
+    agg.atl_declares["DECLARE_AGGREGATABLE"] = "CBandSite"
+    only = ClassModel("COnly", "COnly", "class", "o.h", polymorphic=True)
+    only.atl_declares["DECLARE_ONLY_AGGREGATABLE"] = "COnly"
+    model = ModuleModel(classes={"CBandSite": agg, "COnly": only})
+    rust = "CBandSite::_CreatorClass::CreateInstance(pUnkOuter, riid, ppv)"
+    assert cpp_app.lower_creator_class(rust, model) == (
+        "atl_rust::dll::agg_creator::<CBandSite>(pUnkOuter as _, riid as _, ppv as _)"
+    )
+    with pytest.raises(cpp_app.CppAppError, match="DECLARE_ONLY_AGGREGATABLE"):
+        cpp_app.lower_creator_class(rust.replace("CBandSite", "COnly"), model)

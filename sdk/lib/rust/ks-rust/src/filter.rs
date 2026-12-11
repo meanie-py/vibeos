@@ -850,7 +850,7 @@ pub unsafe extern "system" fn IKsFilter_fnDoAllNecessaryPinsExist(
     iface: *mut IKsFilter,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnDoAllNecessaryPinsExist\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const i8,
@@ -866,7 +866,7 @@ pub unsafe extern "system" fn IKsFilter_fnCreateNode(
     ListEntry: PLIST_ENTRY,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsFilter_fnCreateNode\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as *const ::core::ffi::c_char,
         481i32,
@@ -983,7 +983,7 @@ pub unsafe extern "system" fn IKsFilter_fnReprepareProcessPipeSection(
     Data: PULONG,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnReprepareProcessPipeSection\0".as_ptr() as PCHAR,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as PCHAR,
         599i32,
@@ -998,7 +998,7 @@ pub unsafe extern "system" fn IKsFilter_fnDeliverResetState(
     ResetState: KSRESET,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnDeliverResetState\0".as_ptr() as PCHAR,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as PCHAR,
         610i32,
@@ -1010,7 +1010,7 @@ pub unsafe extern "system" fn IKsFilter_fnIsFrameHolding(
     iface: *mut IKsFilter,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnIsFrameHolding\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const i8,
@@ -1026,7 +1026,7 @@ pub unsafe extern "system" fn IKsFilter_fnRegisterForCopyCallbacks(
     Register: BOOL,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsFilter_fnRegisterForCopyCallbacks\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

@@ -138,7 +138,7 @@ pub unsafe extern "system" fn FltCreateFileEx(
     mut Flags: ULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
         b"FltCreateFileEx\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/filters/fltmgr/Object.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

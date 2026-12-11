@@ -443,6 +443,16 @@ a pointer typedef with no further star; a member expression, a double pointer, o
 dereferencing `sizeof` leaves the model's size alone. Sweep banks for a response saying
 `size_of::<*mut T>` whose shipped copy says `size_of::<T>`.
 
+
+### `(LONG_PTR)p` read as `(LONG)p`: a pointer stored through `SetWindowLongPtr` cut to 32 bits
+**Symptom:** none yet on any boot; found by reading. Seven desk property pages stored their
+GLOBALS/page data with `SetWindowLongPtr(hwndDlg, DWLP_USER, ((g as isize) as i32) as LPARAM)`.
+**Cause:** the translation spelled the C's `(LONG_PTR)g` as if LONG_PTR were LONG. It is exact on
+i386; on amd64/arm64 it keeps the low 32 bits and sign-extends them, so `GetWindowLongPtr` returns
+a different pointer whenever the heap block is above 2 GiB. It survives only because those heaps
+happen to start low. **Fix:** `g as LONG_PTR`, which is exact everywhere. `scan_ptr_long_narrowed`
+fails any pointer-width-to-32-bit cast inside a `Set{Window,Class}LongPtr` call. netid's per-arch
+copies were correct (the i386 copy's i32 *is* LONG_PTR) and now say `as LONG_PTR` too.
 ### Per-arch provider differs, so a single-arch link check misses it
 `KeRaiseIrql`/`KeLowerIrql` are provided by **ntoskrnl on i386** (plus fastcall
 `@KfRaiseIrql@4`), by **hal on arm64** (halstubs), and by **neither on amd64**: routing a
@@ -1346,6 +1356,14 @@ Four distinct shapes of a lowered `LIST_FOR_EACH_ENTRY` / `RemoveEntryList` loop
   between; the `sdk/lib/rust` scan found 3 real hits in 13 candidates (the rest freed a different
   object or stepped to `Blink` first).
 
+The wine/list.h form is a HANG, not a fault: `LIST_FOR_EACH_ENTRY_SAFE` lowered with the plain
+walk's `cursor = (*cursor).next` after `free_file(fci, file)`. A user-mode heap reuses the freed
+block's first word at once, so the walk follows heap bookkeeping and never returns to the head.
+cabinet's `free_folder` did this, which spun every `FCIFlushCabinet` (advpack's `files`
+winetest timed out under the Rust AND the C advpack, because both build their test cabinet
+through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level call to a
+`*free*` function on the node itself, followed by that step.
+
 ### Loop lowering that changes the loop: switch `break` leaves the loop, `for` lost its step
 - **A switch `break` that now leaves the loop.** Symptom: a loop over a list/array stops after
   the first element of one kind (mf's session_check_topology leaked one node reference per
@@ -1370,6 +1388,7 @@ Four distinct shapes of a lowered `LIST_FOR_EACH_ENTRY` / `RemoveEntryList` loop
   bug registry). `continue` hazards in do/while/for-step: `dowhile_continue`.
 
 ### Datagram socket bound on a thread that then exits never receives again (AFD)
+
 - **Symptom:** a UDP server that binds in a worker thread which ends (tftpd's init thread) is
   deaf: `select` never fires, `recv` times out; the same socket bound by a live thread works.
   Inherited, not translated: upstream afd/read.c and tdihelpers/tdi.c carry it.
@@ -1566,6 +1585,35 @@ One of the two "declarations" need not be an `extern` block: a `use ntkrnl_sys::
 ### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
 **Symptom:** access violation at address 0 inside an inlined list walk whose C source checks for NULL (riched20 i386, `editor_ensure_visible+0x23`, every test process at WM_SETTEXT); the disassembly loop (`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test. **Cause:** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In C, NULL is fine (a near-NULL pointer the caller dereferences only once rows exist); Rust `addr_of_mut!((*item).member.row)` on NULL is UB, so LLVM takes `item` as non-null and the inlined `ME_FindItemBack`'s `while (di != NULL)` exit is deleted. **Fix:** `if item.is_null() { return null_mut(); }` before forming the place — same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field projection is never "just an address" in Rust. Guard: lint rule `place_over_nullable` (`rules/place_over_nullable.rs`) gates `p = f(..); return place-of((*p).f)`; allocators/constructors skipped (the C writes through those unchecked too).
 
+### The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE, and a small source change moved it by kilobytes
+
+**Symptom.** `smoke:amd64-bios` hangs: the serial log has `(freeldr-rust/src/meminit.rs:237)
+err: FreeLdr OptionalHeader is invalid.` and triage says HANG_TIMEOUT, because the bug-check
+loops. The build's `freeldr_size` lint says `freeldr_pe SizeOfImage 0x7fa00 vs
+MAX_FREELDR_PE_SIZE 0x7f000`. The UEFI smokes pass, since they never load that image. A cut
+meant to shrink it (dropping a one-helper dependency) made it 0xe00 bigger instead.
+
+**Cause.** The builtin `x86_64-pc-windows-gnu` triple has `function_sections: false`, and the
+stable flag to change that is nightly (`-Z function-sections`). So `--gc-sections` keeps or
+drops whole codegen units, never single functions. All of the precompiled `core` is one
+object, about 134K `.text` plus 62K `.rdata`, and it links whole as soon as anything touches
+it. In a crate built with `-C no-prepopulate-passes` (cnt-rust-lib), even `#[inline(always)]`
+helpers stay out of line, and every CGU that uses one carries its own copy: five
+`va_entry!` printf shells cost about 330 bytes each in helper copies alone. Image size moves
+with how items fall into CGUs, so a source move of a few hundred bytes can shift it by
+kilobytes in either direction. Before 2026-12-10 the lint only WARNed in a warm build, so the
+growth rode along until the gate booted it.
+
+**Fix.** Measure with the link map, not with `nm` gaps or archive guesses: rebuild the cell
+with `VIBEOS_LINK_MAP=1`, after deleting `build-amd64/boot/freeldr/freeldr/freeldr_pe.exe`,
+or ninja will not rerun the cell's build script. Then sum input sections per object from
+`build-amd64/freeldr-cargo.map`. Prefer levers that change code generation over moving
+source: freeldr-cargo builds its `rust_lib` siblings at `-C opt-level=z` through
+`Linker::rust_lib_rustflags`, which appends to each sibling's defaults, so cnt-rust-lib keeps
+its `-C no-prepopulate-passes`. That cut the image from 0x7fa00 to 0x7d200. `freeldr_size` is
+now strict in every build (`lints.ALWAYS_STRICT_BINARY`). The structural lever, LTO or
+build-std for the loader so that `core` is no longer linked whole, is still owed.
+
 ## bindgen, struct layout & literal width
 
 Bugs that compile and link clean but corrupt memory or strings at runtime, because the Rust
@@ -1596,6 +1644,12 @@ size-verified. Real damage:
   alignment hole. `TDI_ADDRESS_IP { USHORT sin_port; ULONG in_addr; }` has 2 bytes of padding, so
   `in_addr` is at offset 4; a packed mirror puts it at 2 and a connect to 10.0.2.100 parses as
   2.100.0.0.
+- **The OPPOSITE: plain `repr(C)` on a struct the C declares inside `<pshpack1.h>`.** user32's
+  `icoICONDIR { WORD x3; icoICONDIRENTRY idEntries[1]; }` is the on-disk .ico header, entries at
+  byte 6; `repr(C)` put them at 8 (24 vs 22 bytes) and ExtractIcon read every icon's size and
+  offset two bytes late. Same family: explorer's hand `NOTIFYICONDATAW` carried the Vista-only
+  `hBalloonIcon` the C is not compiled with (956 vs 952). `scan_struct_vs_clang` (conformance)
+  measures both against clang; add size/offset `const _: () = assert!` beside any fix.
 - **Five+ hand-rolled `KUSER_SHARED_DATA` shadows with fantasy offsets** → BUGCHECK 0x4C on the
   first `-smp 2` boot.
 - **A per-file mini-mirror placing a field at offset 0** clobbers the real struct; `type X =
@@ -1835,6 +1889,27 @@ compares the copies.
   inside a DPRINT, so with NDEBUG the client is never told. Guard: lint rule
   `swallowing_debug_macro` (rules/swallowing_debug_macro.rs); profile_derive emits the checking
   DPRINT.
+- **`UNIMPLEMENTED` prints under DBG=1, and in some modules it is not a print at all.**
+  reactos/debug.h makes it `DbgPrint("WARNING:  %s at %s:%d is UNIMPLEMENTED!\n", ..)` and
+  wine/debug.h makes it a FIXME, and both fall through. The `rustconv port` prelude template
+  emitted it as a no-op, so 297 crates went quiet (193 call sites). Nine sites were Rust's
+  `unimplemented!()`, which PANICS: usbaudio's unknown-descriptor path, three Cc entry points,
+  and ks. A blind `UNIMPLEMENTED` -> `unimplemented!()` rewrite had also reached into 253
+  already-lowered DbgPrint strings ("is unimplemented!()"). Check which definition the TU really
+  sees, because modules redefine it: serialui.h's is `return ERROR_CALL_NOT_IMPLEMENTED;`, and
+  the Rust returned 0 (`ERROR_SUCCESS`) from four entry points; acledit, ndis and freeldr print
+  their own text; freeldr's ntoskrnl.c makes it `ASSERT(FALSE)`. `clang -dM -E` with a live
+  neighbour's flags prints the winning `#define`. Use `win32macros_rust::UNIMPLEMENTED!` /
+  `WINE_UNIMPLEMENTED!` (which recover `__FUNCTION__` at the call site);
+  `scan_silent_unimplemented` gates both shapes.
+  **One level down, the Wine channel UNIMPLEMENTED prints through went silent the same way.**
+  A channel's flags are `~0` in the C, and libwine lazily narrows them to ERR|FIXME
+  (`default_flags`, i.e. `WINE_DBG_DEFAULT_FLAGS` 3), so ERR and FIXME print in this DBG=1 tree.
+  A local `WINE_ERR`/`FIXME` that swallows its arguments (browser, wkssvc, telnetd), a file-local
+  `ERR` shadowing the crate-wide printing one (user32 input.rs: 11 ERRs), or a channel static with
+  `flags: 0` ("the non-DBG build"; iphlpapi's ten c2rust-inlined sites) all lose them. The same
+  rule now reports those too; `nolint: silent-debug-channel` marks a channel the C really gates
+  (win32k's FIXME is a per-process level).
 - **The module's own header redefines the macro, and the port took the SDK's spelling.**
   `winddi.h:2816` has `FLOATOBJ_GetFloat(pf)` = `(*(PULONG)(pf))` (bits, for an i386 kernel where
   `FLOATL` is `DWORD`); `win32ss/pch.h:90` redefines it `(*(pf))` for win32k. win32k-rust followed
@@ -2821,6 +2896,15 @@ Class: the translator re-declares a name it needs as a local `const NAME: T = <v
 
 **A file-scope `const` the model wrote for an SDK name, from memory** (C++ crates). zipfldr's `PID_STG_NAME = 2` (10), `PID_STG_SIZE = 6` (12), `SHCOLSTATE_TYPE_DATE = 4` (3): the island did not lay out those headers, the model defined the names itself, and `port resolve` wired the prelude to its copies. Fix is automatic: `port integrate` drops a file-scope `pub const` for any name the module does not itself define, and resolve fills it from tree consensus or clang.
 
+**The guard against this can itself over-reach: a TU's OWN enum is not an island twin.**
+`port integrate` drops a module `pub const NAME` when its island has the enum member
+(`_drop_island_enum_twins`). It used to accept any island constant spelled `<anything>_NAME`, so
+lpk's `bidi.c` enum (`ON` = 0, `B` = 13, which only that .c defines) was "corrected" to wingdi's
+`ICM_ON` and `ILLUMINANT_B` (both 2, both plain `#define`s), and the log said "the island's
+wins". The crate came out right only because `resolve` then copied dwrite's identical bidi enum.
+A twin now needs bindgen's enum shape, `<enum>_NAME: <enum>`. The tell is a short or generic
+name (`B`, `ON`, `S`) "corrected" to a value from an unrelated header.
+
 ### A translation that ABANDONED a function says so, in English, in the tree
 **Symptom:** a function that compiles, runs, and does nothing. **Cause:** the model ran out of room or resolve mid-body and left its own notes. `scsiport-rust`'s `SpiParseDeviceInfo` enumerates the registry values and stops ~300 lines short of the C with `// Actually let's rewrite the whole block with explicit structure. I'll rebuild.` where the resource-descriptor switch belongs; the C is cohab-flipped out so that is what ships. It had a preamble of 22 placeholder constants, the tell (a body the model could not finish is usually one it could not source constants for). **Guard:** lint rule `abandoned_translation` (tools/vibeos-lint/src/rules/abandoned_translation.rs); manual grep: `omitted for brevity`, `I'll rebuild`, `rest of the function`. **Fix:** an abandoned body is abandoned because it is *long*, not *hard*; both shipping instances (scsiport flat registry walk plus five-way resource switch; classpnp ~55 lines of retry logic) were hand-translatable in one sitting because **the crate already contained a correct sibling** (`SpiResourceToConfig` does the same switch 1000 lines up; `power.rs:753` already masks `SRB_STATUS`). Check for that sibling before paying. Three things the compiler will not tell you when you finish one:
 - **A `match` on constants not in scope silently becomes a binding.** The tell is rustc's *unreachable pattern* warning on later arms; grep the build for it.
@@ -2891,6 +2975,14 @@ How a name goes missing (each ends in a binding):
 **Oracle history, not to repeat `[§9.112a, §9.112b]`:** (1) the checker reported 0 while **273 live catch-alls sat in the tree** (hardcoded scan of `ntoskrnl-rust/src` only; constants resolved workspace-wide so a name defined in any crate counted as resolvable everywhere; "has a glob import" is not evidence a name resolves). (2) The 273 were mostly the tool's own false positives (unharvested `pub use … as Alias` re-exports; an attribute on the same line hiding the import `#[allow(unused_imports)] use …`; an enum-variant regex eating its delimiter; dead files scanned as live): 273 reported → 88 rustc-confirmed → 0 live. (3) **`unreachable_patterns` is the oracle that holds**; validate a lint against rustc, not itself (rustc also caught a leading-underscore binding the tool could not see). (4) Timing trap: the check runs at BUILD, and `cargo check --workspace` is not the build.
 
 **Fixing an arm is a real behaviour change** (restoring a constant makes dead code live). Transcriber rules `[§9.112c]`: **position-dependent enums differ between headers** (`SCSI_NOTIFICATION_TYPE`); **never define a value-alias next to its sibling** (`IRP_MJ_SCSI` == `IRP_MJ_INTERNAL_DEVICE_CONTROL`: two names, one value, a `match` cannot hold both). When widening a scrutinee: no narrow siblings in the match → widen it (`match (*req).EntryIndex as u32`); siblings already narrow → join them, don't widen.
+
+FALLTHROUGH labels merge into one arm, and that hid it from both checks: mapi32's
+`case RO|CLEAN: case RO|DIRTY: case RW|CLEAN: case RW|DIRTY:` became
+`RO | CLEAN | RO | DIRTY | RW | CLEAN | RW | DIRTY =>`, whose identifier set equals no single
+label. SetPropAccess then accepted the bare flags and refused every valid combination. Both
+checks now match a label whose members form a contiguous run of the arm's alternatives. Fix:
+name the combinations as `const`s (`const RO_CLEAN: ULONG = IPROP_READONLY | IPROP_CLEAN;`) and
+match those.
 
 ### Deterministic prevention: SEAL the facts `[§9.117]`
 `rustconv translate --seal-facts --seal-calls` (and `--seal-wide`) takes constants and call
@@ -3338,6 +3430,27 @@ and fails a crate when a loop's `continue` is reached with no write to the loop 
 `{`; hand loops that advance earlier on the path or shrink the bound instead (cmcheck's `ListCount
 -= 1`) are not flagged.
 
+### A C comma step `u++, info += 8` fused into one `u += 8`, so a two-counter loop stops early
+
+**Symptom:** on i386 only, `LsaLookupNames`/`LookupAccountNameW` failed with 1783
+(RPC_X_BAD_STUB_DATA) while LsaLookupNames2 and LsaLookupSids worked, and amd64/arm64 were fine.
+
+**Cause:** Wine's `EmbeddedPointerUnmarshall` walks an FC_PP pointer layout with
+`for (u=0; u<count; u++, info += 8)`: `u` counts pointers, `info` strides the 8-byte
+descriptors. The Rust lowered the for and kept one step, `u = u.wrapping_add(8)`, the stride
+on the counter. With two pointers per element the loop ran once, so the second pointer of every
+array element (`LSAPR_TRUST_INFORMATION.Sid`) was left holding its wire referent id and the
+stub went on reading the buffer at the wrong place. The other four `EmbeddedPointer*` copies
+were right. i386-only because widl describes a struct-with-pointers array as FC_STRUCT + FC_PP /
+FC_VARIABLE_REPEAT only on i386; on 64-bit it emits FC_BOGUS_STRUCT, which never enters that
+loop. A scan for counters stepped by a struct stride found no other instance.
+
+**Fix:** `u += 1` (`rpcrt4-rust` `EmbeddedPointerUnmarshall`). The class is graded by
+`rpcrt4-ndr-difftest` / `rpcrt4-ndr32-difftest`: the Rust engine against Wine's C on that format
+on both widths, with each of the five repeat loops mutated to `+= 8` and required to be killed.
+When a lowered C `for` has a comma step, check that every comma-separated part landed on the
+variable it names.
+
 ### A dropped validation check fails OPEN: the bad request succeeds and nothing faults
 **Symptom:** a kmtest expects an error status and gets `STATUS_SUCCESS`; boot and smoke stay green
 because nobody makes the bad request normally. **Cause:** the port dropped a validation step
@@ -3393,6 +3506,34 @@ never matches; the translation passed the real SIDs, fixing bug one and turning 
 hang. **Fix:** advance past the disabled group and leave a DIVERGES comment naming both bugs.
 **Generalize:** a translation that repairs a C bug must re-read the code the bug was guarding;
 check any `index--; continue;` for whether the body actually removed the entry.
+
+A second case, in samsrv (2026-12). Its alias code assumes an alias's `Members` subkey exists
+only while the alias has members: `SampRemoveMemberFromAlias` deletes it with the last
+member. That assumption hid two more bugs. `SampDeleteAccountDbObject` deletes `Members`
+through a handle it has just closed, so it could only work if the key was already gone. And
+`SampGetMembersInAlias`/`SampRemoveAllMembersFromAlias` treat a missing key as an error, so
+an alias whose last member was removed one at a time can be neither listed nor deleted.
+Porting upstream's "deleted user leaves its aliases" path and fixing domain.c's foreign-member
+removal tripped both in turn: first `STATUS_CANNOT_DELETE` (an empty key left behind), then
+`STATUS_OBJECT_NAME_NOT_FOUND` (the key correctly deleted). The fix is in the readers: no key
+means no members. **Check what a container's ABSENCE means to every reader before you add a
+path that empties it.**
+
+### A counted RPC string handed on as a `PCWSTR` is read past its end
+**Symptom.** A SAM call succeeds from netapi32 and fails from another client given the same
+name: `SamLookupNamesInDomain` maps nothing, so `SamOpenAlias` gets RID 0 and returns
+`STATUS_OBJECT_NAME_NOT_FOUND`.
+**Cause.** An `RPC_UNICODE_STRING` is marshalled `[size_is(MaximumLength/2),
+length_is(Length/2)]`, so the server gets `Length/2` characters and no terminator. samsrv's C
+passes `Name->Buffer` to helpers taking `PCWSTR` (`SampRegQueryValue`,
+`SampCheckAccountNameInDomain`, `SampSetAccountNameInDomain`), and these `wcslen` it. A
+client using `RtlInitUnicodeString` leaves one spare, usually zero slot. A client with
+`MaximumLength == Length`, which MS-SAMR allows, does not, so the helpers read past the
+allocation. The translation inherited all 11 sites.
+**Fix.** samsrv-rust's `utils::ZName` makes a NUL-terminated heap copy at the RPC boundary,
+used by lookup, create and rename. Graded by modrun suite `samsrv`, whose probe sends names
+with no spare slot. **Generalize:** in any `*srv` RPC server, grep for `->Buffer` of an
+RPC-received string passed as a `PCWSTR`.
 
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
@@ -3603,6 +3744,12 @@ does. **Fix:** rustconv's `secondary_base_casts` (run by `port integrate`) reads
 `__baseK` path from the cast's own type or its QueryInterface `IID_` branch. **Guard:** lint rule
 `cpp_secondary_base_cast` (tools/vibeos-lint/src/rules/cpp_secondary_base_cast.rs).
 
+The repair once knew only interfaces the MODULE declares, so an SDK interface base was invisible to
+it: shellbars' CBaseBar had all three `static_cast<IDeskBar *>(this)` spelled as its
+IInputObjectSite subobject (`__base2` for `__base6`), its site handed an IInputObjectSite vtable
+typed IDeskBar. It now reads every `I<Upper>` base as a subobject. A cast to an interface reached
+only through an ANCESTOR (`static_cast<IOleWindow *>(this)` via IDeskBarClient) is still not a
+field and is left as written: check those by hand against the struct.
 ### Wiring a `--cpp-com` class: five deterministic-layer gaps, all fixed FREE and RETROACTIVELY
 **Symptom:** the class translates clean (every worker accepted) and the first build after wiring
 is a wall of errors (CFolder/CFolderItem/CFolderItems opened at 46). None is a translation defect;
@@ -4217,6 +4364,17 @@ met, the note is describing a bug.
   `f(..)` is `!= 0`. Guard: lint rule `strcmp_polarity_vs_c`
   (tools/vibeos-lint/src/rules/strcmp_polarity_vs_c.rs) compares per C twin and string literal how
   often each side tests equal vs not-equal. Found by the modrun tftpd suite.
+- **That gate keys on NARROW literals only, and missed 24 sites in 12 functions** that compare an
+  identifier, a wide literal (ported as a `RUSTCONV_WSTR_*` static) or memory. Among them: advpack
+  `file_in_list` (ExtractFiles extracted exactly the files NOT listed; the advpack `files`
+  winetest found it), d2d1 `d2d_figure_add_vertex` (returned early for every vertex DIFFERENT from
+  the last), wininet `set_content_length` (every non-HEAD response got Content-Length 0), crypt32,
+  msi, apphelp, reactos and winspool. Also a second spelling: C's `!lstrcmpW(..)` kept verbatim.
+  Rust's `!` on an i32 is BITWISE, so it is TRUE for any result but -1 (mapi32 `FEqualNames`).
+  `scan_cmp_polarity_vs_c` covers both: per call site, keyed on callee + first operand, when every
+  C use of that key tests equal. Its must-not shapes are C `!!cmp` (means "differs"),
+  `!(cmp != 0)`, `(cmp != 0) as BOOL ^ 1`, an inverted `if .. {} else`, and a local `-> bool`
+  helper of the same name.
 - **A `!` widened over a trailing `&&` operand: wined3d's CS thread slept with the doorbell off.**
   Symptom: `IDirect3D9::CreateDevice` (GL) hung forever on amd64/arm64; main thread in
   `NtDelayExecution` (`wined3d_cs_finish`), CS thread in `NtWaitForSingleObject`, trace `Queuing
@@ -5524,6 +5682,19 @@ The three directions:
 For FS-driver translations, `_SEH2_TRY`/`_FINALLY`/`_EXCEPT` lower to a `'seh:` labelled block returning `Result`, with the finally path on both exits. `try_return` must actually branch.
 
 ## Stale artifacts & false greens
+
+### A resource upstream MOVED: the flipped Rust still loads it and draws nothing
+**Symptom.** A dialog renders without its banner/icon/bitmap; no error, no crash, every gate
+green. msgina's logon/status/security dialogs and syssetup's install progress lost the ReactOS
+banner this way.
+**Cause.** Upstream moved the bitmaps to `rosbrand.dll` (6ae2d5ab43f, 9ac0265bf4e) and removed
+them from the modules' `.rc`. Our resources are compiled from the CURRENT `.rc`, but the Rust
+was translated from the OLD C, so `LoadImageW(hDllInstance, MAKEINTRESOURCEW!(IDI_ROSLOGO), ..)`
+returns NULL — the drawing code null-checks and quietly skips. `resource.h` can keep the
+`#define` (syssetup's did), so a header grep does not show it.
+**Fix.** Port the upstream change. `scan_res_id_vs_c` (`vibeos-cli check`) flags a flipped
+crate's `MAKEINTRESOURCE(ID*)` that no `.c/.cpp` of the module it replaces still names; it
+caught these and a shell32 rename, and loads from a NULL instance (system icons) are exempt.
 
 **The most expensive class in this file, because the failure mode is a green that means
 nothing.** It false-greened arm64 six times in a row (fastfat → ramdisk → pl011 → gdi32 →
@@ -11499,7 +11670,7 @@ Get-DnsClientServerAddress -AddressFamily IPv4 | ? { $_.ServerAddresses.Count } 
 Resolve-DnsName example.com -Server <each-address> -DnsOnly -QuickTimeout
 ```
 
-(Observed: `AirVPN_... {10.128.0.1}` timed out while `Ethernet {192.168.1.1}` answered.
+(Observed: `AirVPN_... {10.128.0.1}` timed out while `Ethernet {<router>}` answered.
 `Resolve-DnsName` with no `-Server` goes through the resolver *service* and can succeed via another
 interface; only the per-server form tests what slirp uses.) **Read the PASS/FAIL SET:** failures
 partition along the slirp boundary. Fails: everything reaching `10.0.2.3:53`, the DNS forwarder to

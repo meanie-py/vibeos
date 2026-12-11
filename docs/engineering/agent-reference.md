@@ -30,7 +30,7 @@ vibeos/                          # Git repo root (renamed from reactos/)
 │   ├── mkramdisk.sh             # Create ARM64 ramdisk + boot images
 │   ├── boot.img                 # FAT32 EFI boot disk (ARM64, gitignored)
 │   ├── ramdisk.img              # FAT32 ramdisk with ReactOS files (ARM64, gitignored)
-│   ├── QEMU_EFI.fd              # ARM64 UEFI firmware (EDK2, gitignored)
+│   ├── QEMU_EFI.fd              # ARM64 UEFI firmware (EDK2; not in git, provisioned from ~/.local/share/vibeos/firmware)
 │   └── mouse_click.py           # Host-side mouse injection script
 ├── docs/
 │   ├── product/                 # Roadmaps, status updates

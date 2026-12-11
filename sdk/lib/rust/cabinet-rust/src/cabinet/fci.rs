@@ -780,24 +780,25 @@ unsafe fn add_data_block(fci: *mut FCI_Int, status_callback: PFNFCISTATUS) -> i3
 unsafe fn free_folder(fci: *mut FCI_Int, folder: *mut folder) {
     let head_files = core::ptr::addr_of_mut!((*folder).files_list);
     let mut file: *mut file;
-    let mut file_next: *mut file;
+    // LIST_FOR_EACH_ENTRY_SAFE: the link is read BEFORE the node is freed. Stepping through
+    // `(*cursor).next` after free_file read heap bookkeeping out of the freed block and spun
+    // every FCIFlushCabinet forever (advpack's `files` winetest).
     let mut cursor = (*head_files).next;
     while cursor != head_files {
+        let next = (*cursor).next;
         file = (cursor as *mut u8).sub(core::mem::offset_of!(file, entry)) as *mut file;
-        file_next = ((*cursor).next as *mut u8).sub(core::mem::offset_of!(file, entry)) as *mut file;
         free_file(fci, file);
-        cursor = (*cursor).next;
+        cursor = next;
     }
 
     let head_blocks = core::ptr::addr_of_mut!((*folder).blocks_list);
     let mut block: *mut data_block;
-    let mut block_next: *mut data_block;
     cursor = (*head_blocks).next;
     while cursor != head_blocks {
+        let next = (*cursor).next;
         block = (cursor as *mut u8).sub(core::mem::offset_of!(data_block, entry)) as *mut data_block;
-        block_next = ((*cursor).next as *mut u8).sub(core::mem::offset_of!(data_block, entry)) as *mut data_block;
         free_data_block(fci, block);
-        cursor = (*cursor).next;
+        cursor = next;
     }
 
     close_temp_file(fci, core::ptr::addr_of_mut!((*folder).data));

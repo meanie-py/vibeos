@@ -1,0 +1,30 @@
+# Wine's hnetcfg conformance suite, run by the apitest sweep runner.
+#
+# hnetcfg's C TUs are Rust (hnetcfg-rust, 2026-12-10); smoke reaches none of
+# its firewall manager, policy, profile, port and UPnP NAT objects. Wine's own suite is the oracle.
+# Before/after: payload `hnetcfgwinetestc` runs this same list on a boot whose system32\hnetcfg.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at hnetcfg (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: hnetcfgwinetest
+description: Wine hnetcfg conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests hnetcfg && bash tools/payloads/hnetcfgwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/hnetcfgwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/hnetcfgwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/hnetcfgwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/hnetcfg/hnetcfg_winetest.exe
+    dest: bin/hnetcfg_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

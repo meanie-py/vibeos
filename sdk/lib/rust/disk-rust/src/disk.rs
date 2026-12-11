@@ -2116,6 +2116,7 @@ pub unsafe extern "system" fn DiskFlushComplete(
     Irp: PIRP,
     Context: PVOID,
 ) -> NTSTATUS {
+    // nolint: unlocked-list-pop CurrList: handed over by FlushContext.Event -- the dispatch path refills CurrList (under Spinlock) only after KeWaitForSingleObject on the Event, which this routine sets only after draining CurrList, so the two never overlap
     let mut FlushContext: PDISK_GROUP_CONTEXT = core::ptr::null_mut::<_DISK_GROUP_CONTEXT>();
     let mut status: NTSTATUS = 0;
     let mut fdoExt: PFUNCTIONAL_DEVICE_EXTENSION =

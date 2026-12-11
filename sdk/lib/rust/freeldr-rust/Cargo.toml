@@ -48,6 +48,8 @@ sarch_xbox = []
 sarch_pc98 = []
 
 [dependencies]
+# UNIMPLEMENTED! (debug.h's DBG=1 notice) and __FUNCTION__!.
+win32macros-rust = { path = "../win32macros-rust" }
 va-slots-rust = { path = "../va-slots-rust" }
 # default-features = false drops the `hal_bindgen` feature: freeldr is
 # pre-kernel and doesn't need HAL's raw-dylib import surface for

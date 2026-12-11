@@ -1611,14 +1611,40 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
     cpp_classes leaves to it). Island items that name a class (`IMAGE_PART { m_rcPart:
     CRect }`, `extern static mainWindow: CMainWindow`) then resolve to the one definition."""
     names = set(re.findall(r"^pub (?:struct|union) (\w+)", generated, re.M))
+    # An inherent impl the island carries for a type it defers is the island's call-wrapper
+    # set (a WIDL interface: rshell's IWinEventHandler, which cppapp lays out from its
+    # DECLARE_INTERFACE_). Where cppapp renders its own `impl X`, both define every method
+    # (E0592), so the island's goes with its struct.
+    impls = set(re.findall(r"^impl (\w+) \{", generated, re.M)) & names
     # ...and a path DEPENDENCY's classes the same way (see _dep_classes).
     deps = {k: v for k, v in _dep_classes(src.parent).items() if k not in names}
     done: set[str] = set()
+    # ...and a static cpp_classes renders (aggregate_static) that the island re-exports
+    # from the unit that used to define it: drop_generated_statics takes the unit's copy,
+    # so the re-export must follow the definition (rshell's CLSID_QuickLaunchBand was
+    # left naming CQuickLaunchBand_cpp_h, E0603).
+    statics = set(re.findall(r"^pub static (?:mut )?(\w+)\s*:", generated, re.M))
+
+    def _follow(m: re.Match[str]) -> str:
+        if m.group(2) not in statics or m.group(1) == "cpp_classes":
+            return m.group(0)
+        done.add(m.group(2))
+        return f"pub use crate::{stem}::cpp_classes::{m.group(2)}; // port cppapp owns it"
+
     for island in sorted(src.glob("types_*.rs")):
         lines = island.read_text().split("\n")
         out: list[str] = []
         i = 0
         while i < len(lines):
+            im = re.match(r"impl (\w+) \{", lines[i])
+            if im and im.group(1) in impls:
+                depth = 0
+                while i < len(lines):
+                    depth += lines[i].count("{") - lines[i].count("}")
+                    i += 1
+                    if depth <= 0:
+                        break
+                continue
             m = re.match(r"pub (?:struct|union) (\w+)\s*\{", lines[i])
             dep = deps.get(m.group(1)) if m else None
             if not m or (m.group(1) not in names and dep is None):
@@ -1637,7 +1663,11 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
                 dep or f"pub use crate::{stem}::cpp_classes::{m.group(1)}; // port cppapp owns it"
             )
             done.add(m.group(1))
-        island.write_text("\n".join(out))
+        text = "\n".join(out)
+        text = re.sub(
+            rf"^pub use crate::{re.escape(stem)}::(\w+)::(\w+);[^\n]*$", _follow, text, flags=re.M
+        )
+        island.write_text(text)
     return sorted(done)
 
 
@@ -1787,7 +1817,7 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
         new = cpp_app.inherited_static_calls(new, app)
         new = cpp_app.prelude_named_enum_members(new, app)
-        new = cpp_app.drop_global_qualifier(new)
+        new = cpp_app.lower_creator_class(cpp_app.drop_global_qualifier(new), app)
         new = cpp_app.ccomptr_new_addrefs(new)
         new = cpp_app.secondary_base_casts(new, app)
         new = cpp_app.c_linkage_statics(new, app)
@@ -2182,15 +2212,39 @@ GUID_BEGIN = "// ==== port resolve: INITGUID storage (generated) ===="
 GUID_END = "// ==== end INITGUID storage ===="
 
 
+_TARGET_LINKS = re.compile(r"target_link_libraries\(\s*([\w$\{\}]+)([^)]*)\)")
+_OBJECT_LIBRARY = re.compile(r"add_library\(\s*(\w+)\s+OBJECT\b")
+_LINK_SCAN_ROOTS = (
+    "base",
+    "boot",
+    "dll",
+    "drivers",
+    "hal",
+    "modules",
+    "ntoskrnl",
+    "sdk",
+    "win32ss",
+)
+
+
 def guid_libraries(cmakelists: Path) -> list[str]:
-    """The sdk/lib static libraries a target links (candidates for GUID storage)."""
+    """The sdk/lib static libraries a target links (candidates for GUID storage).
+
+    An OBJECT library links nothing of its own that matters here: its objects land in the
+    targets that consume it, so ITS GUID libraries are theirs. shellbars (an OBJECT library
+    of browseui) named no uuid, the filter saw nothing, and the translation's
+    IID_IServiceProvider / IID_IImageList shipped `#[no_mangle]` -- a strong duplicate of
+    uuid's in rshell's link (2026-12-09)."""
     if not cmakelists.is_file():
         return []
-    linked = " ".join(
-        re.findall(
-            r"target_link_libraries\(\s*\w+([^)]*)\)", cmakelists.read_text(errors="replace")
-        )
-    ).split()
+    text = pd._strip_cmake_comments(cmakelists.read_text(errors="replace"))
+    linked = [lib for _t, args in _TARGET_LINKS.findall(text) for lib in args.split()]
+    for obj in _OBJECT_LIBRARY.findall(text):
+        for target, args in _target_links_index(REPO):
+            if obj in args and target != obj:
+                # Not the OBJECT library itself: its Rust crate is the one being integrated,
+                # and counting it would cut the module's own GUID definitions.
+                linked += [lib for lib in args if lib != obj]
     # A library ported to Rust has no sdk/lib/<name> left, only sdk/lib/rust/<name>-rust:
     # dx10guid did, and the filter then never saw its GUIDs -- d3d11's prelude defined
     # IID_ID3D11Device/IID_IDXGIDevice/IID_IDXGIFactory a second time and link-guard refused
@@ -2200,6 +2254,30 @@ def guid_libraries(cmakelists: Path) -> list[str]:
         for lib in dict.fromkeys(linked)
         if (REPO / "sdk" / "lib" / lib).is_dir() or _rust_guid_crate(lib) is not None
     ]
+
+
+@functools.lru_cache(maxsize=4)
+def _target_links_index(repo: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Every `target_link_libraries(<target> <libs>)` in the source tree, as (target, libs).
+    Pruned during the descent: build dirs, cargo targets and .git are never entered."""
+    out: list[tuple[str, tuple[str, ...]]] = []
+    for top in _LINK_SCAN_ROOTS:
+        for dirpath, dirnames, filenames in os.walk(repo / top):
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not (d.startswith((".", "build-")) or d == "target" or d.endswith("-target"))
+            ]
+            if "CMakeLists.txt" not in filenames:
+                continue
+            cm = Path(dirpath) / "CMakeLists.txt"
+            try:
+                text = pd._strip_cmake_comments(cm.read_text(errors="replace"))
+            except OSError:
+                continue
+            for target, args in _TARGET_LINKS.findall(text):
+                out.append((target, tuple(args.split())))
+    return tuple(out)
 
 
 def _rust_guid_crate(lib: str) -> Path | None:
@@ -2349,6 +2427,30 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
             if m.group(1) in spelled:
                 d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
                 values.add((m.group(2), m.group(3), m.group(4), d4))
+        # DEFINE_OLEGUID(n, l, w1, w2) is guiddef.h's DEFINE_GUID(n, l, w1, w2, 0xC0,0,0,0,0,0,
+        # 0,0x46), and headers wrap it again: mapiguid.h's every IID is
+        # `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with IID_IMAPIProp
+        # and IID_IMAPIPropData undefined. A wrapper is any 4-parameter macro the same file
+        # defines as DEFINE_OLEGUID of its parameters.
+        wrappers = {"DEFINE_OLEGUID"} | {
+            w[0]
+            for w in re.findall(
+                r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+                r"\s*DEFINE_OLEGUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*\)",
+                text,
+                re.M,
+            )
+        }
+        ole = re.compile(
+            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
+            r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
+            re.M,
+        )
+        for m in ole.finditer(text):
+            if m.group(1) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
+                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
     return values
 
 
@@ -4612,7 +4714,11 @@ def _drop_island_enum_twins(state: dict) -> list[str]:
     defines (bindgen spells it `<enum>_NAME`): the model re-declared wined3d.h's whole
     texture-stage enum in d3d9's device.rs from memory, and got WINED3D_TSS_INVALID wrong
     (18; wined3d.h says ~0U). The island is the authority; `port resolve` aliases its value
-    in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet."""
+    in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet.
+
+    Only a bindgen ENUM constant counts: its type is the enum (`<enum>_NAME: <enum>`). Any
+    `X_NAME` used to: lpk's bidi.c enum lost its own `B` (13) and `ON` (0) to wingdi's
+    `ILLUMINANT_B: u32 = 2` and `ICM_ON: u32 = 2`, which are no enum and no twin."""
     crate = _crate_dir(state)
     # bindgen wraps a long one after the colon (WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS).
     # Only a constant TYPED BY ITS OWN PREFIX is a prefixed enumerator (`pub const

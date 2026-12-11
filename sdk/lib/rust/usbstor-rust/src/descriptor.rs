@@ -259,7 +259,7 @@ pub unsafe extern "system" fn USBSTOR_ScanConfigurationDescriptor(
                 == USB_ENDPOINT_TYPE_INTERRUPT
             {
                 DbgPrint(
-                    b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+                    b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
                     b"USBSTOR_ScanConfigurationDescriptor\0".as_ptr() as *const ::core::ffi::c_char,
                     b"descriptor.c\0".as_ptr() as *const ::core::ffi::c_char,
                     194 as ::core::ffi::c_int,

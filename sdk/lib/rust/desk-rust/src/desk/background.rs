@@ -1263,7 +1263,7 @@ pub unsafe extern "system" fn BackgroundPageProc(
                 HEAP_ZERO_MEMORY,
                 (core::mem::size_of::<BACKGROUND_DATA>()) as SIZE_T,
             ) as *mut BACKGROUND_DATA;
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
             gdipStartup.GdiplusVersion = 1;
             gdipStartup.DebugEventCallback = None;
             gdipStartup.SuppressBackgroundThread = (FALSE) as i32;

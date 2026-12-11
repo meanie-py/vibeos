@@ -421,6 +421,29 @@ struct TcgTranslator;      // QEMU TCG — portable to any host
 
 ## 9. x86 (i386) Deprecation — Size: L
 
+**Direction set 2026-09-13; reconfirmed and made NEXT 2026-12-10 (user), ahead of the
+`unsafe` reduction work.** The plan of record is
+`docs/engineering/active-lanes/x64-primary-plan.md` (what retires: the i386 kernel, HAL and
+boot path; what stays: the i386 user-mode DLLs WoW64 runs). The blocker below is met: WoW64 has run stock i386 binaries on both
+hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things now
+make it urgent rather than tidy:
+- **It blocks every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
+  on the builtin `i686-pc-windows-gnu` triple ("target feature `sse2` must be enabled to
+  ensure that the ABI of the current target can be implemented correctly"). Our i386
+  kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
+  classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
+  traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches.
+  The bump is what retires the varargs C trampoline (C-variadic definitions are stable
+  in 1.100).
+- **It is the last nightly user.** The i386 kernel cells are the only `-Z build-std` /
+  `.rust-nightly` consumers; retiring them makes the toolchain stable-only.
+
+What we give up, accepted: native boot on 32-bit-only hardware (netbooks, P4-era retro
+boxes), and 32-bit kernel drivers (as on x64 Windows). Check before cutting: whether
+NTVDM (built i386-only today, but it carries its own Fast486 emulator rather than V86)
+runs under WoW64. i386 *user-mode* DLLs stay: WoW64 needs them, and they can drop
+`-sse,-sse2` once no kernel body shares their triple.
+
 After WoW64/WoWARM64 thunking is working:
 - Stop maintaining native i386 kernel builds
 - x86 apps run via WoW64 on amd64 or WoWARM64 on ARM64
@@ -673,21 +696,39 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
-- **wbemprox's Win32_Processor is EMPTY under QEMU's SMBIOS 2.8 tables (OPEN, found 2026-12-10
-  by fsaudit-2; observed on i386 and amd64. arm64's firmware does yield a row).** `fill_processor` skips any SMBIOS type-4 entry shorter than
-  `sizeof(struct smbios_processor)`. That packed struct is 48 bytes because it ends in the
-  SMBIOS 3.0 `core_count2`/`enabled_core_count2`/`thread_count2`. QEMU's tables are SMBIOS
-  2.8, whose type-4 entry is 0x2A (42) bytes, so the guest's one processor
-  (`rsmb types 1 3 4 16 17 19 32 0 127`, printed by the dxdiagn modrun probe in
-  `20261210-033713-SY4bxF-smoke-amd64`) produces no row. This is identical in the C
-  (`dll/win32/wbemprox/builtin.c:4020`) and the Rust, so it is upstream Wine behaviour: Wine
-  synthesizes its own 3.0 tables on Linux and never meets a 2.x entry. Fix in the Rust as an
-  exceed-the-C divergence: accept a 2.x entry (≥ 0x28 bytes) and fall back to the byte-wide
-  `core_count`/`thread_count` when `core_count2` is absent. `get_physical_processor_count`
-  already counts the entry, so only the row gate and the two `*2` reads need it. Downstream:
-  dxdiagn's Initialize took `Next`'s WBEM_S_FALSE for an object and crashed in the C. The Rust
-  now fails Initialize instead, so `dxdiagn.tree-noprocessor` (i386/amd64) stays XFAIL until
-  this lands.
+- **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
+  amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
+  `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
+  giving 0x7d200, and `freeldr_size` fails the build. That leaves 7.5K of headroom. The
+  cause is structural: the builtin triple has no function sections, so the precompiled
+  `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
+  cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
+  "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
+- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
+  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
+  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
+  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
+  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
+  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
+  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
+  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
+  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
+  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
+  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
+  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
+  case is the xfail that flips.
+- **wbemprox's Win32_Processor was EMPTY under QEMU's SMBIOS 2.8 tables (FIXED 2026-12-10 by
+  fsaudit-2, in the Rust only; seen on i386/amd64, arm64's 3.0 tables were unaffected).**
+  `fill_processor` skipped any type-4 entry shorter than the 48-byte SMBIOS 3.0
+  `struct smbios_processor`; QEMU's x86 entry is 2.8's 0x2A bytes, so no row. The C still does
+  this (`dll/win32/wbemprox/builtin.c:4020`; Wine synthesizes 3.0 tables on Linux and never
+  meets a 2.x entry). The Rust now accepts any entry reaching `characteristics` (0x28) and reads
+  `core_count2`/`thread_count2` only when the entry carries them, else the 2.x bytes; that also
+  fixes `get_physical_processor_count`, which read `thread_count2` from the 2.8 entry's string
+  set. Graded by the dxdiagn modrun `tree` case, C dxdiagn over each wbemprox: 580 identical
+  lines on amd64 (`20261210-102248-p4UERG-smoke-amd64`) and i386
+  (`20261210-125228-7iafiw-smoke-i386`), `szProcessorEnglish` "pc-i440fx-11.1(1 CPUs)". The
+  C wbemprox is not graded on these boots (cohab: the system wbemprox is the Rust).
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,
@@ -706,6 +747,14 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
 
+- **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
+  (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
+  payload boots crashed after the tests had finished: `0xA` in `MmMapViewOfSection`
+  (`20261209-183323-DLRwf9`) and `0x19` bad pool header (`20261209-191703-62o2bi`), one under
+  each build, so not advpack's port. Three special-pool runs and one plain re-run were clean, and
+  `flake-report` has no matching signature. Serial excerpts:
+  `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
+  advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
@@ -825,8 +874,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `generate_idl_iids` and `add_idl_reg_objects`. Their stale outputs show up as compile
   errors or a stale typelib rather than silent wire corruption. Converting them changes
   every widl command line, so every lane pays one regeneration, which is why it waited.
-- **AFD close vs a completion routine already blocked on the FCB mutex (OPEN, unowned; found
-  2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6; not reproduced).** The race:
+- **AFD close vs a completion routine already blocked on the FCB mutex (FIXED in the Rust
+  2026-12-10, smp-bringup; never reproduced, so the fix is by construction, not by A/B).**
+  `AfdCloseSocket` now drains before it frees (`afd_close_drain`, afd-rust main.rs). It
+  re-takes the FCB mutex every 10 ms and re-cancels any non-null `InFlightRequest`, until
+  all five slots are null under the mutex. Every completion routine clears its slot only
+  after taking the mutex, so that state means none still holds the FCB. A transport that
+  never completes a cancelled IRP now hangs close, loudly every 5 s, instead of a silent
+  use-after-free. Still owed: the probe below, to show the race was real. Original finding
+  (found 2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6). The race:
   1. A TDI IRP is in flight (say the datagram receive); netstack's worker claims it to
      complete it, so netstack's cancel_routine (tditrans.rs:228) can no longer complete it.
   2. The closer, in AfdCloseSocket (afd-rust main.rs ~568-617), takes the FCB mutex and
@@ -934,9 +990,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   *i386-retirement: drop the i386 half once the native i386 kernel is removed (arm64 half stays).*
 
 - **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
-  (owner: smp-bringup; triaged 2026-12-06).** All four shapes are INHERITED from the C, not
-  dropped by translation. Each is listed with its verdict, so a baseline line is never
-  mistaken for "owed but unexamined":
+  (CLOSED 2026-12-10, smp-bringup; baseline now EMPTY).** All shapes are INHERITED from the C,
+  not dropped by translation. Each SAFE verdict was re-read against the code on 2026-12-10 and
+  now lives at the site as `// nolint: unlocked-list-pop <Field>: <proof>`. The rule flags a
+  waiver with no reason, or one naming a list the function does not pop. Verdicts:
   - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
     TransferList UAF in the entry below. FIXED (pop under `MapTransferSpinLock`); the landing
     dropped the baseline line, so the rule now guards this site.
@@ -948,6 +1005,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
     `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
     waits on that event before taking `Spinlock` and refilling, so the two never overlap.
+  - usbhub3 `HubFreeConfiguration` (`Config->Interfaces`, the one the 2026-12-06 triage missed):
+    FIXED rather than waived. It runs on `SelectConfiguration`'s failure path, after the
+    config was briefly published as `m_CurrentConfig`. Most of usbhub3 reads `m_CurrentConfig`
+    without `m_ConfigLock`, so "no one else can see it" is not provable. It now pops each
+    interface under `m_ConfigLock` and deletes it outside the lock. Not fixed by this: those
+    unlocked readers could still hold a config across its free. That is unexamined, and no
+    symptom has been seen.
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
@@ -2623,7 +2687,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     msvcrt's 30 CRT shells;
   - the kernel drivers' debug-print shims (pcix, pciidex, uniata, scsiport, storport, usbhub,
     usbport, usbstor, acpi). These cannot call msvcrt, so they would be va-slots receivers;
-  - usersrv's `usersrv_rust_strsafe_shim.c`.
+  - ~~usersrv's `usersrv_rust_strsafe_shim.c`~~ DONE 2026-12-10, along with win32k's
+    `freetype_rust_shims.c`: both call strsafe-rust's ntstrsafe now.
 - **amd64 payload gate misses a launch marker that IS in its own serial log. UNOWNED**
   (2026-09-23). `smoke --arch amd64 --payload regdiff` failed twice with "'[REGDIFF] done'
   never appeared" after draining its full budget, while `payload/amd64-uefi_serial.log` from

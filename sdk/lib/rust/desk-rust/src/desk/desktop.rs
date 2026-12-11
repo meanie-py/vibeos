@@ -416,7 +416,7 @@ pub unsafe extern "system" fn DesktopPageProc(
             let ppsp = lParam as *mut PROPSHEETPAGE;
             let pData = (*ppsp).lParam as *mut DESKTOP_DATA;
 
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
             DesktopOnInitDialog(hwndDlg, pData);
         }
 

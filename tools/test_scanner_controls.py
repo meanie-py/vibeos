@@ -2737,6 +2737,14 @@ pub unsafe extern "C" fn _vsnwprintf(b: *mut u16, n: usize, fmt: *const u16, ap:
 _SWALLOWING_DEBUG_MACRO_BAD = """\
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => {{}}; }
 """
+_SILENT_UNIMPLEMENTED_BAD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
+fn f() { unimplemented!(); }
+"""
+_SILENT_UNIMPLEMENTED_GOOD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+fn f() { UNIMPLEMENTED!(); }
+"""
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
@@ -3679,6 +3687,13 @@ CONTROLS: list[Control] = [
         good={"good.rs": _BYTE_STEP_ONE_GOOD},
     ),
     Control(
+        name="scan_silent_unimplemented",
+        script="tools/scan_silent_unimplemented.py",
+        argv=["--lint"],
+        bad={"bad.rs": _SILENT_UNIMPLEMENTED_BAD},
+        good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
+    ),
+    Control(
         name="scan_swallowing_debug_macro",
         script="tools/scan_swallowing_debug_macro.py",
         argv=["--lint"],
@@ -3978,6 +3993,17 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "hidden_translation_module": (
+        "it is a native Rust rule with no Python script for a Control to run. Its fixtures are "
+        "the unit tests in tools/vibeos-lint/src/rules/hidden_translation_module.rs: a "
+        "commented-out mod whose file exists (beside lib.rs and beside a child module's stem) "
+        "must be flagged; a missing file, a live mod and a nolint must not."
+    ),
+    "smoke_markers_pinned": (
+        "it reads two fixed vibeos-test sources, not a fixture tree. Its unit tests in "
+        "tools/vibeos-lint/src/rules/smoke_markers_pinned.rs check the real tree passes, a "
+        "dropped milestone and a lowered boot marker are flagged, and a moved config errors."
+    ),
     "lint_rules_accounted": (
         "it reads this file, not a fixture tree: its unit tests in "
         "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
@@ -4370,6 +4396,22 @@ UNCOVERED: dict[str, str] = {
         "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
         "the corrected walk and another variable's container arithmetic near the loop."
     ),
+    "scan_list_walk_freed_step": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_freed_step.rs. Its "
+        "fire cases are the shape that shipped (cabinet's free_folder freeing the file and then "
+        "stepping through (*cursor).next) and a HeapFree through a cast; its must-not cases pin "
+        "taking next before the free, freeing a member (ks swenum), and a free in a branch."
+    ),
+    "scan_cmp_polarity_vs_c": (
+        "main() walks the real tree, but the decision is scan()/sites(), pure functions over a "
+        "Rust text and its C twins, driven directly in "
+        "tools/vibeos-lint/src/rules/cmp_polarity_vs_c.rs. Its fire cases are the shape that "
+        "shipped (advpack's file_in_list, `!lstrcmpiA` ported as `!= 0`) and a verbatim "
+        "`!lstrcmpW(..)` (mapi32 FEqualNames, a bitwise not); its must-not cases pin `== 0`, "
+        "`!(.. != 0)`, `(.. != 0) as BOOL ^ 1`, an inverted if with an empty then-arm, a C "
+        "`!!cmp`, a C twin that tests the same operand both ways, and nolint."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
@@ -4484,6 +4526,15 @@ UNCOVERED: dict[str, str] = {
         'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
         "pointers and comments as negatives."
     ),
+    "scan_struct_step_vs_c": (
+        "pairs each Rust function with its same-module C twin and asks whether a byte-pointer "
+        "step `(X as *const u8).add(N)` stands where the C steps the struct, `(T *)(X + N)`, "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/struct_step_vs_c.rs drives the shape that shipped "
+        "(bcrypt import_rsa_key reading the exponent one BYTE past the blob header) as the "
+        "positive, and a C twin that steps bytes itself, a byte-pointer parameter, and "
+        "nolint as negatives."
+    ),
     "scan_strcmp_polarity_vs_c": (
         "pairs each Rust function with its same-module C twin and compares string-compare "
         "polarity per literal, so a fixture dir would only restate its unit tests. "
@@ -4497,6 +4548,28 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/res_named_types.rs with synthetic COFF objects: a "
         "string-typed "
         "MESSAGETABLE fires, the integer type 11 and a genuinely custom string type do not."
+    ),
+    "scan_res_id_vs_c": (
+        "needs the real tree on BOTH sides: a flipped crate's MAKEINTRESOURCE ids and the "
+        ".c/.cpp of the C module its CMakeLists.txt names, so a fixture dir would only restate "
+        "its unit tests. tools/vibeos-lint/src/rules/res_id_vs_c.rs drives scan with msgina's "
+        "IDI_ROSLOGO (dropped from the C: positive), a still-named id, a commented line, a "
+        "nolint, a NULL-instance system icon and an unmapped crate (negatives), plus a C file "
+        "in a module subdirectory."
+    ),
+    "scan_ptr_long_narrowed": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/ptr_long_narrowed.rs: desk's "
+        "((g as isize) as i32) and a usize->u32 SetClassLongPtrW (positives), an exact "
+        "LONG_PTR store, a 32-bit style value, a commented line and a narrowing outside any "
+        "*LongPtr call (negatives); a fixture dir would only restate it."
+    ),
+    "scan_deref_out_address": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/deref_out_address.rs: rshell's ResizeBorderDW "
+        "`(*pIDB.GetAddressOf()) as *mut *mut` and a field-path variant (positives), the "
+        "correct `x.GetAddressOf()`, a plain read of the slot and a commented line "
+        "(negatives); a fixture dir would only restate it."
     ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "
