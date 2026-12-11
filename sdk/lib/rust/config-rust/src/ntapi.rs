@@ -104,9 +104,10 @@ const TAG_CM: ULONG = u32::from_be_bytes(*b"  MC");
 const PRODUCT_ACTIVATION_VERSION: ULONG = 7749; // ntapi.c
 const FILE_WRITE_DATA: ACCESS_MASK = 0x00000002;
 
-// Stub macros (DUMMY_PSEH builds — these compile-out)
+// reactos/debug.h's UNIMPLEMENTED_ONCE: the notice, once per call site. It PRINTS in this DBG=1
+// tree (it has nothing to do with DUMMY_PSEH).
 macro_rules! UNIMPLEMENTED_ONCE {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED_ONCE!() };
 }
 
 // probe.h's ProbeForReadUnicodeString: range-check and capture the header. The C

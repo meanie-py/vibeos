@@ -216,7 +216,7 @@ unsafe extern "C" fn arrange_record(iv: *mut insert_view, values: *mut *mut MSIR
                     break 'scan true;
                 }
 
-                if wcscmp(a, b) != 0 {
+                if wcscmp(a, b) != 0 { // nolint: cmp-polarity-vs-c (the C's `if (!wcscmp) {copy; break}` with the for-step moved into this arm)
                     i = i.wrapping_add(1);
                 } else {
                     MSI_RecordCopyField(*values, colidx, padded, i);

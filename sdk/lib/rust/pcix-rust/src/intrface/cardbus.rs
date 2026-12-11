@@ -31,7 +31,7 @@ pub static mut PciCardbusPrivateInterface: PCI_INTERFACE = unsafe {
 pub unsafe extern "system" fn Cardbus_SaveCurrentSettings(Context: PPCI_CONFIGURATOR_CONTEXT) {
     let _ = &Context;
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
         b"Cardbus_SaveCurrentSettings\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0".as_ptr() as *const core::ffi::c_char,
         38i32,
@@ -42,7 +42,7 @@ pub unsafe extern "system" fn Cardbus_SaveCurrentSettings(Context: PPCI_CONFIGUR
 #[no_mangle]
 pub unsafe extern "system" fn Cardbus_SaveLimits(Context: PPCI_CONFIGURATOR_CONTEXT) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"Cardbus_SaveLimits\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/intrface/cardbus.c\0".as_ptr() as *const i8,
         46i32,
@@ -56,7 +56,7 @@ pub unsafe extern "system" fn Cardbus_MassageHeaderForLimitsDetermination(
 ) {
     let _ = Context;
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"Cardbus_MassageHeaderForLimitsDetermination\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0".as_ptr() as *const ::core::ffi::c_char,
         54 as ::core::ffi::c_int,
@@ -67,7 +67,7 @@ pub unsafe extern "system" fn Cardbus_MassageHeaderForLimitsDetermination(
 #[no_mangle]
 pub unsafe extern "system" fn Cardbus_RestoreCurrent(Context: PPCI_CONFIGURATOR_CONTEXT) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"Cardbus_RestoreCurrent\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0".as_ptr() as *const ::core::ffi::c_char,
         62 as ::core::ffi::c_int,
@@ -83,7 +83,7 @@ pub unsafe extern "system" fn Cardbus_GetAdditionalResourceDescriptors(
     IoDescriptor: PIO_RESOURCE_DESCRIPTOR,
 ) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"Cardbus_GetAdditionalResourceDescriptors\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0"
             as *const u8 as *const core::ffi::c_char,
@@ -98,7 +98,7 @@ pub unsafe extern "system" fn Cardbus_ResetDevice(
     PciData: PPCI_COMMON_HEADER,
 ) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"Cardbus_ResetDevice\0" as *const u8 as PCSTR,
         b"drivers/bus/pcix/intrface/cardbus.c\0"
             as *const u8 as PCSTR,
@@ -115,7 +115,7 @@ pub unsafe extern "system" fn Cardbus_ChangeResourceSettings(
     let _ = PdoExtension;
     let _ = PciData;
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"Cardbus_ChangeResourceSettings\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0".as_ptr()
             as *const core::ffi::c_char,
@@ -150,7 +150,7 @@ pub unsafe extern "system" fn pcicbintrf_Constructor(
     Interface: PINTERFACE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"pcicbintrf_Constructor\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/intrface/cardbus.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

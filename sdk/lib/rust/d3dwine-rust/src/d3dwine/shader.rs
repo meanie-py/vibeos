@@ -1,11 +1,6 @@
-use crate::d3dwine::utils::debug_shader_type;
 use crate::d3dwine::ffp_hlsl::ffp_hlsl_compile_ps;
 use crate::d3dwine::ffp_hlsl::ffp_hlsl_compile_vs;
-use crate::d3dwine::utils::wined3d_array_reserve;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::cs::wined3d_cs_init_object;
-use crate::d3dwine::wined3d_main::wined3d_mutex_lock;
-use crate::d3dwine::wined3d_main::wined3d_mutex_unlock;
 use crate::d3dwine::shader_sm4::wined3d_shader_extract_from_dxbc;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -370,6 +365,7 @@ pub static mut none_shader_backend: wined3d_shader_backend_ops = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_none_priv {
     pub vertex_pipe: *const wined3d_vertex_pipe_ops,
     pub fragment_pipe: *const wined3d_fragment_pipe_ops,
@@ -2996,25 +2992,18 @@ unsafe extern "C" fn shader_set_function(
     desc: *const wined3d_shader_desc,
     type_0: wined3d_shader_type,
     so_desc: *const wined3d_stream_output_desc,
-    float_const_count: ::core::ffi::c_uint,
+    float_const_count: u32,
 ) -> HRESULT {
     let d3d_info: *const wined3d_d3d_info = core::ptr::addr_of!((*(*(*shader).device).adapter).d3d_info);
     let reg_maps: *mut wined3d_shader_reg_maps = core::ptr::addr_of_mut!((*shader).reg_maps);
     let version: *const wined3d_shader_version = core::ptr::addr_of!((*reg_maps).shader_version);
-    let mut highest_reg_used: ::core::ffi::c_uint = 0;
-    let mut num_regs_used: ::core::ffi::c_uint = 0;
-    let mut fe: *const wined3d_shader_frontend = core::ptr::null::<wined3d_shader_frontend>();
-    let mut backend_version: ::core::ffi::c_uint;
+    let mut highest_reg_used: u32 = 0;
+    let mut num_regs_used: u32 = 0;
+    let mut fe: *const wined3d_shader_frontend;
+    let mut backend_version: u32;
     let mut hr: HRESULT;
 
-    TRACE!(
-        "shader %p, byte_code %p, size %#Ix, type %s, float_const_count %u.\n",
-        shader,
-        (*desc).byte_code,
-        (*desc).byte_code_size,
-        debug_shader_type(type_0),
-        float_const_count
-    );
+    TRACE_ON!(__wine_dbch_d3d_shader);
 
     if (*desc).byte_code.is_null() {
         return WINED3DERR_INVALIDCALL;
@@ -3022,18 +3011,18 @@ unsafe extern "C" fn shader_set_function(
 
     if (*desc).byte_code_size == !(0 as usize) {
         let mut shader_version: wined3d_shader_version = core::mem::zeroed();
-        let mut fe_0: *const wined3d_shader_frontend = core::ptr::null::<wined3d_shader_frontend>();
+        let fe_0: *const wined3d_shader_frontend;
         let mut ins: wined3d_shader_instruction = core::mem::zeroed();
-        let mut ptr: *const DWORD = core::ptr::null::<DWORD>();
-        let mut fe_data: *mut ::core::ffi::c_void = core::ptr::null_mut::<::core::ffi::c_void>();
+        let mut ptr: *const DWORD = core::ptr::null();
+        let mut fe_data: *mut core::ffi::c_void = core::ptr::null_mut();
 
         (*shader).source_type = VKD3D_SHADER_SOURCE_D3D_BYTECODE;
         (*shader).frontend = shader_select_frontend((*shader).source_type);
         if (*shader).frontend.is_null() {
-            FIXME!("Unable to find frontend for shader.\n");
-            shader_cleanup(shader);
+            FIXME!(b"Unable to find frontend for shader.\n\0".as_ptr() as PCHAR);
             return WINED3DERR_INVALIDCALL;
         }
+
         fe_0 = (*shader).frontend;
         fe_data = (*fe_0).shader_init.unwrap_unchecked()(
             (*desc).byte_code,
@@ -3041,8 +3030,7 @@ unsafe extern "C" fn shader_set_function(
             core::ptr::addr_of_mut!((*shader).output_signature),
         );
         if fe_data.is_null() {
-            WARN!("Failed to initialise frontend data.\n");
-            shader_cleanup(shader);
+            WARN!(b"Failed to initialise frontend data.\n\0".as_ptr() as PCHAR);
             return WINED3DERR_INVALIDCALL;
         }
 
@@ -3062,70 +3050,62 @@ unsafe extern "C" fn shader_set_function(
                 core::ptr::addr_of_mut!(ins),
             );
         }
-
         (*fe_0).shader_free.unwrap_unchecked()(fe_data);
 
-        (*shader).byte_code_size = (ptr.offset_from((*desc).byte_code) as ::core::ffi::c_longlong as usize)
-            .wrapping_mul(core::mem::size_of::<DWORD>())
-            as ::core::ffi::c_uint;
+        (*shader).byte_code_size = (ptr.offset_from((*desc).byte_code) as i64 as usize)
+            .wrapping_mul(core::mem::size_of::<DWORD>()) as u32;
 
         (*shader).byte_code = malloc((*shader).byte_code_size as usize);
         if (*shader).byte_code.is_null() {
-            shader_cleanup(shader);
             return E_OUTOFMEMORY;
         }
         memcpy(
             (*shader).byte_code,
-            (*desc).byte_code as *const ::core::ffi::c_void,
+            (*desc).byte_code as *const core::ffi::c_void,
             (*shader).byte_code_size as usize,
         );
 
         (*shader).function = (*shader).byte_code as *const DWORD;
         (*shader).functionLength = (*shader).byte_code_size;
     } else {
-        let mut max_version: ::core::ffi::c_uint = 0;
+        let max_version: u32;
 
         (*shader).byte_code = malloc((*desc).byte_code_size);
         if (*shader).byte_code.is_null() {
-            shader_cleanup(shader);
             return E_OUTOFMEMORY;
         }
         memcpy(
             (*shader).byte_code,
-            (*desc).byte_code as *const ::core::ffi::c_void,
+            (*desc).byte_code as *const core::ffi::c_void,
             (*desc).byte_code_size,
         );
-        (*shader).byte_code_size = (*desc).byte_code_size as ::core::ffi::c_uint;
+        (*shader).byte_code_size = (*desc).byte_code_size as u32;
 
         max_version = shader_max_version_from_feature_level((*(*(*(*shader).device).cs).c.state).feature_level);
         hr = wined3d_shader_extract_from_dxbc(shader, max_version, core::ptr::addr_of_mut!((*shader).source_type));
         if hr < 0 {
-            shader_cleanup(shader);
             return hr;
         }
 
         (*shader).frontend = shader_select_frontend((*shader).source_type);
         if (*shader).frontend.is_null() {
-            FIXME!("Unable to find frontend for shader.\n");
-            shader_cleanup(shader);
+            FIXME!(b"Unable to find frontend for shader.\n\0".as_ptr() as PCHAR);
             return WINED3DERR_INVALIDCALL;
         }
     }
 
-    if ((TRACE_ON!(__wine_dbch_d3d_shader)) != 0) {
-        if (*shader).source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
-            shader_trace(
-                (*shader).function as *const ::core::ffi::c_void,
-                (*shader).functionLength as usize,
-                (*shader).source_type,
-            );
-        } else {
-            shader_trace(
-                (*shader).byte_code,
-                (*shader).byte_code_size as usize,
-                (*shader).source_type,
-            );
-        }
+    if (*shader).source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
+        shader_trace(
+            (*shader).function as *const core::ffi::c_void,
+            (*shader).functionLength as usize,
+            (*shader).source_type,
+        );
+    } else {
+        shader_trace(
+            (*shader).byte_code,
+            (*shader).byte_code_size as usize,
+            (*shader).source_type,
+        );
     }
 
     if type_0 == WINED3D_SHADER_TYPE_GEOMETRY {
@@ -3145,148 +3125,123 @@ unsafe extern "C" fn shader_set_function(
         core::ptr::addr_of_mut!((*shader).output_signature),
     );
     if (*shader).frontend_data.is_null() {
-        FIXME!("Failed to initialize frontend.\n");
+        FIXME!(b"Failed to initialize frontend.\n\0".as_ptr() as PCHAR);
         return WINED3DERR_INVALIDCALL;
     }
 
-    hr = shader_get_registers_used(shader, float_const_count as DWORD);
+    hr = shader_get_registers_used(shader, float_const_count);
     if hr < 0 {
         return hr;
     }
 
-    (*shader).load_local_constsF = (*shader).lconst_inf_or_nan != 0;
+    (*shader).load_local_constsF = (((*shader).lconst_inf_or_nan) != 0);
 
-    if (*version).type_ as ::core::ffi::c_uint != type_0 as ::core::ffi::c_uint {
+    if (*version).type_ != type_0 {
         WARN!(
-            "Wrong shader type %s.\n",
-            debug_shader_type((*reg_maps).shader_version.type_)
+            b"Wrong shader type %s.\n\0".as_ptr() as PCHAR,
+            debug_shader_type((*reg_maps).shader_version.type_),
         );
         return WINED3DERR_INVALIDCALL;
     }
     if !(*shader).is_ffp_vs
         && !(*shader).is_ffp_ps
-        && (*version).major as ::core::ffi::c_uint
-            > shader_max_version_from_feature_level((*(*(*(*shader).device).cs).c.state).feature_level)
+        && (*version).major as u32 > shader_max_version_from_feature_level((*(*(*(*shader).device).cs).c.state).feature_level)
     {
         WARN!(
-            "Shader version %u not supported by this device.\n",
-            (*version).major as ::core::ffi::c_int
+            b"Shader version %u not supported by this device.\n\0".as_ptr() as PCHAR,
+            (*version).major as i32,
         );
         return WINED3DERR_INVALIDCALL;
     }
 
-    match type_0 as ::core::ffi::c_uint {
-        WINED3D_SHADER_TYPE_VERTEX => {
-            let mut i: ::core::ffi::c_uint = 0;
-            while i < (*shader).input_signature.element_count {
-                let input: *const wined3d_shader_signature_element =
-                    (*shader).input_signature.elements.offset(i as isize);
+    if type_0 as u32 == WINED3D_SHADER_TYPE_VERTEX {
+        let mut i: u32 = 0;
+        while i < (*shader).input_signature.element_count {
+            let input: *const wined3d_shader_signature_element =
+                (*shader).input_signature.elements.offset(i as isize);
 
-                if !(((*reg_maps).input_registers as ::core::ffi::c_uint
-                    & ((1 as ::core::ffi::c_uint) << (*input).register_idx)
-                    == 0)
-                    || (*input).semantic_name.is_null())
-                {
-                    (*shader).u.vs.attributes[(*input).register_idx as usize].usage =
-                        shader_usage_from_semantic_name((*input).semantic_name);
-                    (*shader).u.vs.attributes[(*input).register_idx as usize].usage_idx =
-                        (*input).semantic_idx as UINT;
-                }
-                i = i.wrapping_add(1);
-            }
-
-            if (*reg_maps).usesrelconstF() as ::core::ffi::c_int != 0
-                && list_empty(core::ptr::addr_of_mut!((*shader).constantsF)) == 0
+            if ((*reg_maps).input_registers & (1 << (*input).register_idx)) != 0
+                && !(*input).semantic_name.is_null()
             {
-                (*shader).load_local_constsF = TRUE != 0;
+                (*shader).u.vs.attributes[(*input).register_idx as usize].usage =
+                    shader_usage_from_semantic_name((*input).semantic_name);
+                (*shader).u.vs.attributes[(*input).register_idx as usize].usage_idx =
+                    (*input).semantic_idx as u32;
+            }
+            i = i.wrapping_add(1);
+        }
+
+        if (*reg_maps).usesrelconstF() as i32 != 0
+            && list_empty(core::ptr::addr_of_mut!((*shader).constantsF)) == 0
+        {
+            (*shader).load_local_constsF = ((TRUE) != 0);
+        }
+
+        backend_version = (*d3d_info).limits.vs_version;
+    } else if type_0 as u32 == WINED3D_SHADER_TYPE_HULL {
+        backend_version = (*d3d_info).limits.hs_version;
+    } else if type_0 as u32 == WINED3D_SHADER_TYPE_DOMAIN {
+        backend_version = (*d3d_info).limits.ds_version;
+    } else if type_0 as u32 == WINED3D_SHADER_TYPE_GEOMETRY {
+        backend_version = (*d3d_info).limits.gs_version;
+    } else if type_0 as u32 == WINED3D_SHADER_TYPE_PIXEL {
+        let mut i_0: u32 = 0;
+        while i_0 < MAX_REG_INPUT {
+            if (*shader).u.ps.input_reg_used as u32 & (1 << i_0) != 0 {
+                num_regs_used = num_regs_used.wrapping_add(1);
+                highest_reg_used = i_0;
+            }
+            i_0 = i_0.wrapping_add(1);
+        }
+
+        /* Don't do any register mapping magic if it is not needed,
+         * or if we can't achieve anything anyway. */
+        if highest_reg_used < (*d3d_info).limits.varying_count.wrapping_div(4)
+            || num_regs_used > (*d3d_info).limits.varying_count.wrapping_div(4)
+            || (*shader).reg_maps.shader_version.major as u32 >= 4
+        {
+            if num_regs_used > (*d3d_info).limits.varying_count.wrapping_div(4) {
+                /* This happens with relative addressing. The input mapper
+                 * function warns about this if the higher registers are
+                 * declared too, so don't write a FIXME here. */
+                WARN!(b"More varying registers used than supported.\n\0".as_ptr() as PCHAR);
             }
 
-            backend_version = (*d3d_info).limits.vs_version;
-        }
-        WINED3D_SHADER_TYPE_HULL => {
-            backend_version = (*d3d_info).limits.hs_version;
-        }
-        WINED3D_SHADER_TYPE_DOMAIN => {
-            backend_version = (*d3d_info).limits.ds_version;
-        }
-        WINED3D_SHADER_TYPE_GEOMETRY => {
-            backend_version = (*d3d_info).limits.gs_version;
-        }
-        WINED3D_SHADER_TYPE_PIXEL => {
-            let mut i_0: ::core::ffi::c_uint = 0;
-            while i_0 < MAX_REG_INPUT as ::core::ffi::c_uint {
-                if (*shader).u.ps.input_reg_used as ::core::ffi::c_uint
-                    & ((1 as ::core::ffi::c_uint) << i_0)
-                    != 0
-                {
-                    num_regs_used = num_regs_used.wrapping_add(1);
-                    highest_reg_used = i_0;
-                }
-                i_0 = i_0.wrapping_add(1);
+            let mut i_1: u32 = 0;
+            while i_1 < MAX_REG_INPUT {
+                (*shader).u.ps.input_reg_map[i_1 as usize] = i_1;
+                i_1 = i_1.wrapping_add(1);
             }
 
-            /* Don't do any register mapping magic if it is not needed,
-             * or if we can't achieve anything anyway. */
-            if highest_reg_used
-                < (*d3d_info).limits.varying_count.wrapping_div(4 as ::core::ffi::c_uint)
-                || num_regs_used
-                    > (*d3d_info).limits.varying_count.wrapping_div(4 as ::core::ffi::c_uint)
-                || (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-                    >= 4
-            {
-                if num_regs_used
-                    > (*d3d_info).limits.varying_count.wrapping_div(4 as ::core::ffi::c_uint)
-                {
-                    /* This happens with relative addressing. The input mapper
-                     * function warns about this if the higher registers are
-                     * declared too, so don't write a FIXME here. */
-                    WARN!("More varying registers used than supported.\n");
+            (*shader).u.ps.declared_in_count = highest_reg_used.wrapping_add(1);
+        } else {
+            (*shader).u.ps.declared_in_count = 0;
+            let mut i_2: u32 = 0;
+            while i_2 < MAX_REG_INPUT {
+                if (*shader).u.ps.input_reg_used as u32 & (1 << i_2) != 0 {
+                    let fresh47 = (*shader).u.ps.declared_in_count;
+                    (*shader).u.ps.declared_in_count = fresh47.wrapping_add(1);
+                    (*shader).u.ps.input_reg_map[i_2 as usize] = fresh47;
+                } else {
+                    (*shader).u.ps.input_reg_map[i_2 as usize] = !(0);
                 }
-
-                let mut i_1: ::core::ffi::c_uint = 0;
-                while i_1 < MAX_REG_INPUT as ::core::ffi::c_uint {
-                    (*shader).u.ps.input_reg_map[i_1 as usize] = i_1;
-                    i_1 = i_1.wrapping_add(1);
-                }
-
-                (*shader).u.ps.declared_in_count =
-                    highest_reg_used.wrapping_add(1 as ::core::ffi::c_uint);
-            } else {
-                (*shader).u.ps.declared_in_count = 0;
-                let mut i_2: ::core::ffi::c_uint = 0;
-                while i_2 < MAX_REG_INPUT as ::core::ffi::c_uint {
-                    if (*shader).u.ps.input_reg_used as ::core::ffi::c_uint
-                        & ((1 as ::core::ffi::c_uint) << i_2)
-                        != 0
-                    {
-                        let fresh15 = (*shader).u.ps.declared_in_count;
-                        (*shader).u.ps.declared_in_count =
-                            (*shader).u.ps.declared_in_count.wrapping_add(1);
-                        (*shader).u.ps.input_reg_map[i_2 as usize] = fresh15;
-                    } else {
-                        (*shader).u.ps.input_reg_map[i_2 as usize] =
-                            !(0 as ::core::ffi::c_uint);
-                    }
-                    i_2 = i_2.wrapping_add(1);
-                }
+                i_2 = i_2.wrapping_add(1);
             }
+        }
 
-            backend_version = (*d3d_info).limits.ps_version;
-        }
-        WINED3D_SHADER_TYPE_COMPUTE => {
-            backend_version = (*d3d_info).limits.cs_version;
-        }
-        _ => {
-            FIXME!("No backend version-checking for this shader type.\n");
-            backend_version = 0;
-        }
+        backend_version = (*d3d_info).limits.ps_version;
+    } else if type_0 as u32 == WINED3D_SHADER_TYPE_COMPUTE {
+        backend_version = (*d3d_info).limits.cs_version;
+    } else {
+        FIXME!(b"No backend version-checking for this shader type.\n\0".as_ptr() as PCHAR);
+        backend_version = 0;
     }
 
-    if (*version).major as ::core::ffi::c_uint > backend_version {
+    if (*version).major as u32 > backend_version {
         WARN!(
-            "Shader version %u.%u not supported by the current shader backend.\n",
-            (*version).major as ::core::ffi::c_int,
-            (*version).minor as ::core::ffi::c_int
+            b"Shader version %u.%u not supported by the current shader backend.\n\0".as_ptr() as PCHAR,
+            (*version).major as i32,
+            (*version).minor as i32,
         );
         return WINED3DERR_INVALIDCALL;
     }
@@ -3302,54 +3257,55 @@ pub unsafe extern "C" fn wined3d_shader_incref(shader: *mut wined3d_shader) -> U
     return refcount as ULONG;
 }
 
-unsafe extern "C" fn wined3d_shader_init_object(mut object: *mut ::core::ffi::c_void) {
-    let mut shader: *mut wined3d_shader = object as *mut wined3d_shader;
-    let mut device: *mut wined3d_device = (*shader).device;
-    WINE_TRACE!("shader %p.\n", shader);
-    list_add_head(
-        &raw mut (*device).shaders,
-        &raw mut (*shader).shader_list_entry,
-    );
-    if (*shader).is_ffp_vs {
-        let mut settings: *mut wined3d_ffp_vs_settings =
-            (*shader).byte_code as *mut wined3d_ffp_vs_settings;
-        let mut desc: wined3d_shader_desc = wined3d_shader_desc {
-            byte_code: ::core::ptr::null::<DWORD>(),
-            byte_code_size: 0,
-        };
+unsafe extern "C" fn wined3d_shader_init_object(object: *mut core::ffi::c_void) {
+    let shader: *mut wined3d_shader = object as *mut wined3d_shader;
+    let device: *mut wined3d_device = (*shader).device;
+
+    list_add_head(&raw mut (*device).shaders, &raw mut (*shader).shader_list_entry);
+
+    if (*shader).is_ffp_vs != false {
+        let settings: *mut wined3d_ffp_vs_settings = (*shader).byte_code as *mut wined3d_ffp_vs_settings;
+        let mut desc: wined3d_shader_desc = core::mem::zeroed();
+
         if !ffp_hlsl_compile_vs(settings, &raw mut desc, device) {
             return;
         }
-        free(settings as *mut ::core::ffi::c_void);
-        shader_set_function(
+        free(settings as *mut core::ffi::c_void);
+        if shader_set_function(
             shader,
             &raw mut desc,
             WINED3D_SHADER_TYPE_VERTEX,
-            ::core::ptr::null::<wined3d_stream_output_desc>(),
-            (*(*device).adapter).d3d_info.limits.vs_uniform_count as ::core::ffi::c_uint,
-        );
-    }
-    if (*shader).is_ffp_ps {
-        let mut settings_0: *mut ffp_frag_settings = (*shader).byte_code as *mut ffp_frag_settings;
-        let mut desc_0: wined3d_shader_desc = wined3d_shader_desc {
-            byte_code: ::core::ptr::null::<DWORD>(),
-            byte_code_size: 0,
-        };
-        if !ffp_hlsl_compile_ps(settings_0, &raw mut desc_0) {
+            core::ptr::null::<wined3d_stream_output_desc>(),
+            (*(*device).adapter).d3d_info.limits.vs_uniform_count as u32,
+        ) < 0
+        {
+            shader_cleanup(shader);
             return;
         }
-        free(settings_0 as *mut ::core::ffi::c_void);
-        shader_set_function(
-            shader,
-            &raw mut desc_0,
-            WINED3D_SHADER_TYPE_PIXEL,
-            ::core::ptr::null::<wined3d_stream_output_desc>(),
-            (*(*device).adapter).d3d_info.limits.ps_uniform_count as ::core::ffi::c_uint,
-        );
     }
-    (*(*device).shader_backend)
-        .shader_precompile
-        .unwrap_unchecked()((*device).shader_priv, shader);
+
+    if (*shader).is_ffp_ps != false {
+        let settings: *mut ffp_frag_settings = (*shader).byte_code as *mut ffp_frag_settings;
+        let mut desc: wined3d_shader_desc = core::mem::zeroed();
+
+        if !ffp_hlsl_compile_ps(settings, &raw mut desc) {
+            return;
+        }
+        free(settings as *mut core::ffi::c_void);
+        if shader_set_function(
+            shader,
+            &raw mut desc,
+            WINED3D_SHADER_TYPE_PIXEL,
+            core::ptr::null::<wined3d_stream_output_desc>(),
+            (*(*device).adapter).d3d_info.limits.ps_uniform_count as u32,
+        ) < 0
+        {
+            shader_cleanup(shader);
+            return;
+        }
+    }
+
+    ((*(*device).shader_backend).shader_precompile.unwrap_unchecked())((*device).shader_priv, shader);
 }
 
 unsafe extern "C" fn wined3d_shader_destroy_object(object: *mut ::core::ffi::c_void) {
@@ -3374,7 +3330,7 @@ pub unsafe extern "C" fn wined3d_shader_decref(shader: *mut wined3d_shader) -> U
 pub unsafe extern "C" fn wined3d_shader_get_parent(
     shader: *const wined3d_shader,
 ) -> *mut core::ffi::c_void {
-    // TRACE("shader %p.\n", shader);
+    TRACE!("shader %p.\n", shader);
     (*shader).parent
 }
 #[no_mangle]
@@ -3491,34 +3447,14 @@ pub unsafe extern "C" fn find_vs_compile_args(
     args: *mut vs_compile_args,
     context: *const wined3d_context,
 ) {
-    let geometry_shader: *const wined3d_shader =
-        (*state).shader[WINED3D_SHADER_TYPE_GEOMETRY as usize];
-    let pixel_shader: *const wined3d_shader =
-        (*state).shader[WINED3D_SHADER_TYPE_PIXEL as usize];
-    let hull_shader: *const wined3d_shader =
-        (*state).shader[WINED3D_SHADER_TYPE_HULL as usize];
+    let geometry_shader: *const wined3d_shader = (*state).shader[WINED3D_SHADER_TYPE_GEOMETRY as usize];
+    let pixel_shader: *const wined3d_shader = (*state).shader[WINED3D_SHADER_TYPE_PIXEL as usize];
+    let hull_shader: *const wined3d_shader = (*state).shader[WINED3D_SHADER_TYPE_HULL as usize];
     let d3d_info: *const wined3d_d3d_info = (*context).d3d_info;
     let swizzle_map: WORD = (*context).stream_info.swizzle_map as WORD;
 
-    if (*state).render_states[WINED3D_RS_FOGTABLEMODE as usize]
-        != WINED3D_FOG_NONE as ::core::ffi::c_uint
-    {
-        if (*state).transforms[WINED3D_TS_PROJECTION as usize]._14 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._24 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._34 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._44 == 1.0f32
-        {
-            /* Fog source is vertex output Z.
-             *
-             * However, if drawing RHW (which means we are using an HLSL
-             * replacement shader, since we got here), and depth testing is
-             * disabled, primitives are not supposed to be clipped by the
-             * viewport. We handle this in the vertex shader by essentially
-             * flushing output Z to zero.
-             *
-             * Fog needs to still read from the original Z, however. In this
-             * case we read from oFog, which contains the original Z. */
-
+    if (*state).extra_vs_args.pixel_fog {
+        if (*state).extra_vs_args.ortho_fog {
             if (*(*state).vertex_declaration).position_transformed {
                 (*args).fog_src = VS_FOG_COORD as BYTE;
             } else {
@@ -3531,26 +3467,23 @@ pub unsafe extern "C" fn find_vs_compile_args(
         (*args).fog_src = VS_FOG_COORD as BYTE;
     }
 
-    (*args).set_clip_enabled(
-        ((*state).render_states[WINED3D_RS_CLIPPING as usize] != 0
-            && (*state).render_states[WINED3D_RS_CLIPPLANEENABLE as usize] != 0)
-            as ::core::ffi::c_int as BYTE,
-    );
+    (*args).set_clip_enabled(((*state).extra_vs_args.clip_planes != 0) as BYTE);
     (*args).set_point_size(
-        ((*state).primitive_type as ::core::ffi::c_uint
-            == WINED3D_PT_POINTLIST as ::core::ffi::c_uint) as ::core::ffi::c_int as BYTE,
+        ((*state).primitive_type as core::ffi::c_uint == WINED3D_PT_POINTLIST as core::ffi::c_uint)
+            as BYTE,
     );
     (*args).set_next_shader_type(
         (if !hull_shader.is_null() {
-            WINED3D_SHADER_TYPE_HULL as ::core::ffi::c_int
+            WINED3D_SHADER_TYPE_HULL as core::ffi::c_int
         } else if !geometry_shader.is_null() {
-            WINED3D_SHADER_TYPE_GEOMETRY as ::core::ffi::c_int
+            WINED3D_SHADER_TYPE_GEOMETRY as core::ffi::c_int
         } else {
-            WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
+            WINED3D_SHADER_TYPE_PIXEL as core::ffi::c_int
         }) as BYTE,
     );
-    if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        >= 4 as ::core::ffi::c_int
+
+    if (*shader).reg_maps.shader_version.major as core::ffi::c_int
+        >= 4 as core::ffi::c_int
     {
         (*args).next_shader_input_count = if !hull_shader.is_null() {
             (*(*hull_shader).limits).packed_input
@@ -3559,30 +3492,26 @@ pub unsafe extern "C" fn find_vs_compile_args(
         } else if !pixel_shader.is_null() {
             (*(*pixel_shader).limits).packed_input
         } else {
-            0 as ::core::ffi::c_uint
+            0 as core::ffi::c_uint
         };
     } else {
-        (*args).next_shader_input_count = 0 as ::core::ffi::c_uint;
+        (*args).next_shader_input_count = 0 as core::ffi::c_uint;
     }
+
     (*args).swizzle_map = swizzle_map as DWORD;
+
     if (*d3d_info).emulated_flatshading() != 0 {
-        (*args).set_flatshading(
-            ((*state).render_states[WINED3D_RS_SHADEMODE as usize]
-                == WINED3D_SHADE_FLAT as ::core::ffi::c_uint)
-                as ::core::ffi::c_int as BYTE,
-        );
+        (*args).set_flatshading((*state).extra_vs_args.flat_shading as BYTE);
     } else {
         (*args).set_flatshading(0 as BYTE);
     }
 
     init_interpolation_compile_args(
-        &raw mut (*args).interpolation_mode as *mut uint32_t,
-        if (*args).next_shader_type() as ::core::ffi::c_int
-            == WINED3D_SHADER_TYPE_PIXEL as ::core::ffi::c_int
-        {
+        core::ptr::addr_of_mut!((*args).interpolation_mode) as *mut uint32_t,
+        if (*args).next_shader_type() == WINED3D_SHADER_TYPE_PIXEL as BYTE {
             pixel_shader
         } else {
-            ::core::ptr::null::<wined3d_shader>()
+            core::ptr::null()
         },
         d3d_info,
     );
@@ -3769,263 +3698,150 @@ pub unsafe extern "C" fn find_ps_compile_args(
     args: *mut ps_compile_args,
     context: *const wined3d_context,
 ) {
-    let vs: *const wined3d_shader = (*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize];
     let d3d_info: *const wined3d_d3d_info = (*context).d3d_info;
     let mut view: *mut wined3d_shader_resource_view = core::ptr::null_mut();
     let mut texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut i: ::core::ffi::c_uint = 0;
+    let mut i: u32 = 0;
 
-    memset(
-        args as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<ps_compile_args>() as size_t,
-    ); /* FIXME: Make sure all bits are set. */
+    memset((args).cast(), 0, core::mem::size_of::<ps_compile_args>());
     if (*d3d_info).srgb_write_control() == 0
-        && needs_srgb_write(d3d_info, state, &raw const (*state).fb) != 0
+        && needs_srgb_write(d3d_info, state, core::ptr::addr_of!((*state).fb)) != 0
     {
-        static mut warned: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+        static mut warned: u32 = 0;
 
-        (*args).srgb_correction = 1 as WORD;
+        (*args).set_srgb_correction(1);
         if !(*state).blend_state.is_null()
             && (*(*state).blend_state).desc.rt[0 as usize].enable != 0
             && {
-                let fresh24 = warned;
+                let fresh = warned;
                 warned = warned.wrapping_add(1);
-                fresh24 == 0
+                fresh == 0
             }
         {
-            WARN!("Blending into a sRGB render target with no GL_ARB_framebuffer_sRGB support, expect rendering artifacts.\n");
+            WARN!(b"Blending into a sRGB render target with no GL_ARB_framebuffer_sRGB support, expect rendering artifacts.\n\0".as_ptr() as PCHAR);
         }
     }
 
-    if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        == 1 as ::core::ffi::c_int
-        && (*shader).reg_maps.shader_version.minor as ::core::ffi::c_int
-            <= 3 as ::core::ffi::c_int
+    if (*shader).reg_maps.shader_version.major as u32 == 1
+        && (*shader).reg_maps.shader_version.minor as u32 <= 3
     {
-        i = 0 as ::core::ffi::c_uint;
-        while i < (*(*shader).limits).sampler {
-            let mut flags: uint32_t = (*state).texture_states[i as usize]
-                [WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as usize];
-
-            if (flags & WINED3D_TTFF_PROJECTED as uint32_t) != 0 {
-                let mut tex_transform: uint32_t =
-                    flags & !(WINED3D_TTFF_PROJECTED as uint32_t);
-
-                if vs.is_null() || (*vs).is_ffp_vs as ::core::ffi::c_int != 0 {
-                    let mut resource_type: wined3d_shader_resource_type =
-                        (*shader).reg_maps.resource_info[i as usize].type_;
-                    let mut j: ::core::ffi::c_uint = 0;
-                    let mut index: ::core::ffi::c_uint = (*state).texture_states[i as usize]
-                        [WINED3D_TSS_TEXCOORD_INDEX as usize];
-                    let mut max_valid: uint32_t = WINED3D_TTFF_COUNT4 as uint32_t;
-
-                    j = 0 as ::core::ffi::c_uint;
-                    while j < (*(*state).vertex_declaration).element_count {
-                        let element: *mut wined3d_vertex_declaration_element =
-                            (*(*state).vertex_declaration).elements.offset(j as isize)
-                                as *mut wined3d_vertex_declaration_element;
-
-                        if (*element).usage as ::core::ffi::c_int
-                            == WINED3D_DECL_USAGE_TEXCOORD as ::core::ffi::c_int
-                            && (*element).usage_idx as ::core::ffi::c_uint == index
-                        {
-                            max_valid = (*(*element).format).component_count as uint32_t;
-                            break;
-                        }
-                        j = j.wrapping_add(1);
-                    }
-                    if tex_transform == 0 || tex_transform > max_valid {
-                        WARN!("Fixing up projected texture transform flags from %#x to %#x.\n",
-                                tex_transform, max_valid);
-                        tex_transform = max_valid;
-                    }
-                    if (resource_type as ::core::ffi::c_uint
-                            == WINED3D_SHADER_RESOURCE_TEXTURE_1D as ::core::ffi::c_uint
-                            && tex_transform > WINED3D_TTFF_COUNT1 as uint32_t)
-                        || (resource_type as ::core::ffi::c_uint
-                            == WINED3D_SHADER_RESOURCE_TEXTURE_2D as ::core::ffi::c_uint
-                            && tex_transform > WINED3D_TTFF_COUNT2 as uint32_t)
-                        || (resource_type as ::core::ffi::c_uint
-                            == WINED3D_SHADER_RESOURCE_TEXTURE_3D as ::core::ffi::c_uint
-                            && tex_transform > WINED3D_TTFF_COUNT3 as uint32_t)
-                    {
-                        tex_transform = tex_transform | WINED3D_PSARGS_PROJECTED as uint32_t;
-                    } else {
-                        WARN!("Application requested projected texture with unsuitable texture coordinates.\n");
-                        WARN!("(texture unit %u, transform flags %#x, sampler type %u).\n",
-                                i, tex_transform, resource_type as ::core::ffi::c_uint);
-                    }
-                } else {
-                    tex_transform = (WINED3D_TTFF_COUNT4 as ::core::ffi::c_uint
-                        | WINED3D_PSARGS_PROJECTED as ::core::ffi::c_uint) as uint32_t;
-                }
-                (*args).tex_transform = ((*args).tex_transform as uint32_t
-                    | (tex_transform
-                        << i.wrapping_mul(WINED3D_PSARGS_TEXTRANSFORM_SHIFT as ::core::ffi::c_uint)))
-                    as WORD;
+        i = 0;
+        while i < (*(*shader).limits).sampler as u32 {
+            if (*state).extra_ps_args.texture_transform_flags[i as usize] & WINED3D_TTFF_PROJECTED != 0 {
+                (*args).set_projected(
+                    (*args).projected() | ((1 as u32) << i) as DWORD,
+                );
             }
             i = i.wrapping_add(1);
         }
     }
 
-    if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        == 1 as ::core::ffi::c_int
-        && (*shader).reg_maps.shader_version.minor as ::core::ffi::c_int
-            <= 4 as ::core::ffi::c_int
+    if (*shader).reg_maps.shader_version.major as u32 == 1
+        && (*shader).reg_maps.shader_version.minor as u32 <= 4
     {
-        i = 0 as ::core::ffi::c_uint;
-        while i < (*(*shader).limits).sampler {
-            'body: {
-                let mut type_0: wined3d_shader_tex_types =
-                    WINED3D_SHADER_TEX_2D as wined3d_shader_tex_types;
+        i = 0;
+        while i < (*(*shader).limits).sampler as u32 {
+            let mut type_0: wined3d_shader_tex_types = WINED3D_SHADER_TEX_2D;
 
-                if (*shader).reg_maps.resource_info[i as usize].type_ as u64 == 0 {
-                    break 'body;
-                }
-
-                /* Treat unbound textures as 2D. The dummy texture will provide
-                 * the proper sample value. The tex_types bitmap defaults to
-                 * 2D because of the memset. */
-                view = (*state).shader_resource_view
-                    [WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
-                if view.is_null() {
-                    break 'body;
-                }
-                texture = texture_from_resource((*view).resource);
-
-                match (*texture).resource.type_ as ::core::ffi::c_uint {
-                    WINED3D_RTYPE_NONE
-                    | WINED3D_RTYPE_BUFFER
-                    | WINED3D_RTYPE_TEXTURE_1D => {
-                        assert!(0 != 0);
-                        if ((*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t) != 0 {
-                            type_0 = WINED3D_SHADER_TEX_CUBE as wined3d_shader_tex_types;
-                        }
-                    }
-                    WINED3D_RTYPE_TEXTURE_2D => {
-                        if ((*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t) != 0 {
-                            type_0 = WINED3D_SHADER_TEX_CUBE as wined3d_shader_tex_types;
-                        }
-                    }
-                    WINED3D_RTYPE_TEXTURE_3D => {
-                        type_0 = WINED3D_SHADER_TEX_3D as wined3d_shader_tex_types;
-                    }
-                    _ => {}
-                }
-
-                (*args).tex_types = (((*args).tex_types as ::core::ffi::c_uint
-                    | ((type_0 as ::core::ffi::c_uint)
-                        << i.wrapping_mul(WINED3D_PSARGS_TEXTYPE_SHIFT as ::core::ffi::c_uint)))
-                    as WORD) as _;
-            }
-            i = i.wrapping_add(1);
-        }
-    } else if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        <= 3 as ::core::ffi::c_int
-    {
-        i = 0 as ::core::ffi::c_uint;
-        while i < (*(*shader).limits).sampler {
-            'body: {
-                let resource_type: wined3d_shader_resource_type =
-                    (*shader).reg_maps.resource_info[i as usize].type_;
-                let tex_type: wined3d_shader_tex_types;
-
-                if resource_type as u64 == 0 {
-                    break 'body;
-                }
-
-                match resource_type as ::core::ffi::c_uint {
-                    WINED3D_SHADER_RESOURCE_TEXTURE_3D => {
-                        tex_type = WINED3D_SHADER_TEX_3D as wined3d_shader_tex_types;
-                    }
-                    WINED3D_SHADER_RESOURCE_TEXTURE_CUBE => {
-                        tex_type = WINED3D_SHADER_TEX_CUBE as wined3d_shader_tex_types;
-                    }
-                    _ => {
-                        tex_type = WINED3D_SHADER_TEX_2D as wined3d_shader_tex_types;
-                    }
-                }
-
-                let mut tex_type_m = tex_type;
-
-                view = (*state).shader_resource_view
-                    [WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
+            if (*shader).reg_maps.resource_info[i as usize].type_ as u32 != 0 {
+                view = (*state).shader_resource_view[WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
                 if !view.is_null() {
                     texture = texture_from_resource((*view).resource);
-                    /* Star Wars: The Old Republic uses mismatched samplers for rendering water. */
-                    if (*texture).resource.type_ as ::core::ffi::c_uint
-                        == WINED3D_RTYPE_TEXTURE_2D as ::core::ffi::c_uint
-                        && resource_type as ::core::ffi::c_uint
-                            == WINED3D_SHADER_RESOURCE_TEXTURE_3D as ::core::ffi::c_uint
-                        && ((*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t) == 0
+
+                    match (*texture).resource.type_ as u32 {
+                        WINED3D_RTYPE_NONE | WINED3D_RTYPE_BUFFER | WINED3D_RTYPE_TEXTURE_1D => {
+                            assert!(0);
+                            if (*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP != 0 {
+                                type_0 = WINED3D_SHADER_TEX_CUBE;
+                            }
+                        }
+                        WINED3D_RTYPE_TEXTURE_2D => {
+                            if (*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP != 0 {
+                                type_0 = WINED3D_SHADER_TEX_CUBE;
+                            }
+                        }
+                        WINED3D_RTYPE_TEXTURE_3D => {
+                            type_0 = WINED3D_SHADER_TEX_3D;
+                        }
+                        _ => {}
+                    }
+
+                    (*args).tex_types |= (type_0 as u32)
+                        << i.wrapping_mul(WINED3D_PSARGS_TEXTYPE_SHIFT as u32);
+                }
+            }
+            i = i.wrapping_add(1);
+        }
+    } else if (*shader).reg_maps.shader_version.major as u32 <= 3 {
+        i = 0;
+        while i < (*(*shader).limits).sampler as u32 {
+            let resource_type: wined3d_shader_resource_type =
+                (*shader).reg_maps.resource_info[i as usize].type_;
+
+            if resource_type as u32 != 0 {
+                let mut tex_type: wined3d_shader_tex_types = match resource_type as u32 {
+                    WINED3D_SHADER_RESOURCE_TEXTURE_3D => WINED3D_SHADER_TEX_3D,
+                    WINED3D_SHADER_RESOURCE_TEXTURE_CUBE => WINED3D_SHADER_TEX_CUBE,
+                    _ => WINED3D_SHADER_TEX_2D,
+                };
+
+                view = (*state).shader_resource_view[WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
+                if !view.is_null() {
+                    texture = texture_from_resource((*view).resource);
+                    if (*texture).resource.type_ as u32 == WINED3D_RTYPE_TEXTURE_2D
+                        && resource_type as u32 == WINED3D_SHADER_RESOURCE_TEXTURE_3D
+                        && (*texture).resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP == 0
                     {
-                        tex_type_m = WINED3D_SHADER_TEX_2D as wined3d_shader_tex_types;
-                    } else if (*texture).resource.type_ as ::core::ffi::c_uint
-                        == WINED3D_RTYPE_TEXTURE_3D as ::core::ffi::c_uint
-                        && resource_type as ::core::ffi::c_uint
-                            == WINED3D_SHADER_RESOURCE_TEXTURE_2D as ::core::ffi::c_uint
+                        tex_type = WINED3D_SHADER_TEX_2D;
+                    } else if (*texture).resource.type_ as u32 == WINED3D_RTYPE_TEXTURE_3D
+                        && resource_type as u32 == WINED3D_SHADER_RESOURCE_TEXTURE_2D
                     {
-                        tex_type_m = WINED3D_SHADER_TEX_3D as wined3d_shader_tex_types;
+                        tex_type = WINED3D_SHADER_TEX_3D;
                     }
                 }
-                (*args).tex_types = (((*args).tex_types as ::core::ffi::c_uint
-                    | ((tex_type_m as ::core::ffi::c_uint)
-                        << i.wrapping_mul(WINED3D_PSARGS_TEXTYPE_SHIFT as ::core::ffi::c_uint)))
-                    as WORD) as _;
+                (*args).tex_types |= (tex_type as u32)
+                    << i.wrapping_mul(WINED3D_PSARGS_TEXTYPE_SHIFT as u32);
             }
             i = i.wrapping_add(1);
         }
     }
 
-    if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        >= 4 as ::core::ffi::c_int
-    {
-        /* In SM4+ we use dcl_sampler in order to determine if we should use shadow sampler. */
+    if (*shader).reg_maps.shader_version.major as u32 >= 4 {
         (*args).shadow = 0 as WORD;
-        i = 0 as ::core::ffi::c_uint;
-        while i < WINED3D_MAX_FRAGMENT_SAMPLERS as ::core::ffi::c_uint {
+        i = 0;
+        while i < WINED3D_MAX_FRAGMENT_SAMPLERS as u32 {
             (*args).color_fixup[i as usize] = COLOR_FIXUP_IDENTITY;
             i = i.wrapping_add(1);
         }
     } else {
-        i = 0 as ::core::ffi::c_uint;
-        while i < WINED3D_MAX_FRAGMENT_SAMPLERS as ::core::ffi::c_uint {
-            'body: {
-                if (*shader).reg_maps.resource_info[i as usize].type_ as u64 == 0 {
-                    break 'body;
-                }
-
-                view = (*state).shader_resource_view
-                    [WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
+        i = 0;
+        while i < WINED3D_MAX_FRAGMENT_SAMPLERS as u32 {
+            if (*shader).reg_maps.resource_info[i as usize].type_ as u32 != 0 {
+                view = (*state).shader_resource_view[WINED3D_SHADER_TYPE_PIXEL as usize][i as usize];
                 if view.is_null() {
                     (*args).color_fixup[i as usize] = COLOR_FIXUP_IDENTITY;
-                    break 'body;
-                }
-                texture = texture_from_resource((*view).resource);
-
-                if can_use_texture_swizzle(d3d_info, (*texture).resource.format) != 0 {
-                    (*args).color_fixup[i as usize] = COLOR_FIXUP_IDENTITY;
                 } else {
-                    (*args).color_fixup[i as usize] = (*(*texture).resource.format).color_fixup;
-                }
+                    texture = texture_from_resource((*view).resource);
 
-                if ((*texture).resource.format_caps
-                    & WINED3D_FORMAT_CAP_SHADOW as ::core::ffi::c_uint)
-                    != 0
-                {
-                    (*args).shadow = ((*args).shadow as ::core::ffi::c_uint
-                        | ((1 as ::core::ffi::c_uint) << i))
-                        as WORD;
+                    if can_use_texture_swizzle(d3d_info, (*texture).resource.format) != 0 {
+                        (*args).color_fixup[i as usize] = COLOR_FIXUP_IDENTITY;
+                    } else {
+                        (*args).color_fixup[i as usize] =
+                            (*(*texture).resource.format).color_fixup;
+                    }
+
+                    if (*texture).resource.format_attrs & WINED3D_FORMAT_ATTR_SHADOW != 0 {
+                        (*args).shadow = ((*args).shadow as u32
+                            | (1 as u32) << i)
+                            as WORD;
+                    }
                 }
             }
             i = i.wrapping_add(1);
         }
     }
 
-    if (*shader).reg_maps.shader_version.major as ::core::ffi::c_int
-        >= 3 as ::core::ffi::c_int
-    {
+    if (*shader).reg_maps.shader_version.major as u32 >= 3 {
         if position_transformed != 0 {
             (*args).vp_mode = WINED3D_VP_MODE_NONE;
         } else if use_vs(state) != 0 {
@@ -4036,8 +3852,8 @@ pub unsafe extern "C" fn find_ps_compile_args(
         (*args).fog = WINED3D_FFP_PS_FOG_OFF;
     } else {
         (*args).vp_mode = WINED3D_VP_MODE_SHADER;
-        if (*state).render_states[WINED3D_RS_FOGENABLE as usize] != 0 {
-            match (*state).render_states[WINED3D_RS_FOGTABLEMODE as usize] {
+        if (*state).extra_ps_args.fog_enable {
+            match (*state).extra_ps_args.fog_mode as u32 {
                 WINED3D_FOG_NONE | WINED3D_FOG_LINEAR => {
                     (*args).fog = WINED3D_FFP_PS_FOG_LINEAR;
                 }
@@ -4055,105 +3871,84 @@ pub unsafe extern "C" fn find_ps_compile_args(
     }
 
     if (*d3d_info).full_ffp_varyings() == 0 {
-        let vs_0: *const wined3d_shader =
-            (*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize];
+        let vs: *const wined3d_shader = (*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize];
 
         (*args).texcoords_initialized = 0 as WORD;
-        i = 0 as ::core::ffi::c_uint;
-        while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
-            if !vs_0.is_null() {
-                if ((*(*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize])
+        i = 0;
+        while i < WINED3D_MAX_FFP_TEXTURES as u32 {
+            if !vs.is_null() {
+                if (*(*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize])
                     .reg_maps
-                    .output_registers as ::core::ffi::c_uint
-                    & ((1 as ::core::ffi::c_uint) << i))
+                    .output_registers as u32
+                    & ((1 as u32) << i)
                     != 0
                 {
                     (*args).texcoords_initialized =
-                        ((*args).texcoords_initialized as ::core::ffi::c_uint
-                            | ((1 as ::core::ffi::c_uint) << i)) as WORD;
+                        (((*args).texcoords_initialized as u32)
+                            | ((1 as u32) << i)) as WORD;
                 }
             } else {
-                let si: *const wined3d_stream_info = &raw const (*context).stream_info;
-                let coord_idx: ::core::ffi::c_uint = (*state).texture_states[i as usize]
-                    [WINED3D_TSS_TEXCOORD_INDEX as usize];
-
-                if (((*state).texture_states[i as usize]
-                    [WINED3D_TSS_TEXCOORD_INDEX as usize]
-                    >> WINED3D_FFP_TCI_SHIFT as ::core::ffi::c_uint)
-                    & WINED3D_FFP_TCI_MASK as uint32_t)
+                let si: *const wined3d_stream_info = core::ptr::addr_of!((*context).stream_info);
+                let coord_idx: u32 = (*state).extra_ps_args.texcoord_index[i as usize];
+                if ((*state).extra_ps_args.texcoord_index[i as usize] >> WINED3D_FFP_TCI_SHIFT)
+                    & WINED3D_FFP_TCI_MASK
                     != 0
-                    || (coord_idx < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint
-                        && ((*si).use_map as ::core::ffi::c_uint
-                            & ((1 as ::core::ffi::c_uint)
-                                << (WINED3D_FFP_TEXCOORD0 as ::core::ffi::c_uint)
-                                    .wrapping_add(coord_idx)))
-                            != 0)
+                    || (coord_idx < WINED3D_MAX_FFP_TEXTURES as u32
+                        && ((*si).use_map as u32
+                            & ((1 as u32)
+                                << (WINED3D_FFP_TEXCOORD0 as u32).wrapping_add(coord_idx))
+                            != 0))
                 {
                     (*args).texcoords_initialized =
-                        ((*args).texcoords_initialized as ::core::ffi::c_uint
-                            | ((1 as ::core::ffi::c_uint) << i)) as WORD;
+                        (((*args).texcoords_initialized as u32)
+                            | ((1 as u32) << i)) as WORD;
                 }
             }
             i = i.wrapping_add(1);
         }
     } else {
         (*args).texcoords_initialized =
-            wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint) as WORD;
+            wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES) as WORD;
     }
 
     (*args).set_pointsprite(
-        (((*state).render_states[WINED3D_RS_POINTSPRITEENABLE as usize] != 0
-            && (*state).primitive_type as ::core::ffi::c_uint
-                == WINED3D_PT_POINTLIST as ::core::ffi::c_uint)
-            as ::core::ffi::c_int) as DWORD,
+        ((*state).extra_ps_args.point_sprite as i32 != 0
+            && (*state).primitive_type as u32 == WINED3D_PT_POINTLIST as u32)
+            as i32 as DWORD,
     );
 
     if (*d3d_info).ffp_alpha_test() != 0 {
         (*args).set_alpha_test_func(
-            ((WINED3D_CMP_ALWAYS as ::core::ffi::c_int
-                - 1 as ::core::ffi::c_int)) as DWORD,
+            (WINED3D_CMP_ALWAYS - 1) as DWORD,
         );
     } else {
         (*args).set_alpha_test_func(
-            (if (*state).render_states[WINED3D_RS_ALPHATESTENABLE as usize] != 0 {
-                wined3d_sanitize_cmp_func(
-                    (*state).render_states[WINED3D_RS_ALPHAFUNC as usize]
-                        as wined3d_cmp_func,
-                ) as ::core::ffi::c_uint
-            } else {
-                WINED3D_CMP_ALWAYS as ::core::ffi::c_uint
-            })
-            .wrapping_sub(1 as ::core::ffi::c_uint) as DWORD,
+            ((*state).extra_ps_args.alpha_func as u32)
+                .wrapping_sub(1 as u32) as DWORD,
         );
     }
 
     if (*d3d_info).emulated_flatshading() != 0 {
-        (*args).set_flatshading(
-            (((*state).render_states[WINED3D_RS_SHADEMODE as usize]
-                == WINED3D_SHADE_FLAT as ::core::ffi::c_uint)
-                as ::core::ffi::c_int) as DWORD,
-        );
+        (*args).set_flatshading((*state).extra_ps_args.flat_shading as DWORD);
     }
 
-    i = 0 as ::core::ffi::c_uint;
+    i = 0;
     while (i as usize) < ARRAY_SIZE!((*state).fb.render_targets) as usize {
         let rtv: *mut wined3d_rendertarget_view = (*state).fb.render_targets[i as usize];
         if !rtv.is_null()
-            && (*(*rtv).format).id as ::core::ffi::c_uint
-                == WINED3DFMT_A8_UNORM as ::core::ffi::c_uint
+            && (*(*rtv).format).id as u32 == WINED3DFMT_A8_UNORM as u32
             && is_identity_fixup((*(*rtv).format).color_fixup) == 0
         {
             (*args).set_rt_alpha_swizzle(
-                (*args).rt_alpha_swizzle()
-                    | (((1 as ::core::ffi::c_uint) << i) as DWORD),
+                (*args).rt_alpha_swizzle() | ((1 as u32) << i) as DWORD,
             );
         }
         i = i.wrapping_add(1);
     }
 
     (*args).set_dual_source_blend(
-        ((!(*state).blend_state.is_null() && (*(*state).blend_state).dual_source != 0)
-            as ::core::ffi::c_int) as DWORD,
+        ((!(*state).blend_state.is_null()) && (*(*state).blend_state).dual_source != 0) as i32
+            as DWORD,
     );
 }
 

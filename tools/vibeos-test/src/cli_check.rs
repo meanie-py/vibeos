@@ -793,9 +793,21 @@ pub fn source_lints(
         run_many(Some(run), repo, &ported, python)
     };
     let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
+    // A gate whose build of an arch failed names it here (gate_child::check), so a rule
+    // that cannot judge that build is not a second, misleading red (verdict::classify).
+    let unbuilt: Vec<&str> = env
+        .get("VIBEOS_GATE_UNBUILT")
+        .map(|v| v.split(',').filter(|a| !a.is_empty()).collect())
+        .unwrap_or_default();
     let items: Vec<Value> = todo
         .iter()
-        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok))
+        .map(|s| {
+            let mut v = item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok);
+            if !unbuilt.is_empty() {
+                v["unjudged_arches"] = json!(unbuilt);
+            }
+            v
+        })
         .collect();
     let verdicts = verdicts(repo, "classify", &items)?;
     let verdicts = verdicts.as_array().cloned().unwrap_or_default();

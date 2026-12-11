@@ -419,8 +419,23 @@ pub fn render_jobs(state: &Value) -> String {
             1 => String::new(),
             n => format!(" cpus={n}"),
         };
+        // The head the whole queue is draining for (host-jobs marks it), and a learned profile
+        // discounted because a different build of the tool wrote it: the two facts that
+        // explain a long stall without reading ticket files.
+        let gib_of = |k: &str| row[k].as_f64().map(|v| v / 1_048_576.0);
+        let mut why = String::new();
+        if row["oversize_head"] == true {
+            why.push_str(&format!(
+                " OVERSIZE-HEAD {:.1}G, the fleet drains for it (profile {})",
+                gib_of("memory_kib").unwrap_or(0.0),
+                py_str(&row["profile"]),
+            ));
+        }
+        if let Some(old) = gib_of("stale_profile_kib") {
+            why.push_str(&format!(" stale-tool profile {old:.1}G discounted"));
+        }
         lines.push(format!(
-            "  {} {}{cpus} pid={} owner={} {} {}",
+            "  {} {}{cpus} pid={} owner={} {} {}{why}",
             py_str(&row["state"]),
             py_str(&row["kind"]),
             py_str(&row["pid"]),
@@ -2005,7 +2020,23 @@ fn untag_paths(args: &Value) -> Value {
     }
 }
 
+/// The job class a command run in `repo` defaults to when the caller set none. The
+/// integration worktree is the one session that lands on master, so everything it runs is
+/// integration work. Before this, `land`'s children got the class from cli_land but the
+/// integrator's own standalone `check` ran as "interactive": on 2026-12-10 it queued 30
+/// min for admission behind lane jobs (job-metrics-kept.jsonl, 06:15:08) where the same
+/// check inside a land queued about 1 min.
+fn default_job_class(repo: &Path, current: Option<&str>) -> Option<&'static str> {
+    let integration = repo.file_name().is_some_and(|n| n == "vibeos-integration");
+    (current.is_none() && integration).then_some("integration")
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
+    // Set in the process env, so every child (host-jobs tickets, boot permits, the build
+    // door) inherits it exactly as if the caller had exported it.
+    if let Some(class) = default_job_class(repo, std::env::var("VIBEOS_JOB_CLASS").ok().as_deref()) {
+        std::env::set_var("VIBEOS_JOB_CLASS", class);
+    }
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
     heal(repo, &policy_dir, &hostlock_dir(&env));
@@ -2120,6 +2151,16 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_integration_worktree_defaults_to_the_integration_class() {
+        let lane = Path::new("/home/x/vibeos-lint");
+        let integ = Path::new("/home/x/vibeos-integration");
+        assert_eq!(default_job_class(integ, None), Some("integration"));
+        assert_eq!(default_job_class(integ, Some("background")), None, "an explicit class wins");
+        assert_eq!(default_job_class(lane, None), None, "a lane keeps the broker's default");
+        assert_eq!(default_job_class(Path::new("/home/x/vibeos-integration-old"), None), None);
+    }
+
+    #[test]
     fn policy_blockers_see_both_front_doors_by_exact_argv() {
         let a = |v: &[&'static str]| v.iter().map(|s| s.as_bytes()).collect::<Vec<&[u8]>>();
         assert!(is_cli_process(&a(&["python3", "-m", "tests.qemu.cli", "smoke"])));
@@ -2141,6 +2182,25 @@ mod tests {
         assert_eq!(out["arches"], json!(["i386"]));
         let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
         assert_eq!(listed["worktree"], json!(["/a", "/b"]));
+    }
+
+    #[test]
+    fn an_oversize_head_and_a_discounted_profile_are_named() {
+        let state = json!({
+            "cpu_slots": 8, "link_slots": 2, "legacy_adjusted_cpu_slots": 8,
+            "jobs": [
+                {"state":"waiting","kind":"lint","pid":11,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 15_623_782,"profile":"5cb77dd9","oversize_head":true},
+                {"state":"waiting","kind":"lint","pid":12,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 6_291_456,"stale_profile_kib": 15_623_782},
+            ],
+        });
+        let text = render_jobs(&state);
+        assert!(
+            text.contains("OVERSIZE-HEAD 14.9G, the fleet drains for it (profile 5cb77dd9)"),
+            "{text}"
+        );
+        assert!(text.contains("pid=12 owner=9 integration /r stale-tool profile 14.9G discounted"), "{text}");
     }
 
     #[test]

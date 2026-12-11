@@ -581,7 +581,7 @@ runs it.
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources
   that branch on the version. Last, because a program that sees 10.0 stops taking its
-  XP fallback. The audit is done (`version-flip-audit.md`, 2026-10-17): we report 5.2 build
+  XP fallback. The audit is done (`archive/version-flip-audit.md`, 2026-10-17): we report 5.2 build
   3790 today; 11 checks break at 10.0, starting with three `& 0x3FFF` build masks that turn
   22000 into 5616, and ntdll records the LOWEST supportedOS GUID, which cannot answer the
   manifest rule. **Phases 1-2 done 2026-10-17** (inert at 5.2): the version-independent
@@ -869,7 +869,7 @@ ntoskrnl work, and it's mostly the sandbox.
 
 ### The sandbox: the contract, not Windows' internals
 
-Progress, step by step: [chrome-sandbox-quest.md](chrome-sandbox-quest.md).
+Progress, step by step: [chrome-sandbox-quest.md](active-lanes/chrome-sandbox-quest.md).
 
 Chrome's sandbox has the same shape on Windows and Linux: a privileged **broker** plus a
 restricted **target**, with blocked calls forwarded to the broker. **Chrome writes the
@@ -1026,6 +1026,27 @@ directly is the working path; a faster guest (KVM) would settle it. Also seen tw
 memory during a Chrome run (win32k "Not enough memory to allocate a message"); the sweep's
 `memwatch SECS` now prints memory, the top pool tags and the top processes every SECS, so the next
 occurrence says what grew.
+
+### Rung 3 status (2026-12-10): PASSES, a normal Chrome window paints a page
+
+Ladder rung 3 (a window, `--no-sandbox --disable-gpu`) is sweep Run W in
+`tools/payloads/chrome/commands.txt`. `winwatch` starts Chrome on `chrome-pages/window.html`,
+waits for the title the page's script sets (`vibeos-js-ran-42`), samples the window's pixels
+off the screen and prints them over serial as `[WINWATCH-IMG]` rows;
+`tools/payloads/chrome/winshot.py <serial.log> <out.png>` rebuilds the picture. In
+`20261210-050135-Fr7BJB-smoke-amd64` it shows the whole browser: the tab strip, the toolbar and
+address bar, the infobars, and the page with its script-written "js ran: 42". Three things
+stood in the way:
+- **dwrite's system font fallback.** The translation compared its 32-bit `~0u` marker as a
+  64-bit `!0`, so the first UI string crashed the browser. Fixed, with a modrun suite.
+- **DirectComposition.** We report Windows 11, so Chrome's software compositor wants a WARP
+  D3D11 device plus DComp, and CHECKs when they fail. The rung passes
+  `--disable-direct-composition`, which takes Chrome's GDI path, until the real thing exists
+  (roadmap bug registry).
+- **The harness.** DbgPrint keeps ~512 bytes of a message, which cut the picture rows; the
+  sweep's `emit` now hands long lines over in pieces.
+
+The numbering below predates the ladder above: the sandbox is ladder rung 4.
 
 ### The sandbox (rung 3): a quest, not a fix
 

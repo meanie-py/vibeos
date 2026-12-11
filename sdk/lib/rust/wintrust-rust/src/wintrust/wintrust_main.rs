@@ -639,7 +639,7 @@ unsafe extern "system" fn WINTRUST_CertVerifyObjTrust(data: *mut CRYPT_PROVIDER_
             .offset(TRUSTERROR_STEP_FINAL_OBJPROV as isize) = GetLastError();
     }
 
-    TRACE!("returning %ld (%08lx)\n", if ret != 0 { 0 } else { 1 }, *(*data).padwTrustStepErrors.offset(32 as isize));
+    TRACE!("returning %ld (%08lx)\n", if ret != 0 { 0 as LONG } else { 1 }, *(*data).padwTrustStepErrors.offset(32 as isize));
 
     return if ret != 0 { S_OK } else { S_FALSE };
 }

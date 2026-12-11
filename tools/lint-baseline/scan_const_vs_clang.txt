@@ -1,3 +1,4 @@
+const-vs-clang undecidable arch scope: sdk/lib/rust/cnt-rust/src/cabi/printf_shells.rs
 sdk/lib/rust/fltmc-rust/src/prelude.rs: const-vs-clang fltmc-rust: cannot probe its C twin (base/applications/fltmc/fltmc.cpp): base/applications/fltmc/fltmc.cpp on i386: base/applications/fltmc/fltmc.cpp:20:10: fatal error: 'atlstr.h' file not found
 sdk/lib/rust/iphlpapi-rust/src/iphlpapi/luid.rs:37: const-vs-clang iphlpapi-rust NET_IF_ACCESS_POINT_TO_POINT: u32 = 3 (rust) but the C compiles it to 2 (dll/win32/iphlpapi/address.c, defined in sdk/include/psdk/ifdef.h; flags derived from its CMakeLists)
 sdk/lib/rust/oleaut32-rust/src/consts.rs:112: const-vs-clang oleaut32-rust VARIANT_TRUE: u32 = 0xFFFF (rust) but the C compiles it to 0xFFFFFFFF (dll/win32/oleaut32/connpt.c, defined in build-i386/sdk/include/psdk/wtypes.h)

@@ -23,6 +23,7 @@ pub type shader_validator_cb = Option<unsafe extern "system" fn(
 ) -> HRESULT>;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct IDirect3DShaderValidator9 {
     pub vtbl: *const IDirect3DShaderValidator9Vtbl,
 }

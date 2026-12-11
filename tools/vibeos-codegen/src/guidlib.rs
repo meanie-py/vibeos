@@ -113,6 +113,19 @@ pub fn archive_members(path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
 
 /// The external 16-byte data symbols of one COFF object.
 pub fn object_guids(member: &str, obj: &[u8]) -> Result<Vec<(String, [u8; 16])>, String> {
+    Ok(object_data(member, obj, &[16])?
+        .into_iter()
+        .map(|(n, b)| (n, b.try_into().expect("16 bytes")))
+        .collect())
+}
+
+/// The external data symbols of one COFF object whose size is one of `sizes` (anything else is
+/// an error): 16 for a GUID; `guid-port` also admits 20, a `DEFINE_DEVPROPKEY` (GUID + pid).
+pub fn object_data(
+    member: &str,
+    obj: &[u8],
+    sizes: &[usize],
+) -> Result<Vec<(String, Vec<u8>)>, String> {
     let machine = u16_at(obj, 0)?;
     let nsect = u16_at(obj, 2)? as usize;
     if machine == 0 && nsect == 0xffff {
@@ -214,16 +227,18 @@ pub fn object_guids(member: &str, obj: &[u8]) -> Result<Vec<(String, [u8; 16])>,
                 .map(|(v, _)| *v)
                 .find(|v| v > value)
                 .unwrap_or(sect.size);
-            if end - value != 16 {
-                return Err(format!(
-                    "{member}: {name} spans {} bytes, not a GUID's 16",
-                    end - value
-                ));
+            let size = end - value;
+            if !sizes.contains(&size) {
+                return Err(if sizes == [16] {
+                    format!("{member}: {name} spans {size} bytes, not a GUID's 16")
+                } else {
+                    format!("{member}: {name} spans {size} bytes, not one of {sizes:?}")
+                });
             }
             let at = sect.ptr + value;
-            let bytes: [u8; 16] = obj
-                .get(at..at + 16)
-                .and_then(|b| b.try_into().ok())
+            let bytes: Vec<u8> = obj
+                .get(at..at + size)
+                .map(<[u8]>::to_vec)
                 .ok_or_else(|| format!("{member}: {name} data out of range"))?;
             // i386 decorates C names with a leading underscore; Rust's #[no_mangle] adds it back.
             let plain = if machine == IMAGE_FILE_MACHINE_I386 {

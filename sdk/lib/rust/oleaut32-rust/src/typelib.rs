@@ -1952,3 +1952,36 @@ pub unsafe extern "system" fn UnRegisterTypeLibForUser(
 //   dispcall   DispCallFunc + per-arch call_method asm
 //   typecomp   CreateDispTypeInfo + ITypeComp impl         (C ~8792–9040)
 //   writer     ICreateTypeLib2/ICreateTypeInfo2 + WMSFT    (C ~9043–11651))
+
+// The SLTG records are read straight out of the typelib bytes, so a layout drift misparses
+// silently. Sizes and offsets measured with clang from dll/win32/oleaut32/typelib.h at
+// wine-11.19 (packed, so arch-independent). That sync removed `small_no`, renamed
+// `more_bytes` to `hlpstr_len` and added `typekind` in SLTG_OtherTypeInfo; regenerate these
+// numbers from the header if it moves again.
+const _: () = {
+    use core::mem::{offset_of, size_of};
+    assert!(size_of::<SLTG_Header>() == 36);
+    assert!(size_of::<SLTG_BlkEntry>() == 8);
+    assert!(size_of::<SLTG_Magic>() == 13);
+    assert!(size_of::<SLTG_Index>() == 11);
+    assert!(size_of::<SLTG_Pad9>() == 9);
+    assert!(size_of::<SLTG_LibBlk>() == 46);
+    assert!(size_of::<SLTG_OtherTypeInfo>() == 36);
+    assert!(size_of::<SLTG_TypeInfoHeader>() == 34);
+    assert!(size_of::<SLTG_TypeInfoTail>() == 54);
+    assert!(size_of::<SLTG_MemberHeader>() == 9);
+    assert!(size_of::<SLTG_EnumItem>() == 18);
+    assert!(size_of::<SLTG_Function>() == 24);
+    assert!(size_of::<SLTG_RefInfo>() == 82);
+    assert!(size_of::<SLTG_UnknownRefInfo>() == 8);
+    assert!(size_of::<SLTG_ImplInfo>() == 22);
+    assert!(size_of::<SLTG_Variable>() == 20);
+    assert!(offset_of!(SLTG_OtherTypeInfo, res1a) == 4);
+    assert!(offset_of!(SLTG_OtherTypeInfo, name_offs) == 6);
+    assert!(offset_of!(SLTG_OtherTypeInfo, hlpstr_len) == 8);
+    assert!(offset_of!(SLTG_OtherTypeInfo, res20) == 10);
+    assert!(offset_of!(SLTG_OtherTypeInfo, helpcontext) == 12);
+    assert!(offset_of!(SLTG_OtherTypeInfo, res26) == 16);
+    assert!(offset_of!(SLTG_OtherTypeInfo, uuid) == 18);
+    assert!(offset_of!(SLTG_OtherTypeInfo, typekind) == 34);
+};

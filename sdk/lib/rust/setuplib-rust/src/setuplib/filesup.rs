@@ -1283,3 +1283,49 @@ pub unsafe extern "C" fn GetNtDevicePathOfDriveNumber(
         DRIVE_UNKNOWN as UCHAR
     };
 }
+
+/// Upstream f94c10416ee: set a file's attributes (setup marks freeldr.sys and rosload.exe
+/// SYSTEM | HIDDEN | READONLY, as Windows 2003 does NTLDR). A zero time field is left as is.
+#[no_mangle]
+pub unsafe extern "C" fn SetupSetFileAttributes(Path: PCWSTR, FileAttributes: ULONG) -> NTSTATUS {
+    let mut FileName: UNICODE_STRING = core::mem::zeroed();
+    let mut BasicInfo: FILE_BASIC_INFORMATION = core::mem::zeroed();
+    let mut ObjectAttributes: OBJECT_ATTRIBUTES = core::mem::zeroed();
+    let mut IoStatusBlock: IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut FileHandle: HANDLE = core::ptr::null_mut();
+    let mut Status: NTSTATUS;
+
+    RtlInitUnicodeString(&mut FileName, Path);
+    InitializeObjectAttributes!(
+        &mut ObjectAttributes,
+        &mut FileName,
+        OBJ_CASE_INSENSITIVE,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+
+    Status = NtOpenFile(
+        &mut FileHandle,
+        FILE_WRITE_ATTRIBUTES | SYNCHRONIZE,
+        &mut ObjectAttributes,
+        &mut IoStatusBlock,
+        FILE_SHARE_READ,
+        FILE_NO_INTERMEDIATE_BUFFERING | FILE_SEQUENTIAL_ONLY | FILE_SYNCHRONOUS_IO_NONALERT
+            | FILE_NON_DIRECTORY_FILE,
+    );
+    if NT_SUCCESS!(Status) == 0 {
+        return Status;
+    }
+
+    BasicInfo.FileAttributes = FileAttributes;
+    Status = NtSetInformationFile(
+        FileHandle,
+        &mut IoStatusBlock,
+        &mut BasicInfo as *mut _ as *mut core::ffi::c_void,
+        core::mem::size_of::<FILE_BASIC_INFORMATION>() as u32,
+        FileBasicInformation,
+    );
+
+    NtClose(FileHandle);
+    Status
+}

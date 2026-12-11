@@ -28,8 +28,8 @@ use core::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::com::{
     failed, internal_add_ref, internal_query_interface, internal_release, module_lock,
-    module_lock_count, module_unlock, CComObjectRootEx, ComMapEntry, ComObject, E_OUTOFMEMORY,
-    E_POINTER, HRESULT, S_OK,
+    module_lock_count, module_unlock, CComObjectRootEx, ComMapEntry, ComObject, E_NOINTERFACE,
+    E_OUTOFMEMORY, E_POINTER, HRESULT, S_OK,
 };
 use crate::registrar::{hresult_from_win32, RegObject};
 
@@ -149,8 +149,12 @@ pub unsafe extern "system" fn creator<T: CoClass>(
     if !pv.is_null() {
         return CLASS_E_NOAGGREGATION; // CComFailCreator
     }
-    // CComCreator<CComObject<T>>: construct, FinalConstruct (a failure is already destroyed),
-    // then the interface asked for; an object nobody holds is deleted.
+    create_plain::<T>(riid, ppv)
+}
+
+/// `CComCreator<CComObject<T>>`: construct, FinalConstruct (a failure is already destroyed),
+/// then the interface asked for; an object nobody holds is deleted.
+unsafe fn create_plain<T: CoClass>(riid: *const c_void, ppv: *mut *mut c_void) -> HRESULT {
     let mut p: *mut T = core::ptr::null_mut();
     let hr = T::create_instance(&mut p);
     if failed(hr) {
@@ -159,6 +163,139 @@ pub unsafe extern "system" fn creator<T: CoClass>(
     let hr = T::query_interface(p, riid, ppv);
     if failed(hr) {
         T::destroy(p);
+    }
+    hr
+}
+
+// ---- CComAggObject<T> ----------------------------------------------------------------------
+
+/// A class `DECLARE_AGGREGATABLE` makes: past [`CoClass`], how `CComAggObject<T>` builds and
+/// walks the contained object. `cpp_app` renders it; the contained object's own IUnknown
+/// delegates to `CComObjectRootEx::m_pOuterUnknown` once that is set.
+pub trait Aggregatable: CoClass {
+    /// `CComAggObject<T>(pv)` + FinalConstruct: [`ComObject::create_instance`] with the
+    /// controlling unknown stored BEFORE FinalConstruct, as the C++ constructor does.
+    unsafe fn create_aggregated(outer: *mut c_void, pp: *mut *mut Self) -> HRESULT;
+    /// `m_contained._InternalQueryInterface`: the COM map itself, not the outer's. The
+    /// pointer it hands out AddRefs through the contained IUnknown, i.e. the outer.
+    unsafe fn inner_query_interface(p: *mut Self, riid: *const c_void, ppv: *mut *mut c_void)
+        -> HRESULT;
+}
+
+/// `CComAggObject<T>`'s own part: the NON-delegating IUnknown the outer holds, with the
+/// aggregate's count, over the contained object.
+///
+/// ReactOS's atlcom.h diverges from ATL twice here, and this follows ATL. Its CComAggObject
+/// DERIVES from `contained` as well as holding `m_contained`, so it constructs a second,
+/// unused T; and its `QueryInterface(IID_IUnknown)` hands out `this` without an AddRef, so the
+/// count stays 0 after creation, the outer's eventual Release takes it to -1, and the object
+/// is never freed (explorer's taskbar site, the one caller, leaks its band site that way).
+/// Here there is one T and the inner unknown counts the reference it hands out.
+#[repr(C)]
+struct AggObject {
+    vtbl: *const AggVtbl,
+    root: CComObjectRootEx,
+    obj: *mut c_void,
+    qi: unsafe fn(*mut c_void, *const c_void, *mut *mut c_void) -> HRESULT,
+    destroy: unsafe fn(*mut c_void),
+}
+
+#[repr(C)]
+struct AggVtbl {
+    QueryInterface:
+        unsafe extern "system" fn(*mut AggObject, *const c_void, *mut *mut c_void) -> HRESULT,
+    AddRef: unsafe extern "system" fn(*mut AggObject) -> u32,
+    Release: unsafe extern "system" fn(*mut AggObject) -> u32,
+}
+
+static AGG_VTBL: AggVtbl =
+    AggVtbl { QueryInterface: agg_query_interface, AddRef: agg_add_ref, Release: agg_release };
+
+unsafe extern "system" fn agg_query_interface(
+    this: *mut AggObject,
+    riid: *const c_void,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    *ppv = core::ptr::null_mut();
+    if riid.is_null() {
+        return E_NOINTERFACE;
+    }
+    if guid_eq(riid, IID_IUNKNOWN.as_ptr() as *const c_void) {
+        *ppv = this as *mut c_void;
+        agg_add_ref(this);
+        return S_OK;
+    }
+    ((*this).qi)((*this).obj, riid, ppv)
+}
+
+unsafe extern "system" fn agg_add_ref(this: *mut AggObject) -> u32 {
+    internal_add_ref(core::ptr::addr_of_mut!((*this).root))
+}
+
+/// `delete this` at 0: the contained object's destructor (FinalRelease, the module Unlock
+/// CComAggObject's own destructor does) and then the aggregate's memory.
+unsafe extern "system" fn agg_release(this: *mut AggObject) -> u32 {
+    let n = internal_release(core::ptr::addr_of_mut!((*this).root));
+    if n == 0 {
+        ((*this).destroy)((*this).obj);
+        free(this as *mut c_void);
+    }
+    n
+}
+
+unsafe fn agg_inner_qi<T: Aggregatable>(
+    p: *mut c_void,
+    riid: *const c_void,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    T::inner_query_interface(p as *mut T, riid, ppv)
+}
+
+unsafe fn agg_destroy<T: Aggregatable>(p: *mut c_void) {
+    T::destroy(p as *mut T)
+}
+
+/// `DECLARE_AGGREGATABLE(T)`'s `_CreatorClass::CreateInstance`:
+/// `CComCreator2<CComCreator<CComObject<T>>, CComCreator<CComAggObject<T>>>`. Without an
+/// outer unknown it is [`creator`]'s plain object; with one, a `CComAggObject<T>` whose
+/// requested interface (the outer asks for IID_IUnknown, getting the inner unknown) is the
+/// result, deleted if that QueryInterface fails.
+pub unsafe extern "system" fn agg_creator<T: Aggregatable>(
+    pv: *mut c_void,
+    riid: *const c_void,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    if ppv.is_null() {
+        return E_POINTER;
+    }
+    *ppv = core::ptr::null_mut();
+    if pv.is_null() {
+        return create_plain::<T>(riid, ppv);
+    }
+    let agg = calloc(1, core::mem::size_of::<AggObject>()) as *mut AggObject;
+    if agg.is_null() {
+        return E_OUTOFMEMORY;
+    }
+    let mut p: *mut T = core::ptr::null_mut();
+    let hr = T::create_aggregated(pv, &mut p);
+    if failed(hr) {
+        free(agg as *mut c_void);
+        return hr;
+    }
+    agg.write(AggObject {
+        vtbl: &AGG_VTBL,
+        root: CComObjectRootEx::default(),
+        obj: p as *mut c_void,
+        qi: agg_inner_qi::<T>,
+        destroy: agg_destroy::<T>,
+    });
+    let hr = agg_query_interface(agg, riid, ppv);
+    if failed(hr) {
+        agg_destroy::<T>(p as *mut c_void);
+        free(agg as *mut c_void);
     }
     hr
 }
@@ -556,10 +693,19 @@ mod tests {
     static CLSID_FOO: [u8; 16] = [3; 16];
     static CLSID_BAR: [u8; 16] = [4; 16];
 
+    // The contained IUnknown cpp_app renders for an aggregatable class: the outer's, once set.
     unsafe extern "system" fn add_ref(p: *mut c_void) -> u32 {
+        let outer = (*(p as *mut Obj)).root.m_pOuterUnknown;
+        if !outer.is_null() {
+            return crate::com::com_add_ref(outer);
+        }
         internal_add_ref(core::ptr::addr_of_mut!((*(p as *mut Obj)).root))
     }
     unsafe extern "system" fn release(p: *mut c_void) -> u32 {
+        let outer = (*(p as *mut Obj)).root.m_pOuterUnknown;
+        if !outer.is_null() {
+            return crate::com::com_release(outer);
+        }
         let n = internal_release(core::ptr::addr_of_mut!((*(p as *mut Obj)).root));
         if n == 0 {
             <Obj as CoClass>::destroy(p as *mut Obj);
@@ -590,12 +736,94 @@ mod tests {
             free(p as *mut c_void);
         }
     }
+    impl Aggregatable for Obj {
+        unsafe fn create_aggregated(outer: *mut c_void, pp: *mut *mut Self) -> HRESULT {
+            let hr = Obj::create_instance(pp);
+            (**pp).root.m_pOuterUnknown = outer;
+            hr
+        }
+        unsafe fn inner_query_interface(
+            p: *mut Self,
+            riid: *const c_void,
+            ppv: *mut *mut c_void,
+        ) -> HRESULT {
+            <Obj as CoClass>::query_interface(p, riid, ppv)
+        }
+    }
+
+    // The module lock count is process-wide: tests that measure it take turns.
+    static MODULE_LOCK_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    // A controlling unknown that only counts.
+    #[repr(C)]
+    struct Outer {
+        vt: *const [unsafe extern "system" fn(*mut c_void) -> u32; 3],
+        refs: u32,
+    }
+    unsafe extern "system" fn outer_add_ref(p: *mut c_void) -> u32 {
+        (*(p as *mut Outer)).refs += 1;
+        (*(p as *mut Outer)).refs
+    }
+    unsafe extern "system" fn outer_release(p: *mut c_void) -> u32 {
+        (*(p as *mut Outer)).refs -= 1;
+        (*(p as *mut Outer)).refs
+    }
+    static OUTER_VT: [unsafe extern "system" fn(*mut c_void) -> u32; 3] =
+        [unused, outer_add_ref, outer_release];
+
+    #[test]
+    fn an_aggregated_object_counts_on_its_outer_and_dies_with_the_inner_unknown() {
+        let _g = MODULE_LOCK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            let locks = module_lock_count();
+            let mut outer = Outer { vt: &OUTER_VT, refs: 1 };
+            let pouter = &mut outer as *mut Outer as *mut c_void;
+            // The outer asks for the inner unknown, which holds the aggregate's one reference.
+            let mut inner: *mut c_void = core::ptr::null_mut();
+            let hr = agg_creator::<Obj>(pouter, IID_IUNKNOWN.as_ptr() as _, &mut inner);
+            assert_eq!(hr, S_OK);
+            assert!(!inner.is_null());
+            assert_eq!(module_lock_count(), locks + 1);
+            assert_eq!(outer.refs, 1, "creating the aggregate must not count on the outer");
+            // An interface through the inner unknown is the contained object's, counted on
+            // the outer; releasing it goes back to the outer too.
+            let mut foo: *mut c_void = core::ptr::null_mut();
+            assert_eq!(com_qi(inner, IID_IFOO.as_ptr() as _, &mut foo), S_OK);
+            assert_eq!(outer.refs, 2);
+            assert_eq!(crate::com::com_release(foo), 1);
+            // IID_IUnknown through the inner is the inner itself, counted.
+            let mut again: *mut c_void = core::ptr::null_mut();
+            assert_eq!(com_qi(inner, IID_IUNKNOWN.as_ptr() as _, &mut again), S_OK);
+            assert_eq!(again, inner);
+            assert_eq!(crate::com::com_release(inner), 1);
+            assert_eq!(module_lock_count(), locks + 1);
+            assert_eq!(crate::com::com_release(inner), 0);
+            assert_eq!(module_lock_count(), locks, "the last inner Release destroys it");
+            assert_eq!(outer.refs, 1);
+            // A failed QueryInterface deletes the aggregate it built.
+            let mut none: *mut c_void = core::ptr::null_mut();
+            let hr = agg_creator::<Obj>(pouter, [1u8; 16].as_ptr() as _, &mut none);
+            assert_eq!((hr, none), (E_NOINTERFACE, core::ptr::null_mut()));
+            assert_eq!(module_lock_count(), locks);
+            // No outer: the plain CComObject<T>, as creator::<T> builds it.
+            let mut plain: *mut c_void = core::ptr::null_mut();
+            assert_eq!(agg_creator::<Obj>(core::ptr::null_mut(), IID_IFOO.as_ptr() as _, &mut plain), S_OK);
+            assert_eq!(crate::com::com_release(plain), 0);
+            assert_eq!(module_lock_count(), locks);
+        }
+    }
+
+    unsafe fn com_qi(p: *mut c_void, riid: *const c_void, ppv: *mut *mut c_void) -> HRESULT {
+        crate::com::com_query_interface(p, riid, ppv)
+    }
+
     unsafe extern "system" fn no_registry(_b: i32) -> HRESULT {
         S_OK
     }
 
     #[test]
     fn class_object_lifecycle_tracks_the_module_lock() {
+        let _g = MODULE_LOCK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let map = [
             ObjMapEntry::new(CLSID_FOO.as_ptr() as *const c_void, no_registry, creator::<Obj>),
             ObjMapEntry::END,

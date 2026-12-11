@@ -288,11 +288,10 @@ unsafe fn IPropertyStorage_fnReadMultiple(
     rgpspec: *const PROPSPEC,
     rgpropvar: *mut PROPVARIANT,
 ) -> HRESULT {
-    let This = impl_from_IPropertyStorage(iface);
-    let mut hr: HRESULT = S_OK;
+    let This: *mut PropertyStorage_impl = impl_from_IPropertyStorage(iface);
+    let mut hr: HRESULT = S_FALSE;
+    let mut prop: *mut PROPVARIANT;
     let mut i: ULONG;
-
-    TRACE!(b"(%p, %d, %p, %p)\n\0".as_ptr() as LPCSTR, iface, cpspec, rgpspec, rgpropvar);
 
     if cpspec == 0 {
         return S_FALSE;
@@ -300,57 +299,53 @@ unsafe fn IPropertyStorage_fnReadMultiple(
     if rgpspec.is_null() || rgpropvar.is_null() {
         return E_INVALIDARG;
     }
-    EnterCriticalSection(core::ptr::addr_of_mut!((*This).cs));
+    EnterCriticalSection(&raw mut (*This).cs);
     i = 0;
     while i < cpspec {
         PropVariantInit(rgpropvar.add(i as usize));
         if (*rgpspec.add(i as usize)).ulKind == PRSPEC_LPWSTR {
-            let prop = PropertyStorage_FindPropertyByName(
+            prop = PropertyStorage_FindPropertyByName(
                 This,
-                (*rgpspec.add(i as usize)).__bindgen_anon_1.lpwstr,
+                (*rgpspec.add(i as usize)).__bindgen_anon_1.lpwstr as LPCWSTR,
             );
-
-            if !prop.is_null() {
-                PropertyStorage_PropVariantCopy(
-                    rgpropvar.add(i as usize),
-                    prop,
-                    GetACP(),
-                    (*This).codePage,
-                );
-            }
         } else {
             match (*rgpspec.add(i as usize)).__bindgen_anon_1.propid {
                 PID_CODEPAGE => {
                     (*rgpropvar.add(i as usize)).vt = VT_I2 as VARTYPE;
-                    (*rgpropvar.add(i as usize)).__bindgen_anon_1.iVal = (*This).codePage as i16;
+                    (*rgpropvar.add(i as usize)).__bindgen_anon_1.iVal =
+                        (*This).codePage as SHORT;
+                    prop = core::ptr::null_mut();
+                    hr = S_OK;
                 }
                 PID_LOCALE => {
                     (*rgpropvar.add(i as usize)).vt = VT_I4 as VARTYPE;
-                    (*rgpropvar.add(i as usize)).__bindgen_anon_1.lVal = (*This).locale as i32;
+                    (*rgpropvar.add(i as usize)).__bindgen_anon_1.lVal =
+                        (*This).locale as LONG;
+                    prop = core::ptr::null_mut();
+                    hr = S_OK;
                 }
                 _ => {
-                    let prop = PropertyStorage_FindProperty(
+                    prop = PropertyStorage_FindProperty(
                         This,
-                        (*rgpspec.add(i as usize)).__bindgen_anon_1.propid,
+                        (*rgpspec.add(i as usize)).__bindgen_anon_1.propid as DWORD,
                     );
-
-                    if !prop.is_null() {
-                        PropertyStorage_PropVariantCopy(
-                            rgpropvar.add(i as usize),
-                            prop,
-                            GetACP(),
-                            (*This).codePage,
-                        );
-                    } else {
-                        hr = S_FALSE;
-                    }
                 }
             }
         }
-        i += 1;
+
+        if !prop.is_null() {
+            PropertyStorage_PropVariantCopy(
+                rgpropvar.add(i as usize),
+                prop,
+                GetACP(),
+                (*This).codePage,
+            );
+            hr = S_OK;
+        }
+        i = i.wrapping_add(1);
     }
-    LeaveCriticalSection(core::ptr::addr_of_mut!((*This).cs));
-    hr
+    LeaveCriticalSection(&raw mut (*This).cs);
+    return hr;
 }
 
 } // stdmethod!
@@ -910,10 +905,8 @@ unsafe fn IPropertyStorage_fnCommit(
     iface: *mut IPropertyStorage,
     grfCommitFlags: DWORD,
 ) -> HRESULT {
-    let This = impl_from_IPropertyStorage(iface);
-    let hr: HRESULT;
-
-    TRACE!(b"(%p, 0x%08x)\n\0".as_ptr() as LPCSTR, iface, grfCommitFlags);
+    let This: *mut PropertyStorage_impl = impl_from_IPropertyStorage(iface);
+    let mut hr: HRESULT;
 
     if ((*This).grfMode & STGM_READWRITE) == 0 {
         return STG_E_ACCESSDENIED;
@@ -921,11 +914,14 @@ unsafe fn IPropertyStorage_fnCommit(
     EnterCriticalSection(core::ptr::addr_of_mut!((*This).cs));
     if (*This).dirty != 0 {
         hr = PropertyStorage_WriteToStream(This);
+        if hr == S_OK {
+            (*This).dirty = 0;
+        }
     } else {
         hr = S_OK;
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*This).cs));
-    hr
+    return hr;
 }
 
 unsafe fn IPropertyStorage_fnRevert(iface: *mut IPropertyStorage) -> HRESULT {
@@ -1170,368 +1166,419 @@ unsafe fn buffer_read_len(
 
 /// Reads the dictionary from `buffer` at `offset`, interpreting the entries according to
 /// This->codePage and This->locale (wine-10.0).
-unsafe fn PropertyStorage_ReadDictionary(
-    This: *mut PropertyStorage_impl,
-    buffer: *const read_buffer,
-    mut offset: usize,
-) -> HRESULT {
+unsafe fn PropertyStorage_ReadDictionary(This: *mut PropertyStorage_impl, buffer: *const read_buffer, mut offset: usize) -> HRESULT {
     let mut numEntries: DWORD = 0;
+    let mut i: DWORD;
+    let mut hr: HRESULT;
 
-    assert(!(*This).name_to_propid.is_null());
-    assert(!(*This).propid_to_name.is_null());
+    assert((*This).name_to_propid as usize != 0);
+    assert((*This).propid_to_name as usize != 0);
 
-    let mut hr = buffer_read_dword(buffer, offset, &mut numEntries);
-    if FAILED(hr) {
+    hr = buffer_read_dword(buffer, offset, &mut numEntries);
+    if hr < 0 {
         return hr;
     }
-    TRACE!(b"Reading %d entries:\n\0".as_ptr() as LPCSTR, numEntries);
-    offset += core::mem::size_of::<DWORD>();
 
-    let mut i: DWORD = 0;
-    while SUCCEEDED(hr) && i < numEntries {
+    offset += core::mem::size_of::<DWORD>() as usize;
+
+    i = 0;
+    while hr >= 0 && i < numEntries {
         let mut propid: PROPID = 0;
         let mut cbEntry: DWORD = 0;
         let mut ch: WCHAR = 0;
 
         hr = buffer_read_dword(buffer, offset, &mut propid);
-        if SUCCEEDED(hr) {
-            hr = buffer_read_dword(buffer, offset + core::mem::size_of::<PROPID>(), &mut cbEntry);
+        if hr >= 0 {
+            hr = buffer_read_dword(
+                buffer,
+                offset + core::mem::size_of::<PROPID>() as usize,
+                &mut cbEntry,
+            );
         }
-        if FAILED(hr) {
+        if hr < 0 {
             break;
         }
 
-        offset += core::mem::size_of::<PROPID>() + core::mem::size_of::<DWORD>();
+        offset += (core::mem::size_of::<PROPID>() + core::mem::size_of::<DWORD>()) as usize;
 
-        let span = if (*This).codePage == CP_UNICODE {
-            ALIGNED_LENGTH(cbEntry as usize * core::mem::size_of::<WCHAR>(), 3)
-        } else {
-            cbEntry as usize
-        };
-        hr = buffer_test_offset(buffer, offset, span);
-        if FAILED(hr) {
-            WARN!(b"Broken name length for entry %d.\n\0".as_ptr() as LPCSTR, i);
+        hr = buffer_test_offset(
+            buffer,
+            offset,
+            if (*This).codePage == CP_UNICODE {
+                ALIGNED_LENGTH(
+                    cbEntry as usize * core::mem::size_of::<WCHAR>() as usize,
+                    3,
+                ) as usize
+            } else {
+                cbEntry as usize
+            },
+        );
+        if hr < 0 {
+            WARN!(b"Broken name length for entry %ld.\n\0".as_ptr() as PCHAR, i);
             return hr;
         }
 
-        // Make sure the source string is NULL-terminated -- CHECKED, not forced: wine-10
-        // rejects an unterminated name instead of writing a NUL into the caller's data.
-        // (C size_t arithmetic: cbEntry == 0 wraps to a probe that fails its bounds test,
-        // leaving ch == 0.)
+        /* Make sure the source string is NULL-terminated */
         if (*This).codePage != CP_UNICODE {
-            let mut b: BYTE = 0;
-            buffer_read_byte(buffer, offset.wrapping_add(cbEntry as usize).wrapping_sub(1), &mut b);
-            ch = b as WCHAR;
+            buffer_read_byte(
+                buffer,
+                offset + cbEntry as usize - 1,
+                core::ptr::addr_of_mut!(ch) as *mut BYTE,
+            );
         } else {
             buffer_read_word(
                 buffer,
-                offset.wrapping_add(
-                    (cbEntry as usize).wrapping_sub(1).wrapping_mul(core::mem::size_of::<WCHAR>()),
-                ),
-                &mut ch,
+                offset + (cbEntry as usize - 1) * core::mem::size_of::<WCHAR>() as usize,
+                core::ptr::addr_of_mut!(ch),
             );
         }
 
         if ch != 0 {
-            WARN!(b"Dictionary entry name %d is not null-terminated.\n\0".as_ptr() as LPCSTR, i);
+            WARN!(b"Dictionary entry name %ld is not null-terminated.\n\0".as_ptr() as PCHAR, i);
             return E_FAIL;
         }
 
-        TRACE!(
-            b"Reading entry with ID 0x%08x, %d chars\n\0".as_ptr() as LPCSTR,
-            propid,
-            cbEntry,
-        );
+        hr = PropertyStorage_StoreNameWithId(This, (*buffer).data.add(offset) as LPCSTR, (*This).codePage, propid);
+        /* Unicode entries are padded to DWORD boundaries */
+        if (*This).codePage == CP_UNICODE {
+            cbEntry = ALIGNED_LENGTH(
+                cbEntry as usize * core::mem::size_of::<WCHAR>() as usize,
+                3,
+            ) as DWORD;
+        }
 
-        hr = PropertyStorage_StoreNameWithId(
-            This,
-            (*buffer).data.add(offset) as LPCSTR,
-            (*This).codePage,
-            propid,
-        );
-
-        // Unicode entries are padded to DWORD boundaries
-        let advance = if (*This).codePage == CP_UNICODE {
-            ALIGNED_LENGTH(cbEntry as usize * core::mem::size_of::<WCHAR>(), 3)
-        } else {
-            cbEntry as usize
-        };
-        offset += advance;
-
+        offset += cbEntry as usize;
         i += 1;
     }
 
-    hr
+    return hr;
 }
 
-// `__thiscall_wrapper` in the C: `__stdcall` on i386, `__cdecl` elsewhere — which is
-// precisely what rustc's `extern "system"` lowers to per target.
-unsafe extern "system" fn Allocate_CoTaskMemAlloc(
-    _this: *mut c_void,
-    size: ULONG,
-) -> *mut c_void {
-    CoTaskMemAlloc(size as SIZE_T)
+/// wine-11.19's IMemoryAllocator calls. `pma` is a C++ object (StgConvertPropertyToVariant's
+/// caller hands one in; internal reads use `memory_allocator` below), so its slots use the
+/// C++ `this` convention: `__thiscall` on i386 -- `this` in ecx, callee pops -- and the plain C
+/// convention everywhere else, where `__thiscall` means nothing. `extern "thiscall"` is stable
+/// Rust (1.73), so the i386 slot is called directly; the old naked-asm thunk that bridged a
+/// stdcall entry to it existed only because the ABI was once nightly-only.
+#[cfg(target_arch = "x86")]
+macro_rules! thiscall_fn {
+    ($(fn $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty $body:block)*) => {$(
+        unsafe extern "thiscall" fn $name($($arg: $ty),*) -> $ret $body
+    )*};
+}
+#[cfg(not(target_arch = "x86"))]
+macro_rules! thiscall_fn {
+    ($(fn $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty $body:block)*) => {$(
+        unsafe extern "C" fn $name($($arg: $ty),*) -> $ret $body
+    )*};
+}
+#[cfg(target_arch = "x86")]
+type AllocateSlot = unsafe extern "thiscall" fn(*mut c_void, ULONG) -> *mut c_void;
+#[cfg(not(target_arch = "x86"))]
+type AllocateSlot = unsafe extern "C" fn(*mut c_void, ULONG) -> *mut c_void;
+#[cfg(target_arch = "x86")]
+type FreeSlot = unsafe extern "thiscall" fn(*mut c_void, *mut c_void);
+#[cfg(not(target_arch = "x86"))]
+type FreeSlot = unsafe extern "C" fn(*mut c_void, *mut c_void);
+
+#[repr(C)]
+struct MemoryAllocatorVtbl {
+    Allocate: AllocateSlot,
+    Free: FreeSlot,
 }
 
-type PropAllocator = unsafe extern "system" fn(*mut c_void, ULONG) -> *mut c_void;
+#[repr(C)]
+struct MemoryAllocator {
+    vtbl: *const MemoryAllocatorVtbl,
+}
+
+// Immutable after initialisation; the pointer is to another `static`.
+unsafe impl Sync for MemoryAllocator {}
+
+thiscall_fn! {
+    fn memory_allocator_Allocate(_this: *mut c_void, size: ULONG) -> *mut c_void {
+        CoTaskMemAlloc(size as SIZE_T)
+    }
+    fn memory_allocator_Free(_this: *mut c_void, v: *mut c_void) -> () {
+        CoTaskMemFree(v)
+    }
+}
+
+static MEMORY_ALLOCATOR_VTBL: MemoryAllocatorVtbl = MemoryAllocatorVtbl {
+    Allocate: memory_allocator_Allocate,
+    Free: memory_allocator_Free,
+};
+
+/// The C's file-scope `memory_allocator`: what every internal read allocates through.
+static memory_allocator: MemoryAllocator = MemoryAllocator { vtbl: &MEMORY_ALLOCATOR_VTBL };
+
+/// `call_IMemoryAllocator_Allocate(this, size)`: vtbl slot 0 of a C++ allocator object.
+unsafe fn call_IMemoryAllocator_Allocate(this: *mut c_void, size: ULONG) -> *mut c_void {
+    ((*(*(this as *const MemoryAllocator)).vtbl).Allocate)(this, size)
+}
+
+/// `call_IMemoryAllocator_Free(this, v)`: vtbl slot 1.
+unsafe fn call_IMemoryAllocator_Free(this: *mut c_void, v: *mut c_void) {
+    ((*(*(this as *const MemoryAllocator)).vtbl).Free)(this, v)
+}
 
 /// wine-10 `propertystorage_read_scalar`: one non-vector value of `(*prop).vt` at `offset`.
-unsafe fn propertystorage_read_scalar(
-    prop: *mut PROPVARIANT,
-    buffer: *const read_buffer,
-    mut offset: usize,
-    codepage: UINT,
-    allocate: PropAllocator,
-    allocate_data: *mut c_void,
-) -> HRESULT {
-    let u = core::ptr::addr_of_mut!((*prop).__bindgen_anon_1);
-    let mut hr: HRESULT;
+unsafe fn propertystorage_read_scalar(prop: *mut PROPVARIANT, buffer: *const read_buffer, offset: *mut usize, codepage: UINT, pma: *mut core::ffi::c_void) -> HRESULT {
+    let mut hr: HRESULT = 0;
 
     assert(((*prop).vt as DWORD & (VT_ARRAY | VT_VECTOR)) == 0);
 
-    match (*prop).vt as DWORD {
-        VT_EMPTY | VT_NULL => hr = S_OK,
-        VT_I1 => {
-            hr = buffer_read_byte(buffer, offset, core::ptr::addr_of_mut!((*u).cVal) as *mut BYTE);
-        }
-        VT_UI1 => hr = buffer_read_byte(buffer, offset, core::ptr::addr_of_mut!((*u).bVal) as *mut BYTE),
-        VT_BOOL => {
-            hr = buffer_read_word(buffer, offset, core::ptr::addr_of_mut!((*u).boolVal) as *mut WORD);
-        }
-        VT_I2 => hr = buffer_read_word(buffer, offset, core::ptr::addr_of_mut!((*u).iVal) as *mut WORD),
-        VT_UI2 => hr = buffer_read_word(buffer, offset, core::ptr::addr_of_mut!((*u).uiVal) as *mut WORD),
-        VT_INT | VT_I4 => {
-            hr = buffer_read_dword(buffer, offset, core::ptr::addr_of_mut!((*u).lVal) as *mut DWORD);
-        }
-        VT_UINT | VT_UI4 => {
-            hr = buffer_read_dword(buffer, offset, core::ptr::addr_of_mut!((*u).ulVal) as *mut DWORD);
-        }
-        VT_I8 => {
-            hr = buffer_read_uint64(
-                buffer,
-                offset,
-                core::ptr::addr_of_mut!((*u).hVal) as *mut ULARGE_INTEGER,
-            );
-        }
-        VT_UI8 => {
-            hr = buffer_read_uint64(
-                buffer,
-                offset,
-                core::ptr::addr_of_mut!((*u).uhVal) as *mut ULARGE_INTEGER,
-            );
-        }
-        VT_R8 => {
-            hr = buffer_read_len(
-                buffer,
-                offset,
-                core::ptr::addr_of_mut!((*u).dblVal) as *mut c_void,
-                core::mem::size_of::<f64>(),
-            );
-        }
-        VT_LPSTR => {
-            let mut count: DWORD = 0;
-
-            hr = buffer_read_dword(buffer, offset, &mut count);
-            if FAILED(hr) {
-                return hr;
+    'sw: {
+        match (*prop).vt as DWORD {
+            VT_EMPTY | VT_NULL => {
+                hr = S_OK;
             }
-            offset += core::mem::size_of::<DWORD>();
+            VT_I1 => {
+                hr = buffer_read_byte(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.cVal) as *mut BYTE);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<BYTE>());
+            }
+            VT_UI1 => {
+                hr = buffer_read_byte(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.bVal));
+                *offset = (*offset).wrapping_add(core::mem::size_of::<BYTE>());
+            }
+            VT_BOOL => {
+                hr = buffer_read_word(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.boolVal) as *mut WORD);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<WORD>());
+            }
+            VT_I2 => {
+                hr = buffer_read_word(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.iVal) as *mut WORD);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<WORD>());
+            }
+            VT_UI2 => {
+                hr = buffer_read_word(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.uiVal));
+                *offset = (*offset).wrapping_add(core::mem::size_of::<WORD>());
+            }
+            VT_INT | VT_I4 => {
+                hr = buffer_read_dword(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.lVal) as *mut DWORD);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+            }
+            VT_UINT | VT_UI4 => {
+                hr = buffer_read_dword(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.ulVal));
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+            }
+            VT_I8 => {
+                hr = buffer_read_uint64(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.hVal) as *mut ULARGE_INTEGER);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<UINT64>());
+            }
+            VT_UI8 => {
+                hr = buffer_read_uint64(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.uhVal));
+                *offset = (*offset).wrapping_add(core::mem::size_of::<UINT64>());
+            }
+            VT_R4 => {
+                hr = buffer_read_len(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.fltVal) as *mut core::ffi::c_void, core::mem::size_of::<f32>());
+                *offset = (*offset).wrapping_add(core::mem::size_of::<f32>());
+            }
+            VT_R8 => {
+                hr = buffer_read_len(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.dblVal) as *mut core::ffi::c_void, core::mem::size_of::<f64>());
+                *offset = (*offset).wrapping_add(core::mem::size_of::<f64>());
+            }
+            VT_LPSTR => {
+                let mut count: DWORD = 0;
 
-            if codepage == CP_UNICODE && count % core::mem::size_of::<WCHAR>() as DWORD != 0 {
-                WARN!(b"Unicode string has odd number of bytes\n\0".as_ptr() as LPCSTR);
-                hr = STG_E_INVALIDHEADER;
-            } else {
-                (*u).pszVal = allocate(allocate_data, count) as LPSTR;
-                if !(*u).pszVal.is_null() {
-                    hr = buffer_read_len(buffer, offset, (*u).pszVal as *mut c_void, count as usize);
-                    if FAILED(hr) {
-                        return hr;
+                hr = buffer_read_dword(buffer, *offset, &mut count);
+                if hr < 0 {
+                    break 'sw;
+                }
+
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+
+                if codepage == CP_UNICODE && (count as usize) % core::mem::size_of::<WCHAR>() != 0 {
+                    WARN!(b"Unicode string has odd number of bytes\n\0".as_ptr() as PCHAR);
+                    hr = STG_E_INVALIDHEADER;
+                } else {
+                    (*prop).__bindgen_anon_1.pszVal = call_IMemoryAllocator_Allocate(pma, count as ULONG) as LPSTR;
+                    if !(*prop).__bindgen_anon_1.pszVal.is_null() {
+                        hr = buffer_read_len(buffer, *offset, (*prop).__bindgen_anon_1.pszVal as *mut core::ffi::c_void, count as usize);
+                        if hr < 0 {
+                            break 'sw;
+                        }
+                        *offset = (*offset).wrapping_add(ALIGNED_LENGTH(count as usize, core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
+
+                        if codepage == CP_UNICODE {
+                            *(*prop).__bindgen_anon_1.pszVal.offset(((count as usize) / core::mem::size_of::<WCHAR>()).wrapping_sub(1 as usize) as isize) = 0 as CHAR;
+                        } else {
+                            *(*prop).__bindgen_anon_1.pszVal.offset((count as usize).wrapping_sub(1 as usize) as isize) = 0 as CHAR;
+                        }
+                    } else {
+                        hr = STG_E_INSUFFICIENTMEMORY;
+                    }
+                }
+            }
+            VT_BSTR => {
+                let mut count: DWORD = 0;
+                let mut wcount: DWORD = 0;
+
+                hr = buffer_read_dword(buffer, *offset, &mut count);
+                if hr < 0 {
+                    break 'sw;
+                }
+
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+
+                if codepage == CP_UNICODE && (count as usize) % core::mem::size_of::<WCHAR>() != 0 {
+                    WARN!(b"Unicode string has odd number of bytes\n\0".as_ptr() as PCHAR);
+                    hr = STG_E_INVALIDHEADER;
+                } else {
+                    if codepage == CP_UNICODE {
+                        wcount = (count as usize / core::mem::size_of::<WCHAR>()) as DWORD;
+                    } else {
+                        hr = buffer_test_offset(buffer, *offset, count as usize);
+                        if hr < 0 {
+                            break 'sw;
+                        }
+                        wcount = MultiByteToWideChar(codepage, 0, (*buffer).data.offset(*offset as isize) as LPCSTR, count as core::ffi::c_int, core::ptr::null_mut(), 0) as DWORD;
                     }
 
-                    // This is stored in the code page specified in codepage. Don't convert
-                    // it, the caller will just store it as-is. Make sure it's
-                    // NULL-terminated.
-                    if codepage == CP_UNICODE {
-                        *((*u).pszVal as *mut WCHAR)
-                            .add((count as usize / core::mem::size_of::<WCHAR>()).wrapping_sub(1)) = 0;
+                    (*prop).__bindgen_anon_1.bstrVal = SysAllocStringLen(core::ptr::null_mut(), wcount as UINT);
+
+                    if !(*prop).__bindgen_anon_1.bstrVal.is_null() {
+                        if codepage == CP_UNICODE {
+                            hr = buffer_read_len(buffer, *offset, (*prop).__bindgen_anon_1.bstrVal as *mut core::ffi::c_void, count as usize);
+                            *offset = (*offset).wrapping_add(ALIGNED_LENGTH(count as usize, core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
+                        } else {
+                            MultiByteToWideChar(codepage, 0, (*buffer).data.offset(*offset as isize) as LPCSTR, count as core::ffi::c_int, (*prop).__bindgen_anon_1.bstrVal as LPWSTR, wcount as core::ffi::c_int);
+                            *offset = (*offset).wrapping_add(ALIGNED_LENGTH(wcount as usize, core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
+                        }
+
+                        *(*prop).__bindgen_anon_1.bstrVal.offset((wcount as usize).wrapping_sub(1 as usize) as isize) = 0 as OLECHAR;
                     } else {
-                        *(*u).pszVal.add((count as usize).wrapping_sub(1)) = 0;
+                        hr = STG_E_INSUFFICIENTMEMORY;
+                    }
+                }
+            }
+            VT_BLOB => {
+                let mut count: DWORD = 0;
+
+                hr = buffer_read_dword(buffer, *offset, &mut count);
+                if hr < 0 {
+                    break 'sw;
+                }
+
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+
+                (*prop).__bindgen_anon_1.blob.cbSize = count as ULONG;
+                (*prop).__bindgen_anon_1.blob.pBlobData = call_IMemoryAllocator_Allocate(pma, count as ULONG) as *mut BYTE;
+                if !(*prop).__bindgen_anon_1.blob.pBlobData.is_null() {
+                    hr = buffer_read_len(buffer, *offset, (*prop).__bindgen_anon_1.blob.pBlobData as *mut core::ffi::c_void, count as usize);
+                    *offset = (*offset).wrapping_add(count as usize);
+                } else {
+                    hr = STG_E_INSUFFICIENTMEMORY;
+                }
+            }
+            VT_LPWSTR => {
+                let mut count: DWORD = 0;
+
+                hr = buffer_read_dword(buffer, *offset, &mut count);
+                if hr < 0 {
+                    break 'sw;
+                }
+
+                *offset = (*offset).wrapping_add(core::mem::size_of::<DWORD>());
+
+                (*prop).__bindgen_anon_1.pwszVal = call_IMemoryAllocator_Allocate(pma, (count as usize).wrapping_mul(core::mem::size_of::<WCHAR>()) as ULONG) as LPWSTR;
+                if !(*prop).__bindgen_anon_1.pwszVal.is_null() {
+                    if {
+                        hr = buffer_read_len(buffer, *offset, (*prop).__bindgen_anon_1.pwszVal as *mut core::ffi::c_void, (count as usize).wrapping_mul(core::mem::size_of::<WCHAR>()) as usize);
+                        hr
+                    } >= 0
+                    {
+                        *offset = (*offset).wrapping_add(ALIGNED_LENGTH((count as usize).wrapping_mul(core::mem::size_of::<WCHAR>()), core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
+                        *(*prop).__bindgen_anon_1.pwszVal.offset((count as usize).wrapping_sub(1 as usize) as isize) = 0 as WCHAR;
+                        PropertyStorage_ByteSwapString((*prop).__bindgen_anon_1.pwszVal, count as usize);
                     }
                 } else {
                     hr = STG_E_INSUFFICIENTMEMORY;
                 }
             }
-        }
-        VT_BSTR => {
-            let mut count: DWORD = 0;
-            let wcount: DWORD;
-
-            hr = buffer_read_dword(buffer, offset, &mut count);
-            if FAILED(hr) {
-                return hr;
+            VT_FILETIME => {
+                hr = buffer_read_uint64(buffer, *offset, core::ptr::addr_of_mut!((*prop).__bindgen_anon_1.filetime) as *mut ULARGE_INTEGER);
+                *offset = (*offset).wrapping_add(core::mem::size_of::<UINT64>());
             }
-            offset += core::mem::size_of::<DWORD>();
+            VT_CF => {
+                let mut len: DWORD = 0;
+                let mut tag: DWORD = 0;
 
-            if codepage == CP_UNICODE && count % core::mem::size_of::<WCHAR>() as DWORD != 0 {
-                WARN!(b"Unicode string has odd number of bytes\n\0".as_ptr() as LPCSTR);
-                hr = STG_E_INVALIDHEADER;
-            } else {
-                if codepage == CP_UNICODE {
-                    wcount = count / core::mem::size_of::<WCHAR>() as DWORD;
+                hr = buffer_read_dword(buffer, *offset, &mut len);
+                if hr >= 0 {
+                    hr = buffer_read_dword(buffer, (*offset).wrapping_add(core::mem::size_of::<DWORD>()), &mut tag);
+                }
+                if hr < 0 {
+                    break 'sw;
+                }
+
+                *offset = (*offset).wrapping_add((2 as usize).wrapping_mul(core::mem::size_of::<DWORD>()));
+
+                if len > 8 {
+                    len = len.wrapping_sub(8);
+                    (*prop).__bindgen_anon_1.pclipdata = call_IMemoryAllocator_Allocate(pma, core::mem::size_of::<CLIPDATA>() as ULONG) as *mut CLIPDATA;
+                    (*(*prop).__bindgen_anon_1.pclipdata).cbSize = len as ULONG;
+                    (*(*prop).__bindgen_anon_1.pclipdata).ulClipFmt = tag as LONG;
+                    (*(*prop).__bindgen_anon_1.pclipdata).pClipData = call_IMemoryAllocator_Allocate(pma, (len as usize).wrapping_sub(core::mem::size_of::<LONG>()) as ULONG) as *mut BYTE;
+                    hr = buffer_read_len(buffer, *offset, (*(*prop).__bindgen_anon_1.pclipdata).pClipData as *mut core::ffi::c_void, (len as usize).wrapping_sub(core::mem::size_of::<LONG>()));
+                    *offset = (*offset).wrapping_add(ALIGNED_LENGTH((len as usize).wrapping_sub(core::mem::size_of::<LONG>()), core::mem::size_of::<DWORD>() - (1 as usize)) as usize);
                 } else {
-                    hr = buffer_test_offset(buffer, offset, count as usize);
-                    if FAILED(hr) {
-                        return hr;
-                    }
-                    wcount = MultiByteToWideChar(
-                        codepage,
-                        0,
-                        (*buffer).data.add(offset) as LPCSTR,
-                        count as c_int,
-                        core::ptr::null_mut(),
-                        0,
-                    ) as DWORD;
-                }
-
-                // FIXME: use allocator?
-                (*u).bstrVal = SysAllocStringLen(core::ptr::null(), wcount as UINT);
-                if !(*u).bstrVal.is_null() {
-                    if codepage == CP_UNICODE {
-                        hr = buffer_read_len(buffer, offset, (*u).bstrVal as *mut c_void, count as usize);
-                    } else {
-                        MultiByteToWideChar(
-                            codepage,
-                            0,
-                            (*buffer).data.add(offset) as LPCSTR,
-                            count as c_int,
-                            (*u).bstrVal,
-                            wcount as c_int,
-                        );
-                    }
-                    *(*u).bstrVal.add((wcount as usize).wrapping_sub(1)) = 0;
-                } else {
-                    hr = STG_E_INSUFFICIENTMEMORY;
+                    hr = STG_E_INVALIDPARAMETER;
                 }
             }
-        }
-        VT_BLOB => {
-            let mut count: DWORD = 0;
-
-            hr = buffer_read_dword(buffer, offset, &mut count);
-            if FAILED(hr) {
-                return hr;
-            }
-            offset += core::mem::size_of::<DWORD>();
-            (*u).blob.cbSize = count;
-            (*u).blob.pBlobData = allocate(allocate_data, count) as *mut BYTE;
-            if !(*u).blob.pBlobData.is_null() {
-                hr = buffer_read_len(buffer, offset, (*u).blob.pBlobData as *mut c_void, count as usize);
-            } else {
-                hr = STG_E_INSUFFICIENTMEMORY;
-            }
-        }
-        VT_LPWSTR => {
-            let mut count: DWORD = 0;
-
-            hr = buffer_read_dword(buffer, offset, &mut count);
-            if FAILED(hr) {
-                return hr;
-            }
-            offset += core::mem::size_of::<DWORD>();
-            (*u).pwszVal =
-                allocate(allocate_data, count * core::mem::size_of::<WCHAR>() as ULONG) as LPWSTR;
-            if !(*u).pwszVal.is_null() {
-                hr = buffer_read_len(
-                    buffer,
-                    offset,
-                    (*u).pwszVal as *mut c_void,
-                    count as usize * core::mem::size_of::<WCHAR>(),
-                );
-                if SUCCEEDED(hr) {
-                    // make sure string is NULL-terminated
-                    *(*u).pwszVal.add((count as usize).wrapping_sub(1)) = 0;
-                    PropertyStorage_ByteSwapString((*u).pwszVal, count as usize);
+            VT_CLSID => {
+                (*prop).__bindgen_anon_1.puuid = call_IMemoryAllocator_Allocate(pma, core::mem::size_of::<CLSID>() as ULONG) as *mut CLSID;
+                if (*prop).__bindgen_anon_1.puuid.is_null() {
+                    return STG_E_INSUFFICIENTMEMORY;
                 }
-            } else {
-                hr = STG_E_INSUFFICIENTMEMORY;
-            }
-        }
-        VT_FILETIME => {
-            hr = buffer_read_uint64(
-                buffer,
-                offset,
-                core::ptr::addr_of_mut!((*u).filetime) as *mut ULARGE_INTEGER,
-            );
-        }
-        VT_CF => {
-            let mut len: DWORD = 0;
-            let mut tag: DWORD = 0;
 
-            hr = buffer_read_dword(buffer, offset, &mut len);
-            if SUCCEEDED(hr) {
-                hr = buffer_read_dword(buffer, offset + core::mem::size_of::<DWORD>(), &mut tag);
+                hr = buffer_test_offset(buffer, *offset, core::mem::size_of::<CLSID>());
+                if hr >= 0 {
+                    StorageUtl_ReadGUID((*buffer).data, *offset as ULONG, (*prop).__bindgen_anon_1.puuid as *mut GUID);
+                    *offset = (*offset).wrapping_add(core::mem::size_of::<CLSID>());
+                }
             }
-            if FAILED(hr) {
-                return hr;
-            }
-            offset += 2 * core::mem::size_of::<DWORD>();
-
-            if len > 8 {
-                len -= 8;
-                (*u).pclipdata =
-                    allocate(allocate_data, core::mem::size_of::<CLIPDATA>() as ULONG) as *mut CLIPDATA;
-                (*(*u).pclipdata).cbSize = len;
-                (*(*u).pclipdata).ulClipFmt = tag as LONG;
-                // C: `len - sizeof(prop->pclipdata->ulClipFmt)` -- ulClipFmt is a LONG.
-                let clip_len = len - core::mem::size_of::<LONG>() as DWORD;
-                (*(*u).pclipdata).pClipData = allocate(allocate_data, clip_len) as *mut BYTE;
-                hr = buffer_read_len(
-                    buffer,
-                    offset,
-                    (*(*u).pclipdata).pClipData as *mut c_void,
-                    clip_len as usize,
-                );
-            } else {
+            _ => {
+                FIXME!(b"unsupported type %d\n\0".as_ptr() as PCHAR, (*prop).vt as core::ffi::c_int);
                 hr = STG_E_INVALIDPARAMETER;
             }
         }
-        VT_CLSID => {
-            // wine-10: new. The old translation fell to the default arm, so a VT_CLSID
-            // property this crate's own writer emits was dropped on reload.
-            (*u).puuid = allocate(allocate_data, core::mem::size_of::<CLSID>() as ULONG) as *mut CLSID;
-            if (*u).puuid.is_null() {
-                return STG_E_INSUFFICIENTMEMORY;
-            }
-            hr = buffer_test_offset(buffer, offset, core::mem::size_of::<CLSID>());
-            if SUCCEEDED(hr) {
-                StorageUtl_ReadGUID((*buffer).data.add(offset), 0, (*u).puuid);
-            }
-        }
-        _ => {
-            FIXME!(b"unsupported type %d\n\0".as_ptr() as LPCSTR, (*prop).vt as core::ffi::c_uint);
-            hr = STG_E_INVALIDPARAMETER;
-        }
     }
 
-    hr
+    return hr;
 }
 
 /// wine-10 `propertystorage_get_elemsize`: the element size of a fixed-size VT_VECTOR.
 unsafe fn propertystorage_get_elemsize(prop: *const PROPVARIANT) -> usize {
-    if ((*prop).vt as DWORD & VT_VECTOR) == 0 {
-        return 0;
-    }
-
-    match (*prop).vt as DWORD & !VT_VECTOR {
-        VT_I1 | VT_UI1 => 1,
-        VT_I2 | VT_UI2 | VT_BOOL => 2,
-        VT_I4 | VT_UI4 | VT_R4 | VT_ERROR => 4,
-        VT_I8 | VT_UI8 | VT_R8 | VT_CY | VT_DATE | VT_FILETIME => 8,
-        VT_CLSID => core::mem::size_of::<CLSID>(),
-        VT_VARIANT => core::mem::size_of::<PROPVARIANT>(),
+    // wtypes.idl:773. Not in win_consts; without this the `VT_BSTR_BLOB` arm below was a
+    // fresh BINDING that matched every type, so LPSTR/LPWSTR/VARIANT vectors got
+    // sizeof(BSTRBLOB) and unknown types never reached the ERR arm.
+    const VT_BSTR_BLOB: DWORD = 0x0fff;
+    match ((*prop).vt & !(VT_VECTOR as VARTYPE)) as DWORD {
+        VT_I1 => return ::core::mem::size_of::<::core::ffi::c_char>() as usize,
+        VT_UI1 => return ::core::mem::size_of::<::core::ffi::c_uchar>() as usize,
+        VT_I2 => return ::core::mem::size_of::<::core::ffi::c_short>() as usize,
+        VT_UI2 => return ::core::mem::size_of::<USHORT>() as usize,
+        VT_BOOL => return ::core::mem::size_of::<VARIANT_BOOL>() as usize,
+        VT_I4 => return ::core::mem::size_of::<LONG>() as usize,
+        VT_UI4 => return ::core::mem::size_of::<ULONG>() as usize,
+        VT_R4 => return ::core::mem::size_of::<::core::ffi::c_float>() as usize,
+        VT_ERROR => return ::core::mem::size_of::<SCODE>() as usize,
+        VT_I8 => return ::core::mem::size_of::<::core::ffi::c_short>() as usize,
+        VT_UI8 => return ::core::mem::size_of::<USHORT>() as usize,
+        VT_R8 => return ::core::mem::size_of::<::core::ffi::c_double>() as usize,
+        VT_CY => return ::core::mem::size_of::<CY>() as usize,
+        VT_DATE => return ::core::mem::size_of::<DATE>() as usize,
+        VT_FILETIME => return ::core::mem::size_of::<FILETIME>() as usize,
+        VT_CLSID => return ::core::mem::size_of::<CLSID>() as usize,
+        VT_CF => return ::core::mem::size_of::<CLIPDATA>() as usize,
+        VT_BSTR => return ::core::mem::size_of::<BSTR>() as usize,
+        VT_BSTR_BLOB => return ::core::mem::size_of::<BSTRBLOB>() as usize,
+        VT_LPSTR => return ::core::mem::size_of::<LPSTR>() as usize,
+        VT_LPWSTR => return ::core::mem::size_of::<LPWSTR>() as usize,
+        VT_VARIANT => return ::core::mem::size_of::<PROPVARIANT>() as usize,
         _ => {
-            FIXME!(b"Unhandled type %#x.\n\0".as_ptr() as LPCSTR, (*prop).vt as core::ffi::c_uint);
-            0
+            ERR!(b"Unexpected type %#x.\n\0".as_ptr() as LPCSTR, (*prop).vt as ::core::ffi::c_int);
+            return 0 as usize;
         }
     }
 }
@@ -1544,81 +1591,139 @@ unsafe fn PropertyStorage_ReadProperty(
     buffer: *const read_buffer,
     mut offset: usize,
     codepage: UINT,
-    allocate: PropAllocator,
-    allocate_data: *mut c_void,
+    pma: *mut core::ffi::c_void,
 ) -> HRESULT {
+    let mut hr: HRESULT = 0;
     let mut vt: DWORD = 0;
 
-    assert(!prop.is_null());
-    assert(!(*buffer).data.is_null());
+    assert(!prop.is_null() as core::ffi::c_int);
+    assert(!(*buffer).data.is_null() as core::ffi::c_int);
 
-    let mut hr = buffer_read_dword(buffer, offset, &mut vt);
-    if FAILED(hr) {
+    hr = buffer_read_dword(buffer, offset, &mut vt);
+    if hr < 0 {
         return hr;
     }
 
-    offset += core::mem::size_of::<DWORD>();
+    offset += core::mem::size_of::<DWORD>() as usize;
     (*prop).vt = vt as VARTYPE;
 
-    if ((*prop).vt as DWORD & VT_VECTOR) != 0 {
+    if ((*prop).vt as u32 & VT_VECTOR) != 0 {
+        let elemsize: usize = propertystorage_get_elemsize(prop);
+        let mut elem: PROPVARIANT = core::mem::zeroed();
         let mut count: DWORD = 0;
+        let mut i: DWORD = 0;
 
-        match (*prop).vt as DWORD & !VT_VECTOR {
-            VT_BSTR | VT_VARIANT | VT_LPSTR | VT_LPWSTR | VT_CF => {
-                FIXME!(b"Vector with variable length elements are not supported.\n\0".as_ptr() as LPCSTR);
-                return STG_E_INVALIDPARAMETER;
-            }
-            _ => {}
+        if elemsize == 0 {
+            const ERROR_INVALID_DATA: core::ffi::c_ulong = 13; // winerror.h
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        }
+        hr = buffer_read_dword(buffer, offset, &mut count);
+        if hr < 0 {
+            return hr;
+        }
+        offset += core::mem::size_of::<DWORD>() as usize;
+
+        let pe = call_IMemoryAllocator_Allocate(
+            pma,
+            (elemsize * count as usize) as ULONG,
+        );
+        // The C goes through `prop->cac`, which com-sys's PROPVARIANT union lacks (its bindgen
+        // predates propidl.h's `CAC cac`). `caub` is the same {cElems, 1-byte-element pointer}
+        // at the same offset, and every use below is byte arithmetic, so it is exact.
+        (*prop).__bindgen_anon_1.caub.pElems = pe as _;
+        if (*prop).__bindgen_anon_1.caub.pElems.is_null() {
+            return STG_E_INSUFFICIENTMEMORY;
         }
 
-        hr = buffer_read_dword(buffer, offset, &mut count);
-        if SUCCEEDED(hr) {
-            let elemsize = propertystorage_get_elemsize(prop);
-            let mut elem: PROPVARIANT = core::mem::zeroed();
+        (*prop).__bindgen_anon_1.caub.cElems = count as ULONG;
+        elem.vt = ((*prop).vt as u32 & !VT_VECTOR) as VARTYPE;
 
-            offset += core::mem::size_of::<DWORD>();
+        i = 0;
+        while i < count {
+            if (*prop).vt as u32 == (VT_VECTOR | VT_VARIANT) {
+                let mut vt: DWORD = 0;
+                offset = ALIGNED_LENGTH(
+                    offset,
+                    (core::mem::size_of::<DWORD>() - 1) as usize,
+                ) as usize;
+                hr = buffer_read_dword(buffer, offset, &mut vt);
+                if hr >= 0 {
+                    offset += core::mem::size_of::<DWORD>() as usize;
+                    elem.vt = vt as VARTYPE;
+                }
+            }
 
-            let elems = allocate(allocate_data, (elemsize * count as usize) as ULONG) as *mut u8;
-            (*prop).__bindgen_anon_1.capropvar.pElems = elems as *mut PROPVARIANT;
-            if !elems.is_null() {
-                (*prop).__bindgen_anon_1.capropvar.cElems = count;
-                elem.vt = (*prop).vt & !(VT_VECTOR as VARTYPE);
-
-                for i in 0..count as usize {
-                    hr = propertystorage_read_scalar(
-                        &mut elem,
-                        buffer,
-                        offset + i * elemsize,
-                        codepage,
-                        allocate,
-                        allocate_data,
-                    );
-                    if SUCCEEDED(hr) {
-                        // Divergence from wine-10, whose `memcpy(&prop->capropvar.pElems[i],
-                        // &elem.lVal, elemsize)` indexes pElems as a PROPVARIANT* -- a stride
-                        // of sizeof(PROPVARIANT) into a buffer allocated elemsize * count, so
-                        // every fixed-size vector of 2+ elements narrower than a PROPVARIANT
-                        // overran the heap. The element arrays are typed per member (CAL is
-                        // LONG*), so element i lives at pElems + i * elemsize.
-                        core::ptr::copy_nonoverlapping(
-                            core::ptr::addr_of!(elem.__bindgen_anon_1) as *const u8,
-                            elems.add(i * elemsize),
+            if hr >= 0 {
+                hr = propertystorage_read_scalar(&mut elem, buffer, &mut offset, codepage, pma);
+            }
+            if hr < 0 {
+                while i > 0 {
+                    if (*prop).vt as u32 == (VT_VECTOR | VT_VARIANT) {
+                        memcpy(
+                            &mut elem as *mut PROPVARIANT as *mut core::ffi::c_void,
+                            (*prop).__bindgen_anon_1.caub.pElems.add(
+                                elemsize * ((i - 1) as usize),
+                            ) as *const core::ffi::c_void,
+                            elemsize,
+                        );
+                    } else {
+                        memcpy(
+                            &mut elem.__bindgen_anon_1.lVal as *mut _ as *mut core::ffi::c_void,
+                            (*prop).__bindgen_anon_1.caub.pElems.add(
+                                elemsize * ((i - 1) as usize),
+                            ) as *const core::ffi::c_void,
                             elemsize,
                         );
                     }
+                    match elem.vt as DWORD {
+                        VT_LPSTR
+                        | VT_LPWSTR
+                        | VT_CF
+                        | VT_CLSID => {
+                            call_IMemoryAllocator_Free(
+                                pma,
+                                elem.__bindgen_anon_1.pwszVal as *mut core::ffi::c_void,
+                            );
+                        }
+                        VT_BSTR => {
+                            SysFreeString(elem.__bindgen_anon_1.bstrVal);
+                        }
+                        _ => {}
+                    }
+                    i -= 1;
                 }
-            } else {
-                hr = STG_E_INSUFFICIENTMEMORY;
+
+                call_IMemoryAllocator_Free(
+                    pma,
+                    (*prop).__bindgen_anon_1.caub.pElems as *mut core::ffi::c_void,
+                );
+                return hr;
             }
+
+            if (*prop).vt as u32 == (VT_VECTOR | VT_VARIANT) {
+                memcpy(
+                    (*prop).__bindgen_anon_1.caub.pElems.add(elemsize * (i as usize))
+                        as *mut core::ffi::c_void,
+                    &elem as *const PROPVARIANT as *const core::ffi::c_void,
+                    elemsize,
+                );
+            } else {
+                memcpy(
+                    (*prop).__bindgen_anon_1.caub.pElems.add(elemsize * (i as usize))
+                        as *mut core::ffi::c_void,
+                    &elem.__bindgen_anon_1.lVal as *const _ as *const core::ffi::c_void,
+                    elemsize,
+                );
+            }
+            i += 1;
         }
-    } else if ((*prop).vt as DWORD & VT_ARRAY) != 0 {
-        FIXME!(b"VT_ARRAY properties are not supported.\n\0".as_ptr() as LPCSTR);
+    } else if ((*prop).vt as u32 & VT_ARRAY) != 0 {
         hr = STG_E_INVALIDPARAMETER;
     } else {
-        hr = propertystorage_read_scalar(prop, buffer, offset, codepage, allocate, allocate_data);
+        hr = propertystorage_read_scalar(prop, buffer, &mut offset, codepage, pma);
     }
 
-    hr
+    return hr;
 }
 
 unsafe fn PropertyStorage_ReadHeaderFromStream(
@@ -1757,63 +1862,62 @@ unsafe fn PropertyStorage_ReadSectionHeaderFromStream(
 }
 
 unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRESULT {
+    let mut read_buffer: read_buffer = core::mem::zeroed();
     let mut hdr: PROPERTYSETHEADER = core::mem::zeroed();
     let mut fmtOffset: FORMATIDOFFSET = core::mem::zeroed();
     let mut sectionHdr: PROPERTYSECTIONHEADER = core::mem::zeroed();
     let mut seek: LARGE_INTEGER = core::mem::zeroed();
-    let mut i: ULONG;
+    let mut i: ULONG = 0;
     let mut stat: STATSTG = core::mem::zeroed();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
     let mut buf: *mut BYTE = core::ptr::null_mut();
-    let mut read_buf = read_buffer { data: core::ptr::null_mut(), size: 0 };
     let mut count: ULONG = 0;
     let mut dictOffset: DWORD = 0;
 
-    (*This).dirty = 0u8;
-    (*This).highestProp = 0;
-
-    // The C's `goto end` chain, spelled as a labeled block (the exit path below the
-    // block is the C's `end:` label).
     'end: {
-        hr = IStream_Stat((*This).stm, core::ptr::addr_of_mut!(stat), STATFLAG_NONAME);
-        if FAILED(hr) {
+        (*This).dirty = 0;
+        (*This).highestProp = 0;
+        hr = IStream_Stat((*This).stm, &raw mut stat, STATFLAG_NONAME);
+        if hr < 0 {
             break 'end;
         }
-        if stat.cbSize.u.HighPart != 0 {
-            WARN!(b"stream too big\n\0".as_ptr() as LPCSTR);
-            // maximum size varies, but it can't be this big
+        if stat.cbSize.__bindgen_anon_1.HighPart != 0 {
+            WARN!(b"stream too big\n\0".as_ptr() as PCHAR);
             hr = STG_E_INVALIDHEADER;
             break 'end;
         }
-        if stat.cbSize.u.LowPart == 0 {
-            // empty stream is okay
+        if stat.cbSize.__bindgen_anon_1.LowPart == 0 {
             hr = S_OK;
             break 'end;
-        } else if (stat.cbSize.u.LowPart as usize)
-            < core::mem::size_of::<PROPERTYSETHEADER>() + core::mem::size_of::<FORMATIDOFFSET>()
+        } else if (stat.cbSize.__bindgen_anon_1.LowPart as usize)
+            < core::mem::size_of::<PROPERTYSETHEADER>()
+                + core::mem::size_of::<FORMATIDOFFSET>()
         {
-            WARN!(b"stream too small\n\0".as_ptr() as LPCSTR);
+            WARN!(b"stream too small\n\0".as_ptr() as PCHAR);
             hr = STG_E_INVALIDHEADER;
             break 'end;
         }
         seek.QuadPart = 0;
-        hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-        if FAILED(hr) {
+        hr = IStream_Seek(
+            (*This).stm,
+            seek,
+            STREAM_SEEK_SET,
+            core::ptr::null_mut(),
+        );
+        if hr < 0 {
             break 'end;
         }
-        // UPSTREAM QUIRK (stg_prop.c:1380): the C does NOT check this hr — a failed
-        // header read just leaves `hdr` zeroed, and the magic check below then remaps
-        // the failure to STG_E_INVALIDHEADER. Kept as-is (hence the "never read" warn).
-        PropertyStorage_ReadHeaderFromStream((*This).stm, core::ptr::addr_of_mut!(hdr));
-        // I've only seen reserved == 1, but the article says I shouldn't disallow
-        // higher values.
+        hr = PropertyStorage_ReadHeaderFromStream((*This).stm, &raw mut hdr);
         if hdr.wByteOrder != PROPSETHDR_BYTEORDER_MAGIC || hdr.reserved < 1 {
-            WARN!(b"bad magic in prop set header\n\0".as_ptr() as LPCSTR);
+            WARN!(b"bad magic in prop set header\n\0".as_ptr() as PCHAR);
             hr = STG_E_INVALIDHEADER;
             break 'end;
         }
         if hdr.wFormat != 0 && hdr.wFormat != 1 {
-            WARN!(b"bad format version %d\n\0".as_ptr() as LPCSTR, hdr.wFormat);
+            WARN!(
+                b"bad format version %d\n\0".as_ptr() as PCHAR,
+                hdr.wFormat as core::ffi::c_int,
+            );
             hr = STG_E_INVALIDHEADER;
             break 'end;
         }
@@ -1821,50 +1925,46 @@ unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRE
         (*This).clsid = hdr.clsid;
         (*This).originatorOS = hdr.dwOSVer;
         if PROPSETHDR_OSVER_KIND(hdr.dwOSVer) == PROPSETHDR_OSVER_KIND_MAC {
-            WARN!(
-                b"File comes from a Mac, strings will probably be screwed up\n\0".as_ptr()
-                    as LPCSTR
-            );
+            WARN!(b"File comes from a Mac, strings will probably be screwed up\n\0".as_ptr() as PCHAR);
         }
-        hr = PropertyStorage_ReadFmtIdOffsetFromStream(
-            (*This).stm,
-            core::ptr::addr_of_mut!(fmtOffset),
-        );
-        if FAILED(hr) {
+        hr = PropertyStorage_ReadFmtIdOffsetFromStream((*This).stm, &raw mut fmtOffset);
+        if hr < 0 {
             break 'end;
         }
-        if fmtOffset.dwOffset > stat.cbSize.u.LowPart {
+        if fmtOffset.dwOffset > stat.cbSize.__bindgen_anon_1.LowPart {
             WARN!(
-                b"invalid offset %d (stream length is %d)\n\0".as_ptr() as LPCSTR,
+                b"invalid offset %ld (stream length is %ld)\n\0".as_ptr() as PCHAR,
                 fmtOffset.dwOffset,
-                stat.cbSize.u.LowPart,
+                stat.cbSize.__bindgen_anon_1.LowPart,
             );
             hr = STG_E_INVALIDHEADER;
             break 'end;
         }
-        // wine-10: seek to the section the format-ID entry points at. The old code read
-        // the section header from wherever the FMTIDOFFSET read left the stream, which is
-        // only right when the section directly follows -- not for DocSummaryInformation
-        // (two FMTIDOFFSETs), where cbSection came back as garbage and the allocation
-        // below failed STG_E_INSUFFICIENTMEMORY.
-        seek.QuadPart = fmtOffset.dwOffset as LONGLONG;
-        hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-        if FAILED(hr) {
-            break 'end;
-        }
-        // wackiness alert: if the format ID is FMTID_DocSummaryInformation, there
-        // follows not one, but two sections.  Reading the second isn't implemented yet.
-        hr = PropertyStorage_ReadSectionHeaderFromStream(
+        seek.QuadPart = fmtOffset.dwOffset as i64;
+        hr = IStream_Seek(
             (*This).stm,
-            core::ptr::addr_of_mut!(sectionHdr),
+            seek,
+            STREAM_SEEK_SET,
+            core::ptr::null_mut(),
         );
-        if FAILED(hr) {
+        if hr < 0 {
             break 'end;
         }
-        // The section size includes the section header, so check it
+        /* wackiness alert: if the format ID is FMTID_DocSummaryInformation, there
+         * follows not one, but two sections.  The first contains the standard properties
+         * for the document summary information, and the second consists of user-defined
+         * properties.  This is the only case in which multiple sections are
+         * allowed.
+         * Reading the second stream isn't implemented yet.
+         */
+        hr = PropertyStorage_ReadSectionHeaderFromStream((*This).stm, &raw mut sectionHdr);
+        if hr < 0 {
+            break 'end;
+        }
+        /* The section size includes the section header, so check it */
         if (sectionHdr.cbSection as usize) < core::mem::size_of::<PROPERTYSECTIONHEADER>() {
             WARN!(
-                b"section header too small, got %d\n\0".as_ptr() as LPCSTR,
+                b"section header too small, got %ld\n\0".as_ptr() as PCHAR,
                 sectionHdr.cbSection,
             );
             hr = STG_E_INVALIDHEADER;
@@ -1873,34 +1973,36 @@ unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRE
         buf = HeapAlloc(
             GetProcessHeap(),
             0,
-            (sectionHdr.cbSection - core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD)
-                as usize,
+            sectionHdr.cbSection as usize - core::mem::size_of::<PROPERTYSECTIONHEADER>(),
         ) as *mut BYTE;
         if buf.is_null() {
             hr = STG_E_INSUFFICIENTMEMORY;
             break 'end;
         }
-        read_buf.data = buf;
-        read_buf.size =
-            (sectionHdr.cbSection as usize) - core::mem::size_of::<PROPERTYSECTIONHEADER>();
+        read_buffer.data = buf;
+        read_buffer.size =
+            (sectionHdr.cbSection as usize - core::mem::size_of::<PROPERTYSECTIONHEADER>()) as usize;
+
         hr = IStream_Read(
             (*This).stm,
-            buf as *mut c_void,
-            read_buf.size as ULONG,
-            core::ptr::addr_of_mut!(count),
+            read_buffer.data as *mut core::ffi::c_void,
+            read_buffer.size as ULONG,
+            &raw mut count,
         );
-        if FAILED(hr) {
+        if hr < 0 {
             break 'end;
         }
-        TRACE!(b"Reading %d properties:\n\0".as_ptr() as LPCSTR, sectionHdr.cProperties);
+
         i = 0;
-        while SUCCEEDED(hr) && i < sectionHdr.cProperties {
-            let idOffset = buf.add(i as usize * core::mem::size_of::<PROPERTYIDOFFSET>())
+        while hr >= 0 && i < sectionHdr.cProperties {
+            let idOffset: *mut PROPERTYIDOFFSET = read_buffer
+                .data
+                .add(i as usize * core::mem::size_of::<PROPERTYIDOFFSET>())
                 as *mut PROPERTYIDOFFSET;
 
-            if (*idOffset).dwOffset < core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD
-                || (*idOffset).dwOffset
-                    > sectionHdr.cbSection - core::mem::size_of::<DWORD>() as DWORD
+            if ((*idOffset).dwOffset as usize) < core::mem::size_of::<PROPERTYSECTIONHEADER>()
+                || ((*idOffset).dwOffset as usize)
+                    > (sectionHdr.cbSection as usize).wrapping_sub(core::mem::size_of::<DWORD>())
             {
                 hr = STG_E_INVALIDPOINTER;
             } else {
@@ -1911,69 +2013,62 @@ unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRE
                     (*This).highestProp = (*idOffset).propid;
                 }
                 if (*idOffset).propid == PID_DICTIONARY {
-                    // Don't read the dictionary yet, its entries depend on the code
-                    // page. Just store the offset so we know to read it later.
+                    /* Don't read the dictionary yet, its entries depend on the
+                     * code page.  Just store the offset so we know to read it
+                     * later.
+                     */
                     dictOffset = (*idOffset).dwOffset;
-                    TRACE!(b"Dictionary offset is %d\n\0".as_ptr() as LPCSTR, dictOffset);
                 } else {
                     let mut prop: PROPVARIANT = core::mem::zeroed();
 
-                    PropVariantInit(core::ptr::addr_of_mut!(prop));
-                    if SUCCEEDED(PropertyStorage_ReadProperty(
-                        core::ptr::addr_of_mut!(prop),
-                        &read_buf,
-                        ((*idOffset).dwOffset
-                            - core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD)
-                            as usize,
+                    PropVariantInit(&raw mut prop);
+                    if PropertyStorage_ReadProperty(
+                        &raw mut prop,
+                        &raw mut read_buffer,
+                        ((*idOffset).dwOffset as usize)
+                            .wrapping_sub(core::mem::size_of::<PROPERTYSECTIONHEADER>()),
                         (*This).codePage,
-                        Allocate_CoTaskMemAlloc,
-                        core::ptr::null_mut(),
-                    )) {
-                        TRACE!(
-                            b"Read property with ID 0x%08x, type %d\n\0".as_ptr() as LPCSTR,
-                            (*idOffset).propid,
-                            prop.vt,
-                        );
+                        &raw const memory_allocator as *mut core::ffi::c_void,
+                    ) >= 0
+                    {
                         match (*idOffset).propid {
                             PID_CODEPAGE => {
-                                if prop.vt == VT_I2 as VARTYPE {
-                                    // (USHORT) first, as wine-10: a negative i16 (CP_UTF8 = 65001)
-                                    // must not sign-extend to 0xFFFFFDE9.
+                                if prop.vt as DWORD == VT_I2 {
                                     (*This).codePage = prop.__bindgen_anon_1.iVal as u16 as UINT;
                                 }
                             }
                             PID_LOCALE => {
-                                if prop.vt == VT_I4 as VARTYPE {
+                                if prop.vt as DWORD == VT_I4 {
                                     (*This).locale = prop.__bindgen_anon_1.lVal as LCID;
                                 }
                             }
                             PID_BEHAVIOR => {
-                                if prop.vt == VT_I4 as VARTYPE
+                                if prop.vt as DWORD == VT_I4
                                     && prop.__bindgen_anon_1.lVal != 0
                                 {
                                     (*This).grfFlags |= PROPSETFLAG_CASE_SENSITIVE;
                                 }
-                                // The format should already be 1, but just in case
+                                /* The format should already be 1, but just in case */
                                 (*This).format = 1;
                             }
                             _ => {
                                 hr = PropertyStorage_StorePropWithId(
                                     This,
-                                    (*idOffset).propid,
-                                    core::ptr::addr_of!(prop),
+                                    (*idOffset).propid as PROPID,
+                                    &raw mut prop,
                                     (*This).codePage,
                                 );
                             }
                         }
                     }
-                    PropVariantClear(core::ptr::addr_of_mut!(prop));
+                    PropVariantClear(&raw mut prop);
                 }
             }
-            i += 1;
+            i = i.wrapping_add(1);
         }
         if (*This).codePage == 0 {
-            // default to Unicode unless told not to, as specified on msdn
-            if (*This).grfFlags & PROPSETFLAG_ANSI != 0 {
+            /* default to Unicode unless told not to, as specified on msdn */
+            if ((*This).grfFlags & PROPSETFLAG_ANSI) != 0 {
                 (*This).codePage = GetACP();
             } else {
                 (*This).codePage = CP_UNICODE;
@@ -1982,23 +2077,22 @@ unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRE
         if (*This).locale == 0 {
             (*This).locale = LOCALE_SYSTEM_DEFAULT;
         }
-        TRACE!(
-            b"Code page is %d, locale is %d\n\0".as_ptr() as LPCSTR,
-            (*This).codePage,
-            (*This).locale,
-        );
         if dictOffset != 0 {
             hr = PropertyStorage_ReadDictionary(
                 This,
-                &read_buf,
-                (dictOffset - core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD) as usize,
+                &raw mut read_buffer,
+                (dictOffset as usize)
+                    .wrapping_sub(core::mem::size_of::<PROPERTYSECTIONHEADER>()),
             );
         }
     }
 
-    // end:
-    HeapFree(GetProcessHeap(), 0, buf as *mut c_void);
-    if FAILED(hr) {
+    HeapFree(
+        GetProcessHeap(),
+        0,
+        buf as *mut core::ffi::c_void,
+    );
+    if hr < 0 {
         dictionary_destroy((*This).name_to_propid);
         (*This).name_to_propid = core::ptr::null_mut();
         dictionary_destroy((*This).propid_to_name);
@@ -2006,7 +2100,7 @@ unsafe fn PropertyStorage_ReadFromStream(This: *mut PropertyStorage_impl) -> HRE
         dictionary_destroy((*This).propid_to_prop);
         (*This).propid_to_prop = core::ptr::null_mut();
     }
-    hr
+    return hr;
 }
 
 unsafe fn PropertyStorage_MakeHeader(
@@ -2087,7 +2181,7 @@ unsafe fn PropertyStorage_MakePropertyIdOffset(
     );
 }
 
-unsafe fn PropertStorage_WriteWStringToStream(
+unsafe fn PropertyStorage_WriteWStringToStream(
     stm: *mut IStream,
     str: LPCWSTR,
     len: DWORD,
@@ -2103,114 +2197,58 @@ unsafe extern "C" fn PropertyStorage_DictionaryWriter(
     extra: *mut c_void,
     closure: *mut c_void,
 ) -> BOOL {
-    let This = extra as *mut PropertyStorage_impl;
-    let c = closure as *mut DictionaryClosure;
+    let This: *mut PropertyStorage_impl = extra as *mut PropertyStorage_impl;
+    let c: *mut DictionaryClosure = closure as *mut DictionaryClosure;
     let mut propid: DWORD = 0;
+    let mut keyLen: DWORD = 0;
     let mut count: ULONG = 0;
-
     assert(!key.is_null());
     assert(!closure.is_null());
-    StorageUtl_WriteDWord(
-        core::ptr::addr_of_mut!(propid) as LPBYTE,
-        0,
-        PtrToUlong(value),
-    );
-    (*c).hr = IStream_Write(
-        (*This).stm,
-        core::ptr::addr_of!(propid) as *const c_void,
-        core::mem::size_of::<DWORD>() as ULONG,
-        core::ptr::addr_of_mut!(count),
-    );
-    if FAILED((*c).hr) {
-        return SUCCEEDED((*c).hr) as BOOL;
-    }
-    (*c).bytesWritten = (*c)
-        .bytesWritten
-        .wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
-    if (*This).codePage == CP_UNICODE {
-        let mut keyLen: DWORD = 0;
-        let pad: DWORD = 0;
-        // The on-disk entry length of a CP_UNICODE dictionary is a CHARACTER count:
-        // PropertyStorage_ReadDictionary (same file) reads it as one and doubles it to
-        // bytes. The pre-wine-10 C wrote a BYTE count here and then added
-        // `keyLen * sizeof(WCHAR)` to bytesWritten, so a dictionary this wrote could not be
-        // read back (the reader skipped twice the string) and every property offset after
-        // it in the section was shifted by the doubled count. Write the character count,
-        // and account the string, its padding and the section offset in bytes -- what
-        // wine-10.0 does, keeping the old reader-matching padding rule (pad only when the
-        // byte length is not already DWORD-aligned; wine-10 pads a full DWORD when it is).
-        let cchKey: DWORD = (lstrlenW(key as LPCWSTR) + 1) as DWORD;
-        let cbKey: DWORD = cchKey * core::mem::size_of::<WCHAR>() as DWORD;
-
-        StorageUtl_WriteDWord(core::ptr::addr_of_mut!(keyLen) as LPBYTE, 0, cchKey);
-        (*c).hr = IStream_Write(
-            (*This).stm,
-            core::ptr::addr_of!(keyLen) as *const c_void,
-            core::mem::size_of::<DWORD>() as ULONG,
-            core::ptr::addr_of_mut!(count),
-        );
-        if FAILED((*c).hr) {
-            return SUCCEEDED((*c).hr) as BOOL;
+    StorageUtl_WriteDWord(&mut propid as *mut DWORD as *mut u8, 0, PtrToUlong(value) as DWORD);
+    (*c).hr = IStream_Write((*This).stm, &mut propid as *mut DWORD as *const core::ffi::c_void, core::mem::size_of::<DWORD>() as ULONG, &mut count);
+    'end: {
+        if (*c).hr < 0 {
+            break 'end;
         }
-        (*c).bytesWritten = (*c)
-            .bytesWritten
-            .wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
-        (*c).hr = PropertStorage_WriteWStringToStream(
-            (*This).stm,
-            key as LPCWSTR,
-            cbKey,
-            core::ptr::addr_of_mut!(count),
-        );
-        if FAILED((*c).hr) {
-            return SUCCEEDED((*c).hr) as BOOL;
-        }
-        (*c).bytesWritten = (*c).bytesWritten.wrapping_add(cbKey);
-        if cbKey % core::mem::size_of::<DWORD>() as DWORD != 0 {
-            let cbPad = core::mem::size_of::<DWORD>() as DWORD
-                - cbKey % core::mem::size_of::<DWORD>() as DWORD;
-            (*c).hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(pad) as *const c_void,
-                cbPad as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED((*c).hr) {
-                return SUCCEEDED((*c).hr) as BOOL;
+        (*c).bytesWritten = (*c).bytesWritten.wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
+        if (*This).codePage == CP_UNICODE {
+            let mut pad: DWORD = 0;
+            let mut pad_len: DWORD = 0;
+            StorageUtl_WriteDWord(&mut keyLen as *mut DWORD as *mut u8, 0, (lstrlenW(key as LPCWSTR) + 1) as DWORD);
+            (*c).hr = IStream_Write((*This).stm, &mut keyLen as *mut DWORD as *const core::ffi::c_void, core::mem::size_of::<DWORD>() as ULONG, &mut count);
+            if (*c).hr < 0 {
+                break 'end;
             }
-            (*c).bytesWritten = (*c).bytesWritten.wrapping_add(cbPad);
+            (*c).bytesWritten = (*c).bytesWritten.wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
+            (*c).hr = PropertyStorage_WriteWStringToStream((*This).stm, key as LPCWSTR, keyLen, &mut count);
+            if (*c).hr < 0 {
+                break 'end;
+            }
+            keyLen = keyLen.wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD);
+            (*c).bytesWritten = (*c).bytesWritten.wrapping_add(keyLen);
+            if keyLen & 3 != 0 {
+                pad_len = (core::mem::size_of::<DWORD>() as DWORD).wrapping_sub(keyLen & 3);
+                (*c).hr = IStream_Write((*This).stm, &mut pad as *mut DWORD as *const core::ffi::c_void, pad_len as ULONG, &mut count);
+                if (*c).hr < 0 {
+                    break 'end;
+                }
+                (*c).bytesWritten = (*c).bytesWritten.wrapping_add(pad_len);
+            }
+        } else {
+            StorageUtl_WriteDWord(&mut keyLen as *mut DWORD as *mut u8, 0, (strlen(key as *const core::ffi::c_char).wrapping_add(1 as usize)) as DWORD);
+            (*c).hr = IStream_Write((*This).stm, &mut keyLen as *mut DWORD as *const core::ffi::c_void, core::mem::size_of::<DWORD>() as ULONG, &mut count);
+            if (*c).hr < 0 {
+                break 'end;
+            }
+            (*c).bytesWritten = (*c).bytesWritten.wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
+            (*c).hr = IStream_Write((*This).stm, key, keyLen, &mut count);
+            if (*c).hr < 0 {
+                break 'end;
+            }
+            (*c).bytesWritten = (*c).bytesWritten.wrapping_add(keyLen);
         }
-    } else {
-        let mut keyLen: DWORD = 0;
-
-        StorageUtl_WriteDWord(
-            core::ptr::addr_of_mut!(keyLen) as LPBYTE,
-            0,
-            (strlen(key as LPCSTR) + 1) as DWORD,
-        );
-        (*c).hr = IStream_Write(
-            (*This).stm,
-            core::ptr::addr_of!(keyLen) as *const c_void,
-            core::mem::size_of::<DWORD>() as ULONG,
-            core::ptr::addr_of_mut!(count),
-        );
-        if FAILED((*c).hr) {
-            return SUCCEEDED((*c).hr) as BOOL;
-        }
-        (*c).bytesWritten = (*c)
-            .bytesWritten
-            .wrapping_add(core::mem::size_of::<DWORD>() as DWORD);
-        (*c).hr = IStream_Write(
-            (*This).stm,
-            key,
-            keyLen as ULONG,
-            core::ptr::addr_of_mut!(count),
-        );
-        if FAILED((*c).hr) {
-            return SUCCEEDED((*c).hr) as BOOL;
-        }
-        (*c).bytesWritten = (*c).bytesWritten.wrapping_add(keyLen);
     }
-    SUCCEEDED((*c).hr) as BOOL
+    return ((*c).hr >= 0) as BOOL;
 }
 
 /// Writes the dictionary to the stream.  Assumes without checking that the dictionary
@@ -2302,367 +2340,406 @@ unsafe fn PropertyStorage_WritePropertyToStream(
     var: *const PROPVARIANT,
     sectionOffset: *mut DWORD,
 ) -> HRESULT {
-    let mut hr: HRESULT;
+    let mut len: DWORD = 0;
+    let mut dwType: DWORD = 0;
+    let mut dwTemp: DWORD = 0;
+    let mut bytesWritten: DWORD = 0;
+    let mut hr: HRESULT = 0;
     let mut seek: LARGE_INTEGER = core::mem::zeroed();
     let mut propIdOffset: PROPERTYIDOFFSET = core::mem::zeroed();
+    let mut ularge: ULARGE_INTEGER = core::mem::zeroed();
     let mut count: ULONG = 0;
-    let mut dwType: DWORD = 0;
-    let mut bytesWritten: DWORD = 0;
 
-    assert(!var.is_null());
-    assert(!sectionOffset.is_null());
+    assert((!var.is_null()) as ::core::ffi::c_int);
+    assert((!sectionOffset.is_null()) as ::core::ffi::c_int);
 
-    TRACE!(
-        b"%p, %d, 0x%08x, (%d), (%d)\n\0".as_ptr() as LPCSTR,
-        This,
-        propNum,
-        propid,
-        (*var).vt,
-        *sectionOffset,
-    );
+    TRACE!(b"%p, %ld, %#lx, %d, %ld.\n\0".as_ptr() as LPCSTR, This, propNum, propid, (*var).vt as ::core::ffi::c_int, *sectionOffset);
 
-    seek.QuadPart = (SECTIONHEADER_OFFSET as u64
-        + core::mem::size_of::<PROPERTYSECTIONHEADER>() as u64
-        + propNum as u64 * core::mem::size_of::<PROPERTYIDOFFSET>() as u64)
-        as LONGLONG;
-    hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-    if FAILED(hr) {
-        return hr;
-    }
-    PropertyStorage_MakePropertyIdOffset(
-        propid,
-        *sectionOffset,
-        core::ptr::addr_of_mut!(propIdOffset),
-    );
-    hr = IStream_Write(
-        (*This).stm,
-        core::ptr::addr_of!(propIdOffset) as *const c_void,
-        core::mem::size_of::<PROPERTYIDOFFSET>() as ULONG,
-        core::ptr::addr_of_mut!(count),
-    );
-    if FAILED(hr) {
-        return hr;
-    }
-
-    seek.QuadPart = (SECTIONHEADER_OFFSET as u64 + *sectionOffset as u64) as LONGLONG;
-    hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-    if FAILED(hr) {
-        return hr;
-    }
-    StorageUtl_WriteDWord(
-        core::ptr::addr_of_mut!(dwType) as LPBYTE,
-        0,
-        (*var).vt as DWORD,
-    );
-    hr = IStream_Write(
-        (*This).stm,
-        core::ptr::addr_of!(dwType) as *const c_void,
-        core::mem::size_of::<DWORD>() as ULONG,
-        core::ptr::addr_of_mut!(count),
-    );
-    if FAILED(hr) {
-        return hr;
-    }
-    *sectionOffset += core::mem::size_of::<DWORD>() as DWORD;
-
-    match (*var).vt as DWORD {
-        VT_EMPTY | VT_NULL => {
-            bytesWritten = 0;
+    'end: {
+        seek.QuadPart = ((SECTIONHEADER_OFFSET as usize)
+            .wrapping_add(::core::mem::size_of::<PROPERTYSECTIONHEADER>())
+            .wrapping_add(
+                (propNum as usize).wrapping_mul(::core::mem::size_of::<PROPERTYIDOFFSET>()),
+            )) as LONGLONG;
+        hr = IStream_Seek(
+            (*This).stm,
+            seek,
+            STREAM_SEEK_SET as DWORD,
+            core::ptr::null_mut::<ULARGE_INTEGER>(),
+        );
+        if hr < (0 as HRESULT) {
+            break 'end;
         }
-        VT_I1 | VT_UI1 => {
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!((*var).__bindgen_anon_1.cVal) as *const c_void,
-                core::mem::size_of::<c_char>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count;
+        PropertyStorage_MakePropertyIdOffset(propid, *sectionOffset, &raw mut propIdOffset);
+        hr = IStream_Write(
+            (*This).stm,
+            &raw mut propIdOffset as *const ::core::ffi::c_void,
+            ::core::mem::size_of::<PROPERTYIDOFFSET>() as ULONG,
+            &raw mut count,
+        );
+        if hr < (0 as HRESULT) {
+            break 'end;
         }
-        VT_I2 | VT_UI2 => {
-            let mut wTemp: WORD = 0;
 
-            StorageUtl_WriteWord(
-                core::ptr::addr_of_mut!(wTemp) as LPBYTE,
-                0,
-                (*var).__bindgen_anon_1.iVal as WORD,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(wTemp) as *const c_void,
-                core::mem::size_of::<WORD>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count;
+        seek.QuadPart = (SECTIONHEADER_OFFSET as usize).wrapping_add(*sectionOffset as usize)
+            as LONGLONG;
+        hr = IStream_Seek(
+            (*This).stm,
+            seek,
+            STREAM_SEEK_SET as DWORD,
+            core::ptr::null_mut::<ULARGE_INTEGER>(),
+        );
+        if hr < (0 as HRESULT) {
+            break 'end;
         }
-        VT_I4 | VT_UI4 => {
-            let mut dwTemp: DWORD = 0;
-
-            StorageUtl_WriteDWord(
-                core::ptr::addr_of_mut!(dwTemp) as LPBYTE,
-                0,
-                (*var).__bindgen_anon_1.lVal as DWORD,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(dwTemp) as *const c_void,
-                core::mem::size_of::<DWORD>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count;
+        StorageUtl_WriteDWord(
+            &raw mut dwType as *mut u8,
+            0 as ULONG,
+            (*var).vt as DWORD,
+        );
+        hr = IStream_Write(
+            (*This).stm,
+            &raw mut dwType as *const ::core::ffi::c_void,
+            ::core::mem::size_of::<DWORD>() as ULONG,
+            &raw mut count,
+        );
+        if hr < (0 as HRESULT) {
+            break 'end;
         }
-        VT_I8 | VT_UI8 => {
-            // wine-10: new. The old translation fell to the default arm, so WriteMultiple
-            // accepted these and Commit then failed STG_E_INVALIDPARAMETER mid-write.
-            let mut ularge: ULARGE_INTEGER = core::mem::zeroed();
+        *sectionOffset =
+            (*sectionOffset).wrapping_add(::core::mem::size_of::<DWORD>() as DWORD);
 
-            StorageUtl_WriteULargeInteger(
-                core::ptr::addr_of_mut!(ularge) as LPBYTE,
-                0,
-                core::ptr::addr_of!((*var).__bindgen_anon_1.uhVal),
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(ularge) as *const c_void,
-                core::mem::size_of::<ULARGE_INTEGER>() as ULONG,
-                core::ptr::addr_of_mut!(bytesWritten),
-            );
-        }
-        VT_LPSTR => {
-            let len: DWORD;
-            let mut dwTemp: DWORD = 0;
-
-            if (*This).codePage == CP_UNICODE {
-                len = ((lstrlenW((*var).__bindgen_anon_1.pwszVal) + 1) as DWORD)
-                    * core::mem::size_of::<WCHAR>() as DWORD;
-            } else {
-                len = (lstrlenA((*var).__bindgen_anon_1.pszVal) + 1) as DWORD;
+        match (*var).vt as DWORD {
+            VT_EMPTY | VT_NULL => {
+                bytesWritten = 0 as DWORD;
             }
-            StorageUtl_WriteDWord(core::ptr::addr_of_mut!(dwTemp) as LPBYTE, 0, len);
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(dwTemp) as *const c_void,
-                core::mem::size_of::<DWORD>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED(hr) {
-                return hr;
-            }
-            hr = IStream_Write(
-                (*This).stm,
-                (*var).__bindgen_anon_1.pszVal as *const c_void,
-                len,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count + core::mem::size_of::<DWORD>() as DWORD;
-        }
-        VT_BSTR => {
-            // wine-10: new (see VT_I8). Unicode sets store the BSTR bytes plus its NUL; ANSI
-            // sets convert to the set's code page, NUL included.
-            let mut dwTemp: DWORD = 0;
-            let len: DWORD;
-
-            if (*This).codePage == CP_UNICODE {
-                len = SysStringByteLen((*var).__bindgen_anon_1.bstrVal)
-                    + core::mem::size_of::<WCHAR>() as DWORD;
-                StorageUtl_WriteDWord(core::ptr::addr_of_mut!(dwTemp) as LPBYTE, 0, len);
+            VT_I1 | VT_UI1 => {
                 hr = IStream_Write(
                     (*This).stm,
-                    core::ptr::addr_of!(dwTemp) as *const c_void,
-                    core::mem::size_of::<DWORD>() as ULONG,
-                    core::ptr::addr_of_mut!(count),
+                    &raw const (*var).__bindgen_anon_1.cVal as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<::core::ffi::c_char>() as ULONG,
+                    &raw mut count,
                 );
-                if SUCCEEDED(hr) {
-                    hr = IStream_Write(
-                        (*This).stm,
-                        (*var).__bindgen_anon_1.bstrVal as *const c_void,
-                        len,
-                        core::ptr::addr_of_mut!(count),
-                    );
-                }
-            } else {
-                let bstr = (*var).__bindgen_anon_1.bstrVal;
-                let cch = SysStringLen(bstr) as c_int;
-
-                len = WideCharToMultiByte(
-                    (*This).codePage,
-                    0,
-                    bstr,
-                    cch + 1,
-                    core::ptr::null_mut(),
-                    0,
-                    core::ptr::null(),
-                    core::ptr::null_mut(),
-                ) as DWORD;
-
-                // Zeroed: wine-10 converts only the SysStringLen characters (not the NUL
-                // its length counted) into an uninitialised buffer, so the last byte it
-                // writes to the stream is heap garbage. Here it is the terminator.
-                let str_ = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len as usize) as LPSTR;
-                if str_.is_null() {
-                    return E_OUTOFMEMORY;
-                }
-
-                WideCharToMultiByte(
-                    (*This).codePage,
-                    0,
-                    bstr,
-                    cch,
-                    str_,
-                    len as c_int,
-                    core::ptr::null(),
-                    core::ptr::null_mut(),
+                bytesWritten = count as DWORD;
+            }
+            VT_I2 | VT_UI2 => {
+                let mut wTemp: WORD = 0;
+                StorageUtl_WriteWord(
+                    &raw mut wTemp as *mut u8,
+                    0 as ULONG,
+                    (*var).__bindgen_anon_1.iVal as WORD,
                 );
-                StorageUtl_WriteDWord(core::ptr::addr_of_mut!(dwTemp) as LPBYTE, 0, len);
                 hr = IStream_Write(
                     (*This).stm,
-                    core::ptr::addr_of!(dwTemp) as *const c_void,
-                    core::mem::size_of::<DWORD>() as ULONG,
-                    core::ptr::addr_of_mut!(count),
+                    &raw mut wTemp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<WORD>() as ULONG,
+                    &raw mut count,
                 );
-                if SUCCEEDED(hr) {
+                bytesWritten = count as DWORD;
+            }
+            VT_I4 | VT_UI4 => {
+                StorageUtl_WriteDWord(
+                    &raw mut dwTemp as *mut u8,
+                    0 as ULONG,
+                    (*var).__bindgen_anon_1.lVal as DWORD,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut dwTemp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<DWORD>() as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = count as DWORD;
+            }
+            VT_I8 | VT_UI8 => {
+                StorageUtl_WriteULargeInteger(
+                    &raw mut ularge as *mut u8,
+                    0 as ULONG,
+                    &raw const (*var).__bindgen_anon_1.uhVal,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut ularge as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<ULARGE_INTEGER>() as ULONG,
+                    &raw mut bytesWritten,
+                );
+            }
+            VT_R8 => {
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw const (*var).__bindgen_anon_1.dblVal as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<::core::ffi::c_double>() as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = count as DWORD;
+            }
+            VT_LPSTR => {
+                if (*This).codePage == CP_UNICODE as UINT {
+                    len = ((lstrlenW(
+                        (*var).__bindgen_anon_1.pwszVal as LPCWSTR,
+                    ) + 1 as ::core::ffi::c_int)
+                        as usize)
+                        .wrapping_mul(::core::mem::size_of::<WCHAR>())
+                        as DWORD;
+                } else {
+                    len = (lstrlenA((*var).__bindgen_anon_1.pszVal as LPCSTR)
+                        + 1 as ::core::ffi::c_int)
+                        as DWORD;
+                }
+                StorageUtl_WriteDWord(
+                    &raw mut dwTemp as *mut u8,
+                    0 as ULONG,
+                    len,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut dwTemp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<DWORD>() as ULONG,
+                    &raw mut count,
+                );
+                if hr < (0 as HRESULT) {
+                    break 'end;
+                }
+                hr = IStream_Write(
+                    (*This).stm,
+                    (*var).__bindgen_anon_1.pszVal as *const ::core::ffi::c_void,
+                    len as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = (count as usize).wrapping_add(::core::mem::size_of::<DWORD>())
+                    as DWORD;
+            }
+            VT_BSTR => {
+                if (*This).codePage == CP_UNICODE as UINT {
+                    len = (SysStringByteLen((*var).__bindgen_anon_1.bstrVal) as usize)
+                        .wrapping_add(::core::mem::size_of::<WCHAR>())
+                        as DWORD;
+                    StorageUtl_WriteDWord(
+                        &raw mut dwTemp as *mut u8,
+                        0 as ULONG,
+                        len,
+                    );
                     hr = IStream_Write(
                         (*This).stm,
-                        str_ as *const c_void,
-                        len,
-                        core::ptr::addr_of_mut!(count),
+                        &raw mut dwTemp as *const ::core::ffi::c_void,
+                        ::core::mem::size_of::<DWORD>() as ULONG,
+                        &raw mut count,
                     );
+                    if hr >= (0 as HRESULT) {
+                        hr = IStream_Write(
+                            (*This).stm,
+                            (*var).__bindgen_anon_1.bstrVal as *const ::core::ffi::c_void,
+                            len as ULONG,
+                            &raw mut count,
+                        );
+                    }
+                } else {
+                    let mut str: *mut ::core::ffi::c_char = core::ptr::null_mut();
+
+                    len = WideCharToMultiByte(
+                        (*This).codePage,
+                        0 as DWORD,
+                        (*var).__bindgen_anon_1.bstrVal as LPCWSTR,
+                        (SysStringLen((*var).__bindgen_anon_1.bstrVal)
+                            + 1 as UINT)
+                            as ::core::ffi::c_int,
+                        core::ptr::null_mut::<CHAR>(),
+                        0 as ::core::ffi::c_int,
+                        core::ptr::null::<CHAR>(),
+                        core::ptr::null_mut::<BOOL>(),
+                    ) as DWORD;
+
+                    str = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut ::core::ffi::c_char; // C: malloc, freed below
+                    if str.is_null() {
+                        hr = E_OUTOFMEMORY as HRESULT;
+                        break 'end;
+                    }
+
+                    WideCharToMultiByte(
+                        (*This).codePage,
+                        0 as DWORD,
+                        (*var).__bindgen_anon_1.bstrVal as LPCWSTR,
+                        SysStringLen((*var).__bindgen_anon_1.bstrVal) as ::core::ffi::c_int,
+                        str as LPSTR,
+                        len as ::core::ffi::c_int,
+                        core::ptr::null::<CHAR>(),
+                        core::ptr::null_mut::<BOOL>(),
+                    );
+                    StorageUtl_WriteDWord(
+                        &raw mut dwTemp as *mut u8,
+                        0 as ULONG,
+                        len,
+                    );
+                    hr = IStream_Write(
+                        (*This).stm,
+                        &raw mut dwTemp as *const ::core::ffi::c_void,
+                        ::core::mem::size_of::<DWORD>() as ULONG,
+                        &raw mut count,
+                    );
+                    if hr >= (0 as HRESULT) {
+                        hr = IStream_Write(
+                            (*This).stm,
+                            str as *const ::core::ffi::c_void,
+                            len as ULONG,
+                            &raw mut count,
+                        );
+                    }
+                    HeapFree(GetProcessHeap(), 0, str as *mut ::core::ffi::c_void); // C: free
                 }
-                HeapFree(GetProcessHeap(), 0, str_ as LPVOID);
+
+                bytesWritten = (count as usize).wrapping_add(::core::mem::size_of::<DWORD>())
+                    as DWORD;
             }
+            VT_LPWSTR => {
+                len = (lstrlenW((*var).__bindgen_anon_1.pwszVal as LPCWSTR)
+                    + 1 as ::core::ffi::c_int)
+                    as DWORD;
 
-            bytesWritten = count + core::mem::size_of::<DWORD>() as DWORD;
-        }
-        VT_BLOB => {
-            // wine-10: new (see VT_I8).
-            let mut dwTemp: DWORD = 0;
-
-            StorageUtl_WriteDWord(
-                core::ptr::addr_of_mut!(dwTemp) as LPBYTE,
-                0,
-                (*var).__bindgen_anon_1.blob.cbSize,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(dwTemp) as *const c_void,
-                core::mem::size_of::<DWORD>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED(hr) {
-                return hr;
+                StorageUtl_WriteDWord(
+                    &raw mut dwTemp as *mut u8,
+                    0 as ULONG,
+                    len,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut dwTemp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<DWORD>() as ULONG,
+                    &raw mut count,
+                );
+                if hr < (0 as HRESULT) {
+                    break 'end;
+                }
+                hr = IStream_Write(
+                    (*This).stm,
+                    (*var).__bindgen_anon_1.pwszVal as *const ::core::ffi::c_void,
+                    (len as usize).wrapping_mul(::core::mem::size_of::<WCHAR>()) as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = (count as usize).wrapping_add(::core::mem::size_of::<DWORD>())
+                    as DWORD;
             }
-            hr = IStream_Write(
-                (*This).stm,
-                (*var).__bindgen_anon_1.blob.pBlobData as *const c_void,
-                (*var).__bindgen_anon_1.blob.cbSize,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count + core::mem::size_of::<DWORD>() as DWORD;
-        }
-        VT_LPWSTR => {
-            let len: DWORD = (lstrlenW((*var).__bindgen_anon_1.pwszVal) + 1) as DWORD;
-            let mut dwTemp: DWORD = 0;
-
-            StorageUtl_WriteDWord(core::ptr::addr_of_mut!(dwTemp) as LPBYTE, 0, len);
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(dwTemp) as *const c_void,
-                core::mem::size_of::<DWORD>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED(hr) {
-                return hr;
+            VT_BOOL => {
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw const (*var).__bindgen_anon_1.boolVal as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<VARIANT_BOOL>() as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = count as DWORD;
             }
-            hr = IStream_Write(
-                (*This).stm,
-                (*var).__bindgen_anon_1.pwszVal as *const c_void,
-                len * core::mem::size_of::<WCHAR>() as DWORD,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count + core::mem::size_of::<DWORD>() as DWORD;
-        }
-        VT_FILETIME => {
-            let mut temp: FILETIME = core::mem::zeroed();
+            VT_FILETIME => {
+                let mut temp: FILETIME = core::mem::zeroed();
 
-            StorageUtl_WriteULargeInteger(
-                core::ptr::addr_of_mut!(temp) as LPBYTE,
-                0,
-                core::ptr::addr_of!((*var).__bindgen_anon_1.filetime) as *const ULARGE_INTEGER,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(temp) as *const c_void,
-                core::mem::size_of::<FILETIME>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count;
-        }
-        VT_CF => {
-            let mut cf_hdr: [DWORD; 2] = [0; 2];
-            let len: DWORD = (*(*var).__bindgen_anon_1.pclipdata).cbSize;
-
-            StorageUtl_WriteDWord(
-                core::ptr::addr_of_mut!(cf_hdr[0]) as LPBYTE,
-                0,
-                len + 8,
-            );
-            StorageUtl_WriteDWord(
-                core::ptr::addr_of_mut!(cf_hdr[1]) as LPBYTE,
-                0,
-                (*(*var).__bindgen_anon_1.pclipdata).ulClipFmt as DWORD,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                cf_hdr.as_ptr() as *const c_void,
-                core::mem::size_of_val(&cf_hdr) as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED(hr) {
-                return hr;
+                StorageUtl_WriteULargeInteger(
+                    &raw mut temp as *mut u8,
+                    0 as ULONG,
+                    &raw const (*var).__bindgen_anon_1.filetime
+                        as *const ULARGE_INTEGER,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut temp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<FILETIME>() as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = count as DWORD;
             }
-            hr = IStream_Write(
-                (*This).stm,
-                (*(*var).__bindgen_anon_1.pclipdata).pClipData as *const c_void,
-                len - core::mem::size_of::<LONG>() as DWORD,
-                core::ptr::addr_of_mut!(count),
-            );
-            if FAILED(hr) {
-                return hr;
-            }
-            bytesWritten = count + core::mem::size_of_val(&cf_hdr) as DWORD;
-        }
-        VT_CLSID => {
-            let mut temp: CLSID = core::mem::zeroed();
+            VT_CF => {
+                let mut cf_hdr: [DWORD; 2 as usize] =
+                    [0; 2 as usize];
 
-            StorageUtl_WriteGUID(
-                core::ptr::addr_of_mut!(temp) as LPBYTE,
-                0,
-                (*var).__bindgen_anon_1.puuid,
-            );
-            hr = IStream_Write(
-                (*This).stm,
-                core::ptr::addr_of!(temp) as *const c_void,
-                core::mem::size_of::<CLSID>() as ULONG,
-                core::ptr::addr_of_mut!(count),
-            );
-            bytesWritten = count;
+                len = (*(*var).__bindgen_anon_1.pclipdata).cbSize as DWORD;
+                StorageUtl_WriteDWord(
+                    (&raw mut cf_hdr as *mut DWORD).offset(0 as isize)
+                        as *mut u8,
+                    0 as ULONG,
+                    len.wrapping_add(8 as DWORD),
+                );
+                StorageUtl_WriteDWord(
+                    (&raw mut cf_hdr as *mut DWORD).offset(1 as isize)
+                        as *mut u8,
+                    0 as ULONG,
+                    (*(*var).__bindgen_anon_1.pclipdata).ulClipFmt as DWORD,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut cf_hdr as *const ::core::ffi::c_void,
+                    core::mem::size_of_val(&cf_hdr) as ULONG,
+                    &raw mut count,
+                );
+                if hr < (0 as HRESULT) {
+                    break 'end;
+                }
+                hr = IStream_Write(
+                    (*This).stm,
+                    (*(*var).__bindgen_anon_1.pclipdata).pClipData as *const ::core::ffi::c_void,
+                    (len as usize).wrapping_sub(::core::mem::size_of::<ULONG>()) as ULONG,
+                    &raw mut count,
+                );
+                if hr < (0 as HRESULT) {
+                    break 'end;
+                }
+                bytesWritten = (count as usize).wrapping_add(core::mem::size_of_val(&cf_hdr))
+                    as DWORD;
+            }
+            VT_CLSID => {
+                let mut temp: CLSID = core::mem::zeroed();
+
+                StorageUtl_WriteGUID(
+                    &raw mut temp as *mut u8,
+                    0 as ULONG,
+                    (*var).__bindgen_anon_1.puuid,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut temp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<CLSID>() as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = count as DWORD;
+            }
+            VT_BLOB => {
+                StorageUtl_WriteDWord(
+                    &raw mut dwTemp as *mut u8,
+                    0 as ULONG,
+                    (*var).__bindgen_anon_1.blob.cbSize as DWORD,
+                );
+                hr = IStream_Write(
+                    (*This).stm,
+                    &raw mut dwTemp as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<DWORD>() as ULONG,
+                    &raw mut count,
+                );
+                if hr < (0 as HRESULT) {
+                    break 'end;
+                }
+                hr = IStream_Write(
+                    (*This).stm,
+                    (*var).__bindgen_anon_1.blob.pBlobData as *const ::core::ffi::c_void,
+                    (*var).__bindgen_anon_1.blob.cbSize as ULONG,
+                    &raw mut count,
+                );
+                bytesWritten = (count as usize).wrapping_add(::core::mem::size_of::<DWORD>())
+                    as DWORD;
+            }
+            _ => {
+                FIXME!(b"unsupported type: %d\n\0".as_ptr() as LPCSTR, (*var).vt as ::core::ffi::c_int);
+                return STG_E_INVALIDPARAMETER as HRESULT;
+            }
         }
-        _ => {
-            FIXME!(b"unsupported type: %d\n\0".as_ptr() as LPCSTR, (*var).vt as core::ffi::c_uint);
-            return STG_E_INVALIDPARAMETER;
+
+        if hr >= (0 as HRESULT) {
+            *sectionOffset = (*sectionOffset).wrapping_add(bytesWritten);
+            if bytesWritten % (::core::mem::size_of::<DWORD>() as DWORD) != 0 {
+                let padding: DWORD = (::core::mem::size_of::<DWORD>() as DWORD)
+                    - (bytesWritten % (::core::mem::size_of::<DWORD>() as DWORD));
+                TRACE!(b"adding %ld bytes of padding\n\0".as_ptr() as LPCSTR, padding);
+                *sectionOffset = (*sectionOffset).wrapping_add(padding);
+            }
         }
     }
 
-    if SUCCEEDED(hr) {
-        *sectionOffset += bytesWritten;
-        if bytesWritten % core::mem::size_of::<DWORD>() as DWORD != 0 {
-            let padding = core::mem::size_of::<DWORD>() as DWORD
-                - bytesWritten % core::mem::size_of::<DWORD>() as DWORD;
-            TRACE!(b"adding %d bytes of padding\n\0".as_ptr() as LPCSTR, padding);
-            *sectionOffset += padding;
-        }
-    }
-
-    hr
+    return hr;
 }
 
 unsafe extern "C" fn PropertyStorage_PropertiesWriter(
@@ -2761,6 +2838,9 @@ unsafe fn PropertyStorage_WriteHeadersToStream(This: *mut PropertyStorage_impl) 
 }
 
 unsafe fn PropertyStorage_WriteToStream(This: *mut PropertyStorage_impl) -> HRESULT {
+    let size: ULARGE_INTEGER = ULARGE_INTEGER {
+        QuadPart: 0 as ULONGLONG,
+    };
     let mut sectionHdr: PROPERTYSECTIONHEADER = core::mem::zeroed();
     let mut hr: HRESULT;
     let mut count: ULONG = 0;
@@ -2771,49 +2851,59 @@ unsafe fn PropertyStorage_WriteToStream(This: *mut PropertyStorage_impl) -> HRES
     let mut dwTemp: DWORD = 0;
     let mut var: PROPVARIANT = core::mem::zeroed();
 
+    hr = IStream_SetSize((*This).stm, size);
+    if hr < 0 {
+        return hr;
+    }
+
     PropertyStorage_WriteHeadersToStream(This);
 
-    // Count properties.  Always at least one property, the code page
-    numProps = 1;
+    /* Count properties.  Always at least one property, the code page */
+    numProps = 1 as DWORD;
     if dictionary_num_entries((*This).name_to_propid) != 0 {
-        numProps += 1;
+        numProps = numProps.wrapping_add(1);
     }
     if (*This).locale != LOCALE_SYSTEM_DEFAULT {
-        numProps += 1;
+        numProps = numProps.wrapping_add(1);
     }
     if ((*This).grfFlags & PROPSETFLAG_CASE_SENSITIVE) != 0 {
-        numProps += 1;
+        numProps = numProps.wrapping_add(1);
     }
-    numProps += dictionary_num_entries((*This).propid_to_prop);
+    numProps = numProps.wrapping_add(dictionary_num_entries((*This).propid_to_prop));
 
-    // Write section header with 0 bytes right now, adjusted after writing properties.
-    PropertyStorage_MakeSectionHdr(0, numProps, core::ptr::addr_of_mut!(sectionHdr));
+    /* Write section header with 0 bytes right now, I'll adjust it after
+     * writing properties.
+     */
+    PropertyStorage_MakeSectionHdr(0 as DWORD, numProps, core::ptr::addr_of_mut!(sectionHdr));
     seek.QuadPart = SECTIONHEADER_OFFSET as LONGLONG;
-    hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-    if FAILED(hr) {
+    hr = IStream_Seek(
+        (*This).stm,
+        seek,
+        STREAM_SEEK_SET as DWORD,
+        core::ptr::null_mut(),
+    );
+    if hr < 0 {
         return hr;
     }
     hr = IStream_Write(
         (*This).stm,
-        core::ptr::addr_of!(sectionHdr) as *const c_void,
+        core::ptr::addr_of_mut!(sectionHdr) as *const core::ffi::c_void,
         core::mem::size_of::<PROPERTYSECTIONHEADER>() as ULONG,
         core::ptr::addr_of_mut!(count),
     );
-    if FAILED(hr) {
+    if hr < 0 {
         return hr;
     }
 
-    prop = 0;
-    sectionOffset = core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD
-        + numProps * core::mem::size_of::<PROPERTYIDOFFSET>() as DWORD;
+    prop = 0 as DWORD;
+    sectionOffset = (core::mem::size_of::<PROPERTYSECTIONHEADER>() as DWORD).wrapping_add(
+        numProps.wrapping_mul(core::mem::size_of::<PROPERTYIDOFFSET>() as DWORD),
+    );
 
     if dictionary_num_entries((*This).name_to_propid) != 0 {
-        prop += 1;
-        hr = PropertyStorage_WriteDictionaryToStream(
-            This,
-            core::ptr::addr_of_mut!(sectionOffset),
-        );
-        if FAILED(hr) {
+        prop = prop.wrapping_add(1);
+        hr = PropertyStorage_WriteDictionaryToStream(This, core::ptr::addr_of_mut!(sectionOffset));
+        if hr < 0 {
             return hr;
         }
     }
@@ -2821,75 +2911,85 @@ unsafe fn PropertyStorage_WriteToStream(This: *mut PropertyStorage_impl) -> HRES
     PropVariantInit(core::ptr::addr_of_mut!(var));
 
     var.vt = VT_I2 as VARTYPE;
-    var.__bindgen_anon_1.iVal = (*This).codePage as i16;
+    var.__bindgen_anon_1.iVal = (*This).codePage as SHORT;
+    let p = prop;
+    prop = prop.wrapping_add(1);
     hr = PropertyStorage_WritePropertyToStream(
         This,
-        prop,
-        PID_CODEPAGE,
-        core::ptr::addr_of!(var),
+        p,
+        PID_CODEPAGE as DWORD,
+        core::ptr::addr_of_mut!(var),
         core::ptr::addr_of_mut!(sectionOffset),
     );
-    prop += 1;
-    if FAILED(hr) {
+    if hr < 0 {
         return hr;
     }
 
     if (*This).locale != LOCALE_SYSTEM_DEFAULT {
         var.vt = VT_I4 as VARTYPE;
         var.__bindgen_anon_1.lVal = (*This).locale as LONG;
+        let p = prop;
+        prop = prop.wrapping_add(1);
         hr = PropertyStorage_WritePropertyToStream(
             This,
-            prop,
-            PID_LOCALE,
-            core::ptr::addr_of!(var),
+            p,
+            PID_LOCALE as DWORD,
+            core::ptr::addr_of_mut!(var),
             core::ptr::addr_of_mut!(sectionOffset),
         );
-        prop += 1;
-        if FAILED(hr) {
+        if hr < 0 {
             return hr;
         }
     }
 
     if ((*This).grfFlags & PROPSETFLAG_CASE_SENSITIVE) != 0 {
         var.vt = VT_I4 as VARTYPE;
-        var.__bindgen_anon_1.lVal = 1;
+        var.__bindgen_anon_1.lVal = 1 as LONG;
+        let p = prop;
+        prop = prop.wrapping_add(1);
         hr = PropertyStorage_WritePropertyToStream(
             This,
-            prop,
-            PID_BEHAVIOR,
-            core::ptr::addr_of!(var),
+            p,
+            PID_BEHAVIOR as DWORD,
+            core::ptr::addr_of_mut!(var),
             core::ptr::addr_of_mut!(sectionOffset),
         );
-        prop += 1;
-        if FAILED(hr) {
+        if hr < 0 {
             return hr;
         }
     }
 
-    hr = PropertyStorage_WritePropertiesToStream(
-        This,
-        prop,
-        core::ptr::addr_of_mut!(sectionOffset),
-    );
-    if FAILED(hr) {
+    hr = PropertyStorage_WritePropertiesToStream(This, prop, core::ptr::addr_of_mut!(sectionOffset));
+    if hr < 0 {
         return hr;
     }
 
-    // Now write the byte count of the section
+    /* Now write the byte count of the section */
     seek.QuadPart = SECTIONHEADER_OFFSET as LONGLONG;
-    hr = IStream_Seek((*This).stm, seek, STREAM_SEEK_SET, core::ptr::null_mut());
-    if FAILED(hr) {
+    hr = IStream_Seek(
+        (*This).stm,
+        seek,
+        STREAM_SEEK_SET as DWORD,
+        core::ptr::null_mut(),
+    );
+    if hr < 0 {
         return hr;
     }
-    StorageUtl_WriteDWord(core::ptr::addr_of_mut!(dwTemp) as LPBYTE, 0, sectionOffset);
+    StorageUtl_WriteDWord(
+        core::ptr::addr_of_mut!(dwTemp) as *mut u8,
+        0 as ULONG,
+        sectionOffset,
+    );
     hr = IStream_Write(
         (*This).stm,
-        core::ptr::addr_of!(dwTemp) as *const c_void,
+        core::ptr::addr_of_mut!(dwTemp) as *const core::ffi::c_void,
         core::mem::size_of::<DWORD>() as ULONG,
         core::ptr::addr_of_mut!(count),
     );
-
-    hr
+    if hr >= 0 {
+        (*This).dirty = 0;
+    }
+    return hr;
 }
 
 unsafe fn PropertyStorage_DestroyDictionaries(This: *mut PropertyStorage_impl) {
@@ -3014,38 +3114,37 @@ unsafe fn PropertyStorage_ConstructFromStream(
 unsafe fn PropertyStorage_ConstructEmpty(
     stm: *mut IStream,
     rfmtid: *const FMTID,
+    clsid: *const CLSID,
     grfFlags: DWORD,
     grfMode: DWORD,
     pps: *mut *mut IPropertyStorage,
 ) -> HRESULT {
     let mut ps: *mut PropertyStorage_impl = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
+    let mut hr: HRESULT = 0;
     assert(!pps.is_null());
-    hr = PropertyStorage_BaseConstruct(stm, rfmtid, grfMode, core::ptr::addr_of_mut!(ps));
-    if SUCCEEDED(hr) {
-        (*ps).format = 0;
+    hr = PropertyStorage_BaseConstruct(stm, rfmtid, grfMode, &raw mut ps);
+    if hr >= 0 as HRESULT {
+        (*ps).dirty = TRUE as _;
+        if !clsid.is_null() {
+            (*ps).clsid = *clsid;
+        }
+        (*ps).format = 0 as WORD;
         (*ps).grfFlags = grfFlags;
-        if (*ps).grfFlags & PROPSETFLAG_CASE_SENSITIVE != 0 {
-            (*ps).format = 1;
+        if (*ps).grfFlags & PROPSETFLAG_CASE_SENSITIVE as DWORD != 0 {
+            (*ps).format = 1 as WORD;
         }
-        // default to Unicode unless told not to, as specified on msdn
-        if (*ps).grfFlags & PROPSETFLAG_ANSI != 0 {
-            (*ps).codePage = GetACP();
+        if (*ps).grfFlags & PROPSETFLAG_ANSI as DWORD != 0 {
+            (*ps).codePage = GetACP() as UINT;
         } else {
-            (*ps).codePage = CP_UNICODE;
+            (*ps).codePage = CP_UNICODE as UINT;
         }
-        (*ps).locale = LOCALE_SYSTEM_DEFAULT;
-        TRACE!(
-            b"Code page is %d, locale is %d\n\0".as_ptr() as LPCSTR,
-            (*ps).codePage,
-            (*ps).locale,
-        );
-        *pps = core::ptr::addr_of_mut!((*ps).IPropertyStorage_iface);
+        (*ps).locale = LOCALE_SYSTEM_DEFAULT as LCID;
+        TRACE!(b"Code page is %d, locale is %ld\n\0".as_ptr() as LPCSTR, (*ps).codePage, (*ps).locale);
+        *pps = &raw mut (*ps).IPropertyStorage_iface;
         TRACE!(b"PropertyStorage %p constructed\n\0".as_ptr() as LPCSTR, ps);
-        hr = S_OK;
+        hr = S_OK as HRESULT;
     }
-    hr
+    return hr;
 }
 
 // ---------------------------------------------------------------------------
@@ -3080,29 +3179,20 @@ unsafe fn IPropertySetStorage_fnRelease(ppstg: *mut IPropertySetStorage) -> ULON
 unsafe fn IPropertySetStorage_fnCreate(
     ppstg: *mut IPropertySetStorage,
     rfmtid: *const FMTID,
-    _pclsid: *const CLSID,
+    pclsid: *const CLSID,
     grfFlags: DWORD,
     grfMode: DWORD,
     ppprstg: *mut *mut IPropertyStorage,
 ) -> HRESULT {
-    let This = impl_from_IPropertySetStorage(ppstg);
+    let This: *mut StorageImpl = impl_from_IPropertySetStorage(ppstg);
     let mut name: [WCHAR; CCH_MAX_PROPSTG_NAME as usize + 1] =
         [0; CCH_MAX_PROPSTG_NAME as usize + 1];
-    let mut stm: *mut IStream = core::ptr::null_mut();
-    let mut r: HRESULT;
-
-    TRACE!(
-        b"%p %s %08x %08x %p\n\0".as_ptr() as LPCSTR,
-        This,
-        debugstr_guid(rfmtid),
-        grfFlags,
-        grfMode,
-        ppprstg,
-    );
-
+    let mut stm: *mut IStream = core::ptr::null_mut::<IStream>();
+    let mut r: HRESULT = 0;
+    TRACE!(b"%p, %s %#lx, %#lx, %p.\n\0".as_ptr() as LPCSTR, This, debugstr_guid(rfmtid as *const _GUID), grfFlags, grfMode, ppprstg);
     'end: {
-        // be picky
-        if grfMode != (STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE) {
+        /* be picky */
+        if grfMode != (STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE) as DWORD {
             r = STG_E_INVALIDFLAG;
             break 'end;
         }
@@ -3112,39 +3202,38 @@ unsafe fn IPropertySetStorage_fnCreate(
             break 'end;
         }
 
-        // FIXME: if (grfFlags & PROPSETFLAG_NONSIMPLE), we need to create a storage,
-        // not a stream.  For now, disallow it.
-        if (grfFlags & PROPSETFLAG_NONSIMPLE) != 0 {
+        /* FIXME: if (grfFlags & PROPSETFLAG_NONSIMPLE), we need to create a
+         * storage, not a stream.  For now, disallow it.
+         */
+        if grfFlags & (PROPSETFLAG_NONSIMPLE as DWORD) != 0 {
             FIXME!(b"PROPSETFLAG_NONSIMPLE not supported\n\0".as_ptr() as LPCSTR);
             r = STG_E_INVALIDFLAG;
             break 'end;
         }
 
-        r = FmtIdToPropStgName(rfmtid, name.as_mut_ptr());
-        if FAILED(r) {
+        r = FmtIdToPropStgName(rfmtid, name.as_mut_ptr() as LPOLESTR);
+        if r < 0 {
             break 'end;
         }
 
         r = IStorage_CreateStream(
-            core::ptr::addr_of_mut!((*This).base.IStorage_iface),
-            name.as_ptr(),
+            &raw mut (*This).base.IStorage_iface,
+            name.as_mut_ptr() as LPCOLESTR,
             grfMode,
-            0,
-            0,
-            core::ptr::addr_of_mut!(stm),
+            0 as DWORD,
+            0 as DWORD,
+            &raw mut stm,
         );
-        if FAILED(r) {
+        if r < 0 {
             break 'end;
         }
 
-        r = PropertyStorage_ConstructEmpty(stm, rfmtid, grfFlags, grfMode, ppprstg);
+        r = PropertyStorage_ConstructEmpty(stm, rfmtid, pclsid, grfFlags, grfMode, ppprstg);
 
         IStream_Release(stm);
     }
-
-    // end:
-    TRACE!(b"returning 0x%08x\n\0".as_ptr() as LPCSTR, r);
-    r
+    TRACE!(b"returning %#lx\n\0".as_ptr() as LPCSTR, r);
+    return r;
 }
 
 unsafe fn IPropertySetStorage_fnOpen(
@@ -3153,24 +3242,17 @@ unsafe fn IPropertySetStorage_fnOpen(
     grfMode: DWORD,
     ppprstg: *mut *mut IPropertyStorage,
 ) -> HRESULT {
-    let This = impl_from_IPropertySetStorage(ppstg);
+    let mut grfMode = grfMode;
+    let This: *mut StorageImpl = impl_from_IPropertySetStorage(ppstg);
     let mut stm: *mut IStream = core::ptr::null_mut();
-    let mut name: [WCHAR; CCH_MAX_PROPSTG_NAME as usize + 1] =
-        [0; CCH_MAX_PROPSTG_NAME as usize + 1];
+    let mut name: [WCHAR; CCH_MAX_PROPSTG_NAME as usize + 1] = [0; CCH_MAX_PROPSTG_NAME as usize + 1];
     let mut r: HRESULT;
 
-    TRACE!(
-        b"%p %s %08x %p\n\0".as_ptr() as LPCSTR,
-        This,
-        debugstr_guid(rfmtid),
-        grfMode,
-        ppprstg,
-    );
+    grfMode &= !(STGM_TRANSACTED as DWORD);
 
     'end: {
-        // be picky
-        if grfMode != (STGM_READWRITE | STGM_SHARE_EXCLUSIVE)
-            && grfMode != (STGM_READ | STGM_SHARE_EXCLUSIVE)
+        if grfMode != ((STGM_READWRITE | STGM_SHARE_EXCLUSIVE) as DWORD)
+            && grfMode != ((STGM_READ | STGM_SHARE_EXCLUSIVE) as DWORD)
         {
             r = STG_E_INVALIDFLAG;
             break 'end;
@@ -3181,20 +3263,20 @@ unsafe fn IPropertySetStorage_fnOpen(
             break 'end;
         }
 
-        r = FmtIdToPropStgName(rfmtid, name.as_mut_ptr());
-        if FAILED(r) {
+        r = FmtIdToPropStgName(rfmtid, &raw mut name as LPOLESTR);
+        if r < 0 {
             break 'end;
         }
 
         r = IStorage_OpenStream(
-            core::ptr::addr_of_mut!((*This).base.IStorage_iface),
-            name.as_ptr(),
+            &raw mut (*This).base.IStorage_iface,
+            &raw mut name as *mut WCHAR as LPCOLESTR,
             core::ptr::null_mut(),
             grfMode,
             0,
-            core::ptr::addr_of_mut!(stm),
+            &raw mut stm,
         );
-        if FAILED(r) {
+        if r < 0 {
             break 'end;
         }
 
@@ -3203,8 +3285,7 @@ unsafe fn IPropertySetStorage_fnOpen(
         IStream_Release(stm);
     }
 
-    // end:
-    TRACE!(b"returning 0x%08x\n\0".as_ptr() as LPCSTR, r);
+    TRACE!("returning %#lx\n", r);
     r
 }
 
@@ -3720,50 +3801,6 @@ pub unsafe extern "system" fn PropStgNameToFmtId(str: LPOLESTR, rfmtid: *mut FMT
     hr
 }
 
-/// `Allocate_PMemoryAllocator` — call through the PMemoryAllocator's first vtbl slot.
-///
-/// PMemoryAllocator is a **C++** object handed to us by the caller, so its `Allocate` slot
-/// uses the platform C++ `this` convention. That differs by arch, and stg_prop.c has two
-/// bodies for exactly this reason:
-///
-///   * non-i386 (stg_prop.c:2787): the slot is `__cdecl` with `this` as an ordinary first
-///     argument, so a normal indirect call is right.
-///   * i386 (stg_prop.c:2774-2783): the slot is `__thiscall` — `this` in **ecx**, callee
-///     cleans the stack — while our own entry is `__stdcall` with `this` on the stack. The C
-///     bridges that with a `DEFINE_STDCALL_WRAPPER` asm thunk: pop the return address, pop
-///     `this` straight into ecx, push the return address back, load the vtbl, and tail-jump
-///     slot 0 with `cbSize` still sitting on the stack.
-///
-/// Rust has no stable `extern "thiscall"`, so the i386 half is that same thunk, written as a
-/// naked function (stable since 1.88). Calling the slot with the C ABI instead — passing
-/// `this` on the stack where the callee expects ecx — would corrupt the stack on every call.
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "system" fn Allocate_PMemoryAllocator(
-    this: *mut c_void,
-    cbSize: ULONG,
-) -> *mut c_void {
-    let fn_ptr: unsafe extern "C" fn(*mut c_void, ULONG) -> *mut c_void =
-        **(this as *mut *mut unsafe extern "C" fn(*mut c_void, ULONG) -> *mut c_void);
-    fn_ptr(this, cbSize)
-}
-
-/// i386: the `DEFINE_STDCALL_WRAPPER(0, Allocate_PMemoryAllocator, 8)` thunk, instruction
-/// for instruction. See the doc comment above.
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "system" fn Allocate_PMemoryAllocator(
-    this: *mut c_void,
-    cbSize: ULONG,
-) -> *mut c_void {
-    core::arch::naked_asm!(
-        "pop eax",             // return address
-        "pop ecx",             // `this` -> ecx, the __thiscall register
-        "push eax",            // put the return address back
-        "mov eax, [ecx]",      // eax = this->vtbl
-        "jmp dword ptr [eax]", // tail-jump vtbl slot 0; cbSize is still on the stack
-    )
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn StgConvertPropertyToVariant(
     prop: *const SERIALIZEDPROPERTYVALUE,
@@ -3771,23 +3808,16 @@ pub unsafe extern "system" fn StgConvertPropertyToVariant(
     pvar: *mut PROPVARIANT,
     pma: *mut c_void,
 ) -> BOOLEAN {
-    // wine-10: an unbounded buffer -- the caller vouches for the serialized value.
-    let read_buf = read_buffer { data: prop as *mut BYTE, size: !0usize };
-    let hr = PropertyStorage_ReadProperty(
-        pvar,
-        &read_buf,
-        0,
-        CodePage as UINT,
-        Allocate_PMemoryAllocator,
-        pma,
-    );
+    let mut read_buffer: read_buffer = read_buffer { data: core::ptr::null_mut(), size: 0 };
+    read_buffer.data = prop as *mut BYTE;
+    read_buffer.size = !(0 as usize);
+    let hr: HRESULT = PropertyStorage_ReadProperty(pvar, core::ptr::addr_of_mut!(read_buffer), 0 as usize, CodePage as UINT, pma);
 
-    if FAILED(hr) {
-        FIXME!(b"should raise C++ exception on failure\n\0".as_ptr() as LPCSTR);
+    if hr < 0 {
         PropVariantInit(pvar);
     }
 
-    0u8
+    return 0 as BOOLEAN;
 }
 
 /// stg_prop.c:2811 — a FIXME stub in the C too (returns NULL unconditionally).
@@ -3820,72 +3850,54 @@ pub unsafe extern "system" fn StgConvertVariantToProperty(
 pub unsafe extern "system" fn StgCreatePropStg(
     unk: *mut IUnknown,
     fmt: *const FMTID,
-    _clsid: *const CLSID,
+    clsid: *const CLSID,
     flags: DWORD,
     reserved: DWORD,
     prop_stg: *mut *mut IPropertyStorage,
 ) -> HRESULT {
-    let mut r: HRESULT;
-
-    TRACE!(
-        b"%p %s %s %08x %d %p\n\0".as_ptr() as LPCSTR,
-        unk,
-        debugstr_guid(fmt),
-        debugstr_guid(_clsid),
-        flags,
-        reserved,
-        prop_stg,
-    );
-
+    let mut stg: *mut IStorage = core::ptr::null_mut();
+    let mut stm: *mut IStream = core::ptr::null_mut();
+    let mut r: HRESULT = 0;
+    TRACE!(b"%p, %s, %s, %#lx, %ld, %p.\n\0".as_ptr() as LPCSTR, unk, debugstr_guid(fmt as *const _GUID), debugstr_guid(clsid as *const _GUID), flags, reserved, prop_stg);
     'end: {
         if fmt.is_null() || reserved != 0 {
             r = E_INVALIDARG;
             break 'end;
         }
 
-        if (flags & PROPSETFLAG_NONSIMPLE) != 0 {
-            let mut stg: *mut IStorage = core::ptr::null_mut();
-
+        if flags & PROPSETFLAG_NONSIMPLE != 0 {
             r = IUnknown_QueryInterface(
                 unk,
-                core::ptr::addr_of!(IID_IStorage),
-                core::ptr::addr_of_mut!(stg) as *mut *mut c_void,
+                &raw const IID_IStorage,
+                &raw mut stg as *mut *mut ::core::ffi::c_void,
             );
-            if FAILED(r) {
+            if r < 0 {
                 break 'end;
             }
-
-            // FIXME: if (flags & PROPSETFLAG_NONSIMPLE), we need to create a storage,
-            // not a stream.  For now, disallow it.
             FIXME!(b"PROPSETFLAG_NONSIMPLE not supported\n\0".as_ptr() as LPCSTR);
             IStorage_Release(stg);
             r = STG_E_INVALIDFLAG;
         } else {
-            let mut stm: *mut IStream = core::ptr::null_mut();
-
             r = IUnknown_QueryInterface(
                 unk,
-                core::ptr::addr_of!(IID_IStream),
-                core::ptr::addr_of_mut!(stm) as *mut *mut c_void,
+                &raw const IID_IStream,
+                &raw mut stm as *mut *mut ::core::ffi::c_void,
             );
-            if FAILED(r) {
+            if r < 0 {
                 break 'end;
             }
-
             r = PropertyStorage_ConstructEmpty(
                 stm,
                 fmt,
+                clsid,
                 flags,
                 STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE,
                 prop_stg,
             );
-
             IStream_Release(stm);
         }
     }
-
-    // end:
-    TRACE!(b"returning 0x%08x\n\0".as_ptr() as LPCSTR, r);
+    TRACE!(b"returning %#lx\n\0".as_ptr() as LPCSTR, r);
     r
 }
 

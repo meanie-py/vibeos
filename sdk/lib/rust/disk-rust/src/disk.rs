@@ -592,7 +592,8 @@ const SCSIOP_TEST_UNIT_READY: UCHAR = 0x00;
 const MODE_DSP_WRITE_PROTECT: i32 = 0x80;
 
 
-const SCSI_REQUEST_BLOCK_SIZE: ULONG = 0x58;
+// SCSI_REQUEST_BLOCK_SIZE comes from crate::glue (size_of::<SCSI_REQUEST_BLOCK>()). A local
+// literal 0x58 here shadowed it: that is the 64-bit size, and i386's SRB is 0x40.
 
 
 const DISK_TAG_SRB: ULONG = 0x53446353;
@@ -607,7 +608,11 @@ const STATUS_NO_MEDIA_IN_DEVICE: NTSTATUS = 0xC0000013u32 as i32 ;
 // neighbouring SP_UNINITIALIZED_VALUE is the ((ULONG) ~0) one.
 const SP_UNTAGGED: u32 = 0xFF;
 const SRB_SIMPLE_TAG_REQUEST: u16 = 0x20; // srb.h
-const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 = 0x60;
+// classpnp.h:696 `sizeof(STORAGE_REQUEST_BLOCK) + sizeof(STOR_ADDR_BTL8)`: 0x6C on i386, 0x90 on
+// 64-bit. It was a guessed 0x60 on every arch, so the shutdown SRB's SrbLength was short
+// (scan_const_vs_clang, once its scope reached disk-rust).
+const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 = (core::mem::size_of::<crate::types::STORAGE_REQUEST_BLOCK>()
+    + core::mem::size_of::<crate::types::STOR_ADDR_BTL8>()) as u32;
 const DEV_POWER_PROTECTED: i32 = 0x10;
 const SCSIOP_SYNCHRONIZE_CACHE: u8 = 0x35;
 const SCSIOP_MEDIUM_REMOVAL: u8 = 0x1E;
@@ -2111,6 +2116,7 @@ pub unsafe extern "system" fn DiskFlushComplete(
     Irp: PIRP,
     Context: PVOID,
 ) -> NTSTATUS {
+    // nolint: unlocked-list-pop CurrList: handed over by FlushContext.Event -- the dispatch path refills CurrList (under Spinlock) only after KeWaitForSingleObject on the Event, which this routine sets only after draining CurrList, so the two never overlap
     let mut FlushContext: PDISK_GROUP_CONTEXT = core::ptr::null_mut::<_DISK_GROUP_CONTEXT>();
     let mut status: NTSTATUS = 0;
     let mut fdoExt: PFUNCTIONAL_DEVICE_EXTENSION =

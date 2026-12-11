@@ -2746,6 +2746,7 @@
    ["reactos/syswow64/mycomput.dll", "repo:build-i386/dll/win32/mycomput/mycomput.dll"],
    ["reactos/syswow64/mydocs.dll", "repo:build-i386/dll/shellext/mydocs/mydocs.dll"],
    ["reactos/syswow64/ncpa.cpl", "repo:build-i386/dll/cpl/ncpa/ncpa.cpl"],
+   ["reactos/syswow64/ncrypt.dll", "repo:build-i386/dll/win32/ncrypt/ncrypt.dll"],
    ["reactos/syswow64/ndfapi.dll", "repo:build-i386/dll/win32/ndfapi/ndfapi.dll"],
    ["reactos/syswow64/netapi32.dll", "repo:build-i386/dll/win32/netapi32/netapi32.dll"],
    ["reactos/syswow64/netid.dll", "repo:build-i386/dll/win32/netid/netid.dll"],

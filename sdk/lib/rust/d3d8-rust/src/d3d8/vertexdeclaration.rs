@@ -133,6 +133,7 @@ static mut d3d8_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops = unsaf
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "d3d8";
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_usage_lookup_t {
     pub usage: BYTE,
     pub usage_idx: BYTE,
@@ -359,9 +360,10 @@ pub unsafe extern "C" fn d3d8_vertex_declaration_init(
     device: *mut d3d8_device,
     elements: *const DWORD,
     shader_handle: DWORD,
+    shader: *const wined3d_shader,
 ) -> HRESULT {
     let mut wined3d_elements: *mut wined3d_vertex_element = core::ptr::null_mut();
-    let mut wined3d_element_count: UINT;
+    let mut wined3d_element_count: UINT = 0;
     let mut hr: HRESULT;
 
     (*declaration).shader_handle = shader_handle;
@@ -372,7 +374,7 @@ pub unsafe extern "C" fn d3d8_vertex_declaration_init(
         core::ptr::addr_of_mut!(wined3d_elements),
         core::ptr::addr_of_mut!((*declaration).stream_map),
     );
-    (*declaration).elements = malloc((*declaration).elements_size as size_t) as *mut DWORD;
+    (*declaration).elements = malloc((*declaration).elements_size as usize) as *mut DWORD;
     if (*declaration).elements.is_null() {
         ERR!("Failed to allocate vertex declaration elements memory.\n");
         free(wined3d_elements as *mut core::ffi::c_void);
@@ -382,7 +384,7 @@ pub unsafe extern "C" fn d3d8_vertex_declaration_init(
     memcpy(
         (*declaration).elements as *mut core::ffi::c_void,
         elements as *const core::ffi::c_void,
-        (*declaration).elements_size as size_t,
+        (*declaration).elements_size as usize,
     );
 
     wined3d_mutex_lock();
@@ -390,8 +392,9 @@ pub unsafe extern "C" fn d3d8_vertex_declaration_init(
         (*device).wined3d_device,
         wined3d_elements,
         wined3d_element_count,
+        shader,
         declaration as *mut core::ffi::c_void,
-        core::ptr::addr_of!(d3d8_vertexdeclaration_wined3d_parent_ops),
+        &d3d8_vertexdeclaration_wined3d_parent_ops,
         core::ptr::addr_of_mut!((*declaration).wined3d_vertex_declaration),
     );
     wined3d_mutex_unlock();

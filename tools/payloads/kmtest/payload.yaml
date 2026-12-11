@@ -1,5 +1,5 @@
 # kmtest conformance payload — conformance-ratchet quest M2.
-# Design doc: docs/engineering/conformance-ratchet-quest.md.
+# Design doc: docs/engineering/active-lanes/conformance-ratchet-quest.md.
 #
 # The kmtest binaries themselves (kmtest_.exe, kmtest_drv.sys + helper
 # drivers) are staged to reactos/bin by add_rostests_file when the build dir

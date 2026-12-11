@@ -26,26 +26,26 @@ sdk/include/psdk/rpcproxy.h     # Synced to Wine-10.0
 
 The following libraries are shared with Wine.
 
-dll/directx/wine/amstream       # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/amstream       # Synced to wine-11.19
 dll/directx/wine/d2d1           # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d10          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d10_1        # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d10core      # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d11          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d12          # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/d3d10          # Synced to wine-11.23
+dll/directx/wine/d3d10_1        # Synced to wine-11.23
+dll/directx/wine/d3d10core      # Synced to wine-11.23
+dll/directx/wine/d3d11          # Synced to wine-11.23
+dll/directx/wine/d3d12          # Synced to wine-11.23
 dll/directx/wine/d3d12core      # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d8           # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3d9           # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3dcompiler_33 => 47 # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/d3d8           # Synced to wine-11.23
+dll/directx/wine/d3d9           # Synced to wine-11.23
+dll/directx/wine/d3dcompiler_33 => 47 # Synced to wine-11.23
 dll/directx/wine/d3dcompiler_43 # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3drm          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3dx10_33 => 43 # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3dx11_42 => 43 # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/d3dx9_24 => 43 # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/d3dx9_24 => 43 # Synced to wine-11.23
 dll/directx/wine/d3dxof         # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/ddraw          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/ddrawex        # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/devenum        # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/ddraw          # Synced to wine-11.23
+dll/directx/wine/ddrawex        # Synced to wine-11.23
+dll/directx/wine/devenum        # Synced to wine-11.19
 dll/directx/wine/dinput         # Synced to WineStaging-4.18
 dll/directx/wine/dinput8        # Synced to WineStaging-4.18
 dll/directx/wine/dmband         # Synced to wine-10.1-dev (b00c7619f1b)
@@ -71,14 +71,14 @@ dll/directx/wine/dwrite         # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dx8vb          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dxcore         # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dxdiagn        # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/dxgi           # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/dxgi           # Synced to wine-11.23
 dll/directx/wine/dxtrans        # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dxva2          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/msdmo          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/qcap           # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/qcap           # Synced to wine-11.19
 dll/directx/wine/qedit          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/quartz         # Synced to wine-11.19
-dll/directx/wine/wined3d        # Synced to wine-10.1-dev (b00c7619f1b). Built as d3dwine.dll.
+dll/directx/wine/wined3d        # Synced to wine-11.23
 sdk/lib/vkd3d                   # Wine bundled vkd3d 1.14, synced to wine-10.1-dev (b00c7619f1b)
 
 dll/win32/activeds            # Synced to Wine-10.0
@@ -97,11 +97,11 @@ dll/win32/cabinet             # Synced to Wine-10.0
 dll/win32/clusapi             # Synced to Wine-10.0
 dll/win32/combase             # Synced to Wine-10.0
 dll/win32/comcat              # Synced to Wine-10.0
-dll/win32/comdlg32            # Synced to Wine-10.0
+dll/win32/comdlg32            # Synced to wine-11.19
 dll/win32/coml2               # Synced to Wine-10.0
 dll/win32/compstui            # Synced to Wine-10.0
 dll/win32/credui              # Synced to Wine-10.0
-dll/win32/crypt32             # Synced to Wine-10.0
+dll/win32/crypt32             # Synced to wine-11.19
 dll/win32/cryptdlg            # Synced to Wine-10.0
 dll/win32/cryptdll            # Synced to Wine-10.0
 dll/win32/cryptnet            # Synced to Wine-10.0
@@ -147,7 +147,7 @@ dll/win32/mf                  # Synced to Wine-11.19
 dll/win32/mfplat              # Synced to Wine-11.19 (+ MFCreateMediaBufferWrapper, ReactOS)
 dll/win32/mfreadwrite         # Synced to Wine-11.19
 dll/win32/mgmtapi             # Synced to Wine-10.0
-dll/win32/mlang               # Synced to Wine-10.0
+dll/win32/mlang               # Synced to wine-11.19
 dll/win32/mmdevapi            # Synced to WineStaging-4.18
 dll/win32/mpr                 # Synced to WineStaging-4.18
 dll/win32/mprapi              # Synced to Wine-10.0
@@ -193,9 +193,9 @@ dll/win32/ntdsapi             # Synced to Wine-10.0
 dll/win32/objsel              # Synced to Wine-10.0
 dll/win32/odbc32              # Synced to WineStaging-4.18. Depends on port of Linux ODBC.
 dll/win32/odbccp32            # Synced to Wine-10.0
-dll/win32/ole32               # Synced to Wine-10.0
+dll/win32/ole32               # Synced to wine-11.19
 dll/win32/oleacc              # Synced to Wine-10.0
-dll/win32/oleaut32            # Synced to Wine-10.0
+dll/win32/oleaut32            # Synced to wine-11.19
 dll/win32/olecli32            # Synced to Wine-10.0
 dll/win32/oledlg              # Synced to Wine-10.0
 dll/win32/olepro32            # Synced to Wine-10.0
@@ -205,7 +205,7 @@ dll/win32/pdh                 # Synced to Wine-10.0
 dll/win32/pidgen              # Synced to Wine-10.0
 dll/win32/powrprof            # Forked at Wine-1.0rc5
 dll/win32/printui             # Synced to Wine-10.0
-dll/win32/propsys             # Synced to Wine-10.0
+dll/win32/propsys             # Synced to wine-11.19
 dll/win32/pstorec             # Synced to Wine-10.0
 dll/win32/qmgr                # Synced to Wine-10.0
 dll/win32/qmgrprxy            # Synced to Wine-10.0

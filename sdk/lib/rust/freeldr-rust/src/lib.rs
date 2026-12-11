@@ -27,6 +27,23 @@ macro_rules! UNREFERENCED_PARAMETER {
 // never checked yet still evaluated its argument on every call.
 macro_rules! ASSERT { ($($t:tt)*) => { ntkrnl_sys::nt_assert!($($t)*) }; }
 macro_rules! ASSERTMSG { ($($t:tt)*) => { ntkrnl_sys::nt_assertmsg!($($t)*) }; }
+// freeldr's include/debug.h (DBG=1): `UNIMPLEMENTED` is
+// `DbgPrint("(%s:%d) WARNING: %s is UNIMPLEMENTED!\n", __FILE__, __LINE__, __FUNCTION__);`,
+// printed through freeldr's own DbgPrint. arch/i386/ntoskrnl.c alone redefines it as
+// ASSERT(FALSE), so ntoskrnl.rs keeps its panics.
+macro_rules! UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+        // The variadic declaration of freeldr's DbgPrint (frldr.rs declares the same one).
+        ::win32macros_rust::dprint::DbgPrint(
+            b"(%s:%d) WARNING: %s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
+            concat!(file!(), "\0").as_ptr(),
+            line!() as usize,
+            __unimpl_name,
+        );
+    }};
+}
 
 // cmboot.c (ntoskrnl/config) is the shared kernel+bootloader CM boot-init unit.
 // It now lives in the standalone `cmboot-rust` crate so the kernel and the

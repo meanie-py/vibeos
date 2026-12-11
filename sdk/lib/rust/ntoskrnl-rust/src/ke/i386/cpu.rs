@@ -147,7 +147,9 @@ const CPU_CYRIX: ULONG = 3;
 const CPU_TRANSMETA: ULONG = 4;
 const CPU_CENTAUR: ULONG = 5;
 const CPU_RISE: ULONG = 6;
-const CPU_UNKNOWN: ULONG = 0;
+// ndk/i386/ketypes.h: CPU_NONE = 0, CPU_UNKNOWN = 7. KiGetCpuVendor returns it for an
+// unrecognised vendor string; 0 claimed "no CPUID" instead.
+const CPU_UNKNOWN: ULONG = 7;
 
 const FXSAVE_ALIGN: usize = 15;
 

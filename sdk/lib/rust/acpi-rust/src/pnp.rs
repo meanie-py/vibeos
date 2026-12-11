@@ -61,7 +61,7 @@ const TAG_DpcA: u32 = u32::from_be_bytes([b'D', b'p', b'c', b'A']);
 const ACPI_STATE_D0: c_int = 0;
 const ACPI_STATE_D1: c_int = 1;
 const ACPI_STATE_D2: c_int = 2;
-const ACPI_STATE_D3: c_int = 3;
+const ACPI_STATE_D3_HOT: c_int = 3;
 
 #[inline]
 fn NT_SUCCESS(status: NTSTATUS) -> bool {
@@ -495,7 +495,7 @@ pub unsafe extern "C" fn Bus_InitializePdo(Pdo: PDEVICE_OBJECT, FdoData: PFDO_DE
         x if x == ACPI_STATE_D0 => PowerDeviceD0,
         x if x == ACPI_STATE_D1 => PowerDeviceD1,
         x if x == ACPI_STATE_D2 => PowerDeviceD2,
-        x if x == ACPI_STATE_D3 => PowerDeviceD3,
+        x if x == ACPI_STATE_D3_HOT => PowerDeviceD3,
         _ => {
             DPRINT1!("Unknown power state\n");
             PowerDeviceUnspecified

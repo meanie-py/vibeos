@@ -27,7 +27,7 @@ pub use crate::frldr::{ArcOpen, ArcRead, ArcSeek, FrLdrHeapAlloc, strchr, strlen
 #[cfg(target_arch = "x86")]
 pub const KSEG0_BASE: usize = 0x8000_0000;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-pub const KSEG0_BASE: usize = 0xFFFF_F800_0000_0000;
+pub const KSEG0_BASE: usize = 0xFFFF_F800_0000_0000; // nolint: const-vs-clang (our arm64 kernel links at 0xFFFFF800..; the probe used derived flags that pulled ndk/i386/ketypes.h)
 
 // Generic over pointer type — C's `VaToPa(PVOID)` accepts/returns any
 // pointer implicitly; the mask is pointer-width-agnostic. Generic keeps

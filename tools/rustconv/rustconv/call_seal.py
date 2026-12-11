@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .dead_regions import dead_region_spans, file_scope_defines, in_dead_region
-from .lex_mask import comment_spans, directive_spans, mask_code
+from .lex_mask import C_KEYWORDS, comment_spans, directive_spans, mask_code
 
 
 class CallSealError(RuntimeError):
@@ -218,7 +218,9 @@ def seal_calls(
     protecting nothing — the macro's name is not in the output to begin with.
     """
     untokenized = _EXCLUDED | function_like_macros
-    required = required_calls - untokenized
+    # A keyword is never a callee, whatever an upstream parser recovered it as: `if (` sealed
+    # as a call makes the envelope unsatisfiable (see lex_mask.C_KEYWORDS).
+    required = required_calls - untokenized - C_KEYWORDS
     if not required:
         return SealedCalls(text, ())
     masked = _code_mask(text)
@@ -371,6 +373,35 @@ def _name_satisfies(token: str, sealed: SealedCalls, replicable: set[str], exec_
     if not original:
         return False
     return re.search(rf"(?<!fn )\b{re.escape(original)}\s*\(", exec_text) is not None
+
+
+def _extra_calls_by_name(
+    exec_text: str, sealed: SealedCalls, replicable: set[str], allowed: set[str]
+) -> list[str]:
+    """Sealed callees the body calls by NAME on top of every token for them.
+
+    Each C call gets its own token, so with all of a callee's tokens present a literal
+    `NAME(` is a call the C does not make. The shape (inetcomm's MimeBody_SetDisplayName,
+    hnetcfg's five FIXME stubs): the model unsealed `This = impl_from_X(iface)` by hand,
+    then spent the token on a debug argument the C spells `debugstr_a(psz)` -- giving
+    `impl_from_IMimeBody(pszDisplay)`. Every token was used exactly once, so the envelope
+    passed; only the type checker caught it, and only because the types happened to differ.
+    """
+    out: list[str] = []
+    for name in sorted({c.original for c in sealed.calls}):
+        tokens = [c.placeholder for c in sealed.calls if c.original == name]
+        if name in _PURE_REUSABLE_CALLS or any(t in replicable or t in allowed for t in tokens):
+            continue
+        if not all(re.search(rf"\b{t}\b", exec_text) for t in tokens):
+            continue  # a token is missing: `missing` reports it, the literal may be it
+        # `NAME(<token>(..))` is the doubled-wrapper shape, reported by its own check.
+        own = "|".join(tokens)
+        literal = re.findall(
+            rf"(?<![\w.:>])(?<!fn )(?:r#)?{re.escape(name)}\s*\((?!\s*(?:{own})\b)", exec_text
+        )
+        if literal:
+            out.append(name)
+    return out
 
 
 _CASE_RE = re.compile(r"(?m)^[ \t]*(?:case\b[^:;]*|default)[ \t]*:(?!:)")
@@ -1118,6 +1149,11 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         findings.append("not exactly once: " + ", ".join(duplicates))
     if unknown:
         findings.append("invented: " + ", ".join(unknown))
+    extra = _extra_calls_by_name(exec_text, sealed, replicable, allowed_duplicates)
+    if extra:
+        findings.append(
+            "callee also written by NAME (one call more than the C): " + ", ".join(extra)
+        )
     shifted = _arity_disagreements(exec_text, sealed)
     if shifted:
         findings.append("wrong call site (argument count): " + ", ".join(shifted))

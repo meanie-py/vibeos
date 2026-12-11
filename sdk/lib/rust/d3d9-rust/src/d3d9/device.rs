@@ -2909,20 +2909,20 @@ unsafe extern "system" fn d3d9_device_GetClipPlane(
     return D3D_OK;
 }
 
-unsafe extern "C" fn resolve_depth_buffer(mut device: *mut d3d9_device) {
-    let mut state: *const wined3d_stateblock_state = (*device).stateblock_state;
-    let mut wined3d_dsv: *mut wined3d_rendertarget_view =
-        ::core::ptr::null_mut::<wined3d_rendertarget_view>();
-    let mut dst_resource: *mut wined3d_resource = ::core::ptr::null_mut::<wined3d_resource>();
-    let mut dst_texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
-    let mut desc: wined3d_resource_desc = core::mem::zeroed::<wined3d_resource_desc>();
-    let mut d3d9_dsv: *mut d3d9_surface = ::core::ptr::null_mut::<d3d9_surface>();
+unsafe extern "C" fn resolve_depth_buffer(device: *mut d3d9_device) {
+    let state: *const wined3d_stateblock_state = (*device).stateblock_state;
+    let mut wined3d_dsv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
+    let mut dst_resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut dst_texture: *mut wined3d_texture = core::ptr::null_mut();
+    let mut desc: wined3d_resource_desc = core::mem::zeroed();
+    let mut d3d9_dsv: *mut d3d9_surface = core::ptr::null_mut();
+
     dst_texture = (*state).textures[0 as usize] as *mut wined3d_texture;
     if dst_texture.is_null() {
         return;
     }
     dst_resource = wined3d_texture_get_resource(dst_texture);
-    wined3d_resource_get_desc(dst_resource, &raw mut desc);
+    wined3d_resource_get_desc(dst_resource, core::ptr::addr_of_mut!(desc));
     if desc.format as ::core::ffi::c_uint != WINED3DFMT_D24_UNORM_S8_UINT as ::core::ffi::c_uint
         && desc.format as ::core::ffi::c_uint != WINED3DFMT_X8D24_UNORM as ::core::ffi::c_uint
         && desc.format as ::core::ffi::c_uint != WINED3DFMT_DF16 as ::core::ffi::c_uint
@@ -2931,17 +2931,20 @@ unsafe extern "C" fn resolve_depth_buffer(mut device: *mut d3d9_device) {
     {
         return;
     }
+
     wined3d_dsv = wined3d_device_context_get_depth_stencil_view((*device).immediate_context);
     if wined3d_dsv.is_null() {
         return;
     }
     d3d9_dsv = wined3d_rendertarget_view_get_sub_resource_parent(wined3d_dsv) as *mut d3d9_surface;
+
     wined3d_device_context_resolve_sub_resource(
         (*device).immediate_context,
         dst_resource,
         0 as ::core::ffi::c_uint,
         wined3d_rendertarget_view_get_resource(wined3d_dsv),
         (*d3d9_dsv).sub_resource_idx,
+        0 as UINT32,
         desc.format,
     );
 }
@@ -3209,17 +3212,9 @@ unsafe extern "system" fn d3d9_device_GetTextureStageState(
         return D3D_OK;
     }
 
-    // Divergence: the C indexes texture_states[stage] unchecked, so stage 8 reads the
-    // neighbouring state as the answer (modrun's d3d9 device case caught the Rust panicking
-    // there). A stage the state block has no slot for is invalid, like an invalid state.
-    let states = &(*(*device).stateblock_state).texture_states;
-    if stage as usize >= states.len() {
-        WARN!("Invalid stage %u passed.\n", stage);
-        return D3D_OK;
-    }
-
     wined3d_mutex_lock();
-    *value = states[stage as usize][tss_lookup[state as usize] as usize] as DWORD;
+    *value = (*(*device).stateblock_state).texture_states[stage as usize]
+        [tss_lookup[state as usize] as usize] as DWORD;
     wined3d_mutex_unlock();
 
     return D3D_OK;

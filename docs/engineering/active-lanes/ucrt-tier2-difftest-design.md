@@ -74,6 +74,47 @@ of them charged to a shipping body:
 * **`llabs` NORUST.** msvcrt-rust defines no `llabs`. The old MATCH n=48 came from
   the hand-written runner the generated cases replaced.
 
+### `_ismbc*` over the whole domain, three code pages (2026-12-09)
+
+The `_ismbc*` rows used to run the ctype int sweep (EOF, 0..255) in the C locale,
+which has no lead bytes, so `_ismbclegal` answered 0 everywhere and every
+DBCS path went untested. `GRADE_MBC` now grades each of the 32 exports over
+c = 0..0xFFFF three times: as the C locale left it, under `_setmbcp(932)` and
+under `_setmbcp(936)`. That is 196,612 cases per export. Each switch is graded
+first; a code page that did not land on all three sides skips its cases, so a
+failed switch reads DIFF, never MATCH. The full sweep is 711 exports: 677 MATCH /
+30 DIFF / 0 FAULT / 4 NORUST. Only `_ismbc*` rows moved: the two `_ismbclegal`
+rows went from FAULT to MATCH, and alnum/alpha/digit/lower/upper (and `_l`)
+went from MATCH to DIFF.
+
+* **Declared out of contract: c > 0xFFFF, -1 included.** Microsoft's
+  `ismblgl.cpp:41` reads `(mbctype+1)[c>>8]` without truncating c, which is what
+  faulted the old -1 case. The harness announces the exclusion on serial.
+* **ucrtbase (the DLL side) has 0 failures** across all 6.29M cases.
+* **Every msvcrt-rust DIFF is msvcrt's own contract, measured by printing the
+  wide char msvcrt classifies** (`msvcrt_mbc_to_wc_l`, Wine `mbcs.c:90`:
+  MultiByteToWideChar over c's bytes under the current mbcp; run
+  20261209-221241-Zqr6lf):
+  * **C locale:** msvcrt's mbcp is 20127 (`mbcs.c:257`), and
+    MultiByteToWideChar(20127) strips the high bit, so 0xB0 classifies as '0' and
+    0xA1 as '!'. UCRT's C locale says no. Every DIFF row has this part:
+    alnum 62, alpha 52, digit 10, graph 94, lower 26, upper 26, print 97,
+    punct 32, space 6, symbol 12.
+  * **932/936 lone lead bytes:** they convert to the code page's default char,
+    U+30FB on 932 and '?' on 936, both punct and graph. UCRT rejects a bare lead
+    byte. graph and punct: 5756 (932) / 8316 (936); print 7825 / 10765.
+  * **TAB is print in msvcrt:** `_iswprint_l` is `_ALPHA|_BLANK|_DIGIT|_PUNCT`
+    (Wine `wcs.c:2348`), and `_BLANK` includes TAB.
+  * **`_ismbcsymbol`** is `GetStringTypeW(CT_CTYPE3) & C3_SYMBOL`, and our kernel32
+    reports C3_SYMBOL for 0x09..0x0D and 0x20 (85 on 932, 88 on 936). This is a
+    declared divergence rooted in kernel32, not mbcs. ReactOS/Wine's CT_CTYPE3 is a
+    semi-stub that derives type 3 from type 1 (`winnls/string/locale.c:3137`, and
+    line 3145 is `if(type1 & C1_SPACE) type3 |= C3_SYMBOL;`). kernel32-rust copies it
+    (`locale.rs:27318`). Windows answers from a real CT_CTYPE3 table; that gap is
+    in the roadmap's known bugs.
+  * Not yet graded: msvcrt-rust against Wine's C msvcrt under 932/936. The host
+    msvcrt-difftest grades `_ismbc*` against Wine C, but only in the C locale.
+
 ## The problem
 
 `ucrt-difftest` (landed) grades our Rust against the genuine Microsoft UCRT C on

@@ -95,7 +95,7 @@ const SKIP_TYPES: &[&str] = &[
     "_LONGDOUBLE",             // x87 long double, platform padding
 ];
 
-fn re(p: &str) -> Regex {
+pub(crate) fn re(p: &str) -> Regex {
     Regex::new(p).expect("static layout_checks pattern")
 }
 
@@ -107,7 +107,7 @@ fn toolchain(root: &Path) -> PathBuf {
     root.join(".build-tools/llvm-mingw")
 }
 
-fn read(path: &Path) -> R<String> {
+pub(crate) fn read(path: &Path) -> R<String> {
     fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -174,20 +174,20 @@ fn include_flags(root: &Path, arch: &str, clang_include: &str) -> Vec<String> {
     out
 }
 
-struct Compile<'a> {
-    root: &'a Path,
-    arch: &'a Arch,
-    stem: &'a str,
-    nostdlibinc: bool,
-    clang_include: String,
-    attempts: usize,
-    /// Which generated lines may be blanked on error (the Python's two scripts differ).
-    blankable: fn(&str) -> bool,
+pub(crate) struct Compile<'a> {
+    pub root: &'a Path,
+    pub arch: &'a Arch,
+    pub stem: &'a str,
+    pub nostdlibinc: bool,
+    pub clang_include: String,
+    pub attempts: usize,
+    /// Which generated lines may be blanked on error (the Python's scripts differed).
+    pub blankable: fn(&str) -> bool,
 }
 
 /// Compile to LLVM IR, blanking generated lines clang rejects. `log` gets the Python's
 /// progress lines.
-fn compile_to_ir(c: &Compile, source: &str, log: &mut Vec<String>) -> R<String> {
+pub(crate) fn compile_to_ir(c: &Compile, source: &str, log: &mut Vec<String>) -> R<String> {
     let dir = TempDir::new()?;
     let c_path = dir.0.join(format!("{}_{}.c", c.stem, c.arch.name));
     let ll_path = dir.0.join(format!("{}_{}.ll", c.stem, c.arch.name));
@@ -284,7 +284,22 @@ impl Drop for TempDir {
     }
 }
 
-fn ir_values(ir: &str, pattern: &str) -> BTreeMap<String, u64> {
+/// The newest `lib/clang/*/include` of the in-repo toolchain.
+pub(crate) fn clang_include(root: &Path) -> R<String> {
+    let mut versions: Vec<PathBuf> = fs::read_dir(toolchain(root).join("lib/clang"))
+        .map_err(|e| format!("{}/lib/clang: {e}", toolchain(root).display()))?
+        .filter_map(|e| e.ok().map(|e| e.path().join("include")))
+        .filter(|p| p.is_dir())
+        .collect();
+    versions.sort();
+    Ok(versions
+        .last()
+        .ok_or("no clang builtin include dir under lib/clang/*/include")?
+        .to_string_lossy()
+        .into_owned())
+}
+
+pub(crate) fn ir_values(ir: &str, pattern: &str) -> BTreeMap<String, u64> {
     re(pattern)
         .captures_iter(ir)
         .filter_map(|m| Some((m[1].to_owned(), m[2].parse().ok()?)))
@@ -563,17 +578,7 @@ pub fn offset_checks(root: &Path, arch: &Arch, log: &mut Vec<String>) -> R<Strin
         }
     }
     c.push(String::new());
-    let mut versions: Vec<PathBuf> = fs::read_dir(toolchain(root).join("lib/clang"))
-        .map_err(|e| format!("{}/lib/clang: {e}", toolchain(root).display()))?
-        .filter_map(|e| e.ok().map(|e| e.path().join("include")))
-        .filter(|p| p.is_dir())
-        .collect();
-    versions.sort();
-    let clang_include = versions
-        .last()
-        .ok_or("no clang builtin include dir under lib/clang/*/include")?
-        .to_string_lossy()
-        .into_owned();
+    let clang_include = clang_include(root)?;
     let compile = Compile {
         root,
         arch,

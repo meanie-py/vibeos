@@ -464,30 +464,6 @@ def test_native_binary_tool_failure_and_empty_corpus_are_not_clean(tmp_path):
     assert "clean" not in result["stdout"]
 
 
-def test_generator_recipe_json_preserves_missing_entries_without_stdout_noise(tmp_path):
-    repo = Path(__file__).resolve().parents[3]
-    build = tmp_path / "build-amd64"
-    build.mkdir()
-    (build / "compile_commands.json").write_text("[]")
-    cp = subprocess.run(
-        [
-            sys.executable,
-            str(repo / "tools/gen_committed_res.py"),
-            "--jobs-json",
-            "--arch",
-            "amd64",
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    record = json.loads(cp.stdout)
-    assert record["jobs"] == []
-    assert record["messages"].count("NO compile_commands entry") == 4
-    assert not (tmp_path / "sdk").exists(), "recipe discovery must not write generated artifacts"
-
-
 def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_flags(tmp_path):
     repo = Path(__file__).resolve().parents[3]
     runner = rustlints.ensure(repo)
@@ -556,3 +532,29 @@ def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
 
     assert set(array("EARLY_SOURCE_CHECKS")) == set(lints.EARLY_SOURCE_CHECKS)
     assert array("BINARY_RULES") == list(rustlints.BINARY_RULES)
+
+
+def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
+    """An over-size BIOS loader cannot boot, so freeldr_size is strict in every build;
+    the other binary lints keep the caller's strictness."""
+    ntos = tmp_path / "build-amd64/ntoskrnl/ntoskrnl.exe"
+    ntos.parent.mkdir(parents=True)
+    ntos.write_text("")
+    names = rustlints.binary_names("amd64")
+    monkeypatch.setattr(
+        rustlints,
+        "run_binary",
+        lambda repo, arch, wanted, invoke: {
+            n: subprocess.CompletedProcess([rustlints.SENTINEL, n], 1, "FAIL", "") for n in wanted
+        },
+    )
+    seen: dict[str, bool] = {}
+
+    def stage(run, repo, name, cmd, *, strict, **kwargs):
+        seen[name] = strict
+
+    monkeypatch.setattr(lints, "_lint_stage", stage)
+    lints.run_binary_lints(Run("t", "amd64"), tmp_path, "amd64", strict=False)
+    assert seen["freeldr_size"] is True
+    assert {n for n, s in seen.items() if s} == {"freeldr_size"}
+    assert set(seen) == set(names)

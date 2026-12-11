@@ -967,9 +967,9 @@ pub unsafe extern "system" fn LoadKeyboardLayoutA(
 // HANDLE plus the RVAs of its tables. win32k reads the file as data and never runs it, so the
 // layout DLL is executed (for its descriptor functions) only here, in user mode. ──
 
-// user32's ERR/WARN/TRACE are off in this build; the arguments are still type-checked.
-macro_rules! ERR { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
-macro_rules! WARN { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
+// ERR/WARN are winedebug-rust's (lib.rs). This file shadowed them with type-check-only macros
+// claiming "user32's ERR is off in this build", but input.c's WINE_DEFAULT_DEBUG_CHANNEL(user32)
+// is `~0`, so ERR prints under libwine's default flags: 11 ERRs here were silent.
 
 const KLF_INITTIME: UINT = 0x80000000;
 const KLF_FORCE: UINT = 0x200;

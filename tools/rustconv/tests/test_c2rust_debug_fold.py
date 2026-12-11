@@ -196,3 +196,23 @@ def test_a_block_that_was_an_else_body_keeps_its_braces():
     first = SRC.index("if (*__wine_dbch___default)")
     out, n = fold(SRC[:first] + "if x {} else " + SRC[first:])
     assert n == 2 and 'else { WINE_WARN!("header too small\\n"); }' in out
+
+
+def test_a_block_that_passes_class_and_channel_straight_to_the_call_folds():
+    """ole32's stg_prop re-buy: no `__dbch`/`__dbcl` locals, the call names them directly."""
+    from rustconv.c2rust_debug_fold import fold
+
+    src = (
+        "    if (*__wine_dbch___default).flags as ::core::ffi::c_int\n"
+        "        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int\n"
+        "        != 0\n    {\n        ros_dbg_log(\n            __WINE_DBCL_FIXME,\n"
+        "            __wine_dbch___default,\n"
+        '            b"dll/win32/ole32/stg_prop.c\\0" as *const u8 as *const ::core::ffi::c_char,\n'
+        '            b"F\\0" as *const u8 as *const ::core::ffi::c_char,\n'
+        "            2402 as ::core::ffi::c_int,\n"
+        '            b"unsupported type: %d\\n\\0" as *const u8 as *const ::core::ffi::c_char,\n'
+        "            (*var).vt as ::core::ffi::c_int,\n        );\n    }\n"
+    )
+    out, n = fold(src)
+    assert n == 1
+    assert out.strip() == 'WINE_FIXME!("unsupported type: %d\\n", (*var).vt as ::core::ffi::c_int);'

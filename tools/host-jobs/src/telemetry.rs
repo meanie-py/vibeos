@@ -71,7 +71,7 @@ pub fn execute(
                 let rss = if cached && samples > 0 {
                     let mut pids = memory::process_tree_pids(pid);
                     workers.extend(&mut pids, pid);
-                    memory::process_rss_kib(&pids)
+                    memory::process_rss_kib(&pids) + memory::process_hwm_kib(&workers.live())
                 } else if cached {
                     // Delay daemon discovery until 100ms: short cache hits do
                     // not need a process-table scan. Avoid charging a server
@@ -100,7 +100,7 @@ pub fn execute(
                     break;
                 }
             }
-            (peak, error, workers.matched.len(), workers.unreadable)
+            (peak, error, workers.matched.len(), workers.unreadable, workers.exited)
         });
     let waited = loop {
         let result = unsafe { wait4(child.id() as i32, &mut status, 0, &mut usage) };
@@ -116,7 +116,7 @@ pub fn execute(
     stop.1.notify_one();
     // Even if the OS refused the sampler thread, reap the command above
     // before releasing its leases or returning the telemetry error.
-    let (peak, error, cache_worker_pids, cache_scan_denied) = sampler?
+    let (peak, error, cache_worker_pids, cache_scan_denied, cache_worker_exited) = sampler?
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
@@ -127,10 +127,20 @@ pub fn execute(
     if let Some(e) = error {
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
+    let mut profile = (None, None);
     if observed > 0 {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
-        profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        let (before, after) =
+            profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        profile = (before, Some(after));
+        // Which build wrote this reading: an oversize head whose tool has changed since may
+        // be re-estimated without it (main.rs reestimate).
+        let argv: Vec<std::ffi::OsString> = std::iter::once(cmd.get_program())
+            .chain(cmd.get_args())
+            .map(ToOwned::to_owned)
+            .collect();
+        profiles::record_tool(&root.join("memory-profiles"), key, &argv)?;
         profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
@@ -141,26 +151,97 @@ pub fn execute(
         "process-tree-samples-and-wait4"
     };
     let elapsed = started.elapsed().as_millis();
+    let observation = if cached {
+        quote(cache_observation(cache_worker_pids, cache_worker_exited, elapsed))
+    } else {
+        "null".into()
+    };
     let queued = start_ms.saturating_sub(
         super::number(&ticket.meta, "created_ms").unwrap_or(start_ms as usize) as u64,
     );
     let cpu_user_us = usage.user.seconds as i128 * 1_000_000 + usage.user.micros as i128;
     let cpu_system_us = usage.system.seconds as i128 * 1_000_000 + usage.system.micros as i128;
-    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib);
-    append(root, &record)?;
+    let record = format!("{{{},\"attribution\":{},\"exit\":{exit},\"queue_ms\":{queued},\"elapsed_ms\":{elapsed},\"sampled_tree_peak_kib\":{peak},\"wait4_maxrss_kib\":{child_peak},\"cache_worker_pids\":{cache_worker_pids},\"cache_scan_denied\":{cache_scan_denied},\"cache_worker_exited\":{cache_worker_exited},\"cache_observation\":{observation},\"cpu_user_us\":{cpu_user_us},\"cpu_system_us\":{cpu_system_us},\"memory_pressure_before\":{},\"memory_pressure_after\":{},\"available_before_kib\":{},\"available_after_kib\":{},\"profile_key\":{},\"profile_before_kib\":{},\"profile_after_kib\":{}}}\n", ticket.meta, quote(attribution), quote(&pressure_before), quote(&pressure_after), before.available_kib, after.available_kib, quote(key), json_opt(profile.0), json_opt(profile.1));
+    append(root, &record, kept(&ticket.meta, profile, &observation))?;
     Ok(exit)
 }
+/// What the sampler saw of a cached request's daemon side. A cache HIT runs no worker,
+/// so "no worker" alone cannot tell a hit from a miss the scan never caught. The scan
+/// runs every 100ms from the second sample, so a miss whose rustc outlives ~300ms is
+/// always seen at least as a candidate. `none_long` is therefore the suspicious bucket:
+/// near zero means unmatched requests are hits or short misses, and the learned peaks
+/// can be trusted.
+pub(crate) fn cache_observation(matched: usize, exited: usize, elapsed_ms: u128) -> &'static str {
+    match (matched, exited) {
+        (1.., _) => "worker",
+        (0, 1..) => "exited",
+        _ if elapsed_ms >= 300 => "none_long",
+        _ => "none_short",
+    }
+}
+
 fn atomic_live(path: &Path, contents: &str) -> io::Result<()> {
     let temp = path.with_extension("tmp");
     fs::write(&temp, contents)?;
     fs::rename(temp, path)
 }
-fn append(root: &Path, record: &str) -> io::Result<()> {
+fn json_opt(v: Option<usize>) -> String {
+    v.map_or_else(|| "null".into(), |n| n.to_string())
+}
+
+/// Whether a record also goes to the long-lived `job-metrics-kept.jsonl`. The main log
+/// turns over in minutes (64 MiB is ~6 min of a busy fleet's compiles), so a profile
+/// reading could not be traced to its job an hour later. Kept: every job that is not a
+/// per-unit compile or link (lint, rust, test, gate checks…: a few hundred a day), and a
+/// per-unit job that moved its profile MATERIALLY.
+///
+/// "Moved at all" was the first rule, and it kept the whole fleet. A unit's key is
+/// shared by every worktree that compiles that file, so it is NOT recorded once: each
+/// lane's rebuild re-records it and the max-of-5 window shifts by a hair. On
+/// 2026-12-10 that was 4,801 compile "moves" in five minutes, median 0.2%, and the
+/// 48 MiB file held five minutes instead of a week. A move that changes the
+/// reservation by less than `MATERIAL_KIB` or a quarter is not one admission can feel.
+///
+/// Also kept: a cached request whose daemon side was seen COMPILING (`cache_observation`
+/// worker / exited / none_long). Those are the server-side rustc peaks the 4 GiB rust
+/// floor must be judged against, and they are a few per busy half-hour, while keeping
+/// every rustc record would be 75-315 MiB a day. Hits (`none_short`) say nothing about
+/// a compiler's peak.
+pub(crate) fn kept(
+    meta: &str,
+    profile: (Option<usize>, Option<usize>),
+    observation: &str,
+) -> bool {
+    let per_unit = meta.contains("\"kind\":\"compile\"") || meta.contains("\"kind\":\"link\"");
+    let material = matches!(profile, (Some(before), Some(after))
+        if before.abs_diff(after) >= (before / 4).max(MATERIAL_KIB));
+    let compiled = matches!(observation, "\"worker\"" | "\"exited\"" | "\"none_long\"");
+    !per_unit || material || compiled
+}
+
+const MATERIAL_KIB: usize = 128 * 1024;
+
+const MAIN_CAP: u64 = 64 * 1024 * 1024;
+/// About a week: 2026-12-10's first hours wrote ~1.1 MB per 3 h (675 records), so 48 MiB
+/// holds 5 days in the live file plus up to as much again in `.previous`.
+const KEPT_CAP: u64 = 48 * 1024 * 1024;
+
+fn append(root: &Path, record: &str, keep: bool) -> io::Result<()> {
     let guard = open(&root.join("job-metrics.lock"))?;
     lock(&guard, false)?;
-    let path = root.join("job-metrics.jsonl");
-    if fs::metadata(&path).is_ok_and(|m| m.len() >= 64 * 1024 * 1024) {
-        fs::rename(&path, root.join("job-metrics.previous.jsonl"))?;
+    append_rotating(root, "job-metrics", MAIN_CAP, record)?;
+    if keep {
+        append_rotating(root, "job-metrics-kept", KEPT_CAP, record)?;
+    }
+    Ok(())
+}
+
+/// Append to `<stem>.jsonl`, first moving it to `<stem>.previous.jsonl` once it reaches
+/// `cap`: at most 2x cap on disk, and never less than one full file of history.
+fn append_rotating(root: &Path, stem: &str, cap: u64, record: &str) -> io::Result<()> {
+    let path = root.join(format!("{stem}.jsonl"));
+    if fs::metadata(&path).is_ok_and(|m| m.len() >= cap) {
+        fs::rename(&path, root.join(format!("{stem}.previous.jsonl")))?;
     }
     let mut file = fs::OpenOptions::new()
         .create(true)
@@ -176,5 +257,54 @@ fn pressure() -> io::Result<String> {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok("unavailable".into()),
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_cached_request_names_what_its_daemon_side_showed() {
+        assert_eq!(cache_observation(2, 0, 50), "worker");
+        assert_eq!(cache_observation(1, 3, 9000), "worker");
+        assert_eq!(cache_observation(0, 2, 9000), "exited");
+        assert_eq!(cache_observation(0, 0, 300), "none_long", "long enough that a miss is seen");
+        assert_eq!(cache_observation(0, 0, 299), "none_short");
+    }
+
+    use super::*;
+
+    #[test]
+    fn non_unit_jobs_and_profile_moves_are_kept_first_recordings_are_not() {
+        let lint = "\"kind\":\"lint\"";
+        let compile = "\"kind\":\"compile\"";
+        let link = "\"kind\":\"link\"";
+        assert!(kept(lint, (None, Some(5)), "null"));
+        assert!(kept(lint, (None, None), "null"), "even with no peak recorded");
+        assert!(!kept(compile, (None, Some(5)), "null"), "a one-shot unit's first recording");
+        assert!(!kept(link, (Some(5), Some(5)), "null"), "an unchanged profile");
+        let g = 1024 * 1024;
+        assert!(kept(compile, (Some(g), Some(2 * g)), "null"), "a material move is kept whatever the kind");
+        assert!(kept(link, (Some(2 * g), Some(g)), "null"));
+        assert!(!kept(compile, (Some(g), Some(g + 2048)), "null"), "a fleet re-record's hair-shift");
+        assert!(!kept(link, (Some(100 * 1024), Some(200 * 1024)), "null"), "doubled, but under 128 MiB");
+        assert!(!kept(compile, (Some(8 * g), Some(9 * g)), "null"), "1 GiB on 8 is under a quarter");
+        // A cache miss that ran a compiler is kept for the rust-floor evidence; a hit is not.
+        for seen in ["\"worker\"", "\"exited\"", "\"none_long\""] {
+            assert!(kept(compile, (Some(g), Some(g)), seen), "{seen}");
+        }
+        assert!(!kept(compile, (Some(g), Some(g)), "\"none_short\""), "a cache hit");
+    }
+
+    #[test]
+    fn rotation_keeps_one_full_previous_file() {
+        let dir = std::env::temp_dir().join(format!("telemetry-rot-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..5 {
+            append_rotating(&dir, "m", 10, &format!("record{i}\n")).unwrap();
+        }
+        // 8 bytes each, cap 10: rotated before records 2 and 4.
+        assert_eq!(fs::read_to_string(dir.join("m.previous.jsonl")).unwrap(), "record2\nrecord3\n");
+        assert_eq!(fs::read_to_string(dir.join("m.jsonl")).unwrap(), "record4\n");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

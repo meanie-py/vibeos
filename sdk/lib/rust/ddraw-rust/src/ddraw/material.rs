@@ -144,24 +144,20 @@ unsafe extern "system" fn d3d_material3_GetMaterial(iface: *mut IDirect3DMateria
 }
 unsafe extern "system" fn d3d_material3_GetHandle(iface: *mut IDirect3DMaterial3, device: *mut IDirect3DDevice3, handle: *mut D3DMATERIALHANDLE) -> HRESULT {
     let material: *mut d3d_material = impl_from_IDirect3DMaterial3(iface);
-    let device_impl: *mut d3d_device = unsafe_impl_from_IDirect3DDevice3(device);
-
+    TRACE!(b"iface %p, device %p, handle %p.\n\0".as_ptr() as PCHAR, iface, device, handle);
     wined3d_mutex_lock();
-    (*material).active_device = device_impl;
     if (*material).Handle == 0 {
-        let h: DWORD = ddraw_allocate_handle(core::ptr::null_mut(), material as *mut core::ffi::c_void, DDRAW_HANDLE_MATERIAL);
+        let h: DWORD = ddraw_allocate_handle(core::ptr::null_mut(), material as *mut _, DDRAW_HANDLE_MATERIAL);
         if h == (DDRAW_INVALID_HANDLE) as u32 {
-            ERR!("Failed to allocate a material handle.\n");
+            ERR!(b"Failed to allocate a material handle.\n\0".as_ptr() as PCHAR);
             wined3d_mutex_unlock();
             return DDERR_INVALIDPARAMS;
         }
-
-        (*material).Handle = h.wrapping_add(1);
+        (*material).Handle = h + 1;
     }
-    *handle = (*material).Handle;
-
+    *handle = (*material).Handle as D3DMATERIALHANDLE;
+    TRACE!(b" returning handle %#lx.\n\0".as_ptr() as PCHAR, *handle);
     wined3d_mutex_unlock();
-
     return D3D_OK;
 }
 
@@ -273,48 +269,14 @@ unsafe extern "system" fn d3d_material1_GetMaterial(
     return d3d_material3_GetMaterial(core::ptr::addr_of_mut!((*material).IDirect3DMaterial3_iface), mat);
 }
 #[no_mangle]
-pub unsafe extern "C" fn material_activate(mut material: *mut d3d_material) {
-    let mut d3d7mat: D3DMATERIAL7 = _D3DMATERIAL7 {
-        __bindgen_anon_1: _D3DMATERIAL7__bindgen_ty_1 { diffuse: _D3DCOLORVALUE {
-                __bindgen_anon_1: _D3DCOLORVALUE__bindgen_ty_1 { r: 0. },
-                __bindgen_anon_2: _D3DCOLORVALUE__bindgen_ty_2 { g: 0. },
-                __bindgen_anon_3: _D3DCOLORVALUE__bindgen_ty_3 { b: 0. },
-                __bindgen_anon_4: _D3DCOLORVALUE__bindgen_ty_4 { a: 0. },
-            },
-        },
-        __bindgen_anon_2: _D3DMATERIAL7__bindgen_ty_2 { ambient: _D3DCOLORVALUE {
-                __bindgen_anon_1: _D3DCOLORVALUE__bindgen_ty_1 { r: 0. },
-                __bindgen_anon_2: _D3DCOLORVALUE__bindgen_ty_2 { g: 0. },
-                __bindgen_anon_3: _D3DCOLORVALUE__bindgen_ty_3 { b: 0. },
-                __bindgen_anon_4: _D3DCOLORVALUE__bindgen_ty_4 { a: 0. },
-            },
-        },
-        __bindgen_anon_3: _D3DMATERIAL7__bindgen_ty_3 { specular: _D3DCOLORVALUE {
-                __bindgen_anon_1: _D3DCOLORVALUE__bindgen_ty_1 { r: 0. },
-                __bindgen_anon_2: _D3DCOLORVALUE__bindgen_ty_2 { g: 0. },
-                __bindgen_anon_3: _D3DCOLORVALUE__bindgen_ty_3 { b: 0. },
-                __bindgen_anon_4: _D3DCOLORVALUE__bindgen_ty_4 { a: 0. },
-            },
-        },
-        __bindgen_anon_4: _D3DMATERIAL7__bindgen_ty_4 { emissive: _D3DCOLORVALUE {
-                __bindgen_anon_1: _D3DCOLORVALUE__bindgen_ty_1 { r: 0. },
-                __bindgen_anon_2: _D3DCOLORVALUE__bindgen_ty_2 { g: 0. },
-                __bindgen_anon_3: _D3DCOLORVALUE__bindgen_ty_3 { b: 0. },
-                __bindgen_anon_4: _D3DCOLORVALUE__bindgen_ty_4 { a: 0. },
-            },
-        },
-        __bindgen_anon_5: _D3DMATERIAL7__bindgen_ty_5 { power: 0. },
-    };
-    WINE_TRACE!("Activating material %p.\n", material);
+pub unsafe extern "C" fn material_activate(device: *mut d3d_device, material: *mut d3d_material) {
+    let mut d3d7mat: D3DMATERIAL7 = core::mem::zeroed();
     d3d7mat.__bindgen_anon_1.diffuse = (*material).mat.__bindgen_anon_1.diffuse;
     d3d7mat.__bindgen_anon_2.ambient = (*material).mat.__bindgen_anon_2.ambient;
     d3d7mat.__bindgen_anon_3.specular = (*material).mat.__bindgen_anon_3.specular;
     d3d7mat.__bindgen_anon_4.emissive = (*material).mat.__bindgen_anon_4.emissive;
     d3d7mat.__bindgen_anon_5.power = (*material).mat.__bindgen_anon_5.power;
-    IDirect3DDevice7_SetMaterial(
-        &raw mut (*(*material).active_device).IDirect3DDevice7_iface,
-        &raw mut d3d7mat,
-    );
+    IDirect3DDevice7_SetMaterial(&raw mut (*device).IDirect3DDevice7_iface, &raw mut d3d7mat);
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_material_create(ddraw: *mut ddraw) -> *mut d3d_material {

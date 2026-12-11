@@ -11,9 +11,11 @@ include_directories(${REACTOS_SOURCE_DIR}/sdk/include/reactos/drivers)
 # structs from cd.h + the CD-ROM DDK types from ntddcdrm.h) come from the
 # gen_driver_types.sh bindgen substrate (cdfs-rust/src/types.rs). Mirrors fs_rec-rust.
 #
-# Two .c stay C (never translated -> no .rs counterpart): cdprocssrc.c (forces
-# out-of-line emission of the cdprocs.h FORCEINLINEs) and filobsup.c (file-object
-# decode/set helpers the Rust calls via extern).
+# No C is compiled. filobsup.c (file-object set/decode) is Rust since 2026-12-09
+# (cdfs-rust/src/filobsup.rs). cdprocssrc.c is dropped: it only #includes cdprocs.h,
+# to emit out-of-line copies of its INLINE functions, and under clang it compiled
+# to an object defining NO symbols on any arch. Every one of those functions is
+# already a Rust #[no_mangle] (cachesup.rs, cdmacros.rs).
 
 add_registry_inf(cdfs_reg.inf)
 
@@ -29,12 +31,9 @@ add_registry_inf(cdfs_reg.inf)
 #   create.c devctrl.c deviosup.c dirctrl.c dirsup.c fileinfo.c fsctrl.c fspdisp.c
 #   lockctrl.c namesup.c pathsup.c prefxsup.c read.c resrcsup.c shutdown.c strucsup.c
 #   verfysup.c volinfo.c workque.c write.c)
-# The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(cdfs_shims OBJECT cdprocssrc.c filobsup.c)
-target_link_libraries(cdfs_shims PRIVATE memcmp libntoskrnl libhal)
 add_cargo_module(cdfs cdfs-cargo cdfs.sys
     KIND kernelmodedriver
     BODY_CRATE cdfs-rust
     DESTINATION reactos/system32/drivers
     NO_CAB
-    EXTRA_DEPENDS cdfs_shims psdk)
+    EXTRA_DEPENDS psdk)

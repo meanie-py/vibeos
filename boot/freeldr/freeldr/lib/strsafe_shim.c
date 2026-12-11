@@ -34,7 +34,7 @@ typedef __builtin_va_list va_list;
 #define va_start(ap, fmt) __builtin_va_start(ap, fmt)
 #define va_end(ap)        __builtin_va_end(ap)
 
-/* libcntpr provides _vsnprintf (sdk/lib/crt/printf/_vsnprintf.c). */
+/* libcntpr provides _vsnprintf (cnt-rust cabi/printf_shells.rs, via libcntpr_rust). */
 int __cdecl _vsnprintf(char *str, unsigned int size, const char *fmt, va_list ap);
 
 NTSTATUS __cdecl
@@ -62,7 +62,7 @@ RtlStringCbPrintfA(
     return STATUS_SUCCESS;
 }
 
-/* libcntpr provides _vsnwprintf (sdk/lib/crt/printf/_vsnwprintf.c). Its count is in
+/* libcntpr provides _vsnwprintf (cnt-rust cabi/printf_shells.rs). Its count is in
  * characters; wchar_t is 16-bit on every PE target. */
 int __cdecl _vsnwprintf(unsigned short *str, __SIZE_TYPE__ count, const unsigned short *fmt,
                         va_list ap);

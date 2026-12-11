@@ -1499,7 +1499,7 @@ pub unsafe extern "system" fn RamdiskDeviceControl(
                 | IOCTL_VOLUME_SET_GPT_ATTRIBUTES
                 | IOCTL_VOLUME_OFFLINE => {
                     crate::UNIMPLEMENTED_DBGBREAK!(
-                        b"IOCTL: 0x%lx is unimplemented!()\n\0".as_ptr() as *const i8,
+                        b"IOCTL: 0x%lx is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
                         (*IoStackLocation).Parameters.DeviceIoControl.IoControlCode,
                     );
                 }

@@ -1,42 +1,27 @@
 use crate::d3dwine::context::context_invalidate_compute_state;
 use crate::d3dwine::context::context_invalidate_state;
-use crate::d3dwine::resource::vk_access_mask_from_bind_flags;
-use crate::d3dwine::resource::vk_pipeline_stage_mask_from_bind_flags;
 use crate::d3dwine::buffer::wined3d_buffer_acquire_bo_for_write;
 use crate::d3dwine::buffer::wined3d_buffer_copy_bo_address;
 use crate::d3dwine::buffer::wined3d_buffer_get_parent;
 use crate::d3dwine::buffer::wined3d_buffer_invalidate_location;
 use crate::d3dwine::buffer::wined3d_buffer_load_location;
 use crate::d3dwine::buffer::wined3d_buffer_prepare_location;
-use crate::d3dwine::buffer::wined3d_buffer_validate_location;
 use crate::d3dwine::context_gl::wined3d_context_gl_active_texture;
 use crate::d3dwine::context_gl::wined3d_context_gl_bind_bo;
 use crate::d3dwine::context_gl::wined3d_context_gl_bind_texture;
-use crate::d3dwine::context_vk::wined3d_context_vk_create_bo;
 use crate::d3dwine::context_vk::wined3d_context_vk_create_vk_descriptor_set;
-use crate::d3dwine::context_vk::wined3d_context_vk_destroy_bo;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_buffer_view;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_image_view;
-use crate::d3dwine::context_vk::wined3d_context_vk_end_current_render_pass;
-use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_get_pipeline_layout;
 use crate::d3dwine::context_vk::wined3d_context_vk_image_barrier;
 use crate::d3dwine::cs::wined3d_cs_init_object;
-use crate::d3dwine::device::wined3d_device_gl_create_bo;
-use crate::d3dwine::texture::wined3d_gl_texture_swizzle_from_color_fixup;
-use crate::d3dwine::resource::wined3d_resource_get_sample_count;
+use crate::d3dwine::texture_gl::wined3d_gl_texture_swizzle_from_color_fixup;
 use crate::d3dwine::sampler::wined3d_sampler_gl_bind;
-use crate::d3dwine::texture::wined3d_texture_from_resource;
-use crate::d3dwine::texture::wined3d_texture_gl_bind;
-use crate::d3dwine::texture::wined3d_texture_gl_bind_and_dirtify;
-use crate::d3dwine::texture::wined3d_texture_gl_prepare_texture;
-use crate::d3dwine::texture::wined3d_texture_invalidate_location;
-use crate::d3dwine::texture::wined3d_texture_load_location;
-use crate::d3dwine::texture::wined3d_texture_prepare_location;
-use crate::d3dwine::texture::wined3d_texture_validate_location;
-use crate::d3dwine::texture::wined3d_texture_vk_get_default_image_info;
-use crate::d3dwine::texture::wined3d_texture_vk_prepare_texture;
-use crate::d3dwine::texture::wined3d_vk_swizzle_from_color_fixup;
+use crate::d3dwine::texture_gl::wined3d_texture_gl_bind;
+use crate::d3dwine::texture_gl::wined3d_texture_gl_bind_and_dirtify;
+use crate::d3dwine::texture_gl::wined3d_texture_gl_prepare_texture;
+use crate::d3dwine::texture_vk::wined3d_texture_vk_prepare_texture;
+use crate::d3dwine::texture_vk::wined3d_vk_swizzle_from_color_fixup;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -58,6 +43,7 @@ pub struct C2RustUnnamed_52 {
 pub const WINED3D_VIEW_CUBE_ARRAY: u32 = WINED3D_VIEW_TEXTURE_CUBE | WINED3D_VIEW_TEXTURE_ARRAY;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_uav_clear_constants_vk {
     pub color: VkClearColorValue,
     pub offset: VkOffset2D,
@@ -71,124 +57,41 @@ unsafe extern "C" fn is_stencil_view_format(format: *const wined3d_format) -> BO
 }
 
 unsafe extern "C" fn get_texture_view_target(
-    mut gl_info: *const wined3d_gl_info,
-    mut desc: *const wined3d_view_desc,
-    mut texture_gl: *const wined3d_texture_gl,
+    gl_info: *const wined3d_gl_info,
+    desc: *const wined3d_view_desc,
+    texture_gl: *const wined3d_texture_gl,
 ) -> GLenum {
-    static view_types: [C2RustUnnamed_52; 16] = [
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_CUBE_MAP as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_CUBE_MAP as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_3D as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_3D as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_CUBE as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_CUBE_MAP as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_ARRAY as GLenum,
-            view_flags: WINED3D_VIEW_CUBE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_CUBE_MAP_ARRAY as GLenum,
-            extension: ARB_TEXTURE_CUBE_MAP_ARRAY,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_MULTISAMPLE as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_MULTISAMPLE as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_MULTISAMPLE as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_MULTISAMPLE_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_MULTISAMPLE_ARRAY as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_MULTISAMPLE as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_2D_MULTISAMPLE_ARRAY as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_2D_MULTISAMPLE_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_1D as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_1D as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_1D as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_1D_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_1D_ARRAY as GLenum,
-            view_flags: 0 as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_1D as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_52 {
-            texture_target: GL_TEXTURE_1D_ARRAY as GLenum,
-            view_flags: WINED3D_VIEW_TEXTURE_ARRAY as ::core::ffi::c_uint,
-            view_target: GL_TEXTURE_1D_ARRAY as GLenum,
-            extension: WINED3D_GL_EXT_NONE,
-        },
+    static view_types: [(GLenum, u32, GLenum, wined3d_gl_extension); 16] = [
+        (GL_TEXTURE_CUBE_MAP, WINED3D_VIEW_TEXTURE_CUBE, GL_TEXTURE_CUBE_MAP, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_3D, 0, GL_TEXTURE_3D, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D, 0, GL_TEXTURE_2D, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_2D_ARRAY, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_2D, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_ARRAY, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_2D_ARRAY, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_ARRAY, WINED3D_VIEW_TEXTURE_CUBE, GL_TEXTURE_CUBE_MAP, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_ARRAY, WINED3D_VIEW_CUBE_ARRAY, GL_TEXTURE_CUBE_MAP_ARRAY, ARB_TEXTURE_CUBE_MAP_ARRAY),
+        (GL_TEXTURE_2D_MULTISAMPLE, 0, GL_TEXTURE_2D_MULTISAMPLE, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_MULTISAMPLE, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_2D_MULTISAMPLE_ARRAY, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_MULTISAMPLE_ARRAY, 0, GL_TEXTURE_2D_MULTISAMPLE, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_2D_MULTISAMPLE_ARRAY, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_2D_MULTISAMPLE_ARRAY, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_1D, 0, GL_TEXTURE_1D, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_1D, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_1D_ARRAY, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_1D_ARRAY, 0, GL_TEXTURE_1D, WINED3D_GL_EXT_NONE),
+        (GL_TEXTURE_1D_ARRAY, WINED3D_VIEW_TEXTURE_ARRAY, GL_TEXTURE_1D_ARRAY, WINED3D_GL_EXT_NONE),
     ];
-    let mut flags: ::core::ffi::c_uint = (*desc).flags
-        & (WINED3D_VIEW_BUFFER_RAW
-            | WINED3D_VIEW_BUFFER_APPEND
-            | WINED3D_VIEW_BUFFER_COUNTER
-            | WINED3D_VIEW_TEXTURE_CUBE
-            | WINED3D_VIEW_TEXTURE_ARRAY) as ::core::ffi::c_uint;
-    let mut i: ::core::ffi::c_uint = 0;
-    i = 0 as ::core::ffi::c_uint;
+    let mut flags: u32 = (*desc).flags
+        & (WINED3D_VIEW_BUFFER_RAW | WINED3D_VIEW_BUFFER_APPEND
+            | WINED3D_VIEW_BUFFER_COUNTER | WINED3D_VIEW_TEXTURE_CUBE | WINED3D_VIEW_TEXTURE_ARRAY);
+    let mut i: u32 = 0;
+    i = 0;
     while (i as usize) < ARRAY_SIZE!(view_types) as usize {
-        if !(view_types[i as usize].texture_target != (*texture_gl).target
-            || view_types[i as usize].view_flags != flags)
+        if !(view_types[i as usize].0 != (*texture_gl).target
+            || view_types[i as usize].1 != flags)
         {
-            if (*gl_info).supported[view_types[i as usize].extension as usize] != 0 {
-                return view_types[i as usize].view_target;
+            if (*gl_info).supported[view_types[i as usize].3 as usize] != 0 {
+                return view_types[i as usize].2;
             }
-            WINE_FIXME!("Extension %#x not supported.\n", view_types[i as usize].extension as ::core::ffi::c_uint);
+            WINE_FIXME!("Extension %#x not supported.\n", view_types[i as usize].3 as ::core::ffi::c_uint);
         }
         i = i.wrapping_add(1);
     }
@@ -203,13 +106,13 @@ unsafe extern "C" fn validate_resource_view(
     allow_srgb_toggle: BOOL,
 ) -> *const wined3d_format {
     let adapter: *const wined3d_adapter = (*(*resource).device).adapter;
-    let mut format: *const wined3d_format;
+    let mut format: *const wined3d_format = core::ptr::null();
+    let mut plane_idx: core::ffi::c_uint = 0;
 
     format = wined3d_get_format(adapter, (*desc).format_id, (*resource).bind_flags);
-    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint
-        && ((*desc).flags & (WINED3D_VIEW_BUFFER_RAW as ::core::ffi::c_uint)) != 0
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER && ((*desc).flags & WINED3D_VIEW_BUFFER_RAW) != 0
     {
-        if (*format).id as ::core::ffi::c_uint != WINED3DFMT_R32_TYPELESS as ::core::ffi::c_uint {
+        if (*format).id != WINED3DFMT_R32_TYPELESS {
             WARN!("Invalid format %s for raw buffer view.\n", debug_d3dformat((*format).id));
             return core::ptr::null();
         }
@@ -222,13 +125,13 @@ unsafe extern "C" fn validate_resource_view(
         return core::ptr::null();
     }
 
-    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
         let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
-        let mut buffer_size: ::core::ffi::c_uint;
-        let mut element_size: ::core::ffi::c_uint;
+        let mut buffer_size: core::ffi::c_uint;
+        let element_size: core::ffi::c_uint;
 
         if (*buffer).structure_byte_stride != 0 {
-            if (*desc).format_id as ::core::ffi::c_uint != WINED3DFMT_UNKNOWN as ::core::ffi::c_uint {
+            if (*desc).format_id != WINED3DFMT_UNKNOWN {
                 WARN!("Invalid format %s for structured buffer view.\n", debug_d3dformat((*desc).format_id));
                 return core::ptr::null();
             }
@@ -236,61 +139,68 @@ unsafe extern "C" fn validate_resource_view(
             format = wined3d_get_format(adapter, WINED3DFMT_R32_UINT, (*resource).bind_flags);
             element_size = (*buffer).structure_byte_stride;
         } else {
-            element_size = (*format).byte_count as ::core::ffi::c_uint;
+            element_size = (*format).byte_count as core::ffi::c_uint;
         }
 
         if element_size == 0 {
             return core::ptr::null();
         }
 
-        buffer_size = ((*buffer).resource.size as ::core::ffi::c_uint).wrapping_div(element_size);
-        if !wined3d_bound_range(
-            (*desc).u.buffer.start_idx,
-            (*desc).u.buffer.count,
-            buffer_size,
-        ) {
+        buffer_size = ((*buffer).resource.size as core::ffi::c_uint) / element_size;
+        if wined3d_bound_range((*desc).u.buffer.start_idx, (*desc).u.buffer.count, buffer_size) == false {
             return core::ptr::null();
         }
     } else {
         let texture: *mut wined3d_texture = texture_from_resource(resource);
-        let mut depth_or_layer_count: ::core::ffi::c_uint;
+        let depth_or_layer_count: core::ffi::c_uint;
 
-        if (*(*resource).format).id as ::core::ffi::c_uint != (*format).id as ::core::ffi::c_uint
+        if ((*(*resource).format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+            if find_format_plane_idx((*resource).format, format, &mut plane_idx) == false {
+                WARN!(
+                    "Invalid view format %s for planar format %s.\n",
+                    debug_d3dformat((*format).id),
+                    debug_d3dformat((*(*resource).format).id),
+                );
+                return core::ptr::null();
+            }
+        } else if (*(*resource).format).id != (*format).id
             && wined3d_format_is_typeless((*resource).format) == 0
             && (allow_srgb_toggle == 0
                 || wined3d_formats_are_srgb_variants((*(*resource).format).id, (*format).id) == 0)
         {
-            WARN!("Trying to create incompatible view for non typeless format %s.\n", debug_d3dformat((*format).id));
+            WARN!(
+                "Trying to create incompatible view for non typeless format %s.\n",
+                debug_d3dformat((*format).id),
+            );
             return core::ptr::null();
         }
 
-        if mip_slice != 0
-            && (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_TEXTURE_3D as ::core::ffi::c_uint
-        {
-            depth_or_layer_count = wined3d_texture_get_level_depth(texture, (*desc).u.texture.level_idx);
+        if mip_slice != 0 && (*resource).type_ == WINED3D_RTYPE_TEXTURE_3D {
+            depth_or_layer_count =
+                wined3d_texture_get_level_depth(texture, (*desc).u.texture.level_idx);
         } else {
-            depth_or_layer_count = (*texture).layer_count as ::core::ffi::c_uint;
+            depth_or_layer_count = (*texture).layer_count as core::ffi::c_uint;
         }
 
         if (*desc).u.texture.level_count == 0
-            || (mip_slice != 0 && (*desc).u.texture.level_count != 1 as ::core::ffi::c_uint)
-            || !wined3d_bound_range(
+            || (mip_slice != 0 && (*desc).u.texture.level_count != 1)
+            || wined3d_bound_range(
                 (*desc).u.texture.level_idx,
                 (*desc).u.texture.level_count,
                 (*texture).level_count,
-            )
+            ) == false
             || (*desc).u.texture.layer_count == 0
-            || !wined3d_bound_range(
+            || wined3d_bound_range(
                 (*desc).u.texture.layer_idx,
                 (*desc).u.texture.layer_count,
                 depth_or_layer_count,
-            )
+            ) == false
         {
             return core::ptr::null();
         }
     }
 
-    return format;
+    format
 }
 
 unsafe extern "C" fn create_texture_view(
@@ -301,9 +211,9 @@ unsafe extern "C" fn create_texture_view(
     view_format: *const wined3d_format,
 ) {
     let mut view_format_gl: *const wined3d_format_gl;
-    let mut level_idx: core::ffi::c_uint;
-    let mut layer_idx: core::ffi::c_uint;
-    let mut layer_count: core::ffi::c_uint;
+    let mut level_idx: ::core::ffi::c_uint;
+    let mut layer_idx: ::core::ffi::c_uint;
+    let mut layer_count: ::core::ffi::c_uint;
     let mut gl_info: *const wined3d_gl_info;
     let mut context_gl: *mut wined3d_context_gl;
     let mut context: *mut wined3d_context;
@@ -312,35 +222,53 @@ unsafe extern "C" fn create_texture_view(
     view_format_gl = wined3d_format_gl(view_format);
     (*view).target = view_target;
 
-    context = context_acquire((*texture_gl).t.resource.device, core::ptr::null_mut(), 0);
-    context_gl = wined3d_context_gl(context);
-    gl_info = (*context_gl).gl_info;
-
-    if (*gl_info).supported[ARB_TEXTURE_VIEW as usize] == 0
+    if (*(*texture_gl).t.resource.format).attrs & WINED3D_FORMAT_ATTR_PLANAR as ::core::ffi::c_uint != 0
     {
-        context_release(context);
-
+        FIXME!(b"Planar views are not implemented for OpenGL.\n\0".as_ptr() as PCHAR);
         return;
     }
 
-    wined3d_texture_gl_prepare_texture(texture_gl, context_gl, (FALSE) as BOOL);
-    texture_name = wined3d_texture_gl_get_texture_name(texture_gl, context, ((FALSE) != 0));
+    context = context_acquire(
+        (*texture_gl).t.resource.device,
+        core::ptr::null_mut(),
+        0 as ::core::ffi::c_uint,
+    );
+    context_gl = wined3d_context_gl(context);
+    gl_info = (*context_gl).gl_info;
+
+    if (*gl_info).supported[ARB_TEXTURE_VIEW as usize] == 0 {
+        context_release(context);
+        FIXME!(b"OpenGL implementation does not support texture views.\n\0".as_ptr() as PCHAR);
+        return;
+    }
+
+    wined3d_texture_gl_prepare_texture(texture_gl, context_gl, false);
+    texture_name = wined3d_texture_gl_get_texture_name(
+        texture_gl,
+        context,
+        ((FALSE as ::core::ffi::c_uint) != 0),
+    );
 
     level_idx = (*desc).u.texture.level_idx;
     layer_idx = (*desc).u.texture.layer_idx;
     layer_count = (*desc).u.texture.layer_count;
-    if view_target == GL_TEXTURE_3D as GLenum
-    {
-        if layer_idx != 0 || layer_count != wined3d_texture_get_level_depth(core::ptr::addr_of_mut!((*texture_gl).t), level_idx)
+    if view_target == GL_TEXTURE_3D as GLenum {
+        if layer_idx != 0
+            || layer_count
+                != wined3d_texture_get_level_depth(core::ptr::addr_of_mut!((*texture_gl).t), level_idx)
         {
-            FIXME!("Depth slice (%u-%u) not supported.\n", layer_idx, layer_count);
+            FIXME!(
+                b"Depth slice (%u-%u) not supported.\n\0".as_ptr() as PCHAR,
+                layer_idx,
+                layer_count,
+            );
         }
-        layer_idx = 0;
-        layer_count = 1;
+        layer_idx = 0 as ::core::ffi::c_uint;
+        layer_count = 1 as ::core::ffi::c_uint;
     }
 
-    ((*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked())(
-        1,
+    (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
+        1 as GLsizei,
         core::ptr::addr_of_mut!((*view).name),
     );
     ((*gl_info).gl_ops.ext.p_glTextureView.unwrap_unchecked())(
@@ -355,24 +283,27 @@ unsafe extern "C" fn create_texture_view(
     );
     checkGLcall!(gl_info, "create texture view");
 
-    if is_stencil_view_format(view_format) != 0
-    {
-        static swizzle: [GLint; 4] = [(GL_ZERO as i32), (GL_RED as i32), (GL_ZERO as i32), (GL_ZERO as i32)];
+    if is_stencil_view_format(view_format) != 0 {
+        static swizzle: [GLint; 4] = [
+            GL_ZERO as GLint,
+            GL_RED as GLint,
+            GL_ZERO as GLint,
+            GL_ZERO as GLint,
+        ];
 
-        if (*gl_info).supported[ARB_STENCIL_TEXTURING as usize] == 0
-        {
+        if (*gl_info).supported[ARB_STENCIL_TEXTURING as usize] == 0 {
             context_release(context);
-
+            FIXME!(b"OpenGL implementation does not support stencil texturing.\n\0".as_ptr() as PCHAR);
             return;
         }
 
         wined3d_context_gl_bind_texture(context_gl, (*view).target, (*view).name);
-        ((*gl_info).gl_ops.gl.p_glTexParameteriv.unwrap_unchecked())(
+        (*gl_info).gl_ops.gl.p_glTexParameteriv.unwrap_unchecked()(
             (*view).target,
             GL_TEXTURE_SWIZZLE_RGBA as GLenum,
             core::ptr::addr_of!(swizzle) as *const GLint,
         );
-        ((*gl_info).gl_ops.gl.p_glTexParameteri.unwrap_unchecked())(
+        (*gl_info).gl_ops.gl.p_glTexParameteri.unwrap_unchecked()(
             (*view).target,
             GL_DEPTH_STENCIL_TEXTURE_MODE as GLenum,
             GL_STENCIL_INDEX as GLint,
@@ -380,23 +311,23 @@ unsafe extern "C" fn create_texture_view(
         checkGLcall!(gl_info, "initialize stencil view");
 
         context_invalidate_compute_state(context, STATE_COMPUTE_SHADER_RESOURCE_BINDING as DWORD);
-        context_invalidate_state(context, STATE_GRAPHICS_SHADER_RESOURCE_BINDING as core::ffi::c_uint);
-    }
-    else if is_identity_fixup((*view_format).color_fixup) == 0 && can_use_texture_swizzle((*context).d3d_info, view_format) != 0
+        context_invalidate_state(context, STATE_GRAPHICS_SHADER_RESOURCE_BINDING as ::core::ffi::c_uint);
+    } else if is_identity_fixup((*view_format).color_fixup) == 0
+        && can_use_texture_swizzle((*context).d3d_info, view_format) != 0
     {
-        let mut swizzle_0: [GLint; 4] = [0; 4];
+        let mut swizzle: [GLint; 4] = [0; 4];
 
         wined3d_context_gl_bind_texture(context_gl, (*view).target, (*view).name);
-        wined3d_gl_texture_swizzle_from_color_fixup(core::ptr::addr_of_mut!(swizzle_0) as *mut GLint, (*view_format).color_fixup);
-        ((*gl_info).gl_ops.gl.p_glTexParameteriv.unwrap_unchecked())(
+        wined3d_gl_texture_swizzle_from_color_fixup(core::ptr::addr_of_mut!(swizzle) as *mut GLint, (*view_format).color_fixup);
+        (*gl_info).gl_ops.gl.p_glTexParameteriv.unwrap_unchecked()(
             (*view).target,
             GL_TEXTURE_SWIZZLE_RGBA as GLenum,
-            core::ptr::addr_of_mut!(swizzle_0) as *mut GLint,
+            core::ptr::addr_of_mut!(swizzle) as *mut GLint,
         );
         checkGLcall!(gl_info, "set format swizzle");
 
         context_invalidate_compute_state(context, STATE_COMPUTE_SHADER_RESOURCE_BINDING as DWORD);
-        context_invalidate_state(context, STATE_GRAPHICS_SHADER_RESOURCE_BINDING as core::ffi::c_uint);
+        context_invalidate_state(context, STATE_GRAPHICS_SHADER_RESOURCE_BINDING as ::core::ffi::c_uint);
     }
 
     context_release(context);
@@ -407,57 +338,59 @@ unsafe extern "C" fn create_buffer_texture(
     context_gl: *mut wined3d_context_gl,
     buffer: *mut wined3d_buffer,
     view_format_gl: *const wined3d_format_gl,
-    mut offset: u32,
-    size: u32,
-) {
+    mut offset: ::core::ffi::c_uint,
+    size: ::core::ffi::c_uint,
+) -> bool {
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
     let bo_gl: *const wined3d_bo_gl;
 
     if (*gl_info).supported[ARB_TEXTURE_BUFFER_OBJECT as usize] == 0 {
-        FIXME!("OpenGL implementation does not support buffer textures.\n");
-        return;
+        FIXME!(b"OpenGL implementation does not support buffer textures.\n\0".as_ptr() as *const ::core::ffi::c_char);
+        return false;
     }
 
     wined3d_buffer_load_location(buffer, core::ptr::addr_of_mut!((*context_gl).c), WINED3D_LOCATION_BUFFER);
     bo_gl = wined3d_bo_gl((*buffer).buffer_object);
-    offset = (offset as usize).wrapping_add((*bo_gl).b.buffer_offset) as u32;
+    offset = (offset as usize).wrapping_add((*bo_gl).b.buffer_offset as usize) as ::core::ffi::c_uint;
 
-    if offset & (*gl_info).limits.texture_buffer_offset_alignment.wrapping_sub(1 as u32) != 0 {
-        FIXME!("Buffer offset %u is not %u byte aligned.\n", offset, (*gl_info).limits.texture_buffer_offset_alignment);
-        return;
+    if offset & ((*gl_info).limits.texture_buffer_offset_alignment.wrapping_sub(1 as ::core::ffi::c_uint)) != 0 {
+        FIXME!(b"Buffer offset %u is not %u byte aligned.\n\0".as_ptr() as *const ::core::ffi::c_char);
+        return true;
     }
 
-    (*view).target = GL_TEXTURE_BUFFER;
+    (*view).target = GL_TEXTURE_BUFFER as GLenum;
     if (*view).name == 0 {
-        (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
-            1,
-            core::ptr::addr_of_mut!((*view).name),
-        );
+        (*gl_info)
+            .gl_ops
+            .gl
+            .p_glGenTextures
+            .unwrap_unchecked()(1 as GLsizei, core::ptr::addr_of_mut!((*view).name));
     }
 
-    wined3d_context_gl_bind_texture(context_gl, GL_TEXTURE_BUFFER, (*view).name);
+    wined3d_context_gl_bind_texture(context_gl, GL_TEXTURE_BUFFER as GLenum, (*view).name);
     if (*gl_info).supported[ARB_TEXTURE_BUFFER_RANGE as usize] != 0 {
         ((*gl_info).gl_ops.ext.p_glTexBufferRange.unwrap_unchecked())(
-            GL_TEXTURE_BUFFER,
-            (*view_format_gl).internal as u32,
+            GL_TEXTURE_BUFFER as GLenum,
+            (*view_format_gl).internal as GLenum,
             (*bo_gl).id,
-            offset as isize as _,
-            size as isize as _,
+            offset as GLintptr,
+            size as GLsizeiptr,
         );
     } else {
         if offset != 0 || size != (*buffer).resource.size {
-            FIXME!("OpenGL implementation does not support ARB_texture_buffer_range.\n");
+            FIXME!(b"OpenGL implementation does not support ARB_texture_buffer_range.\n\0".as_ptr() as *const ::core::ffi::c_char);
         }
         ((*gl_info).gl_ops.ext.p_glTexBuffer.unwrap_unchecked())(
-            GL_TEXTURE_BUFFER,
-            ((*view_format_gl).internal) as u32,
+            GL_TEXTURE_BUFFER as GLenum,
+            (*view_format_gl).internal as GLenum,
             (*bo_gl).id,
         );
     }
-    checkGLcall!(gl_info, "Create buffer texture");
+    checkGLcall!(gl_info, b"Create buffer texture\0".as_ptr() as *const ::core::ffi::c_char);
 
-    context_invalidate_compute_state(core::ptr::addr_of_mut!((*context_gl).c), (STATE_COMPUTE_SHADER_RESOURCE_BINDING) as DWORD);
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_gl).c), (STATE_GRAPHICS_SHADER_RESOURCE_BINDING as u32));
+    context_invalidate_compute_state(core::ptr::addr_of_mut!((*context_gl).c), STATE_COMPUTE_SHADER_RESOURCE_BINDING as DWORD);
+    context_invalidate_state(core::ptr::addr_of_mut!((*context_gl).c), STATE_GRAPHICS_SHADER_RESOURCE_BINDING as ::core::ffi::c_uint);
+    return true;
 }
 
 unsafe extern "C" fn get_buffer_view_range(
@@ -493,18 +426,11 @@ unsafe extern "C" fn create_buffer_view(
     desc: *const wined3d_view_desc,
     buffer: *mut wined3d_buffer,
     view_format: *const wined3d_format,
-) {
-    let mut offset: u32 = 0;
-    let mut size: u32 = 0;
-
-    get_buffer_view_range(
-        buffer,
-        desc,
-        view_format,
-        core::ptr::addr_of_mut!(offset),
-        core::ptr::addr_of_mut!(size),
-    );
-    create_buffer_texture(
+) -> bool {
+    let mut offset: ::core::ffi::c_uint = 0;
+    let mut size: ::core::ffi::c_uint = 0;
+    get_buffer_view_range(buffer, desc, view_format, &mut offset, &mut size);
+    return create_buffer_texture(
         view,
         wined3d_context_gl(context),
         buffer,
@@ -614,7 +540,7 @@ pub unsafe extern "C" fn wined3d_rendertarget_view_decref(
 pub unsafe extern "C" fn wined3d_rendertarget_view_get_parent(
     view: *const wined3d_rendertarget_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]
@@ -644,7 +570,7 @@ pub unsafe extern "C" fn wined3d_rendertarget_view_set_parent(
 pub unsafe extern "C" fn wined3d_rendertarget_view_get_resource(
     view: *const wined3d_rendertarget_view,
 ) -> *mut wined3d_resource {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).resource
 }
 #[no_mangle]
@@ -807,79 +733,63 @@ pub unsafe extern "C" fn wined3d_rendertarget_view_get_box(view: *mut wined3d_re
     }
 }
 
-unsafe extern "C" fn wined3d_render_target_view_gl_cs_init(mut object: *mut ::core::ffi::c_void) {
-    let mut view_gl: *mut wined3d_rendertarget_view_gl = object as *mut wined3d_rendertarget_view_gl;
-    let mut resource: *mut wined3d_resource = (*view_gl).v.resource;
-    let mut desc: *const wined3d_view_desc = &raw const (*view_gl).v.desc;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        TRACE!("view_gl %p.\n", view_gl);
-    }
-    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
-        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-            & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-            != 0
-        {
-            FIXME!(
-                "Not implemented for resources %s.\n",
-                debug_d3dresourcetype((*resource).type_),
-            );
-        }
+unsafe extern "C" fn wined3d_render_target_view_gl_cs_init(object: *mut core::ffi::c_void) {
+    let view_gl = object as *mut wined3d_rendertarget_view_gl;
+    let resource: *mut wined3d_resource = (*view_gl).v.resource;
+    let desc: *const wined3d_view_desc = core::ptr::addr_of!((*view_gl).v.desc);
+    let mut back_buffers: *mut *mut wined3d_texture = core::ptr::null_mut();
+    let mut swapchain: *mut wined3d_swapchain = core::ptr::null_mut();
+    let mut i: u32 = 0;
+
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
     } else {
-        let mut texture_gl: *mut wined3d_texture_gl =
+        let texture_gl: *mut wined3d_texture_gl =
             wined3d_texture_gl(texture_from_resource(resource));
-        let mut depth_or_layer_count: ::core::ffi::c_uint = 0;
-        if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_TEXTURE_3D as ::core::ffi::c_uint {
+        let depth_or_layer_count: u32;
+
+        if (*resource).type_ == WINED3D_RTYPE_TEXTURE_3D {
             depth_or_layer_count = wined3d_texture_get_level_depth(
-                &raw mut (*texture_gl).t,
+                core::ptr::addr_of_mut!((*texture_gl).t),
                 (*desc).u.texture.level_idx,
             );
         } else {
-            depth_or_layer_count = (*texture_gl).t.layer_count as ::core::ffi::c_uint;
+            depth_or_layer_count = (*texture_gl).t.layer_count as u32;
         }
-        if (*(*resource).format).id as ::core::ffi::c_uint
-            != (*(*view_gl).v.format).id as ::core::ffi::c_uint
-            || (*view_gl).v.layer_count != 1 as ::core::ffi::c_uint
-                && (*view_gl).v.layer_count != depth_or_layer_count
+
+        if (*(*resource).format).id != (*(*view_gl).v.format).id
+            || ((*view_gl).v.layer_count != 1
+                && (*view_gl).v.layer_count != depth_or_layer_count)
         {
-            let mut resource_class: GLenum = 0;
-            let mut view_class: GLenum = 0;
+            let resource_class: GLenum;
+            let view_class: GLenum;
+
             resource_class = (*wined3d_format_gl((*resource).format)).view_class;
             view_class = (*wined3d_format_gl((*view_gl).v.format)).view_class;
             if resource_class != view_class {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    FIXME!(
-                        "Render target view not supported, resource format %s, view format %s.\n",
-                        debug_d3dformat((*(*resource).format).id),
-                        debug_d3dformat((*(*view_gl).v.format).id),
-                    );
-                }
                 return;
             }
-            if !(*texture_gl).t.swapchain.is_null()
-                && (*(*texture_gl).t.swapchain).state.desc.backbuffer_count
-                    > 1 as ::core::ffi::c_uint
-            {
-                if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                    & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                    != 0
-                {
-                    FIXME!("Swapchain views not supported.\n");
-                }
-                return;
-            }
+
             create_texture_view(
-                &raw mut (*view_gl).gl_view,
+                core::ptr::addr_of_mut!((*view_gl).gl_view[0])
+                    as *mut wined3d_gl_view,
                 (*texture_gl).target,
                 desc,
                 texture_gl,
                 (*view_gl).v.format,
             );
+            i = 1;
+            while i < (*view_gl).view_count {
+                swapchain = (*texture_gl).t.swapchain;
+                back_buffers = (*swapchain).back_buffers;
+                create_texture_view(
+                    core::ptr::addr_of_mut!((*(*view_gl).gl_view.as_mut_ptr().add(i as usize))) as *mut wined3d_gl_view,
+                    (*texture_gl).target,
+                    desc,
+                    wined3d_texture_gl(*back_buffers.offset(i as isize)),
+                    (*view_gl).v.format,
+                );
+                i = i.wrapping_add(1);
+            }
         }
     }
 }
@@ -1065,33 +975,33 @@ unsafe extern "C" fn wined3d_view_vk_create_vk_image_view(
     rtv: bool,
     usage: VkImageUsageFlags,
 ) -> VkImageView {
-    let resource: *const wined3d_resource = &raw mut (*texture_vk).t.resource;
+    let resource: *const wined3d_resource = core::ptr::addr_of!((*texture_vk).t.resource);
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
-    let mut format_vk: *const wined3d_format_vk = core::ptr::null::<wined3d_format_vk>();
+    let format_vk: *const wined3d_format_vk;
     let mut usage_info: VkImageViewUsageCreateInfoKHR = core::mem::zeroed();
-    let mut device_vk: *mut wined3d_device_vk = core::ptr::null_mut::<wined3d_device_vk>();
+    let device_vk: *mut wined3d_device_vk;
     let mut create_info: VkImageViewCreateInfo = core::mem::zeroed();
-    let mut vk_image_view: VkImageView = core::mem::zeroed();
-    let mut vr: VkResult = core::mem::zeroed();
+    let mut vk_image_view: VkImageView = 0;
+    let mut vr: VkResult = 0;
 
     device_vk = wined3d_device_vk((*resource).device);
 
-    if wined3d_texture_vk_prepare_texture(texture_vk, context_vk) == 0 {
-        ERR!("Failed to prepare texture.\n");
-        return VK_NULL_HANDLE as VkImageView;
+    if ((wined3d_texture_vk_prepare_texture(texture_vk, context_vk)) == 0) {
+        ERR!(b"Failed to prepare texture.\n\0".as_ptr() as *const core::ffi::c_char);
+        return (VK_NULL_HANDLE) as VkImageView;
     }
 
-    if ((*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL as u32) != 0 {
+    if ((*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL) != 0 {
         format_vk = wined3d_format_vk((*resource).format);
     } else {
         format_vk = view_format_vk;
     }
 
     create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    create_info.pNext = core::ptr::null::<core::ffi::c_void>();
+    create_info.pNext = core::ptr::null();
     create_info.flags = 0;
     create_info.image = (*texture_vk).image.vk_image;
-    create_info.viewType = vk_image_view_type_from_wined3d((*resource).type_, (*desc).flags as u32);
+    create_info.viewType = vk_image_view_type_from_wined3d((*resource).type_, (*desc).flags);
     if rtv && create_info.viewType == VK_IMAGE_VIEW_TYPE_3D {
         if (*desc).u.texture.layer_count > 1 {
             create_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
@@ -1100,22 +1010,22 @@ unsafe extern "C" fn wined3d_view_vk_create_vk_image_view(
         }
     }
     create_info.format = (*format_vk).vk_format;
-    if is_stencil_view_format(&raw const (*view_format_vk).f) != 0 {
+    if ((is_stencil_view_format(core::ptr::addr_of!((*view_format_vk).f))) != 0) {
         create_info.components.r = VK_COMPONENT_SWIZZLE_ZERO;
         create_info.components.g = VK_COMPONENT_SWIZZLE_R;
         create_info.components.b = VK_COMPONENT_SWIZZLE_ZERO;
         create_info.components.a = VK_COMPONENT_SWIZZLE_ZERO;
-    } else if is_identity_fixup(fixup) != 0
-        || can_use_texture_swizzle((*context_vk).c.d3d_info, &raw const (*format_vk).f) == 0
+    } else if ((is_identity_fixup(fixup)) != 0)
+        || ((can_use_texture_swizzle((*context_vk).c.d3d_info, core::ptr::addr_of!((*format_vk).f))) == 0)
     {
         create_info.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
         create_info.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
         create_info.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
         create_info.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
     } else {
-        wined3d_vk_swizzle_from_color_fixup(&raw mut create_info.components, fixup);
+        wined3d_vk_swizzle_from_color_fixup(core::ptr::addr_of_mut!(create_info.components), fixup);
     }
-    if ((*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL as u32) != 0
+    if ((*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL) != 0
         && ((*view_format_vk).f.red_size != 0 || (*view_format_vk).f.green_size != 0)
     {
         create_info.subresourceRange.aspectMask = 0;
@@ -1125,127 +1035,143 @@ unsafe extern "C" fn wined3d_view_vk_create_vk_image_view(
         if (*view_format_vk).f.green_size != 0 {
             create_info.subresourceRange.aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
         }
+    } else if ((*(*resource).format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+        let mut plane_idx: core::ffi::c_uint = 0;
+
+        find_format_plane_idx(
+            (*resource).format,
+            core::ptr::addr_of!((*view_format_vk).f),
+            core::ptr::addr_of_mut!(plane_idx),
+        );
+        create_info.subresourceRange.aspectMask =
+            (VK_IMAGE_ASPECT_PLANE_0_BIT << plane_idx) as VkImageAspectFlags;
     } else {
         create_info.subresourceRange.aspectMask =
-            vk_aspect_mask_from_format(&raw const (*format_vk).f);
+            vk_aspect_mask_from_format(core::ptr::addr_of!((*format_vk).f));
     }
-    create_info.subresourceRange.baseMipLevel = (*desc).u.texture.level_idx as u32;
-    create_info.subresourceRange.levelCount = (*desc).u.texture.level_count as u32;
+    create_info.subresourceRange.baseMipLevel = (*desc).u.texture.level_idx as uint32_t;
+    create_info.subresourceRange.levelCount = (*desc).u.texture.level_count as uint32_t;
     if create_info.viewType == VK_IMAGE_VIEW_TYPE_3D {
         if (*desc).u.texture.layer_idx != 0
             || ((*desc).u.texture.layer_count != (*texture_vk).t.resource.depth
-                && (*desc).u.texture.layer_count != !(0 as u32))
+                && (*desc).u.texture.layer_count != !0)
         {
-            WARN!("Partial 3D texture views are not supported.\n");
+            WARN!(b"Partial 3D texture views are not supported.\n\0".as_ptr()
+                as *const core::ffi::c_char);
         }
         create_info.subresourceRange.baseArrayLayer = 0;
         create_info.subresourceRange.layerCount = 1;
     } else {
-        create_info.subresourceRange.baseArrayLayer = (*desc).u.texture.layer_idx as u32;
-        create_info.subresourceRange.layerCount = (*desc).u.texture.layer_count as u32;
+        create_info.subresourceRange.baseArrayLayer = (*desc).u.texture.layer_idx as uint32_t;
+        create_info.subresourceRange.layerCount = (*desc).u.texture.layer_count as uint32_t;
     }
     if (*vk_info).supported[WINED3D_VK_KHR_MAINTENANCE2 as usize] != 0
-        || (*vk_info).api_version as u32 >= VK_API_VERSION_1_1
+        || (*vk_info).api_version as uint32_t >= VK_API_VERSION_1_1
     {
         usage_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO_KHR;
-        usage_info.pNext = core::ptr::null::<core::ffi::c_void>();
+        usage_info.pNext = core::ptr::null();
         usage_info.usage = usage;
-        create_info.pNext = &raw mut usage_info as *const core::ffi::c_void;
+        create_info.pNext = core::ptr::addr_of!(usage_info) as *const core::ffi::c_void;
     }
     vr = ((*vk_info).vk_ops.vkCreateImageView.unwrap_unchecked())(
         (*device_vk).vk_device,
-        &raw mut create_info,
-        core::ptr::null::<VkAllocationCallbacks>(),
-        &raw mut vk_image_view,
+        core::ptr::addr_of!(create_info),
+        core::ptr::null(),
+        core::ptr::addr_of_mut!(vk_image_view),
     );
-    if (vr as i32) < (0 as i32) {
-        ERR!(
-            "Failed to create Vulkan image view, vr %s.\n",
-            wined3d_debug_vkresult(vr)
-        );
-        return VK_NULL_HANDLE as VkImageView;
+    if vr < 0 {
+        ERR!(b"Failed to create Vulkan image view, vr %s.\n\0".as_ptr()
+            as *const core::ffi::c_char,
+            wined3d_debug_vkresult(vr));
+        return (VK_NULL_HANDLE) as VkImageView;
     }
 
     return vk_image_view;
 }
 
-unsafe extern "C" fn wined3d_render_target_view_vk_cs_init(mut object: *mut core::ffi::c_void) {
-    let mut view_vk: *mut wined3d_rendertarget_view_vk = object as *mut wined3d_rendertarget_view_vk;
-    let mut desc: *mut wined3d_view_desc = &raw mut (*view_vk).v.desc;
-    let mut format_vk: *const wined3d_format_vk = core::ptr::null::<wined3d_format_vk>();
-    let mut texture_vk: *mut wined3d_texture_vk = core::ptr::null_mut::<wined3d_texture_vk>();
-    let mut resource: *mut wined3d_resource = core::ptr::null_mut::<wined3d_resource>();
-    let mut context: *mut wined3d_context = core::ptr::null_mut::<wined3d_context>();
-    let mut vk_usage: VkImageUsageFlags = 0 as VkImageUsageFlags;
-    let mut default_flags: uint32_t = 0 as uint32_t;
-
-    TRACE!("view_vk %p.\n", view_vk);
+unsafe extern "C" fn wined3d_render_target_view_vk_cs_init(object: *mut core::ffi::c_void) {
+    let view_vk: *mut wined3d_rendertarget_view_vk = object as *mut wined3d_rendertarget_view_vk;
+    let desc: *mut wined3d_view_desc = core::ptr::addr_of_mut!((*view_vk).v.desc);
+    let mut back_buffers: *mut *mut wined3d_texture = core::ptr::null_mut();
+    let mut swapchain: *mut wined3d_swapchain = core::ptr::null_mut();
+    let mut format_vk: *const wined3d_format_vk = core::ptr::null();
+    let mut texture_vk: *mut wined3d_texture_vk = core::ptr::null_mut();
+    let mut resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut context: *mut wined3d_context = core::ptr::null_mut();
+    let mut vk_usage: VkImageUsageFlags = 0;
+    let mut default_flags: uint32_t = 0;
+    let mut i: ::core::ffi::c_uint;
 
     resource = (*view_vk).v.resource;
-    if (*resource).type_ as core::ffi::c_uint == WINED3D_RTYPE_BUFFER as core::ffi::c_uint {
-        FIXME!("Buffer views not implemented.\n");
+    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
         return;
     }
 
     texture_vk = wined3d_texture_vk(texture_from_resource(resource));
     format_vk = wined3d_format_vk((*view_vk).v.format);
 
-    if (*texture_vk).t.layer_count > 1 as UINT {
+    if (*texture_vk).t.layer_count > 1 {
         default_flags |= WINED3D_VIEW_TEXTURE_ARRAY as uint32_t;
     }
 
-    if (*(*resource).format).id as core::ffi::c_uint == (*format_vk).f.id as core::ffi::c_uint
+    if (*(*resource).format).id as ::core::ffi::c_uint == (*format_vk).f.id as ::core::ffi::c_uint
         && (*desc).flags as uint32_t == default_flags
         && (*desc).u.texture.level_idx == 0
         && (*desc).u.texture.level_count == (*texture_vk).t.level_count
         && (*desc).u.texture.layer_idx == 0
         && (*desc).u.texture.layer_count == (*texture_vk).t.layer_count
-        && is_stencil_view_format(&raw const (*format_vk).f) == 0
-        && (*resource).type_ as core::ffi::c_uint != WINED3D_RTYPE_TEXTURE_3D as core::ffi::c_uint
+        && is_stencil_view_format(core::ptr::addr_of!((*format_vk).f)) == 0
+        && (*resource).type_ as ::core::ffi::c_uint != WINED3D_RTYPE_TEXTURE_3D as ::core::ffi::c_uint
         && is_identity_fixup((*format_vk).f.color_fixup) != 0
     {
-        TRACE!("Creating identity render target view.\n");
         return;
     }
 
-    if !(*texture_vk).t.swapchain.is_null()
-        && (*(*texture_vk).t.swapchain).state.desc.backbuffer_count > 1 as core::ffi::c_uint
-    {
-        FIXME!("Swapchain views not supported.\n");
-        return;
-    }
-
-    if (*resource).bind_flags & WINED3D_BIND_RENDER_TARGET as core::ffi::c_uint != 0 {
+    if ((*resource).bind_flags & (WINED3D_BIND_RENDER_TARGET as ::core::ffi::c_uint)) != 0 {
         vk_usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT as VkImageUsageFlags;
     }
-    if (*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL as core::ffi::c_uint != 0 {
+    if ((*resource).bind_flags & (WINED3D_BIND_DEPTH_STENCIL as ::core::ffi::c_uint)) != 0 {
         vk_usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT as VkImageUsageFlags;
     }
 
-    context = context_acquire(
-        (*resource).device,
-        core::ptr::null_mut::<wined3d_texture>(),
-        0 as core::ffi::c_uint,
-    );
-    (*view_vk).vk_image_view = wined3d_view_vk_create_vk_image_view(
-        wined3d_context_vk(context),
-        desc,
-        texture_vk,
-        format_vk,
-        COLOR_FIXUP_IDENTITY,
-        true,
-        vk_usage,
-    );
-    context_release(context);
+    context = context_acquire((*resource).device, core::ptr::null_mut(), 0);
 
-    if (*view_vk).vk_image_view == 0 {
-        return;
+    'release: {
+        (*(*view_vk).vk_image_view.as_mut_ptr().add(0 as usize)) = wined3d_view_vk_create_vk_image_view(
+            wined3d_context_vk(context),
+            desc,
+            texture_vk,
+            format_vk,
+            COLOR_FIXUP_IDENTITY,
+            true,
+            vk_usage,
+        );
+        if (*(*view_vk).vk_image_view.as_ptr().add(0 as usize)) == 0 {
+            break 'release;
+        }
+
+        i = 1 as ::core::ffi::c_uint;
+        while i < (*view_vk).view_count {
+            swapchain = (*texture_vk).t.swapchain;
+            back_buffers = (*swapchain).back_buffers;
+            texture_vk = wined3d_texture_vk(*back_buffers.offset(i as isize));
+            (*(*view_vk).vk_image_view.as_mut_ptr().add(i as usize)) = wined3d_view_vk_create_vk_image_view(
+                wined3d_context_vk(context),
+                desc,
+                texture_vk,
+                format_vk,
+                COLOR_FIXUP_IDENTITY,
+                true,
+                vk_usage,
+            );
+            if (*(*view_vk).vk_image_view.as_ptr().add(i as usize)) == 0 {
+                break 'release;
+            }
+            i = i.wrapping_add(1);
+        }
     }
 
-    TRACE!(
-        "Created image view 0x%s.\n",
-        wine_dbgstr_longlong((*view_vk).vk_image_view as ULONGLONG)
-    );
+    context_release(context);
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_rendertarget_view_vk_init(view_vk: *mut wined3d_rendertarget_view_vk, desc: *const wined3d_view_desc, resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops) -> HRESULT {
@@ -1375,41 +1301,39 @@ pub unsafe extern "C" fn wined3d_shader_resource_view_decref(
 pub unsafe extern "C" fn wined3d_shader_resource_view_get_parent(
     view: *const wined3d_shader_resource_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_shader_resource_view_gl_update(
-    mut srv_gl: *mut wined3d_shader_resource_view_gl,
-    mut context_gl: *mut wined3d_context_gl,
-) {
-    let mut buffer: *mut wined3d_buffer = buffer_from_resource((*srv_gl).v.resource);
+pub unsafe extern "C" fn wined3d_shader_resource_view_gl_update(srv_gl: *mut wined3d_shader_resource_view_gl, context_gl: *mut wined3d_context_gl) {
+    let buffer: *mut wined3d_buffer = buffer_from_resource((*srv_gl).v.resource);
+    let mut created: bool;
 
     assert!(!(*srv_gl).bo_user.valid);
 
-    create_buffer_view(
-        &raw mut (*srv_gl).gl_view,
-        &raw mut (*context_gl).c,
-        &raw mut (*srv_gl).v.desc,
+    created = create_buffer_view(
+        core::ptr::addr_of_mut!((*srv_gl).gl_view),
+        core::ptr::addr_of_mut!((*context_gl).c),
+        core::ptr::addr_of_mut!((*srv_gl).v.desc),
         buffer,
         (*srv_gl).v.format,
     );
     (*srv_gl).bo_user.valid = true;
-    list_add_head(
-        &raw mut (*(*buffer).buffer_object).users,
-        &raw mut (*srv_gl).bo_user.entry,
-    );
+    if created {
+        list_add_head(
+            core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
+            core::ptr::addr_of_mut!((*srv_gl).bo_user.entry),
+        );
+    }
 }
 
-unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(mut object: *mut ::core::ffi::c_void) {
-    let mut view_gl: *mut wined3d_shader_resource_view_gl = object as *mut wined3d_shader_resource_view_gl;
-    let mut resource: *mut wined3d_resource = (*view_gl).v.resource;
-    let mut view_format: *const wined3d_format = core::ptr::null::<wined3d_format>();
-    let mut gl_info: *const wined3d_gl_info = core::ptr::null::<wined3d_gl_info>();
-    let mut desc: *const wined3d_view_desc = core::ptr::null::<wined3d_view_desc>();
+unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(object: *mut ::core::ffi::c_void) {
+    let view_gl: *mut wined3d_shader_resource_view_gl = object as *mut wined3d_shader_resource_view_gl;
+    let resource: *mut wined3d_resource = (*view_gl).v.resource;
+    let mut view_format: *const wined3d_format = ::core::ptr::null::<wined3d_format>();
+    let mut gl_info: *const wined3d_gl_info = ::core::ptr::null::<wined3d_gl_info>();
+    let mut desc: *const wined3d_view_desc = ::core::ptr::null::<wined3d_view_desc>();
     let mut view_target: GLenum = 0;
-
-    TRACE!("view_gl %p.\n", view_gl);
 
     view_format = (*view_gl).v.format;
     gl_info = core::ptr::addr_of_mut!(
@@ -1417,30 +1341,23 @@ unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(mut object: *mut ::
     );
     desc = core::ptr::addr_of_mut!((*view_gl).v.desc);
 
-    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
-        let mut buffer: *mut wined3d_buffer = buffer_from_resource(resource);
-        let mut context: *mut wined3d_context = core::ptr::null_mut::<wined3d_context>();
+    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER {
+        let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
+        let mut context: *mut wined3d_context = ::core::ptr::null_mut::<wined3d_context>();
+        let mut created: bool = false;
 
-        context = context_acquire(
-            (*resource).device,
-            core::ptr::null_mut::<wined3d_texture>(),
-            0 as ::core::ffi::c_uint,
-        );
-        create_buffer_view(
-            core::ptr::addr_of_mut!((*view_gl).gl_view),
-            context,
-            desc,
-            buffer,
-            view_format,
-        );
-        (*view_gl).bo_user.valid = 1 != 0;
-        list_add_head(
-            core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
-            core::ptr::addr_of_mut!((*view_gl).bo_user.entry),
-        );
+        context = context_acquire((*resource).device, ::core::ptr::null_mut(), 0);
+        created = create_buffer_view(core::ptr::addr_of_mut!((*view_gl).gl_view), context, desc, buffer, view_format);
+        (*view_gl).bo_user.valid = true;
+        if created {
+            list_add_head(
+                core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
+                core::ptr::addr_of_mut!((*view_gl).bo_user.entry),
+            );
+        }
         context_release(context);
     } else {
-        let mut texture_gl: *mut wined3d_texture_gl =
+        let texture_gl: *mut wined3d_texture_gl =
             wined3d_texture_gl(texture_from_resource(resource));
         let mut resource_class: GLenum = 0;
         let mut view_class: GLenum = 0;
@@ -1449,7 +1366,7 @@ unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(mut object: *mut ::
         view_class = (*wined3d_format_gl(view_format)).view_class;
         view_target = get_texture_view_target(gl_info, desc, texture_gl);
 
-        if (*(*resource).format).id as ::core::ffi::c_uint == (*view_format).id as ::core::ffi::c_uint
+        if (*(*resource).format).id == (*view_format).id
             && (*texture_gl).target == view_target
             && (*desc).u.texture.level_idx == 0
             && (*desc).u.texture.level_count == (*texture_gl).t.level_count
@@ -1457,13 +1374,12 @@ unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(mut object: *mut ::
             && (*desc).u.texture.layer_count == (*texture_gl).t.layer_count
             && is_stencil_view_format(view_format) == 0
         {
-            TRACE!("Creating identity shader resource view.\n");
+            WINE_TRACE!("Creating identity shader resource view.\n");
         } else if !(*texture_gl).t.swapchain.is_null()
-            && (*(*texture_gl).t.swapchain).state.desc.backbuffer_count > 1 as ::core::ffi::c_uint
+            && (*(*texture_gl).t.swapchain).state.desc.backbuffer_count > 1
         {
-            FIXME!("Swapchain shader resource views not supported.\n");
-        } else if (*(*resource).format).typeless_id as ::core::ffi::c_uint
-            == (*view_format).typeless_id as ::core::ffi::c_uint
+            WINE_FIXME!("Swapchain shader resource views not supported.\n");
+        } else if (*(*resource).format).typeless_id == (*view_format).typeless_id
             && resource_class == view_class
         {
             create_texture_view(
@@ -1481,13 +1397,7 @@ unsafe extern "C" fn wined3d_shader_resource_view_gl_cs_init(mut object: *mut ::
                 texture_gl,
                 (*resource).format,
             );
-        } else {
-            FIXME!(
-                "Shader resource view not supported, resource format %s, view format %s.\n",
-                debug_d3dformat((*(*resource).format).id),
-                debug_d3dformat((*view_format).id),
-            );
-        }
+        } else { WINE_FIXME!("Shader resource view not supported, resource format %s, view format %s.\n", debug_d3dformat((*(*resource).format).id), debug_d3dformat((*view_format).id)); }
     }
 }
 
@@ -1581,7 +1491,7 @@ pub unsafe extern "C" fn wined3d_shader_resource_view_vk_update_layout(
     (*srv_vk).view_vk.u.vk_image_info.imageLayout = layout;
 }
 
-unsafe extern "C" fn wined3d_shader_resource_view_vk_cs_init(object: *mut ::core::ffi::c_void) {
+unsafe extern "C" fn wined3d_shader_resource_view_vk_cs_init(object: *mut core::ffi::c_void) {
     let srv_vk: *mut wined3d_shader_resource_view_vk = object as *mut wined3d_shader_resource_view_vk;
     let desc: *mut wined3d_view_desc = core::ptr::addr_of_mut!((*srv_vk).v.desc);
     let mut texture_vk: *mut wined3d_texture_vk = core::ptr::null_mut();
@@ -1590,19 +1500,23 @@ unsafe extern "C" fn wined3d_shader_resource_view_vk_cs_init(object: *mut ::core
     let mut resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut context: *mut wined3d_context = core::ptr::null_mut();
     let mut vk_buffer_view: VkBufferView = 0;
-    let mut default_flags: uint32_t = 0;
-    let mut vk_image_view: VkImageView = 0;
+    let mut default_flags: uint32_t = 0 as uint32_t;
     let mut bo: *mut wined3d_bo_vk = core::ptr::null_mut();
 
-    TRACE!("srv_vk %p.\n", srv_vk);
+    WINE_TRACE!("srv_vk %p.\n", srv_vk);
 
     resource = (*srv_vk).v.resource;
     format = (*srv_vk).v.format;
 
-    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
+    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint
+    {
         buffer_vk = wined3d_buffer_vk(buffer_from_resource(resource));
 
-        context = context_acquire((*resource).device, core::ptr::null_mut(), 0);
+        context = context_acquire(
+            (*resource).device,
+            core::ptr::null_mut(),
+            0,
+        );
         vk_buffer_view = wined3d_view_vk_create_vk_buffer_view(
             wined3d_context_vk(context),
             desc,
@@ -1616,7 +1530,7 @@ unsafe extern "C" fn wined3d_shader_resource_view_vk_cs_init(object: *mut ::core
         }
         bo = wined3d_bo_vk((*buffer_vk).b.buffer_object);
 
-        TRACE!("Created buffer view 0x%s.\n", wine_dbgstr_longlong(vk_buffer_view as ULONGLONG));
+        WINE_TRACE!("Created buffer view 0x%s.\n", wine_dbgstr_longlong(vk_buffer_view as ULONGLONG));
 
         (*srv_vk).view_vk.u.vk_buffer_view = vk_buffer_view;
         (*srv_vk).view_vk.bo_user.valid = true;
@@ -1634,49 +1548,32 @@ unsafe extern "C" fn wined3d_shader_resource_view_vk_cs_init(object: *mut ::core
         default_flags |= WINED3D_VIEW_TEXTURE_ARRAY as uint32_t;
     }
 
-    if (*(*resource).format).id == (*format).id
+    if (*(*resource).format).id as ::core::ffi::c_uint == (*format).id as ::core::ffi::c_uint
         && (*desc).flags as uint32_t == default_flags
         && (*desc).u.texture.level_idx == 0
         && (*desc).u.texture.level_count == (*texture_vk).t.level_count
         && (*desc).u.texture.layer_idx == 0
         && (*desc).u.texture.layer_count == (*texture_vk).t.layer_count
-        && ((*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL as ::core::ffi::c_uint) == 0
+        && (*resource).bind_flags & WINED3D_BIND_DEPTH_STENCIL as ::core::ffi::c_uint == 0
     {
-        TRACE!("Creating identity shader resource view.\n");
+        WINE_TRACE!("Creating identity shader resource view.\n");
         return;
     }
 
     if !(*texture_vk).t.swapchain.is_null()
-        && (*(*texture_vk).t.swapchain).state.desc.backbuffer_count > 1
+        && (*(*texture_vk).t.swapchain).state.desc.backbuffer_count
+            > 1 as ::core::ffi::c_uint
     {
-        FIXME!("Swapchain shader resource views not supported.\n");
+        WINE_FIXME!("Swapchain shader resource views not supported.\n");
     }
 
-    context = context_acquire((*resource).device, core::ptr::null_mut(), 0);
-    vk_image_view = wined3d_view_vk_create_vk_image_view(
-        wined3d_context_vk(context),
-        desc,
-        texture_vk,
-        wined3d_format_vk(format),
-        (*format).color_fixup,
-        false,
-        VK_IMAGE_USAGE_SAMPLED_BIT,
+    context = context_acquire(
+        (*resource).device,
+        core::ptr::null_mut(),
+        0,
     );
+    wined3d_shader_resource_view_vk_create_image_view(srv_vk, wined3d_context_vk(context));
     context_release(context);
-
-    if vk_image_view == 0 {
-        return;
-    }
-
-    TRACE!("Created image view 0x%s.\n", wine_dbgstr_longlong(vk_image_view as ULONGLONG));
-
-    (*srv_vk).view_vk.u.vk_image_info.imageView = vk_image_view;
-    (*srv_vk).view_vk.u.vk_image_info.sampler = (VK_NULL_HANDLE as _);
-    if (*texture_vk).layout == VK_IMAGE_LAYOUT_GENERAL {
-        (*srv_vk).view_vk.u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-    } else {
-        (*srv_vk).view_vk.u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_shader_resource_view_vk_init(view_vk: *mut wined3d_shader_resource_view_vk, desc: *const wined3d_view_desc, resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops) -> HRESULT {
@@ -2217,7 +2114,7 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_decref(
 pub unsafe extern "C" fn wined3d_unordered_access_view_get_parent(
     view: *const wined3d_unordered_access_view,
 ) -> *mut core::ffi::c_void {
-    // TRACE("view %p.\n", view);
+    TRACE!("view %p.\n", view);
     (*view).parent
 }
 #[no_mangle]
@@ -2226,34 +2123,33 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_invalidate_location(view:
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wined3d_unordered_access_view_gl, clear_value: *const wined3d_uvec4, context_gl: *mut wined3d_context_gl, fp: bool) {
-    let mut gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut format_gl: *const wined3d_format_gl = core::ptr::null::<wined3d_format_gl>();
-    let mut resource: *mut wined3d_resource = core::ptr::null_mut::<wined3d_resource>();
-    let mut buffer: *mut wined3d_buffer = core::ptr::null_mut::<wined3d_buffer>();
-    let mut bo_gl: *mut wined3d_bo_gl = core::ptr::null_mut::<wined3d_bo_gl>();
-    let mut offset: ::core::ffi::c_uint = 0;
-    let mut size: ::core::ffi::c_uint = 0;
+    let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
+    let mut format_gl: *const wined3d_format_gl = core::ptr::null();
+    let mut resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut buffer: *mut wined3d_buffer = core::ptr::null_mut();
+    let mut bo_gl: *mut wined3d_bo_gl = core::ptr::null_mut();
+    let mut offset: core::ffi::c_uint = 0;
+    let mut size: core::ffi::c_uint = 0;
 
     resource = (*view_gl).v.resource;
-    if (*resource).type_ as ::core::ffi::c_uint != WINED3D_RTYPE_BUFFER {
-        let mut layer_count: ::core::ffi::c_uint = 0;
-        let mut level_count: ::core::ffi::c_uint = 0;
-        let mut base_level: ::core::ffi::c_uint = 0;
-        let mut base_layer: ::core::ffi::c_uint = 0;
-        let mut sub_resource_idx: ::core::ffi::c_uint = 0;
-        let mut width: ::core::ffi::c_uint = 0;
-        let mut height: ::core::ffi::c_uint = 0;
-        let mut depth: ::core::ffi::c_uint = 0;
-        let mut i: ::core::ffi::c_uint = 0;
-        let mut j: ::core::ffi::c_uint = 0;
-        let mut texture_gl: *mut wined3d_texture_gl = core::ptr::null_mut::<wined3d_texture_gl>();
-        let mut data: *const ::core::ffi::c_void = clear_value as *const ::core::ffi::c_void;
+    if (*resource).type_ != WINED3D_RTYPE_BUFFER {
+        let mut layer_count: core::ffi::c_uint = 0;
+        let mut level_count: core::ffi::c_uint = 0;
+        let mut base_level: core::ffi::c_uint = 0;
+        let mut base_layer: core::ffi::c_uint = 0;
+        let mut sub_resource_idx: core::ffi::c_uint = 0;
+        let mut width: core::ffi::c_uint = 0;
+        let mut height: core::ffi::c_uint = 0;
+        let mut depth: core::ffi::c_uint = 0;
+        let mut i: core::ffi::c_uint = 0;
+        let mut j: core::ffi::c_uint = 0;
+        let mut texture_gl: *mut wined3d_texture_gl = core::ptr::null_mut();
+        let mut data: *const core::ffi::c_void = clear_value as *const core::ffi::c_void;
         let mut gl_format: GLenum = 0;
         let mut gl_type: GLenum = 0;
         let mut packed: uint32_t = 0;
 
         if (*gl_info).supported[ARB_CLEAR_TEXTURE as usize] == 0 {
-            FIXME!("OpenGL implementation does not support ARB_clear_texture.\n");
             return;
         }
 
@@ -2262,7 +2158,7 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
         level_count = (*view_gl).v.desc.u.texture.level_count;
         base_level = (*view_gl).v.desc.u.texture.level_idx;
 
-        if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_TEXTURE_3D {
+        if (*resource).type_ == WINED3D_RTYPE_TEXTURE_3D {
             layer_count = 1;
             base_layer = 0;
         } else {
@@ -2271,16 +2167,16 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
         }
 
         if (*format_gl).f.byte_count <= 4 && !fp {
-            gl_format = ((*format_gl).format) as u32;
-            gl_type = ((*format_gl).type_) as u32;
+            gl_format = (*format_gl).format as GLenum;
+            gl_type = (*format_gl).type_ as GLenum;
             packed = wined3d_format_pack(core::ptr::addr_of!((*format_gl).f), clear_value);
-            data = core::ptr::addr_of_mut!(packed) as *const ::core::ffi::c_void;
+            data = core::ptr::addr_of!(packed) as *const core::ffi::c_void;
         } else if ((*resource).format_attrs & WINED3D_FORMAT_ATTR_INTEGER) != 0 {
-            gl_format = GL_RGBA_INTEGER;
-            gl_type = GL_UNSIGNED_INT;
+            gl_format = GL_RGBA_INTEGER as GLenum;
+            gl_type = GL_UNSIGNED_INT as GLenum;
         } else {
-            gl_format = GL_RGBA;
-            gl_type = GL_FLOAT;
+            gl_format = GL_RGBA as GLenum;
+            gl_type = GL_FLOAT as GLenum;
         }
 
         i = 0;
@@ -2312,53 +2208,55 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
                     base_level.wrapping_add(j),
                 );
 
-                let target_: u32 = (*texture_gl).target;
-                if target_ == GL_TEXTURE_1D_ARRAY {
-                    ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
-                        (*texture_gl).texture_rgb.name,
-                        (base_level.wrapping_add(j)) as i32,
-                        0,
-                        (base_layer.wrapping_add(i)) as i32,
-                        0,
-                        (width) as i32,
-                        1,
-                        1,
-                        gl_format,
-                        gl_type,
-                        data,
-                    );
-                } else if target_ == GL_TEXTURE_2D_ARRAY
-                    || target_ == GL_TEXTURE_2D_MULTISAMPLE_ARRAY
-                    || target_ == GL_TEXTURE_CUBE_MAP
-                    || target_ == GL_TEXTURE_CUBE_MAP_ARRAY
-                {
-                    ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
-                        (*texture_gl).texture_rgb.name,
-                        (base_level.wrapping_add(j)) as i32,
-                        0,
-                        0,
-                        (base_layer.wrapping_add(i)) as i32,
-                        (width) as i32,
-                        (height) as i32,
-                        1,
-                        gl_format,
-                        gl_type,
-                        data,
-                    );
-                } else {
-                    ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
-                        (*texture_gl).texture_rgb.name,
-                        (base_level.wrapping_add(j)) as i32,
-                        0,
-                        0,
-                        0,
-                        (width) as i32,
-                        (height) as i32,
-                        (depth) as i32,
-                        gl_format,
-                        gl_type,
-                        data,
-                    );
+                match (*texture_gl).target {
+                    GL_TEXTURE_1D_ARRAY => {
+                        ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
+                            (*texture_gl).texture_rgb.name,
+                            base_level.wrapping_add(j) as GLint,
+                            0,
+                            base_layer.wrapping_add(i) as GLint,
+                            0,
+                            width as GLsizei,
+                            1,
+                            1,
+                            gl_format,
+                            gl_type,
+                            data,
+                        );
+                    }
+                    GL_TEXTURE_2D_ARRAY
+                    | GL_TEXTURE_2D_MULTISAMPLE_ARRAY
+                    | GL_TEXTURE_CUBE_MAP
+                    | GL_TEXTURE_CUBE_MAP_ARRAY => {
+                        ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
+                            (*texture_gl).texture_rgb.name,
+                            base_level.wrapping_add(j) as GLint,
+                            0,
+                            0,
+                            base_layer.wrapping_add(i) as GLint,
+                            width as GLsizei,
+                            height as GLsizei,
+                            1,
+                            gl_format,
+                            gl_type,
+                            data,
+                        );
+                    }
+                    _ => {
+                        ((*gl_info).gl_ops.ext.p_glClearTexSubImage.unwrap_unchecked())(
+                            (*texture_gl).texture_rgb.name,
+                            base_level.wrapping_add(j) as GLint,
+                            0,
+                            0,
+                            0,
+                            width as GLsizei,
+                            height as GLsizei,
+                            depth as GLsizei,
+                            gl_format,
+                            gl_type,
+                            data,
+                        );
+                    }
                 }
 
                 wined3d_texture_validate_location(
@@ -2380,29 +2278,26 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
     }
 
     if (*gl_info).supported[ARB_CLEAR_BUFFER_OBJECT as usize] == 0 {
-        FIXME!("OpenGL implementation does not support ARB_clear_buffer_object.\n");
         return;
     }
 
     format_gl = wined3d_format_gl((*view_gl).v.format);
-    if (*format_gl).f.id as ::core::ffi::c_uint != WINED3DFMT_R32_UINT
-        && (*format_gl).f.id as ::core::ffi::c_uint != WINED3DFMT_R32_SINT
-        && (*format_gl).f.id as ::core::ffi::c_uint != WINED3DFMT_R32G32B32A32_UINT
-        && (*format_gl).f.id as ::core::ffi::c_uint != WINED3DFMT_R32G32B32A32_SINT
+    if (*format_gl).f.id != WINED3DFMT_R32_UINT
+        && (*format_gl).f.id != WINED3DFMT_R32_SINT
+        && (*format_gl).f.id != WINED3DFMT_R32G32B32A32_UINT
+        && (*format_gl).f.id != WINED3DFMT_R32G32B32A32_SINT
     {
-        FIXME!("Not implemented for format %s.\n", debug_d3dformat((*format_gl).f.id));
         return;
     }
 
     if fp {
-        FIXME!("Floating-point buffer clears not implemented.\n");
         return;
     }
 
     buffer = buffer_from_resource(resource);
     get_buffer_view_range(
         buffer,
-        core::ptr::addr_of!((*view_gl).v.desc),
+        core::ptr::addr_of_mut!((*view_gl).v.desc),
         core::ptr::addr_of!((*format_gl).f),
         core::ptr::addr_of_mut!(offset),
         core::ptr::addr_of_mut!(size),
@@ -2422,6 +2317,7 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
             WINED3D_LOCATION_BUFFER,
         );
     }
+    wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_BUFFER);
     wined3d_unordered_access_view_invalidate_location(
         core::ptr::addr_of_mut!((*view_gl).v),
         !WINED3D_LOCATION_BUFFER,
@@ -2431,12 +2327,12 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_clear(view_gl: *mut wi
     wined3d_context_gl_bind_bo(context_gl, (*bo_gl).binding, (*bo_gl).id);
     ((*gl_info).gl_ops.ext.p_glClearBufferSubData.unwrap_unchecked())(
         (*bo_gl).binding,
-        (*format_gl).internal as _,
-        ((*bo_gl).b.buffer_offset.wrapping_add(offset as size_t)) as _,
-        size as _,
-        ((*format_gl).format) as _,
-        ((*format_gl).type_) as _,
-        clear_value as *const ::core::ffi::c_void,
+        (*format_gl).internal as GLenum,
+        (*bo_gl).b.buffer_offset.wrapping_add(offset as size_t) as GLintptr,
+        size as GLsizeiptr,
+        (*format_gl).format as GLenum,
+        (*format_gl).type_ as GLenum,
+        clear_value as *const core::ffi::c_void,
     );
     wined3d_context_gl_reference_bo(context_gl, bo_gl);
     checkGLcall!(gl_info, "clear unordered access view");
@@ -2515,11 +2411,15 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_copy_counter(
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_unordered_access_view_gl_update(uav_gl: *mut wined3d_unordered_access_view_gl, context_gl: *mut wined3d_context_gl) {
+pub unsafe extern "C" fn wined3d_unordered_access_view_gl_update(
+    uav_gl: *mut wined3d_unordered_access_view_gl,
+    context_gl: *mut wined3d_context_gl,
+) {
     let buffer: *mut wined3d_buffer = buffer_from_resource((*uav_gl).v.resource);
+    let created: bool;
 
     assert!(!(*uav_gl).bo_user.valid);
-    create_buffer_view(
+    created = create_buffer_view(
         core::ptr::addr_of_mut!((*uav_gl).gl_view),
         core::ptr::addr_of_mut!((*context_gl).c),
         core::ptr::addr_of_mut!((*uav_gl).v.desc),
@@ -2527,78 +2427,74 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_gl_update(uav_gl: *mut wi
         (*uav_gl).v.format,
     );
     (*uav_gl).bo_user.valid = true;
-    list_add_head(
-        core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
-        core::ptr::addr_of_mut!((*uav_gl).bo_user.entry),
-    );
+    if created {
+        list_add_head(
+            core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
+            core::ptr::addr_of_mut!((*uav_gl).bo_user.entry),
+        );
+    }
 }
 
-unsafe extern "C" fn wined3d_unordered_access_view_gl_cs_init(object: *mut ::core::ffi::c_void) {
+unsafe extern "C" fn wined3d_unordered_access_view_gl_cs_init(object: *mut core::ffi::c_void) {
     let view_gl: *mut wined3d_unordered_access_view_gl = object as *mut wined3d_unordered_access_view_gl;
     let resource: *mut wined3d_resource = (*view_gl).v.resource;
-    let desc: *mut wined3d_view_desc = core::ptr::addr_of_mut!((*view_gl).v.desc);
-    let gl_info: *const wined3d_gl_info;
+    let desc: *mut wined3d_view_desc = &raw mut (*view_gl).v.desc;
+    let gl_info: *const wined3d_gl_info = &raw const (*wined3d_adapter_gl((*(*resource).device).adapter)).gl_info;
 
-    TRACE!("view_gl %p.\n", view_gl);
-
-    gl_info = core::ptr::addr_of!((*wined3d_adapter_gl((*(*resource).device).adapter)).gl_info);
-
-    if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER {
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
         let device_gl: *mut wined3d_device_gl = wined3d_device_gl((*resource).device);
         let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
-        let context_gl: *mut wined3d_context_gl;
-
-        context_gl = wined3d_context_gl(context_acquire(
-            core::ptr::addr_of_mut!((*device_gl).d),
+        let context_gl: *mut wined3d_context_gl = wined3d_context_gl(context_acquire(
+            &raw mut (*device_gl).d,
             core::ptr::null_mut(),
             0,
         ));
-        create_buffer_view(
-            core::ptr::addr_of_mut!((*view_gl).gl_view),
-            core::ptr::addr_of_mut!((*context_gl).c),
+        let created: bool = create_buffer_view(
+            &raw mut (*view_gl).gl_view,
+            &raw mut (*context_gl).c,
             desc,
             buffer,
             (*view_gl).v.format,
         );
         (*view_gl).bo_user.valid = true;
-        list_add_head(
-            core::ptr::addr_of_mut!((*(*buffer).buffer_object).users),
-            core::ptr::addr_of_mut!((*view_gl).bo_user.entry),
-        );
-        if ((*desc).flags & (WINED3D_VIEW_BUFFER_COUNTER | WINED3D_VIEW_BUFFER_APPEND)) != 0 {
-            let bo: *mut wined3d_bo_gl = core::ptr::addr_of_mut!((*view_gl).counter_bo);
+        if created {
+            list_add_head(
+                &raw mut (*(*buffer).buffer_object).users,
+                &raw mut (*view_gl).bo_user.entry,
+            );
+        }
+        if (*desc).flags & (WINED3D_VIEW_BUFFER_COUNTER | WINED3D_VIEW_BUFFER_APPEND) != 0 {
+            let bo: *mut wined3d_bo_gl = &raw mut (*view_gl).counter_bo;
 
-            (*view_gl).v.counter_bo = core::ptr::addr_of_mut!((*bo).b);
+            (*view_gl).v.counter_bo = &raw mut (*bo).b;
             wined3d_device_gl_create_bo(
                 device_gl,
                 context_gl,
                 core::mem::size_of::<u32>() as GLsizeiptr,
-                GL_ATOMIC_COUNTER_BUFFER,
-                GL_STATIC_DRAW,
+                GL_ATOMIC_COUNTER_BUFFER as GLenum,
+                GL_STATIC_DRAW as GLenum,
                 true,
-                GL_MAP_READ_BIT | GL_MAP_WRITE_BIT | GL_CLIENT_STORAGE_BIT,
+                (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT | GL_CLIENT_STORAGE_BIT) as GLbitfield,
                 bo,
             );
-            wined3d_unordered_access_view_set_counter(core::ptr::addr_of_mut!((*view_gl).v), 0);
+            wined3d_unordered_access_view_set_counter(&raw mut (*view_gl).v, 0);
         }
-        context_release(core::ptr::addr_of_mut!((*context_gl).c));
+        context_release(&raw mut (*context_gl).c);
     } else {
         let texture_gl: *mut wined3d_texture_gl =
             wined3d_texture_gl(texture_from_resource(resource));
-        let depth_or_layer_count: ::core::ffi::c_uint;
+        let depth_or_layer_count: u32;
 
-        if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_TEXTURE_3D {
-            depth_or_layer_count = wined3d_texture_get_level_depth(
-                core::ptr::addr_of_mut!((*texture_gl).t),
-                (*desc).u.texture.level_idx,
-            );
+        if (*resource).type_ == WINED3D_RTYPE_TEXTURE_3D {
+            depth_or_layer_count =
+                wined3d_texture_get_level_depth(&raw mut (*texture_gl).t, (*desc).u.texture.level_idx);
         } else {
-            depth_or_layer_count = (*texture_gl).t.layer_count as ::core::ffi::c_uint;
+            depth_or_layer_count = (*texture_gl).t.layer_count;
         }
 
         if (*desc).u.texture.layer_idx != 0 || (*desc).u.texture.layer_count != depth_or_layer_count {
             create_texture_view(
-                core::ptr::addr_of_mut!((*view_gl).gl_view),
+                &raw mut (*view_gl).gl_view,
                 get_texture_view_target(gl_info, desc, texture_gl),
                 desc,
                 texture_gl,
@@ -2974,7 +2870,7 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
     let mut cb_source_address: wined3d_bo_address = core::mem::zeroed();
     let mut cb_destination_address: wined3d_bo_address = core::mem::zeroed();
     let view_format: *const wined3d_format = (*view_vk).v.format;
-    let view_desc: *mut wined3d_view_desc = core::ptr::addr_of_mut!((*view_vk).v.desc);
+    let view_desc: *mut wined3d_view_desc = &raw mut (*view_vk).v.desc;
     let mut constants: wined3d_uav_clear_constants_vk = core::mem::zeroed();
     let device: *mut wined3d_device = (*context_vk).c.device;
     let mut group_count: wined3d_shader_thread_group_size = core::mem::zeroed();
@@ -2991,52 +2887,58 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
     let mut vk_command_buffer: VkCommandBuffer = core::ptr::null_mut();
     let mut constants_bo: wined3d_bo_vk = core::mem::zeroed();
     let mut vk_writes: [VkWriteDescriptorSet; 2] = core::mem::zeroed();
-    let mut vk_buffer_view: VkBufferView = core::mem::zeroed();
+    let mut vk_buffer_view: VkBufferView = 0;
     let mut range: wined3d_range = core::mem::zeroed();
     let mut vk_barrier: VkMemoryBarrier = core::mem::zeroed();
-    let mut vk_pipeline: VkPipeline = core::mem::zeroed();
-    let mut is_array: bool = false;
+    let mut vk_pipeline: VkPipeline = 0;
+    let is_array: bool;
 
     device_vk = wined3d_device_vk(device);
-    state = core::ptr::addr_of_mut!((*device_vk).uav_clear_state);
+    state = &raw mut (*device_vk).uav_clear_state;
     pipelines = if fp {
-        core::ptr::addr_of_mut!((*state).float_pipelines)
+        &raw mut (*state).float_pipelines
     } else {
-        core::ptr::addr_of_mut!((*state).uint_pipelines)
+        &raw mut (*state).uint_pipelines
     };
 
     resource = (*view_vk).v.resource;
     is_array = ((*view_desc).flags & WINED3D_VIEW_TEXTURE_ARRAY) != 0;
 
-    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
-        vk_pipeline = (*pipelines).buffer;
-        group_count = (*state).buffer_group_size;
-    } else if (*resource).type_ == WINED3D_RTYPE_TEXTURE_1D {
-        if is_array {
-            vk_pipeline = (*pipelines).image_1d_array;
-            group_count = (*state).image_1d_array_group_size;
-        } else {
-            vk_pipeline = (*pipelines).image_1d;
-            group_count = (*state).image_1d_group_size;
+    match (*resource).type_ {
+        WINED3D_RTYPE_BUFFER => {
+            vk_pipeline = (*pipelines).buffer;
+            group_count = (*state).buffer_group_size;
         }
-    } else if (*resource).type_ == WINED3D_RTYPE_TEXTURE_2D {
-        if is_array {
-            vk_pipeline = (*pipelines).image_2d_array;
-            group_count = (*state).image_2d_array_group_size;
-        } else {
-            vk_pipeline = (*pipelines).image_2d;
-            group_count = (*state).image_2d_group_size;
+        WINED3D_RTYPE_TEXTURE_1D => {
+            if is_array {
+                vk_pipeline = (*pipelines).image_1d_array;
+                group_count = (*state).image_1d_array_group_size;
+            } else {
+                vk_pipeline = (*pipelines).image_1d;
+                group_count = (*state).image_1d_group_size;
+            }
         }
-    } else if (*resource).type_ == WINED3D_RTYPE_TEXTURE_3D {
-        vk_pipeline = (*pipelines).image_3d;
-        group_count = (*state).image_3d_group_size;
-    } else {
-        ERR!("Unhandled resource type %s.\n", debug_d3dresourcetype((*resource).type_));
-        return;
+        WINED3D_RTYPE_TEXTURE_2D => {
+            if is_array {
+                vk_pipeline = (*pipelines).image_2d_array;
+                group_count = (*state).image_2d_array_group_size;
+            } else {
+                vk_pipeline = (*pipelines).image_2d;
+                group_count = (*state).image_2d_group_size;
+            }
+        }
+        WINED3D_RTYPE_TEXTURE_3D => {
+            vk_pipeline = (*pipelines).image_3d;
+            group_count = (*state).image_3d_group_size;
+        }
+        _ => {
+            ERR!(b"Unhandled resource type %s.\n\0".as_ptr() as PCHAR, debug_d3dresourcetype((*resource).type_));
+            return;
+        }
     }
 
     if vk_pipeline == (VK_NULL_HANDLE as VkPipeline) {
-        ERR!("Pipeline was not correctly initialized.\n");
+        ERR!(b"Pipeline was not correctly initialized.\n\0".as_ptr() as PCHAR);
         return;
     }
 
@@ -3045,14 +2947,13 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
     vk_writes[0].dstBinding = 1;
     vk_writes[0].dstArrayElement = 0;
     vk_writes[0].descriptorCount = 1;
-    vk_writes[0].pImageInfo = core::ptr::null();
     vk_writes[0].pTexelBufferView = core::ptr::addr_of_mut!(vk_buffer_view);
     vk_writes[0].pImageInfo = core::ptr::addr_of_mut!(vk_image_info);
 
     if (*resource).type_ == WINED3D_RTYPE_BUFFER {
         let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
-        let mut offset: core::ffi::c_uint = 0;
-        let mut size: core::ffi::c_uint = 0;
+        let mut offset: u32 = 0;
+        let mut size: u32 = 0;
 
         layout = (*state).buffer_layout;
         vk_writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
@@ -3063,28 +2964,34 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
                 .buffer
                 .count
                 .wrapping_mul((*buffer).structure_byte_stride)
-                .wrapping_div(4) as _;
+                .wrapping_div(4);
         } else {
-            constants.extent.width = (*view_desc).u.buffer.count as _;
+            constants.extent.width = (*view_desc).u.buffer.count;
         }
         constants.extent.height = 1;
 
-        get_buffer_view_range(buffer, view_desc, view_format, &mut offset, &mut size);
-        if offset == 0 && size == (*buffer).resource.size as _ {
-            wined3d_buffer_prepare_location(buffer, core::ptr::addr_of_mut!((*context_vk).c), WINED3D_LOCATION_BUFFER);
+        get_buffer_view_range(
+            buffer,
+            view_desc,
+            view_format,
+            core::ptr::addr_of_mut!(offset),
+            core::ptr::addr_of_mut!(size),
+        );
+        if offset == 0 && size == (*buffer).resource.size {
+            wined3d_buffer_prepare_location(buffer, &raw mut (*context_vk).c, WINED3D_LOCATION_BUFFER);
         } else {
-            wined3d_buffer_acquire_bo_for_write(buffer, core::ptr::addr_of_mut!((*context_vk).c));
-            wined3d_buffer_load_location(buffer, core::ptr::addr_of_mut!((*context_vk).c), WINED3D_LOCATION_BUFFER);
+            wined3d_buffer_acquire_bo_for_write(buffer, &raw mut (*context_vk).c);
+            wined3d_buffer_load_location(buffer, &raw mut (*context_vk).c, WINED3D_LOCATION_BUFFER);
         }
         wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_BUFFER);
         wined3d_buffer_invalidate_location(buffer, !WINED3D_LOCATION_BUFFER);
     } else {
-        let mut layer_count: core::ffi::c_uint = 0;
-        let mut level_count: core::ffi::c_uint = 0;
-        let mut base_level: core::ffi::c_uint = 0;
-        let mut base_layer: core::ffi::c_uint = 0;
-        let mut i: core::ffi::c_uint = 0;
-        let mut j: core::ffi::c_uint = 0;
+        let mut layer_count: u32;
+        let mut level_count: u32;
+        let mut base_level: u32;
+        let mut base_layer: u32;
+        let mut i: u32;
+        let mut j: u32;
 
         texture_vk = wined3d_texture_vk(wined3d_texture_from_resource(resource));
 
@@ -3101,8 +3008,8 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
             base_layer = (*view_desc).u.texture.layer_idx;
         }
 
-        constants.extent.width = wined3d_texture_get_level_width(core::ptr::addr_of_mut!((*texture_vk).t), base_level) as _;
-        constants.extent.height = wined3d_texture_get_level_height(core::ptr::addr_of_mut!((*texture_vk).t), base_level) as _;
+        constants.extent.width = wined3d_texture_get_level_width(&raw mut (*texture_vk).t, base_level);
+        constants.extent.height = wined3d_texture_get_level_height(&raw mut (*texture_vk).t, base_level);
         group_count.z = (*view_desc)
             .u
             .texture
@@ -3115,28 +3022,20 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
         while i < layer_count {
             j = 0;
             while j < level_count {
-                let sub_resource_idx: core::ffi::c_uint = base_layer
+                let sub_resource_idx: u32 = base_layer
                     .wrapping_add(i)
                     .wrapping_mul((*texture_vk).t.level_count)
                     .wrapping_add(base_level)
                     .wrapping_add(j);
 
                 wined3d_texture_prepare_location(
-                    core::ptr::addr_of_mut!((*texture_vk).t),
+                    &raw mut (*texture_vk).t,
                     sub_resource_idx,
-                    core::ptr::addr_of_mut!((*context_vk).c),
+                    &raw mut (*context_vk).c,
                     WINED3D_LOCATION_TEXTURE_RGB,
                 );
-                wined3d_texture_validate_location(
-                    core::ptr::addr_of_mut!((*texture_vk).t),
-                    sub_resource_idx,
-                    WINED3D_LOCATION_TEXTURE_RGB,
-                );
-                wined3d_texture_invalidate_location(
-                    core::ptr::addr_of_mut!((*texture_vk).t),
-                    sub_resource_idx,
-                    !WINED3D_LOCATION_TEXTURE_RGB,
-                );
+                wined3d_texture_validate_location(&raw mut (*texture_vk).t, sub_resource_idx, WINED3D_LOCATION_TEXTURE_RGB);
+                wined3d_texture_invalidate_location(&raw mut (*texture_vk).t, sub_resource_idx, !WINED3D_LOCATION_TEXTURE_RGB);
                 j = j.wrapping_add(1);
             }
             i = i.wrapping_add(1);
@@ -3146,27 +3045,27 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
     group_count.x = constants
         .extent
         .width
-        .wrapping_add(group_count.x as _)
+        .wrapping_add(group_count.x)
         .wrapping_sub(1)
-        .wrapping_div(group_count.x as _) as _;
+        .wrapping_div(group_count.x);
     group_count.y = constants
         .extent
         .height
-        .wrapping_add(group_count.y as _)
+        .wrapping_add(group_count.y)
         .wrapping_sub(1)
-        .wrapping_div(group_count.y as _) as _;
+        .wrapping_div(group_count.y);
 
-    constants.color.uint32[0] = (*clear_value).x as _;
-    constants.color.uint32[1] = (*clear_value).y as _;
-    constants.color.uint32[2] = (*clear_value).z as _;
-    constants.color.uint32[3] = (*clear_value).w as _;
+    constants.color.uint32[0] = (*clear_value).x;
+    constants.color.uint32[1] = (*clear_value).y;
+    constants.color.uint32[2] = (*clear_value).z;
+    constants.color.uint32[3] = (*clear_value).w;
 
     if !fp {
         /* Make sure values are truncated, not saturated to some maximum value. */
-        constants.color.uint32[0] &= wined3d_mask_from_size((*view_format).red_size as _);
-        constants.color.uint32[1] &= wined3d_mask_from_size((*view_format).green_size as _);
-        constants.color.uint32[2] &= wined3d_mask_from_size((*view_format).blue_size as _);
-        constants.color.uint32[3] &= wined3d_mask_from_size((*view_format).alpha_size as _);
+        constants.color.uint32[0] &= wined3d_mask_from_size((*view_format).red_size);
+        constants.color.uint32[1] &= wined3d_mask_from_size((*view_format).green_size);
+        constants.color.uint32[2] &= wined3d_mask_from_size((*view_format).blue_size);
+        constants.color.uint32[3] &= wined3d_mask_from_size((*view_format).alpha_size);
 
         if (*view_format).id == WINED3DFMT_R11G11B10_FLOAT {
             constants.color.uint32[0] |=
@@ -3183,113 +3082,111 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
         }
     }
 
-    'out: {
-        if format_id == WINED3DFMT_UNKNOWN {
-            ERR!("Unsupported format %s.\n", debug_d3dformat((*view_format).id));
+    if format_id == WINED3DFMT_UNKNOWN {
+        ERR!(b"Unsupported format %s.\n\0".as_ptr() as PCHAR, debug_d3dformat((*view_format).id));
+        return;
+    }
+
+    if (*resource).type_ == WINED3D_RTYPE_BUFFER {
+        if format_id == (*view_format).id {
+            vk_buffer_view = (*view_vk).view_vk.u.vk_buffer_view;
+        } else {
+            vk_buffer_view = wined3d_view_vk_create_vk_buffer_view(
+                context_vk,
+                view_desc,
+                wined3d_buffer_vk(buffer_from_resource(resource)),
+                wined3d_format_vk(wined3d_get_format(
+                    (*(*context_vk).c.device).adapter,
+                    format_id,
+                    WINED3D_BIND_UNORDERED_ACCESS,
+                )),
+            );
+            if vk_buffer_view == (VK_NULL_HANDLE as VkBufferView) {
+                return;
+            }
+        }
+    } else if format_id == (*view_format).id {
+        vk_image_info = (*view_vk).view_vk.u.vk_image_info;
+        if vk_image_info.imageView == 0 {
+            let default_info: *const VkDescriptorImageInfo =
+                wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
+            if default_info.is_null() {
+                return;
+            }
+            vk_image_info = *default_info;
+        }
+    } else {
+        vk_image_info.sampler = (VK_NULL_HANDLE as _);
+        vk_image_info.imageLayout = (*texture_vk).layout;
+        vk_image_info.imageView = wined3d_view_vk_create_vk_image_view(
+            context_vk,
+            view_desc,
+            texture_vk,
+            wined3d_format_vk(wined3d_get_format(
+                (*(*context_vk).c.device).adapter,
+                format_id,
+                WINED3D_BIND_UNORDERED_ACCESS,
+            )),
+            COLOR_FIXUP_IDENTITY,
+            false,
+            VK_IMAGE_USAGE_STORAGE_BIT,
+        );
+
+        if vk_image_info.imageView == (VK_NULL_HANDLE as _) {
             return;
         }
+    }
 
-        if (*resource).type_ == WINED3D_RTYPE_BUFFER {
-            if format_id == (*view_format).id {
-                vk_buffer_view = (*view_vk).view_vk.u.vk_buffer_view;
-            } else {
-                vk_buffer_view = wined3d_view_vk_create_vk_buffer_view(
-                    context_vk,
-                    view_desc,
-                    wined3d_buffer_vk(buffer_from_resource(resource)),
-                    wined3d_format_vk(wined3d_get_format(
-                        (*(*context_vk).c.device).adapter,
-                        format_id,
-                        WINED3D_BIND_UNORDERED_ACCESS,
-                    )),
-                );
-                if vk_buffer_view == (VK_NULL_HANDLE as VkBufferView) {
-                    return;
-                }
-            }
-        } else {
-            if format_id == (*view_format).id {
-                vk_image_info = (*view_vk).view_vk.u.vk_image_info;
-                if vk_image_info.imageView == 0 {
-                    let mut default_info: *const VkDescriptorImageInfo = core::ptr::null();
-                    default_info = wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
-                    if default_info.is_null() {
-                        return;
-                    }
-                    vk_image_info = *default_info;
-                }
-            } else {
-                vk_image_info.sampler = (VK_NULL_HANDLE as _);
-                vk_image_info.imageLayout = (*texture_vk).layout;
-                vk_image_info.imageView = wined3d_view_vk_create_vk_image_view(
-                    context_vk,
-                    view_desc,
-                    texture_vk,
-                    wined3d_format_vk(wined3d_get_format(
-                        (*(*context_vk).c.device).adapter,
-                        format_id,
-                        WINED3D_BIND_UNORDERED_ACCESS,
-                    )),
-                    COLOR_FIXUP_IDENTITY,
-                    false,
-                    VK_IMAGE_USAGE_STORAGE_BIT,
-                );
+    vk_writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    vk_writes[1].pNext = core::ptr::null();
+    vk_writes[1].dstBinding = 0;
+    vk_writes[1].dstArrayElement = 0;
+    vk_writes[1].descriptorCount = 1;
+    vk_writes[1].pImageInfo = core::ptr::null();
+    vk_writes[1].pTexelBufferView = core::ptr::null();
+    vk_writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    vk_writes[1].pBufferInfo = core::ptr::addr_of_mut!(buffer_info);
 
-                if vk_image_info.imageView == (VK_NULL_HANDLE as _) {
-                    return;
-                }
-            }
-        }
-
-        vk_writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        vk_writes[1].pNext = core::ptr::null();
-        vk_writes[1].dstBinding = 0;
-        vk_writes[1].dstArrayElement = 0;
-        vk_writes[1].descriptorCount = 1;
-        vk_writes[1].pImageInfo = core::ptr::null();
-        vk_writes[1].pTexelBufferView = core::ptr::null();
-        vk_writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        vk_writes[1].pBufferInfo = core::ptr::addr_of_mut!(buffer_info);
-
+    'out: {
         if wined3d_context_vk_create_bo(
             context_vk,
-            core::mem::size_of::<wined3d_uav_clear_constants_vk>() as _,
+            core::mem::size_of::<wined3d_uav_clear_constants_vk>() as VkDeviceSize,
             VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-            core::ptr::addr_of_mut!(constants_bo),
+            &raw mut constants_bo,
         ) == 0
         {
-            ERR!("Failed to create constants BO.\n");
+            ERR!(b"Failed to create constants BO.\n\0".as_ptr() as PCHAR);
             break 'out;
         }
 
         cb_source_address.buffer_object = core::ptr::null_mut();
-        cb_source_address.addr = core::ptr::addr_of_mut!(constants) as *mut BYTE;
-        cb_destination_address.buffer_object = core::ptr::addr_of_mut!(constants_bo.b);
+        cb_source_address.addr = &raw mut constants as *mut BYTE;
+        cb_destination_address.buffer_object = &raw mut constants_bo.b;
         cb_destination_address.addr = core::ptr::null_mut();
 
         range.offset = 0;
-        range.size = core::mem::size_of::<wined3d_uav_clear_constants_vk>() as _;
+        range.size = core::mem::size_of::<wined3d_uav_clear_constants_vk>() as u32;
         adapter_vk_copy_bo_address(
-            core::ptr::addr_of_mut!((*context_vk).c),
-            core::ptr::addr_of_mut!(cb_destination_address),
-            core::ptr::addr_of_mut!(cb_source_address),
+            &raw mut (*context_vk).c,
+            &raw mut cb_destination_address,
+            &raw mut cb_source_address,
             1,
-            core::ptr::addr_of_mut!(range),
+            &raw mut range,
             WINED3D_MAP_WRITE | WINED3D_MAP_DISCARD,
         );
 
         buffer_info.buffer = constants_bo.vk_buffer;
         buffer_info.range = constants_bo.size;
-        buffer_info.offset = constants_bo.b.buffer_offset as _;
+        buffer_info.offset = constants_bo.b.buffer_offset as VkDeviceSize;
 
         vk_info = (*context_vk).vk_info;
 
         vk_writes[0].dstSet =
             wined3d_context_vk_create_vk_descriptor_set(context_vk, (*layout).vk_set_layout);
         if vk_writes[0].dstSet == 0 {
-            ERR!("Failed to create descriptor set.\n");
-            wined3d_context_vk_destroy_bo(context_vk, core::ptr::addr_of_mut!(constants_bo));
+            ERR!(b"Failed to create descriptor set.\n\0".as_ptr() as PCHAR);
+            wined3d_context_vk_destroy_bo(context_vk, &raw mut constants_bo);
             break 'out;
         }
 
@@ -3307,38 +3204,34 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
         wined3d_context_vk_end_current_render_pass(context_vk);
 
         wined3d_context_vk_reference_unordered_access_view(context_vk, view_vk);
-        wined3d_context_vk_reference_bo(context_vk, core::ptr::addr_of_mut!(constants_bo));
-        wined3d_context_vk_destroy_bo(context_vk, core::ptr::addr_of_mut!(constants_bo));
+        wined3d_context_vk_reference_bo(context_vk, &raw mut constants_bo);
+        wined3d_context_vk_destroy_bo(context_vk, &raw mut constants_bo);
 
         vk_barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
         vk_barrier.pNext = core::ptr::null();
-        vk_barrier.srcAccessMask = vk_access_mask_from_bind_flags((*resource).bind_flags as _);
+        vk_barrier.srcAccessMask = vk_access_mask_from_bind_flags((*resource).bind_flags);
         vk_barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 
         ((*vk_info).vk_ops.vkCmdPipelineBarrier.unwrap_unchecked())(
             vk_command_buffer,
-            vk_pipeline_stage_mask_from_bind_flags((*resource).bind_flags as _),
+            vk_pipeline_stage_mask_from_bind_flags((*resource).bind_flags),
             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
             0,
             1,
-            core::ptr::addr_of_mut!(vk_barrier),
+            &raw mut vk_barrier,
             0,
             core::ptr::null(),
             0,
             core::ptr::null(),
         );
-        ((*vk_info).vk_ops.vkCmdBindPipeline.unwrap_unchecked())(
-            vk_command_buffer,
-            VK_PIPELINE_BIND_POINT_COMPUTE,
-            vk_pipeline,
-        );
+        ((*vk_info).vk_ops.vkCmdBindPipeline.unwrap_unchecked())(vk_command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, vk_pipeline);
         ((*vk_info).vk_ops.vkCmdBindDescriptorSets.unwrap_unchecked())(
             vk_command_buffer,
             VK_PIPELINE_BIND_POINT_COMPUTE,
             (*layout).vk_pipeline_layout,
             0,
             1,
-            core::ptr::addr_of_mut!(vk_writes[0].dstSet),
+            &raw mut vk_writes[0].dstSet,
             0,
             core::ptr::null(),
         );
@@ -3350,25 +3243,24 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_vk_clear(view_vk: *mut wi
         );
 
         vk_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-        vk_barrier.dstAccessMask = vk_access_mask_from_bind_flags((*resource).bind_flags as _);
+        vk_barrier.dstAccessMask = vk_access_mask_from_bind_flags((*resource).bind_flags);
 
         ((*vk_info).vk_ops.vkCmdPipelineBarrier.unwrap_unchecked())(
             vk_command_buffer,
             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-            vk_pipeline_stage_mask_from_bind_flags((*resource).bind_flags as _),
+            vk_pipeline_stage_mask_from_bind_flags((*resource).bind_flags),
             0,
             1,
-            core::ptr::addr_of_mut!(vk_barrier),
+            &raw mut vk_barrier,
             0,
             core::ptr::null(),
             0,
             core::ptr::null(),
         );
 
-        context_invalidate_compute_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_COMPUTE_SHADER) as DWORD);
+        context_invalidate_compute_state(&raw mut (*context_vk).c, (STATE_COMPUTE_SHADER) as DWORD);
     }
 
-    // out:
     if format_id != (*view_format).id {
         if (*resource).type_ == WINED3D_RTYPE_BUFFER {
             wined3d_context_vk_destroy_vk_buffer_view(
@@ -3599,4 +3491,187 @@ pub unsafe extern "C" fn wined3d_unordered_access_view_create(
     return (*adapter_ops)
         .adapter_create_unordered_access_view
         .unwrap_unchecked()(desc, resource, parent, parent_ops, view);
+}
+
+unsafe extern "C" fn find_format_plane_idx(
+    resource_format: *const wined3d_format,
+    plane_format: *const wined3d_format,
+    plane_idx: *mut core::ffi::c_uint,
+) -> bool {
+    if (*plane_format).typeless_id
+        == (*(*resource_format).plane_formats[0 as usize]).typeless_id
+    {
+        *plane_idx = 0 as core::ffi::c_uint;
+        return true;
+    }
+    if (*plane_format).typeless_id
+        == (*(*resource_format).plane_formats[1 as usize]).typeless_id
+    {
+        *plane_idx = 1 as core::ffi::c_uint;
+        return true;
+    }
+    false
+}
+
+unsafe extern "C" fn wined3d_shader_resource_view_vk_create_image_view(srv_vk: *mut wined3d_shader_resource_view_vk, context_vk: *mut wined3d_context_vk) {
+    let view_vk: *mut wined3d_view_vk = core::ptr::addr_of_mut!((*srv_vk).view_vk);
+    let desc: *const wined3d_view_desc = core::ptr::addr_of!((*srv_vk).v.desc);
+    let texture_vk: *mut wined3d_texture_vk = wined3d_texture_vk(texture_from_resource((*srv_vk).v.resource));
+    let format: *const wined3d_format = (*srv_vk).v.format;
+    let vk_image_view: VkImageView = wined3d_view_vk_create_vk_image_view(
+        context_vk,
+        desc,
+        texture_vk,
+        wined3d_format_vk(format),
+        (*format).color_fixup,
+        false,
+        VK_IMAGE_USAGE_SAMPLED_BIT,
+    );
+
+    if vk_image_view == 0 {
+        return;
+    }
+
+    (*view_vk).image_generation = (*texture_vk).image_generation;
+    (*view_vk).u.vk_image_info.imageView = vk_image_view;
+    (*view_vk).u.vk_image_info.sampler = (VK_NULL_HANDLE as _);
+    if (*texture_vk).layout == VK_IMAGE_LAYOUT_GENERAL {
+        (*view_vk).u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+    } else {
+        (*view_vk).u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_shader_resource_view_vk_get_image_info(
+    srv_vk: *mut wined3d_shader_resource_view_vk,
+    context_vk: *mut wined3d_context_vk,
+) -> *const VkDescriptorImageInfo {
+    let view_vk: *mut wined3d_view_vk = core::ptr::addr_of_mut!((*srv_vk).view_vk);
+    let mut texture_vk: *mut wined3d_texture_vk;
+
+    texture_vk = wined3d_texture_vk(texture_from_resource((*srv_vk).v.resource));
+
+    if (*view_vk).u.vk_image_info.imageView != 0 {
+        wined3d_texture_vk_prepare_texture(texture_vk, context_vk);
+
+        if (*view_vk).image_generation != (*texture_vk).image_generation {
+            wined3d_context_vk_destroy_vk_image_view(
+                context_vk,
+                (*view_vk).u.vk_image_info.imageView,
+                (*view_vk).command_buffer_id,
+            );
+            (*view_vk).u.vk_image_info.imageView = (VK_NULL_HANDLE as _);
+            wined3d_shader_resource_view_vk_create_image_view(srv_vk, context_vk);
+        }
+    }
+
+    if (*view_vk).u.vk_image_info.imageView != 0 {
+        if (*view_vk).u.vk_image_info.imageLayout != (*texture_vk).layout {
+            wined3d_shader_resource_view_vk_update_layout(srv_vk, (*texture_vk).layout);
+        }
+        return core::ptr::addr_of_mut!((*view_vk).u.vk_image_info) as *const VkDescriptorImageInfo;
+    }
+
+    return wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_decoder_output_view_incref(view: *mut wined3d_decoder_output_view) -> ULONG {
+    let mut refcount: ::core::ffi::c_uint;
+
+    if ((*view).desc.flags & WINED3D_VIEW_FORWARD_REFERENCE) != 0 {
+        return wined3d_texture_incref((*view).texture);
+    }
+
+    refcount = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut _) as ::core::ffi::c_uint;
+
+    refcount as ULONG
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_decoder_output_view_cleanup(view: *mut wined3d_decoder_output_view) {
+    (((*(*view).parent_ops).wined3d_object_destroyed).unwrap_unchecked())((*view).parent);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_decoder_output_view_decref(view: *mut wined3d_decoder_output_view) -> ULONG {
+    let mut refcount: ULONG;
+
+    if ((*view).desc.flags & WINED3D_VIEW_FORWARD_REFERENCE) != 0 {
+        return wined3d_texture_decref((*view).texture);
+    }
+
+    refcount = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
+
+    if refcount == 0 {
+        let texture: *mut wined3d_texture = (*view).texture;
+
+        wined3d_mutex_lock();
+        (*(*(*(*texture).resource.device).adapter).adapter_ops)
+            .adapter_destroy_video_decoder_output_view
+            .unwrap_unchecked()(view);
+        wined3d_mutex_unlock();
+        wined3d_texture_decref(texture);
+    }
+
+    refcount
+}
+
+unsafe extern "C" fn wined3d_decoder_output_view_init(
+    view: *mut wined3d_decoder_output_view,
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut ::core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+) -> HRESULT {
+    (*view).refcount = 1;
+    (*view).parent = parent;
+    (*view).parent_ops = parent_ops;
+
+    if ((*texture).resource.bind_flags & WINED3D_BIND_DECODER_OUTPUT) == 0 {
+        return E_INVALIDARG;
+    }
+    if (*desc).u.texture.layer_idx >= (*texture).layer_count {
+        return E_INVALIDARG;
+    }
+    (*view).desc = *desc;
+
+    (*view).texture = texture;
+    wined3d_texture_incref((*view).texture);
+
+    return WINED3D_OK;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_decoder_output_view_vk_init(
+    view_vk: *mut wined3d_decoder_output_view_vk,
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut ::core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+) -> HRESULT {
+    return wined3d_decoder_output_view_init(
+        &raw mut (*view_vk).v,
+        desc,
+        texture,
+        parent,
+        parent_ops,
+    );
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_decoder_output_view_create(
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut ::core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+    view: *mut *mut wined3d_decoder_output_view,
+) -> HRESULT {
+    let mut adapter_ops: *const wined3d_adapter_ops = core::ptr::null::<wined3d_adapter_ops>();
+    WINE_TRACE!("desc %s, texture %p, parent %p, parent_ops %p, view %p.\n", wined3d_debug_view_desc(desc, core::ptr::addr_of_mut!((*texture).resource)), texture, parent, parent_ops, view);
+    adapter_ops = (*(*(*texture).resource.device).adapter).adapter_ops;
+    return (*adapter_ops)
+        .adapter_create_video_decoder_output_view
+        .unwrap_unchecked()(desc, texture, parent, parent_ops, view);
 }

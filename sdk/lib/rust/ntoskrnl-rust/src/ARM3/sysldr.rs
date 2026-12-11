@@ -2228,8 +2228,8 @@ const LDRP_ENTRY_PROCESSED: ULONG = 0x4000;
 const LDRP_MM_LOADED: ULONG = 0x40000000;
 const LDRP_ENTRY_NATIVE: ULONG = 0x8000000;
 const TAG_LDR_WSTR: ULONG = 0x73776C6B; // 'swlk' ntoskrnl/include/internal/tag.h
-const TAG_LDR_IMPORTS: ULONG = 0x706d4c4d;
-const TAG_MODULE_OBJECT: ULONG = 0x6f4d4d4d;
+const TAG_LDR_IMPORTS: ULONG = 0x6D696C6B; // 'milk' ntoskrnl/include/internal/tag.h:103 (was 'pmLM')
+const TAG_MODULE_OBJECT: ULONG = 0x6F6D6C6B; // 'omlk' tag.h:101 (was 'oMMM')
 const SEC_IMAGE: ULONG = 0x1000000;
 
 // ============================================================================

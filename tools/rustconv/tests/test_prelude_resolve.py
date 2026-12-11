@@ -776,6 +776,27 @@ def test_a_delay_imported_library_is_an_export_authority(tmp_path):
     assert names is not None and {"Sleep", "SelectPartition"} <= names
 
 
+def test_a_cargo_cells_delay_import_is_an_export_authority(tmp_path):
+    # ...and the same once the module is a cargo cell: devenum's build.rs delay-imports
+    # msvfw32, and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "lib").mkdir()
+    cell = repo / "sdk" / "lib" / "rust" / "app-cargo"
+    cell.mkdir(parents=True)
+    (repo / "app" / "CMakeLists.txt").write_text(
+        "add_cargo_module(app app-cargo app.dll KIND win32dll)\n"
+    )
+    (cell / "build.rs").write_text(
+        '.delay_import_lib("lib/msvfw32.spec", "msvfw32.dll", "msvfw32")\n'
+        '.import_lib("lib/kernel32.spec", "kernel32.dll", "kernel32")\n'
+    )
+    (repo / "lib" / "kernel32.spec").write_text("@ stdcall Sleep(long)\n")
+    (repo / "lib" / "msvfw32.spec").write_text("@ stdcall ICClose(long)\n")
+    names = pr.module_exports(repo / "app", repo)
+    assert names is not None and {"Sleep", "ICClose"} <= names
+
+
 def test_a_consensus_copy_nothing_names_is_not_live(tmp_path):
     from rustconv.prelude_resolve import BEGIN, END, Item, live_copies
 
@@ -860,3 +881,57 @@ def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     assert crate_exports_nothing(rust / "drv-rust") is True
     assert crate_exports_nothing(rust / "lib-rust") is False
+
+
+def test_a_cargo_cell_s_engine_libs_are_its_static_links_but_never_its_own_c(tmp_path):
+    # fusion: CMake links only `oldnames`; the cell's build.rs links `engine:wine`, which
+    # defines ros_dbg_log (every WINE_TRACE!'s callee).
+    from rustconv.prelude_resolve import _cargo_cell_static_libs
+
+    cell = tmp_path / "sdk" / "lib" / "rust" / "fusion-cargo"
+    cell.mkdir(parents=True)
+    (cell / "build.rs").write_text(
+        '"x86" => &["engine:c:fusion_common", "engine:uuid", "engine:wine", "import:ntdll",'
+        ' "engine:oldnames", "body"],\n'
+    )
+    cmake = "add_cargo_module(fusion fusion-cargo fusion.dll\n    KIND win32dll)\n"
+    assert _cargo_cell_static_libs(cmake, tmp_path) == ["oldnames", "uuid", "wine"]
+    assert _cargo_cell_static_libs("add_library(x STATIC a.c)\n", tmp_path) == []
+
+
+def test_static_lib_symbols_read_the_cohab_rust_half_and_undecorate_i386(tmp_path):
+    # qcap links strmbase, which is cohab-flipped: libstrmbase.a is only the stub, and the
+    # API lives in libstrmbase_rust.a beside it. On i386 a stdcall export is `_Name@N`.
+    nm = tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
+    nm.parent.mkdir(parents=True)
+    nm.write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in\n'
+        '  *libstrmbase.a) echo "00000000 T _rust_cohab_stub" ;;\n'
+        '  *libstrmbase_rust.a) echo "00000000 T _CopyMediaType@8"; '
+        'echo "00000000 T _strmbase_filter_init"; echo "00000000 T @FastOne@4" ;;\n'
+        "esac; done\n"
+    )
+    nm.chmod(0o755)
+    lib = tmp_path / "build-i386" / "sdk" / "lib" / "strmbase"
+    lib.mkdir(parents=True)
+    (lib / "libstrmbase.a").write_bytes(b"")
+    (lib / "libstrmbase_rust.a").write_bytes(b"")
+    got = pr._static_lib_symbols("target_link_libraries(x PRIVATE strmbase)", tmp_path, "i386")
+    assert {"CopyMediaType", "strmbase_filter_init", "FastOne", "rust_cohab_stub"} <= got
+
+
+def test_a_bit31_status_clang_read_unsigned_still_renders_as_ntstatus():
+    # wine-11.23 d3dwine: `NTSTATUS = 0xC000000D` is out of range for i32 (deny lint).
+    from rustconv.prelude_resolve import render_facts
+
+    block = render_facts(
+        {
+            "STATUS_INVALID_PARAMETER": ("NTSTATUS", 0xC000000D, "directx.c"),
+            "E_FAIL": ("HRESULT", -2147467259, "x.c"),
+            "SMALL": ("i32", 16, "x.c"),
+        }
+    )
+    assert "STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000D_u32 as NTSTATUS;" in block
+    assert "E_FAIL: HRESULT = 0x80004005_u32 as HRESULT;" in block
+    assert "SMALL: i32 = 0x10;" in block

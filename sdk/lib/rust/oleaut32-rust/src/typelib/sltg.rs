@@ -33,16 +33,23 @@ use super::{
     SLTG_STATIC_FUNCTION_MAGIC, SLTG_TIHEADER_MAGIC, SLTG_VAR_MAGIC, SLTG_VAR_WITH_FLAGS_MAGIC,
 };
 
-// oaidl SAFEARRAY (only cDims/rgsabound are read by the SLTG path)
+// The SAFEARRAY an SLTG file stores for a VT_CARRAY: always the 32-bit layout, whatever
+// the reader's pointer width (wine-11.19 `struct SLTG_SAFEARRAY`). This used to overlay the
+// host SAFEARRAY, whose `pvData: PVOID` put `rgsabound` at 24 on 64-bit instead of the file's
+// 16 -- every C-array bound read on amd64/arm64 came from the wrong bytes.
 #[repr(C)]
-pub struct SAFEARRAY {
-    pub cDims: USHORT,
-    pub fFeatures: USHORT,
-    pub cbElements: ULONG,
-    pub cLocks: ULONG,
-    pub pvData: PVOID,
+pub struct SLTG_SAFEARRAY {
+    pub cDims: i16,
+    pub fFetures: i16,
+    pub cbElements: i32,
+    pub cLocks: i32,
+    pub pvData: i32,
     pub rgsabound: [SAFEARRAYBOUND; 1],
 }
+const _: () = {
+    assert!(offset_of!(SLTG_SAFEARRAY, rgsabound) == 16);
+    assert!(size_of::<SLTG_SAFEARRAY>() == 24);
+};
 
 // IID_StdOle (stdole2 typelib guid, from psdk)
 pub static IID_StdOle: GUID = GUID {
@@ -467,8 +474,8 @@ pub unsafe fn SLTG_DoType(
                 /* *(pType+1) is offset to a SAFEARRAY, *(pType+2) is type of
                  * array */
                 pType = pType.add(1);
-                let pSA = pBlk.add(read_unaligned(pType) as usize) as *const SAFEARRAY;
-                let cDims = read_unaligned(&raw const (*pSA).cDims);
+                let pSA = pBlk.add(read_unaligned(pType) as usize) as *const SLTG_SAFEARRAY;
+                let cDims = read_unaligned(&raw const (*pSA).cDims) as USHORT;
 
                 (*pTD).vt = VT_CARRAY;
                 (*pTD).u.lpadesc = heap_alloc_zero(
@@ -1108,15 +1115,56 @@ pub unsafe fn SLTG_ProcessRecord(
     pTITail: *const SLTG_TypeInfoTail,
     hlp_strings: *const u8,
 ) {
-    SLTG_DoVars(
-        pBlk,
-        pBlk.add((*pTITail).vars_off as usize),
-        pTI,
-        (*pTITail).cVars,
-        pNameTable,
-        null(),
-        hlp_strings,
-    );
+    // wine-11.19: a record's fields may reference other types, so resolve its href table
+    // (11.0 passed no lookup, leaving every VT_USERDEFINED field unresolved), and an empty
+    // record has no vars block.
+    SLTG_ProcessRecordOrUnion(pBlk, pTI, pNameTable, pTIHeader, pTITail, hlp_strings);
+}
+
+pub unsafe fn SLTG_ProcessUnion(
+    pBlk: *mut i8,
+    pTI: *mut ITypeInfoImpl,
+    pNameTable: *const i8,
+    pTIHeader: *mut SLTG_TypeInfoHeader,
+    pTITail: *const SLTG_TypeInfoTail,
+    hlp_strings: *const u8,
+) {
+    SLTG_ProcessRecordOrUnion(pBlk, pTI, pNameTable, pTIHeader, pTITail, hlp_strings);
+}
+
+// The C carries two identical bodies; one here.
+unsafe fn SLTG_ProcessRecordOrUnion(
+    pBlk: *mut i8,
+    pTI: *mut ITypeInfoImpl,
+    pNameTable: *const i8,
+    pTIHeader: *mut SLTG_TypeInfoHeader,
+    pTITail: *const SLTG_TypeInfoTail,
+    hlp_strings: *const u8,
+) {
+    let mut ref_lookup: *mut sltg_ref_lookup_t = null_mut();
+
+    let href_table = (*pTIHeader).href_table;
+    if href_table != 0xffff_ffff {
+        ref_lookup = SLTG_DoRefs(
+            (pTIHeader as *mut i8).add(href_table as usize) as *mut SLTG_RefInfo,
+            (*pTI).pTypeLib,
+            pNameTable as *mut i8,
+        );
+    }
+
+    if (*pTITail).vars_off != 0xffff {
+        SLTG_DoVars(
+            pBlk,
+            pBlk.add((*pTITail).vars_off as usize),
+            pTI,
+            (*pTITail).cVars,
+            pNameTable,
+            ref_lookup,
+            hlp_strings,
+        );
+    }
+
+    heap_free(ref_lookup as *mut c_void);
 }
 
 pub unsafe fn SLTG_ProcessAlias(
@@ -1584,6 +1632,14 @@ pub unsafe fn ITypeLib2_Constructor_SLTG(pLib: LPVOID, dwTLBLength: DWORD) -> *m
                 pTITail,
                 hlp_strings,
             ),
+            k if k == TKIND_UNION => SLTG_ProcessUnion(
+                pMemHeader.add(1) as *mut i8,
+                ti,
+                pNameTable,
+                pTIHeader,
+                pTITail,
+                hlp_strings,
+            ),
             k if k == TKIND_INTERFACE => SLTG_ProcessInterface(
                 pMemHeader.add(1) as *mut i8,
                 ti,
@@ -1623,7 +1679,7 @@ pub unsafe fn ITypeLib2_Constructor_SLTG(pLib: LPVOID, dwTLBLength: DWORD) -> *m
                 hlp_strings,
             ),
             _ => {
-                FIXME!("Not processing typekind {}", (*pTIHeader).typekind);
+                ERR!("Unknown typekind {}, expected < {}", (*pTIHeader).typekind, TKIND_MAX);
             }
         }
 

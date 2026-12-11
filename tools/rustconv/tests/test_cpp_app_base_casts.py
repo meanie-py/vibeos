@@ -109,3 +109,36 @@ def test_a_single_interface_class_is_untouched():
     m = _model()
     m.classes["CPortTopology"].bases = [Base("IPortTopology", "public")]
     assert cpp_app.secondary_base_casts(RUST, m) == RUST
+
+
+def test_an_sdk_interface_base_is_a_subobject_too():
+    # shellbars' CBaseBar: `static_cast<IDeskBar *>(this)` came back as its IInputObjectSite
+    # subobject. IDeskBar is the island's, not the module's, and was invisible to the repair.
+    m = ModuleModel()
+    m.classes["IInputObjectSite"] = _iface("IInputObjectSite")
+    bar = ClassModel(
+        name="CBaseBar",
+        qualified="CBaseBar",
+        tag="class",
+        file="b.cpp",
+        bases=[
+            Base("CWindow", "public"),
+            Base("IInputObjectSite", "public"),
+            Base("IDeskBar", "public"),
+            Base("IDispatchImpl<IFoo>", "public"),
+        ],
+        polymorphic=True,
+    )
+    m.classes["CBaseBar"] = bar
+    assert cpp_app.interface_paths(bar, m) == {
+        "IInputObjectSite": "__base1",
+        "IDeskBar": "__base2",
+    }
+    rust = (
+        "impl CBaseBar {\n"
+        "    fn f(&mut self) { let this_: *mut Self = self;\n"
+        "        g(core::ptr::addr_of_mut!((*this_).__base1) as *mut IDeskBar as *mut IUnknown);\n"
+        "    }\n}\n"
+    )
+    fixed = cpp_app.secondary_base_casts(rust, m)
+    assert "addr_of_mut!((*this_).__base2) as *mut IDeskBar" in fixed

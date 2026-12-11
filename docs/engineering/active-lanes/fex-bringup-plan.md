@@ -1,6 +1,6 @@
 # FEX Bring-up Plan — x86 Windows binaries on ARM64 vibeos
 
-Last updated 2026-07-07 (lane `fex-arm`). Companion to `FEX-ARM-SPIKE-BRIEF.md` (the
+Last updated 2026-07-07 (lane `fex-arm`). Companion to `docs/engineering/archive/FEX-ARM-SPIKE-BRIEF.md` (the
 mission brief) and `docs/product/vibeos-roadmap.md` §8 (the vision this refines).
 This doc records the day-one readiness audit + upstream research and the resulting
 ladder. Update it as rungs land.

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["body", "engine:wine", "engine:c:vkd3d", "engine:dxguid", "engine:oldnames", "import:opengl32", "import:user32", "import:gdi32_vista", "import:gdi32", "import:advapi32", "import:kernel32_vista", "import:msvcrt", "import:ucrtbase", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -71,6 +71,8 @@ fn main() {
         .import_lib("dll/win32/advapi32/advapi32.spec", "advapi32.dll", "advapi32")
         .import_lib("dll/win32/kernel32/kernel32_vista/kernel32_vista.spec", "kernel32_vista.dll", "kernel32_vista")
         .import_lib("dll/win32/msvcrt/msvcrt.spec", "msvcrt.dll", "msvcrt")
+        // vendored vkd3d 2.x: C99 fma/fmaf/truncf, which msvcrt lacks (only those bind here)
+        .import_lib("dll/win32/ucrtbase/ucrtbase.spec", "ucrtbase.dll", "ucrtbase")
         .import_lib("dll/win32/kernel32/kernel32.spec", "kernel32.dll", "kernel32")
         .import_lib("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")
         // The body, import libs and static libs in cmake's link order: the first

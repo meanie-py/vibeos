@@ -50,8 +50,10 @@ pub const MI_USER_PROBE_ADDRESS: ULONG_PTR = 0x000007FFFFFF0000;
 #[cfg(target_arch = "aarch64")]
 pub const MI_USER_PROBE_ADDRESS: ULONG_PTR = 0x7FFFFFFEFFFF;
 
-// MI_HIGHEST_USER_ADDRESS
-pub const MI_HIGHEST_USER_ADDRESS: ULONG_PTR = MM_HIGHEST_USER_ADDRESS;
+// MI_HIGHEST_USER_ADDRESS. arm64 diverges from ndk/arm64/mmtypes.h's 0x7FFFFFFFF000, which
+// lies ABOVE that arch's own MI_USER_PROBE_ADDRESS 0x7FFFFFFEFFFF (internal/arm64/mm.h:11):
+// user VAs past the probe boundary could be handed out but never pass a probe.
+pub const MI_HIGHEST_USER_ADDRESS: ULONG_PTR = MM_HIGHEST_USER_ADDRESS; // nolint: const-vs-clang (arm64 C contradicts its probe address, above)
 
 // MI_DEFAULT_SYSTEM_RANGE_START
 #[cfg(target_arch = "x86")]
@@ -62,7 +64,7 @@ pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0x80000000;
 // we use the canonical MI_REAL value here. The MI_DEFAULT value (0xFFFF080000000000)
 // is non-canonical on 48-bit VA CPUs and causes #GP when accessed.
 #[cfg(target_arch = "x86_64")]
-pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000;
+pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000; // nolint: const-vs-clang (deliberate: the C's 0xFFFF080000000000 is non-canonical on 48-bit VA, see above)
 #[cfg(target_arch = "aarch64")]
 pub const MI_DEFAULT_SYSTEM_RANGE_START: ULONG_PTR = 0xFFFF800000000000;
 
@@ -262,16 +264,19 @@ pub const PTE_ENABLE_CACHE: ULONG_PTR = 0x0;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_ENABLE_CACHE: ULONG_PTR = 0x0;
 
-// PTE_DISABLE_CACHE — disable cache (PWT+PCD on x86; AttrIndx 1 = Device on arm64).
+// PTE_DISABLE_CACHE — strong UC: PCD|PWT selects PAT3 = UC (miarm.h after upstream
+// 47cbb082e27; PCD alone was UC-minus). AttrIndx 1 = Device on arm64.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x10;
+pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x18;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_DISABLE_CACHE: ULONG_PTR = 0x4;
 
-// PTE_WRITECOMBINED_CACHE — write-combined (same as disable on x86; AttrIndx 2 =
-// Normal-NC on arm64).
+// PTE_WRITECOMBINED_CACHE — PWT alone selects PAT1, which KiInitializePAT programs as WC
+// (it was PCD, i.e. uncached, before upstream 47cbb082e27). Without a PAT this would be
+// write-through, so MiMakeProtectionMask asks for MM_NOCACHE there instead.
+// AttrIndx 2 = Normal-NC on arm64.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x10;
+pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x08;
 #[cfg(target_arch = "aarch64")]
 pub const PTE_WRITECOMBINED_CACHE: ULONG_PTR = 0x8;
 
@@ -414,7 +419,7 @@ pub const KERNEL_LARGE_STACK_SIZE: usize = 60 * 1024; // 60KB — matches xdk/x8
 // previous (buggy-on-amd64) Rust constant happened to produce on i386 and
 // what shipped working in test_smoke for i386 prior to the amd64 fix.
 #[cfg(target_arch = "x86")]
-pub const KERNEL_LARGE_STACK_COMMIT: usize = 16 * 1024; // nolint: shadowed-c-define (Rust-port margin, above)
+pub const KERNEL_LARGE_STACK_COMMIT: usize = 16 * 1024; // nolint: shadowed-c-define (Rust-port margin, above); nolint: const-vs-clang (same margin)
 
 // arm64 is a 64-bit arch and must use amd64's stack sizing, NOT i386's. The
 // original port copied i386's 12KB value into xdk/arm64/ke.h, but the Rust port

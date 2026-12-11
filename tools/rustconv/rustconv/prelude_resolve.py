@@ -864,6 +864,13 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
         # island declaration outvotes everything, and a 64-bit one never votes on the ABI.
         # Before this, one crate's `extern "C" { fn CloseHandle(..) }` (a stdcall import --
         # the i386 link bug) vetoed CloseHandle/GetLastError for every new module.
+        # A C++ island (LANG_ARGS `-x c++`) transcribes the C++ overload set: the CRT's
+        # `_CONST_RETURN char *strstr(const char *, ..)` is `const char *` there and `char *`
+        # in C, so tftpd's island gave inetcomm a `-> *const c_char` strstr/strchr and 12
+        # E0308s at `char *end = strstr(..)`. It never votes over a C declaration.
+        c_fns = [i for i in fns if not _cxx_island(i.path)]
+        if c_fns:
+            fns = c_fns
         island32 = [i for i in fns if _is_bindgen(i.path) and "i386" in i.path]
         voters = island32 or [i for i in fns if not _is_bindgen(i.path)]
         if voters:
@@ -892,6 +899,30 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
     if any(i.kind == "type" for i in items):
         return None, "a type: add its header to the island allowlist"
     return None, "mixed kinds"
+
+
+_CXX_ARMS: set[str] | None = None
+
+
+def _cxx_island(path: str) -> bool:
+    """A bindgen island gen_driver_types.sh generates as C++ (its arm sets `LANG_ARGS=( -x
+    c++ ..)`); the arm `<name>)` writes `sdk/lib/rust/<name>-rust/src`."""
+    global _CXX_ARMS
+    if not _is_bindgen(path):
+        return False
+    if _CXX_ARMS is None:
+        gen = Path(__file__).resolve().parents[1] / "gen_driver_types.sh"
+        arms: set[str] = set()
+        arm = None
+        for line in gen.read_text(errors="replace").splitlines() if gen.is_file() else []:
+            m = re.match(r"^  ([A-Za-z0-9_.+-]+)\)\s*$", line)
+            if m:
+                arm = m.group(1)
+            elif arm and re.match(r"^\s*LANG_ARGS=\(.*-x\s+c\+\+", line):
+                arms.add(arm)
+        _CXX_ARMS = arms
+    m = re.search(r"(?:^|/)([^/]+)-rust/src/[^/]+$", path.replace("\\", "/"))
+    return bool(m) and m.group(1) in _CXX_ARMS
 
 
 def _is_bindgen(path: str) -> bool:
@@ -1857,9 +1888,13 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
             return None  # an import lib we cannot read: no authority, decide nothing
         specs += [repo / f for f in found]
     grammar = _grammar_definitions(module_dir, cmake.read_text())
+    # A cargo cell links its static libraries as `engine:<lib>` in build.rs, not through
+    # target_link_libraries: fusion's CMake names only `oldnames` (on fusion_common), and
+    # `wine` -- ros_dbg_log, every WINE_TRACE!'s callee -- was refused as linked by nothing.
+    cell_libs = _cargo_cell_static_libs(cmake.read_text(), repo)
     per_arch = [
         set().union(*(parse_spec(spec, arch).keys() for spec in specs))
-        | _static_lib_symbols(cmake.read_text(), repo, arch)
+        | _static_lib_symbols(cmake.read_text(), repo, arch, extra=cell_libs)
         | grammar
         for arch in ("i386", "amd64", "arm64")
     ]
@@ -1871,7 +1906,11 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
-_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+# Delay imports count here too: cryptui's cell delay-imports wintrust and urlmon, and resolve
+# refused WinVerifyTrust / HlinkSimpleNavigateToString as "no import library this module links".
+# Delay imports too: devenum's cell delay-imports msvfw32 (the CMake `add_delay_importlibs`
+# it replaced), and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
+_CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
 def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
@@ -1894,7 +1933,25 @@ def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
 _LINKLIBS = re.compile(r"target_link_libraries\(\s*\S+\s+([^)]*)\)")
 
 
-def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
+_CELL_ENGINE = re.compile(r'"engine:(?!c:)([\w-]+)"')
+
+
+def _cargo_cell_static_libs(cmake_text: str, repo: Path) -> list[str]:
+    """The static libraries a cargo cell's build.rs links (`engine:wine`), never the module's
+    own C (`engine:c:<target>`)."""
+    m = _CARGO_CELL.search(cmake_text)
+    if m is None:
+        return []
+    build = repo / "sdk" / "lib" / "rust" / m.group(1) / "build.rs"
+    try:
+        return sorted(set(_CELL_ENGINE.findall(build.read_text(errors="replace"))))
+    except OSError:
+        return []
+
+
+def _static_lib_symbols(
+    cmake_text: str, repo: Path, arch: str, extra: list[str] | None = None
+) -> set[str]:
     """What the module's STATIC libraries define (`target_link_libraries(mspaint uuid ..)`):
     uuid's GUID_NULL is a data symbol no .spec exports, yet it links. Read off THIS tree's
     built archive with llvm-nm, never guessed; an archive not built yet contributes nothing
@@ -1903,25 +1960,33 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
     if not nm.is_file():
         return set()
     out: set[str] = set()
-    for m in _LINKLIBS.finditer(cmake_text):
-        for lib in m.group(1).split():
-            if not re.fullmatch(r"[\w-]+", lib):
-                continue
-            hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
-            if not hits:
-                continue
-            res = subprocess.run(
-                [str(nm), "--defined-only", "--extern-only", str(hits[0])],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            for line in res.stdout.splitlines():
-                parts = line.split()
-                if len(parts) == 3:
-                    sym = parts[2]
-                    # i386 decorates C symbols with one leading underscore.
-                    out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
+    linked = [lib for m in _LINKLIBS.finditer(cmake_text) for lib in m.group(1).split()]
+    for lib in [*linked, *(extra or [])]:
+        if not re.fullmatch(r"[\w-]+", lib):
+            continue
+        libdir = repo / f"build-{arch}" / "sdk" / "lib"
+        hits = sorted(libdir.glob(f"**/lib{lib}.a"))
+        if not hits:
+            continue
+        # ...and a cohab-flipped library's Rust half, which the C archive links through
+        # (`target_link_libraries(strmbase ${strmbase_rust_LIB})`). strmbase.a itself is
+        # only the stub, so qcap's strmbase_filter_init & co. read as "a header inline".
+        archives = [hits[0], *(p for p in hits[0].parent.glob(f"lib{lib}_rust.a"))]
+        res = subprocess.run(
+            [str(nm), "--defined-only", "--extern-only", *map(str, archives)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in res.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3:
+                sym = parts[2]
+                # i386 decorates C symbols with one leading underscore, and stdcall ones
+                # with `@<argbytes>` too (`_CopyMediaType@8`); fastcall is `@Name@N`.
+                if arch == "i386":
+                    sym = re.sub(r"^[_@]|@\d+$", "", sym)
+                out.add(sym)
     return out
 
 
@@ -2367,7 +2432,10 @@ def render_facts(facts: dict[str, tuple[str, int | str, str]]) -> str:
         if ty.startswith("*"):
             ty = ty[1:]
             literal = f"0x{value & 0xFFFFFFFFFFFFFFFF:X}usize as {ty}"
-        elif value < 0 and ty in ("i32", "NTSTATUS", "LONG", "HRESULT"):
+        elif ty in ("i32", "NTSTATUS", "LONG", "HRESULT") and (value < 0 or value >= 2**31):
+            # Negative, or a bit-31 value clang read UNSIGNED: wine-11.23's d3dwine got
+            # `NTSTATUS = 0xC000000D` (a TU whose STATUS_INVALID_PARAMETER has no
+            # `(NTSTATUS)` cast), which is out of range for i32 and denies the crate.
             literal = f"0x{value & 0xFFFFFFFF:08X}_u32 as {ty}"
         elif value < 0 and ty in _UNSIGNED_BITS:
             # clang's evaluator answers in a signed 64-bit: calc's `_UI64_MAX`

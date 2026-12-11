@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:ntoskrnl", "import:hal", "body", "engine:c:memcmp"],
-        "x86_64" => &["import:ntoskrnl", "import:hal", "body", "engine:c:memcmp"],
-        "aarch64" => &["import:ntoskrnl", "import:hal", "body", "engine:c:memcmp"],
+        "x86" => &["import:ntoskrnl", "import:hal", "engine:wdmguid", "engine:ioevent", "body", "engine:c:memcmp"],
+        "x86_64" => &["import:ntoskrnl", "import:hal", "engine:wdmguid", "engine:ioevent", "body", "engine:c:memcmp"],
+        "aarch64" => &["import:ntoskrnl", "import:hal", "engine:wdmguid", "engine:ioevent", "body", "engine:c:memcmp"],
         _ => unreachable!(),
     };
 
@@ -46,7 +46,6 @@ fn main() {
     link
         .rust_staticlib("partmgr-rust")
         .rust_user_target()
-        .c_from_compile_db("partmgr_shims", &["drivers/storage/partmgr/guid.c"])
         .rc("drivers/storage/partmgr/partmgr.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

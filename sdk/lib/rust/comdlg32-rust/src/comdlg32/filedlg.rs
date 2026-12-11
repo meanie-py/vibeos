@@ -648,6 +648,10 @@ unsafe extern "C" fn GetFileName95(mut fodInfos: *mut FileOpenDlgInfos) -> BOOL 
     return lRes as BOOL;
 }
 
+// Allocator: wine-11.x moved filedlg.c from heap_* to malloc/free. This file stays on
+// heap_* throughout, the bought wine-11.19 bodies included, because defext, initdir and the
+// look-in folders are allocated in one function and freed in another: mixing the two families
+// frees a HeapAlloc block with msvcrt free (or the reverse).
 unsafe extern "C" fn heap_strdupAtoW(str: *const ::core::ffi::c_char) -> *mut WCHAR {
     let mut ret: *mut WCHAR;
     let mut len: INT;
@@ -1375,101 +1379,219 @@ pub unsafe extern "C" fn SendCustomDlgNotificationMessage(hwndParentDlg: HWND, u
     return hook_result;
 }
 
-unsafe extern "C" fn FILEDLG95_Handle_GetFilePath(mut hwnd: HWND, mut size: DWORD, mut result: LPVOID) -> INT_PTR {
+unsafe extern "C" fn FILEDLG95_Handle_GetFilePath(hwnd: HWND, size: DWORD, result: LPVOID) -> INT_PTR {
     let mut len: UINT = 0;
     let mut total: UINT = 0;
-    let mut p: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut buffer: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut fodInfos: *mut FileOpenDlgInfos = get_filedlg_infoptr(hwnd);
-    WINE_TRACE!("CDM_GETFILEPATH:\n");
-    if ((*(*fodInfos).ofnInfos).Flags & OFN_EXPLORER as DWORD) == 0 {
-        return -(1 as ::core::ffi::c_int) as INT_PTR;
-    }
-    len = SendMessageW(
-        (*fodInfos).DlgInfos.hwndFileName,
-        WM_GETTEXTLENGTH as UINT,
-        0 as WPARAM,
-        0 as LPARAM,
-    ) as UINT;
-    buffer = heap_alloc(
-        (((len.wrapping_add(2 as UINT)
-            .wrapping_add(MAX_PATH as UINT)) as SIZE_T)
-            .wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
-    ) as *mut WCHAR;
-    COMDLG32_GetDisplayNameOf(
-        (*fodInfos).ShellInfos.pidlAbsCurrent as LPCITEMIDLIST,
-        buffer as LPWSTR,
-    );
-    if len != 0 {
-        p = buffer.offset(lstrlenW(buffer as LPCWSTR) as isize);
-        let fresh15 = p;
-        p = p.offset(1);
-        *fresh15 = '\\' as i32 as WCHAR;
-        SendMessageW(
-            (*fodInfos).DlgInfos.hwndFileName,
-            WM_GETTEXT as UINT,
-            len.wrapping_add(1 as UINT) as WPARAM,
-            p as LPARAM,
+    let mut p: *mut WCHAR = core::ptr::null_mut();
+    let mut buffer: *mut WCHAR = core::ptr::null_mut();
+    let mut filename: *mut WCHAR = core::ptr::null_mut();
+    let fodInfos: *mut FileOpenDlgInfos = get_filedlg_infoptr(hwnd);
+    let mut pidlSelection: LPITEMIDLIST = core::ptr::null_mut();
+    let mut pidlAbsolute: LPITEMIDLIST = core::ptr::null_mut();
+
+    if (*__wine_dbch___default).flags as core::ffi::c_int
+        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"dll/win32/comdlg32/filedlg.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"FILEDLG95_Handle_GetFilePath\0" as *const u8 as *const core::ffi::c_char,
+            1108 as core::ffi::c_int,
+            b"CDM_GETFILEPATH:\n\0" as *const u8 as *const core::ffi::c_char,
         );
     }
+
+    if (*(*fodInfos).ofnInfos).Flags & (OFN_EXPLORER as DWORD) == 0 {
+        return -(1 as INT_PTR);
+    }
+
+    if GetNumSelected((*fodInfos).Shell.FOIDataObject) == 1 as UINT {
+        buffer = heap_alloc(
+            ((MAX_PATH as size_t) * (2 as size_t))
+                .wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
+        ) as *mut WCHAR;
+        if buffer.is_null() {
+            return -(1 as INT_PTR);
+        }
+
+        pidlSelection = GetPidlFromDataObject(
+            (*fodInfos).Shell.FOIDataObject,
+            1 as UINT,
+        );
+        pidlAbsolute = ILCombine(
+            (*fodInfos).ShellInfos.pidlAbsCurrent as PCIDLIST_ABSOLUTE,
+            pidlSelection as PCUIDLIST_RELATIVE,
+        ) as LPITEMIDLIST;
+        COMDLG32_GetDisplayNameOf(pidlAbsolute as LPCITEMIDLIST, buffer as LPWSTR);
+        ILFree(pidlSelection as PIDLIST_RELATIVE);
+        ILFree(pidlAbsolute as PIDLIST_RELATIVE);
+    } else {
+        len = SendMessageW(
+            (*fodInfos).DlgInfos.hwndFileName,
+            WM_GETTEXTLENGTH as UINT,
+            0 as WPARAM,
+            0 as LPARAM,
+        ) as UINT;
+        if len != 0 {
+            filename = heap_alloc(
+                (len.wrapping_add(1 as UINT) as size_t)
+                    .wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
+            ) as *mut WCHAR;
+            if filename.is_null() {
+                return -(1 as INT_PTR);
+            }
+
+            SendMessageW(
+                (*fodInfos).DlgInfos.hwndFileName,
+                WM_GETTEXT as UINT,
+                len.wrapping_add(1 as UINT) as WPARAM,
+                filename as LPARAM,
+            );
+        }
+
+        buffer = heap_alloc(
+            (len
+                .wrapping_add(2 as UINT)
+                .wrapping_add(MAX_PATH as UINT) as size_t)
+                .wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
+        ) as *mut WCHAR;
+        if buffer.is_null() {
+            heap_free(filename as *mut core::ffi::c_void);
+            return -(1 as INT_PTR);
+        }
+
+        if len != 0 {
+            if PathIsRelativeW(filename as LPCWSTR) != 0 {
+                COMDLG32_GetDisplayNameOf(
+                    (*fodInfos).ShellInfos.pidlAbsCurrent as LPCITEMIDLIST,
+                    buffer as LPWSTR,
+                );
+                p = buffer.offset(lstrlenW(buffer as LPCWSTR) as isize);
+                *p = '\\' as WCHAR;
+                p = p.add(1);
+                lstrcpyW(p as LPWSTR, filename as LPCWSTR);
+            } else {
+                lstrcpyW(buffer as LPWSTR, filename as LPCWSTR);
+            }
+        } else {
+            COMDLG32_GetDisplayNameOf(
+                (*fodInfos).ShellInfos.pidlAbsCurrent as LPCITEMIDLIST,
+                buffer as LPWSTR,
+            );
+        }
+    }
+
     if (*fodInfos).unicode != 0 {
-        total = (lstrlenW(buffer as LPCWSTR)
-            + 1 as ::core::ffi::c_int) as UINT;
+        total = (lstrlenW(buffer as LPCWSTR) + 1 as core::ffi::c_int) as UINT;
         if !result.is_null() {
             lstrcpynW(
                 result as LPWSTR,
                 buffer as LPCWSTR,
-                size as ::core::ffi::c_int,
+                size as core::ffi::c_int,
             );
         }
-        WINE_TRACE!("CDM_GETFILEPATH: returning %u %s\n", total, debugstr_w(result as *const WCHAR));
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+            != 0
+        {
+            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
+            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
+            ros_dbg_log(
+                __dbcl_0,
+                __dbch_0,
+                b"dll/win32/comdlg32/filedlg.c\0"
+                    as *const u8 as *const core::ffi::c_char,
+                b"FILEDLG95_Handle_GetFilePath\0" as *const u8 as *const core::ffi::c_char,
+                1165 as core::ffi::c_int,
+                b"CDM_GETFILEPATH: returning %u %s\n\0" as *const u8 as *const core::ffi::c_char,
+                total,
+                debugstr_w(result as *const WCHAR),
+            );
+        }
     } else {
         total = WideCharToMultiByte(
             CP_ACP as UINT,
             0 as DWORD,
             buffer as LPCWSTR,
-            -(1 as ::core::ffi::c_int),
-            ::core::ptr::null_mut::<CHAR>(),
-            0 as ::core::ffi::c_int,
-            ::core::ptr::null::<CHAR>(),
-            ::core::ptr::null_mut::<BOOL>(),
+            -(1 as core::ffi::c_int),
+            core::ptr::null_mut(),
+            0 as core::ffi::c_int,
+            core::ptr::null(),
+            core::ptr::null_mut(),
         ) as UINT;
         if total as DWORD <= size {
             WideCharToMultiByte(
                 CP_ACP as UINT,
                 0 as DWORD,
                 buffer as LPCWSTR,
-                -(1 as ::core::ffi::c_int),
+                -(1 as core::ffi::c_int),
                 result as LPSTR,
-                size as ::core::ffi::c_int,
-                ::core::ptr::null::<CHAR>(),
-                ::core::ptr::null_mut::<BOOL>(),
+                size as core::ffi::c_int,
+                core::ptr::null(),
+                core::ptr::null_mut(),
             );
         }
-        WINE_TRACE!("CDM_GETFILEPATH: returning %u %s\n", total, debugstr_a(result as *const ::core::ffi::c_char));
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+            != 0
+        {
+            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
+            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
+            ros_dbg_log(
+                __dbcl_1,
+                __dbch_1,
+                b"dll/win32/comdlg32/filedlg.c\0"
+                    as *const u8 as *const core::ffi::c_char,
+                b"FILEDLG95_Handle_GetFilePath\0" as *const u8 as *const core::ffi::c_char,
+                1171 as core::ffi::c_int,
+                b"CDM_GETFILEPATH: returning %u %s\n\0" as *const u8 as *const core::ffi::c_char,
+                total,
+                debugstr_a(result as *const core::ffi::c_char),
+            );
+        }
     }
-    heap_free(buffer as *mut ::core::ffi::c_void);
+
+    heap_free(filename as *mut core::ffi::c_void);
+    heap_free(buffer as *mut core::ffi::c_void);
     return total as INT_PTR;
 }
 
-unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(
-    mut hwnd: HWND,
-    mut uMsg: UINT,
-    mut wParam: WPARAM,
-    mut lParam: LPARAM,
-) -> INT_PTR {
-    let mut fodInfos: *mut FileOpenDlgInfos = get_filedlg_infoptr(hwnd);
+unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(hwnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> INT_PTR {
+    let fodInfos: *mut FileOpenDlgInfos = get_filedlg_infoptr(hwnd);
     let mut lpstrPath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut retval: INT_PTR = 0;
+
     if fodInfos.is_null() {
         return FALSE as INT_PTR;
     }
+
     match uMsg {
         CDM_GETFILEPATH => {
             retval = FILEDLG95_Handle_GetFilePath(hwnd, wParam as UINT as DWORD, lParam as LPVOID);
         }
         CDM_GETFOLDERPATH => {
-            WINE_TRACE!("CDM_GETFOLDERPATH:\n");
+            if (*__wine_dbch___default).flags as ::core::ffi::c_int
+                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
+                != 0
+            {
+                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+                ros_dbg_log(
+                    __dbcl,
+                    __dbch,
+                    b"dll/win32/comdlg32/filedlg.c\0"
+                        as *const u8 as *const ::core::ffi::c_char,
+                    b"FILEDLG95_HandleCustomDialogMessages\0" as *const u8
+                        as *const ::core::ffi::c_char,
+                    1198 as ::core::ffi::c_int,
+                    b"CDM_GETFOLDERPATH:\n\0" as *const u8 as *const ::core::ffi::c_char,
+                );
+            }
             COMDLG32_GetDisplayNameOf(
                 (*fodInfos).ShellInfos.pidlAbsCurrent as LPCITEMIDLIST,
                 &raw mut lpstrPath as LPWSTR,
@@ -1508,7 +1630,23 @@ unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(
             }
         }
         CDM_GETSPEC => {
-            WINE_TRACE!("CDM_GETSPEC:\n");
+            if (*__wine_dbch___default).flags as ::core::ffi::c_int
+                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
+                != 0
+            {
+                let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
+                let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
+                ros_dbg_log(
+                    __dbcl_0,
+                    __dbch_0,
+                    b"dll/win32/comdlg32/filedlg.c\0"
+                        as *const u8 as *const ::core::ffi::c_char,
+                    b"FILEDLG95_HandleCustomDialogMessages\0" as *const u8
+                        as *const ::core::ffi::c_char,
+                    1218 as ::core::ffi::c_int,
+                    b"CDM_GETSPEC:\n\0" as *const u8 as *const ::core::ffi::c_char,
+                );
+            }
             retval = (SendMessageW(
                 (*fodInfos).DlgInfos.hwndFileName,
                 WM_GETTEXTLENGTH as UINT,
@@ -1534,8 +1672,41 @@ unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(
             }
         }
         CDM_SETCONTROLTEXT => {
-            WINE_TRACE!("CDM_SETCONTROLTEXT:\n");
+            if (*__wine_dbch___default).flags as ::core::ffi::c_int
+                & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
+                != 0
+            {
+                let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
+                let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
+                ros_dbg_log(
+                    __dbcl_1,
+                    __dbch_1,
+                    b"dll/win32/comdlg32/filedlg.c\0"
+                        as *const u8 as *const ::core::ffi::c_char,
+                    b"FILEDLG95_HandleCustomDialogMessages\0" as *const u8
+                        as *const ::core::ffi::c_char,
+                    1230 as ::core::ffi::c_int,
+                    b"CDM_SETCONTROLTEXT:\n\0" as *const u8 as *const ::core::ffi::c_char,
+                );
+            }
             if lParam != 0 {
+                if wParam == edt1 as WPARAM {
+                    if (*fodInfos).unicode != 0 {
+                        SendMessageW(
+                            (*fodInfos).DlgInfos.hwndFileName,
+                            WM_SETTEXT as UINT,
+                            0 as WPARAM,
+                            lParam,
+                        );
+                    } else {
+                        SendMessageA(
+                            (*fodInfos).DlgInfos.hwndFileName,
+                            WM_SETTEXT as UINT,
+                            0 as WPARAM,
+                            lParam,
+                        );
+                    }
+                }
                 if (*fodInfos).unicode != 0 {
                     SetDlgItemTextW(
                         hwnd,
@@ -1553,9 +1724,8 @@ unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(
             retval = TRUE as INT_PTR;
         }
         CDM_HIDECONTROL => {
-            /* MSDN states that it should fail for not OFN_EXPLORER case */
-            if (*(*fodInfos).ofnInfos).Flags & OFN_EXPLORER as DWORD != 0 {
-                let mut control: HWND = GetDlgItem(hwnd, wParam as ::core::ffi::c_int);
+            if ((*(*fodInfos).ofnInfos).Flags & (OFN_EXPLORER as DWORD)) != 0 {
+                let control: HWND = GetDlgItem(hwnd, wParam as ::core::ffi::c_int);
                 if !control.is_null() {
                     ShowWindow(control, SW_HIDE as ::core::ffi::c_int);
                 }
@@ -1565,30 +1735,32 @@ unsafe extern "C" fn FILEDLG95_HandleCustomDialogMessages(
             }
         }
         CDM_SETDEFEXT => {
-            let mut olddefext: LPWSTR = (*fodInfos).defext as LPWSTR;
-            (*fodInfos).defext = ::core::ptr::null::<WCHAR>();
+            let olddefext: LPWSTR = (*fodInfos).defext as LPWSTR;
+            (*fodInfos).defext = ::core::ptr::null_mut::<WCHAR>();
+
             if (*fodInfos).unicode != 0 {
-                let mut pszExt: LPCWSTR = lParam as LPCWSTR;
+                let pszExt: LPCWSTR = lParam as LPCWSTR;
                 if !pszExt.is_null() {
-                    let mut cchExt: INT = lstrlenW(pszExt) as INT;
+                    let cchExt: INT = lstrlenW(pszExt) as INT;
                     (*fodInfos).defext = heap_alloc(
-                        (((cchExt as ::core::ffi::c_int + 1 as ::core::ffi::c_int) as SIZE_T)
-                            .wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
+                        ((cchExt as ::core::ffi::c_int + 1 as ::core::ffi::c_int) as size_t)
+                            .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
                     ) as LPCWSTR;
                     lstrcpyW((*fodInfos).defext as LPWSTR, pszExt);
                 }
             } else {
-                let mut pszExt_0: LPCSTR = lParam as LPCSTR;
+                let pszExt_0: LPCSTR = lParam as LPCSTR;
                 if !pszExt_0.is_null() {
                     (*fodInfos).defext =
                         heap_strdupAtoW(pszExt_0 as *const ::core::ffi::c_char) as LPCWSTR;
                 }
             }
+
             heap_free(olddefext as *mut ::core::ffi::c_void);
         }
         _ => {
             if uMsg >= CDM_FIRST as UINT && uMsg <= CDM_LAST as UINT {
-                WINE_FIXME!("message CDM_FIRST+%04x not implemented\n", uMsg.wrapping_sub(CDM_FIRST as UINT));
+                FIXME!("message CDM_FIRST+%04x not implemented\n", uMsg.wrapping_sub(CDM_FIRST as UINT));
             }
             return FALSE as INT_PTR;
         }
@@ -4532,22 +4704,22 @@ unsafe extern "C" fn FILEDLG95_unixfs_is_rooted_at_desktop() -> BOOL {
 }
 
 unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
-    let mut psfRoot: *mut IShellFolder = core::ptr::null_mut::<IShellFolder>();
-    let mut psfDrives: *mut IShellFolder = core::ptr::null_mut::<IShellFolder>();
-    let mut lpeRoot: *mut IEnumIDList = core::ptr::null_mut::<IEnumIDList>();
-    let mut lpeDrives: *mut IEnumIDList = core::ptr::null_mut::<IEnumIDList>();
-    let mut pidlDrives: LPITEMIDLIST = core::ptr::null_mut::<ITEMIDLIST>();
-    let mut pidlTmp: LPITEMIDLIST = core::ptr::null_mut::<ITEMIDLIST>();
-    let mut pidlTmp1: LPITEMIDLIST = core::ptr::null_mut::<ITEMIDLIST>();
-    let mut pidlAbsTmp: LPITEMIDLIST = core::ptr::null_mut::<ITEMIDLIST>();
-    let mut hdc: HDC = core::ptr::null_mut::<HDC__>();
+    let mut psfRoot: *mut IShellFolder = core::ptr::null_mut();
+    let mut psfDrives: *mut IShellFolder = core::ptr::null_mut();
+    let mut lpeRoot: *mut IEnumIDList = core::ptr::null_mut();
+    let mut lpeDrives: *mut IEnumIDList = core::ptr::null_mut();
+    let mut pidlDrives: LPITEMIDLIST = core::ptr::null_mut();
+    let mut pidlTmp: LPITEMIDLIST = core::ptr::null_mut();
+    let mut pidlTmp1: LPITEMIDLIST = core::ptr::null_mut();
+    let mut pidlAbsTmp: LPITEMIDLIST = core::ptr::null_mut();
+    let mut hdc: HDC = core::ptr::null_mut();
     let mut tm: TEXTMETRICW = core::mem::zeroed();
-    let mut liInfos: *mut LookInInfos =
-        heap_alloc_zero((core::mem::size_of::<LookInInfos>() as SIZE_T) as _) as *mut LookInInfos;
+    let liInfos: *mut LookInInfos =
+        heap_calloc((1 as usize) as _, (core::mem::size_of::<LookInInfos>() as usize) as _) as *mut LookInInfos;
 
-    (*liInfos).iMaxIndentation = 0 as ::core::ffi::c_int;
+    (*liInfos).iMaxIndentation = 0 as core::ffi::c_int;
 
-    SetPropA(hwndCombo, &raw const LookInInfosStr as LPCSTR, liInfos as HANDLE);
+    SetPropA(hwndCombo, LookInInfosStr.as_ptr() as LPCSTR, liInfos as HANDLE);
 
     hdc = GetDC(hwndCombo);
     SelectObject(
@@ -4566,10 +4738,10 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
     SendMessageW(
         hwndCombo,
         CB_SETITEMHEIGHT as UINT,
-        -(1 as ::core::ffi::c_int) as WPARAM,
+        -(1 as core::ffi::c_int) as WPARAM,
         max!(
             tm.tmHeight,
-            GetSystemMetrics(SM_CYSMICON as ::core::ffi::c_int) as LONG,
+            GetSystemMetrics(SM_CYSMICON as core::ffi::c_int) as LONG,
         ) as LPARAM,
     );
     SendMessageW(
@@ -4578,7 +4750,7 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
         0 as WPARAM,
         max!(
             tm.tmHeight,
-            GetSystemMetrics(SM_CYSMICON as ::core::ffi::c_int) as LONG,
+            GetSystemMetrics(SM_CYSMICON as core::ffi::c_int) as LONG,
         ) as LPARAM,
     );
 
@@ -4593,15 +4765,15 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
     /* Initialise data of Desktop folder */
     SHGetSpecialFolderLocation(
         0 as HWND,
-        CSIDL_DESKTOP as ::core::ffi::c_int,
+        CSIDL_DESKTOP as core::ffi::c_int,
         &raw mut pidlTmp,
     );
-    FILEDLG95_LOOKIN_AddItem(hwndCombo, pidlTmp, LISTEND as ::core::ffi::c_int);
-    ILFree(pidlTmp as PIDLIST_RELATIVE);
+    FILEDLG95_LOOKIN_AddItem(hwndCombo, pidlTmp, LISTEND as core::ffi::c_int);
+    ILFree(pidlTmp);
 
     SHGetSpecialFolderLocation(
         0 as HWND,
-        CSIDL_DRIVES as ::core::ffi::c_int,
+        CSIDL_DRIVES as core::ffi::c_int,
         &raw mut pidlDrives,
     );
 
@@ -4624,22 +4796,18 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
                     core::ptr::null_mut::<ULONG>(),
                 )
             {
-                FILEDLG95_LOOKIN_AddItem(hwndCombo, pidlTmp, LISTEND as ::core::ffi::c_int);
+                FILEDLG95_LOOKIN_AddItem(hwndCombo, pidlTmp, LISTEND as core::ffi::c_int);
 
                 /* If the unixfs extension is rooted, we don't expand the drives by default */
                 if FILEDLG95_unixfs_is_rooted_at_desktop() == 0 {
                     /* special handling for CSIDL_DRIVES */
-                    if ILIsEqual(
-                        pidlTmp as PCIDLIST_ABSOLUTE,
-                        pidlDrives as PCIDLIST_ABSOLUTE,
-                    ) != 0
-                    {
+                    if ILIsEqual(pidlTmp as PCIDLIST_ABSOLUTE, pidlDrives as PCIDLIST_ABSOLUTE) != 0 {
                         if IShellFolder_BindToObject(
                             psfRoot,
                             pidlTmp as PCUIDLIST_RELATIVE,
                             core::ptr::null_mut::<IBindCtx>(),
                             &raw const IID_IShellFolder,
-                            &raw mut psfDrives as *mut *mut ::core::ffi::c_void,
+                            &raw mut psfDrives as *mut *mut core::ffi::c_void,
                         ) >= 0 as HRESULT
                         {
                             /* enumerate the drives */
@@ -4665,7 +4833,7 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_Init(hwndCombo: HWND) {
                                     FILEDLG95_LOOKIN_AddItem(
                                         hwndCombo,
                                         pidlAbsTmp,
-                                        LISTEND as ::core::ffi::c_int,
+                                        LISTEND as core::ffi::c_int,
                                     );
                                     ILFree(pidlAbsTmp as PIDLIST_RELATIVE);
                                     ILFree(pidlTmp1 as PIDLIST_RELATIVE);
@@ -4872,30 +5040,38 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_OnCommand(mut hwnd: HWND, mut wNotifyCode:
     return (FALSE) as BOOL;
 }
 
-unsafe extern "C" fn FILEDLG95_LOOKIN_AddItem(
-    mut hwnd: HWND,
-    mut pidl: LPITEMIDLIST,
-    mut iInsertId: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    let mut pidlNext: LPITEMIDLIST = ::core::ptr::null_mut::<ITEMIDLIST>();
-    let mut sfi: SHFILEINFOW = _SHFILEINFOW {
-        hIcon: ::core::ptr::null_mut::<HICON__>(),
-        iIcon: 0,
-        dwAttributes: 0,
-        szDisplayName: [0; 260],
-        szTypeName: [0; 80],
-    };
-    let mut tmpFolder: *mut SFOLDER = ::core::ptr::null_mut::<SFOLDER>();
-    let mut liInfos: *mut LookInInfos = ::core::ptr::null_mut::<LookInInfos>();
-    WINE_TRACE!("%p, %p, %d\n", hwnd, pidl, iInsertId);
+unsafe extern "C" fn FILEDLG95_LOOKIN_AddItem(hwnd: HWND, pidl: LPITEMIDLIST, iInsertId: core::ffi::c_int) -> core::ffi::c_int {
+    let mut pidlNext: LPITEMIDLIST;
+    let mut sfi: SHFILEINFOW = core::mem::zeroed();
+    let mut tmpFolder: *mut SFOLDER;
+    let mut liInfos: *mut LookInInfos;
+    if (*__wine_dbch___default).flags as core::ffi::c_int
+        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+        != 0
+    {
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl,
+            __dbch,
+            b"dll/win32/comdlg32/filedlg.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"FILEDLG95_LOOKIN_AddItem\0" as *const u8 as *const core::ffi::c_char,
+            4118 as core::ffi::c_int,
+            b"%p, %p, %d\n\0" as *const u8 as *const core::ffi::c_char,
+            hwnd,
+            pidl,
+            iInsertId,
+        );
+    }
     if pidl.is_null() {
         return -1;
     }
-    liInfos = GetPropA(hwnd, &raw const LookInInfosStr as LPCSTR) as *mut LookInInfos;
+    liInfos = GetPropA(hwnd, LookInInfosStr.as_ptr() as LPCSTR) as *mut LookInInfos;
     if liInfos.is_null() {
         return -1;
     }
-    tmpFolder = heap_alloc_zero((::core::mem::size_of::<SFOLDER>() as SIZE_T) as _) as *mut SFOLDER;
+    tmpFolder = heap_calloc((1 as size_t) as _, (core::mem::size_of::<SFOLDER>() as size_t) as _) as *mut SFOLDER;
     (*tmpFolder).m_iIndent = 0;
     pidlNext = pidl;
     loop {
@@ -4914,29 +5090,63 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_AddItem(
         pidl as LPCWSTR,
         0 as DWORD,
         &raw mut sfi,
-        ::core::mem::size_of::<SHFILEINFOW>() as UINT,
+        core::mem::size_of::<SHFILEINFOW>() as UINT,
         (SHGFI_DISPLAYNAME | SHGFI_PIDL | SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED) as UINT,
     );
-    WINE_TRACE!("-- Add %s attr=0x%08lx\n", debugstr_w(&raw mut sfi.szDisplayName as *mut WCHAR), sfi.dwAttributes);
-    if (sfi.dwAttributes & SFGAO_FILESYSANCESTOR as DWORD) != 0
-        || (sfi.dwAttributes & SFGAO_FILESYSTEM as DWORD) != 0
+    if (*__wine_dbch___default).flags as core::ffi::c_int
+        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+        != 0
     {
-        let mut iItemID: ::core::ffi::c_int = 0;
-        WINE_TRACE!("-- Add %s at %u\n", debugstr_w(&raw mut sfi.szDisplayName as *mut WCHAR), (*tmpFolder).m_iIndent);
+        let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
+        let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
+        ros_dbg_log(
+            __dbcl_0,
+            __dbch_0,
+            b"dll/win32/comdlg32/filedlg.c\0"
+                as *const u8 as *const core::ffi::c_char,
+            b"FILEDLG95_LOOKIN_AddItem\0" as *const u8 as *const core::ffi::c_char,
+            4148 as core::ffi::c_int,
+            b"-- Add %s attr=0x%08lx\n\0" as *const u8 as *const core::ffi::c_char,
+            debugstr_w(core::ptr::addr_of_mut!(sfi.szDisplayName).cast()),
+            sfi.dwAttributes,
+        );
+    }
+    if (sfi.dwAttributes & (SFGAO_FILESYSANCESTOR as DWORD)) != 0
+        || (sfi.dwAttributes & (SFGAO_FILESYSTEM as DWORD)) != 0
+    {
+        let mut iItemID: core::ffi::c_int = 0;
+        if (*__wine_dbch___default).flags as core::ffi::c_int
+            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
+            != 0
+        {
+            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
+            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
+            ros_dbg_log(
+                __dbcl_1,
+                __dbch_1,
+                b"dll/win32/comdlg32/filedlg.c\0"
+                    as *const u8 as *const core::ffi::c_char,
+                b"FILEDLG95_LOOKIN_AddItem\0" as *const u8 as *const core::ffi::c_char,
+                4154 as core::ffi::c_int,
+                b"-- Add %s at %u\n\0" as *const u8 as *const core::ffi::c_char,
+                debugstr_w(core::ptr::addr_of_mut!(sfi.szDisplayName).cast()),
+                (*tmpFolder).m_iIndent,
+            );
+        }
         if iInsertId < 0 {
             iItemID = SendMessageW(
                 hwnd,
                 CB_ADDSTRING as UINT,
                 0 as WPARAM,
-                &raw mut sfi.szDisplayName as *mut WCHAR as LPARAM,
-            ) as ::core::ffi::c_int;
+                core::ptr::addr_of_mut!(sfi.szDisplayName) as *mut WCHAR as LPARAM,
+            ) as core::ffi::c_int;
         } else {
             iItemID = SendMessageW(
                 hwnd,
                 CB_INSERTSTRING as UINT,
                 iInsertId as WPARAM,
-                &raw mut sfi.szDisplayName as *mut WCHAR as LPARAM,
-            ) as ::core::ffi::c_int;
+                core::ptr::addr_of_mut!(sfi.szDisplayName) as *mut WCHAR as LPARAM,
+            ) as core::ffi::c_int;
         }
         SendMessageW(
             hwnd,
@@ -4947,7 +5157,7 @@ unsafe extern "C" fn FILEDLG95_LOOKIN_AddItem(
         return iItemID;
     }
     ILFree((*tmpFolder).pidlItem as PIDLIST_RELATIVE);
-    heap_free(tmpFolder as *mut ::core::ffi::c_void);
+    heap_free(tmpFolder as *mut core::ffi::c_void);
     return -1;
 }
 
@@ -5148,38 +5358,46 @@ pub unsafe extern "C" fn FILEDLG95_FILENAME_FillFromSelection(hwnd: HWND) {
     let mut cida: LPIDA = core::ptr::null_mut();
     let mut formatetc: FORMATETC = get_def_format();
 
-    if (IDataObject_GetData((*fodInfos).Shell.FOIDataObject, core::ptr::addr_of_mut!(formatetc), core::ptr::addr_of_mut!(medium))) < 0 {
+    if IDataObject_GetData(
+        (*fodInfos).Shell.FOIDataObject,
+        &mut formatetc,
+        &mut medium,
+    ) < 0
+    {
         return;
     }
 
     cida = GlobalLock(medium.__bindgen_anon_1.hGlobal) as LPIDA;
     nFileSelected = (*cida).cidl;
 
-    /* Allocate a buffer */
-    nAllFilesMaxLength = MAX_PATH + 3;
-    lpstrAllFiles = heap_alloc_zero(((nAllFilesMaxLength as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _) as LPWSTR;
-
+    nAllFilesMaxLength = (MAX_PATH + 3) as UINT;
     'ret: {
+        lpstrAllFiles = heap_alloc(
+            (nAllFilesMaxLength as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
+        ) as LPWSTR;
         if lpstrAllFiles.is_null() {
             break 'ret;
         }
 
-        /* Loop through the selection, handle only files (not folders) */
-        nFileToOpen = 0;
+        nFileToOpen = 0 as UINT;
         while nFileToOpen < nFileSelected {
-            pidl = (cida as LPBYTE).offset(
-                *(core::ptr::addr_of_mut!((*cida).aoffset) as *mut UINT)
-                    .offset(nFileToOpen.wrapping_add(1) as isize) as isize,
+            pidl = (cida as LPBYTE).add(
+                *(&raw mut (*cida).aoffset as *mut UINT)
+                    .add(nFileToOpen.wrapping_add(1) as usize)
+                    as usize,
             ) as LPITEMIDLIST;
             if !pidl.is_null() {
                 if IsPidlFolder((*fodInfos).Shell.FOIShellFolder, pidl) == 0 {
-                    if nAllFilesLength.wrapping_add(MAX_PATH).wrapping_add(3) > nAllFilesMaxLength {
+                    if nAllFilesLength
+                        .wrapping_add(MAX_PATH)
+                        .wrapping_add(3)
+                        > nAllFilesMaxLength
+                    {
                         nAllFilesMaxLength = nAllFilesMaxLength.wrapping_mul(2);
-                        lpstrTmp = HeapReAlloc(
-                            GetProcessHeap(),
-                            HEAP_ZERO_MEMORY as DWORD,
-                            lpstrAllFiles as PVOID,
-                            (nAllFilesMaxLength as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T),
+                        lpstrTmp = heap_realloc(
+                            lpstrAllFiles as *mut core::ffi::c_void,
+                            (nAllFilesMaxLength as usize)
+                                .wrapping_mul(core::mem::size_of::<WCHAR>()),
                         ) as LPWSTR;
                         if lpstrTmp.is_null() {
                             break 'ret;
@@ -5187,102 +5405,49 @@ pub unsafe extern "C" fn FILEDLG95_FILENAME_FillFromSelection(hwnd: HWND) {
                         lpstrAllFiles = lpstrTmp;
                     }
                     nFiles = nFiles.wrapping_add(1);
-                    let fresh21 = nAllFilesLength;
+                    *lpstrAllFiles.add(nAllFilesLength as usize) = '"' as WCHAR;
                     nAllFilesLength = nAllFilesLength.wrapping_add(1);
-                    *lpstrAllFiles.offset(fresh21 as isize) = '"' as WCHAR;
                     GetName(
-                        (*fodInfos).Shell.FOIShellFolder as LPSHELLFOLDER,
+                        (*fodInfos).Shell.FOIShellFolder,
                         pidl,
                         (SHGDN_INFOLDER | SHGDN_FORPARSING) as DWORD,
-                        lpstrAllFiles.offset(nAllFilesLength as isize),
+                        lpstrAllFiles.add(nAllFilesLength as usize),
                     );
-                    nThisFileLength = lstrlenW(lpstrAllFiles.offset(nAllFilesLength as isize) as LPCWSTR) as UINT;
+                    nThisFileLength = lstrlenW(
+                        lpstrAllFiles.add(nAllFilesLength as usize) as LPCWSTR,
+                    ) as UINT;
                     nAllFilesLength = nAllFilesLength.wrapping_add(nThisFileLength);
-                    let fresh22 = nAllFilesLength;
+                    *lpstrAllFiles.add(nAllFilesLength as usize) = '"' as WCHAR;
                     nAllFilesLength = nAllFilesLength.wrapping_add(1);
-                    *lpstrAllFiles.offset(fresh22 as isize) = '"' as WCHAR;
-                    let fresh23 = nAllFilesLength;
+                    *lpstrAllFiles.add(nAllFilesLength as usize) = ' ' as WCHAR;
                     nAllFilesLength = nAllFilesLength.wrapping_add(1);
-                    *lpstrAllFiles.offset(fresh23 as isize) = ' ' as WCHAR;
                 }
             }
             nFileToOpen = nFileToOpen.wrapping_add(1);
         }
 
+        *lpstrAllFiles.add(nAllFilesLength as usize) = 0 as WCHAR;
+
         if nFiles != 0 {
-            /* If there's only one file, use the name as-is without quotes */
             lpstrTmp = lpstrAllFiles;
             if nFiles == 1 {
-                lpstrTmp = lpstrTmp.offset(1 as isize);
-                *lpstrTmp.offset(nThisFileLength as isize) = 0 as WCHAR;
+                lpstrTmp = lpstrTmp.add(1 as usize);
+                *lpstrTmp.add(nThisFileLength as usize) = 0 as WCHAR;
             }
             SetWindowTextW((*fodInfos).DlgInfos.hwndFileName, lpstrTmp as LPCWSTR);
-            /* Select the file name like Windows does */
             if filename_is_edit(fodInfos) != 0 {
                 SendMessageW(
                     (*fodInfos).DlgInfos.hwndFileName,
                     EM_SETSEL as UINT,
                     0 as WPARAM,
-                    (-(1)) as LPARAM,
+                    -(1) as LPARAM,
                 );
             }
         }
     }
 
     heap_free(lpstrAllFiles as *mut core::ffi::c_void);
-    COMCTL32_ReleaseStgMedium(medium);
-}
-
-unsafe extern "C" fn COMDLG32_StrRetToStrNW(
-    dest: LPWSTR,
-    len: DWORD,
-    src: LPSTRRET,
-    pidl: *const ITEMIDLIST,
-) -> HRESULT {
-    match (*src).uType {
-        STRRET_WSTR => {
-            lstrcpynW(dest, (*src).__bindgen_anon_1.pOleStr as LPCWSTR, len as i32);
-            CoTaskMemFree((*src).__bindgen_anon_1.pOleStr as LPVOID);
-        }
-        STRRET_CSTR => {
-            if MultiByteToWideChar(
-                CP_ACP as UINT,
-                0 as DWORD,
-                core::ptr::addr_of_mut!((*src).__bindgen_anon_1.cStr) as LPCSTR,
-                -(1 as i32),
-                dest,
-                len as i32,
-            ) == 0
-                && len != 0
-            {
-                *dest.offset(len.wrapping_sub(1 as DWORD) as isize) =
-                    0 as WCHAR;
-            }
-        }
-        STRRET_OFFSET => {
-            if MultiByteToWideChar(
-                CP_ACP as UINT,
-                0 as DWORD,
-                (core::ptr::addr_of!((*pidl).mkid) as LPCSTR).offset((*src).__bindgen_anon_1.uOffset as isize),
-                -(1 as i32),
-                dest,
-                len as i32,
-            ) == 0
-                && len != 0
-            {
-                *dest.offset(len.wrapping_sub(1 as DWORD) as isize) =
-                    0 as WCHAR;
-            }
-        }
-        _ => {
-            FIXME!("unknown type %x!\n", (*src).uType);
-            if len != 0 {
-                *dest = 0 as WCHAR;
-            }
-            return E_FAIL as HRESULT;
-        }
-    }
-    return S_OK as HRESULT;
+    ReleaseStgMedium(&mut medium);
 }
 
 unsafe extern "C" fn FILEDLG95_FILENAME_GetFileNames(
@@ -5312,50 +5477,43 @@ unsafe extern "C" fn FILEDLG95_FILENAME_GetFileNames(
     return nFileCount as ::core::ffi::c_int;
 }
 
-unsafe extern "C" fn COMCTL32_ReleaseStgMedium(mut medium: STGMEDIUM) {
-    if !medium.pUnkForRelease.is_null() {
-        IUnknown_Release(medium.pUnkForRelease);
-    } else {
-        GlobalUnlock(medium.__bindgen_anon_1.hGlobal);
-        GlobalFree(medium.__bindgen_anon_1.hGlobal);
-    }
-}
 #[no_mangle]
-pub unsafe extern "C" fn GetPidlFromDataObject(mut doSelected: *mut IDataObject, mut nPidlIndex: UINT) -> LPITEMIDLIST {
+pub unsafe extern "C" fn GetPidlFromDataObject(doSelected: *mut IDataObject, nPidlIndex: UINT) -> LPITEMIDLIST {
     let mut medium: STGMEDIUM = core::mem::zeroed();
     let mut formatetc: FORMATETC = get_def_format();
-    let mut pidl: LPITEMIDLIST = core::ptr::null_mut::<ITEMIDLIST>();
-    WINE_TRACE!("sv=%p index=%u\n", doSelected, nPidlIndex);
+    let mut pidl: LPITEMIDLIST = core::ptr::null_mut();
+
     if doSelected.is_null() {
-        return core::ptr::null_mut::<ITEMIDLIST>();
+        return core::ptr::null_mut();
     }
-    if IDataObject_GetData(doSelected, &raw mut formatetc, &raw mut medium)
-        >= 0
-    {
-        let mut cida: LPIDA = GlobalLock(medium.__bindgen_anon_1.hGlobal) as LPIDA;
+
+    if IDataObject_GetData(doSelected, &mut formatetc, &mut medium) >= 0 {
+        let cida: LPIDA = GlobalLock(medium.__bindgen_anon_1.hGlobal) as LPIDA;
         if nPidlIndex <= (*cida).cidl {
-            pidl = ILClone((cida as LPBYTE).offset(
-                *(&raw mut (*cida).aoffset as *mut UINT).offset(nPidlIndex as isize) as isize,
-            ) as *mut BYTE as LPITEMIDLIST as PCUIDLIST_RELATIVE)
-                as LPITEMIDLIST;
+            // CIDA is packed: read the offset unaligned rather than through a reference
+            let off = core::ptr::read_unaligned(
+                (core::ptr::addr_of!((*cida).aoffset) as *const UINT).add(nPidlIndex as usize),
+            );
+            let item: LPBYTE = (cida as LPBYTE).add(off as usize);
+            pidl = ILClone(item as LPITEMIDLIST as PCUIDLIST_RELATIVE);
         }
-        COMCTL32_ReleaseStgMedium(medium);
+        ReleaseStgMedium(&mut medium);
     }
-    return pidl;
+
+    pidl
 }
 
 unsafe extern "C" fn GetNumSelected(doSelected: *mut IDataObject) -> UINT {
     let mut retVal: UINT = 0;
     let mut medium: STGMEDIUM = core::mem::zeroed();
     let mut formatetc: FORMATETC = get_def_format();
-    WINE_TRACE!("sv=%p\n", doSelected);
     if doSelected.is_null() {
         return 0;
     }
-    if IDataObject_GetData(doSelected, core::ptr::addr_of_mut!(formatetc), core::ptr::addr_of_mut!(medium)) >= 0 {
-        let mut cida: LPIDA = GlobalLock(medium.__bindgen_anon_1.hGlobal) as LPIDA;
+    if (IDataObject_GetData(doSelected, &mut formatetc, &mut medium)) >= 0 {
+        let cida: LPIDA = GlobalLock(medium.__bindgen_anon_1.hGlobal) as LPIDA;
         retVal = (*cida).cidl;
-        COMCTL32_ReleaseStgMedium(medium);
+        ReleaseStgMedium(&mut medium);
         return retVal;
     }
     return 0;
@@ -5367,19 +5525,16 @@ unsafe extern "C" fn GetName(
     mut dwFlags: DWORD,
     mut lpstrFileName: LPWSTR,
 ) -> HRESULT {
-    let mut str: STRRET = _STRRET {
-        uType: 0,
-        __bindgen_anon_1: _STRRET__bindgen_ty_1 { pOleStr: ::core::ptr::null_mut::<WCHAR>(),
-        },
-    };
-    let mut hRes: HRESULT = 0;
-    WINE_TRACE!("sf=%p pidl=%p\n", lpsf, pidl);
+    let mut str: STRRET = core::mem::zeroed();
+    let mut hRes: HRESULT;
+
     if lpsf.is_null() {
         SHGetDesktopFolder(&raw mut lpsf);
         hRes = GetName(lpsf, pidl, dwFlags, lpstrFileName);
         IShellFolder_Release(lpsf as *mut IShellFolder);
         return hRes;
     }
+
     hRes = IShellFolder_GetDisplayNameOf(
         lpsf as *mut IShellFolder,
         pidl as PCUITEMID_CHILD,
@@ -5387,11 +5542,11 @@ unsafe extern "C" fn GetName(
         &raw mut str,
     );
     if hRes >= 0 {
-        return COMDLG32_StrRetToStrNW(
-            lpstrFileName,
-            MAX_PATH,
+        return StrRetToBufW(
             &raw mut str,
-            pidl as *const ITEMIDLIST,
+            pidl as LPCITEMIDLIST,
+            lpstrFileName,
+            MAX_PATH as UINT,
         );
     }
     return E_FAIL;

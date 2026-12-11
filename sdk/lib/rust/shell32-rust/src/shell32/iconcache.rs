@@ -26,6 +26,9 @@ use crate::wine::shell32_main::{ExtractIconW, IExtractIconW, SHELL_IsShortcut};
 // and `scan_extern_decl_drift` would then have two decls to reconcile. Nothing in this call
 // needs the island spelling — the pointers coerce and the result is only width-compared.
 use crate::win32::FindExecutableW;
+/// shresdef.h's IDI_SHELL_FILE (upstream cb3fc7e5326 renamed it from IDI_SHELL_DOCUMENT;
+/// same id 1). Spelled as the C spells it so scan_res_id_vs_c can match it.
+const IDI_SHELL_FILE: UINT = 1;
 
 // ---- file-scope preamble (translated) ----
 pub const INVALID_INDEX: i32 = -1;
@@ -667,13 +670,13 @@ pub unsafe extern "C" fn SIC_Initialize() -> i32 {
         if ShellBigIconList.is_null() {
             ERR!("Failed to create the big icon list.\n");
         } else {
-            hSm = LoadImageW(shell32_hInstance, MAKEINTRESOURCEW(IDI_SHELL_DOCUMENT),
+            hSm = LoadImageW(shell32_hInstance, MAKEINTRESOURCEW(IDI_SHELL_FILE),
                                 IMAGE_ICON, ShellSmallIconSize, ShellSmallIconSize,
                                 LR_SHARED | LR_DEFAULTCOLOR) as HICON;
             if hSm.is_null() {
                 ERR!("Failed to load small IDI_SHELL_FILE icon!\n");
             } else {
-                hLg = LoadImageW(shell32_hInstance, MAKEINTRESOURCEW(IDI_SHELL_DOCUMENT),
+                hLg = LoadImageW(shell32_hInstance, MAKEINTRESOURCEW(IDI_SHELL_FILE),
                                 IMAGE_ICON, ShellLargeIconSize, ShellLargeIconSize,
                                 LR_SHARED | LR_DEFAULTCOLOR) as HICON;
                 if hLg.is_null() {

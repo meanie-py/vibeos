@@ -26,6 +26,8 @@ pub const NTSTRSAFE_MAX_CCH: usize = 2147483647;
 pub const STATUS_BUFFER_OVERFLOW: NTSTATUS = 0x8000_0005u32 as i32;
 pub const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000Du32 as i32;
 pub const STATUS_SUCCESS: NTSTATUS = 0;
+/// ntstatus.h: `((NTSTATUS)0xC0000095)`, ntintsafe's `INTSAFE_E_ARITHMETIC_OVERFLOW`.
+pub const STATUS_INTEGER_OVERFLOW: NTSTATUS = 0xC000_0095u32 as i32;
 
 /// :3170 `RtlStringLengthWorkerW`.
 pub unsafe fn RtlStringLengthWorkerW(
@@ -700,6 +702,22 @@ macro_rules! RtlStringCchPrintfExA {
     }};
 }
 
+/// intsafe.h:755 `DEFINE_SAFE_MULT_U32(ULongMult, ULONG, ULongLongToULong)` under
+/// ntintsafe.h's `INTSAFE_NAME(name) Rtl##name`: the 64-bit product, narrowed by
+/// `ULongLongToULong`, which stores `ULONG_ERROR` and fails when it does not fit. Like the rest
+/// of this header it is `__forceinline`, so no object in the tree defines it.
+#[inline]
+pub unsafe fn RtlULongMult(Multiplicand: u32, Multiplier: u32, pOutput: *mut u32) -> NTSTATUS {
+    let Result = Multiplicand as u64 * Multiplier as u64;
+    if Result <= u32::MAX as u64 {
+        *pOutput = Result as u32;
+        STATUS_SUCCESS
+    } else {
+        *pOutput = 0xffff_ffff;
+        STATUS_INTEGER_OVERFLOW
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -885,4 +903,12 @@ mod tests {
         assert_eq!(rem, 99);
     }
 
+    #[test]
+    fn ulong_mult_narrows_or_reports_overflow_with_ulong_error() {
+        let mut out = 7u32;
+        assert_eq!(unsafe { RtlULongMult(0x1_0000, 0xffff, &mut out) }, STATUS_SUCCESS);
+        assert_eq!(out, 0xffff_0000);
+        assert_eq!(unsafe { RtlULongMult(0x1_0000, 0x1_0000, &mut out) }, STATUS_INTEGER_OVERFLOW);
+        assert_eq!(out, 0xffff_ffff);
+    }
 }

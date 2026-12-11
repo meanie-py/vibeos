@@ -85,3 +85,12 @@ comctl32-cargo: THEMING_ScrollbarSubclassProc
 # is a fixed one-slot array inside the per-compile args struct (no over-allocation), and
 # the C asserts `extension_count <= ARRAY_SIZE(extensions)` right after filling it. A
 # second extension would overflow in C; here it panics. Correct check; it stays.
+
+d3dwine-cargo: wined3d_adapter_get_decode_profile
+d3dwine-cargo: wined3d_decoder_create
+# NOT a flexible array: `GUID profiles[WINED3D_DECODER_MAX_PROFILE_COUNT]`, a local whose
+# length is the named constant 1 (wined3d_private.h:4520), indexed below the `count` that
+# get_profiles fills (directx.rs wined3d_adapter_get_decode_profile; decoder.rs
+# is_supported_codec, inlined into wined3d_decoder_create). Test 1 (does the C over-allocate?):
+# NO, a stack array. Test 2 (literal 1?): NO, a named constant. A backend reporting more than
+# one profile would overflow in C; here it panics. Correct check; it stays.

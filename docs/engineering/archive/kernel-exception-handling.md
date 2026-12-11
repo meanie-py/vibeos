@@ -10,11 +10,11 @@ across i386, amd64, and arm64 — integrating CPU-exception recovery
 into ordinary Rust `Result`/`Drop` flow.
 
 Companion to:
-- [pseh-elimination.md](archive/pseh-elimination.md) — the validate-first
+- [pseh-elimination.md](pseh-elimination.md) — the validate-first
   strategy this project would *eventually* extend
 - [win32k-pretranslation-audit.md](win32k-pretranslation-audit.md) —
   validates that win32k can ship without this project landing first
-- [archive/win32k-translation-audit.md](archive/win32k-translation-audit.md) — same
+- [archive/win32k-translation-audit.md](win32k-translation-audit.md) — same
 - `qemu/~temp-chat.md` — full pre-consolidation chat with code shapes
 - `qemu/~temp-chat-consolidated.md` §8 — the consolidated 1-week plan
 
@@ -511,7 +511,7 @@ all 3 arches.
 | C-side unwind support | Pure-Rust callers/callees only. C code must not fault inside its calls; if it does, bugcheck stays. Most kernel C is gone (~99.7% Rust); the remaining shims don't fault. |
 | `.eh_frame` registration for dynamically loaded drivers | Static kernel image only for week 1. Drivers come later; needs `__register_frame`-equivalent at driver load. |
 | Performance optimization | Probe push/pop is ~20 instructions; the unwinder is the slow path that only runs on actual faults. Don't optimize until measured. |
-| User-mode exception delivery | Different problem; see [pseh-elimination.md](archive/pseh-elimination.md) and the consolidated audit §5/§9. The kernel already delivers; the user-side dispatcher is DUMMY_PSEH'd. **Toolchain fix, not this project.** |
+| User-mode exception delivery | Different problem; see [pseh-elimination.md](pseh-elimination.md) and the consolidated audit §5/§9. The kernel already delivers; the user-side dispatcher is DUMMY_PSEH'd. **Toolchain fix, not this project.** |
 
 ## Risks and fallbacks
 
@@ -693,7 +693,7 @@ fatal" — already a meaningful safety upgrade.
 - **The actual implementation.** This is a project plan, not a spec.
   Code shapes are illustrative.
 - **User-mode exception delivery.** Separate project; see
-  [pseh-elimination.md](archive/pseh-elimination.md).
+  [pseh-elimination.md](pseh-elimination.md).
 - **Driver hot-reload / driver isolation.** Future work this project
   enables; not in scope here.
 - **C-side unwinding.** Out of scope; we have ~99.7% Rust and the

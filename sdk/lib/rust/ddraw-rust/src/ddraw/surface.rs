@@ -31,18 +31,21 @@ static mut ddraw_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct callback_info2 {
     pub callback: LPDDENUMSURFACESCALLBACK2,
     pub context: *mut core::ffi::c_void,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct callback_info {
     pub callback: LPDDENUMSURFACESCALLBACK,
     pub context: *mut core::ffi::c_void,
 }
 
 const __WINE_DBCL_TRACE: i32 = 3;
+const __WINE_DBCL_FIXME: i32 = 0; // wine/debug.h enum __wine_debug_class
 
 unsafe extern "C" fn impl_from_IDirectDrawGammaControl(
     iface: *mut IDirectDrawGammaControl,
@@ -65,99 +68,90 @@ unsafe extern "C" fn ddraw_gdi_is_front(ddraw: *mut ddraw) -> BOOL {
     } {
         return (FALSE) as BOOL;
     }
-
-    return ((*surface).surface_desc.ddsCaps.dwCaps & DDSCAPS_FRONTBUFFER as DWORD) as BOOL;
+    ((*surface).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE as DWORD) as BOOL
 }
 #[no_mangle]
 pub unsafe extern "C" fn ddraw_surface_update_frontbuffer(
-    surface: *mut ddraw_surface,
+    mut surface: *mut ddraw_surface,
     mut rect: *const RECT,
     mut read: BOOL,
-    swap_interval: ::core::ffi::c_uint,
+    mut swap_interval: ::core::ffi::c_uint,
 ) -> HRESULT {
-    let mut dst_texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut wined3d_texture: *mut wined3d_texture = core::ptr::null_mut();
-    let ddraw: *mut ddraw = (*surface).ddraw;
-    let mut surface_dc: HDC = core::ptr::null_mut();
-    let mut screen_dc: HDC = core::ptr::null_mut();
+    let mut dst_texture: *mut wined3d_texture = core::ptr::null_mut::<wined3d_texture>();
+    let mut wined3d_texture: *mut wined3d_texture = core::ptr::null_mut::<wined3d_texture>();
+    let mut ddraw: *mut ddraw = (*surface).ddraw;
+    let mut surface_dc: HDC = core::ptr::null_mut::<HDC__>();
+    let mut screen_dc: HDC = core::ptr::null_mut::<HDC__>();
     let mut x: ::core::ffi::c_int = 0;
     let mut y: ::core::ffi::c_int = 0;
     let mut w: ::core::ffi::c_int = 0;
     let mut h: ::core::ffi::c_int = 0;
     let mut hr: HRESULT = 0;
     let mut ret: BOOL = 0;
-    let mut r: RECT = core::mem::zeroed();
+    let mut r: RECT = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
 
-    if ((*ddraw).flags & DDRAW_SWAPPED) != 0 && read == 0 {
-        (*ddraw).flags &= !DDRAW_SWAPPED;
-        rect = core::ptr::null();
+    if (*ddraw).flags & DDRAW_SWAPPED as DWORD != 0 && read == 0 {
+        (*ddraw).flags &= !(DDRAW_SWAPPED as DWORD);
+        rect = core::ptr::null::<RECT>();
     }
 
     if rect.is_null() {
         SetRect(
             core::ptr::addr_of_mut!(r),
-            0,
-            0,
-            ((*surface).surface_desc.dwWidth) as i32,
-            ((*surface).surface_desc.dwHeight) as i32,
+            0 as ::core::ffi::c_int,
+            0 as ::core::ffi::c_int,
+            (*surface).surface_desc.dwWidth as ::core::ffi::c_int,
+            (*surface).surface_desc.dwHeight as ::core::ffi::c_int,
         );
-        rect = core::ptr::addr_of!(r);
+        rect = core::ptr::addr_of_mut!(r);
     }
 
-    x = (*rect).left;
-    y = (*rect).top;
-    w = (*rect).right - (*rect).left;
-    h = (*rect).bottom - (*rect).top;
+    x = (*rect).left as ::core::ffi::c_int;
+    y = (*rect).top as ::core::ffi::c_int;
+    w = ((*rect).right - (*rect).left) as ::core::ffi::c_int;
+    h = ((*rect).bottom - (*rect).top) as ::core::ffi::c_int;
 
-    if w <= 0 || h <= 0 {
-        return DD_OK;
+    if w <= 0 as ::core::ffi::c_int || h <= 0 as ::core::ffi::c_int {
+        return DD_OK as HRESULT;
     }
 
-    if read == 0 && ((TRACE_ON!(__wine_dbch_fps)) != 0) {
-        let time: DWORD = GetTickCount();
+    if read == 0 && (TRACE_ON!(__wine_dbch_fps) != 0) {
+        let mut time: DWORD = GetTickCount();
         (*ddraw).frames = (*ddraw).frames.wrapping_add(1);
 
         /* every 1.5 seconds */
-        if time.wrapping_sub((*ddraw).prev_frame_time) > 1500 {
-            WINE_TRACE_!(__wine_dbch_fps,
-                "%p @ approx %.2ffps\n",
-                ddraw,
-                1000.0f64 * (*ddraw).frames as f64
-                    / time.wrapping_sub((*ddraw).prev_frame_time) as f64
-            );
+        if time.wrapping_sub((*ddraw).prev_frame_time) > 1500 as DWORD {
+            WINE_TRACE_!(__wine_dbch_fps, "%p @ approx %.2ffps\n", ddraw, 1000.0f64 * (*ddraw).frames as ::core::ffi::c_double
+                    / time.wrapping_sub((*ddraw).prev_frame_time) as ::core::ffi::c_double);
             (*ddraw).prev_frame_time = time;
-            (*ddraw).frames = 0;
+            (*ddraw).frames = 0 as ::core::ffi::c_uint;
         }
     }
 
     /* The interaction between ddraw and GDI drawing is not all that well
-     * documented, and somewhat arcane. In ddraw exclusive mode, GDI draws
-     * seemingly go to the *original* frontbuffer/primary surface, while ddraw
-     * draws/flips go to the *current* frontbuffer surface. The bottom line is
-     * that if the current frontbuffer is not the GDI frontbuffer, and there's
-     * e.g. a popup window in front of the ddraw swapchain window, we can't
-     * use wined3d_swapchain_present() to get the ddraw contents to the screen
-     * while in exclusive mode, since it would get obscured by the popup
-     * window. On the other hand, if the current frontbuffer *is* the GDI
-     * frontbuffer, that's what's supposed to happen; the popup should obscure
-     * (part of) the ddraw swapchain window.
-     *
-     * This affects the "Deer Hunter" demo, which uses a popup window and GDI
-     * draws to draw part of the user interface. See also the "fswindow"
-     * sample is the DirectX 7 SDK. */
+     * documented, and somewhat arcane. See the original Wine source for the
+     * full rationale behind the following condition. */
     if !(*ddraw).swapchain_window.is_null()
-        && (((*ddraw).cooperative_level & DDSCL_EXCLUSIVE) == 0
+        && ((*ddraw).cooperative_level & DDSCL_EXCLUSIVE as DWORD == 0
             || (*ddraw).swapchain_window == GetForegroundWindow()
             || ddraw_gdi_is_front(ddraw) != 0)
     {
         /* Nothing to do, we control the frontbuffer, or at least the parts we
          * care about. */
         if read != 0 {
-            return DD_OK;
+            return DD_OK as HRESULT;
         }
 
         if swap_interval != 0 {
-            dst_texture = wined3d_swapchain_get_back_buffer((*ddraw).wined3d_swapchain, 0);
+            dst_texture = wined3d_swapchain_get_back_buffer(
+                (*ddraw).wined3d_swapchain,
+                0 as UINT,
+            );
         } else {
             dst_texture = wined3d_swapchain_get_front_buffer((*ddraw).wined3d_swapchain);
         }
@@ -165,32 +159,32 @@ pub unsafe extern "C" fn ddraw_surface_update_frontbuffer(
         hr = wined3d_device_context_blt(
             (*ddraw).immediate_context,
             dst_texture,
-            0,
+            0 as ::core::ffi::c_uint,
             rect,
-            ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ),
+            ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ as ::core::ffi::c_uint),
             (*surface).sub_resource_idx,
             rect,
-            0,
-            core::ptr::null(),
+            0 as ::core::ffi::c_uint,
+            core::ptr::null::<wined3d_blt_fx>(),
             WINED3D_TEXF_POINT,
         );
-        if hr >= 0 && swap_interval != 0 {
+        if hr >= 0 as HRESULT && swap_interval != 0 {
             hr = wined3d_swapchain_present(
                 (*ddraw).wined3d_swapchain,
                 rect,
                 rect,
-                core::ptr::null_mut(),
+                core::ptr::null_mut::<HWND__>(),
                 swap_interval,
-                0,
+                0 as uint32_t,
             );
-            (*ddraw).flags |= DDRAW_SWAPPED;
+            (*ddraw).flags |= DDRAW_SWAPPED as DWORD;
         }
         return hr;
     }
 
     wined3d_texture = ddraw_surface_get_default_texture(
         surface,
-        if read != 0 {
+        (if read != 0 {
             if !rect.is_null() {
                 DDRAW_SURFACE_RW
             } else {
@@ -198,7 +192,7 @@ pub unsafe extern "C" fn ddraw_surface_update_frontbuffer(
             }
         } else {
             DDRAW_SURFACE_READ
-        },
+        }) as ::core::ffi::c_uint,
     );
 
     hr = wined3d_texture_get_dc(
@@ -206,8 +200,11 @@ pub unsafe extern "C" fn ddraw_surface_update_frontbuffer(
         (*surface).sub_resource_idx,
         core::ptr::addr_of_mut!(surface_dc),
     );
-    if hr < 0 {
-        ERR!("Failed to get surface DC, hr %#lx.\n", hr);
+    if hr < 0 as HRESULT {
+        ERR!(
+            b"Failed to get surface DC, hr %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            hr,
+        );
         return hr;
     }
 
@@ -215,48 +212,48 @@ pub unsafe extern "C" fn ddraw_surface_update_frontbuffer(
         wined3d_palette_apply_to_dc((*(*surface).palette).wined3d_palette, surface_dc);
     }
 
-    screen_dc = GetDC(core::ptr::null_mut());
+    screen_dc = GetDC(core::ptr::null_mut::<HWND__>());
     if screen_dc.is_null() {
         wined3d_texture_release_dc(wined3d_texture, (*surface).sub_resource_idx, surface_dc);
-        ERR!("Failed to get screen DC.\n");
-        return E_FAIL;
+        ERR!(b"Failed to get screen DC.\n\0".as_ptr() as *const ::core::ffi::c_char);
+        return E_FAIL as HRESULT;
     }
 
     if read != 0 {
         ret = BitBlt(
             surface_dc,
-            x,
-            y,
-            w,
-            h,
+            x as INT,
+            y as INT,
+            w as INT,
+            h as INT,
             screen_dc,
-            x,
-            y,
-            SRCCOPY,
+            x as INT,
+            y as INT,
+            SRCCOPY as DWORD,
         );
     } else {
         ret = BitBlt(
             screen_dc,
-            x,
-            y,
-            w,
-            h,
+            x as INT,
+            y as INT,
+            w as INT,
+            h as INT,
             surface_dc,
-            x,
-            y,
-            SRCCOPY,
+            x as INT,
+            y as INT,
+            SRCCOPY as DWORD,
         );
     }
 
-    ReleaseDC(core::ptr::null_mut(), screen_dc);
+    ReleaseDC(core::ptr::null_mut::<HWND__>(), screen_dc);
     wined3d_texture_release_dc(wined3d_texture, (*surface).sub_resource_idx, surface_dc);
 
     if ret == 0 {
-        ERR!("Failed to blit to/from screen.\n");
-        return E_FAIL;
+        ERR!(b"Failed to blit to/from screen.\n\0".as_ptr() as *const ::core::ffi::c_char);
+        return E_FAIL as HRESULT;
     }
 
-    return DD_OK;
+    return DD_OK as HRESULT;
 }
 
 unsafe extern "system" fn ddraw_surface7_QueryInterface(iface: *mut IDirectDrawSurface7, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -605,39 +602,39 @@ unsafe extern "C" fn ddraw_surface_set_palette(
 
 unsafe extern "C" fn ddraw_surface_cleanup(surface: *mut ddraw_surface) {
     let mut surf: *mut ddraw_surface = core::ptr::null_mut();
-    let mut i: UINT;
+    let mut i: UINT = 0;
 
-    TRACE!("surface %p.\n", surface);
-
-    /* The refcount test shows that the palette is detached when the surface
-     * is destroyed. */
     ddraw_surface_set_palette(surface, core::ptr::null_mut());
 
-    /* Loop through all complex attached surfaces and destroy them.
-     *
-     * Yet again, only the root can have more than one complexly attached
-     * surface, all the others have a total of one. */
     i = 0;
-    while i < MAX_COMPLEX_ATTACHED {
+    'loop_i: while i < MAX_COMPLEX_ATTACHED {
         if (*surface).complex_array[i as usize].is_null() {
-            break;
+            break 'loop_i;
         }
-
         surf = (*surface).complex_array[i as usize];
-        (*surface).complex_array[i as usize] = core::ptr::null_mut();
-        if (*surf).is_root() == 0 {
-            let texture: *mut ddraw_texture =
-                wined3d_texture_get_parent((*surf).wined3d_texture) as *mut ddraw_texture;
-            let wined3d_device: *mut wined3d_device = (*texture).wined3d_device;
-            let root: *mut ddraw_surface = (*texture).root;
+        while !surf.is_null() && (*surf).is_implicit() == 0 && (*surf).is_flip_chain_start() == 0 {
+            if ddraw_surface_delete_attached_surface(surface, surf, (*surf).attached_iface) < 0 {
+                ERR!(b"ddraw_surface_delete_attached_surface failed.\n\0".as_ptr() as PCHAR);
+                break;
+            }
+            surf = (*surface).complex_array[i as usize];
+        }
+        if !surf.is_null() {
+            (*surface).complex_array[i as usize] = core::ptr::null_mut();
+            if (*surf).is_implicit() != 0 {
+                let texture: *mut ddraw_texture =
+                    wined3d_texture_get_parent((*surf).wined3d_texture) as *mut ddraw_texture;
+                let wined3d_device: *mut wined3d_device = (*texture).wined3d_device;
+                let root: *mut ddraw_surface = (*texture).root;
 
-            ddraw_surface_cleanup(surf);
+                ddraw_surface_cleanup(surf);
 
-            if surf == root {
-                wined3d_device_decref(wined3d_device);
+                if surf == root {
+                    wined3d_device_decref(wined3d_device);
+                }
             }
         }
-        i = i.wrapping_add(1);
+        i += 1;
     }
 
     if !(*surface).device1.is_null() {
@@ -645,17 +642,14 @@ unsafe extern "C" fn ddraw_surface_cleanup(surface: *mut ddraw_surface) {
     }
 
     if (*surface).iface_count > 1 {
-        /* This can happen when a complex surface is destroyed, because the
-         * 2nd surface was addref()ed when the app called
-         * GetAttachedSurface(). */
         WARN!(
-            "Destroying surface %p with refcounts 7: %lu 4: %lu 3: %lu 2: %lu 1: %lu.\n",
+            b"Destroying surface %p with refcounts 7: %lu 4: %lu 3: %lu 2: %lu 1: %lu.\n\0".as_ptr() as PCHAR,
             surface,
             (*surface).ref7,
             (*surface).ref4,
             (*surface).ref3,
             (*surface).ref2,
-            (*surface).ref1
+            (*surface).ref1,
         );
     }
 
@@ -672,37 +666,24 @@ unsafe extern "C" fn ddraw_surface_cleanup(surface: *mut ddraw_surface) {
 unsafe extern "C" fn ddraw_surface_release_iface(This: *mut ddraw_surface) -> ULONG {
     let mut iface_count: ULONG;
 
-    /* Prevent the surface from being destroyed if it's still attached to
-     * another surface. It will be destroyed when the root is destroyed. */
     if (*This).iface_count == 1 && !(*This).attached_iface.is_null() {
         IUnknown_AddRef((*This).attached_iface);
     }
-    iface_count = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*This).iface_count) as *mut LONG,
-    ) as ULONG;
-
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        TRACE!("%p decreasing iface count to %lu.\n", This, iface_count);
-    }
+    iface_count = InterlockedDecrement(core::ptr::addr_of_mut!((*This).iface_count) as *mut LONG) as ULONG;
 
     if iface_count == 0 {
-        let texture: *mut ddraw_texture =
-            wined3d_texture_get_parent((*This).wined3d_texture) as *mut ddraw_texture;
+        let texture: *mut ddraw_texture = wined3d_texture_get_parent((*This).wined3d_texture) as *mut ddraw_texture;
         let wined3d_device: *mut wined3d_device = (*texture).wined3d_device;
         let release_iface: *mut IUnknown = (*This).ifaceToRelease;
 
-        /* Complex attached surfaces are destroyed implicitly when the root is released */
         wined3d_mutex_lock();
-        if (*This).is_root() == 0 {
+        if (*This).is_implicit() != 0 {
             WARN!("(%p) Attempt to destroy a surface that is not a complex root\n", This);
             wined3d_mutex_unlock();
             return iface_count;
         }
-        if ((*This).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0)
-            && ((*(*This).ddraw).flags & DDRAW_RESTORE_MODE != 0)
+        if ((*This).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0
+            && ((*(*This).ddraw).flags & DDRAW_RESTORE_MODE) != 0
             && !(*(*This).ddraw).swapchain_window.is_null()
         {
             RedrawWindow(
@@ -718,12 +699,10 @@ unsafe extern "C" fn ddraw_surface_release_iface(This: *mut ddraw_surface) -> UL
         if !release_iface.is_null() {
             IUnknown_Release(release_iface);
         }
-        /* Release the device only after anything that may reference it (the
-         * wined3d texture and rendertarget view in particular) is released. */
         wined3d_device_decref(wined3d_device);
     }
 
-    return iface_count;
+    iface_count
 }
 
 unsafe extern "system" fn ddraw_surface7_Release(iface: *mut IDirectDrawSurface7) -> ULONG {
@@ -1523,29 +1502,31 @@ unsafe extern "C" fn ddraw_texture_rename_to(
 
 #[no_mangle]
 pub unsafe extern "system" fn ddraw_surface1_Flip(
-    iface: *mut IDirectDrawSurface,
-    src: *mut IDirectDrawSurface,
-    flags: DWORD,
+    mut iface: *mut IDirectDrawSurface,
+    mut src: *mut IDirectDrawSurface,
+    mut flags: DWORD,
 ) -> HRESULT {
     let mut dst_impl: *mut ddraw_surface = impl_from_IDirectDrawSurface(iface);
     let mut src_impl: *mut ddraw_surface = unsafe_impl_from_IDirectDrawSurface(src);
-    let mut dst_ddraw_texture: *mut ddraw_texture = core::ptr::null_mut();
-    let mut src_ddraw_texture: *mut ddraw_texture = core::ptr::null_mut();
-    let mut tmp_rtv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
-    let mut current_rtv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
-    let mut texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut draw_texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut caps: DDSCAPS = DDSCAPS {
-        dwCaps: (DDSCAPS_FLIP) as DWORD,
+    let mut dst_ddraw_texture: *mut ddraw_texture = ::core::ptr::null_mut::<ddraw_texture>();
+    let mut src_ddraw_texture: *mut ddraw_texture = ::core::ptr::null_mut::<ddraw_texture>();
+    let mut tmp_rtv: *mut wined3d_rendertarget_view =
+        ::core::ptr::null_mut::<wined3d_rendertarget_view>();
+    let mut current_rtv: *mut wined3d_rendertarget_view =
+        ::core::ptr::null_mut::<wined3d_rendertarget_view>();
+    let mut texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
+    let mut draw_texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
+    let mut caps: DDSCAPS = _DDSCAPS {
+        dwCaps: DDSCAPS_FLIP,
     };
-    let mut current: *mut IDirectDrawSurface = core::ptr::null_mut();
-    let mut texture_memory: *mut core::ffi::c_void = core::ptr::null_mut();
+    let mut current: *mut IDirectDrawSurface = ::core::ptr::null_mut::<IDirectDrawSurface>();
+    let mut texture_memory: *mut ::core::ffi::c_void =
+        ::core::ptr::null_mut::<::core::ffi::c_void>();
     let mut hr: HRESULT = 0;
 
     if src == iface
-        || ((*dst_impl).surface_desc.ddsCaps.dwCaps
-            & ((DDSCAPS_FRONTBUFFER | DDSCAPS_OVERLAY) as DWORD))
-            == 0
+        || (*dst_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_FRONTBUFFER | DDSCAPS_OVERLAY) == 0
+        || (*dst_impl).surface_desc.ddsCaps.dwCaps & DDSCAPS_FLIP == 0
     {
         return DDERR_NOTFLIPPABLE;
     }
@@ -1556,10 +1537,10 @@ pub unsafe extern "system" fn ddraw_surface1_Flip(
 
     wined3d_mutex_lock();
 
-    if ((*dst_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE as DWORD)) != 0
-        && ((*(*dst_impl).ddraw).cooperative_level & (DDSCL_EXCLUSIVE as DWORD)) == 0
+    if (*dst_impl).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0
+        && (*(*dst_impl).ddraw).cooperative_level & DDSCL_EXCLUSIVE == 0
     {
-        WARN!("Not in exclusive mode.\n");
+        WARN!(b"Not in exclusive mode.\n\0".as_ptr() as *const ::core::ffi::c_char);
         wined3d_mutex_unlock();
         return DDERR_NOEXCLUSIVEMODE;
     }
@@ -1577,12 +1558,13 @@ pub unsafe extern "system" fn ddraw_surface1_Flip(
     if !src_impl.is_null() {
         current = iface;
         while current != src {
-            hr = ddraw_surface1_GetAttachedSurface(current, core::ptr::addr_of_mut!(caps), core::ptr::addr_of_mut!(current));
+            hr = ddraw_surface1_GetAttachedSurface(current, &raw mut caps, &raw mut current);
             if hr < 0 {
                 WARN!(
-                    "Surface %p is not on the same flip chain as surface %p.\n",
+                    b"Surface %p is not on the same flip chain as surface %p.\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
                     src,
-                    iface
+                    iface,
                 );
                 wined3d_mutex_unlock();
                 return DDERR_NOTFLIPPABLE;
@@ -1590,9 +1572,10 @@ pub unsafe extern "system" fn ddraw_surface1_Flip(
             ddraw_surface1_Release(current);
             if current == iface {
                 WARN!(
-                    "Surface %p is not on the same flip chain as surface %p.\n",
+                    b"Surface %p is not on the same flip chain as surface %p.\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
                     src,
-                    iface
+                    iface,
                 );
                 wined3d_mutex_unlock();
                 return DDERR_NOTFLIPPABLE;
@@ -1615,9 +1598,9 @@ pub unsafe extern "system" fn ddraw_surface1_Flip(
     } else {
         current = iface;
         loop {
-            hr = ddraw_surface1_GetAttachedSurface(current, core::ptr::addr_of_mut!(caps), core::ptr::addr_of_mut!(current));
+            hr = ddraw_surface1_GetAttachedSurface(current, &raw mut caps, &raw mut current);
             if hr < 0 {
-                ERR!("Can't find a flip target\n");
+                ERR!(b"Can't find a flip target\n\0".as_ptr() as *const ::core::ffi::c_char);
                 wined3d_mutex_unlock();
                 return DDERR_NOTFLIPPABLE;
             }
@@ -1654,24 +1637,28 @@ pub unsafe extern "system" fn ddraw_surface1_Flip(
         current_rtv,
     );
 
-    if flags
-        & !((DDFLIP_NOVSYNC | DDFLIP_INTERVAL2 | DDFLIP_INTERVAL3 | DDFLIP_INTERVAL4) as DWORD)
-        != 0
+    if flags & !(DDFLIP_NOVSYNC | DDFLIP_INTERVAL2 | DDFLIP_INTERVAL3 | DDFLIP_INTERVAL4) != 0
     {
         static mut once: UINT = 0;
         let fresh = once;
         once = once.wrapping_add(1);
         if fresh == 0 {
-            FIXME!("Ignoring flags %#lx.\n", flags);
+            FIXME!(
+                b"Ignoring flags %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                flags,
+            );
         } else {
-            WARN!("Ignoring flags %#lx.\n", flags);
+            WARN!(
+                b"Ignoring flags %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                flags,
+            );
         }
     }
 
-    if ((*dst_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE as DWORD)) != 0 {
+    if (*dst_impl).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0 {
         hr = ddraw_surface_update_frontbuffer(
             dst_impl,
-            core::ptr::null::<RECT>(),
+            ::core::ptr::null::<RECT>(),
             (FALSE) as BOOL,
             ddraw_swap_interval_from_flags(flags),
         );
@@ -1771,98 +1758,32 @@ unsafe extern "C" fn ddraw_surface_blt(
     filter: wined3d_texture_filter_type,
 ) -> HRESULT {
     let ddraw: *mut ddraw = (*dst_surface).ddraw;
-    let mut colour: wined3d_color = wined3d_color {
-        r: 0.,
-        g: 0.,
-        b: 0.,
-        a: 0.,
-    };
-    let mut wined3d_flags: DWORD = 0;
+    let mut wined3d_flags: DWORD;
 
     if (flags & (DDBLT_COLORFILL as DWORD)) != 0 {
-        let location_flags: ::core::ffi::c_uint = (if !dst_rect.is_null() {
-            DDRAW_SURFACE_RW
-        } else {
-            DDRAW_SURFACE_WRITE
-        }) as ::core::ffi::c_uint;
-
-        wined3d_flags = WINED3DCLEAR_TARGET as DWORD;
-        if (flags & (DDBLT_ASYNC as DWORD)) == 0 {
-            wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS as DWORD;
-        }
-
-        if wined3d_colour_from_ddraw_colour(
-            &raw mut (*dst_surface).surface_desc.__bindgen_anon_5.ddpfPixelFormat,
-            (*dst_surface).palette,
-            fill_colour,
-            &raw mut colour,
-        ) == 0
-        {
-            return DDERR_INVALIDPARAMS as HRESULT;
-        }
-
-        if ((*dst_surface).surface_desc.ddsCaps.dwCaps & (DDSCAPS_SYSTEMMEMORY as DWORD)) != 0 {
-            return wined3d_device_context_clear_sysmem_texture(
-                (*ddraw).immediate_context,
-                ddraw_surface_get_default_texture(dst_surface, location_flags),
-                (*dst_surface).sub_resource_idx,
-                dst_rect,
-                wined3d_flags as ::core::ffi::c_uint,
-                &raw mut colour,
-            );
-        }
-
-        ddraw_surface_get_draw_texture(dst_surface, location_flags);
-        return wined3d_device_context_clear_rendertarget_view(
-            (*ddraw).immediate_context,
-            ddraw_surface_get_rendertarget_view(dst_surface),
+        return ddraw_surface_clear(
+            dst_surface,
             dst_rect,
-            wined3d_flags as ::core::ffi::c_uint,
-            &raw mut colour,
-            0.0f32,
-            0 as ::core::ffi::c_uint,
+            flags,
+            fill_colour,
+            WINED3DCLEAR_TARGET as DWORD,
         );
     }
 
     if (flags & (DDBLT_DEPTHFILL as DWORD)) != 0 {
-        wined3d_flags = WINED3DCLEAR_ZBUFFER as DWORD;
-        if (flags & (DDBLT_ASYNC as DWORD)) == 0 {
-            wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS as DWORD;
-        }
-
-        if wined3d_colour_from_ddraw_colour(
-            &raw mut (*dst_surface).surface_desc.__bindgen_anon_5.ddpfPixelFormat,
-            (*dst_surface).palette,
-            fill_colour,
-            &raw mut colour,
-        ) == 0
-        {
-            return DDERR_INVALIDPARAMS as HRESULT;
-        }
-
-        ddraw_surface_get_draw_texture(
+        return ddraw_surface_clear(
             dst_surface,
-            (if !dst_rect.is_null() {
-                DDRAW_SURFACE_RW
-            } else {
-                DDRAW_SURFACE_WRITE
-            }) as ::core::ffi::c_uint,
-        );
-        return wined3d_device_context_clear_rendertarget_view(
-            (*ddraw).immediate_context,
-            ddraw_surface_get_rendertarget_view(dst_surface),
             dst_rect,
-            wined3d_flags as ::core::ffi::c_uint,
-            ::core::ptr::null::<wined3d_color>(),
-            colour.r,
-            0 as ::core::ffi::c_uint,
+            flags,
+            fill_colour,
+            WINED3DCLEAR_ZBUFFER as DWORD,
         );
     }
 
     wined3d_flags = flags & !(DDBLT_ASYNC as DWORD);
     if (wined3d_flags & !(WINED3D_BLT_MASK as DWORD)) != 0 {
-        FIXME!("Unhandled flags %#lx.\n", flags);
-        return E_NOTIMPL as HRESULT;
+        WINE_FIXME!("Unhandled flags %#lx.\n", flags);
+        return E_NOTIMPL;
     }
 
     if (flags & (DDBLT_ASYNC as DWORD)) == 0 {
@@ -2345,18 +2266,73 @@ unsafe extern "C" fn ddraw_surface_attach_surface(This: *mut ddraw_surface, Surf
     let mut device: *mut d3d_device = core::ptr::null_mut();
 
     if Surf == This {
-        return DDERR_CANNOTATTACHSURFACE; /* unchecked */
+        return DDERR_CANNOTATTACHSURFACE;
     }
 
     wined3d_mutex_lock();
 
+    if surface_attachable_for_flip(Surf) != 0 {
+        if (*This).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE as DWORD) != 0
+            && (*(*This).ddraw).cooperative_level & (DDERR_NOEXCLUSIVEMODE as DWORD) == 0
+        {
+            wined3d_mutex_unlock();
+            return DDERR_NOEXCLUSIVEMODE;
+        }
+        if (*This).complex_array[0 as usize] == Surf {
+            wined3d_mutex_unlock();
+            return DDERR_SURFACEALREADYATTACHED;
+        }
+        if !(*Surf).complex_array[0 as usize].is_null()
+            || (*Surf).surface_desc.dwWidth != (*This).surface_desc.dwWidth
+            || (*Surf).surface_desc.dwHeight != (*This).surface_desc.dwHeight
+            || wined3dformat_from_ddrawformat(&raw mut (*Surf).surface_desc.__bindgen_anon_5.ddpfPixelFormat)
+                as core::ffi::c_uint
+                != wined3dformat_from_ddrawformat(&raw mut (*This).surface_desc.__bindgen_anon_5.ddpfPixelFormat)
+                    as core::ffi::c_uint
+        {
+            wined3d_mutex_unlock();
+            return DDERR_CANNOTATTACHSURFACE;
+        }
+        (*Surf).attach_saved_caps = (*Surf).surface_desc.ddsCaps.dwCaps & !(DDSCAPS_FRONTBUFFER as DWORD);
+        (*Surf).set_is_flip_chain_start(0 as core::ffi::c_uint);
+        (*Surf).surface_desc.ddsCaps.dwCaps |= DDSCAPS_FLIP as DWORD;
+        if (*This).complex_array[0 as usize].is_null() {
+            (*This).set_is_flip_chain_start(1 as core::ffi::c_uint);
+            (*This).complex_array[0 as usize] = Surf;
+            (*Surf).complex_array[0 as usize] = This;
+            (*This).attach_saved_caps = (*This).surface_desc.ddsCaps.dwCaps & !(DDSCAPS_FRONTBUFFER as DWORD);
+            (*This).surface_desc.ddsCaps.dwCaps |= DDSCAPS_FLIP as DWORD;
+            if (*This).surface_desc.ddsCaps.dwCaps
+                & ((DDSCAPS_FRONTBUFFER as DWORD) | (DDSCAPS_BACKBUFFER as DWORD))
+                == 0
+            {
+                (*This).surface_desc.ddsCaps.dwCaps |= DDSCAPS_FRONTBUFFER as DWORD;
+            }
+
+            if (*This).surface_desc.ddsCaps.dwCaps & (DDSCAPS_BACKBUFFER as DWORD) != 0 {
+                (*Surf).surface_desc.ddsCaps.dwCaps |= DDSCAPS_FRONTBUFFER as DWORD;
+            } else {
+                (*Surf).surface_desc.ddsCaps.dwCaps |= DDSCAPS_BACKBUFFER as DWORD;
+            }
+        } else {
+            (*Surf).complex_array[0 as usize] =
+                (*This).complex_array[0 as usize];
+            (*This).complex_array[0 as usize] = Surf;
+        }
+        surface_update_backbuffer_count(This, 1);
+        wined3d_mutex_unlock();
+        return DD_OK;
+    }
+
     /* Check if the surface is already attached somewhere */
     if !(*Surf).next_attached.is_null() || (*Surf).first_attached != Surf {
-        /* TODO: Test for the structure of the manual attachment. Is it a
-         * chain or a list? What happens if one surface is attached to 2
-         * different surfaces? */
-        WARN!("Surface %p is already attached somewhere. next_attached %p, first_attached %p.\n",
-                Surf, (*Surf).next_attached, (*Surf).first_attached);
+        WARN!(
+            b"Surface %p is already attached somewhere. next_attached %p, first_attached %p.\n\0"
+                .as_ptr() as PCHAR,
+            Surf,
+            (*Surf).next_attached,
+            (*Surf).first_attached,
+        );
 
         wined3d_mutex_unlock();
         return DDERR_SURFACEALREADYATTACHED;
@@ -2368,14 +2344,14 @@ unsafe extern "C" fn ddraw_surface_attach_surface(This: *mut ddraw_surface, Surf
     (*This).next_attached = Surf;
 
     /* Check if the WineD3D depth stencil needs updating */
-    device = ((*(*This).ddraw).d3ddevice_list.next as *mut u8).offset(
+    device = ((*(*This).ddraw).d3ddevice_list.next as *mut core::ffi::c_char).offset(
         -(core::mem::offset_of!(d3d_device, ddraw_entry) as isize),
     ) as *mut d3d_device;
     while core::ptr::addr_of_mut!((*device).ddraw_entry)
         != core::ptr::addr_of_mut!((*(*This).ddraw).d3ddevice_list)
     {
         d3d_device_update_depth_stencil(device);
-        device = ((*device).ddraw_entry.next as *mut u8).offset(
+        device = ((*device).ddraw_entry.next as *mut core::ffi::c_char).offset(
             -(core::mem::offset_of!(d3d_device, ddraw_entry) as isize),
         ) as *mut d3d_device;
     }
@@ -2414,37 +2390,36 @@ unsafe extern "system" fn ddraw_surface7_AddAttachedSurface(iface: *mut IDirectD
 unsafe extern "system" fn ddraw_surface4_AddAttachedSurface(iface: *mut IDirectDrawSurface4, attachment: *mut IDirectDrawSurface4) -> HRESULT {
     let surface: *mut ddraw_surface = impl_from_IDirectDrawSurface4(iface);
     let attachment_impl: *mut ddraw_surface = unsafe_impl_from_IDirectDrawSurface4(attachment);
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    /* Tests suggest that
-     * -> offscreen plain surfaces can be attached to other offscreen plain surfaces
-     * -> offscreen plain surfaces can be attached to primaries
-     * -> primaries can be attached to offscreen plain surfaces
-     * -> z buffers can be attached to primaries */
-    if ((*surface).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_OFFSCREENPLAIN) as DWORD) != 0
-        && ((*attachment_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_OFFSCREENPLAIN) as DWORD) != 0
+    if ((*surface).surface_desc.ddsCaps.dwCaps & ((DDSCAPS_PRIMARYSURFACE | DDSCAPS_OFFSCREENPLAIN) as DWORD) != 0)
+        && ((*attachment_impl).surface_desc.ddsCaps.dwCaps & ((DDSCAPS_PRIMARYSURFACE | DDSCAPS_OFFSCREENPLAIN) as DWORD) != 0)
     {
-        /* Sizes have to match */
         if (*attachment_impl).surface_desc.dwWidth != (*surface).surface_desc.dwWidth
             || (*attachment_impl).surface_desc.dwHeight != (*surface).surface_desc.dwHeight
         {
-            WARN!("Surface sizes do not match.\n");
+            WARN!(b"Surface sizes do not match.\n\0".as_ptr() as *const ::core::ffi::c_char);
             return DDERR_CANNOTATTACHSURFACE;
         }
-    } else if ((*surface).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE | DDSCAPS_3DDEVICE) as DWORD) == 0
-        || ((*attachment_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_ZBUFFER) as DWORD) == 0
+    } else if (((*surface).surface_desc.ddsCaps.dwCaps & ((DDSCAPS_PRIMARYSURFACE | DDSCAPS_3DDEVICE) as DWORD)) == 0
+        || ((*attachment_impl).surface_desc.ddsCaps.dwCaps & (DDSCAPS_ZBUFFER as DWORD)) == 0)
+        && !((*surface).version == 1
+            && ((*surface).surface_desc.ddsCaps.dwCaps
+                & ((DDSCAPS_ZBUFFER | DDSCAPS_TEXTURE | DDSCAPS_OVERLAY) as DWORD)) == 0
+            && surface_attachable_for_flip(attachment_impl) != 0)
     {
-        WARN!("Invalid attachment combination.\n");
+        WARN!(b"Invalid attachment combination.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DDERR_CANNOTATTACHSURFACE;
     }
 
-    if ({ hr = ddraw_surface_attach_surface(surface, attachment_impl); hr }) < 0 {
+    hr = ddraw_surface_attach_surface(surface, attachment_impl);
+    if hr < 0 {
         return hr;
     }
 
     (*attachment_impl).attached_iface = attachment as *mut IUnknown;
     IUnknown_AddRef((*attachment_impl).attached_iface);
-    return hr;
+    hr
 }
 unsafe extern "system" fn ddraw_surface3_AddAttachedSurface(
     iface: *mut IDirectDrawSurface3,
@@ -2527,11 +2502,67 @@ unsafe extern "C" fn ddraw_surface_delete_attached_surface(
     attachment: *mut ddraw_surface,
     detach_iface: *mut IUnknown,
 ) -> HRESULT {
-    let mut dsv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
+    let mut dsv: *mut wined3d_rendertarget_view = core::ptr::null_mut::<wined3d_rendertarget_view>();
     let mut prev: *mut ddraw_surface = surface;
-    let mut device: *mut d3d_device = core::ptr::null_mut();
+    let mut device: *mut d3d_device = core::ptr::null_mut::<d3d_device>();
+
+    if attachment.is_null() {
+        return DDERR_CANNOTDETACHSURFACE;
+    }
 
     wined3d_mutex_lock();
+
+    if surface_attachable_for_flip(attachment) != 0 {
+        let mut next: *mut ddraw_surface = core::ptr::null_mut::<ddraw_surface>();
+        if (*surface).version != 1
+            || (*surface).complex_array[0 as usize] != attachment
+        {
+            WARN!(
+                b"backbuffer %p is not attached to %p.\n\0".as_ptr() as PCHAR,
+                attachment,
+                surface,
+            );
+            wined3d_mutex_unlock();
+            return DDERR_SURFACENOTATTACHED;
+        }
+        if (*attachment).is_implicit() != 0 || (*attachment).is_flip_chain_start() != 0 {
+            wined3d_mutex_unlock();
+            WARN!(
+                b"trying to detach non-root attachment %p.\n\0".as_ptr() as PCHAR,
+                attachment,
+            );
+            return DDERR_CANNOTDETACHSURFACE;
+        }
+        assert!(!(*attachment).complex_array[0 as usize].is_null());
+        surface_update_backbuffer_count(surface, -(1));
+        // C: `next = surface->complex_array[0] = attachment->complex_array[0];`
+        (*surface).complex_array[0 as usize] = (*attachment).complex_array[0 as usize];
+        next = (*surface).complex_array[0 as usize];
+        if next == surface {
+            (*surface).set_is_flip_chain_start(0 as ::core::ffi::c_uint);
+            (*surface).complex_array[0 as usize] =
+                core::ptr::null_mut::<ddraw_surface>();
+            (*surface).surface_desc.ddsCaps.dwCaps = (*surface).attach_saved_caps;
+        } else {
+            (*next).surface_desc.ddsCaps.dwCaps &=
+                !((DDSCAPS_FRONTBUFFER | DDSCAPS_BACKBUFFER) as DWORD);
+            if (*attachment).surface_desc.ddsCaps.dwCaps & (DDSCAPS_FRONTBUFFER as DWORD) != 0 {
+                (*surface).surface_desc.ddsCaps.dwCaps |= DDSCAPS_BACKBUFFER as DWORD;
+                (*next).surface_desc.ddsCaps.dwCaps |= DDSCAPS_FRONTBUFFER as DWORD;
+            } else {
+                (*next).surface_desc.ddsCaps.dwCaps |= DDSCAPS_BACKBUFFER as DWORD;
+            }
+        }
+        (*attachment).surface_desc.ddsCaps.dwCaps = (*attachment).attach_saved_caps;
+        (*attachment).complex_array[0 as usize] =
+            core::ptr::null_mut::<ddraw_surface>();
+        IUnknown_Release(detach_iface);
+        (*attachment).attached_iface = core::ptr::null_mut::<IUnknown>();
+
+        wined3d_mutex_unlock();
+        return DD_OK;
+    }
+
     if attachment.is_null() || (*attachment).first_attached != surface || attachment == surface {
         wined3d_mutex_unlock();
         return DDERR_CANNOTDETACHSURFACE;
@@ -2539,30 +2570,31 @@ unsafe extern "C" fn ddraw_surface_delete_attached_surface(
 
     if (*attachment).attached_iface != detach_iface {
         WARN!(
-            "attachment->attach_iface %p != detach_iface %p.\n",
+            b"attachment->attach_iface %p != detach_iface %p.\n\0".as_ptr() as PCHAR,
             (*attachment).attached_iface,
-            detach_iface
+            detach_iface,
         );
         wined3d_mutex_unlock();
         return DDERR_SURFACENOTATTACHED;
     }
 
     /* Remove MIPMAPSUBLEVEL if this seemed to be one */
-    if ((*surface).surface_desc.ddsCaps.dwCaps
+    if (*surface).surface_desc.ddsCaps.dwCaps
         & (*attachment).surface_desc.ddsCaps.dwCaps
-        & DDSCAPS_MIPMAP)
+        & (DDSCAPS_MIPMAP as DWORD)
         != 0
     {
-        (*attachment).surface_desc.ddsCaps.dwCaps2 &= !(DDSCAPS2_MIPMAPSUBLEVEL);
-        /* FIXME: we should probably also subtract from dwMipMapCount of this
-         * and all parent surfaces */
+        (*attachment).surface_desc.ddsCaps.dwCaps2 &= !(DDSCAPS2_MIPMAPSUBLEVEL as DWORD);
     }
 
     /* Find the predecessor of the detached surface */
     while (*prev).next_attached != attachment {
         prev = (*prev).next_attached;
         if prev.is_null() {
-            ERR!("Failed to find predecessor of %p.\n", attachment);
+            ERR!(
+                b"Failed to find predecessor of %p.\n\0".as_ptr() as PCHAR,
+                attachment,
+            );
             wined3d_mutex_unlock();
             return DDERR_SURFACENOTATTACHED;
         }
@@ -2570,37 +2602,34 @@ unsafe extern "C" fn ddraw_surface_delete_attached_surface(
 
     /* Unchain the surface */
     (*prev).next_attached = (*attachment).next_attached;
-    (*attachment).next_attached = core::ptr::null_mut();
+    (*attachment).next_attached = core::ptr::null_mut::<ddraw_surface>();
     (*attachment).first_attached = attachment;
 
-    /* Check if the wined3d depth stencil needs updating. Note that we don't
-     * just call d3d_device_update_depth_stencil() here since it uses
-     * QueryInterface(). Some applications, SCP - Containment Breach in
-     * particular, modify the QueryInterface() pointer in the surface vtbl
-     * but don't cleanup properly after the relevant dll is unloaded. */
     dsv = wined3d_device_context_get_depth_stencil_view((*(*surface).ddraw).immediate_context);
-    if ((*attachment).surface_desc.ddsCaps.dwCaps & DDSCAPS_ZBUFFER) != 0
+    if (*attachment).surface_desc.ddsCaps.dwCaps & (DDSCAPS_ZBUFFER as DWORD) != 0
         && dsv == (*attachment).wined3d_rtv
     {
-        wined3d_device_context_set_depth_stencil_view((*(*surface).ddraw).immediate_context, core::ptr::null_mut());
-        /* LIST_FOR_EACH_ENTRY(device, &surface->ddraw->d3ddevice_list, struct d3d_device, ddraw_entry) */
-        device = ((*(*surface).ddraw).d3ddevice_list.next as *mut u8)
-            .offset(-(core::mem::offset_of!(d3d_device, ddraw_entry) as isize))
-            as *mut d3d_device;
+        wined3d_device_context_set_depth_stencil_view(
+            (*(*surface).ddraw).immediate_context,
+            core::ptr::null_mut::<wined3d_rendertarget_view>(),
+        );
+        device = ((*(*surface).ddraw).d3ddevice_list.next as *mut u8).offset(
+            -(core::mem::offset_of!(d3d_device, ddraw_entry) as isize),
+        ) as *mut d3d_device;
         while core::ptr::addr_of_mut!((*device).ddraw_entry)
             != core::ptr::addr_of_mut!((*(*surface).ddraw).d3ddevice_list)
         {
             wined3d_stateblock_depth_buffer_changed((*device).state);
-            device = ((*device).ddraw_entry.next as *mut u8)
-                .offset(-(core::mem::offset_of!(d3d_device, ddraw_entry) as isize))
-                as *mut d3d_device;
+            device = ((*device).ddraw_entry.next as *mut u8).offset(
+                -(core::mem::offset_of!(d3d_device, ddraw_entry) as isize),
+            ) as *mut d3d_device;
         }
     }
     wined3d_mutex_unlock();
 
     /* Set attached_iface to NULL before releasing it, the surface may go
      * away. */
-    (*attachment).attached_iface = core::ptr::null_mut();
+    (*attachment).attached_iface = core::ptr::null_mut::<IUnknown>();
     IUnknown_Release(detach_iface);
 
     return DD_OK;
@@ -2931,16 +2960,21 @@ unsafe extern "system" fn ddraw_surface7_GetPriority(iface: *mut IDirectDrawSurf
     let surface: *mut ddraw_surface = impl_from_IDirectDrawSurface7(iface);
     let mut resource: *const wined3d_resource = core::ptr::null();
     let managed: DWORD = DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE;
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     wined3d_mutex_lock();
-    if ((*surface).surface_desc.ddsCaps.dwCaps & DDSCAPS_OFFSCREENPLAIN) != 0 {
+    if ((*surface).surface_desc.ddsCaps.dwCaps & DDSCAPS_OFFSCREENPLAIN) != 0
+    {
         WARN!("Called on offscreenplain surface, returning DDERR_INVALIDOBJECT.\n");
         hr = DDERR_INVALIDOBJECT;
-    } else if ((*surface).surface_desc.ddsCaps.dwCaps2 & managed) == 0 || (*surface).is_root() == 0 {
-        WARN!("Called on non-managed texture or non-root surface, returning DDERR_INVALIDPARAMS.\n");
+    }
+    else if ((*surface).surface_desc.ddsCaps.dwCaps2 & managed) == 0 || ((*surface).is_implicit() as i32) != 0
+    {
+        WARN!("Called on non-managed texture implicit surface, returning DDERR_INVALIDPARAMS.\n");
         hr = DDERR_INVALIDPARAMS;
-    } else {
+    }
+    else
+    {
         resource = wined3d_texture_get_resource((*surface).wined3d_texture);
         *priority = wined3d_resource_get_priority(resource) as DWORD;
         hr = DD_OK;
@@ -4699,46 +4733,47 @@ unsafe extern "system" fn ddraw_surface1_GetClipper(
     WINE_TRACE!("iface %p, clipper %p.\n", iface, clipper);
     return ddraw_surface7_GetClipper(&raw mut (*surface).IDirectDrawSurface7_iface, clipper);
 }
-unsafe extern "system" fn ddraw_surface7_SetClipper(
-    mut iface: *mut IDirectDrawSurface7,
-    mut iclipper: *mut IDirectDrawClipper,
-) -> HRESULT {
-    let mut This: *mut ddraw_surface = impl_from_IDirectDrawSurface7(iface);
-    let mut clipper: *mut ddraw_clipper = unsafe_impl_from_IDirectDrawClipper(iclipper);
-    let mut old_clipper: *mut ddraw_clipper = (*This).clipper as *mut ddraw_clipper;
-    let mut clipWindow: HWND = ::core::ptr::null_mut::<HWND__>();
-    WINE_TRACE!("iface %p, clipper %p.\n", iface, iclipper);
+unsafe extern "system" fn ddraw_surface7_SetClipper(iface: *mut IDirectDrawSurface7, iclipper: *mut IDirectDrawClipper) -> HRESULT {
+    let This: *mut ddraw_surface = impl_from_IDirectDrawSurface7(iface);
+    let clipper: *mut ddraw_clipper = unsafe_impl_from_IDirectDrawClipper(iclipper);
+    let old_clipper: *mut ddraw_clipper = (*This).clipper as *mut ddraw_clipper;
+    let mut clipWindow: HWND = core::ptr::null_mut();
+
     wined3d_mutex_lock();
-    if clipper == (*This).clipper {
+    if clipper == (*This).clipper as *mut ddraw_clipper {
         wined3d_mutex_unlock();
         return DD_OK;
     }
-    (*This).clipper = clipper as *mut ddraw_clipper;
+
+    (*This).clipper = clipper as _;
+
     if !clipper.is_null() {
         IDirectDrawClipper_AddRef(iclipper);
     }
     if !old_clipper.is_null() && ddraw_clipper_is_valid(old_clipper) != 0 {
-        IDirectDrawClipper_Release(core::ptr::addr_of_mut!((*old_clipper).IDirectDrawClipper_iface));
+        IDirectDrawClipper_Release(&raw mut (*old_clipper).IDirectDrawClipper_iface);
     }
-    if ((*This).surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0
+
+    if ((*This).surface_desc.ddsCaps.dwCaps & (DDSCAPS_PRIMARYSURFACE as DWORD)) != 0
         && !(*(*This).ddraw).wined3d_swapchain.is_null()
+        && ((*(*This).ddraw).cooperative_level & (DDSCL_EXCLUSIVE as DWORD)) == 0
     {
-        clipWindow = ::core::ptr::null_mut::<HWND__>();
+        clipWindow = core::ptr::null_mut();
         if !clipper.is_null() {
-            IDirectDrawClipper_GetHWnd(iclipper, core::ptr::addr_of_mut!(clipWindow));
+            IDirectDrawClipper_GetHWnd(iclipper, &raw mut clipWindow);
         }
+
         if !clipWindow.is_null() {
             wined3d_swapchain_set_window((*(*This).ddraw).wined3d_swapchain, clipWindow);
             ddraw_set_swapchain_window((*This).ddraw, clipWindow);
         } else {
-            wined3d_swapchain_set_window(
-                (*(*This).ddraw).wined3d_swapchain,
-                (*(*This).ddraw).d3d_window,
-            );
+            wined3d_swapchain_set_window((*(*This).ddraw).wined3d_swapchain, (*(*This).ddraw).d3d_window);
             ddraw_set_swapchain_window((*This).ddraw, (*(*This).ddraw).dest_window);
         }
     }
+
     wined3d_mutex_unlock();
+
     return DD_OK;
 }
 unsafe extern "system" fn ddraw_surface4_SetClipper(iface: *mut IDirectDrawSurface4, clipper: *mut IDirectDrawClipper) -> HRESULT {
@@ -5189,48 +5224,39 @@ unsafe extern "system" fn ddraw_surface1_GetPalette(
     return ddraw_surface7_GetPalette(core::ptr::addr_of_mut!((*surface).IDirectDrawSurface7_iface), palette);
 }
 
-unsafe extern "C" fn ddraw_surface_set_color_key(
-    mut surface: *mut ddraw_surface,
-    mut flags: DWORD,
-    mut color_key: *mut DDCOLORKEY,
-) -> HRESULT {
-    let mut fixed_color_key: DDCOLORKEY = _DDCOLORKEY {
-        dwColorSpaceLowValue: 0,
-        dwColorSpaceHighValue: 0,
-    };
+unsafe extern "C" fn ddraw_surface_set_color_key(surface: *mut ddraw_surface, mut flags: DWORD, color_key: *mut DDCOLORKEY) -> HRESULT {
+    let mut fixed_color_key: DDCOLORKEY = core::mem::zeroed();
     let mut hr: HRESULT = WINED3D_OK;
 
-    if flags & (DDCKEY_COLORSPACE as DWORD) != 0 {
-        if !color_key.is_null()
-            && (*color_key).dwColorSpaceLowValue != (*color_key).dwColorSpaceHighValue
-        {
-            WARN!("Range color keys are not supported, returning DDERR_NOCOLORKEYHW.\n");
+    if flags & DDCKEY_COLORSPACE != 0 {
+        if !color_key.is_null() && (*color_key).dwColorSpaceLowValue != (*color_key).dwColorSpaceHighValue {
+            WARN!(b"Range color keys are not supported, returning DDERR_NOCOLORKEYHW.\n\0".as_ptr() as PCHAR);
             return DDERR_NOCOLORKEYHW;
         }
-        flags &= !(DDCKEY_COLORSPACE as DWORD);
+        flags &= !DDCKEY_COLORSPACE;
     }
 
     wined3d_mutex_lock();
 
     if !color_key.is_null() {
-        fixed_color_key.dwColorSpaceHighValue = (*color_key).dwColorSpaceLowValue;
-        fixed_color_key.dwColorSpaceLowValue = fixed_color_key.dwColorSpaceHighValue;
-        match flags & !(DDCKEY_COLORSPACE as DWORD) {
+        fixed_color_key.dwColorSpaceLowValue = (*color_key).dwColorSpaceLowValue;
+        fixed_color_key.dwColorSpaceHighValue = fixed_color_key.dwColorSpaceLowValue;
+        match flags & !DDCKEY_COLORSPACE {
             DDCKEY_DESTBLT => {
                 (*surface).surface_desc.ddckCKDestBlt = fixed_color_key;
-                (*surface).surface_desc.dwFlags |= DDSD_CKDESTBLT as DWORD;
+                (*surface).surface_desc.dwFlags |= DDSD_CKDESTBLT;
             }
             DDCKEY_DESTOVERLAY => {
                 (*surface).surface_desc.__bindgen_anon_4.ddckCKDestOverlay = fixed_color_key;
-                (*surface).surface_desc.dwFlags |= DDSD_CKDESTOVERLAY as DWORD;
+                (*surface).surface_desc.dwFlags |= DDSD_CKDESTOVERLAY;
             }
             DDCKEY_SRCOVERLAY => {
                 (*surface).surface_desc.ddckCKSrcOverlay = fixed_color_key;
-                (*surface).surface_desc.dwFlags |= DDSD_CKSRCOVERLAY as DWORD;
+                (*surface).surface_desc.dwFlags |= DDSD_CKSRCOVERLAY;
             }
             DDCKEY_SRCBLT => {
                 (*surface).surface_desc.ddckCKSrcBlt = fixed_color_key;
-                (*surface).surface_desc.dwFlags |= DDSD_CKSRCBLT as DWORD;
+                (*surface).surface_desc.dwFlags |= DDSD_CKSRCBLT;
             }
             _ => {
                 wined3d_mutex_unlock();
@@ -5238,18 +5264,18 @@ unsafe extern "C" fn ddraw_surface_set_color_key(
             }
         }
     } else {
-        match flags & !(DDCKEY_COLORSPACE as DWORD) {
+        match flags & !DDCKEY_COLORSPACE {
             DDCKEY_DESTBLT => {
-                (*surface).surface_desc.dwFlags &= !(DDSD_CKDESTBLT as DWORD);
+                (*surface).surface_desc.dwFlags &= !DDSD_CKDESTBLT;
             }
             DDCKEY_DESTOVERLAY => {
-                (*surface).surface_desc.dwFlags &= !(DDSD_CKDESTOVERLAY as DWORD);
+                (*surface).surface_desc.dwFlags &= !DDSD_CKDESTOVERLAY;
             }
             DDCKEY_SRCOVERLAY => {
-                (*surface).surface_desc.dwFlags &= !(DDSD_CKSRCOVERLAY as DWORD);
+                (*surface).surface_desc.dwFlags &= !DDSD_CKSRCOVERLAY;
             }
             DDCKEY_SRCBLT => {
-                (*surface).surface_desc.dwFlags &= !(DDSD_CKSRCBLT as DWORD);
+                (*surface).surface_desc.dwFlags &= !DDSD_CKSRCBLT;
             }
             _ => {
                 wined3d_mutex_unlock();
@@ -5258,21 +5284,21 @@ unsafe extern "C" fn ddraw_surface_set_color_key(
         }
     }
 
-    if (*surface).is_root() != 0 {
+    if (*surface).is_implicit() == 0 {
         hr = ddraw_surface_set_wined3d_textures_colour_key(
             surface,
             flags,
             if !color_key.is_null() {
                 core::ptr::addr_of_mut!(fixed_color_key) as *mut wined3d_color_key
             } else {
-                ::core::ptr::null_mut::<wined3d_color_key>()
+                core::ptr::null_mut()
             },
         );
     }
 
     wined3d_mutex_unlock();
 
-    return hr_ddraw_from_wined3d(hr);
+    hr_ddraw_from_wined3d(hr)
 }
 
 unsafe extern "system" fn ddraw_surface7_SetColorKey(iface: *mut IDirectDrawSurface7, flags: DWORD, color_key: *mut DDCOLORKEY) -> HRESULT {
@@ -5860,44 +5886,49 @@ unsafe extern "system" fn ddraw_surface_wined3d_object_destroyed(parent: *mut co
 }
 
 unsafe extern "C" fn ddraw_surface_init(
-    mut surface: *mut ddraw_surface,
-    mut ddraw: *mut ddraw,
-    mut wined3d_texture: *mut wined3d_texture,
-    mut sub_resource_idx: ::core::ffi::c_uint,
+    surface: *mut ddraw_surface,
+    ddraw: *mut ddraw,
+    wined3d_texture: *mut wined3d_texture,
+    sub_resource_idx: ::core::ffi::c_uint,
 ) {
-    let mut texture: *mut ddraw_texture =
+    let texture: *mut ddraw_texture =
         wined3d_texture_get_parent(wined3d_texture) as *mut ddraw_texture;
-    let mut version: ::core::ffi::c_uint = (*texture).version;
+    let version: ::core::ffi::c_uint = (*texture).version;
     (*surface).IDirectDrawSurface7_iface.lpVtbl = (&raw const ddraw_surface7_vtbl).cast_mut();
     (*surface).IDirectDrawSurface4_iface.lpVtbl = (&raw const ddraw_surface4_vtbl).cast_mut();
     (*surface).IDirectDrawSurface3_iface.lpVtbl = (&raw const ddraw_surface3_vtbl).cast_mut();
     (*surface).IDirectDrawSurface2_iface.lpVtbl = (&raw const ddraw_surface2_vtbl).cast_mut();
     (*surface).IDirectDrawSurface_iface.lpVtbl = (&raw const ddraw_surface1_vtbl).cast_mut();
     (*surface).IDirectDrawGammaControl_iface.lpVtbl =
-        &raw const ddraw_gamma_control_vtbl as *const IDirectDrawGammaControlVtbl;
+        core::ptr::addr_of!(ddraw_gamma_control_vtbl) as *const IDirectDrawGammaControlVtbl;
     (*surface).IDirect3DTexture2_iface.lpVtbl =
-        &raw const d3d_texture2_vtbl as *const IDirect3DTexture2Vtbl;
+        core::ptr::addr_of!(d3d_texture2_vtbl) as *const IDirect3DTexture2Vtbl;
     (*surface).IDirect3DTexture_iface.lpVtbl =
-        &raw const d3d_texture1_vtbl as *const IDirect3DTextureVtbl;
-    (*surface).iface_count = 1 as LONG;
+        core::ptr::addr_of!(d3d_texture1_vtbl) as *const IDirect3DTextureVtbl;
+    (*surface).iface_count = 1;
     (*surface).version = version as ::core::ffi::c_int;
     (*surface).ddraw = ddraw;
-    if version == 7 as ::core::ffi::c_uint {
-        (*surface).ref7 = 1 as LONG;
-        (*surface).texture_outer = &raw mut (*surface).IDirectDrawSurface7_iface as *mut IUnknown;
-    } else if version == 4 as ::core::ffi::c_uint {
-        (*surface).ref4 = 1 as LONG;
-        (*surface).texture_outer = &raw mut (*surface).IDirectDrawSurface4_iface as *mut IUnknown;
+    (*surface).set_is_implicit(1 as ::core::ffi::c_uint);
+    if version == 7 {
+        (*surface).ref7 = 1;
+        (*surface).texture_outer =
+            core::ptr::addr_of_mut!((*surface).IDirectDrawSurface7_iface) as *mut IUnknown;
+    } else if version == 4 {
+        (*surface).ref4 = 1;
+        (*surface).texture_outer =
+            core::ptr::addr_of_mut!((*surface).IDirectDrawSurface4_iface) as *mut IUnknown;
     } else {
-        (*surface).ref1 = 1 as LONG;
-        (*surface).texture_outer = &raw mut (*surface).IDirectDrawSurface_iface as *mut IUnknown;
+        (*surface).ref1 = 1;
+        (*surface).texture_outer =
+            core::ptr::addr_of_mut!((*surface).IDirectDrawSurface_iface) as *mut IUnknown;
     }
     (*surface).first_attached = surface;
+    // C: `wined3d_texture_incref(surface->wined3d_texture = wined3d_texture);`
     (*surface).wined3d_texture = wined3d_texture;
-    wined3d_texture_incref((*surface).wined3d_texture);
+    wined3d_texture_incref(wined3d_texture);
     (*surface).sub_resource_idx = sub_resource_idx;
     (*surface).texture_location = DDRAW_SURFACE_LOCATION_DEFAULT as ::core::ffi::c_uint;
-    wined3d_private_store_init(&raw mut (*surface).private_store);
+    wined3d_private_store_init(core::ptr::addr_of_mut!((*surface).private_store));
 }
 unsafe extern "system" fn ddraw_texture_wined3d_object_destroyed(mut parent: *mut core::ffi::c_void) {
     let mut texture: *mut ddraw_texture = parent as *mut ddraw_texture;
@@ -5978,9 +6009,10 @@ unsafe extern "C" fn ddraw_surface_reserve_memory(
 }
 
 unsafe extern "C" fn wined3d_resource_desc_from_ddraw(
-    mut ddraw: *mut ddraw,
-    mut wined3d_desc: *mut wined3d_resource_desc,
-    mut desc: *const DDSURFACEDESC2,
+    ddraw: *mut ddraw,
+    wined3d_desc: *mut wined3d_resource_desc,
+    desc: *const DDSURFACEDESC2,
+    is_render_target: u32,
 ) {
     let caps: DWORD = (*desc).ddsCaps.dwCaps;
     let caps2: DWORD = (*desc).ddsCaps.dwCaps2;
@@ -5997,42 +6029,36 @@ unsafe extern "C" fn wined3d_resource_desc_from_ddraw(
     (*wined3d_desc).depth = 1;
     (*wined3d_desc).size = 0;
 
-    /* Always specify WINED3D_BIND_SHADER_RESOURCE.
-     * Surfaces without it can be bound on software devices on ddraw < 4. */
     (*wined3d_desc).bind_flags |= WINED3D_BIND_SHADER_RESOURCE;
-    if caps & DDSCAPS_ZBUFFER != 0 {
+    if (caps & DDSCAPS_ZBUFFER) != 0 {
         (*wined3d_desc).bind_flags |= WINED3D_BIND_DEPTH_STENCIL;
-    } else if caps & DDSCAPS_3DDEVICE != 0 {
+    } else if is_render_target != 0 {
         (*wined3d_desc).bind_flags |= WINED3D_BIND_RENDER_TARGET;
     }
 
-    if (caps & DDSCAPS_SYSTEMMEMORY != 0)
-        && !(caps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) != 0)
-    {
+    if (caps & DDSCAPS_SYSTEMMEMORY) != 0 && (caps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) == 0 {
         (*wined3d_desc).access = WINED3D_RESOURCE_ACCESS_CPU
-            | WINED3D_RESOURCE_ACCESS_MAP_R
-            | WINED3D_RESOURCE_ACCESS_MAP_W;
+            | WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
     } else {
-        if caps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) != 0 {
+        if (caps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) != 0 {
             (*wined3d_desc).access |= WINED3D_RESOURCE_ACCESS_CPU;
             (*wined3d_desc).usage |= WINED3DUSAGE_MANAGED;
-        } else if caps & DDSCAPS_VIDEOMEMORY != 0 {
-            /* Dynamic resources can't be written by the GPU. */
-            if !(caps & (DDSCAPS_3DDEVICE | DDSCAPS_ZBUFFER) != 0) {
+        } else if (caps & DDSCAPS_VIDEOMEMORY) != 0 {
+            if (caps & DDSCAPS_ZBUFFER) == 0 && is_render_target == 0 {
                 (*wined3d_desc).usage |= WINED3DUSAGE_DYNAMIC;
             }
         }
     }
 
-    if caps & DDSCAPS_OVERLAY != 0 {
+    if (caps & DDSCAPS_OVERLAY) != 0 {
         (*wined3d_desc).usage |= WINED3DUSAGE_OVERLAY;
     }
 
-    if caps & DDSCAPS_OWNDC != 0 {
+    if (caps & DDSCAPS_OWNDC) != 0 {
         (*wined3d_desc).usage |= WINED3DUSAGE_OWNDC;
     }
 
-    if caps2 & DDSCAPS2_CUBEMAP != 0 {
+    if (caps2 & DDSCAPS2_CUBEMAP) != 0 {
         (*wined3d_desc).usage |= WINED3DUSAGE_LEGACY_CUBEMAP;
     }
 }
@@ -6043,25 +6069,31 @@ unsafe extern "C" fn ddraw_texture_init(
     layers: ::core::ffi::c_uint,
     levels: ::core::ffi::c_uint,
     sysmem_fallback: bool,
+    is_render_target: bool,
     reserve_memory: bool,
 ) -> HRESULT {
-    let mut wined3d_device: *mut wined3d_device = (*ddraw).wined3d_device;
+    let wined3d_device: *mut wined3d_device = (*ddraw).wined3d_device;
     let desc: *const DDSURFACEDESC2 = core::ptr::addr_of!((*texture).surface_desc);
-    let mut draw_texture: *mut wined3d_texture = core::ptr::null_mut::<wined3d_texture>();
+    let mut draw_texture: *mut wined3d_texture = core::ptr::null_mut();
     let mut wined3d_desc: wined3d_resource_desc = core::mem::zeroed();
-    let mut wined3d_texture: *mut wined3d_texture = core::ptr::null_mut::<wined3d_texture>();
-    let mut parent: *mut ddraw_surface = core::ptr::null_mut::<ddraw_surface>();
-    let mut root: *mut ddraw_surface = core::ptr::null_mut::<ddraw_surface>();
-    let mut draw_bind_flags: ::core::ffi::c_uint = 0;
+    let mut wined3d_texture: *mut wined3d_texture = core::ptr::null_mut();
+    let mut parent: *mut ddraw_surface = core::ptr::null_mut();
+    let mut root: *mut ddraw_surface = core::ptr::null_mut();
+    let mut draw_bind_flags: ::core::ffi::c_uint;
     let mut pitch: ::core::ffi::c_uint = 0;
     let mut i: ::core::ffi::c_uint = 0;
     let mut j: ::core::ffi::c_uint = 0;
     let mut hr: HRESULT = 0;
 
-    wined3d_resource_desc_from_ddraw(ddraw, core::ptr::addr_of_mut!(wined3d_desc), desc);
+    wined3d_resource_desc_from_ddraw(
+        ddraw,
+        core::ptr::addr_of_mut!(wined3d_desc),
+        desc,
+        is_render_target as u32,
+    );
 
-    if wined3d_desc.format as ::core::ffi::c_uint == WINED3DFMT_UNKNOWN {
-        WARN!("Unsupported / unknown pixelformat.\n");
+    if wined3d_desc.format == WINED3DFMT_UNKNOWN {
+        WARN!(b"Unsupported / unknown pixelformat.\n\0".as_ptr() as PCHAR);
         return DDERR_INVALIDPIXELFORMAT;
     }
 
@@ -6079,25 +6111,22 @@ unsafe extern "C" fn ddraw_texture_init(
                         wined3d_desc
                             .height
                             .wrapping_add(3)
-                            .wrapping_div(4),
+                            / 4,
                     )
             {
-                WARN!(
-                    "Invalid linear size %lu specified.\n",
-                    (*desc).__bindgen_anon_1.dwLinearSize
-                );
+                WARN!(b"Invalid linear size %lu specified.\n\0".as_ptr() as PCHAR, (*desc).__bindgen_anon_1.dwLinearSize);
                 return DDERR_INVALIDPARAMS;
             }
         } else {
-            if ((*desc).__bindgen_anon_1.lPitch as ::core::ffi::c_uint)
+            if (((*desc).__bindgen_anon_1.lPitch as ::core::ffi::c_uint)
                 < wined3d_calculate_format_pitch(
                     (*ddraw).wined3d_adapter,
                     wined3d_desc.format,
                     wined3d_desc.width,
-                )
-                || ((*desc).__bindgen_anon_1.lPitch & 3) != 0
+                ))
+                || ((((*desc).__bindgen_anon_1.lPitch as ::core::ffi::c_uint) & 3) != 0)
             {
-                WARN!("Invalid pitch %lu specified.\n", (*desc).__bindgen_anon_1.lPitch);
+                WARN!(b"Invalid pitch %lu specified.\n\0".as_ptr() as PCHAR, (*desc).__bindgen_anon_1.lPitch);
                 return DDERR_INVALIDPARAMS;
             }
 
@@ -6113,10 +6142,9 @@ unsafe extern "C" fn ddraw_texture_init(
         wined3d_desc.bind_flags &= !WINED3D_BIND_RENDER_TARGET;
     }
 
-    if draw_bind_flags != 0 && (wined3d_desc.bind_flags != draw_bind_flags) {
-        let mut draw_texture_desc: wined3d_resource_desc = core::mem::zeroed();
+    if draw_bind_flags != 0 && wined3d_desc.bind_flags != draw_bind_flags {
+        let mut draw_texture_desc: wined3d_resource_desc = wined3d_desc;
 
-        draw_texture_desc = wined3d_desc;
         draw_texture_desc.bind_flags = draw_bind_flags;
         draw_texture_desc.access = WINED3D_RESOURCE_ACCESS_GPU;
         draw_texture_desc.usage = 0;
@@ -6127,13 +6155,13 @@ unsafe extern "C" fn ddraw_texture_init(
             layers,
             levels,
             0,
-            core::ptr::null::<wined3d_sub_resource_data>(),
+            core::ptr::null_mut(),
             texture as *mut ::core::ffi::c_void,
             core::ptr::addr_of!(ddraw_texture_wined3d_parent_ops),
             core::ptr::addr_of_mut!(draw_texture),
         );
         if hr < 0 {
-            WARN!("Failed to create draw texture, hr %#lx.\n", hr);
+            WARN!(b"Failed to create draw texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         }
     }
 
@@ -6152,8 +6180,8 @@ unsafe extern "C" fn ddraw_texture_init(
                 layers,
                 levels,
                 WINED3D_TEXTURE_CREATE_GET_DC_LENIENT,
-                core::ptr::null::<wined3d_sub_resource_data>(),
-                core::ptr::null_mut::<::core::ffi::c_void>(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
                 core::ptr::addr_of!(ddraw_null_wined3d_parent_ops),
                 core::ptr::addr_of_mut!(wined3d_texture),
             );
@@ -6183,7 +6211,7 @@ unsafe extern "C" fn ddraw_texture_init(
                 layers,
                 levels,
                 WINED3D_TEXTURE_CREATE_GET_DC_LENIENT,
-                core::ptr::null::<wined3d_sub_resource_data>(),
+                core::ptr::null_mut(),
                 texture as *mut ::core::ffi::c_void,
                 core::ptr::addr_of!(ddraw_texture_wined3d_parent_ops),
                 core::ptr::addr_of_mut!(wined3d_texture),
@@ -6202,7 +6230,7 @@ unsafe extern "C" fn ddraw_texture_init(
                     layers,
                     levels,
                     WINED3D_TEXTURE_CREATE_GET_DC_LENIENT,
-                    core::ptr::null::<wined3d_sub_resource_data>(),
+                    core::ptr::null_mut(),
                     texture as *mut ::core::ffi::c_void,
                     core::ptr::addr_of!(ddraw_texture_wined3d_parent_ops),
                     core::ptr::addr_of_mut!(wined3d_texture),
@@ -6217,31 +6245,30 @@ unsafe extern "C" fn ddraw_texture_init(
             hr = wined3d_texture_update_desc(
                 wined3d_texture,
                 0,
-                (*desc).lpSurface as *mut ::core::ffi::c_void,
+                (*desc).lpSurface,
                 pitch,
             );
             hr < 0
         } {
-            ERR!("Failed to set surface memory, hr %#lx.\n", hr);
+            ERR!(b"Failed to set surface memory, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             break 'fail;
         }
 
         i = 0;
         while i < layers {
-            let mut prev_level: *mut ddraw_surface = core::ptr::null_mut::<ddraw_surface>();
+            let mut prev_level: *mut ddraw_surface = core::ptr::null_mut();
 
             j = 0;
             while j < levels {
                 let mut wined3d_mip_desc: wined3d_sub_resource_desc = core::mem::zeroed();
-                let mut sub_resource_idx: ::core::ffi::c_uint =
-                    i.wrapping_mul(levels).wrapping_add(j);
+                let sub_resource_idx: ::core::ffi::c_uint = i.wrapping_mul(levels).wrapping_add(j);
                 let mut row_pitch: ::core::ffi::c_uint = 0;
                 let mut slice_pitch: ::core::ffi::c_uint = 0;
-                let mut mip: *mut ddraw_surface = core::ptr::null_mut::<ddraw_surface>();
-                let mut mip_desc: *mut DDSURFACEDESC2 = core::ptr::null_mut::<DDSURFACEDESC2>();
+                let mip: *mut ddraw_surface;
+                let mip_desc: *mut DDSURFACEDESC2;
 
                 mip = calloc(
-                    (1 as size_t) as _,
+                    1,
                     (core::mem::size_of::<ddraw_surface>() as size_t) as _,
                 ) as *mut ddraw_surface;
                 if mip.is_null() {
@@ -6264,8 +6291,10 @@ unsafe extern "C" fn ddraw_texture_init(
                         mip as *mut ::core::ffi::c_void,
                         core::ptr::addr_of!(ddraw_null_wined3d_parent_ops),
                     );
-                    (*mip).draw_texture = draw_texture;
-                    wined3d_texture_incref((*mip).draw_texture);
+                    wined3d_texture_incref({
+                        (*mip).draw_texture = draw_texture;
+                        (*mip).draw_texture
+                    });
                 } else {
                     wined3d_texture_set_sub_resource_parent(
                         wined3d_texture,
@@ -6275,7 +6304,7 @@ unsafe extern "C" fn ddraw_texture_init(
                     );
                 }
 
-                (*mip).set_sysmem_fallback((sysmem_fallback) as _);
+                (*mip).set_sysmem_fallback(sysmem_fallback as ::core::ffi::c_uint);
                 mip_desc = core::ptr::addr_of_mut!((*mip).surface_desc);
 
                 *mip_desc = *desc;
@@ -6286,12 +6315,11 @@ unsafe extern "C" fn ddraw_texture_init(
                     core::ptr::addr_of_mut!(row_pitch),
                     core::ptr::addr_of_mut!(slice_pitch),
                 );
-                if format_is_compressed(core::ptr::addr_of!((*desc).__bindgen_anon_5.ddpfPixelFormat)) != 0
-                {
+                if format_is_compressed(core::ptr::addr_of!((*desc).__bindgen_anon_5.ddpfPixelFormat)) != 0 {
                     if ((*desc).dwFlags & DDSD_LPSURFACE) != 0 {
                         (*mip_desc).__bindgen_anon_1.dwLinearSize = !0;
                     } else {
-                        (*mip_desc).__bindgen_anon_1.dwLinearSize = slice_pitch as DWORD;
+                        (*mip_desc).__bindgen_anon_1.dwLinearSize = slice_pitch;
                     }
                     (*mip_desc).dwFlags |= DDSD_LINEARSIZE;
                     (*mip_desc).dwFlags &= !DDSD_PITCH;
@@ -6307,8 +6335,7 @@ unsafe extern "C" fn ddraw_texture_init(
                 (*mip_desc).lpSurface = core::ptr::null_mut();
 
                 if ((*desc).ddsCaps.dwCaps & DDSCAPS_MIPMAP) != 0 {
-                    (*mip_desc).__bindgen_anon_3.dwMipMapCount =
-                        levels.wrapping_sub(j) as DWORD;
+                    (*mip_desc).__bindgen_anon_3.dwMipMapCount = levels.wrapping_sub(j);
                 }
 
                 if j != 0 {
@@ -6317,8 +6344,8 @@ unsafe extern "C" fn ddraw_texture_init(
                         sub_resource_idx,
                         core::ptr::addr_of_mut!(wined3d_mip_desc),
                     );
-                    (*mip_desc).dwWidth = wined3d_mip_desc.width as DWORD;
-                    (*mip_desc).dwHeight = wined3d_mip_desc.height as DWORD;
+                    (*mip_desc).dwWidth = wined3d_mip_desc.width;
+                    (*mip_desc).dwHeight = wined3d_mip_desc.height;
 
                     (*mip_desc).ddsCaps.dwCaps2 |= DDSCAPS2_MIPMAPSUBLEVEL;
                 } else {
@@ -6357,16 +6384,19 @@ unsafe extern "C" fn ddraw_texture_init(
                     core::ptr::addr_of_mut!((*mip).surface_list_entry),
                 );
 
-                TRACE!("Created ddraw surface %p.\n", mip);
+                if !draw_texture.is_null() || true {
+                    TRACE!(
+                        b"Created ddraw surface %p.\n\0".as_ptr() as PCHAR,
+                        mip,
+                    );
+                }
 
                 if j == 0 {
                     if i == 0 {
                         (*texture).root = mip;
                     } else {
-                        (*(*texture).root).complex_array[layers
-                            .wrapping_sub(1)
-                            .wrapping_sub(i)
-                            as usize] = mip;
+                        (*(*texture).root).complex_array
+                            [layers.wrapping_sub(1).wrapping_sub(i) as usize] = mip;
                     }
                 } else if j == 1 && i == 0 {
                     (*(*texture).root).complex_array
@@ -6382,8 +6412,10 @@ unsafe extern "C" fn ddraw_texture_init(
 
         root = (*texture).root;
 
-        (*texture).wined3d_device = (*ddraw).wined3d_device;
-        wined3d_device_incref((*texture).wined3d_device);
+        wined3d_device_incref({
+            (*texture).wined3d_device = (*ddraw).wined3d_device;
+            (*texture).wined3d_device
+        });
 
         ddraw_surface_sync_color_keys(root);
 
@@ -6401,14 +6433,15 @@ unsafe extern "C" fn ddraw_texture_init(
         }
 
         TRACE!(
-            "Surface %p, created draw_texture %p, wined3d_texture %p.\n",
+            b"Surface %p, created draw_texture %p, wined3d_texture %p.\n\0".as_ptr() as PCHAR,
             root,
             draw_texture,
-            wined3d_texture
+            wined3d_texture,
         );
         return D3D_OK;
     }
 
+    /* fail: */
     if !draw_texture.is_null() {
         wined3d_texture_decref(draw_texture);
 
@@ -6432,19 +6465,20 @@ pub unsafe extern "C" fn ddraw_surface_create(
     version: ::core::ffi::c_uint,
 ) -> HRESULT {
     let mut wined3d_display_mode_format: DDPIXELFORMAT = core::mem::zeroed();
+    let mut reserve_memory: bool = false;
+    let mut is_render_target: bool = false;
     let mut root: *mut ddraw_surface = core::ptr::null_mut();
     let mut attach: *mut *mut ddraw_surface = core::ptr::null_mut();
     let mut mode: wined3d_display_mode = core::mem::zeroed();
     let mut texture: *mut ddraw_texture = core::ptr::null_mut();
-    let mut sysmem_fallback: BOOL = (FALSE as i32);
+    let mut sysmem_fallback: BOOL = (FALSE) as BOOL;
     let mut layers: ::core::ffi::c_uint = 1;
     let mut desc: *mut DDSURFACEDESC2 = core::ptr::null_mut();
-    let mut reserve_memory: bool = false;
     let mut levels: UINT = 0;
     let mut i: UINT = 0;
     let mut hr: HRESULT = 0;
 
-    if ((TRACE_ON!(__wine_dbch_ddraw)) != 0) {
+    if TRACE_ON!(__wine_dbch_ddraw) != 0 {
         DDRAW_dump_surface_desc(surface_desc);
     }
 
@@ -6466,178 +6500,157 @@ pub unsafe extern "C" fn ddraw_surface_create(
     (*texture).surface_desc = *surface_desc;
     desc = &raw mut (*texture).surface_desc;
 
-    /* Ensure DDSD_CAPS is always set. */
     (*desc).dwFlags |= DDSD_CAPS;
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX != 0
-        && (*desc).ddsCaps.dwCaps & (DDSCAPS_FLIP | DDSCAPS_MIPMAP) == 0
-        && (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP == 0
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX) != 0
+        && ((*desc).ddsCaps.dwCaps & (DDSCAPS_FLIP | DDSCAPS_MIPMAP)) == 0
+        && ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) == 0
     {
-        WARN!("DDSCAPS_COMPLEX specified for a surface which is neither flippable, mipmapped, nor a cubemap.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"DDSCAPS_COMPLEX specified for a surface which is neither flippable, mipmapped, nor a cubemap.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
-    if (*desc).dwFlags & DDSD_MIPMAPCOUNT != 0 && (*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX == 0
-    {
-        /* This is illegal even if there is only one mipmap level. */
-        WARN!("DDSD_MIPMAPCOUNT specified without DDSCAPS_COMPLEX.\n");
-        free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).dwFlags & DDSD_MIPMAPCOUNT) != 0 && ((*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX) == 0 {
+        WARN!(b"DDSD_MIPMAPCOUNT specified without DDSCAPS_COMPLEX.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_FLIP != 0
-    {
-        if (*desc).dwFlags & DDSD_BACKBUFFERCOUNT == 0 || (*desc).__bindgen_anon_2.dwBackBufferCount == 0
-        {
-            WARN!("Tried to create a flippable surface without any back buffers.\n");
-            free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_FLIP) != 0 {
+        if ((*desc).dwFlags & DDSD_BACKBUFFERCOUNT) == 0 || (*desc).__bindgen_anon_2.dwBackBufferCount == 0 {
+            WARN!(b"Tried to create a flippable surface without any back buffers.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
 
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX == 0
-        {
-            WARN!("Tried to create a flippable surface without DDSCAPS_COMPLEX.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX) == 0 {
+            WARN!(b"Tried to create a flippable surface without DDSCAPS_COMPLEX.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
 
-        if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0
-        {
-            WARN!("Tried to create a flippable cubemap.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0 {
+            WARN!(b"Tried to create a flippable cubemap.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDPARAMS;
         }
 
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE != 0
-        {
-            /* Flippable textures are not implemented. */
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) != 0 {
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
-    }
-    else
-    {
-        if (*desc).dwFlags & DDSD_BACKBUFFERCOUNT != 0
-        {
-            WARN!("Tried to specify a back buffer count for a non-flippable surface.\n");
-            hr = if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0 { DDERR_INVALIDPARAMS } else { DDERR_INVALIDCAPS };
-            free(texture as *mut ::core::ffi::c_void);
+    } else {
+        if ((*desc).dwFlags & DDSD_BACKBUFFERCOUNT) != 0 {
+            WARN!(b"Tried to specify a back buffer count for a non-flippable surface.\n\0".as_ptr() as PCHAR);
+            hr = if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0 {
+                DDERR_INVALIDPARAMS
+            } else {
+                DDERR_INVALIDCAPS
+            };
+            free((texture).cast());
             return hr;
         }
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0
-    {
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE != 0
-        {
-            WARN!("Tried to create a primary surface with DDSCAPS_TEXTURE.\n");
-            free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0 {
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) != 0 {
+            WARN!(b"Tried to create a primary surface with DDSCAPS_TEXTURE.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
 
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX != 0 && (*desc).ddsCaps.dwCaps & DDSCAPS_FLIP == 0
-        {
-            WARN!("Tried to create a flippable primary surface without both DDSCAPS_FLIP and DDSCAPS_COMPLEX.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX) != 0 && ((*desc).ddsCaps.dwCaps & DDSCAPS_FLIP) == 0 {
+            WARN!(b"Tried to create a flippable primary surface without both DDSCAPS_FLIP and DDSCAPS_COMPLEX.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
 
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_FLIP != 0 && (*ddraw).cooperative_level & DDSCL_EXCLUSIVE == 0
-        {
-            WARN!("Tried to create a flippable primary surface without DDSCL_EXCLUSIVE.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_FLIP) != 0 && ((*ddraw).cooperative_level & DDSCL_EXCLUSIVE) == 0 {
+            WARN!(b"Tried to create a flippable primary surface without DDSCL_EXCLUSIVE.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_NOEXCLUSIVEMODE;
         }
     }
 
-    /* This is a special case in ddrawex, but not allowed in ddraw. */
     if ((*desc).ddsCaps.dwCaps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY))
         == (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY)
     {
-        WARN!("Tried to create a surface in both system and video memory.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"Tried to create a surface in both system and video memory.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
-    if (*desc).ddsCaps.dwCaps & (DDSCAPS_ALLOCONLOAD | DDSCAPS_MIPMAP) != 0
-        && (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE == 0
+    if ((*desc).ddsCaps.dwCaps & (DDSCAPS_ALLOCONLOAD | DDSCAPS_MIPMAP)) != 0
+        && ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) == 0
     {
-        WARN!("Caps %#lx require DDSCAPS_TEXTURE.\n", (*desc).ddsCaps.dwCaps);
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"Caps %#lx require DDSCAPS_TEXTURE.\n\0".as_ptr() as PCHAR, (*desc).ddsCaps.dwCaps);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
-    if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP_ALLFACES != 0
-        && (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP == 0
+    if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP_ALLFACES) != 0
+        && ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) == 0
     {
-        WARN!("Cube map faces requested without cube map flag.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"Cube map faces requested without cube map flag.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
-    if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0
-        && (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP_ALLFACES == 0
+    if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0
+        && ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP_ALLFACES) == 0
     {
-        WARN!("Cube map without faces requested.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"Cube map without faces requested.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDPARAMS;
     }
 
-    if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0
+    if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0
         && ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP_ALLFACES) != DDSCAPS2_CUBEMAP_ALLFACES
     {
-        FIXME!("Partial cube maps not implemented.\n");
+        FIXME!(b"Partial cube maps not implemented.\n\0".as_ptr() as PCHAR);
     }
 
-    if (*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) != 0
-    {
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE == 0
-        {
-            WARN!("DDSCAPS2_TEXTUREMANAGE used without DDSCAPS_TEXTURE, returning DDERR_INVALIDCAPS.\n");
-            free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) != 0 {
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) == 0 {
+            WARN!(b"DDSCAPS2_TEXTUREMANAGE used without DDSCAPS_TEXTURE, returning DDERR_INVALIDCAPS.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
-        if (*desc).ddsCaps.dwCaps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY) != 0
-        {
-            WARN!("DDSCAPS2_TEXTUREMANAGE used with DDSCAPS_VIDEOMEMORY or DDSCAPS_SYSTEMMEMORY, returning DDERR_INVALIDCAPS.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if ((*desc).ddsCaps.dwCaps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY)) != 0 {
+            WARN!(b"DDSCAPS2_TEXTUREMANAGE used with DDSCAPS_VIDEOMEMORY or DDSCAPS_SYSTEMMEMORY, returning DDERR_INVALIDCAPS.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_WRITEONLY != 0
-        && (*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) == 0
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_WRITEONLY) != 0
+        && ((*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) == 0
     {
-        WARN!("DDSCAPS_WRITEONLY used without DDSCAPS2_TEXTUREMANAGE, returning DDERR_INVALIDCAPS.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"DDSCAPS_WRITEONLY used without DDSCAPS2_TEXTUREMANAGE, returning DDERR_INVALIDCAPS.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_INVALIDCAPS;
     }
 
     hr = wined3d_output_get_display_mode((*ddraw).wined3d_output, &raw mut mode, core::ptr::null_mut());
     if hr < 0 {
-        ERR!("Failed to get display mode, hr %#lx.\n", hr);
-        free(texture as *mut ::core::ffi::c_void);
+        ERR!(b"Failed to get display mode, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        free((texture).cast());
         return hr_ddraw_from_wined3d(hr);
     }
 
     wined3d_display_mode_format.dwSize = core::mem::size_of::<DDPIXELFORMAT>() as DWORD;
     ddrawformat_from_wined3dformat(&raw mut wined3d_display_mode_format, mode.format_id);
 
-    /* No pixelformat given? Use the current screen format. */
-    if (*desc).dwFlags & DDSD_PIXELFORMAT == 0
-    {
+    if ((*desc).dwFlags & DDSD_PIXELFORMAT) == 0 {
         (*desc).dwFlags |= DDSD_PIXELFORMAT;
         (*desc).__bindgen_anon_5.ddpfPixelFormat = wined3d_display_mode_format;
     }
 
-    /* No width or no height? Use the screen size. */
-    if (*desc).dwFlags & DDSD_WIDTH == 0 || (*desc).dwFlags & DDSD_HEIGHT == 0
-    {
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE == 0
-        {
-            WARN!("No width / height specified.\n");
-            free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).dwFlags & DDSD_WIDTH) == 0 || ((*desc).dwFlags & DDSD_HEIGHT) == 0 {
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) == 0 {
+            WARN!(b"No width / height specified.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDPARAMS;
         }
 
@@ -6646,29 +6659,23 @@ pub unsafe extern "C" fn ddraw_surface_create(
         (*desc).dwHeight = mode.height as DWORD;
     }
 
-    if (*desc).dwWidth == 0 || (*desc).dwHeight == 0
-    {
-        free(texture as *mut ::core::ffi::c_void);
+    if (*desc).dwWidth == 0 || (*desc).dwHeight == 0 {
+        free((texture).cast());
         return DDERR_INVALIDPARAMS;
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_FLIP != 0
-    {
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_FLIP) != 0 {
         (*desc).ddsCaps.dwCaps |= DDSCAPS_FRONTBUFFER;
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0
-    {
-        /* The first surface is a front buffer, the back buffers are created
-         * afterwards. */
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0 {
         (*desc).ddsCaps.dwCaps |= DDSCAPS_VISIBLE;
-        if (*ddraw).cooperative_level & DDSCL_EXCLUSIVE != 0
-        {
+        if ((*ddraw).cooperative_level & DDSCL_EXCLUSIVE) != 0 {
             let mut swapchain_desc: wined3d_swapchain_desc = core::mem::zeroed();
 
             wined3d_swapchain_get_desc((*ddraw).wined3d_swapchain, &raw mut swapchain_desc);
-            swapchain_desc.backbuffer_width = mode.width;
-            swapchain_desc.backbuffer_height = mode.height;
+            swapchain_desc.backbuffer_width = mode.width as ::core::ffi::c_uint;
+            swapchain_desc.backbuffer_height = mode.height as ::core::ffi::c_uint;
             swapchain_desc.backbuffer_format = mode.format_id;
 
             hr = wined3d_device_reset(
@@ -6678,91 +6685,87 @@ pub unsafe extern "C" fn ddraw_surface_create(
                 Some(ddraw_reset_enum_callback as unsafe extern "C" fn(*mut wined3d_resource) -> HRESULT),
                 (FALSE) as BOOL,
             );
-            if hr < 0
-            {
-                ERR!("Failed to reset device.\n");
-                free(texture as *mut ::core::ffi::c_void);
+            if hr < 0 {
+                ERR!(b"Failed to reset device.\n\0".as_ptr() as PCHAR);
+                free((texture).cast());
                 return hr_ddraw_from_wined3d(hr);
             }
         }
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_3DDEVICE != 0 && (*ddraw).flags & DDRAW_NO3D != 0
-    {
-        WARN!("The application requests a 3D capable surface, but the ddraw object was created without 3D support.\n");
-        /* Do not fail surface creation, only fail 3D device creation. */
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_3DDEVICE) != 0 && ((*ddraw).flags & DDRAW_NO3D) != 0 {
+        WARN!(b"The application requests a 3D capable surface, but the ddraw object was created without 3D support.\n\0".as_ptr() as PCHAR);
     }
 
-    /* Mipmap count fixes */
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_MIPMAP != 0
-    {
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX != 0
-        {
-            if (*desc).dwFlags & DDSD_MIPMAPCOUNT != 0
-            {
-                /* Mipmap count is given, should not be 0. */
-                if (*desc).__bindgen_anon_3.dwMipMapCount == 0
-                {
-                    free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_MIPMAP) != 0 {
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_COMPLEX) != 0 {
+            if ((*desc).dwFlags & DDSD_MIPMAPCOUNT) != 0 {
+                if (*desc).__bindgen_anon_3.dwMipMapCount == 0 {
+                    free((texture).cast());
                     return DDERR_INVALIDPARAMS;
                 }
-            }
-            else
-            {
-                /* Undocumented feature: Create sublevels until either the
-                 * width or the height is 1. */
-                if version == 7
-                {
-                    (*desc).__bindgen_anon_3.dwMipMapCount = wined3d_log2i(max!((*desc).dwWidth, (*desc).dwHeight)) + 1;
+            } else {
+                if version == 7 {
+                    (*desc).__bindgen_anon_3.dwMipMapCount = (wined3d_log2i(max!(
+                        (*desc).dwWidth as ::core::ffi::c_uint,
+                        (*desc).dwHeight as ::core::ffi::c_uint,
+                    )) + 1) as DWORD;
+                } else {
+                    (*desc).__bindgen_anon_3.dwMipMapCount = (wined3d_log2i(min!(
+                        (*desc).dwWidth as ::core::ffi::c_uint,
+                        (*desc).dwHeight as ::core::ffi::c_uint,
+                    )) + 1) as DWORD;
                 }
-                else
-                {
-                    (*desc).__bindgen_anon_3.dwMipMapCount = wined3d_log2i(min!((*desc).dwWidth, (*desc).dwHeight)) + 1;
-                }
             }
-        }
-        else
-        {
+        } else {
             (*desc).__bindgen_anon_3.dwMipMapCount = 1;
         }
 
         (*desc).dwFlags |= DDSD_MIPMAPCOUNT;
         levels = (*desc).__bindgen_anon_3.dwMipMapCount as UINT;
-    }
-    else
-    {
+    } else {
         levels = 1;
     }
 
-    if (*desc).ddsCaps.dwCaps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY) == 0
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_3DDEVICE) != 0 {
+        is_render_target = true;
+    } else if version == 1
+        && ((*desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0
+        && ((*ddraw).flags & DDRAW_NO3D) == 0
     {
-        if (*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) == 0
-        {
+        is_render_target = (wined3d_check_device_format(
+            (*ddraw).wined3d,
+            (*ddraw).wined3d_adapter,
+            WINED3D_DEVICE_TYPE_HAL,
+            mode.format_id,
+            0,
+            WINED3D_BIND_RENDER_TARGET,
+            WINED3D_RTYPE_TEXTURE_2D,
+            wined3dformat_from_ddrawformat(&raw mut (*desc).__bindgen_anon_5.ddpfPixelFormat),
+        )) >= 0;
+    } else {
+        is_render_target = false;
+    }
+
+    if ((*desc).ddsCaps.dwCaps & (DDSCAPS_VIDEOMEMORY | DDSCAPS_SYSTEMMEMORY)) == 0 {
+        if ((*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) == 0 {
             let mut bind_flags: ::core::ffi::c_uint = 0;
             let mut usage: DWORD = 0;
 
-            if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0
-            {
+            if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0 {
                 usage |= WINED3DUSAGE_LEGACY_CUBEMAP;
                 bind_flags |= WINED3D_BIND_SHADER_RESOURCE;
-            }
-            else if (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE != 0
-            {
+            } else if ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) != 0 {
                 bind_flags |= WINED3D_BIND_SHADER_RESOURCE;
             }
 
-            if (*desc).ddsCaps.dwCaps & DDSCAPS_ZBUFFER != 0
-            {
+            if ((*desc).ddsCaps.dwCaps & DDSCAPS_ZBUFFER) != 0 {
                 bind_flags |= WINED3D_BIND_DEPTH_STENCIL;
-            }
-            else if (*desc).ddsCaps.dwCaps & DDSCAPS_3DDEVICE != 0
-            {
+            } else if is_render_target {
                 bind_flags |= WINED3D_BIND_RENDER_TARGET;
             }
 
-            let mut cdf_ok: bool = false;
-            if (*ddraw).flags & DDRAW_NO3D == 0
-            {
+            if ((*ddraw).flags & DDRAW_NO3D) == 0 && {
                 hr = wined3d_check_device_format(
                     (*ddraw).wined3d,
                     (*ddraw).wined3d_adapter,
@@ -6773,22 +6776,14 @@ pub unsafe extern "C" fn ddraw_surface_create(
                     WINED3D_RTYPE_TEXTURE_2D,
                     wined3dformat_from_ddrawformat(&raw mut (*desc).__bindgen_anon_5.ddpfPixelFormat),
                 );
-                cdf_ok = hr >= 0;
-            }
-            if cdf_ok
-            {
+                hr >= 0
+            } {
                 (*desc).ddsCaps.dwCaps |= DDSCAPS_VIDEOMEMORY;
-            }
-            else
-            {
+            } else {
                 (*desc).ddsCaps.dwCaps |= DDSCAPS_SYSTEMMEMORY;
-                sysmem_fallback = (TRUE as i32);
+                sysmem_fallback = (TRUE) as BOOL;
             }
-        }
-        else if (*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE == 0
-        {
-            /* Tests show surfaces without memory flags get these flags added
-             * right after creation. */
+        } else if ((*desc).ddsCaps.dwCaps & DDSCAPS_TEXTURE) == 0 {
             (*desc).ddsCaps.dwCaps |= DDSCAPS_LOCALVIDMEM | DDSCAPS_VIDEOMEMORY;
         }
     }
@@ -6796,189 +6791,179 @@ pub unsafe extern "C" fn ddraw_surface_create(
     if ((*desc).ddsCaps.dwCaps & (DDSCAPS_OVERLAY | DDSCAPS_SYSTEMMEMORY))
         == (DDSCAPS_OVERLAY | DDSCAPS_SYSTEMMEMORY)
     {
-        WARN!("System memory overlays are not allowed.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"System memory overlays are not allowed.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_NOOVERLAYHW;
     }
 
-    if (*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) != 0
-    {
+    if ((*desc).ddsCaps.dwCaps2 & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE)) != 0 {
         (*desc).ddsCaps.dwCaps |= DDSCAPS_SYSTEMMEMORY;
     }
 
-    if (*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY != 0
-    {
+    if ((*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY) != 0 {
         (*desc).ddsCaps.dwCaps |= DDSCAPS_LOCALVIDMEM;
     }
 
-    if (*desc).dwFlags & DDSD_LPSURFACE != 0
-    {
-        if (*desc).ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY == 0
-        {
-            WARN!("User memory surfaces should not be GPU accessible.\n");
-            free(texture as *mut ::core::ffi::c_void);
+    if ((*desc).dwFlags & DDSD_LPSURFACE) != 0 {
+        if ((*desc).ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY) == 0 {
+            WARN!(b"User memory surfaces should not be GPU accessible.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDCAPS;
         }
 
-        if version < 4
-        {
-            WARN!("User memory surfaces not supported before version 4.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if version < 4 {
+            WARN!(b"User memory surfaces not supported before version 4.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDPARAMS;
         }
 
-        if (*desc).lpSurface.is_null()
-        {
-            WARN!("NULL surface memory pointer specified.\n");
-            free(texture as *mut ::core::ffi::c_void);
+        if (*desc).lpSurface.is_null() {
+            WARN!(b"NULL surface memory pointer specified.\n\0".as_ptr() as PCHAR);
+            free((texture).cast());
             return DDERR_INVALIDPARAMS;
         }
 
-        if format_is_compressed(&raw mut (*desc).__bindgen_anon_5.ddpfPixelFormat) != 0
-        {
-            if version != 4 && (*desc).dwFlags & DDSD_PITCH != 0
-            {
-                WARN!("Pitch specified on a compressed user memory surface.\n");
-                free(texture as *mut ::core::ffi::c_void);
+        if format_is_compressed(&raw mut (*desc).__bindgen_anon_5.ddpfPixelFormat) != 0 {
+            if version != 4 && ((*desc).dwFlags & DDSD_PITCH) != 0 {
+                WARN!(b"Pitch specified on a compressed user memory surface.\n\0".as_ptr() as PCHAR);
+                free((texture).cast());
                 return DDERR_INVALIDPARAMS;
             }
 
-            if (*desc).dwFlags & (DDSD_LINEARSIZE | DDSD_PITCH) == 0
-            {
-                WARN!("Compressed user memory surfaces should explicitly specify the linear size.\n");
-                free(texture as *mut ::core::ffi::c_void);
+            if ((*desc).dwFlags & (DDSD_LINEARSIZE | DDSD_PITCH)) == 0 {
+                WARN!(b"Compressed user memory surfaces should explicitly specify the linear size.\n\0".as_ptr() as PCHAR);
+                free((texture).cast());
                 return DDERR_INVALIDPARAMS;
             }
-        }
-        else
-        {
-            if (*desc).dwFlags & DDSD_PITCH == 0
-            {
-                WARN!("User memory surfaces should explicitly specify the pitch.\n");
-                free(texture as *mut ::core::ffi::c_void);
+        } else {
+            if ((*desc).dwFlags & DDSD_PITCH) == 0 {
+                WARN!(b"User memory surfaces should explicitly specify the pitch.\n\0".as_ptr() as PCHAR);
+                free((texture).cast());
                 return DDERR_INVALIDPARAMS;
             }
         }
     }
 
-    if ((*desc).dwFlags & DDSD_CKDESTOVERLAY != 0
-            && (*desc).__bindgen_anon_4.ddckCKDestOverlay.dwColorSpaceLowValue
-                != (*desc).__bindgen_anon_4.ddckCKDestOverlay.dwColorSpaceHighValue)
-            || ((*desc).dwFlags & DDSD_CKDESTBLT != 0
+    if (((*desc).dwFlags & DDSD_CKDESTOVERLAY) != 0
+        && (*desc).__bindgen_anon_4.ddckCKDestOverlay.dwColorSpaceLowValue
+            != (*desc).__bindgen_anon_4.ddckCKDestOverlay.dwColorSpaceHighValue)
+        || (((*desc).dwFlags & DDSD_CKDESTBLT) != 0
             && (*desc).ddckCKDestBlt.dwColorSpaceLowValue != (*desc).ddckCKDestBlt.dwColorSpaceHighValue)
-            || ((*desc).dwFlags & DDSD_CKSRCOVERLAY != 0
+        || (((*desc).dwFlags & DDSD_CKSRCOVERLAY) != 0
             && (*desc).ddckCKSrcOverlay.dwColorSpaceLowValue != (*desc).ddckCKSrcOverlay.dwColorSpaceHighValue)
-            || ((*desc).dwFlags & DDSD_CKSRCBLT != 0
+        || (((*desc).dwFlags & DDSD_CKSRCBLT) != 0
             && (*desc).ddckCKSrcBlt.dwColorSpaceLowValue != (*desc).ddckCKSrcBlt.dwColorSpaceHighValue)
     {
-        WARN!("Range color keys not supported, returning DDERR_NOCOLORKEYHW.\n");
-        free(texture as *mut ::core::ffi::c_void);
+        WARN!(b"Range color keys not supported, returning DDERR_NOCOLORKEYHW.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_NOCOLORKEYHW;
     }
 
-    if (*ddraw).flags & DDRAW_NO3D != 0 && (*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY != 0
-    {
-        WARN!("Video memory surfaces not supported without 3D support.\n");
-        free(texture as *mut ::core::ffi::c_void);
+    if ((*ddraw).flags & DDRAW_NO3D) != 0 && ((*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY) != 0 {
+        WARN!(b"Video memory surfaces not supported without 3D support.\n\0".as_ptr() as PCHAR);
+        free((texture).cast());
         return DDERR_NODIRECTDRAWHW;
     }
 
-    if (*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP != 0
-    {
+    if ((*desc).ddsCaps.dwCaps2 & DDSCAPS2_CUBEMAP) != 0 {
         layers = 6;
     }
 
-    reserve_memory = (*desc).dwFlags & DDSD_LPSURFACE == 0
-            && (*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY != 0
-            && wined3d_display_mode_format.__bindgen_anon_1.dwRGBBitCount <= 16;
+    reserve_memory = ((*desc).dwFlags & DDSD_LPSURFACE) == 0
+        && ((*desc).ddsCaps.dwCaps & DDSCAPS_VIDEOMEMORY) != 0
+        && wined3d_display_mode_format.__bindgen_anon_1.dwRGBBitCount <= 16;
 
-    hr = ddraw_texture_init(texture, ddraw, layers, levels as ::core::ffi::c_uint, sysmem_fallback != 0, reserve_memory);
-    if hr < 0
-    {
-        WARN!("Failed to create wined3d texture, hr %#lx.\n", hr);
-        free(texture as *mut ::core::ffi::c_void);
+    hr = ddraw_texture_init(
+        texture,
+        ddraw,
+        layers,
+        levels,
+        sysmem_fallback != 0,
+        is_render_target,
+        reserve_memory,
+    );
+    if hr < 0 {
+        WARN!(b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        free((texture).cast());
         return hr_ddraw_from_wined3d(hr);
     }
 
     root = (*texture).root;
-    (*root).set_is_root(TRUE as ::core::ffi::c_uint);
+    (*root).set_is_implicit(0 as ::core::ffi::c_uint);
 
-    'fail: {
-        if (*desc).dwFlags & DDSD_BACKBUFFERCOUNT != 0
-        {
-            let count: ::core::ffi::c_uint = (*desc).__bindgen_anon_2.dwBackBufferCount as ::core::ffi::c_uint;
-            let mut last: *mut ddraw_surface = root;
+    if ((*desc).dwFlags & DDSD_BACKBUFFERCOUNT) != 0 {
+        let count: ::core::ffi::c_uint = (*desc).__bindgen_anon_2.dwBackBufferCount as ::core::ffi::c_uint;
+        let mut last: *mut ddraw_surface = root;
+        let mut failed: bool = false;
 
-            attach = (&raw mut (*last).complex_array as *mut *mut ddraw_surface)
-                .offset(0 as isize) as *mut *mut ddraw_surface;
-            i = 0;
-            while i < count
-            {
-                texture = malloc(core::mem::size_of::<ddraw_texture>() as size_t) as *mut ddraw_texture;
-                if texture.is_null()
-                {
-                    hr = E_OUTOFMEMORY;
-                    break 'fail;
-                }
-
-                (*texture).texture_memory = core::ptr::null_mut();
-                (*texture).version = version;
-                (*texture).surface_desc = (*root).surface_desc;
-                desc = &raw mut (*texture).surface_desc;
-
-                /* Only one surface in the flipping chain is a back buffer, one is
-                 * a front buffer, the others are just flippable surfaces. */
-                (*desc).ddsCaps.dwCaps &= !(DDSCAPS_VISIBLE | DDSCAPS_PRIMARYSURFACE | DDSCAPS_FRONTBUFFER
-                        | DDSCAPS_BACKBUFFER);
-                if i == 0
-                {
-                    (*desc).ddsCaps.dwCaps |= DDSCAPS_BACKBUFFER;
-                }
-                (*desc).__bindgen_anon_2.dwBackBufferCount = 0;
-
-                hr = ddraw_texture_init(texture, ddraw, 1, 1, sysmem_fallback != 0, reserve_memory);
-                if hr < 0
-                {
-                    free(texture as *mut ::core::ffi::c_void);
-                    hr = hr_ddraw_from_wined3d(hr);
-                    break 'fail;
-                }
-
-                last = (*texture).root;
-
-                *attach = last;
-                attach = (&raw mut (*last).complex_array as *mut *mut ddraw_surface)
-                    .offset(0 as isize) as *mut *mut ddraw_surface;
-                i = i.wrapping_add(1);
+        (*root).set_is_flip_chain_start(1 as ::core::ffi::c_uint);
+        attach = (&raw mut (*last).complex_array as *mut *mut ddraw_surface)
+            .offset(0 as isize);
+        i = 0;
+        while i < count {
+            texture = malloc(core::mem::size_of::<ddraw_texture>() as size_t) as *mut ddraw_texture;
+            if texture.is_null() {
+                hr = E_OUTOFMEMORY;
+                failed = true;
+                break;
             }
-            *attach = root;
+
+            (*texture).texture_memory = core::ptr::null_mut();
+            (*texture).version = version;
+            (*texture).surface_desc = (*root).surface_desc;
+            desc = &raw mut (*texture).surface_desc;
+
+            (*desc).ddsCaps.dwCaps &= !(DDSCAPS_VISIBLE | DDSCAPS_PRIMARYSURFACE | DDSCAPS_FRONTBUFFER
+                | DDSCAPS_BACKBUFFER);
+            if i == 0 {
+                (*desc).ddsCaps.dwCaps |= DDSCAPS_BACKBUFFER;
+            }
+            (*desc).__bindgen_anon_2.dwBackBufferCount = 0;
+
+            hr = ddraw_texture_init(
+                texture,
+                ddraw,
+                1,
+                1,
+                sysmem_fallback != 0,
+                is_render_target,
+                reserve_memory,
+            );
+            if hr < 0 {
+                free((texture).cast());
+                hr = hr_ddraw_from_wined3d(hr);
+                failed = true;
+                break;
+            }
+
+            last = (*texture).root;
+            *attach = last;
+            attach = (&raw mut (*last).complex_array as *mut *mut ddraw_surface)
+                .offset(0 as isize);
+            i = i.wrapping_add(1);
         }
 
-        if (*surface_desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE != 0
-        {
-            (*ddraw).primary = root;
-            (*ddraw).gdi_surface = (*root).wined3d_texture;
+        if failed {
+            if version == 7 {
+                IDirectDrawSurface7_Release(&raw mut (*root).IDirectDrawSurface7_iface);
+            } else if version == 4 {
+                IDirectDrawSurface4_Release(&raw mut (*root).IDirectDrawSurface4_iface);
+            } else {
+                IDirectDrawSurface_Release(&raw mut (*root).IDirectDrawSurface_iface);
+            }
+            return hr;
         }
-        *surface = root;
 
-        return DD_OK;
-    }
-
-    /* fail: */
-    if version == 7
-    {
-        IDirectDrawSurface7_Release(&raw mut (*root).IDirectDrawSurface7_iface);
-    }
-    else if version == 4
-    {
-        IDirectDrawSurface4_Release(&raw mut (*root).IDirectDrawSurface4_iface);
-    }
-    else
-    {
-        IDirectDrawSurface_Release(&raw mut (*root).IDirectDrawSurface_iface);
+        *attach = root;
     }
 
-    return hr;
+    if ((*surface_desc).ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) != 0 {
+        (*ddraw).primary = root;
+        (*ddraw).gdi_surface = (*root).wined3d_texture;
+    }
+    *surface = root;
+
+    return DD_OK;
 }
 unsafe extern "system" fn view_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
     let mut surface: *mut ddraw_surface = parent as *mut ddraw_surface;
@@ -7275,3 +7260,93 @@ pub static d3d_texture1_vtbl: IDirect3DTextureVtbl = IDirect3DTextureVtbl {
     Load: Some(d3d_texture1_Load),
     Unload: Some(d3d_texture1_Unload),
 };
+
+unsafe extern "C" fn surface_attachable_for_flip(surface: *mut ddraw_surface) -> BOOL {
+    return ((*surface).version == 1
+        && (((*surface).is_implicit()) == 0)
+        && ((((*surface).surface_desc.ddsCaps.dwCaps & (DDSCAPS_ZBUFFER | DDSCAPS_TEXTURE | DDSCAPS_OVERLAY))) == 0)) as BOOL;
+}
+
+unsafe extern "C" fn ddraw_surface_clear(
+    surface: *mut ddraw_surface,
+    rect: *const RECT,
+    flags: DWORD,
+    fill_colour: DWORD,
+    clear_flags: DWORD,
+) -> HRESULT {
+    let ddraw: *mut ddraw = (*surface).ddraw;
+    let mut colour: wined3d_color = wined3d_color {
+        r: 0.,
+        g: 0.,
+        b: 0.,
+        a: 0.,
+    };
+    let location_flags: ::core::ffi::c_uint = (if !rect.is_null() {
+        DDRAW_SURFACE_RW
+    } else {
+        DDRAW_SURFACE_WRITE
+    }) as ::core::ffi::c_uint;
+    let mut wined3d_flags: DWORD = clear_flags;
+
+    if (flags & DDBLT_ASYNC) == 0 {
+        wined3d_flags |= WINED3DCLEAR_SYNCHRONOUS;
+    }
+
+    if wined3d_colour_from_ddraw_colour(
+        &raw mut (*surface).surface_desc.__bindgen_anon_5.ddpfPixelFormat,
+        (*surface).palette,
+        fill_colour,
+        &raw mut colour,
+    ) == 0
+    {
+        return DDERR_INVALIDPARAMS;
+    }
+
+    if ((*surface).surface_desc.ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY) != 0 {
+        return wined3d_device_context_clear_sysmem_texture(
+            (*ddraw).immediate_context,
+            ddraw_surface_get_default_texture(surface, location_flags),
+            (*surface).sub_resource_idx,
+            rect,
+            wined3d_flags as ::core::ffi::c_uint,
+            &raw mut colour,
+        );
+    }
+
+    ddraw_surface_get_draw_texture(surface, location_flags);
+    return wined3d_device_context_clear_rendertarget_view(
+        (*ddraw).immediate_context,
+        ddraw_surface_get_rendertarget_view(surface),
+        rect,
+        wined3d_flags as ::core::ffi::c_uint,
+        if (clear_flags & WINED3DCLEAR_TARGET) != 0 {
+            &raw mut colour
+        } else {
+            ::core::ptr::null_mut::<wined3d_color>()
+        },
+        if (clear_flags & WINED3DCLEAR_TARGET) != 0 {
+            0.0f32
+        } else {
+            colour.r
+        },
+        0 as ::core::ffi::c_uint,
+    );
+}
+
+unsafe extern "C" fn surface_update_backbuffer_count(surface: *mut ddraw_surface, inc: core::ffi::c_int) {
+    let mut s: *mut ddraw_surface = surface;
+    loop {
+        if (*s).is_implicit() == 0 && (*s).surface_desc.dwFlags & DDSD_BACKBUFFERCOUNT as DWORD != 0 {
+            (*s).surface_desc.__bindgen_anon_2.dwBackBufferCount = (*s)
+                .surface_desc
+                .__bindgen_anon_2
+                .dwBackBufferCount
+                .wrapping_add(inc as DWORD);
+            break;
+        }
+        s = (*s).complex_array[0 as usize];
+        if s == surface {
+            break;
+        }
+    }
+}

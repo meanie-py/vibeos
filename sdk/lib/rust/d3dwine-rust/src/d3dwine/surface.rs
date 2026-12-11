@@ -1,30 +1,12 @@
 use crate::d3dwine::context::context_restore;
-use crate::d3dwine::utils::debug_box;
-use crate::d3dwine::utils::debug_color;
-use crate::d3dwine::utils::debug_d3dformat;
-use crate::d3dwine::utils::debug_d3dtexturefiltertype;
-use crate::d3dwine::utils::debug_d3dusage;
 use crate::d3dwine::context_gl::wined3d_context_gl_apply_fbo_state_explicit;
 use crate::d3dwine::context_gl::wined3d_context_gl_check_fbo_status;
 use crate::d3dwine::context_gl::wined3d_context_gl_get_offscreen_gl_buffer;
-use crate::d3dwine::utils::wined3d_debug_location;
-use crate::d3dwine::utils::wined3d_format_calculate_pitch;
-use crate::d3dwine::utils::wined3d_get_format;
 use crate::d3dwine::view::wined3d_rendertarget_view_get_box;
-use crate::d3dwine::resource::wined3d_resource_is_offscreen;
 use crate::d3dwine::resource::wined3d_resource_memory_colour_fill;
 use crate::d3dwine::swapchain::wined3d_swapchain_present;
-use crate::d3dwine::texture::wined3d_texture_create;
-use crate::d3dwine::texture::wined3d_texture_decref;
 use crate::d3dwine::texture::wined3d_texture_download_from_texture;
-use crate::d3dwine::texture::wined3d_texture_get_bo_address;
-use crate::d3dwine::texture::wined3d_texture_get_gl_buffer;
-use crate::d3dwine::texture::wined3d_texture_get_pitch;
-use crate::d3dwine::texture::wined3d_texture_invalidate_location;
-use crate::d3dwine::texture::wined3d_texture_load_location;
-use crate::d3dwine::texture::wined3d_texture_prepare_location;
 use crate::d3dwine::texture::wined3d_texture_upload_from_texture;
-use crate::d3dwine::texture::wined3d_texture_validate_location;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -174,6 +156,7 @@ static mut cpu_blitter_ops: wined3d_blitter_ops = unsafe {
 // WINE_DECLARE_DEBUG_CHANNEL(d3d_perf): debug channel declaration macro, handled by the crate's DPRINT macros.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3dfmt_converter_desc {
     pub from: wined3d_format_id,
     pub to: wined3d_format_id,
@@ -996,66 +979,49 @@ unsafe extern "C" fn surface_cpu_blt_compressed(
 }
 
 unsafe extern "C" fn surface_cpu_blt(
-    mut dst_texture: *mut wined3d_texture,
-    mut dst_sub_resource_idx: ::core::ffi::c_uint,
-    mut dst_box: *const wined3d_box,
+    dst_texture: *mut wined3d_texture,
+    dst_sub_resource_idx: ::core::ffi::c_uint,
+    dst_box: *const wined3d_box,
     mut src_texture: *mut wined3d_texture,
     mut src_sub_resource_idx: ::core::ffi::c_uint,
-    mut src_box: *const wined3d_box,
-    mut flags: uint32_t,
-    mut fx: *const wined3d_blt_fx,
-    mut filter: wined3d_texture_filter_type,
+    src_box: *const wined3d_box,
+    flags: uint32_t,
+    fx: *const wined3d_blt_fx,
+    filter: wined3d_texture_filter_type,
 ) -> HRESULT {
-    let mut bpp: ::core::ffi::c_uint = 0;
-    let mut src_height: ::core::ffi::c_uint = 0;
-    let mut src_width: ::core::ffi::c_uint = 0;
-    let mut dst_height: ::core::ffi::c_uint = 0;
-    let mut dst_width: ::core::ffi::c_uint = 0;
-    let mut row_byte_count: ::core::ffi::c_uint = 0;
-    let mut device: *mut wined3d_device = (*dst_texture).resource.device;
-    let mut src_format: *const wined3d_format = core::ptr::null();
-    let mut dst_format: *const wined3d_format = core::ptr::null();
+    let device: *mut wined3d_device = (*dst_texture).resource.device;
+    let mut src_height: ::core::ffi::c_uint;
+    let mut src_width: ::core::ffi::c_uint;
+    let mut dst_height: ::core::ffi::c_uint;
+    let mut dst_width: ::core::ffi::c_uint;
+    let mut src_format: *const wined3d_format;
+    let mut dst_format: *const wined3d_format;
     let mut converted_texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut src_data: wined3d_bo_address = wined3d_bo_address {
-        buffer_object: core::ptr::null_mut(),
-        addr: core::ptr::null_mut(),
-    };
-    let mut dst_data: wined3d_bo_address = wined3d_bo_address {
-        buffer_object: core::ptr::null_mut(),
-        addr: core::ptr::null_mut(),
-    };
-    let mut src_fmt_attrs: ::core::ffi::c_uint = 0;
-    let mut dst_fmt_attrs: ::core::ffi::c_uint = 0;
-    let mut dst_map: wined3d_map_desc = wined3d_map_desc {
-        row_pitch: 0,
-        slice_pitch: 0,
-        data: core::ptr::null_mut(),
-    };
-    let mut src_map: wined3d_map_desc = wined3d_map_desc {
-        row_pitch: 0,
-        slice_pitch: 0,
-        data: core::ptr::null_mut(),
-    };
-    let mut x: ::core::ffi::c_uint = 0;
-    let mut sx: ::core::ffi::c_uint = 0;
-    let mut xinc: ::core::ffi::c_uint = 0;
-    let mut y: ::core::ffi::c_uint = 0;
-    let mut sy: ::core::ffi::c_uint = 0;
-    let mut yinc: ::core::ffi::c_uint = 0;
-    let mut context: *mut wined3d_context = core::ptr::null_mut();
-    let mut dst_range: wined3d_range = wined3d_range { offset: 0, size: 0 };
-    let mut texture_level: ::core::ffi::c_uint = 0;
+    let mut src_data: wined3d_bo_address = core::mem::zeroed();
+    let mut dst_data: wined3d_bo_address = core::mem::zeroed();
+    let mut dst_map: wined3d_map_desc = core::mem::zeroed();
+    let mut src_map: wined3d_map_desc = core::mem::zeroed();
+    let mut context: *mut wined3d_context;
+    let mut dst_range: wined3d_range = core::mem::zeroed();
+    let mut texture_level: ::core::ffi::c_uint;
     let mut hr: HRESULT = WINED3D_OK;
-    let mut same_sub_resource: BOOL = 0;
-    let mut upload: BOOL = (FALSE as i32);
-    let mut map_binding: DWORD = 0;
-    let mut sbase: *const BYTE = core::ptr::null();
-    let mut sbuf: *const BYTE = core::ptr::null();
-    let mut dbuf: *mut BYTE = core::ptr::null_mut();
+    let mut same_sub_resource: BOOL;
+    let mut upload: BOOL = (FALSE) as BOOL;
+    let mut map_binding: DWORD;
 
-    TRACE!("dst_texture %p, dst_sub_resource_idx %u, dst_box %s, src_texture %p, src_sub_resource_idx %u, src_box %s, flags %#x, fx %p, filter %s.\n",
-        dst_texture, dst_sub_resource_idx, debug_box(dst_box), src_texture, src_sub_resource_idx,
-        debug_box(src_box), flags, fx, debug_d3dtexturefiltertype(filter));
+    TRACE!(
+        b"dst_texture %p, dst_sub_resource_idx %u, dst_box %s, src_texture %p, src_sub_resource_idx %u, src_box %s, flags %#x, fx %p, filter %s.\n\0"
+            .as_ptr() as PCHAR,
+        dst_texture,
+        dst_sub_resource_idx,
+        debug_box(dst_box),
+        src_texture,
+        src_sub_resource_idx,
+        debug_box(src_box),
+        flags,
+        fx,
+        debug_d3dtexturefiltertype(filter),
+    );
 
     context = context_acquire(device, core::ptr::null_mut(), 0);
 
@@ -1063,12 +1029,12 @@ unsafe extern "C" fn surface_cpu_blt(
     dst_format = (*dst_texture).resource.format;
 
     if wined3d_format_is_typeless(src_format) != 0
-        && (*src_format).id as ::core::ffi::c_uint == (*dst_format).typeless_id as ::core::ffi::c_uint
+        && (*src_format).id as u32 == (*dst_format).typeless_id as u32
     {
         src_format = dst_format;
     }
     if wined3d_format_is_typeless(dst_format) != 0
-        && (*dst_format).id as ::core::ffi::c_uint == (*src_format).typeless_id as ::core::ffi::c_uint
+        && (*dst_format).id as u32 == (*src_format).typeless_id as u32
     {
         dst_format = src_format;
     }
@@ -1080,11 +1046,12 @@ unsafe extern "C" fn surface_cpu_blt(
 
     dst_range.offset = 0;
     dst_range.size = (*(*dst_texture).sub_resources.offset(dst_sub_resource_idx as isize)).size;
+
     if src_texture == dst_texture && src_sub_resource_idx == dst_sub_resource_idx {
-        same_sub_resource = (TRUE as i32);
+        same_sub_resource = (TRUE) as BOOL;
 
         map_binding = (*dst_texture).resource.map_binding as DWORD;
-        texture_level = dst_sub_resource_idx % (*dst_texture).level_count;
+        texture_level = dst_sub_resource_idx.wrapping_rem((*dst_texture).level_count);
         if wined3d_texture_load_location(
             dst_texture,
             dst_sub_resource_idx,
@@ -1092,37 +1059,40 @@ unsafe extern "C" fn surface_cpu_blt(
             map_binding as uint32_t,
         ) == 0
         {
-            ERR!("Failed to load the destination sub-resource into %s.\n",
-                wined3d_debug_location(map_binding as uint32_t));
+            ERR!(
+                b"Failed to load the destination sub-resource into %s.\n\0".as_ptr() as PCHAR,
+                wined3d_debug_location(map_binding as uint32_t),
+            );
         }
         wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(map_binding as uint32_t));
         wined3d_texture_get_pitch(
             dst_texture,
             texture_level,
-            core::ptr::addr_of_mut!(dst_map.row_pitch),
-            core::ptr::addr_of_mut!(dst_map.slice_pitch),
+            &raw mut dst_map.row_pitch,
+            &raw mut dst_map.slice_pitch,
         );
         wined3d_texture_get_bo_address(
             dst_texture,
             dst_sub_resource_idx,
-            core::ptr::addr_of_mut!(dst_data),
+            &raw mut dst_data,
             map_binding as uint32_t,
         );
         dst_map.data = wined3d_context_map_bo_address(
             context,
-            core::ptr::addr_of_mut!(dst_data),
+            &raw mut dst_data,
             (*(*dst_texture).sub_resources.offset(dst_sub_resource_idx as isize)).size as size_t,
             WINED3D_MAP_READ | WINED3D_MAP_WRITE,
         );
 
         src_map = dst_map;
     } else {
-        same_sub_resource = (FALSE as i32);
+        same_sub_resource = (FALSE) as BOOL;
         upload = (((*dst_format).attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0
-            && (dst_width != src_width || dst_height != src_height)) as BOOL;
+            && (dst_width != src_width || dst_height != src_height)) as ::core::ffi::c_int
+            as BOOL;
 
         if upload != 0 {
-            dst_format = if ((*src_format).attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0 {
+            dst_format = if (*src_format).attrs & WINED3D_FORMAT_ATTR_BLOCKS != 0 {
                 wined3d_get_format(
                     (*device).adapter,
                     WINED3DFMT_B8G8R8A8_UNORM,
@@ -1133,15 +1103,11 @@ unsafe extern "C" fn surface_cpu_blt(
             };
         }
 
-        if (flags & WINED3D_BLT_RAW) == 0
-            && (*dst_format).id as ::core::ffi::c_uint != (*src_format).id as ::core::ffi::c_uint
+        if flags & WINED3D_BLT_RAW == 0 && (*dst_format).id as u32 != (*src_format).id as u32
         {
             converted_texture =
                 surface_convert_format(src_texture, src_sub_resource_idx, dst_format);
             if converted_texture.is_null() {
-                FIXME!("Cannot convert %s to %s.\n",
-                    debug_d3dformat((*src_format).id),
-                    debug_d3dformat((*dst_format).id));
                 context_release(context);
                 return WINED3DERR_NOTAVAILABLE;
             }
@@ -1151,7 +1117,7 @@ unsafe extern "C" fn surface_cpu_blt(
         }
 
         map_binding = (*src_texture).resource.map_binding as DWORD;
-        texture_level = src_sub_resource_idx % (*src_texture).level_count;
+        texture_level = src_sub_resource_idx.wrapping_rem((*src_texture).level_count);
         if wined3d_texture_load_location(
             src_texture,
             src_sub_resource_idx,
@@ -1159,24 +1125,26 @@ unsafe extern "C" fn surface_cpu_blt(
             map_binding as uint32_t,
         ) == 0
         {
-            ERR!("Failed to load the source sub-resource into %s.\n",
-                wined3d_debug_location(map_binding as uint32_t));
+            ERR!(
+                b"Failed to load the source sub-resource into %s.\n\0".as_ptr() as PCHAR,
+                wined3d_debug_location(map_binding as uint32_t),
+            );
         }
         wined3d_texture_get_pitch(
             src_texture,
             texture_level,
-            core::ptr::addr_of_mut!(src_map.row_pitch),
-            core::ptr::addr_of_mut!(src_map.slice_pitch),
+            &raw mut src_map.row_pitch,
+            &raw mut src_map.slice_pitch,
         );
         wined3d_texture_get_bo_address(
             src_texture,
             src_sub_resource_idx,
-            core::ptr::addr_of_mut!(src_data),
+            &raw mut src_data,
             map_binding as uint32_t,
         );
         src_map.data = wined3d_context_map_bo_address(
             context,
-            core::ptr::addr_of_mut!(src_data),
+            &raw mut src_data,
             (*(*src_texture).sub_resources.offset(src_sub_resource_idx as isize)).size as size_t,
             WINED3D_MAP_READ,
         );
@@ -1185,15 +1153,15 @@ unsafe extern "C" fn surface_cpu_blt(
             wined3d_format_calculate_pitch(
                 dst_format,
                 1,
-                (*dst_box).right as UINT,
-                (*dst_box).bottom as UINT,
-                core::ptr::addr_of_mut!(dst_map.row_pitch),
-                core::ptr::addr_of_mut!(dst_map.slice_pitch),
+                (*dst_box).right,
+                (*dst_box).bottom,
+                &raw mut dst_map.row_pitch,
+                &raw mut dst_map.slice_pitch,
             );
             dst_map.data = malloc(dst_map.slice_pitch as size_t);
         } else {
             map_binding = (*dst_texture).resource.map_binding as DWORD;
-            texture_level = dst_sub_resource_idx % (*dst_texture).level_count;
+            texture_level = dst_sub_resource_idx.wrapping_rem((*dst_texture).level_count);
             if wined3d_texture_load_location(
                 dst_texture,
                 dst_sub_resource_idx,
@@ -1201,636 +1169,128 @@ unsafe extern "C" fn surface_cpu_blt(
                 map_binding as uint32_t,
             ) == 0
             {
-                ERR!("Failed to load the destination sub-resource into %s.\n",
-                    wined3d_debug_location(map_binding as uint32_t));
+                ERR!(
+                    b"Failed to load the destination sub-resource into %s.\n\0".as_ptr() as PCHAR,
+                    wined3d_debug_location(map_binding as uint32_t),
+                );
             }
 
             wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(map_binding as uint32_t));
             wined3d_texture_get_pitch(
                 dst_texture,
                 texture_level,
-                core::ptr::addr_of_mut!(dst_map.row_pitch),
-                core::ptr::addr_of_mut!(dst_map.slice_pitch),
+                &raw mut dst_map.row_pitch,
+                &raw mut dst_map.slice_pitch,
             );
             wined3d_texture_get_bo_address(
                 dst_texture,
                 dst_sub_resource_idx,
-                core::ptr::addr_of_mut!(dst_data),
+                &raw mut dst_data,
                 map_binding as uint32_t,
             );
             dst_map.data = wined3d_context_map_bo_address(
                 context,
-                core::ptr::addr_of_mut!(dst_data),
-                (*(*dst_texture).sub_resources.offset(dst_sub_resource_idx as isize)).size as size_t,
+                &raw mut dst_data,
+                (*(*dst_texture).sub_resources.offset(dst_sub_resource_idx as isize)).size
+                    as size_t,
                 WINED3D_MAP_WRITE,
             );
         }
     }
-    src_fmt_attrs = (*src_format).attrs as ::core::ffi::c_uint;
-    dst_fmt_attrs = (*dst_format).attrs as ::core::ffi::c_uint;
-    flags &= !(WINED3D_BLT_RAW);
 
-    bpp = (*dst_format).byte_count as ::core::ffi::c_uint;
-    row_byte_count = dst_width.wrapping_mul(bpp);
-
-    sbase = (src_map.data as *mut BYTE)
-        .offset(
-            (*src_box)
-                .top
-                .wrapping_div((*src_format).block_height)
-                .wrapping_mul(src_map.row_pitch) as isize,
-        )
-        .offset(
-            (*src_box)
-                .left
-                .wrapping_div((*src_format).block_width)
-                .wrapping_mul((*src_format).block_byte_count) as isize,
+    if ((*src_format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != ((*dst_format).attrs & WINED3D_FORMAT_ATTR_PLANAR)
+    {
+        FIXME!(
+            b"Copy between mismatched planar formats %s and %s.\n\0".as_ptr() as PCHAR,
+            debug_d3dformat((*src_format).id),
+            debug_d3dformat((*dst_format).id),
         );
-    dbuf = (dst_map.data as *mut BYTE)
-        .offset(
-            (*dst_box)
-                .top
-                .wrapping_div((*dst_format).block_height)
-                .wrapping_mul(dst_map.row_pitch) as isize,
-        )
-        .offset(
-            (*dst_box)
-                .left
-                .wrapping_div((*dst_format).block_width)
-                .wrapping_mul((*dst_format).block_byte_count) as isize,
+    } else if (*src_format).attrs & WINED3D_FORMAT_ATTR_PLANAR != 0 {
+        let mut src_uv_map: wined3d_map_desc = core::mem::zeroed();
+        let mut dst_uv_map: wined3d_map_desc = core::mem::zeroed();
+        let mut src_uv_box: wined3d_box = core::mem::zeroed();
+        let mut dst_uv_box: wined3d_box = core::mem::zeroed();
+
+        hr = surface_cpu_blt_plane(
+            &raw mut dst_map,
+            (*dst_format).plane_formats[0 as usize],
+            dst_box,
+            &raw mut src_map,
+            (*src_format).plane_formats[0 as usize],
+            src_box,
+            flags,
+            fx,
+            filter,
+            same_sub_resource != 0,
+            src_texture,
         );
 
-    'release: {
-        'error: {
-            if (src_fmt_attrs & dst_fmt_attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0 {
-                TRACE!("%s -> %s copy.\n",
-                    debug_d3dformat((*src_format).id),
-                    debug_d3dformat((*dst_format).id));
+        src_uv_map = src_map;
+        src_uv_map.data = (src_map.data as *mut uint8_t).offset(src_map.slice_pitch as isize)
+            as *mut ::core::ffi::c_void;
+        src_uv_box = *src_box;
+        src_uv_box.left /= (*src_format).uv_width;
+        src_uv_box.right /= (*src_format).uv_width;
+        src_uv_box.top /= (*src_format).uv_height;
+        src_uv_box.bottom /= (*src_format).uv_height;
 
-                if same_sub_resource != 0 {
-                    FIXME!("Only plain blits supported on compressed surfaces.\n");
-                    hr = E_NOTIMPL;
-                    break 'release;
-                }
+        dst_uv_map = dst_map;
+        dst_uv_map.data = (dst_map.data as *mut uint8_t).offset(dst_map.slice_pitch as isize)
+            as *mut ::core::ffi::c_void;
+        dst_uv_box = *dst_box;
+        dst_uv_box.left /= (*dst_format).uv_width;
+        dst_uv_box.right /= (*dst_format).uv_width;
+        dst_uv_box.top /= (*dst_format).uv_height;
+        dst_uv_box.bottom /= (*dst_format).uv_height;
 
-                hr = surface_cpu_blt_compressed(
-                    sbase,
-                    dbuf,
-                    src_map.row_pitch,
-                    dst_map.row_pitch,
-                    dst_width as UINT,
-                    dst_height as UINT,
-                    src_format,
-                    flags,
-                    fx,
-                );
-                break 'release;
-            }
-
-            if ((src_fmt_attrs | dst_fmt_attrs) & WINED3D_FORMAT_ATTR_HEIGHT_SCALE) != 0 {
-                FIXME!("Unsupported blit between height-scaled formats (src %s, dst %s).\n",
-                    debug_d3dformat((*src_format).id),
-                    debug_d3dformat((*dst_format).id));
-                hr = E_NOTIMPL;
-                break 'release;
-            }
-
-            if (filter as ::core::ffi::c_uint) != WINED3D_TEXF_NONE
-                && (filter as ::core::ffi::c_uint) != WINED3D_TEXF_POINT
-                && (src_width != dst_width || src_height != dst_height)
-            {
-                /* Can happen when d3d9 apps do a StretchRect() call which isn't handled in GL. */
-                FIXME!("Filter %s not supported in software blit.\n",
-                    debug_d3dtexturefiltertype(filter));
-            }
-
-            xinc = (src_width << 16) / dst_width;
-            yinc = (src_height << 16) / dst_height;
-
-            if flags == 0 {
-                /* No effects, we can cheat here. */
-                if dst_width == src_width {
-                    if dst_height == src_height {
-                        /* No stretching in either direction. This needs to be as fast
-                         * as possible. */
-                        sbuf = sbase;
-
-                        /* Check for overlapping surfaces. */
-                        if same_sub_resource == 0
-                            || (*dst_box).top < (*src_box).top
-                            || (*dst_box).right <= (*src_box).left
-                            || (*src_box).right <= (*dst_box).left
-                        {
-                            /* No overlap, or dst above src, so copy from top downwards. */
-                            y = 0;
-                            while y < dst_height {
-                                memcpy(
-                                    dbuf as *mut ::core::ffi::c_void,
-                                    sbuf as *const ::core::ffi::c_void,
-                                    row_byte_count as size_t,
-                                );
-                                sbuf = sbuf.offset(src_map.row_pitch as isize);
-                                dbuf = dbuf.offset(dst_map.row_pitch as isize);
-                                y = y.wrapping_add(1);
-                            }
-                        } else if (*dst_box).top > (*src_box).top {
-                            /* Copy from bottom upwards. */
-                            sbuf = sbuf.offset(
-                                (src_map.row_pitch as ::core::ffi::c_uint)
-                                    .wrapping_mul(dst_height) as isize,
-                            );
-                            dbuf = dbuf.offset(
-                                (dst_map.row_pitch as ::core::ffi::c_uint)
-                                    .wrapping_mul(dst_height) as isize,
-                            );
-                            y = 0;
-                            while y < dst_height {
-                                sbuf = sbuf.offset(-(src_map.row_pitch as isize));
-                                dbuf = dbuf.offset(-(dst_map.row_pitch as isize));
-                                memcpy(
-                                    dbuf as *mut ::core::ffi::c_void,
-                                    sbuf as *const ::core::ffi::c_void,
-                                    row_byte_count as size_t,
-                                );
-                                y = y.wrapping_add(1);
-                            }
-                        } else {
-                            /* Src and dst overlapping on the same line, use memmove. */
-                            y = 0;
-                            while y < dst_height {
-                                memmove(
-                                    dbuf as *mut ::core::ffi::c_void,
-                                    sbuf as *const ::core::ffi::c_void,
-                                    row_byte_count as size_t,
-                                );
-                                sbuf = sbuf.offset(src_map.row_pitch as isize);
-                                dbuf = dbuf.offset(dst_map.row_pitch as isize);
-                                y = y.wrapping_add(1);
-                            }
-                        }
-                    } else {
-                        /* Stretching in y direction only. */
-                        sy = 0;
-                        y = sy;
-                        while y < dst_height {
-                            sbuf = sbase.offset(
-                                (sy >> 16).wrapping_mul(src_map.row_pitch)
-                                    as isize,
-                            );
-                            memcpy(
-                                dbuf as *mut ::core::ffi::c_void,
-                                sbuf as *const ::core::ffi::c_void,
-                                row_byte_count as size_t,
-                            );
-                            dbuf = dbuf.offset(dst_map.row_pitch as isize);
-                            y = y.wrapping_add(1);
-                            sy = sy.wrapping_add(yinc);
-                        }
-                    }
-                } else {
-                    /* Stretching in X direction. */
-                    let mut last_sy: ::core::ffi::c_uint = !(0);
-                    sy = 0;
-                    y = sy;
-                    while y < dst_height {
-                        sbuf = sbase.offset(
-                            (sy >> 16).wrapping_mul(src_map.row_pitch) as isize,
-                        );
-
-                        if (sy >> 16) == (last_sy >> 16) {
-                            /* This source row is the same as last source row -
-                             * Copy the already stretched row. */
-                            memcpy(
-                                dbuf as *mut ::core::ffi::c_void,
-                                dbuf.offset(-(dst_map.row_pitch as isize))
-                                    as *const ::core::ffi::c_void,
-                                row_byte_count as size_t,
-                            );
-                        } else {
-                            match bpp {
-                                1 => {
-                                    let s: *const BYTE = sbuf as *const BYTE;
-                                    let d: *mut BYTE = dbuf as *mut BYTE;
-                                    sx = 0;
-                                    x = sx;
-                                    while x < dst_width {
-                                        *d.offset(x as isize) =
-                                            *s.offset((sx >> 16) as isize);
-                                        x = x.wrapping_add(1);
-                                        sx = sx.wrapping_add(xinc);
-                                    }
-                                }
-                                2 => {
-                                    let s: *const WORD =
-                                        sbuf as *const WORD;
-                                    let d: *mut WORD =
-                                        dbuf as *mut WORD;
-                                    sx = 0;
-                                    x = sx;
-                                    while x < dst_width {
-                                        *d.offset(x as isize) =
-                                            *s.offset((sx >> 16) as isize);
-                                        x = x.wrapping_add(1);
-                                        sx = sx.wrapping_add(xinc);
-                                    }
-                                }
-                                4 => {
-                                    let s: *const DWORD = sbuf as *const DWORD;
-                                    let d: *mut DWORD = dbuf as *mut DWORD;
-                                    sx = 0;
-                                    x = sx;
-                                    while x < dst_width {
-                                        *d.offset(x as isize) =
-                                            *s.offset((sx >> 16) as isize);
-                                        x = x.wrapping_add(1);
-                                        sx = sx.wrapping_add(xinc);
-                                    }
-                                }
-                                3 => {
-                                    let mut s: *const BYTE = core::ptr::null();
-                                    let mut d: *mut BYTE = dbuf;
-                                    sx = 0;
-                                    x = sx;
-                                    while x < dst_width {
-                                        let mut pixel: DWORD = 0;
-
-                                        s = sbuf.offset(
-                                            (3
-                                                * (sx >> 16))
-                                                as isize,
-                                        );
-                                        pixel = (*s.offset(0 as isize) as DWORD)
-                                            | ((*s.offset(1 as isize) as DWORD)
-                                                << 8)
-                                            | ((*s.offset(2 as isize) as DWORD)
-                                                << 16);
-                                        *d.offset(0 as isize) =
-                                            ((pixel) & 0xff) as BYTE;
-                                        *d.offset(1 as isize) =
-                                            ((pixel >> 8)
-                                                & 0xff) as BYTE;
-                                        *d.offset(2 as isize) =
-                                            ((pixel >> 16)
-                                                & 0xff) as BYTE;
-                                        d = d.offset(3 as isize);
-                                        x = x.wrapping_add(1);
-                                        sx = sx.wrapping_add(xinc);
-                                    }
-                                }
-                                _ => {
-                                    FIXME!("Stretched blit not implemented for bpp %u.\n",
-                                        bpp.wrapping_mul(8));
-                                    hr = WINED3DERR_NOTAVAILABLE;
-                                    break 'error;
-                                }
-                            }
-                        }
-                        dbuf = dbuf.offset(dst_map.row_pitch as isize);
-                        last_sy = sy;
-                        y = y.wrapping_add(1);
-                        sy = sy.wrapping_add(yinc);
-                    }
-                }
-            } else {
-                let mut dstyinc: LONG = dst_map.row_pitch as LONG;
-                let mut dstxinc: LONG = bpp as LONG;
-                let mut keylow: DWORD = 0xffffffff;
-                let mut keyhigh: DWORD = 0;
-                let mut keymask: DWORD = 0xffffffff;
-                let mut destkeylow: DWORD = 0x0;
-                let mut destkeyhigh: DWORD = 0xffffffff;
-                let mut destkeymask: DWORD = 0xffffffff;
-                if (flags
-                    & (WINED3D_BLT_SRC_CKEY
-                        | WINED3D_BLT_DST_CKEY
-                        | WINED3D_BLT_SRC_CKEY_OVERRIDE
-                        | WINED3D_BLT_DST_CKEY_OVERRIDE))
-                    != 0
-                {
-                    /* The color keying flags are checked for correctness in ddraw. */
-                    if (flags & WINED3D_BLT_SRC_CKEY) != 0 {
-                        keylow = (*src_texture)
-                            .async_
-                            .src_blt_color_key
-                            .color_space_low_value as DWORD;
-                        keyhigh = (*src_texture)
-                            .async_
-                            .src_blt_color_key
-                            .color_space_high_value as DWORD;
-                    } else if (flags & WINED3D_BLT_SRC_CKEY_OVERRIDE) != 0 {
-                        keylow = (*fx).src_color_key.color_space_low_value as DWORD;
-                        keyhigh = (*fx).src_color_key.color_space_high_value as DWORD;
-                    }
-
-                    if (flags & WINED3D_BLT_DST_CKEY) != 0 {
-                        /* Destination color keys are taken from the source surface! */
-                        destkeylow = (*src_texture)
-                            .async_
-                            .dst_blt_color_key
-                            .color_space_low_value as DWORD;
-                        destkeyhigh = (*src_texture)
-                            .async_
-                            .dst_blt_color_key
-                            .color_space_high_value as DWORD;
-                    } else if (flags & WINED3D_BLT_DST_CKEY_OVERRIDE) != 0 {
-                        destkeylow = (*fx).dst_color_key.color_space_low_value as DWORD;
-                        destkeyhigh = (*fx).dst_color_key.color_space_high_value as DWORD;
-                    }
-
-                    if bpp == 1 {
-                        keymask = 0xff;
-                    } else {
-                        let mut masks: [uint32_t; 3] =
-                            [0; 3];
-                        get_color_masks(src_format, masks.as_mut_ptr());
-                        keymask = (masks[0 as usize]
-                            | masks[1 as usize]
-                            | masks[2 as usize]) as DWORD;
-                    }
-                    flags &= !(WINED3D_BLT_SRC_CKEY
-                        | WINED3D_BLT_DST_CKEY
-                        | WINED3D_BLT_SRC_CKEY_OVERRIDE
-                        | WINED3D_BLT_DST_CKEY_OVERRIDE);
-                }
-
-                if (flags & WINED3D_BLT_FX) != 0 {
-                    let mut dTopLeft: *mut BYTE = core::ptr::null_mut();
-                    let mut dTopRight: *mut BYTE = core::ptr::null_mut();
-                    let mut dBottomLeft: *mut BYTE = core::ptr::null_mut();
-                    let mut dBottomRight: *mut BYTE = core::ptr::null_mut();
-                    let mut tmp: *mut BYTE = core::ptr::null_mut();
-                    let mut tmpxy: LONG = 0;
-                    dTopLeft = dbuf;
-                    dTopRight = dbuf.offset(
-                        dst_width
-                            .wrapping_sub(1)
-                            .wrapping_mul(bpp) as isize,
-                    );
-                    dBottomLeft = dTopLeft.offset(
-                        (dst_height as UINT)
-                            .wrapping_sub(1)
-                            .wrapping_mul(dst_map.row_pitch) as isize,
-                    );
-                    dBottomRight = dBottomLeft.offset(
-                        dst_width
-                            .wrapping_sub(1)
-                            .wrapping_mul(bpp) as isize,
-                    );
-
-                    if ((*fx).fx & WINEDDBLTFX_ARITHSTRETCHY) != 0 {
-                        /* I don't think we need to do anything about this flag. */
-                        WARN!("Nothing done for WINEDDBLTFX_ARITHSTRETCHY.\n");
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_MIRRORLEFTRIGHT) != 0 {
-                        tmp = dTopRight;
-                        dTopRight = dTopLeft;
-                        dTopLeft = tmp;
-                        tmp = dBottomRight;
-                        dBottomRight = dBottomLeft;
-                        dBottomLeft = tmp;
-                        dstxinc = dstxinc * -(1);
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_MIRRORUPDOWN) != 0 {
-                        tmp = dTopLeft;
-                        dTopLeft = dBottomLeft;
-                        dBottomLeft = tmp;
-                        tmp = dTopRight;
-                        dTopRight = dBottomRight;
-                        dBottomRight = tmp;
-                        dstyinc = dstyinc * -(1);
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_NOTEARING) != 0 {
-                        /* I don't think we need to do anything about this flag. */
-                        WARN!("Nothing done for WINEDDBLTFX_NOTEARING.\n");
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_ROTATE180) != 0 {
-                        tmp = dBottomRight;
-                        dBottomRight = dTopLeft;
-                        dTopLeft = tmp;
-                        tmp = dBottomLeft;
-                        dBottomLeft = dTopRight;
-                        dTopRight = tmp;
-                        dstxinc = dstxinc * -(1);
-                        dstyinc = dstyinc * -(1);
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_ROTATE270) != 0 {
-                        tmp = dTopLeft;
-                        dTopLeft = dBottomLeft;
-                        dBottomLeft = dBottomRight;
-                        dBottomRight = dTopRight;
-                        dTopRight = tmp;
-                        tmpxy = dstxinc;
-                        dstxinc = dstyinc;
-                        dstyinc = tmpxy;
-                        dstxinc = dstxinc * -(1);
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_ROTATE90) != 0 {
-                        tmp = dTopLeft;
-                        dTopLeft = dTopRight;
-                        dTopRight = dBottomRight;
-                        dBottomRight = dBottomLeft;
-                        dBottomLeft = tmp;
-                        tmpxy = dstxinc;
-                        dstxinc = dstyinc;
-                        dstyinc = tmpxy;
-                        dstyinc = dstyinc * -(1);
-                    }
-                    if ((*fx).fx & WINEDDBLTFX_ZBUFFERBASEDEST) != 0 {
-                        /* I don't think we need to do anything about this flag. */
-                        WARN!("Nothing done for WINEDDBLTFX_ZBUFFERBASEDEST.\n");
-                    }
-                    dbuf = dTopLeft;
-                    flags &= !(WINED3D_BLT_FX);
-                }
-
-                match bpp {
-                    1 => {
-                        let mut s: *const BYTE = core::ptr::null();
-                        let mut d: *mut BYTE = dbuf as *mut BYTE;
-                        let mut dx: *mut BYTE = core::ptr::null_mut();
-                        let mut tmp: BYTE = 0;
-                        sy = 0;
-                        y = sy;
-                        while y < dst_height {
-                            s = sbase.offset(
-                                (sy >> 16).wrapping_mul(src_map.row_pitch) as isize,
-                            );
-                            dx = d;
-                            sx = 0;
-                            x = sx;
-                            while x < dst_width {
-                                tmp = *s.offset((sx >> 16) as isize);
-                                if (((tmp as DWORD) & keymask) < keylow
-                                    || ((tmp as DWORD) & keymask) > keyhigh)
-                                    && (((*dx.offset(0) as DWORD) & destkeymask) >= destkeylow
-                                        && ((*dx.offset(0) as DWORD) & destkeymask) <= destkeyhigh)
-                                {
-                                    *dx.offset(0) = tmp;
-                                }
-                                dx = dx.offset(dstxinc as isize);
-                                x = x.wrapping_add(1);
-                                sx = sx.wrapping_add(xinc);
-                            }
-                            d = d.offset(dstyinc as isize);
-                            y = y.wrapping_add(1);
-                            sy = sy.wrapping_add(yinc);
-                        }
-                    }
-                    2 => {
-                        let mut s: *const WORD = core::ptr::null();
-                        let mut d: *mut WORD =
-                            dbuf as *mut WORD;
-                        let mut dx: *mut WORD = core::ptr::null_mut();
-                        let mut tmp: WORD = 0;
-                        sy = 0;
-                        y = sy;
-                        while y < dst_height {
-                            s = sbase.offset(
-                                (sy >> 16).wrapping_mul(src_map.row_pitch) as isize,
-                            ) as *const WORD;
-                            dx = d;
-                            sx = 0;
-                            x = sx;
-                            while x < dst_width {
-                                tmp = *s.offset((sx >> 16) as isize);
-                                if (((tmp as DWORD) & keymask) < keylow
-                                    || ((tmp as DWORD) & keymask) > keyhigh)
-                                    && (((*dx.offset(0) as DWORD) & destkeymask) >= destkeylow
-                                        && ((*dx.offset(0) as DWORD) & destkeymask) <= destkeyhigh)
-                                {
-                                    *dx.offset(0) = tmp;
-                                }
-                                dx = (dx as *mut BYTE).offset(dstxinc as isize)
-                                    as *mut WORD;
-                                x = x.wrapping_add(1);
-                                sx = sx.wrapping_add(xinc);
-                            }
-                            d = (d as *mut BYTE).offset(dstyinc as isize)
-                                as *mut WORD;
-                            y = y.wrapping_add(1);
-                            sy = sy.wrapping_add(yinc);
-                        }
-                    }
-                    4 => {
-                        let mut s: *const DWORD = core::ptr::null();
-                        let mut d: *mut DWORD = dbuf as *mut DWORD;
-                        let mut dx: *mut DWORD = core::ptr::null_mut();
-                        let mut tmp: DWORD = 0;
-                        sy = 0;
-                        y = sy;
-                        while y < dst_height {
-                            s = sbase.offset(
-                                (sy >> 16).wrapping_mul(src_map.row_pitch) as isize,
-                            ) as *const DWORD;
-                            dx = d;
-                            sx = 0;
-                            x = sx;
-                            while x < dst_width {
-                                tmp = *s.offset((sx >> 16) as isize);
-                                if ((tmp as DWORD) & keymask < keylow
-                                    || ((tmp as DWORD) & keymask) > keyhigh)
-                                    && ((*dx.offset(0) & destkeymask) >= destkeylow
-                                        && (*dx.offset(0) & destkeymask) <= destkeyhigh)
-                                {
-                                    *dx.offset(0) = tmp;
-                                }
-                                dx = (dx as *mut BYTE).offset(dstxinc as isize) as *mut DWORD;
-                                x = x.wrapping_add(1);
-                                sx = sx.wrapping_add(xinc);
-                            }
-                            d = (d as *mut BYTE).offset(dstyinc as isize) as *mut DWORD;
-                            y = y.wrapping_add(1);
-                            sy = sy.wrapping_add(yinc);
-                        }
-                    }
-                    3 => {
-                        let mut s: *const BYTE = core::ptr::null();
-                        let mut d: *mut BYTE = dbuf;
-                        let mut dx: *mut BYTE = core::ptr::null_mut();
-                        sy = 0;
-                        y = sy;
-                        while y < dst_height {
-                            sbuf = sbase.offset(
-                                (sy >> 16).wrapping_mul(src_map.row_pitch)
-                                    as isize,
-                            );
-                            dx = d;
-                            sx = 0;
-                            x = sx;
-                            while x < dst_width {
-                                let mut pixel: DWORD = 0;
-                                let mut dpixel: DWORD = 0;
-                                s = sbuf.offset(
-                                    (3 * (sx >> 16))
-                                        as isize,
-                                );
-                                pixel = (*s.offset(0 as isize) as DWORD)
-                                    | ((*s.offset(1 as isize) as DWORD)
-                                        << 8)
-                                    | ((*s.offset(2 as isize) as DWORD)
-                                        << 16);
-                                dpixel = (*dx.offset(0 as isize) as DWORD)
-                                    | ((*dx.offset(1 as isize) as DWORD)
-                                        << 8)
-                                    | ((*dx.offset(2 as isize) as DWORD)
-                                        << 16);
-                                if ((pixel & keymask) < keylow || (pixel & keymask) > keyhigh)
-                                    && ((dpixel & keymask) >= destkeylow
-                                        || (dpixel & keymask) <= keyhigh)
-                                {
-                                    *dx.offset(0 as isize) =
-                                        ((pixel) & 0xff) as BYTE;
-                                    *dx.offset(1 as isize) =
-                                        ((pixel >> 8)
-                                            & 0xff) as BYTE;
-                                    *dx.offset(2 as isize) =
-                                        ((pixel >> 16)
-                                            & 0xff) as BYTE;
-                                }
-                                dx = dx.offset(dstxinc as isize);
-                                x = x.wrapping_add(1);
-                                sx = sx.wrapping_add(xinc);
-                            }
-                            d = d.offset(dstyinc as isize);
-                            y = y.wrapping_add(1);
-                            sy = sy.wrapping_add(yinc);
-                        }
-                    }
-                    _ => {
-                        FIXME!("%s color-keyed blit not implemented for bpp %u.\n",
-                            if (flags & WINED3D_BLT_SRC_CKEY) != 0 {
-                                b"Source\0".as_ptr() as *const ::core::ffi::c_char
-                            } else {
-                                b"Destination\0".as_ptr() as *const ::core::ffi::c_char
-                            },
-                            bpp.wrapping_mul(8));
-                        hr = WINED3DERR_NOTAVAILABLE;
-                        break 'error;
-                    }
-                }
-            }
-        }
-        if flags != 0 {
-            FIXME!("    Unsupported flags %#x.\n", flags);
-        }
+        hr = surface_cpu_blt_plane(
+            &raw mut dst_uv_map,
+            (*dst_format).plane_formats[1 as usize],
+            &raw mut dst_uv_box,
+            &raw mut src_uv_map,
+            (*src_format).plane_formats[1 as usize],
+            &raw mut src_uv_box,
+            flags,
+            fx,
+            filter,
+            same_sub_resource != 0,
+            src_texture,
+        );
+    } else {
+        hr = surface_cpu_blt_plane(
+            &raw mut dst_map,
+            dst_format,
+            dst_box,
+            &raw mut src_map,
+            src_format,
+            src_box,
+            flags,
+            fx,
+            filter,
+            same_sub_resource != 0,
+            src_texture,
+        );
     }
 
     if upload != 0 && hr == WINED3D_OK {
-        let mut data: wined3d_bo_address = wined3d_bo_address {
-            buffer_object: core::ptr::null_mut(),
-            addr: core::ptr::null_mut(),
-        };
+        let mut data: wined3d_bo_address = core::mem::zeroed();
+
         data.buffer_object = core::ptr::null_mut();
         data.addr = dst_map.data as *mut BYTE;
 
-        texture_level = dst_sub_resource_idx % (*dst_texture).level_count;
+        texture_level = dst_sub_resource_idx.wrapping_rem((*dst_texture).level_count);
 
-        wined3d_texture_prepare_location(dst_texture, texture_level, context, WINED3D_LOCATION_TEXTURE_RGB);
-        (*(*dst_texture).texture_ops)
-            .texture_upload_data
-            .unwrap_unchecked()(
+        wined3d_texture_prepare_location(
+            dst_texture,
+            texture_level,
             context,
-            wined3d_const_bo_address(core::ptr::addr_of_mut!(data)),
+            WINED3D_LOCATION_TEXTURE_RGB,
+        );
+        ((*(*dst_texture).texture_ops)
+            .texture_upload_data
+            .unwrap_unchecked())(
+            context,
+            wined3d_const_bo_address(&raw mut data),
             dst_format,
             dst_box,
             dst_map.row_pitch as ::core::ffi::c_uint,
@@ -1844,7 +1304,7 @@ unsafe extern "C" fn surface_cpu_blt(
         );
 
         wined3d_texture_validate_location(dst_texture, texture_level, WINED3D_LOCATION_TEXTURE_RGB);
-        wined3d_texture_invalidate_location(dst_texture, texture_level, !(WINED3D_LOCATION_TEXTURE_RGB));
+        wined3d_texture_invalidate_location(dst_texture, texture_level, !WINED3D_LOCATION_TEXTURE_RGB);
     }
 
     if upload != 0 {
@@ -1852,16 +1312,16 @@ unsafe extern "C" fn surface_cpu_blt(
     } else {
         wined3d_context_unmap_bo_address(
             context,
-            core::ptr::addr_of_mut!(dst_data),
+            &raw mut dst_data,
             1,
-            core::ptr::addr_of_mut!(dst_range),
+            &raw mut dst_range,
         );
     }
 
     if same_sub_resource == 0 {
         wined3d_context_unmap_bo_address(
             context,
-            core::ptr::addr_of_mut!(src_data),
+            &raw mut src_data,
             0,
             core::ptr::null(),
         );
@@ -1871,22 +1331,22 @@ unsafe extern "C" fn surface_cpu_blt(
         && (*(*dst_texture).swapchain).front_buffer == dst_texture
     {
         SetRect(
-            core::ptr::addr_of_mut!((*(*dst_texture).swapchain).front_buffer_update),
+            &raw mut (*(*dst_texture).swapchain).front_buffer_update,
             (*dst_box).left as ::core::ffi::c_int,
             (*dst_box).top as ::core::ffi::c_int,
             (*dst_box).right as ::core::ffi::c_int,
             (*dst_box).bottom as ::core::ffi::c_int,
         );
-        (*(*(*dst_texture).swapchain).swapchain_ops)
+        ((*(*(*dst_texture).swapchain).swapchain_ops)
             .swapchain_frontbuffer_updated
-            .unwrap_unchecked()((*dst_texture).swapchain);
+            .unwrap_unchecked())((*dst_texture).swapchain);
     }
     if !converted_texture.is_null() {
         wined3d_texture_decref(converted_texture);
     }
     context_release(context);
 
-    return hr;
+    hr
 }
 #[no_mangle]
 pub unsafe extern "C" fn cpu_blitter_clear_texture(texture: *mut wined3d_texture, sub_resource_idx: c_uint, box_: *const wined3d_box, colour: *const wined3d_color) {
@@ -2261,12 +1721,12 @@ unsafe extern "C" fn sub_resource_is_on_cpu(texture: *const wined3d_texture, sub
 #[no_mangle]
 pub unsafe extern "C" fn texture2d_blt(
     dst_texture: *mut wined3d_texture,
-    dst_sub_resource_idx: u32,
+    dst_sub_resource_idx: ::core::ffi::c_uint,
     dst_box: *const wined3d_box,
     src_texture: *mut wined3d_texture,
-    src_sub_resource_idx: u32,
+    src_sub_resource_idx: ::core::ffi::c_uint,
     src_box: *const wined3d_box,
-    mut flags: u32,
+    mut flags: uint32_t,
     fx: *const wined3d_blt_fx,
     filter: wined3d_texture_filter_type,
 ) -> HRESULT {
@@ -2278,92 +1738,85 @@ pub unsafe extern "C" fn texture2d_blt(
     let mut scale: BOOL = 0;
     let mut convert: BOOL = 0;
     let mut resolve: BOOL = 0;
-    let mut resolve_typeless: BOOL = (FALSE as i32);
+    let mut resolve_typeless: BOOL = (FALSE) as BOOL;
     let mut resolve_format: *const wined3d_format = core::ptr::null();
     let mut colour_key: *const wined3d_color_key = core::ptr::null();
-    let mut src_location: DWORD = 0;
     let mut dst_location: DWORD = 0;
     let mut valid_locations: DWORD = 0;
     let mut context: *mut wined3d_context = core::ptr::null_mut();
     let mut blit_op: wined3d_blit_op = WINED3D_BLIT_OP_COLOR_BLIT;
-    let mut src_rect: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-    let mut dst_rect: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let mut src_rect: RECT = core::mem::zeroed();
+    let mut dst_rect: RECT = core::mem::zeroed();
     let mut src_ds: bool = false;
     let mut dst_ds: bool = false;
-
     let simple_blit: DWORD = (WINED3D_BLT_SRC_CKEY as DWORD)
         | (WINED3D_BLT_SRC_CKEY_OVERRIDE as DWORD)
         | (WINED3D_BLT_ALPHA_TEST as DWORD)
         | (WINED3D_BLT_RAW as DWORD);
 
-    TRACE!("dst_texture %p, dst_sub_resource_idx %u, dst_box %s, src_texture %p, src_sub_resource_idx %u, src_box %s, flags %#x, fx %p, filter %s.\n",
-        dst_texture, dst_sub_resource_idx, debug_box(dst_box), src_texture, src_sub_resource_idx,
-        debug_box(src_box), flags, fx, debug_d3dtexturefiltertype(filter));
-    TRACE!("Usage is %s.\n", debug_d3dusage((*dst_texture).resource.usage));
-
-    if !fx.is_null() {
-        TRACE!("fx %#x.\n", (*fx).fx);
-        TRACE!("dst_color_key {0x%08x, 0x%08x}.\n",
-            (*fx).dst_color_key.color_space_low_value,
-            (*fx).dst_color_key.color_space_high_value);
-        TRACE!("src_color_key {0x%08x, 0x%08x}.\n",
-            (*fx).src_color_key.color_space_low_value,
-            (*fx).src_color_key.color_space_high_value);
-        TRACE!("resolve_format_id %s.\n", debug_d3dformat((*fx).resolve_format_id));
-
-        if (*fx).resolve_format_id as u32 != WINED3DFMT_UNKNOWN as u32 {
-            resolve_format = wined3d_get_format(
-                (*device).adapter,
-                (*fx).resolve_format_id,
-                0 as u32,
-            );
-        }
-    }
-
-    dst_sub_resource = (*dst_texture).sub_resources.offset(dst_sub_resource_idx as isize);
-    src_sub_resource = (*src_texture).sub_resources.offset(src_sub_resource_idx as isize);
-
-    if (*src_sub_resource).locations & (WINED3D_LOCATION_DISCARDED as DWORD) != 0 {
-        WARN!("Source sub-resource is discarded, nothing to do.\n");
-        return WINED3D_OK;
-    }
-
-    SetRect(
-        core::ptr::addr_of_mut!(src_rect),
-        (*src_box).left as i32,
-        (*src_box).top as i32,
-        (*src_box).right as i32,
-        (*src_box).bottom as i32,
-    );
-    SetRect(
-        core::ptr::addr_of_mut!(dst_rect),
-        (*dst_box).left as i32,
-        (*dst_box).top as i32,
-        (*dst_box).right as i32,
-        (*dst_box).bottom as i32,
-    );
-
-    if fx.is_null() || (*fx).fx == 0 {
-        flags &= !(WINED3D_BLT_FX as u32);
-    }
-
-    /* WINED3D_BLT_DO_NOT_WAIT appeared in DX7. */
-    if flags & (WINED3D_BLT_DO_NOT_WAIT as u32) != 0 {
-        static mut once: u32 = 0;
-
-        let fresh15 = once;
-        once = once.wrapping_add(1);
-        if fresh15 == 0 {
-            FIXME!("Can't handle WINED3D_BLT_DO_NOT_WAIT flag.\n");
-        }
-    }
-
-    flags &= !((WINED3D_BLT_SYNCHRONOUS as u32)
-        | (WINED3D_BLT_DO_NOT_WAIT as u32)
-        | (WINED3D_BLT_WAIT as u32));
-
     'cpu: {
-        if flags & !simple_blit != 0 {
+        TRACE!(b"dst_texture %p, dst_sub_resource_idx %u, dst_box %s, src_texture %p, src_sub_resource_idx %u, src_box %s, flags %#x, fx %p, filter %s.\n\0".as_ptr() as PCHAR);
+
+        if !fx.is_null() {
+            TRACE!(b"fx %#x.\n\0".as_ptr() as PCHAR);
+            TRACE!(b"dst_color_key {0x%08x, 0x%08x}.\n\0".as_ptr() as PCHAR);
+            TRACE!(b"src_color_key {0x%08x, 0x%08x}.\n\0".as_ptr() as PCHAR);
+            TRACE!(b"resolve_format_id %s.\n\0".as_ptr() as PCHAR);
+
+            if (*fx).resolve_format_id != WINED3DFMT_UNKNOWN {
+                resolve_format = wined3d_get_format(
+                    (*device).adapter,
+                    (*fx).resolve_format_id,
+                    0,
+                );
+            }
+        }
+
+        dst_sub_resource = (*dst_texture)
+            .sub_resources
+            .offset(dst_sub_resource_idx as isize);
+        src_sub_resource = (*src_texture)
+            .sub_resources
+            .offset(src_sub_resource_idx as isize);
+
+        if ((*src_sub_resource).locations & (WINED3D_LOCATION_DISCARDED as DWORD)) != 0 {
+            WARN!(b"Source sub-resource is discarded, nothing to do.\n\0".as_ptr() as PCHAR);
+            return WINED3D_OK;
+        }
+
+        SetRect(
+            &raw mut src_rect,
+            (*src_box).left as ::core::ffi::c_int,
+            (*src_box).top as ::core::ffi::c_int,
+            (*src_box).right as ::core::ffi::c_int,
+            (*src_box).bottom as ::core::ffi::c_int,
+        );
+        SetRect(
+            &raw mut dst_rect,
+            (*dst_box).left as ::core::ffi::c_int,
+            (*dst_box).top as ::core::ffi::c_int,
+            (*dst_box).right as ::core::ffi::c_int,
+            (*dst_box).bottom as ::core::ffi::c_int,
+        );
+
+        if fx.is_null() || (*fx).fx == 0 {
+            flags &= !(WINED3D_BLT_FX as uint32_t);
+        }
+
+        if (flags & (WINED3D_BLT_DO_NOT_WAIT as uint32_t)) != 0 {
+            static mut once: ::core::ffi::c_uint = 0;
+            let fresh = once;
+            once = once.wrapping_add(1);
+            if fresh == 0 {
+                FIXME!(b"Can't handle WINED3D_BLT_DO_NOT_WAIT flag.\n\0".as_ptr() as PCHAR);
+            }
+        }
+
+        flags &= !((WINED3D_BLT_SYNCHRONOUS
+            | WINED3D_BLT_DO_NOT_WAIT
+            | WINED3D_BLT_WAIT) as uint32_t);
+
+        if (flags & !(simple_blit as uint32_t)) != 0 {
             WINE_WARN_!(__wine_dbch_d3d_perf, "Using CPU fallback for complex blit (%#x).\n", flags);
             break 'cpu;
         }
@@ -2376,27 +1829,26 @@ pub unsafe extern "C" fn texture2d_blt(
             && src_swapchain != dst_swapchain
             && src_texture == (*src_swapchain).front_buffer
         {
-            /* TODO: We could support cross-swapchain blits by first downloading
-             * the source to a texture. */
-            FIXME!("Cross-swapchain blit not supported.\n");
+            FIXME!(b"Cross-swapchain blit not supported.\n\0".as_ptr() as PCHAR);
             return WINED3DERR_INVALIDCALL;
         }
 
-        scale = ((*src_box).right.wrapping_sub((*src_box).left)
-            != (*dst_box).right.wrapping_sub((*dst_box).left)
-            || (*src_box).bottom.wrapping_sub((*src_box).top)
-                != (*dst_box).bottom.wrapping_sub((*dst_box).top)) as i32 as BOOL;
-        convert = ((*(*src_texture).resource.format).id as u32
-            != (*(*dst_texture).resource.format).id as u32) as i32 as BOOL;
-        resolve = ((*src_texture).resource.multisample_type as u32
-            != (*dst_texture).resource.multisample_type as u32) as i32 as BOOL;
+        scale = (((*src_box).right.wrapping_sub((*src_box).left)
+            != (*dst_box).right.wrapping_sub((*dst_box).left))
+            || ((*src_box).bottom.wrapping_sub((*src_box).top)
+                != (*dst_box).bottom.wrapping_sub((*dst_box).top))) as BOOL;
+        convert = (((*(*src_texture).resource.format).id as ::core::ffi::c_uint)
+            != ((*(*dst_texture).resource.format).id as ::core::ffi::c_uint)) as BOOL;
+        resolve = (((*src_texture).resource.multisample_type as ::core::ffi::c_uint)
+            != ((*dst_texture).resource.multisample_type as ::core::ffi::c_uint)) as BOOL;
         if resolve != 0 {
             resolve_typeless = ((wined3d_format_is_typeless((*src_texture).resource.format) != 0
                 || wined3d_format_is_typeless((*dst_texture).resource.format) != 0)
-                && (*(*src_texture).resource.format).typeless_id as u32
-                    == (*(*dst_texture).resource.format).typeless_id as u32) as i32 as BOOL;
+                && ((*(*src_texture).resource.format).typeless_id as ::core::ffi::c_uint
+                    == (*(*dst_texture).resource.format).typeless_id as ::core::ffi::c_uint))
+                as BOOL;
             if resolve_typeless != 0 && resolve_format.is_null() {
-                WARN!("Resolve format for typeless resolve not specified.\n");
+                WARN!(b"Resolve format for typeless resolve not specified.\n\0".as_ptr() as PCHAR);
             }
         }
 
@@ -2406,15 +1858,15 @@ pub unsafe extern "C" fn texture2d_blt(
             || (*(*src_texture).resource.format).stencil_size != 0;
 
         if src_ds || dst_ds {
-            TRACE!("Depth/stencil blit.\n");
+            TRACE!(b"Depth/stencil blit.\n\0".as_ptr() as PCHAR);
 
-            if (*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as u32) != 0 {
+            if ((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as DWORD)) != 0 {
                 dst_location = (*dst_texture).resource.draw_binding as DWORD;
             } else {
                 dst_location = (*dst_texture).resource.map_binding as DWORD;
             }
 
-            if (flags & (WINED3D_BLT_RAW as u32) != 0)
+            if (flags & (WINED3D_BLT_RAW as uint32_t)) != 0
                 || (scale == 0 && convert == 0 && resolve == 0)
             {
                 blit_op = WINED3D_BLIT_OP_RAW_BLIT;
@@ -2432,115 +1884,118 @@ pub unsafe extern "C" fn texture2d_blt(
                 src_texture,
                 src_sub_resource_idx,
                 (*src_texture).resource.draw_binding as DWORD,
-                core::ptr::addr_of_mut!(src_rect),
+                &raw mut src_rect,
                 dst_texture,
                 dst_sub_resource_idx,
                 dst_location,
-                core::ptr::addr_of_mut!(dst_rect),
-                core::ptr::null(),
+                &raw mut dst_rect,
+                core::ptr::null::<wined3d_color_key>(),
                 filter,
                 resolve_format,
             );
             context_release(context);
 
-            wined3d_texture_validate_location(dst_texture, dst_sub_resource_idx, valid_locations as u32);
-            wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(valid_locations as u32));
+            wined3d_texture_validate_location(dst_texture, dst_sub_resource_idx, valid_locations as uint32_t);
+            wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(valid_locations as uint32_t));
 
             return WINED3D_OK;
         }
 
-        TRACE!("Colour blit.\n");
+        TRACE!(b"Colour blit.\n\0".as_ptr() as PCHAR);
 
-        /* In principle this would apply to depth blits as well, but we don't
-         * implement those in the CPU blitter at the moment. */
-        if (*dst_sub_resource).locations & (*dst_texture).resource.map_binding as DWORD != 0
-            && (*src_sub_resource).locations & (*src_texture).resource.map_binding as DWORD != 0
+        if ((*dst_sub_resource).locations & (*dst_texture).resource.map_binding as DWORD) != 0
+            && ((*src_sub_resource).locations & (*src_texture).resource.map_binding as DWORD) != 0
         {
             if scale != 0 {
-                TRACE!("Not doing sysmem blit because of scaling.\n");
+                TRACE!(b"Not doing sysmem blit because of scaling.\n\0".as_ptr() as PCHAR);
             } else if convert != 0 {
-                TRACE!("Not doing sysmem blit because of format conversion.\n");
+                TRACE!(b"Not doing sysmem blit because of format conversion.\n\0".as_ptr() as PCHAR);
             } else {
                 break 'cpu;
             }
         }
 
         blit_op = WINED3D_BLIT_OP_COLOR_BLIT;
-        if flags & (WINED3D_BLT_SRC_CKEY_OVERRIDE as u32) != 0 {
-            colour_key = core::ptr::addr_of!((*fx).src_color_key);
+        if (flags & (WINED3D_BLT_SRC_CKEY_OVERRIDE as uint32_t)) != 0 {
+            colour_key = &raw const (*fx).src_color_key;
             blit_op = WINED3D_BLIT_OP_COLOR_BLIT_CKEY;
-        } else if flags & (WINED3D_BLT_SRC_CKEY as u32) != 0 {
-            colour_key = core::ptr::addr_of!((*src_texture).async_.src_blt_color_key);
+        } else if (flags & (WINED3D_BLT_SRC_CKEY as uint32_t)) != 0 {
+            colour_key = &raw const (*src_texture).async_.src_blt_color_key;
             blit_op = WINED3D_BLIT_OP_COLOR_BLIT_CKEY;
-        } else if flags & (WINED3D_BLT_ALPHA_TEST as u32) != 0 {
+        } else if (flags & (WINED3D_BLT_ALPHA_TEST as uint32_t)) != 0 {
             blit_op = WINED3D_BLIT_OP_COLOR_BLIT_ALPHATEST;
-        } else if sub_resource_is_on_cpu(src_texture, src_sub_resource_idx) as i32 != 0
-            && !(sub_resource_is_on_cpu(dst_texture, dst_sub_resource_idx) as i32 != 0)
-            && (*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as u32) != 0
+        } else if ((*src_sub_resource).locations & (WINED3D_LOCATION_CLEARED as DWORD)) != 0
+            && wined3d_texture_is_full_rect(
+                dst_texture,
+                dst_sub_resource_idx.wrapping_rem((*dst_texture).level_count),
+                &raw mut dst_rect,
+            )
         {
-            /* Upload */
+            TRACE!(b"Source is cleared.\n\0".as_ptr() as PCHAR);
+            wined3d_texture_validate_location(dst_texture, dst_sub_resource_idx, WINED3D_LOCATION_CLEARED as uint32_t);
+            wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(WINED3D_LOCATION_CLEARED as uint32_t));
+            (*dst_sub_resource).clear_value.colour = (*src_sub_resource).clear_value.colour;
+            return WINED3D_OK;
+        } else if sub_resource_is_on_cpu(src_texture, src_sub_resource_idx)
+            && !sub_resource_is_on_cpu(dst_texture, dst_sub_resource_idx)
+            && ((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as DWORD)) != 0
+        {
             if scale != 0 {
-                TRACE!("Not doing upload because of scaling.\n");
+                TRACE!(b"Not doing upload because of scaling.\n\0".as_ptr() as PCHAR);
             } else if convert != 0 {
-                TRACE!("Not doing upload because of format conversion.\n");
+                TRACE!(b"Not doing upload because of format conversion.\n\0".as_ptr() as PCHAR);
             } else if (*(*dst_texture).resource.format).conv_byte_count != 0 {
-                TRACE!("Not doing upload because the destination format needs conversion.\n");
+                TRACE!(b"Not doing upload because the destination format needs conversion.\n\0".as_ptr() as PCHAR);
             } else {
                 wined3d_texture_upload_from_texture(
                     dst_texture,
                     dst_sub_resource_idx,
-                    (*dst_box).left as u32,
-                    (*dst_box).top as u32,
-                    (*dst_box).front as u32,
+                    (*dst_box).left as ::core::ffi::c_uint,
+                    (*dst_box).top as ::core::ffi::c_uint,
+                    (*dst_box).front as ::core::ffi::c_uint,
                     src_texture,
                     src_sub_resource_idx,
                     src_box,
                 );
-                if wined3d_resource_is_offscreen(core::ptr::addr_of_mut!((*dst_texture).resource)) == 0 {
+                if wined3d_resource_is_offscreen(&raw mut (*dst_texture).resource) == 0 {
                     context = context_acquire(device, dst_texture, dst_sub_resource_idx);
                     wined3d_texture_load_location(
                         dst_texture,
                         dst_sub_resource_idx,
                         context,
-                        (*dst_texture).resource.draw_binding as u32,
+                        (*dst_texture).resource.draw_binding as uint32_t,
                     );
                     context_release(context);
                 }
                 return WINED3D_OK;
             }
-        } else if !(sub_resource_is_on_cpu(src_texture, src_sub_resource_idx) as i32 != 0)
-            && !((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as u32) != 0)
+        } else if ((*src_sub_resource).locations
+            & ((WINED3D_LOCATION_BUFFER | WINED3D_LOCATION_SYSMEM) as DWORD))
+            == 0
+            && ((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as DWORD)) == 0
         {
-            /* Download */
             if scale != 0 {
-                TRACE!("Not doing download because of scaling.\n");
+                TRACE!(b"Not doing download because of scaling.\n\0".as_ptr() as PCHAR);
             } else if convert != 0 {
-                TRACE!("Not doing download because of format conversion.\n");
+                TRACE!(b"Not doing download because of format conversion.\n\0".as_ptr() as PCHAR);
             } else if (*(*src_texture).resource.format).conv_byte_count != 0 {
-                TRACE!("Not doing download because the source format needs conversion.\n");
-            } else if (*src_texture).flags & (WINED3D_TEXTURE_DOWNLOADABLE as u32) == 0 {
-                TRACE!("Not doing download because texture is not downloadable.\n");
-            } else if !(wined3d_texture_is_full_rect(
+                TRACE!(b"Not doing download because the source format needs conversion.\n\0".as_ptr() as PCHAR);
+            } else if ((*src_texture).flags & (WINED3D_TEXTURE_DOWNLOADABLE as uint32_t)) == 0 {
+                TRACE!(b"Not doing download because texture is not downloadable.\n\0".as_ptr() as PCHAR);
+            } else if !wined3d_texture_is_full_rect(
                 src_texture,
                 src_sub_resource_idx.wrapping_rem((*src_texture).level_count),
-                core::ptr::addr_of_mut!(src_rect),
-            ) as i32 != 0)
-            {
-                TRACE!("Not doing download because of partial download (src).\n");
-            } else if !(wined3d_texture_is_full_rect(
+                &raw mut src_rect,
+            ) {
+                TRACE!(b"Not doing download because of partial download (src).\n\0".as_ptr() as PCHAR);
+            } else if !wined3d_texture_is_full_rect(
                 dst_texture,
                 dst_sub_resource_idx.wrapping_rem((*dst_texture).level_count),
-                core::ptr::addr_of_mut!(dst_rect),
-            ) as i32 != 0)
-            {
-                TRACE!("Not doing download because of partial download (dst).\n");
+                &raw mut dst_rect,
+            ) {
+                TRACE!(b"Not doing download because of partial download (dst).\n\0".as_ptr() as PCHAR);
             } else {
-                wined3d_texture_download_from_texture(
-                    dst_texture,
-                    dst_sub_resource_idx,
-                    src_texture,
-                    src_sub_resource_idx,
-                );
+                wined3d_texture_download_from_texture(dst_texture, dst_sub_resource_idx, src_texture, src_sub_resource_idx);
                 return WINED3D_OK;
             }
         } else if !dst_swapchain.is_null()
@@ -2551,18 +2006,10 @@ pub unsafe extern "C" fn texture2d_blt(
                     .back_buffers
                     .offset(0 as isize)
         {
-            /* Use present for back -> front blits. The idea behind this is that
-             * present is potentially faster than a blit, in particular when FBO
-             * blits aren't available. Some ddraw applications like Half-Life and
-             * Prince of Persia 3D use Blt() from the backbuffer to the
-             * frontbuffer instead of doing a Flip(). D3d8 and d3d9 applications
-             * can't blit directly to the frontbuffer. */
             let swap_effect: wined3d_swap_effect = (*dst_swapchain).state.desc.swap_effect;
 
-            TRACE!("Using present for backbuffer -> frontbuffer blit.\n");
+            TRACE!(b"Using present for backbuffer -> frontbuffer blit.\n\0".as_ptr() as PCHAR);
 
-            /* Set the swap effect to COPY, we don't want the backbuffer to become
-             * undefined. */
             (*dst_swapchain).state.desc.swap_effect = WINED3D_SWAP_EFFECT_COPY;
             wined3d_swapchain_present(
                 dst_swapchain,
@@ -2570,39 +2017,26 @@ pub unsafe extern "C" fn texture2d_blt(
                 core::ptr::null::<RECT>(),
                 (*dst_swapchain).win_handle,
                 (*dst_swapchain).swap_interval,
-                0 as u32,
+                0 as uint32_t,
             );
             (*dst_swapchain).state.desc.swap_effect = swap_effect;
 
             return WINED3D_OK;
         }
 
-        if (flags & (WINED3D_BLT_RAW as u32) != 0)
-            || (blit_op as u32 == WINED3D_BLIT_OP_COLOR_BLIT as u32
-                && scale == 0
-                && convert == 0
-                && resolve == 0)
+        if (flags & (WINED3D_BLT_RAW as uint32_t)) != 0
+            || (blit_op == WINED3D_BLIT_OP_COLOR_BLIT && scale == 0 && convert == 0 && resolve == 0)
         {
             blit_op = WINED3D_BLIT_OP_RAW_BLIT;
         }
 
         context = context_acquire(device, dst_texture, dst_sub_resource_idx);
 
-        if (*src_texture).resource.multisample_type as u32 != WINED3D_MULTISAMPLE_NONE as u32
-            && resolve_typeless == 0
-            && ((scale != 0 && (*(*context).d3d_info).scaled_resolve() == 0)
-                || convert != 0
-                || !(wined3d_is_colour_blit(blit_op) as i32 != 0))
-        {
-            src_location = WINED3D_LOCATION_RB_RESOLVED as DWORD;
-        } else {
-            src_location = (*src_texture).resource.draw_binding as DWORD;
-        }
-
-        if !((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as u32) != 0) {
+        if ((*dst_texture).resource.access & (WINED3D_RESOURCE_ACCESS_GPU as DWORD)) == 0 {
             dst_location = (*dst_texture).resource.map_binding as DWORD;
-        } else if (*dst_texture).resource.multisample_type as u32 != WINED3D_MULTISAMPLE_NONE as u32
-            && (scale != 0 || convert != 0 || !(wined3d_is_colour_blit(blit_op) as i32 != 0))
+        } else if (*dst_texture).resource.multisample_type as ::core::ffi::c_uint
+            != WINED3D_MULTISAMPLE_NONE as ::core::ffi::c_uint
+            && (scale != 0 || convert != 0 || !wined3d_is_colour_blit(blit_op))
         {
             dst_location = WINED3D_LOCATION_RB_RESOLVED as DWORD;
         } else {
@@ -2617,12 +2051,12 @@ pub unsafe extern "C" fn texture2d_blt(
             context,
             src_texture,
             src_sub_resource_idx,
-            src_location,
-            core::ptr::addr_of_mut!(src_rect),
+            (*src_texture).resource.draw_binding as DWORD,
+            &raw mut src_rect,
             dst_texture,
             dst_sub_resource_idx,
             dst_location,
-            core::ptr::addr_of_mut!(dst_rect),
+            &raw mut dst_rect,
             colour_key,
             filter,
             resolve_format,
@@ -2630,8 +2064,8 @@ pub unsafe extern "C" fn texture2d_blt(
 
         context_release(context);
 
-        wined3d_texture_validate_location(dst_texture, dst_sub_resource_idx, valid_locations as u32);
-        wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(valid_locations as u32));
+        wined3d_texture_validate_location(dst_texture, dst_sub_resource_idx, valid_locations as uint32_t);
+        wined3d_texture_invalidate_location(dst_texture, dst_sub_resource_idx, !(valid_locations as uint32_t));
 
         return WINED3D_OK;
     }
@@ -2647,4 +2081,638 @@ pub unsafe extern "C" fn texture2d_blt(
         fx,
         filter,
     );
+}
+
+unsafe extern "C" fn surface_cpu_blt_plane(
+    dst_map: *const wined3d_map_desc,
+    dst_format: *const wined3d_format,
+    dst_box: *const wined3d_box,
+    src_map: *const wined3d_map_desc,
+    src_format: *const wined3d_format,
+    src_box: *const wined3d_box,
+    mut flags: uint32_t,
+    fx: *const wined3d_blt_fx,
+    filter: wined3d_texture_filter_type,
+    same_sub_resource: bool,
+    src_texture: *const wined3d_texture,
+) -> HRESULT {
+    let src_fmt_attrs: u32 = (*src_format).attrs;
+    let dst_fmt_attrs: u32 = (*dst_format).attrs;
+    let src_height: u32 = ((*src_box).bottom as u32).wrapping_sub((*src_box).top as u32);
+    let dst_height: u32 = ((*dst_box).bottom as u32).wrapping_sub((*dst_box).top as u32);
+    let src_width: u32 = ((*src_box).right as u32).wrapping_sub((*src_box).left as u32);
+    let dst_width: u32 = ((*dst_box).right as u32).wrapping_sub((*dst_box).left as u32);
+    let mut row_byte_count: u32 = 0;
+    let mut x: u32 = 0;
+    let mut sx: u32 = 0;
+    let mut xinc: u32 = 0;
+    let mut y: u32 = 0;
+    let mut sy: u32 = 0;
+    let mut yinc: u32 = 0;
+    let bpp: u32 = (*dst_format).byte_count as u32;
+    let mut sbuf: *const uint8_t = core::ptr::null();
+    let mut sbase: *const uint8_t = core::ptr::null();
+    let mut tmp_buffer: *mut uint8_t = core::ptr::null_mut();
+    let mut dbuf: *mut uint8_t = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
+
+    flags &= !WINED3D_BLT_RAW;
+
+    row_byte_count = dst_width.wrapping_mul(bpp);
+
+    sbase = ((*src_map).data as *mut uint8_t)
+        .offset(
+            (*src_box)
+                .top
+                .wrapping_div((*src_format).block_height)
+                .wrapping_mul((*src_map).row_pitch) as isize,
+        )
+        .offset(
+            (*src_box)
+                .left
+                .wrapping_div((*src_format).block_width)
+                .wrapping_mul((*src_format).block_byte_count) as isize,
+        );
+    dbuf = ((*dst_map).data as *mut uint8_t)
+        .offset(
+            (*dst_box)
+                .top
+                .wrapping_div((*dst_format).block_height)
+                .wrapping_mul((*dst_map).row_pitch) as isize,
+        )
+        .offset(
+            (*dst_box)
+                .left
+                .wrapping_div((*dst_format).block_width)
+                .wrapping_mul((*dst_format).block_byte_count) as isize,
+        );
+
+    'out: {
+        if src_fmt_attrs & dst_fmt_attrs & WINED3D_FORMAT_ATTR_BLOCKS != 0 {
+            if same_sub_resource {
+                return E_NOTIMPL;
+            }
+
+            return surface_cpu_blt_compressed(
+                sbase as *const BYTE,
+                dbuf as *mut BYTE,
+                (*src_map).row_pitch,
+                (*dst_map).row_pitch,
+                dst_width as UINT,
+                dst_height as UINT,
+                src_format,
+                flags,
+                fx,
+            );
+        }
+
+        if (src_fmt_attrs | dst_fmt_attrs) & WINED3D_FORMAT_ATTR_HEIGHT_SCALE != 0 {
+            return E_NOTIMPL;
+        }
+
+        if filter != WINED3D_TEXF_NONE
+            && filter != WINED3D_TEXF_POINT
+            && (src_width != dst_width || src_height != dst_height)
+        {
+        }
+
+        xinc = (src_width << 16) / dst_width;
+        yinc = (src_height << 16) / dst_height;
+
+        if flags == 0 {
+            if dst_width == src_width {
+                if dst_height == src_height {
+                    sbuf = sbase;
+
+                    if !same_sub_resource
+                        || (*dst_box).top < (*src_box).top
+                        || (*dst_box).right <= (*src_box).left
+                        || (*src_box).right <= (*dst_box).left
+                    {
+                        y = 0;
+                        while y < dst_height {
+                            memcpy(
+                                dbuf as *mut ::core::ffi::c_void,
+                                sbuf as *const ::core::ffi::c_void,
+                                row_byte_count as size_t,
+                            );
+                            sbuf = sbuf.offset((*src_map).row_pitch as isize);
+                            dbuf = dbuf.offset((*dst_map).row_pitch as isize);
+                            y = y.wrapping_add(1);
+                        }
+                    } else if (*dst_box).top > (*src_box).top {
+                        sbuf = sbuf.offset(
+                            ((*src_map).row_pitch as u32).wrapping_mul(dst_height) as isize,
+                        );
+                        dbuf = dbuf.offset(
+                            ((*dst_map).row_pitch as u32).wrapping_mul(dst_height) as isize,
+                        );
+                        y = 0;
+                        while y < dst_height {
+                            sbuf = sbuf.offset(-((*src_map).row_pitch as isize));
+                            dbuf = dbuf.offset(-((*dst_map).row_pitch as isize));
+                            memcpy(
+                                dbuf as *mut ::core::ffi::c_void,
+                                sbuf as *const ::core::ffi::c_void,
+                                row_byte_count as size_t,
+                            );
+                            y = y.wrapping_add(1);
+                        }
+                    } else {
+                        y = 0;
+                        while y < dst_height {
+                            memmove(
+                                dbuf as *mut ::core::ffi::c_void,
+                                sbuf as *const ::core::ffi::c_void,
+                                row_byte_count as size_t,
+                            );
+                            sbuf = sbuf.offset((*src_map).row_pitch as isize);
+                            dbuf = dbuf.offset((*dst_map).row_pitch as isize);
+                            y = y.wrapping_add(1);
+                        }
+                    }
+                } else {
+                    if same_sub_resource {
+                        tmp_buffer = malloc(
+                            (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                        ) as *mut uint8_t;
+                        if !tmp_buffer.is_null() {
+                            memcpy(
+                                tmp_buffer as *mut ::core::ffi::c_void,
+                                sbase as *const ::core::ffi::c_void,
+                                (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                            );
+                            sbase = tmp_buffer;
+                        }
+                    }
+
+                    sy = 0;
+                    y = sy;
+                    while y < dst_height {
+                        sbuf = sbase.offset(
+                            ((sy as UINT) >> 16)
+                                .wrapping_mul((*src_map).row_pitch) as isize,
+                        );
+                        memcpy(
+                            dbuf as *mut ::core::ffi::c_void,
+                            sbuf as *const ::core::ffi::c_void,
+                            row_byte_count as size_t,
+                        );
+                        dbuf = dbuf.offset((*dst_map).row_pitch as isize);
+                        y = y.wrapping_add(1);
+                        sy = sy.wrapping_add(yinc);
+                    }
+                }
+            } else {
+                let mut last_sy: u32 = !0;
+
+                if same_sub_resource {
+                    tmp_buffer = malloc(
+                        (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                    ) as *mut uint8_t;
+                    if !tmp_buffer.is_null() {
+                        memcpy(
+                            tmp_buffer as *mut ::core::ffi::c_void,
+                            sbase as *const ::core::ffi::c_void,
+                            (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                        );
+                        sbase = tmp_buffer;
+                    }
+                }
+
+                sy = 0;
+                y = sy;
+                while y < dst_height {
+                    sbuf = sbase.offset(
+                        ((sy as UINT) >> 16)
+                            .wrapping_mul((*src_map).row_pitch) as isize,
+                    );
+
+                    if (sy >> 16) == (last_sy >> 16) {
+                        memcpy(
+                            dbuf as *mut ::core::ffi::c_void,
+                            dbuf.offset(-((*dst_map).row_pitch as isize))
+                                as *const ::core::ffi::c_void,
+                            row_byte_count as size_t,
+                        );
+                    } else {
+                        match bpp {
+                            1 => {
+                                let s: *const uint8_t = sbuf;
+                                let d: *mut uint8_t = dbuf;
+                                sx = 0;
+                                x = 0;
+                                while x < dst_width {
+                                    *d.offset(x as isize) =
+                                        *s.offset((sx >> 16) as isize);
+                                    x = x.wrapping_add(1);
+                                    sx = sx.wrapping_add(xinc);
+                                }
+                            }
+                            2 => {
+                                let s: *const uint16_t = sbuf as *const uint16_t;
+                                let d: *mut uint16_t = dbuf as *mut uint16_t;
+                                sx = 0;
+                                x = 0;
+                                while x < dst_width {
+                                    *d.offset(x as isize) =
+                                        *s.offset((sx >> 16) as isize);
+                                    x = x.wrapping_add(1);
+                                    sx = sx.wrapping_add(xinc);
+                                }
+                            }
+                            4 => {
+                                let s: *const uint32_t = sbuf as *const uint32_t;
+                                let d: *mut uint32_t = dbuf as *mut uint32_t;
+                                sx = 0;
+                                x = 0;
+                                while x < dst_width {
+                                    *d.offset(x as isize) =
+                                        *s.offset((sx >> 16) as isize);
+                                    x = x.wrapping_add(1);
+                                    sx = sx.wrapping_add(xinc);
+                                }
+                            }
+                            3 => {
+                                let mut s: *const uint8_t;
+                                let mut d: *mut uint8_t = dbuf;
+                                x = 0;
+                                sx = x;
+                                while x < dst_width {
+                                    let mut pixel: uint32_t;
+                                    s = sbuf.offset(
+                                        (3 as u32)
+                                            .wrapping_mul(sx >> 16)
+                                            as isize,
+                                    );
+                                    pixel = (*s.offset(0 as isize) as uint32_t)
+                                        | ((*s.offset(1 as isize) as uint32_t)
+                                            << 8)
+                                        | ((*s.offset(2 as isize) as uint32_t)
+                                            << 16);
+                                    *d.offset(0 as isize) =
+                                        ((pixel) & 0xff) as uint8_t;
+                                    *d.offset(1 as isize) =
+                                        ((pixel >> 8) & 0xff) as uint8_t;
+                                    *d.offset(2 as isize) =
+                                        ((pixel >> 16) & 0xff) as uint8_t;
+                                    d = d.offset(3 as isize);
+                                    x = x.wrapping_add(1);
+                                    sx = sx.wrapping_add(xinc);
+                                }
+                            }
+                            _ => {
+                                FIXME!(
+                                    b"Stretched blit not implemented for bpp %u.\n\0".as_ptr()
+                                        as PCHAR,
+                                    bpp * 8,
+                                );
+                                hr = WINED3DERR_NOTAVAILABLE;
+                                break 'out;
+                            }
+                        }
+                    }
+                    dbuf = dbuf.offset((*dst_map).row_pitch as isize);
+                    last_sy = sy;
+                    y = y.wrapping_add(1);
+                    sy = sy.wrapping_add(yinc);
+                }
+            }
+        } else {
+            let mut dstyinc: i32 = (*dst_map).row_pitch as i32;
+            let mut dstxinc: i32 = bpp as i32;
+            let mut keylow: uint32_t = 0xffffffff;
+            let mut keyhigh: uint32_t = 0;
+            let mut keymask: uint32_t = 0xffffffff;
+            let mut destkeylow: uint32_t = 0x0;
+            let mut destkeyhigh: uint32_t = 0xffffffff;
+            let mut destkeymask: uint32_t = 0xffffffff;
+
+            if flags
+                & (WINED3D_BLT_SRC_CKEY
+                    | WINED3D_BLT_DST_CKEY
+                    | WINED3D_BLT_SRC_CKEY_OVERRIDE
+                    | WINED3D_BLT_DST_CKEY_OVERRIDE)
+                != 0
+            {
+                if flags & WINED3D_BLT_SRC_CKEY != 0 {
+                    keylow = (*src_texture).async_.src_blt_color_key.color_space_low_value as uint32_t;
+                    keyhigh = (*src_texture).async_.src_blt_color_key.color_space_high_value as uint32_t;
+                } else if flags & WINED3D_BLT_SRC_CKEY_OVERRIDE != 0 {
+                    keylow = (*fx).src_color_key.color_space_low_value as uint32_t;
+                    keyhigh = (*fx).src_color_key.color_space_high_value as uint32_t;
+                }
+
+                if flags & WINED3D_BLT_DST_CKEY != 0 {
+                    destkeylow = (*src_texture).async_.dst_blt_color_key.color_space_low_value as uint32_t;
+                    destkeyhigh = (*src_texture).async_.dst_blt_color_key.color_space_high_value as uint32_t;
+                } else if flags & WINED3D_BLT_DST_CKEY_OVERRIDE != 0 {
+                    destkeylow = (*fx).dst_color_key.color_space_low_value as uint32_t;
+                    destkeyhigh = (*fx).dst_color_key.color_space_high_value as uint32_t;
+                }
+
+                if bpp == 1 {
+                    keymask = 0xff;
+                } else {
+                    let mut masks: [uint32_t; 3] =
+                        [0; 3];
+
+                    get_color_masks(src_format, masks.as_mut_ptr());
+                    keymask = masks[0]
+                        | masks[1]
+                        | masks[2];
+                }
+                flags &= !(WINED3D_BLT_SRC_CKEY
+                    | WINED3D_BLT_DST_CKEY
+                    | WINED3D_BLT_SRC_CKEY_OVERRIDE
+                    | WINED3D_BLT_DST_CKEY_OVERRIDE);
+            }
+
+            if flags & WINED3D_BLT_FX != 0 {
+                let mut dst_top_left: *mut uint8_t;
+                let mut dst_top_right: *mut uint8_t;
+                let mut dst_bottom_left: *mut uint8_t;
+                let mut dst_bottom_right: *mut uint8_t;
+                let mut tmp: *mut uint8_t;
+                let mut tmpxy: i32;
+
+                dst_top_left = dbuf;
+                dst_top_right = dbuf.offset(
+                    dst_width
+                        .wrapping_sub(1)
+                        .wrapping_mul(bpp) as isize,
+                );
+                dst_bottom_left = dst_top_left.offset(
+                    dst_height
+                        .wrapping_sub(1)
+                        .wrapping_mul((*dst_map).row_pitch) as isize,
+                );
+                dst_bottom_right = dst_bottom_left.offset(
+                    dst_width
+                        .wrapping_sub(1)
+                        .wrapping_mul(bpp) as isize,
+                );
+
+                if same_sub_resource
+                    && !((*dst_box).bottom <= (*src_box).top
+                        || (*src_box).bottom <= (*dst_box).top
+                        || (*dst_box).right <= (*src_box).left
+                        || (*src_box).right <= (*dst_box).left)
+                    && (*fx).fx
+                        & (WINEDDBLTFX_MIRRORLEFTRIGHT
+                            | WINEDDBLTFX_MIRRORUPDOWN
+                            | WINEDDBLTFX_ROTATE180
+                            | WINEDDBLTFX_ROTATE270
+                            | WINEDDBLTFX_ROTATE90)
+                        != 0
+                {
+                    tmp_buffer = malloc(
+                        (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                    ) as *mut uint8_t;
+                    if !tmp_buffer.is_null() {
+                        memcpy(
+                            tmp_buffer as *mut ::core::ffi::c_void,
+                            sbase as *const ::core::ffi::c_void,
+                            (src_height as UINT).wrapping_mul((*src_map).row_pitch) as size_t,
+                        );
+                        sbase = tmp_buffer;
+                    }
+                }
+
+                if (*fx).fx & WINEDDBLTFX_ARITHSTRETCHY != 0 {
+                    WARN!(b"Nothing done for WINEDDBLTFX_ARITHSTRETCHY.\n\0".as_ptr() as PCHAR);
+                }
+                if (*fx).fx & WINEDDBLTFX_MIRRORLEFTRIGHT != 0 {
+                    tmp = dst_top_right;
+                    dst_top_right = dst_top_left;
+                    dst_top_left = tmp;
+                    tmp = dst_bottom_right;
+                    dst_bottom_right = dst_bottom_left;
+                    dst_bottom_left = tmp;
+                    dstxinc = -dstxinc;
+                }
+                if (*fx).fx & WINEDDBLTFX_MIRRORUPDOWN != 0 {
+                    tmp = dst_top_left;
+                    dst_top_left = dst_bottom_left;
+                    dst_bottom_left = tmp;
+                    tmp = dst_top_right;
+                    dst_top_right = dst_bottom_right;
+                    dst_bottom_right = tmp;
+                    dstyinc = -dstyinc;
+                }
+                if (*fx).fx & WINEDDBLTFX_NOTEARING != 0 {
+                    WARN!(b"Nothing done for WINEDDBLTFX_NOTEARING.\n\0".as_ptr() as PCHAR);
+                }
+                if (*fx).fx & WINEDDBLTFX_ROTATE180 != 0 {
+                    tmp = dst_bottom_right;
+                    dst_bottom_right = dst_top_left;
+                    dst_top_left = tmp;
+                    tmp = dst_bottom_left;
+                    dst_bottom_left = dst_top_right;
+                    dst_top_right = tmp;
+                    dstxinc = -dstxinc;
+                    dstyinc = -dstyinc;
+                }
+                if (*fx).fx & WINEDDBLTFX_ROTATE270 != 0 {
+                    tmp = dst_top_left;
+                    dst_top_left = dst_bottom_left;
+                    dst_bottom_left = dst_bottom_right;
+                    dst_bottom_right = dst_top_right;
+                    dst_top_right = tmp;
+                    tmpxy = dstxinc;
+                    dstxinc = dstyinc;
+                    dstyinc = tmpxy;
+                    dstxinc = -dstxinc;
+                }
+                if (*fx).fx & WINEDDBLTFX_ROTATE90 != 0 {
+                    tmp = dst_top_left;
+                    dst_top_left = dst_top_right;
+                    dst_top_right = dst_bottom_right;
+                    dst_bottom_right = dst_bottom_left;
+                    dst_bottom_left = tmp;
+                    tmpxy = dstxinc;
+                    dstxinc = dstyinc;
+                    dstyinc = tmpxy;
+                    dstyinc = -dstyinc;
+                }
+                if (*fx).fx & WINEDDBLTFX_ZBUFFERBASEDEST != 0 {
+                    WARN!(b"Nothing done for WINEDDBLTFX_ZBUFFERBASEDEST.\n\0".as_ptr() as PCHAR);
+                }
+                dbuf = dst_top_left;
+                flags &= !WINED3D_BLT_FX;
+            }
+
+            match bpp {
+                1 => {
+                    let mut s: *const uint8_t;
+                    let mut d: *mut uint8_t = dbuf;
+                    let mut dx: *mut uint8_t;
+                    let mut tmp: uint8_t;
+                    y = 0;
+                    sy = 0;
+                    while y < dst_height {
+                        s = sbase.offset(
+                            ((sy >> 16).wrapping_mul((*src_map).row_pitch)) as isize,
+                        );
+                        dx = d;
+                        x = 0;
+                        sx = 0;
+                        while x < dst_width {
+                            tmp = *s.offset((sx >> 16) as isize);
+                            if (((tmp as uint32_t) & keymask) < keylow
+                                || ((tmp as uint32_t) & keymask) > keyhigh)
+                                && ((*dx as uint32_t & destkeymask) >= destkeylow
+                                    && (*dx as uint32_t & destkeymask) <= destkeyhigh)
+                            {
+                                *dx = tmp;
+                            }
+                            dx = dx.offset(dstxinc as isize);
+                            x = x.wrapping_add(1);
+                            sx = sx.wrapping_add(xinc);
+                        }
+                        d = d.offset(dstyinc as isize);
+                        y = y.wrapping_add(1);
+                        sy = sy.wrapping_add(yinc);
+                    }
+                }
+                2 => {
+                    let mut s: *const uint16_t;
+                    let mut d: *mut uint16_t = dbuf as *mut uint16_t;
+                    let mut dx: *mut uint16_t;
+                    let mut tmp: uint16_t;
+                    y = 0;
+                    sy = 0;
+                    while y < dst_height {
+                        s = sbase.offset(
+                            ((sy >> 16).wrapping_mul((*src_map).row_pitch)) as isize,
+                        ) as *const uint16_t;
+                        dx = d;
+                        x = 0;
+                        sx = 0;
+                        while x < dst_width {
+                            tmp = *s.offset((sx >> 16) as isize);
+                            if (((tmp as uint32_t) & keymask) < keylow
+                                || ((tmp as uint32_t) & keymask) > keyhigh)
+                                && ((*dx as uint32_t & destkeymask) >= destkeylow
+                                    && (*dx as uint32_t & destkeymask) <= destkeyhigh)
+                            {
+                                *dx = tmp;
+                            }
+                            dx = (dx as *mut uint8_t).offset(dstxinc as isize) as *mut uint16_t;
+                            x = x.wrapping_add(1);
+                            sx = sx.wrapping_add(xinc);
+                        }
+                        d = (d as *mut uint8_t).offset(dstyinc as isize) as *mut uint16_t;
+                        y = y.wrapping_add(1);
+                        sy = sy.wrapping_add(yinc);
+                    }
+                }
+                4 => {
+                    let mut s: *const uint32_t;
+                    let mut d: *mut uint32_t = dbuf as *mut uint32_t;
+                    let mut dx: *mut uint32_t;
+                    let mut tmp: uint32_t;
+                    y = 0;
+                    sy = 0;
+                    while y < dst_height {
+                        s = sbase.offset(
+                            ((sy >> 16).wrapping_mul((*src_map).row_pitch)) as isize,
+                        ) as *const uint32_t;
+                        dx = d;
+                        x = 0;
+                        sx = 0;
+                        while x < dst_width {
+                            tmp = *s.offset((sx >> 16) as isize);
+                            if (tmp & keymask < keylow || tmp & keymask > keyhigh)
+                                && (*dx & destkeymask >= destkeylow
+                                    && *dx & destkeymask <= destkeyhigh)
+                            {
+                                *dx = tmp;
+                            }
+                            dx = (dx as *mut uint8_t).offset(dstxinc as isize) as *mut uint32_t;
+                            x = x.wrapping_add(1);
+                            sx = sx.wrapping_add(xinc);
+                        }
+                        d = (d as *mut uint8_t).offset(dstyinc as isize) as *mut uint32_t;
+                        y = y.wrapping_add(1);
+                        sy = sy.wrapping_add(yinc);
+                    }
+                }
+                3 => {
+                    let mut s: *const uint8_t;
+                    let mut d: *mut uint8_t = dbuf;
+                    let mut dx: *mut uint8_t;
+
+                    y = 0;
+                    sy = y;
+                    while y < dst_height {
+                        sbuf = sbase.offset(
+                            ((sy >> 16).wrapping_mul((*src_map).row_pitch)) as isize,
+                        );
+                        dx = d;
+                        x = 0;
+                        sx = x;
+                        while x < dst_width {
+                            let mut pixel: uint32_t;
+                            let mut dpixel: uint32_t = 0;
+                            s = sbuf.offset(
+                                (3 as u32)
+                                    .wrapping_mul(sx >> 16) as isize,
+                            );
+                            pixel = (*s.offset(0 as isize) as uint32_t)
+                                | ((*s.offset(1 as isize) as uint32_t)
+                                    << 8)
+                                | ((*s.offset(2 as isize) as uint32_t)
+                                    << 16);
+                            dpixel = (*dx.offset(0 as isize) as uint32_t)
+                                | ((*dx.offset(1 as isize) as uint32_t)
+                                    << 8)
+                                | ((*dx.offset(2 as isize) as uint32_t)
+                                    << 16);
+                            if ((pixel & keymask) < keylow || (pixel & keymask) > keyhigh)
+                                && ((dpixel & keymask) >= destkeylow || (dpixel & keymask) <= keyhigh)
+                            {
+                                *dx.offset(0 as isize) =
+                                    ((pixel) & 0xff) as uint8_t;
+                                *dx.offset(1 as isize) =
+                                    ((pixel >> 8) & 0xff) as uint8_t;
+                                *dx.offset(2 as isize) =
+                                    ((pixel >> 16) & 0xff) as uint8_t;
+                            }
+                            dx = dx.offset(dstxinc as isize);
+                            x = x.wrapping_add(1);
+                            sx = sx.wrapping_add(xinc);
+                        }
+                        d = d.offset(dstyinc as isize);
+                        y = y.wrapping_add(1);
+                        sy = sy.wrapping_add(yinc);
+                    }
+                }
+                _ => {
+                    FIXME!(
+                        b"%s color-keyed blit not implemented for bpp %u.\n\0".as_ptr() as PCHAR,
+                        if flags & WINED3D_BLT_SRC_CKEY != 0 {
+                            b"Source\0".as_ptr() as PCHAR
+                        } else {
+                            b"Destination\0".as_ptr() as PCHAR
+                        },
+                        bpp * 8,
+                    );
+                    hr = WINED3DERR_NOTAVAILABLE;
+                    break 'out;
+                }
+            }
+        }
+
+        hr = S_OK;
+    }
+
+    if flags != 0 {
+        FIXME!(
+            b"    Unsupported flags %#x.\n\0".as_ptr() as PCHAR,
+            flags,
+        );
+    }
+    free(tmp_buffer as *mut ::core::ffi::c_void);
+    return hr;
 }

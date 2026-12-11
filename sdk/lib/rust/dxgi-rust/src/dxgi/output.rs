@@ -478,28 +478,28 @@ unsafe extern "system" fn dxgi_output_GetGammaControl(
     iface: *mut IDXGIOutput6,
     gamma_control: *mut DXGI_GAMMA_CONTROL,
 ) -> HRESULT {
-    // FIXME("iface %p, gamma_control %p stub!\n", iface, gamma_control);
+    FIXME!("iface %p, gamma_control %p stub!\n", iface, gamma_control);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_SetDisplaySurface(
     iface: *mut IDXGIOutput6,
     surface: *mut IDXGISurface,
 ) -> HRESULT {
-    // FIXME("iface %p, surface %p stub!\n", iface, surface);
+    FIXME!("iface %p, surface %p stub!\n", iface, surface);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_GetDisplaySurfaceData(
     iface: *mut IDXGIOutput6,
     surface: *mut IDXGISurface,
 ) -> HRESULT {
-    // FIXME("iface %p, surface %p stub!\n", iface, surface);
+    FIXME!("iface %p, surface %p stub!\n", iface, surface);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_GetFrameStatistics(
     iface: *mut IDXGIOutput6,
     stats: *mut DXGI_FRAME_STATISTICS,
 ) -> HRESULT {
-    // FIXME("iface %p, stats %p stub!\n", iface, stats);
+    FIXME!("iface %p, stats %p stub!\n", iface, stats);
     E_NOTIMPL
 }
 
@@ -549,7 +549,7 @@ unsafe extern "system" fn dxgi_output_GetDisplaySurfaceData1(
     iface: *mut IDXGIOutput6,
     resource: *mut IDXGIResource,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p stub!\n", iface, resource);
+    FIXME!("iface %p, resource %p stub!\n", iface, resource);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_DuplicateOutput(
@@ -557,11 +557,11 @@ unsafe extern "system" fn dxgi_output_DuplicateOutput(
     device: *mut IUnknown,
     output_duplication: *mut *mut IDXGIOutputDuplication,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, output_duplication %p stub!\n", iface, device, output_duplication);
+    FIXME!("iface %p, device %p, output_duplication %p stub!\n", iface, device, output_duplication);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_SupportsOverlays(iface: *mut IDXGIOutput6) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
 unsafe extern "system" fn dxgi_output_CheckOverlaySupport(
@@ -570,7 +570,7 @@ unsafe extern "system" fn dxgi_output_CheckOverlaySupport(
     device: *mut IUnknown,
     flags: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, format %#x, device %p, flags %p stub!\n", iface, format, device, flags);
+    FIXME!("iface %p, format %#x, device %p, flags %p stub!\n", iface, format, device, flags);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_CheckOverlayColorSpaceSupport(
@@ -580,7 +580,7 @@ unsafe extern "system" fn dxgi_output_CheckOverlayColorSpaceSupport(
     device: *mut IUnknown,
     flags: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, format %#x, color_space %#x, device %p, flags %p stub!\n", iface, format, color_space, device, flags);
+    FIXME!("iface %p, format %#x, color_space %#x, device %p, flags %p stub!\n", iface, format, color_space, device, flags);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_DuplicateOutput1(
@@ -591,7 +591,7 @@ unsafe extern "system" fn dxgi_output_DuplicateOutput1(
     formats: *const DXGI_FORMAT,
     output_duplication: *mut *mut IDXGIOutputDuplication,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, flags %#x, format_count %u, formats %p, output_duplication %p stub!\n", iface, device, flags, format_count, formats, output_duplication);
+    FIXME!("iface %p, device %p, flags %#x, format_count %u, formats %p, output_duplication %p stub!\n", iface, device, flags, format_count, formats, output_duplication);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_output_GetDesc1(
@@ -664,7 +664,7 @@ unsafe extern "system" fn dxgi_output_CheckHardwareCompositionSupport(
     iface: *mut IDXGIOutput6,
     flags: *mut UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, flags %p stub!\n", iface, flags);
+    FIXME!("iface %p, flags %p stub!\n", iface, flags);
     E_NOTIMPL
 }
 #[no_mangle]

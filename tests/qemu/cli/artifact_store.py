@@ -348,43 +348,10 @@ def _write(path: Path, report: dict) -> None:
 
 
 def inventory_command(args, repo: Path) -> int:
-    from tools.rust_storage_report import measure, summary
-
-    if args.arch:
-        root, kind = repo / f"build-{args.arch}", "build"
-    else:
-        root = args.root if args.root is not None else repo / "sdk/lib/rust/target"
-        kind = "workspace"
-    if args.output is not None:
-        out = args.output.resolve()
-        for surveyed in [root, *args.build_root]:
-            source = surveyed.resolve()
-            if out == source or source in out.parents:
-                print(
-                    "artifact inventory failed: --output must be outside every surveyed "
-                    f"root ({source})"
-                )
-                return 2
-    try:
-        report = measure(
-            root,
-            hash_content=not args.no_hash,
-            build_roots=args.build_root,
-            detailed=args.output is not None,
-            root_kind=kind,
-        )
-        if args.output is None:
-            print(json.dumps(summary(report), indent=2))
-            return 0 if report["coverage"]["complete"] else 2
-        _write(args.output, report)
-    except (OSError, ValueError) as exc:
-        print(f"artifact inventory failed: {exc}")
-        return 2
-    print(f"artifact inventory: {report['allocated_bytes'] / 1024**3:.3f} GiB allocated")
-    print(f"report: {args.output}")
-    # An incomplete survey is a failure. This read a top-level "errors" key the report never
-    # has (they live under coverage), so every inventory exited 0.
-    return 0 if report["coverage"]["complete"] else 2
+    # The inventory is native-only (vibeos-test cli_inventory.rs); its Python facade
+    # (tools/rust_storage_report.py) was retired once the native door had every test.
+    print("artifact-store inventory is native-only: unset VIBEOS_ARTIFACT_STORE_DOOR")
+    return 2
 
 
 def _revision(repo: Path) -> str:

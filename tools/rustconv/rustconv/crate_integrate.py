@@ -719,6 +719,286 @@ _LITERAL_OR_COMMENT = re.compile(
 )
 
 
+_PRINT_MACRO = re.compile(r"(?:WINE_)?(?:TRACE|WARN|FIXME|ERR)(?:_\w+)?")
+_COMMENTED_PRINT = re.compile(r'^([ \t]*)//[ \t]*([A-Z_]+)(\(".*\);)[ \t]*$', re.M)
+
+
+def revive_commented_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Uncomment a debug print the model commented out: `// FIXME("... stub!\\n", iface);`.
+
+    Bought wine bodies do this to prints whose arguments they did not want to translate.
+    The C's FIXME is how a stub announces itself at runtime, so losing it hides every
+    unimplemented path (wine-11.23 dxgi: 65 of them, d3d11: 46; `scan_dropped_prints`
+    caught d3d11's and missed dxgi's). Only a whole-line comment of a print macro the
+    prelude HAS is revived; `fix_macro_calls` then adds the `!`. C's `a->b` becomes
+    `(*a).b`; anything else C-shaped is left for the compiler to reject, never guessed.
+    Never touches the appended original-C block.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut != -1:
+        head, n = revive_commented_prints(src[:cut], macros)
+        return head + src[cut:], n
+    count = 0
+
+    def revive(m: re.Match) -> str:
+        nonlocal count
+        name = m.group(2)
+        if name not in macros or not _PRINT_MACRO.fullmatch(name):
+            return m.group(0)
+        call = m.group(3)
+        while True:
+            nxt = re.sub(r"(\(\*[^()]*\)\.\w+|\b\w+)->(\w+)", r"(*\1).\2", call, count=1)
+            if nxt == call:
+                break
+            call = nxt
+        # C concatenates adjacent literals (`"a, " "b"`), Rust does not: wine splits long
+        # format strings that way, and d3dx9's revived FIXMEs did not compile.
+        call = re.sub(r'(?<!\\)"\s+"', "", call)
+        count += 1
+        return f"{m.group(1)}{name}{call}"
+
+    return _COMMENTED_PRINT.sub(revive, src), count
+
+
+_C_FN_DEF = re.compile(r"^[A-Za-z_][^;{}()]*?\b(\w+)\s*\(([^;{}]*?)\)\s*\{", re.M | re.S)
+_C_DECL_STMT = re.compile(
+    r"^(?:const\s+|static\s+|unsigned\s+|signed\s+|struct\s+|enum\s+|union\s+)*\w+"
+    r"(?:\s*\*+\s*|\s+)\*?\s*\w+\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?"
+    r"(?:\s*,\s*\**\s*\w+\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?)*$",
+    re.S,
+)
+_C_LEADING_PRINT = re.compile(r"^((?:WINE_)?(?:TRACE|WARN|FIXME|ERR))\s*(\(.*\))$", re.S)
+
+
+def _c_statements(body: str) -> list[str]:
+    """Top-level `;`-terminated statements of a C body, until the first one that opens a
+    block (`if (..) {`, a loop): only the straight-line PREFIX is ever needed here."""
+    out, depth, start, i, n = [], 0, 0, 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == '"' or c == "'":
+            j = i + 1
+            while j < n and body[j] != c:
+                j += 2 if body[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "{" and depth == 0:
+            break
+        elif c == ";" and depth == 0:
+            out.append(body[start:i].strip())
+            start = i + 1
+        i += 1
+    return out
+
+
+def _c_print_to_rust(name: str, args: str) -> str:
+    call = args
+    while True:
+        nxt = re.sub(r"(\(\*[^()]*\)\.\w+|\b\w+)->(\w+)", r"(*\1).\2", call, count=1)
+        if nxt == call:
+            break
+        call = nxt
+    call = re.sub(r'(?<!\\)"\s+"', "", call)
+    return f"{name}!{call};"
+
+
+_RUST_KW = frozenset(
+    [
+        "as",
+        "break",
+        "const",
+        "continue",
+        "crate",
+        "else",
+        "enum",
+        "extern",
+        "false",
+        "fn",
+        "for",
+        "if",
+        "impl",
+        "in",
+        "let",
+        "loop",
+        "match",
+        "mod",
+        "move",
+        "mut",
+        "pub",
+        "ref",
+        "return",
+        "self",
+        "Self",
+        "static",
+        "struct",
+        "super",
+        "trait",
+        "true",
+        "type",
+        "unsafe",
+        "use",
+        "where",
+        "while",
+        "async",
+        "await",
+        "dyn",
+        "abstract",
+        "become",
+        "box",
+        "do",
+        "final",
+        "macro",
+        "override",
+        "priv",
+        "typeof",
+        "unsized",
+        "virtual",
+        "yield",
+        "try",
+    ]
+)
+
+
+def _rust_print_or_none(name: str, args: str, fn_text: str, file_text: str) -> str | None:
+    """The C print as a Rust macro statement, or None when it has no deterministic spelling:
+    a ternary (`p ? debugstr_a(p->name) : ""`), an index, or a C name that is a Rust keyword (`in`,
+    `->type`) whose Rust spelling (`in_0`, `type_`, `r#in`) neither the function (a param)
+    nor the file (a field) uses."""
+    call = _c_print_to_rust(name, args)
+    masked = re.sub(r'"(?:\\.|[^"\\])*"', lambda m: " " * len(m.group(0)), call)
+    # A ternary has no Rust spelling here, and an index cannot be told apart: a C array
+    # wants `[i as usize]`, a C pointer `*p.add(i)` (d3dx9 `pres_op_info[ins->op].mnem`).
+    if "?" in masked or "[" in masked:
+        return None
+    for m in reversed(list(re.finditer(r"(?<![\w#])([a-z]+)\b", masked))):
+        kw = m.group(1)
+        if kw not in _RUST_KW or m.start() < masked.index("(") + 1:
+            continue
+        field = masked[: m.start()].rstrip().endswith(".")
+        where = file_text if field else fn_text
+        spelling = next(
+            (
+                c
+                for c in (f"{kw}_0", f"{kw}_", f"r#{kw}")
+                if re.search(rf"(?<![\w#]){re.escape(c)}\b", where)
+            ),
+            None,
+        )
+        if spelling is None:
+            return None
+        call = call[: m.start()] + spelling + call[m.end() :]
+    return call
+
+
+def restore_leading_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Put back the debug prints a C function OPENS with, when the bought Rust body has none.
+
+    `FIXME("iface %p stub.\\n", iface); return 0.0;` came back from the model as a bare
+    `0.0` (d3dx9's 28 animation stubs, and the entry TRACEs of 13 more): the print is how a
+    stub announces itself at runtime, so losing it hides every unimplemented path. The C is
+    read from the file's own appended original-C block. Only the straight-line prefix of
+    prints (after declarations) is restored, and only into a Rust body that prints nothing:
+    a print that sits mid-body has no deterministic place in a restructured translation and
+    stays for `scan_dropped_prints` to report. A print naming a C LOCAL goes after that
+    local's Rust `let`, or is not restored at all if there is none.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut == -1:
+        return src, 0
+    head, tail = src[:cut], src[cut:]
+    c_text = "\n".join(re.sub(r"^// ?", "", ln) for ln in tail.splitlines())
+    count = 0
+    for m in _C_FN_DEF.finditer(c_text):
+        name = m.group(1)
+        if name in ("if", "while", "for", "switch", "return", "sizeof"):
+            continue
+        params = {w for w in re.findall(r"\b(\w+)\s*(?:,|$)", m.group(2).strip())}
+        stmts = _c_statements(c_text[m.end() :])
+        locals_: list[str] = []
+        prints: list[tuple[str, str]] = []
+        for st in stmts:
+            pm = _C_LEADING_PRINT.match(st)
+            if pm:
+                prints.append((pm.group(1), pm.group(2)))
+                continue
+            if prints or not _C_DECL_STMT.match(st) or st.startswith("return"):
+                break
+            for decl in re.split(r",(?![^()]*\))", st):
+                dn = re.match(r"^(?:[\w\s]*?\b\w+[\s*]+)?\**\s*(\w+)\s*(?:\[|=|$)", decl.strip())
+                if dn:
+                    locals_.append(dn.group(1))
+        prints = [(n, a) for n, a in prints if n in macros]
+        if not prints:
+            continue
+        fm = re.search(rf"\bfn\s+{re.escape(name)}\s*\(", head)
+        if fm is None:
+            continue
+        # The body: the first `{` after the parameter list's closing paren.
+        depth, i = 0, fm.end() - 1
+        while i < len(head):
+            if head[i] == "(":
+                depth += 1
+            elif head[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        open_ = head.find("{", i)
+        if open_ == -1:
+            continue
+        depth, j = 0, open_
+        while j < len(head):
+            if head[j] == "{":
+                depth += 1
+            elif head[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        body = head[open_ + 1 : j]
+        if re.search(r"\b(?:WINE_)?(?:TRACE|WARN|FIXME|ERR)(?:_)?!\s*\(", body):
+            continue
+        need = {
+            w
+            for _, a in prints
+            for w in re.findall(r"\b[A-Za-z_]\w*\b", re.sub(r'"(?:\\.|[^"\\])*"', "", a))
+        }
+        needed_locals = [loc for loc in locals_ if loc in need and loc not in params]
+        at = open_ + 1
+        ok = True
+        for loc in needed_locals:
+            lm = re.search(rf"(?m)^[ \t]*let\s+(?:mut\s+)?{re.escape(loc)}\b[^;]*;[ \t]*\n", body)
+            if lm is None or "=" not in lm.group(0):
+                ok = False
+                break
+            at = max(at, open_ + 1 + lm.end())
+        if not ok:
+            continue
+        rendered = []
+        for n, a in prints:
+            r = _rust_print_or_none(n, a, head[fm.start() : j], head)
+            if r is None:
+                ok = False
+                break
+            rendered.append(r)
+        if not ok:
+            continue
+        lead = re.match(r"\n?([ \t]*)", head[open_ + 1 :])
+        indent = (lead.group(1) if lead else "") or "    "
+        if at == open_ + 1:
+            text = "\n" + "".join(f"{indent}{r}\n" for r in rendered)
+            text = text.rstrip("\n")
+        else:
+            text = "".join(f"{indent}{r}\n" for r in rendered)
+        head = head[:at] + text + head[at:]
+        count += len(prints)
+    return head + tail, count
+
+
 def fix_macro_calls(src: str, macros: set[str], defined: set[str]) -> tuple[str, list[str]]:
     """Turn `NAME(args)` into `NAME!(args)` for every prelude macro. Returns (src, fixed).
 
@@ -785,6 +1065,7 @@ class Report:
     kept_statics: list[str] = field(default_factory=list)  # e.g. IID_* link symbols
     promoted_pub: list[str] = field(default_factory=list)
     macro_calls_fixed: list[str] = field(default_factory=list)  # `NAME(x)` -> `NAME!(x)`
+    prints_revived: int = 0  # `// FIXME("..", x);` the model commented out -> live again
     multichar_folded: list[str] = field(default_factory=list)  # C `'PedI'` -> 0x50656449
     dropped_bad_imports: list[str] = field(default_factory=list)  # `use sys::m::{Nope}`
     dropped_shadowing_imports: list[str] = field(
@@ -806,6 +1087,7 @@ class Report:
             or self.dropped_self
             or self.promoted_pub
             or self.macro_calls_fixed
+            or self.prints_revived
         )
 
     def summary(self) -> str:
@@ -817,6 +1099,7 @@ class Report:
             f"?{len(self.kept_unprovided)} unprovided  "
             f"+{len(self.promoted_pub)} pub"
             + (f"  !{','.join(self.macro_calls_fixed)}" if self.macro_calls_fixed else "")
+            + (f"  ~{self.prints_revived} print(s) revived" if self.prints_revived else "")
         )
 
 
@@ -1313,6 +1596,9 @@ def integrate(
     macros = prelude_macros(crate)
     src, report.noop_macro_fns = drop_noop_macro_fns(src, macros)
     defined -= set(report.noop_macro_fns)
+    src, report.prints_revived = revive_commented_prints(src, macros)
+    src, restored = restore_leading_prints(src, macros)
+    report.prints_revived += restored
     src, report.macro_calls_fixed = fix_macro_calls(src, macros, defined)
     # ...and the other way: a name the prelude defines as a FUNCTION and not as a macro is a
     # plain call. dxdiag's `IDirectSound8_Release!(p)` was right while the SDK macro was

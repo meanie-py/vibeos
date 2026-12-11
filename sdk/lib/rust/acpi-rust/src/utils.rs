@@ -45,11 +45,12 @@ use ntkrnl_sys::ddk::{
 const AE_OK: ACPI_STATUS = 0x0000;
 const AE_BUFFER_OVERFLOW: ACPI_STATUS = 0x000B; // EXCEP_ENV(0x000B)
 const AE_BAD_PARAMETER: ACPI_STATUS = 0x1001; // EXCEP_PGM(0x0001)
-// FIXME(integrator): confirm against acexcep.h (acexcep.h EXCEP_ENV scheme).
-const AE_BAD_DATA: ACPI_STATUS = 0x0003; // EXCEP_ENV(0x0003)
+// acexcep.h: AE_BAD_DATA is EXCEP_PGM(0x0004), AE_NULL_ENTRY EXCEP_ENV(0x000A). Both were
+// guessed (0x0003 is AE_NO_ACPI_TABLES); scan_const_vs_clang caught them, 2026-12-09.
+const AE_BAD_DATA: ACPI_STATUS = 0x1004; // EXCEP_PGM(0x0004)
 const AE_NO_MEMORY: ACPI_STATUS = 0x0004; // EXCEP_ENV(0x0004)
 const AE_SUPPORT: ACPI_STATUS = 0xF; // acpica/include/acexcep.h EXCEP_ENV(0x000F), AE_CODE_ENVIRONMENTAL=0
-const AE_NULL_ENTRY: ACPI_STATUS = 0x001F; // EXCEP_ENV(0x001F)
+const AE_NULL_ENTRY: ACPI_STATUS = 0x000A; // EXCEP_ENV(0x000A)
 
 // ACPI_ALLOCATE_BUFFER = (ACPI_SIZE) -1 (acpixf.h). ACPI_SIZE follows the C build's
 // ACPI_MACHINE_WIDTH: 64 on amd64, 32 on i386 and arm64 (acpica-sys's
