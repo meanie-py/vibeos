@@ -716,6 +716,7 @@ pub const UiaAppendRuntimeId: u32 = 3;
 pub const UiaRootObjectId: i32 = -25;
 pub const UIA_PFIA_DEFAULT: u32 = 0;
 pub const UIA_PFIA_UNWRAP_BRIDGE: u32 = 1;
+pub const RB_FLAG_RED: u32 = 1;
 pub const MULTICLASSINFO_GETTYPEINFO: u32 = 1;
 pub const MULTICLASSINFO_GETNUMRESERVEDDISPIDS: u32 = 2;
 pub const MULTICLASSINFO_GETIIDPRIMARY: u32 = 4;
@@ -1954,6 +1955,21 @@ pub union _NDR_USER_MARSHAL_INFO__bindgen_ty_1 {
     pub Level1: NDR_USER_MARSHAL_INFO_LEVEL1,
 }
 pub type NDR_USER_MARSHAL_INFO = _NDR_USER_MARSHAL_INFO;
+#[repr(C)]
+#[derive(Debug)]
+pub struct IEnumContextProps {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct IContext {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct IObjContext {
+    _unused: [u8; 0],
+}
 unsafe extern "C" {
     pub static mut IWinTypes_v0_1_c_ifspec: RPC_IF_HANDLE;
 }
@@ -2545,6 +2561,9 @@ pub struct _COSERVERINFO {
 }
 pub type COSERVERINFO = _COSERVERINFO;
 pub type LPMARSHAL = *mut IMarshal;
+unsafe extern "C" {
+    pub static IID_IMarshal: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IMarshalVtbl {
@@ -2563,6 +2582,24 @@ pub struct IMarshalVtbl {
 pub struct IMarshal {
     pub lpVtbl: *const IMarshalVtbl,
 }
+unsafe extern "C" {
+    pub static IID_IAgileObject: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAgileObjectVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAgileObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAgileObject) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAgileObject) -> ULONG>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAgileObject {
+    pub lpVtbl: *const IAgileObjectVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IAgileReference: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IAgileReferenceVtbl {
@@ -2576,6 +2613,84 @@ pub struct IAgileReferenceVtbl {
 pub struct IAgileReference {
     pub lpVtbl: *const IAgileReferenceVtbl,
 }
+unsafe extern "C" {
+    pub static IID_INoMarshal: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct INoMarshalVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut INoMarshal, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut INoMarshal) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut INoMarshal) -> ULONG>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct INoMarshal {
+    pub lpVtbl: *const INoMarshalVtbl,
+}
+pub type LPMARSHAL2 = *mut IMarshal2;
+unsafe extern "C" {
+    pub static IID_IMarshal2: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IMarshal2Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal2) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal2) -> ULONG>,
+    pub GetUnmarshalClass: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal2, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, pCid: *mut CLSID, ) -> HRESULT, >,
+    pub GetMarshalSizeMax: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal2, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, pSize: *mut DWORD, ) -> HRESULT, >,
+    pub MarshalInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal2, pStm: *mut IStream, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, ) -> HRESULT, >,
+    pub UnmarshalInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal2, pStm: *mut IStream, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub ReleaseMarshalData: ::core::option::Option< unsafe extern "system" fn(This: *mut IMarshal2, pStm: *mut IStream) -> HRESULT, >,
+    pub DisconnectObject: ::core::option::Option< unsafe extern "system" fn(This: *mut IMarshal2, dwReserved: DWORD) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IMarshal2 {
+    pub lpVtbl: *const IMarshal2Vtbl,
+}
+pub type LPSTDMARSHALINFO = *mut IStdMarshalInfo;
+unsafe extern "C" {
+    pub static IID_IStdMarshalInfo: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IStdMarshalInfoVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStdMarshalInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStdMarshalInfo) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStdMarshalInfo) -> ULONG>,
+    pub GetClassForHandler: ::core::option::Option< unsafe extern "system" fn( This: *mut IStdMarshalInfo, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, pClsid: *mut CLSID, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IStdMarshalInfo {
+    pub lpVtbl: *const IStdMarshalInfoVtbl,
+}
+pub type LPEXTERNALCONNECTION = *mut IExternalConnection;
+pub const tagEXTCONN_EXTCONN_STRONG: tagEXTCONN = 1;
+pub const tagEXTCONN_EXTCONN_WEAK: tagEXTCONN = 2;
+pub const tagEXTCONN_EXTCONN_CALLABLE: tagEXTCONN = 4;
+pub type tagEXTCONN = ::core::ffi::c_uint;
+pub use self::tagEXTCONN as EXTCONN;
+unsafe extern "C" {
+    pub static IID_IExternalConnection: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IExternalConnectionVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IExternalConnection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IExternalConnection) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IExternalConnection) -> ULONG>,
+    pub AddConnection: ::core::option::Option< unsafe extern "system" fn( This: *mut IExternalConnection, extconn: DWORD, reserved: DWORD, ) -> DWORD, >,
+    pub ReleaseConnection: ::core::option::Option< unsafe extern "system" fn( This: *mut IExternalConnection, extconn: DWORD, reserved: DWORD, fLastReleaseCloses: BOOL, ) -> DWORD, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IExternalConnection {
+    pub lpVtbl: *const IExternalConnectionVtbl,
+}
+pub type LPMULTIQI = *mut IMultiQI;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagMULTI_QI {
@@ -2584,7 +2699,26 @@ pub struct tagMULTI_QI {
     pub hr: HRESULT,
 }
 pub type MULTI_QI = tagMULTI_QI;
+unsafe extern "C" {
+    pub static IID_IMultiQI: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IMultiQIVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMultiQI, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMultiQI) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMultiQI) -> ULONG>,
+    pub QueryMultipleInterfaces: ::core::option::Option< unsafe extern "system" fn( This: *mut IMultiQI, cMQIs: ULONG, pMQIs: *mut MULTI_QI, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IMultiQI {
+    pub lpVtbl: *const IMultiQIVtbl,
+}
 pub type LPMALLOC = *mut IMalloc;
+unsafe extern "C" {
+    pub static IID_IMalloc: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IMallocVtbl {
@@ -2603,6 +2737,26 @@ pub struct IMallocVtbl {
 pub struct IMalloc {
     pub lpVtbl: *const IMallocVtbl,
 }
+unsafe extern "C" {
+    pub static IID_IInternalUnknown: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IInternalUnknownVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInternalUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInternalUnknown) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInternalUnknown) -> ULONG>,
+    pub QueryInternalInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInternalUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IInternalUnknown {
+    pub lpVtbl: *const IInternalUnknownVtbl,
+}
+pub type LPENUMUNKNOWN = *mut IEnumUnknown;
+unsafe extern "C" {
+    pub static IID_IEnumUnknown: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumUnknownVtbl {
@@ -2620,6 +2774,9 @@ pub struct IEnumUnknown {
     pub lpVtbl: *const IEnumUnknownVtbl,
 }
 pub type LPSURROGATE = *mut ISurrogate;
+unsafe extern "C" {
+    pub static IID_ISurrogate: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ISurrogateVtbl {
@@ -2633,6 +2790,29 @@ pub struct ISurrogateVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ISurrogate {
     pub lpVtbl: *const ISurrogateVtbl,
+}
+pub type LPGLOBALINTERFACETABLE = *mut IGlobalInterfaceTable;
+unsafe extern "C" {
+    pub static IID_IGlobalInterfaceTable: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IGlobalInterfaceTableVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalInterfaceTable, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IGlobalInterfaceTable) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IGlobalInterfaceTable) -> ULONG, >,
+    pub RegisterInterfaceInGlobal: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalInterfaceTable, pUnk: *mut IUnknown, riid: *const IID, pdwCookie: *mut DWORD, ) -> HRESULT, >,
+    pub RevokeInterfaceFromGlobal: ::core::option::Option< unsafe extern "system" fn(This: *mut IGlobalInterfaceTable, dwCookie: DWORD) -> HRESULT, >,
+    pub GetInterfaceFromGlobal: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalInterfaceTable, dwCookie: DWORD, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IGlobalInterfaceTable {
+    pub lpVtbl: *const IGlobalInterfaceTableVtbl,
+}
+pub type LPENUMSTRING = *mut IEnumString;
+unsafe extern "C" {
+    pub static IID_IEnumString: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -2650,8 +2830,45 @@ pub struct IEnumStringVtbl {
 pub struct IEnumString {
     pub lpVtbl: *const IEnumStringVtbl,
 }
+unsafe extern "C" {
+    pub static IID_ISequentialStream: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISequentialStreamVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISequentialStream) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISequentialStream) -> ULONG>,
+    pub Read: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
+    pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISequentialStream {
+    pub lpVtbl: *const ISequentialStreamVtbl,
+}
 pub type LPSTREAM = *mut IStream;
 pub type STATSTG = tagSTATSTG;
+pub const tagSTGTY_STGTY_STORAGE: tagSTGTY = 1;
+pub const tagSTGTY_STGTY_STREAM: tagSTGTY = 2;
+pub const tagSTGTY_STGTY_LOCKBYTES: tagSTGTY = 3;
+pub const tagSTGTY_STGTY_PROPERTY: tagSTGTY = 4;
+pub type tagSTGTY = ::core::ffi::c_uint;
+pub use self::tagSTGTY as STGTY;
+pub const tagSTREAM_SEEK_STREAM_SEEK_SET: tagSTREAM_SEEK = 0;
+pub const tagSTREAM_SEEK_STREAM_SEEK_CUR: tagSTREAM_SEEK = 1;
+pub const tagSTREAM_SEEK_STREAM_SEEK_END: tagSTREAM_SEEK = 2;
+pub type tagSTREAM_SEEK = ::core::ffi::c_uint;
+pub use self::tagSTREAM_SEEK as STREAM_SEEK;
+pub const tagLOCKTYPE_LOCK_WRITE: tagLOCKTYPE = 1;
+pub const tagLOCKTYPE_LOCK_EXCLUSIVE: tagLOCKTYPE = 2;
+pub const tagLOCKTYPE_LOCK_ONLYONCE: tagLOCKTYPE = 4;
+pub type tagLOCKTYPE = ::core::ffi::c_uint;
+pub use self::tagLOCKTYPE as LOCKTYPE;
+unsafe extern "C" {
+    pub static IID_IStream: GUID;
+}
+pub type LPRPCCHANNELBUFFER = *mut IRpcChannelBuffer;
 pub type RPCOLEDATAREP = ULONG;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -2665,6 +2882,10 @@ pub struct tagRPCOLEMESSAGE {
     pub rpcFlags: ULONG,
 }
 pub type RPCOLEMESSAGE = tagRPCOLEMESSAGE;
+pub type PRPCOLEMESSAGE = *mut RPCOLEMESSAGE;
+unsafe extern "C" {
+    pub static IID_IRpcChannelBuffer: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IRpcChannelBufferVtbl {
@@ -2681,6 +2902,119 @@ pub struct IRpcChannelBufferVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct IRpcChannelBuffer {
     pub lpVtbl: *const IRpcChannelBufferVtbl,
+}
+pub type LPRPCCHANNELBUFFER2 = *mut IRpcChannelBuffer2;
+unsafe extern "C" {
+    pub static IID_IRpcChannelBuffer2: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcChannelBuffer2Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer2) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer2) -> ULONG>,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, pMessage: *mut RPCOLEMESSAGE, riid: *const IID, ) -> HRESULT, >,
+    pub SendReceive: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, pMessage: *mut RPCOLEMESSAGE, pStatus: *mut ULONG, ) -> HRESULT, >,
+    pub FreeBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, pMessage: *mut RPCOLEMESSAGE, ) -> HRESULT, >,
+    pub GetDestCtx: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub IsConnected: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcChannelBuffer2) -> HRESULT, >,
+    pub GetProtocolVersion: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer2, pdwVersion: *mut DWORD, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcChannelBuffer2 {
+    pub lpVtbl: *const IRpcChannelBuffer2Vtbl,
+}
+pub type LPRPCCHANNELBUFFER3 = *mut IRpcChannelBuffer3;
+unsafe extern "C" {
+    pub static IID_IRpcChannelBuffer3: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcChannelBuffer3Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer3) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer3) -> ULONG>,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMessage: *mut RPCOLEMESSAGE, riid: *const IID, ) -> HRESULT, >,
+    pub SendReceive: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMessage: *mut RPCOLEMESSAGE, pStatus: *mut ULONG, ) -> HRESULT, >,
+    pub FreeBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMessage: *mut RPCOLEMESSAGE, ) -> HRESULT, >,
+    pub GetDestCtx: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub IsConnected: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcChannelBuffer3) -> HRESULT, >,
+    pub GetProtocolVersion: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pdwVersion: *mut DWORD, ) -> HRESULT, >,
+    pub Send: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, pulStatus: *mut ULONG, ) -> HRESULT, >,
+    pub Receive: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, ulSize: ULONG, pulStatus: *mut ULONG, ) -> HRESULT, >,
+    pub Cancel: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, ) -> HRESULT, >,
+    pub GetCallContext: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, riid: *const IID, pInterface: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDestCtxEx: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetState: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, pState: *mut DWORD, ) -> HRESULT, >,
+    pub RegisterAsync: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer3, pMsg: *mut RPCOLEMESSAGE, pAsyncMgr: *mut IAsyncManager, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcChannelBuffer3 {
+    pub lpVtbl: *const IRpcChannelBuffer3Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_IAsyncRpcChannelBuffer: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAsyncRpcChannelBufferVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IAsyncRpcChannelBuffer) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IAsyncRpcChannelBuffer) -> ULONG, >,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE, riid: *const IID, ) -> HRESULT, >,
+    pub SendReceive: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE, pStatus: *mut ULONG, ) -> HRESULT, >,
+    pub FreeBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE, ) -> HRESULT, >,
+    pub GetDestCtx: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub IsConnected: ::core::option::Option< unsafe extern "system" fn(This: *mut IAsyncRpcChannelBuffer) -> HRESULT, >,
+    pub GetProtocolVersion: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pdwVersion: *mut DWORD, ) -> HRESULT, >,
+    pub Send: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMsg: *mut RPCOLEMESSAGE, pSync: *mut ISynchronize, pulStatus: *mut ULONG, ) -> HRESULT, >,
+    pub Receive: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMsg: *mut RPCOLEMESSAGE, pulStatus: *mut ULONG, ) -> HRESULT, >,
+    pub GetDestCtxEx: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncRpcChannelBuffer, pMsg: *mut RPCOLEMESSAGE, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAsyncRpcChannelBuffer {
+    pub lpVtbl: *const IAsyncRpcChannelBufferVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IRpcSyntaxNegotiate: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcSyntaxNegotiateVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcSyntaxNegotiate, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcSyntaxNegotiate) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcSyntaxNegotiate) -> ULONG>,
+    pub NegotiateSyntax: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcSyntaxNegotiate, pMsg: *mut RPCOLEMESSAGE, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcSyntaxNegotiate {
+    pub lpVtbl: *const IRpcSyntaxNegotiateVtbl,
+}
+pub type LPRPCPROXYBUFFER = *mut IRpcProxyBuffer;
+unsafe extern "C" {
+    pub static IID_IRpcProxyBuffer: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcProxyBufferVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcProxyBuffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcProxyBuffer) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcProxyBuffer) -> ULONG>,
+    pub Connect: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcProxyBuffer, pRpcChannelBuffer: *mut IRpcChannelBuffer, ) -> HRESULT, >,
+    pub Disconnect: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcProxyBuffer)>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcProxyBuffer {
+    pub lpVtbl: *const IRpcProxyBufferVtbl,
+}
+pub type LPRPCSTUBBUFFER = *mut IRpcStubBuffer;
+unsafe extern "C" {
+    pub static IID_IRpcStubBuffer: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -2701,6 +3035,38 @@ pub struct IRpcStubBufferVtbl {
 pub struct IRpcStubBuffer {
     pub lpVtbl: *const IRpcStubBufferVtbl,
 }
+pub type LPPSFACTORYBUFFER = *mut IPSFactoryBuffer;
+unsafe extern "C" {
+    pub static IID_IPSFactoryBuffer: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IPSFactoryBufferVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IPSFactoryBuffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IPSFactoryBuffer) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IPSFactoryBuffer) -> ULONG>,
+    pub CreateProxy: ::core::option::Option< unsafe extern "system" fn( This: *mut IPSFactoryBuffer, pUnkOuter: *mut IUnknown, riid: *const IID, ppProxy: *mut *mut IRpcProxyBuffer, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub CreateStub: ::core::option::Option< unsafe extern "system" fn( This: *mut IPSFactoryBuffer, riid: *const IID, pUnkServer: *mut IUnknown, ppStub: *mut *mut IRpcStubBuffer, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IPSFactoryBuffer {
+    pub lpVtbl: *const IPSFactoryBufferVtbl,
+}
+pub type LPCHANNELHOOK = *mut IChannelHook;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct SChannelHookCallInfo {
+    pub iid: IID,
+    pub cbSize: DWORD,
+    pub uCausality: GUID,
+    pub dwServerPid: DWORD,
+    pub iMethod: DWORD,
+    pub pObject: *mut ::core::ffi::c_void,
+}
+unsafe extern "C" {
+    pub static IID_IChannelHook: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IChannelHookVtbl {
@@ -2719,6 +3085,15 @@ pub struct IChannelHookVtbl {
 pub struct IChannelHook {
     pub lpVtbl: *const IChannelHookVtbl,
 }
+unsafe extern "C" {
+    pub static FMTID_SummaryInformation: FMTID;
+}
+unsafe extern "C" {
+    pub static FMTID_DocSummaryInformation: FMTID;
+}
+unsafe extern "C" {
+    pub static FMTID_UserDefinedProperties: FMTID;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSOLE_AUTHENTICATION_SERVICE {
@@ -2728,6 +3103,359 @@ pub struct tagSOLE_AUTHENTICATION_SERVICE {
     pub hr: HRESULT,
 }
 pub type SOLE_AUTHENTICATION_SERVICE = tagSOLE_AUTHENTICATION_SERVICE;
+pub type PSOLE_AUTHENTICATION_SERVICE = *mut SOLE_AUTHENTICATION_SERVICE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagSOLE_AUTHENTICATION_INFO {
+    pub dwAuthnSvc: DWORD,
+    pub dwAuthzSvc: DWORD,
+    pub pAuthInfo: *mut ::core::ffi::c_void,
+}
+pub type SOLE_AUTHENTICATION_INFO = tagSOLE_AUTHENTICATION_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagSOLE_AUTHENTICATION_LIST {
+    pub cAuthInfo: DWORD,
+    pub aAuthInfo: *mut SOLE_AUTHENTICATION_INFO,
+}
+pub type SOLE_AUTHENTICATION_LIST = tagSOLE_AUTHENTICATION_LIST;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_NONE: tagEOLE_AUTHENTICATION_CAPABILITIES = 0;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_MUTUAL_AUTH:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 1;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_SECURE_REFS:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 2;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_ACCESS_CONTROL:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 4;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_APPID: tagEOLE_AUTHENTICATION_CAPABILITIES = 8;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_DYNAMIC: tagEOLE_AUTHENTICATION_CAPABILITIES =
+    16;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_STATIC_CLOAKING:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 32;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_DYNAMIC_CLOAKING:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 64;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_ANY_AUTHORITY:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 128;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_MAKE_FULLSIC:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 256;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_REQUIRE_FULLSIC:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 512;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_AUTO_IMPERSONATE:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 1024;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_DEFAULT: tagEOLE_AUTHENTICATION_CAPABILITIES =
+    2048;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_DISABLE_AAA:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 4096;
+pub const tagEOLE_AUTHENTICATION_CAPABILITIES_EOAC_NO_CUSTOM_MARSHAL:
+    tagEOLE_AUTHENTICATION_CAPABILITIES = 8192;
+pub type tagEOLE_AUTHENTICATION_CAPABILITIES = ::core::ffi::c_uint;
+pub use self::tagEOLE_AUTHENTICATION_CAPABILITIES as EOLE_AUTHENTICATION_CAPABILITIES;
+unsafe extern "C" {
+    pub static IID_IClientSecurity: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IClientSecurityVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IClientSecurity, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IClientSecurity) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IClientSecurity) -> ULONG>,
+    pub QueryBlanket: ::core::option::Option< unsafe extern "system" fn( This: *mut IClientSecurity, pProxy: *mut IUnknown, pAuthnSvc: *mut DWORD, pAuthzSvc: *mut DWORD, pServerPrincName: *mut *mut OLECHAR, pAuthnLevel: *mut DWORD, pImpLevel: *mut DWORD, pAuthInfo: *mut *mut ::core::ffi::c_void, pCapabilities: *mut DWORD, ) -> HRESULT, >,
+    pub SetBlanket: ::core::option::Option< unsafe extern "system" fn( This: *mut IClientSecurity, pProxy: *mut IUnknown, AuthnSvc: DWORD, AuthzSvc: DWORD, pServerPrincName: *mut OLECHAR, AuthnLevel: DWORD, ImpLevel: DWORD, pAuthInfo: *mut ::core::ffi::c_void, Capabilities: DWORD, ) -> HRESULT, >,
+    pub CopyProxy: ::core::option::Option< unsafe extern "system" fn( This: *mut IClientSecurity, pProxy: *mut IUnknown, ppCopy: *mut *mut IUnknown, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IClientSecurity {
+    pub lpVtbl: *const IClientSecurityVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IServerSecurity: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IServerSecurityVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IServerSecurity, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IServerSecurity) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IServerSecurity) -> ULONG>,
+    pub QueryBlanket: ::core::option::Option< unsafe extern "system" fn( This: *mut IServerSecurity, pAuthnSvc: *mut DWORD, pAuthzSvc: *mut DWORD, pServerPrincName: *mut *mut OLECHAR, pAuthnLevel: *mut DWORD, pImpLevel: *mut DWORD, pPrivs: *mut *mut ::core::ffi::c_void, pCapabilities: *mut DWORD, ) -> HRESULT, >,
+    pub ImpersonateClient: ::core::option::Option<unsafe extern "system" fn(This: *mut IServerSecurity) -> HRESULT>,
+    pub RevertToSelf: ::core::option::Option<unsafe extern "system" fn(This: *mut IServerSecurity) -> HRESULT>,
+    pub IsImpersonating: ::core::option::Option<unsafe extern "system" fn(This: *mut IServerSecurity) -> BOOL>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IServerSecurity {
+    pub lpVtbl: *const IServerSecurityVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IAsyncSetup: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAsyncSetupVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncSetup, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAsyncSetup) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAsyncSetup) -> ULONG>,
+    pub GetAsyncManager: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncSetup, riid: *const IID, pOuter: *mut IUnknown, dwFlags: DWORD, ppInner: *mut *mut IUnknown, ppAsyncMgr: *mut *mut IAsyncManager, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAsyncSetup {
+    pub lpVtbl: *const IAsyncSetupVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ISynchronize: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISynchronizeVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronize, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronize) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronize) -> ULONG>,
+    pub Wait: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronize, dwFlags: DWORD, dwMilliseconds: DWORD, ) -> HRESULT, >,
+    pub Signal: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronize) -> HRESULT>,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronize) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISynchronize {
+    pub lpVtbl: *const ISynchronizeVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ISynchronizeHandle: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISynchronizeHandleVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeHandle, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeHandle) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeHandle) -> ULONG>,
+    pub GetHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut ISynchronizeHandle, ph: *mut HANDLE) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISynchronizeHandle {
+    pub lpVtbl: *const ISynchronizeHandleVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ISynchronizeEvent: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISynchronizeEventVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeEvent, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeEvent) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeEvent) -> ULONG>,
+    pub GetHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut ISynchronizeEvent, ph: *mut HANDLE) -> HRESULT, >,
+    pub SetEventHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut ISynchronizeEvent, ph: *mut HANDLE) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISynchronizeEvent {
+    pub lpVtbl: *const ISynchronizeEventVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ISynchronizeContainer: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISynchronizeContainerVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeContainer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ISynchronizeContainer) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ISynchronizeContainer) -> ULONG, >,
+    pub AddSynchronize: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeContainer, pSync: *mut ISynchronize, ) -> HRESULT, >,
+    pub WaitMultiple: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeContainer, dwFlags: DWORD, dwTimeOut: DWORD, ppSync: *mut *mut ISynchronize, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISynchronizeContainer {
+    pub lpVtbl: *const ISynchronizeContainerVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ISynchronizeMutex: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ISynchronizeMutexVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeMutex, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeMutex) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeMutex) -> ULONG>,
+    pub Wait: ::core::option::Option< unsafe extern "system" fn( This: *mut ISynchronizeMutex, dwFlags: DWORD, dwMilliseconds: DWORD, ) -> HRESULT, >,
+    pub Signal: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeMutex) -> HRESULT>,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeMutex) -> HRESULT>,
+    pub ReleaseMutex: ::core::option::Option<unsafe extern "system" fn(This: *mut ISynchronizeMutex) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ISynchronizeMutex {
+    pub lpVtbl: *const ISynchronizeMutexVtbl,
+}
+pub type LPCANCELMETHODCALLS = *mut ICancelMethodCalls;
+unsafe extern "C" {
+    pub static IID_ICancelMethodCalls: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ICancelMethodCallsVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ICancelMethodCalls, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ICancelMethodCalls) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ICancelMethodCalls) -> ULONG>,
+    pub Cancel: ::core::option::Option< unsafe extern "system" fn(This: *mut ICancelMethodCalls, ulSeconds: ULONG) -> HRESULT, >,
+    pub TestCancel: ::core::option::Option< unsafe extern "system" fn(This: *mut ICancelMethodCalls) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ICancelMethodCalls {
+    pub lpVtbl: *const ICancelMethodCallsVtbl,
+}
+pub const tagDCOM_CALL_STATE_DCOM_NONE: tagDCOM_CALL_STATE = 0;
+pub const tagDCOM_CALL_STATE_DCOM_CALL_COMPLETE: tagDCOM_CALL_STATE = 1;
+pub const tagDCOM_CALL_STATE_DCOM_CALL_CANCELED: tagDCOM_CALL_STATE = 2;
+pub type tagDCOM_CALL_STATE = ::core::ffi::c_uint;
+pub use self::tagDCOM_CALL_STATE as DCOM_CALL_STATE;
+unsafe extern "C" {
+    pub static IID_IAsyncManager: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAsyncManagerVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncManager, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAsyncManager) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAsyncManager) -> ULONG>,
+    pub CompleteCall: ::core::option::Option< unsafe extern "system" fn(This: *mut IAsyncManager, Result: HRESULT) -> HRESULT, >,
+    pub GetCallContext: ::core::option::Option< unsafe extern "system" fn( This: *mut IAsyncManager, riid: *const IID, pInterface: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetState: ::core::option::Option< unsafe extern "system" fn(This: *mut IAsyncManager, pulStateFlags: *mut ULONG) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAsyncManager {
+    pub lpVtbl: *const IAsyncManagerVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ICallFactory: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ICallFactoryVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ICallFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ICallFactory) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ICallFactory) -> ULONG>,
+    pub CreateCall: ::core::option::Option< unsafe extern "system" fn( This: *mut ICallFactory, riid: *const IID, pCtrlUnk: *mut IUnknown, riid2: *const IID, ppv: *mut *mut IUnknown, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ICallFactory {
+    pub lpVtbl: *const ICallFactoryVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IRpcOptions: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcOptionsVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcOptions, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcOptions) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcOptions) -> ULONG>,
+    pub Set: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcOptions, pPrx: *mut IUnknown, dwProperty: DWORD, dwValue: ULONG_PTR, ) -> HRESULT, >,
+    pub Query: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcOptions, pPrx: *mut IUnknown, dwProperty: DWORD, pdwValue: *mut ULONG_PTR, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcOptions {
+    pub lpVtbl: *const IRpcOptionsVtbl,
+}
+pub const COMBND_RPCTIMEOUT: _bindgen_ty_2 = 1;
+pub const COMBND_SERVER_LOCALITY: _bindgen_ty_2 = 2;
+pub type _bindgen_ty_2 = ::core::ffi::c_uint;
+pub const SERVER_LOCALITY_PROCESS_LOCAL: _bindgen_ty_3 = 0;
+pub const SERVER_LOCALITY_MACHINE_LOCAL: _bindgen_ty_3 = 1;
+pub const SERVER_LOCALITY_REMOTE: _bindgen_ty_3 = 2;
+pub type _bindgen_ty_3 = ::core::ffi::c_uint;
+unsafe extern "C" {
+    pub static IID_IRpcHelper: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IRpcHelperVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcHelper, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcHelper) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcHelper) -> ULONG>,
+    pub GetDCOMProtocolVersion: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcHelper, pComVersion: *mut DWORD) -> HRESULT, >,
+    pub GetIIDFromOBJREF: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcHelper, pObjRef: *mut ::core::ffi::c_void, piid: *mut *mut IID, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IRpcHelper {
+    pub lpVtbl: *const IRpcHelperVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IReleaseMarshalBuffers: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IReleaseMarshalBuffersVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IReleaseMarshalBuffers, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IReleaseMarshalBuffers) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IReleaseMarshalBuffers) -> ULONG, >,
+    pub ReleaseMarshalBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IReleaseMarshalBuffers, pMsg: *mut RPCOLEMESSAGE, dwFlags: DWORD, pChnl: *mut IUnknown, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IReleaseMarshalBuffers {
+    pub lpVtbl: *const IReleaseMarshalBuffersVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IWaitMultiple: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IWaitMultipleVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IWaitMultiple, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IWaitMultiple) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IWaitMultiple) -> ULONG>,
+    pub WaitMultiple: ::core::option::Option< unsafe extern "system" fn( This: *mut IWaitMultiple, timeout: DWORD, pSync: *mut *mut ISynchronize, ) -> HRESULT, >,
+    pub AddSynchronize: ::core::option::Option< unsafe extern "system" fn(This: *mut IWaitMultiple, pSync: *mut ISynchronize) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IWaitMultiple {
+    pub lpVtbl: *const IWaitMultipleVtbl,
+}
+pub type LPADDRTRACKINGCONTROL = *mut IAddrTrackingControl;
+unsafe extern "C" {
+    pub static IID_IAddrTrackingControl: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAddrTrackingControlVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddrTrackingControl, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrTrackingControl) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrTrackingControl) -> ULONG, >,
+    pub EnableCOMDynamicAddrTracking: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrTrackingControl) -> HRESULT, >,
+    pub DisableCOMDynamicAddrTracking: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrTrackingControl) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAddrTrackingControl {
+    pub lpVtbl: *const IAddrTrackingControlVtbl,
+}
+pub type LPADDREXCLUSIONCONTROL = *mut IAddrExclusionControl;
+unsafe extern "C" {
+    pub static IID_IAddrExclusionControl: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAddrExclusionControlVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddrExclusionControl, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrExclusionControl) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddrExclusionControl) -> ULONG, >,
+    pub GetCurrentAddrExclusionList: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddrExclusionControl, riid: *const IID, ppEnumerator: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub UpdateAddrExclusionList: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddrExclusionControl, pEnumerator: *mut IUnknown, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IAddrExclusionControl {
+    pub lpVtbl: *const IAddrExclusionControlVtbl,
+}
 pub const _APTTYPE_APTTYPE_CURRENT: _APTTYPE = -1;
 pub const _APTTYPE_APTTYPE_STA: _APTTYPE = 0;
 pub const _APTTYPE_APTTYPE_MTA: _APTTYPE = 1;
@@ -2745,6 +3473,109 @@ pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_APPLICATION_STA: _APTTYPEQUALIFIER 
 pub const _APTTYPEQUALIFIER_APTTYPEQUALIFIER_RESERVED_1: _APTTYPEQUALIFIER = 7;
 pub type _APTTYPEQUALIFIER = ::core::ffi::c_uint;
 pub use self::_APTTYPEQUALIFIER as APTTYPEQUALIFIER;
+pub const _THDTYPE_THDTYPE_BLOCKMESSAGES: _THDTYPE = 0;
+pub const _THDTYPE_THDTYPE_PROCESSMESSAGES: _THDTYPE = 1;
+pub type _THDTYPE = ::core::ffi::c_uint;
+pub use self::_THDTYPE as THDTYPE;
+unsafe extern "C" {
+    pub static IID_IComThreadingInfo: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IComThreadingInfoVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IComThreadingInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IComThreadingInfo) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IComThreadingInfo) -> ULONG>,
+    pub GetCurrentApartmentType: ::core::option::Option< unsafe extern "system" fn(This: *mut IComThreadingInfo, pAptType: *mut APTTYPE) -> HRESULT, >,
+    pub GetCurrentThreadType: ::core::option::Option< unsafe extern "system" fn( This: *mut IComThreadingInfo, pThreadType: *mut THDTYPE, ) -> HRESULT, >,
+    pub GetCurrentLogicalThreadId: ::core::option::Option< unsafe extern "system" fn( This: *mut IComThreadingInfo, pguidLogicalThreadId: *mut GUID, ) -> HRESULT, >,
+    pub SetCurrentLogicalThreadId: ::core::option::Option< unsafe extern "system" fn(This: *mut IComThreadingInfo, rguid: *const GUID) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IComThreadingInfo {
+    pub lpVtbl: *const IComThreadingInfoVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IProcessInitControl: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IProcessInitControlVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IProcessInitControl, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IProcessInitControl) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IProcessInitControl) -> ULONG>,
+    pub ResetInitializerTimeout: ::core::option::Option< unsafe extern "system" fn( This: *mut IProcessInitControl, dwSecondsRemaining: DWORD, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IProcessInitControl {
+    pub lpVtbl: *const IProcessInitControlVtbl,
+}
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_EXCEPTION_HANDLING: tagGLOBALOPT_PROPERTIES = 1;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_APPID: tagGLOBALOPT_PROPERTIES = 2;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_RPC_THREADPOOL_SETTING: tagGLOBALOPT_PROPERTIES = 3;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_RO_SETTINGS: tagGLOBALOPT_PROPERTIES = 4;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_UNMARSHALING_POLICY: tagGLOBALOPT_PROPERTIES = 5;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_PROPERTIES_RESERVED1: tagGLOBALOPT_PROPERTIES = 6;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_PROPERTIES_RESERVED2: tagGLOBALOPT_PROPERTIES = 7;
+pub const tagGLOBALOPT_PROPERTIES_COMGLB_PROPERTIES_RESERVED3: tagGLOBALOPT_PROPERTIES = 8;
+pub type tagGLOBALOPT_PROPERTIES = ::core::ffi::c_uint;
+pub use self::tagGLOBALOPT_PROPERTIES as GLOBALOPT_PROPERTIES;
+pub const tagGLOBALOPT_EH_VALUES_COMGLB_EXCEPTION_HANDLE: tagGLOBALOPT_EH_VALUES = 0;
+pub const tagGLOBALOPT_EH_VALUES_COMGLB_EXCEPTION_DONOT_HANDLE_FATAL: tagGLOBALOPT_EH_VALUES = 1;
+pub const tagGLOBALOPT_EH_VALUES_COMGLB_EXCEPTION_DONOT_HANDLE: tagGLOBALOPT_EH_VALUES = 1;
+pub const tagGLOBALOPT_EH_VALUES_COMGLB_EXCEPTION_DONOT_HANDLE_ANY: tagGLOBALOPT_EH_VALUES = 2;
+pub type tagGLOBALOPT_EH_VALUES = ::core::ffi::c_uint;
+pub use self::tagGLOBALOPT_EH_VALUES as GLOBALOPT_EH_VALUES;
+pub const tagGLOBALOPT_RPCTP_VALUES_COMGLB_RPC_THREADPOOL_SETTING_DEFAULT_POOL:
+    tagGLOBALOPT_RPCTP_VALUES = 0;
+pub const tagGLOBALOPT_RPCTP_VALUES_COMGLB_RPC_THREADPOOL_SETTING_PRIVATE_POOL:
+    tagGLOBALOPT_RPCTP_VALUES = 1;
+pub type tagGLOBALOPT_RPCTP_VALUES = ::core::ffi::c_uint;
+pub use self::tagGLOBALOPT_RPCTP_VALUES as GLOBALOPT_RPCTP_VALUES;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_STA_MODALLOOP_REMOVE_TOUCH_MESSAGES: tagGLOBALOPT_RO_FLAGS =
+    1;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_STA_MODALLOOP_SHARED_QUEUE_REMOVE_INPUT_MESSAGES:
+    tagGLOBALOPT_RO_FLAGS = 2;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_STA_MODALLOOP_SHARED_QUEUE_DONOT_REMOVE_INPUT_MESSAGES:
+    tagGLOBALOPT_RO_FLAGS = 4;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_FAST_RUNDOWN: tagGLOBALOPT_RO_FLAGS = 8;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED1: tagGLOBALOPT_RO_FLAGS = 16;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED2: tagGLOBALOPT_RO_FLAGS = 32;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED3: tagGLOBALOPT_RO_FLAGS = 64;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_STA_MODALLOOP_SHARED_QUEUE_REORDER_POINTER_MESSAGES:
+    tagGLOBALOPT_RO_FLAGS = 128;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED4: tagGLOBALOPT_RO_FLAGS = 256;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED5: tagGLOBALOPT_RO_FLAGS = 512;
+pub const tagGLOBALOPT_RO_FLAGS_COMGLB_RESERVED6: tagGLOBALOPT_RO_FLAGS = 1024;
+pub type tagGLOBALOPT_RO_FLAGS = ::core::ffi::c_uint;
+pub use self::tagGLOBALOPT_RO_FLAGS as GLOBALOPT_RO_FLAGS;
+pub const tagGLOBALOPT_UNMARSHALING_POLICY_VALUES_COMGLB_UNMARSHALING_POLICY_NORMAL:
+    tagGLOBALOPT_UNMARSHALING_POLICY_VALUES = 0;
+pub const tagGLOBALOPT_UNMARSHALING_POLICY_VALUES_COMGLB_UNMARSHALING_POLICY_STRONG:
+    tagGLOBALOPT_UNMARSHALING_POLICY_VALUES = 1;
+pub const tagGLOBALOPT_UNMARSHALING_POLICY_VALUES_COMGLB_UNMARSHALING_POLICY_HYBRID:
+    tagGLOBALOPT_UNMARSHALING_POLICY_VALUES = 2;
+pub type tagGLOBALOPT_UNMARSHALING_POLICY_VALUES = ::core::ffi::c_uint;
+pub use self::tagGLOBALOPT_UNMARSHALING_POLICY_VALUES as GLOBALOPT_UNMARSHALING_POLICY_VALUES;
+unsafe extern "C" {
+    pub static IID_IGlobalOptions: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IGlobalOptionsVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalOptions, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IGlobalOptions) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IGlobalOptions) -> ULONG>,
+    pub Set: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalOptions, property: GLOBALOPT_PROPERTIES, value: ULONG_PTR, ) -> HRESULT, >,
+    pub Query: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalOptions, property: GLOBALOPT_PROPERTIES, value: *mut ULONG_PTR, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IGlobalOptions {
+    pub lpVtbl: *const IGlobalOptionsVtbl,
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagServerInformation {
@@ -10521,6 +11352,9 @@ pub struct rb_tree {
     pub compare: rb_compare_func_t,
     pub root: *mut rb_entry,
 }
+pub type rb_traverse_func_t = ::core::option::Option<
+    unsafe extern "C" fn(entry: *mut rb_entry, context: *mut ::core::ffi::c_void),
+>;
 unsafe extern "C" {
     pub static mut huia_module: HMODULE;
 }
@@ -12560,5 +13394,13 @@ unsafe extern "C" {
 pub struct _NDR_PROC_CONTEXT {
     pub _address: u8,
 }
-use crate::uiautomationcore::uia_provider::uia_provider_thread_map_entry; // whole in the TU that defines it (port resolve)
-use crate::uiautomationcore::uia_event::uia_event_map_entry; // whole in the TU that defines it (port resolve)
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct uia_provider_thread_map_entry {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct uia_event_map_entry {
+    pub _address: u8,
+}

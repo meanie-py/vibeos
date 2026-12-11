@@ -13381,12 +13381,14 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]uiautomationcoreapi\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]wine[/\\]iaccessible2\.h'
+                  --allowlist-file '.*[/\\]objidlbase\.h'
+                  --allowlist-file '.*[/\\]wine[/\\]rbtree\.h'
                   --allowlist-file '.*uiautomationcore[/\\].*\.h'
                   --allowlist-file '.*[/\\]wtypes\.h' )
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     EXTRA_BL_ITEMS=( list )
-    EXTRA_INC=( -I"${SRC}/dll/win32/uiautomationcore" -I"${SRC}/build-i386/dll/win32/uiautomationcore" -I"${SRC}/sdk/include/wine" )
+    EXTRA_INC=( -I"${SRC}/dll/win32/uiautomationcore" -I"${BUILD_ROOT:-${SRC}}/build-i386/dll/win32/uiautomationcore" -I"${SRC}/sdk/include/wine" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
