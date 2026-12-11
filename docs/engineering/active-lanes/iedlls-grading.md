@@ -12,19 +12,19 @@ trace comparisons): `~/vibeos-rust-staging/iedlls-grades/` (`runs.txt` is the in
 PARKED 2026-12-10 ~19:25 (fleet park until Fri 12-11 evening). Tip: see `git log -1 iedlls`.
 State: both modules FLIPPED, smoke x3 green and graded Rust == C on i386 and amd64
 (identical line-for-line). Commit f7d0e54de2a (Wine-macro Rust-format guard + 24 sites in 12
-crates + trace fixes) has NOT yet been smoked on any arch: at park its arm64 chain
-(`bash ~/vibeos-rust-staging/iedlls-grades/chain.sh arm64 final`) was in the cold arm64
-build; `~/vibeos-rust-staging/iedlls-grades/PAUSE` exists so its grading step will not start.
+crates + trace fixes) is built and smoke x3 green on arm64 only (build
+20261210-183156-uwsHg9, smoke 20261210-193057-wKV3r0, 3/3 reached); the arm64 grading
+payloads were NOT run (chain stopped at the PAUSE gate for the park).
 Exact next step:
-1. Check `runs.txt` for `arm64 final plain build` / `smoke x3`; if absent, rerun
-   `bash ~/vibeos-rust-staging/iedlls-grades/chain.sh arm64 final` after `rm PAUSE`.
-2. With PAUSE removed, let it grade arm64 (3 payloads), then `rvc.py` the Rust vs each C
-   serial log and fill the arm64 column below.
-3. Re-run plain build + `smoke --repeat 3` on i386 and amd64 for tip f7d0e54de2a or later
-   (win32macros touched every Wine crate).
-4. `./vibeos-cli check` (run it with NO build in flight: it reconfigures build-arm64) and
+1. `rm ~/vibeos-rust-staging/iedlls-grades/PAUSE`, then
+   `bash ~/vibeos-rust-staging/iedlls-grades/grade.sh arm64 ieframewinetest ieframewinetestc
+   shdocvwwinetestc` (build-arm64 is warm at the tip), then `rvc.py` the Rust serial log vs
+   each C one and fill the arm64 row/column below.
+2. Plain build + `smoke --repeat 3` on i386 and amd64 for the tip (win32macros touched
+   every Wine crate; those arches were last smoked before f7d0e54de2a).
+3. `./vibeos-cli check` (with NO build in flight: it reconfigures build-arm64) and
    `./vibeos-cli check-tooling`; neither has a clean result for this lane yet (the one
-   attempt at 18:32 timed out under my own 170s cap: SCANNER_ERROR SIGTERM, not a finding).
+   attempt at 18:32 hit my own 170s timeout: SCANNER_ERROR SIGTERM, not a finding).
 Spend so far: ≈$0.30 of the $15 cap (table below). No paid work pending.
 
 - Payloads: `tools/payloads/ieframewinetest` (Rust; suites ieframe + shdocvw),
@@ -68,7 +68,7 @@ Runs (under /tmp/vibeos-cli/; summary.json + payload serial logs copied to `~/vi
 | i386 (ieframe only) | 20261210-125408-tJZDDh | 20261210-130018-oEkH5Y | 20261210-130850-tj4yEL | — |
 | i386 | 20261210-141822-JdakoW | 20261210-142735-opJOGI | 20261210-143321-F7wqfH | 20261210-144124-RhGgdv |
 | amd64 | 20261210-175331-WSCApv | 20261210-180022-AN01Z7 | 20261210-181225-nlBl7A | 20261210-182152-CXRN0A |
-| arm64 | owed | owed | owed | owed |
+| arm64 (tip f7d0e54de2a) | 20261210-193057-wKV3r0 | owed | owed | owed |
 
 ## Fixes grading/review found (Rust)
 
