@@ -82,6 +82,11 @@ because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
 
+When a request says the user approved something simple (deleting a verified-duplicate
+`.rs`, say), trust it: do the cheap content check (is it really a duplicate or orphan?)
+and merge, without asking the user to confirm again. Ask only about big or irreversible
+things: force-push, rewinding master, deleting paid artifacts that can't be recovered.
+
 ## The cycle
 
 Collect every request that has arrived; that is the batch. Batch everything pending:

@@ -4,7 +4,7 @@
 > proposed is the *default* smoke backend today (TCG all arches; see AGENTS.md § Target
 > Hardware and `tests/qemu/cli/README.md` for the as-built). Its "one blocker" era and the
 > dual-backend sketch are history; the WHPX acceleration follow-on lives in
-> [windows-host-qemu-whpx-spike.md](../windows-host-qemu-whpx-spike.md) (also landed,
+> [windows-host-qemu-whpx-spike.md](../qemu-execution-layer.md#whpx-bring-up-status) (also landed,
 > opt-in). Kept for the nested-virt contention analysis, which remains the definitive
 > writeup of WHY we left nested KVM.
 

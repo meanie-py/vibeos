@@ -1534,8 +1534,8 @@ codex exec --full-auto "$(cat prompt.md)"
 4. Use `drop(guard)` at the exact original release point — do NOT let guards drop at function end
 5. Prefer `Result<(T, NTSTATUS), NTSTATUS>` returns over output pointers for internal Nt* functions — preserve exact NTSTATUS, don't hardcode STATUS_SUCCESS
 6. Use `core::ptr::write_volatile` for ALL writes to output pointer parameters — prevents LLVM captures(none) elimination
-7. Run `python3 tools/scan_ud2.py --check build-i386` after building — catches LLVM miscompilation (ud2 in named functions)
-8. Run `python3 tools/lint_kernel.py` to find unprotected output pointer writes
+7. Run `./vibeos-cli check --strict --arch <arch>` (the `scan_ud2` binary lint) after building — catches LLVM miscompilation (ud2 in named functions)
+8. Run `./vibeos-cli check` (the `lint_kernel` rule) to find unprotected output pointer writes
 9. Fix type casts (`PVOID`, `as _` for arch-dependent sizes)
 10. Build all 3 arches + run smoke tests (use `--skip-clean-build` for fast iteration, omit for final verification)
 

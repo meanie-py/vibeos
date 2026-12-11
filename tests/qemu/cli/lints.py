@@ -189,7 +189,7 @@ def source_lint_specs(repo: Path) -> list[tuple]:
 # Build independence alone is insufficient: excluded directories must never be
 # entered while builds mutate them. test_gate_source_partitions audits scandir.
 # Everything not explicitly audited stays deferred, including new scanners.
-# See docs/engineering/fleet-verification-migration-plan.md for input contracts.
+# See docs/engineering/build-system.md#fleet-verification-migration for input contracts.
 EARLY_SOURCE_CHECKS = frozenset(
     {
         "scan_invented_constants",

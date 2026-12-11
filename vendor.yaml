@@ -631,7 +631,7 @@ trees:
     translate: keep
     staleness: >
       CURRENT as of 2026-12-04: 2.14.3, upstream's latest release, bumped from 2.10.4
-      (2020-10) per docs/engineering/freetype-2.14-plan.md. That closes the dozen-plus CVEs
+      (2020-10) per docs/engineering/archive/freetype-2.14-plan.md. That closes the dozen-plus CVEs
       2.10.4 carried in the sfnt/cff/type1 parsers we build. CVE-2020-15999 (sbix PNG) was
       never reachable here and still is not: FT_CONFIG_OPTION_USE_PNG stays off, as do
       FT_CONFIG_OPTION_SVG, HarfBuzz and FT_DEBUG_LOGGING. 2.14's SDF and SVG renderers are
@@ -958,7 +958,7 @@ trees:
       no unsafe) and dnsapi-rust's resolver.rs (Winsock, IDs from BCryptGenRandom). Nothing
       builds this tree any more (sdk/lib/3rdparty no longer adds it). It stays on disk only
       as dns-wire-difftest's oracle, which compiles src/ for the host and grades the Rust
-      against it. docs/engineering/dns-resolver-plan.md.
+      against it. docs/engineering/active-lanes/dns-resolver-plan.md.
     upstream: https://www.chiark.greenend.org.uk/~ian/adns/
     license: GPL-2.0-or-later
     license_file: vendor/adns/COPYING

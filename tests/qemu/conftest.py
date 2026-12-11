@@ -298,7 +298,7 @@ def vm(
         # to no-per-test-snapshot isolation (restore_vm below already no-ops
         # when the snapshot doesn't exist) instead of erroring the whole
         # suite. Only for this known accelerator limitation; anything else
-        # still hard-fails. See docs/engineering/windows-host-qemu-whpx-spike.md.
+        # still hard-fails. See docs/engineering/qemu-execution-layer.md#whpx-bring-up-status.
         if "State blocked" in str(e) and getattr(vm, "_win_accel", "") == "whpx":
             print(
                 "[pytest] WARNING: savevm unsupported under WHPX (migration "

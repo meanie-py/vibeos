@@ -14,7 +14,7 @@ spec2def(dnsapi.dll dnsapi.spec ADD_IMPORTLIB)
 # dnsrslvr struct layouts are bindgen-generated per arch into the crate's `types` module by
 # tools/rustconv/gen_driver_types.sh (profile: dnsapi), not hand-transcribed. adns is no longer
 # linked: the resolver is Rust (dns-wire + dnsapi-rust's resolver.rs, which asks bcrypt for
-# query IDs; docs/engineering/dns-resolver-plan.md). vendor/adns stays on disk only as the
+# query IDs; docs/engineering/active-lanes/dns-resolver-plan.md). vendor/adns stays on disk only as the
 # dns-wire-difftest oracle. dnsrslvr_c.c (the single MIDL client stub, R_Resolver*) stays C
 # and provides the stubs the Rust imports.
 

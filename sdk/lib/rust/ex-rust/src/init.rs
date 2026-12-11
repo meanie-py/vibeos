@@ -170,7 +170,7 @@ struct INIT_BUFFER {
 // The version the OS reports: Windows 11 23H2, NT 10.0 build 22631 (Windows 11 kept NT 10.0;
 // build >= 22000 is what tells 11 from 10). RtlGetVersion and the kernel always report this;
 // kernel32's GetVersion* report it capped by the process manifest (6.2 unless it declares
-// Windows 10). Was 5.2 build 3790 until the version flip (docs/engineering/version-flip-audit.md).
+// Windows 10). Was 5.2 build 3790 until the version flip (docs/engineering/archive/version-flip-audit.md).
 // Also kernel32.dll's file version: keep in step with sdk/include/reactos/version.cmake.
 pub const VIBEOS_BUILD_NUMBER: ULONG = 22631;
 #[no_mangle]
