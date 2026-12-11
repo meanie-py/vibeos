@@ -339,6 +339,8 @@ pub const AutomationElementMode_Full: AutomationElementMode = AutomationElementM
 pub const AutomationElementMode_None: AutomationElementMode = AutomationElementMode_AutomationElementMode_None; // island enum // gen:8e96f8f31148
 pub const AutomationIdentifierType_Event: AutomationIdentifierType = AutomationIdentifierType_AutomationIdentifierType_Event; // island enum // gen:1d0e59045fd2
 pub const AutomationIdentifierType_Property: AutomationIdentifierType = AutomationIdentifierType_AutomationIdentifierType_Property; // island enum // gen:916e74a9e455
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = 0x8004_0111u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:edcb018cd3b6
+pub const CLASS_E_NOAGGREGATION: HRESULT = 0x80040110u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:651f5c16d947
 pub const CLSCTX_INPROC_SERVER: tagCLSCTX = tagCLSCTX_CLSCTX_INPROC_SERVER; // island enum // gen:a0abdc106437
 pub const COINIT_MULTITHREADED: tagCOINIT = tagCOINIT_COINIT_MULTITHREADED; // island enum // gen:ebc1ee629743
 pub const ConditionType_And: ConditionType = ConditionType_ConditionType_And; // island enum // gen:69b89eebdbe9
@@ -349,6 +351,12 @@ pub const ConditionType_Property: ConditionType = ConditionType_ConditionType_Pr
 pub const ConditionType_True: ConditionType = ConditionType_ConditionType_True; // island enum // gen:f4bdd67adf89
 pub const EVENT_TYPE_CLIENTSIDE: uia_event_type = uia_event_type_EVENT_TYPE_CLIENTSIDE; // island enum // gen:52a8f991064e
 pub const EVENT_TYPE_SERVERSIDE: uia_event_type = uia_event_type_EVENT_TYPE_SERVERSIDE; // island enum // gen:2cb68e9283f5
+pub const E_FAIL: HRESULT = 0x80004005u32 as HRESULT; // aclui-rust/src/prelude.rs // gen:903437eb5c3a
+pub const E_INVALIDARG: HRESULT = 0x80070057u32 as HRESULT; // appwiz-rust/src/prelude.rs // gen:4eaced2ed395
+pub const E_NOINTERFACE: HRESULT = 0x80004002u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:6b7e3619418a
+pub const E_NOTIMPL: HRESULT = 0x80004001u32 as HRESULT; // apphelp-rust/src/prelude.rs // gen:9931d9973e0d
+pub const E_OUTOFMEMORY: HRESULT = 0x8007000Eu32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:fec579a890ac
+pub const E_POINTER: HRESULT = 0x80004003u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:599895462d73
 pub const EventArgsType_AsyncContentLoaded: EventArgsType = EventArgsType_EventArgsType_AsyncContentLoaded; // island enum // gen:18bf933ef12f
 pub const EventArgsType_Changes: EventArgsType = EventArgsType_EventArgsType_Changes; // island enum // gen:e5339cf40f28
 pub const EventArgsType_Notification: EventArgsType = EventArgsType_EventArgsType_Notification; // island enum // gen:09812c2d6206
@@ -360,6 +368,7 @@ pub const EventArgsType_WindowClosed: EventArgsType = EventArgsType_EventArgsTyp
 pub const NODE_FLAG_IGNORE_CLIENTSIDE_HWND_PROVS: uia_node_flags = uia_node_flags_NODE_FLAG_IGNORE_CLIENTSIDE_HWND_PROVS; // island enum // gen:ff22602991d1
 pub const NODE_FLAG_IGNORE_COM_THREADING: uia_node_flags = uia_node_flags_NODE_FLAG_IGNORE_COM_THREADING; // island enum // gen:543712ff4178
 pub const NODE_FLAG_NO_PREPARE: uia_node_flags = uia_node_flags_NODE_FLAG_NO_PREPARE; // island enum // gen:257077fef504
+pub const NOERROR: HRESULT = 0; // netcfgx-rust/src/prelude.rs // gen:45819c2206bc
 pub const NavigateDirection_FirstChild: NavigateDirection = NavigateDirection_NavigateDirection_FirstChild; // island enum // gen:4f2c2249da08
 pub const NavigateDirection_LastChild: NavigateDirection = NavigateDirection_NavigateDirection_LastChild; // island enum // gen:8e0a2ab39026
 pub const NavigateDirection_NextSibling: NavigateDirection = NavigateDirection_NavigateDirection_NextSibling; // island enum // gen:341cf2810989
@@ -367,6 +376,8 @@ pub const NavigateDirection_Parent: NavigateDirection = NavigateDirection_Naviga
 pub const NavigateDirection_PreviousSibling: NavigateDirection = NavigateDirection_NavigateDirection_PreviousSibling; // island enum // gen:f37a6f0d3d9b
 pub const NormalizeState_None: NormalizeState = NormalizeState_NormalizeState_None; // island enum // gen:c6bf5aa5706b
 pub const NormalizeState_View: NormalizeState = NormalizeState_NormalizeState_View; // island enum // gen:d7c929aea908
+pub const OBJID_CLIENT: u32 = 4294967292; // comctl32-rust/src/prelude.rs // gen:c8f9450ef1cc
+pub const OBJID_WINDOW: u32 = 0; // desk-rust/src/types_amd64.rs // gen:dadf3aca06b0
 pub const PROP_TYPE_ELEM_PROP: uia_prop_type = uia_prop_type_PROP_TYPE_ELEM_PROP; // island enum // gen:e391cc25be2f
 pub const PROP_TYPE_PATTERN_PROP: uia_prop_type = uia_prop_type_PROP_TYPE_PATTERN_PROP; // island enum // gen:2e3eeab3fcb3
 pub const PROP_TYPE_SPECIAL: uia_prop_type = uia_prop_type_PROP_TYPE_SPECIAL; // island enum // gen:2b7a6a6f8d3a
@@ -388,6 +399,8 @@ pub const ProviderOptions_UseComThreading: ProviderOptions = ProviderOptions_Pro
 pub const ProviderType_BaseHwnd: ProviderType = ProviderType_ProviderType_BaseHwnd; // island enum // gen:6b319d9de285
 pub const ProviderType_NonClientArea: ProviderType = ProviderType_ProviderType_NonClientArea; // island enum // gen:4d04a83be8d2
 pub const ProviderType_Proxy: ProviderType = ProviderType_ProviderType_Proxy; // island enum // gen:a9b06f22b74a
+pub const S_FALSE: HRESULT = 1; // atlclasses-rust/src/dll.rs // gen:0ac2d96ac38e
+pub const S_OK: HRESULT = 0; // aclui-rust/src/prelude.rs // gen:7b03478196c8
 pub const TreeScope_Children: TreeScope = TreeScope_TreeScope_Children; // island enum // gen:f078dd1ff393
 pub const TreeScope_Descendants: TreeScope = TreeScope_TreeScope_Descendants; // island enum // gen:8a7fadaf9040
 pub const TreeScope_Element: TreeScope = TreeScope_TreeScope_Element; // island enum // gen:d4104ef9f9cc
@@ -404,6 +417,8 @@ pub const UIAutomationType_Int: UIAutomationType = UIAutomationType_UIAutomation
 pub const UIAutomationType_IntArray: UIAutomationType = UIAutomationType_UIAutomationType_IntArray; // island enum // gen:0af0a3e1e959
 pub const UIAutomationType_Rect: UIAutomationType = UIAutomationType_UIAutomationType_Rect; // island enum // gen:908537bd70b0
 pub const UIAutomationType_String: UIAutomationType = UIAutomationType_UIAutomationType_String; // island enum // gen:14a6c82ad670
+pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // jscript-rust/src/prelude.rs // gen:4e7e622a472b
+pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // atl-rust/src/prelude.rs // gen:1bb1e6fd7e84
 pub const VT_ARRAY: VARENUM = VARENUM_VT_ARRAY; // island enum // gen:b7cf6ea32767
 pub const VT_BOOL: VARENUM = VARENUM_VT_BOOL; // island enum // gen:c4d7afe1136c
 pub const VT_BSTR: VARENUM = VARENUM_VT_BSTR; // island enum // gen:a461f7adde45
@@ -415,8 +430,10 @@ pub const VT_R8: VARENUM = VARENUM_VT_R8; // island enum // gen:9236ca0d94f6
 pub const VT_UINT_PTR: VARENUM = VARENUM_VT_UINT_PTR; // island enum // gen:6ea328e560ec
 pub const VT_UNKNOWN: VARENUM = VARENUM_VT_UNKNOWN; // island enum // gen:b467b4210365
 pub const VT_VARIANT: VARENUM = VARENUM_VT_VARIANT; // island enum // gen:b425b37ebd95
+pub const V_BSTR: DWORD = 8; // shell32-rust/src/shell32/sdk_consts.rs // gen:a731cb8b2474
 pub type __tagVARIANT = tagVARIANT__bindgen_ty_1___tagVARIANT; // island nested // gen:55ad3a256248
 extern "C" {
+    pub fn _recalloc( _Memory: *mut ::core::ffi::c_void, _Count: usize, _Size: usize, ) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:3c23b2bbb227
     pub fn bsearch( _Key: *const ::core::ffi::c_void, _Base: *const ::core::ffi::c_void, _NumOfElements: usize, _SizeOfElements: usize, _PtFuncCompare: ::core::option::Option< unsafe extern "C" fn( arg1: *const ::core::ffi::c_void, arg2: *const ::core::ffi::c_void, ) -> ::core::ffi::c_int, >, ) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:b704bd64482a
     pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:ac9fcfaa03b4
     pub fn free(_Memory: *mut ::core::ffi::c_void); // tftpd-rust/src/types_i386.rs // gen:129efe726342
@@ -424,8 +441,6 @@ extern "C" {
     pub fn wcscmp(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:2fd78daa01b3
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4bffac11aa02
     pub static CLSID_StdGlobalInterfaceTable: CLSID; // evr-rust/src/types_amd64.rs // gen:1dfc0c33b49a
-    pub static IID_IGlobalInterfaceTable: GUID; // aclui-rust/src/types_amd64.rs // gen:09e2bea171be
-    pub static IID_IMarshal: GUID; // aclui-rust/src/types_amd64.rs // gen:0e66a008cc4b
 }
 extern "system" {
     pub fn AccessibleObjectFromWindow( arg1: HWND, arg2: DWORD, arg3: *const IID, arg4: *mut *mut ::core::ffi::c_void, ) -> HRESULT; // msutb-rust/src/types_i386.rs // gen:e22b7318853e
@@ -517,47 +532,6 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
-// IGlobalInterfaceTable: c2rust, uia_utils.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct IGlobalInterfaceTable {
-    pub lpVtbl: *const IGlobalInterfaceTableVtbl,
-}
-// uia_event_handler_event_id_map_entry: c2rust, uia_com_client.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct uia_event_handler_event_id_map_entry {
-    pub entry: rb_entry,
-    pub event_id: ::core::ffi::c_int,
-    pub handlers_list: list,
-}
-// uia_event_handler_map_entry: c2rust, uia_com_client.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct uia_event_handler_map_entry {
-    pub entry: rb_entry,
-    pub handler_iface: *mut IUnknown,
-    pub runtime_id: *mut SAFEARRAY,
-    pub event_id: ::core::ffi::c_int,
-    pub handlers_list: list,
-    pub handler_event_id_map: *mut uia_event_handler_event_id_map_entry,
-    pub handler_event_id_map_list_entry: list,
-}
-// uia_hwnd_map_entry: c2rust, uia_utils.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct uia_hwnd_map_entry {
-    pub entry: rb_entry,
-    pub hwnd: HWND,
-}
-// uia_provider_thread_map_entry: c2rust, uia_provider.c
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct uia_provider_thread_map_entry {
-    pub entry: rb_entry,
-    pub runtime_id: *mut SAFEARRAY,
-    pub nodes_list: list,
-}
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
@@ -1379,7 +1353,7 @@ pub unsafe fn variant_init_bool(v: *mut VARIANT, val: BOOL) {
 // dll/win32/uiautomationcore/uia_private.h:169: header-inline `variant_init_i4` // gen:92ca59ab1754
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn variant_init_i4(v: *mut VARIANT, val: int) {
+pub unsafe fn variant_init_i4(v: *mut VARIANT, val: ::core::ffi::c_int) {
     V_VT(v) = VT_I4;
     V_I4(v) = val;
 }

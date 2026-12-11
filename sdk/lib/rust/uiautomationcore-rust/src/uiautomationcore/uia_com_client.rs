@@ -1327,7 +1327,7 @@ pub unsafe extern "C" fn uia_com_win_event_callback(event_id: DWORD, hwnd: HWND,
 
                 EnterCriticalSection(core::ptr::addr_of_mut!(com_event_handlers_cs));
 
-                entry = RB_ENTRY_VALUE(rb_head((*core::ptr::addr_of!(com_event_handlers)).handler_map.root), uia_event_handler_map_entry, entry);
+                entry = RB_ENTRY_VALUE!(rb_head((*core::ptr::addr_of!(com_event_handlers)).handler_map.root), uia_event_handler_map_entry, entry);
                 while !entry.is_null() {
                     let mut event: *mut uia_com_event = core::ptr::null_mut();
 
@@ -1350,7 +1350,7 @@ pub unsafe extern "C" fn uia_com_win_event_callback(event_id: DWORD, hwnd: HWND,
                             event = CONTAINING_RECORD!((*event).event_handler_map_list_entry.next, uia_com_event, event_handler_map_list_entry);
                         }
                     }
-                    entry = RB_ENTRY_VALUE(rb_next(&mut (*entry).entry), uia_event_handler_map_entry, entry);
+                    entry = RB_ENTRY_VALUE!(rb_next(&mut (*entry).entry), uia_event_handler_map_entry, entry);
                 }
 
                 LeaveCriticalSection(core::ptr::addr_of_mut!(com_event_handlers_cs));
@@ -1374,7 +1374,7 @@ pub unsafe extern "C" fn uia_com_win_event_callback(event_id: DWORD, hwnd: HWND,
                     let event_id_map: *mut uia_event_handler_event_id_map_entry;
                     let mut node: HUIANODE = core::ptr::null_mut();
 
-                    event_id_map = RB_ENTRY_VALUE(rb_entry, uia_event_handler_event_id_map_entry, entry);
+                    event_id_map = RB_ENTRY_VALUE!(rb_entry, uia_event_handler_event_id_map_entry, entry);
                     hr = create_uia_node_from_hwnd(hwnd, &mut node, (NODE_FLAG_IGNORE_CLIENTSIDE_HWND_PROVS) as i32);
                     if hr >= 0 {
                         uia_com_focus_win_event_handler(node, hwnd, event_id_map);
@@ -1403,7 +1403,7 @@ pub unsafe extern "C" fn uia_com_win_event_callback(event_id: DWORD, hwnd: HWND,
                     let event_id_map: *mut uia_event_handler_event_id_map_entry;
                     let mut entry: *mut uia_event_handler_map_entry;
 
-                    event_id_map = RB_ENTRY_VALUE(rb_entry, uia_event_handler_event_id_map_entry, entry);
+                    event_id_map = RB_ENTRY_VALUE!(rb_entry, uia_event_handler_event_id_map_entry, entry);
                     entry = CONTAINING_RECORD!((*event_id_map).handlers_list.next, uia_event_handler_map_entry, handler_event_id_map_list_entry);
                     while (&mut (*entry).handler_event_id_map_list_entry as *mut _)
                         != (&mut (*event_id_map).handlers_list as *mut _)
@@ -1442,7 +1442,7 @@ unsafe extern "C" fn uia_event_handlers_add_handler_to_event_id_map(
         core::ptr::addr_of_mut!((*event_map).event_id) as *const core::ffi::c_void,
     );
     if !rb_entry.is_null() {
-        event_id_map = RB_ENTRY_VALUE(rb_entry, uia_event_handler_event_id_map_entry, entry);
+        event_id_map = RB_ENTRY_VALUE!(rb_entry, uia_event_handler_event_id_map_entry, entry);
     } else {
         event_id_map = calloc(
             1,
