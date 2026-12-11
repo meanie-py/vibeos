@@ -90,7 +90,7 @@ retained C-compatible method workers. Unsupported inheritance/lifetime shapes fa
 The PortCls pilot's object is entirely Rust-owned; its C++ bridge remains an unlinked
 compiler oracle. QueryInterface, factories and platform hooks are explicit Rust
 implementations, not assumed complete by generation alone. Commands and measured
-coverage are in [the pilot report](../../docs/engineering/rustconv-overhaul-pilots.md).
+coverage are in [the pilot report](../../docs/engineering/archive/rustconv-overhaul-pilots.md).
 
 Read historical cost and routing evidence without API calls or bank changes:
 
@@ -102,7 +102,7 @@ python -m rustconv.cost_ledger --worktrees . \
 Run from the repository root with `PYTHONPATH` set as above. Explicit bank paths can
 supplement local-worktree discovery. The report reconciles archive/outcome records,
 retains per-call provenance, and marks unavailable retry, timing and billing evidence.
-See the [measurement and scaling proposal](../../docs/engineering/active-lanes/rustconv-speedrun-scale.md)
+See the [measurement and scaling proposal](../../docs/engineering/archive/rustconv-speedrun-scale.md)
 for interpretation; recorded estimates are not invoices or semantic acceptance rates.
 
 Host pilots and per-attempt accounting (experimental):
@@ -145,7 +145,7 @@ raw stream, candidate, result, and separate validation records; DeepSeek reasoni
 stored separately when supplied. The cost ledger joins these to legacy outcomes by
 attempt ID and counts intermediate retries. Missing/interrupted usage stays unknown;
 recorded charges are estimates, not provider invoices. Historical overwritten attempts
-cannot be reconstructed. See the [pilot results](../../docs/engineering/active-lanes/rustconv-speedrun-pilots.md)
+cannot be reconstructed. See the [pilot results](../../docs/engineering/archive/rustconv-speedrun-pilots.md)
 for measured outcomes and limitations.
 
 ### Offline compiler candidates and cohort grading
@@ -176,7 +176,7 @@ Run the frozen 12-source benchmark with `python -m rustconv.cohort_runner`; its
 `prepare`, `verify`, and `run` commands pin and replay existing artifacts. It recompiles
 the candidate sources, keeps development and held-out results separate, and refuses
 measurement failures. Reproduction, outcomes, and remaining coverage gaps are in
-[the cohort report](../../docs/engineering/active-lanes/rustconv-speedrun-cohort.md).
+[the cohort report](../../docs/engineering/archive/rustconv-speedrun-cohort.md).
 
 ### Generated scalar and buffer difftests
 

@@ -1,7 +1,7 @@
 # Control-plane native translation — `native-batch` (worktree `vibeos-gicv3`)
 
 > **State 2026-10-16.** Since 10-12 this lane ran the cargo-drive program
-> ([cargo-drive-plan.md](../cargo-drive-plan.md), waves 1–12) and the shared Rust artifact
+> ([cargo-drive-plan.md](cargo-drive-plan.md), waves 1–12) and the shared Rust artifact
 > store ([immutable-build-artifacts.md](../immutable-build-artifacts.md)), then two lint
 > fixes (`22add78b63f5`). Last landing `22add78b63f5`; nothing uncommitted. The full owed
 > list across all three tracks is "Open threads" below.

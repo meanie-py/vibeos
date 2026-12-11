@@ -112,9 +112,9 @@ metadata. Missing isolation or lifetime support fails the operation.
 
 Private Rust `RunHost`/`RuntimeHost` test implementations replace Python algorithm monkeypatches;
 production APIs have no fault-injection switches. See the
-[coverage mapping](../../docs/engineering/artifact-native-test-coverage.md) for preserved
+[coverage mapping](../../docs/engineering/build-infra-native.md#native-artifact-test-coverage) for preserved
 failure controls and real-process tests. Build-policy extraction is implemented; rollout measurements remain tracked in
-[the migration plan](../../docs/engineering/build-infra-rust-plan.md).
+[the migration plan](../../docs/engineering/build-infra-native.md).
 
 Media stripping and ramdisk tree staging run directly from CMake and `mkramdisk.sh`.
 Ramdisk planning rejects missing inputs, escaping destinations and file/directory

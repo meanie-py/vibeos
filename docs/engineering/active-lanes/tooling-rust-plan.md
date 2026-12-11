@@ -291,8 +291,8 @@ Validation evidence:
   final smoke variants. The gate stamp records tree
   `b9fc5dcb2baad142099235f1206cb2322471e548`.
 
-Details: [QEMU/testing ownership and evidence](../qemu-testing-rust-port.md),
-[build migration](../build-infra-rust-plan.md),
+Details: [QEMU/testing ownership and evidence](../qemu-execution-layer.md#native-test-infrastructure-mechanisms),
+[build migration](../build-infra-native.md),
 [native build library](../../../tools/vibeos-build/README.md).
 
 ## Outstanding work, in proposed order

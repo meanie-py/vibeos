@@ -1595,7 +1595,7 @@ The sweep completes for the first time on an arm64 MP kernel — `launched=86 ok
 That is the same shape x86 showed, so **the collapse criterion is met on all three arches.**
 `ZwWaitForMultipleObjects` tripped `NO-END` (`0xC0000005`) on one of three sweeps and passed on the
 others — it is a known member of the hostile-user-pointer / `memcpy+0x40` cluster
-(`conformance-ratchet-quest.md`), not a new MP effect. A fourth run under a saturated host (another
+(`docs/engineering/active-lanes/conformance-ratchet-quest.md`), not a new MP effect. A fourth run under a saturated host (another
 lane's 3-arch gate) launched only 76 of 86 with widespread timeouts: **conformance numbers taken
 while the host is busy are not comparable** — check `vibeos-cli ps` first.
 

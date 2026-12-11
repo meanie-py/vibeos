@@ -74,7 +74,7 @@ endif()
 # targets; advapi32-rust pattern). The #[no_mangle] bodies replace the
 # commented-out .c TUs above; lld first-match (--allow-multiple-definition)
 # lets the staticlib's panic_handler/eh_personality coexist with the C cohab.
-# Plan: docs/engineering/active-lanes/ole-com-translation-audit.md.
+# Plan: docs/engineering/archive/ole-com-translation-audit.md.
 
 # -----------------------------------------------------------------------------
 

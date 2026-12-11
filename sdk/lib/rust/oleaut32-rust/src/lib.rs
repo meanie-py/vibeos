@@ -4,7 +4,7 @@
 //! Modules: hash/oleaut/safearray/variant/vartype/usrmarshal come from the
 //! rustconv track (use crate::prelude::* + debug_shims); olesys/dispatch/
 //! typelib come from the fable lane (self-contained hand-mirrored surface).
-//! Strategy doc: docs/engineering/active-lanes/ole-com-translation-audit.md.
+//! Strategy doc: docs/engineering/archive/ole-com-translation-audit.md.
 #![no_std]
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 
