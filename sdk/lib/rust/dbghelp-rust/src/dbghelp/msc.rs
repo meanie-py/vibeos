@@ -3411,7 +3411,10 @@ unsafe extern "C" fn pdb_read_file(
 unsafe extern "C" fn pdb_get_file_size(pdb_file: *const pdb_file_info, file_nr: DWORD) -> ::core::ffi::c_uint {
     match (*pdb_file).kind as ::core::ffi::c_uint {
         PDB_JG => {
-            return (*(*(&raw mut (*(pdb_file as *mut pdb_file_info)).u.jg as *mut pdb_file_info_u_jg)).toc).file[file_nr as usize].size as ::core::ffi::c_uint;
+            // PDB_JG_TOC.file is the C's `PDB_FILE file[1]` flexible array: index it through a raw
+            // pointer, as the DS arm below does; `file[file_nr]` bounds-checked and panicked at 1.
+            let toc = (*(&raw mut (*(pdb_file as *mut pdb_file_info)).u.jg as *mut pdb_file_info_u_jg)).toc;
+            return (*(&raw const (*toc).file as *const PDB_FILE).add(file_nr as usize)).size as ::core::ffi::c_uint;
         }
         PDB_DS => {
             return (*core::ptr::addr_of!((*(*(&raw mut (*(pdb_file as *mut pdb_file_info)).u.ds as *mut pdb_file_info_u_ds)).toc).file_size[0]).add(file_nr as usize)) as ::core::ffi::c_uint;

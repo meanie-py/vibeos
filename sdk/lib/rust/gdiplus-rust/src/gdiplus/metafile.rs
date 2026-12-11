@@ -4427,16 +4427,16 @@ pub unsafe extern "system" fn GdipPlayMetafileRecord(metafile: *const GpMetafile
                             i_1 = 1;
                             while i_1 < (*fill_0).Count {
                                 (*points_1.offset(i_1 as isize)).X = (*points_1.offset(i_1.wrapping_sub(1) as isize)).X
-                                    + (*fill_0).PointData.pointsR[i_1 as usize].X as ::core::ffi::c_int as REAL;
+                                    + (*core::ptr::addr_of!((*fill_0).PointData.pointsR[0]).add(i_1 as usize)).X as ::core::ffi::c_int as REAL;
                                 (*points_1.offset(i_1 as isize)).Y = (*points_1.offset(i_1.wrapping_sub(1) as isize)).Y
-                                    + (*fill_0).PointData.pointsR[i_1 as usize].Y as ::core::ffi::c_int as REAL;
+                                    + (*core::ptr::addr_of!((*fill_0).PointData.pointsR[0]).add(i_1 as usize)).Y as ::core::ffi::c_int as REAL;
                                 i_1 = i_1.wrapping_add(1);
                             }
                         } else {
                             i_1 = 0;
                             while i_1 < (*fill_0).Count {
-                                (*points_1.offset(i_1 as isize)).X = (*fill_0).PointData.points[i_1 as usize].X as REAL;
-                                (*points_1.offset(i_1 as isize)).Y = (*fill_0).PointData.points[i_1 as usize].Y as REAL;
+                                (*points_1.offset(i_1 as isize)).X = (*core::ptr::addr_of!((*fill_0).PointData.points[0]).add(i_1 as usize)).X as REAL;
+                                (*points_1.offset(i_1 as isize)).Y = (*core::ptr::addr_of!((*fill_0).PointData.points[0]).add(i_1 as usize)).Y as REAL;
                                 i_1 = i_1.wrapping_add(1);
                             }
                         }
@@ -4797,10 +4797,10 @@ pub unsafe extern "system" fn GdipPlayMetafileRecord(metafile: *const GpMetafile
 
                     i_2 = 0;
                     while i_2 < (*draw_5).Count {
-                        (*rects_0.offset(i_2 as isize)).X = (*draw_5).RectData.rect[i_2 as usize].X as REAL;
-                        (*rects_0.offset(i_2 as isize)).Y = (*draw_5).RectData.rect[i_2 as usize].Y as REAL;
-                        (*rects_0.offset(i_2 as isize)).Width = (*draw_5).RectData.rect[i_2 as usize].Width as REAL;
-                        (*rects_0.offset(i_2 as isize)).Height = (*draw_5).RectData.rect[i_2 as usize].Height as REAL;
+                        (*rects_0.offset(i_2 as isize)).X = (*core::ptr::addr_of!((*draw_5).RectData.rect[0]).add(i_2 as usize)).X as REAL;
+                        (*rects_0.offset(i_2 as isize)).Y = (*core::ptr::addr_of!((*draw_5).RectData.rect[0]).add(i_2 as usize)).Y as REAL;
+                        (*rects_0.offset(i_2 as isize)).Width = (*core::ptr::addr_of!((*draw_5).RectData.rect[0]).add(i_2 as usize)).Width as REAL;
+                        (*rects_0.offset(i_2 as isize)).Height = (*core::ptr::addr_of!((*draw_5).RectData.rect[0]).add(i_2 as usize)).Height as REAL;
                         i_2 = i_2.wrapping_add(1);
                     }
                 }
@@ -7395,10 +7395,10 @@ pub unsafe extern "C" fn METAFILE_DrawRectangles(
     if integer_rects != 0 {
         i = 0;
         while i < count {
-            (*record).RectData.rect[i as usize].X = (*rects.offset(i as isize)).X as SHORT;
-            (*record).RectData.rect[i as usize].Y = (*rects.offset(i as isize)).Y as SHORT;
-            (*record).RectData.rect[i as usize].Width = (*rects.offset(i as isize)).Width as SHORT;
-            (*record).RectData.rect[i as usize].Height = (*rects.offset(i as isize)).Height as SHORT;
+            (*core::ptr::addr_of_mut!((*record).RectData.rect[0]).add(i as usize)).X = (*rects.offset(i as isize)).X as SHORT;
+            (*core::ptr::addr_of_mut!((*record).RectData.rect[0]).add(i as usize)).Y = (*rects.offset(i as isize)).Y as SHORT;
+            (*core::ptr::addr_of_mut!((*record).RectData.rect[0]).add(i as usize)).Width = (*rects.offset(i as isize)).Width as SHORT;
+            (*core::ptr::addr_of_mut!((*record).RectData.rect[0]).add(i as usize)).Height = (*rects.offset(i as isize)).Height as SHORT;
             i += 1;
         }
     } else {
