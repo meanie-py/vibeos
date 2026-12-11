@@ -89,7 +89,7 @@ completed in 5 seconds. These timings are observations, not a fleet latency SLA.
 Baseline: `/tmp/vibeos-cli/20260913-002736-o02ws6ne-build-i386/summary.json`.
 Four shards: `/tmp/vibeos-cli/20260913-003247-fpppz0a9-build-i386/summary.json`.
 Warm: `/tmp/vibeos-cli/20260913-003550-xfyp8pw1-build-i386/summary.json`.
-Allocated-byte reports are in `disk-optimization-results/`. Reproduce a local
+Allocated-byte reports are in `docs/engineering/disk-optimization-results/`. Reproduce a local
 inventory with `./vibeos-cli artifact-store inventory --arch i386` (add `--output FILE`,
 outside the surveyed tree, for the per-inode report); this explicitly reads artifact bytes
 and should not run on every build.
@@ -235,7 +235,7 @@ CMake to rerun and caused a 170.16 s relink; the CLI now skips that reconfigure
 when the persisted shard counts already match. The 9 s warm figures use that fix.
 
 Raw inventories, CLI summaries, and the ten-PE comparison are retained in
-`disk-optimization-results/20261015-body-storage/`. The cold runs are
+`docs/engineering/disk-optimization-results/20261015-body-storage/`. The cold runs are
 `20261015-175513-gkinw5el-build-amd64` (private) and
 `20261015-182150-t53sike9-build-amd64` (shared); warm runs are
 `20261015-182057-6_sbs_hy-build-amd64` and

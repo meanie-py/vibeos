@@ -339,7 +339,7 @@ impl Config {
             )
             .into(),
             host: setting(&env, host_key, host_default).into(),
-            http_bind: setting(&env, "PI4_HOST_IP", "192.168.1.183").into(),
+            http_bind: crate::bench_readonly::bench_host_ip(env.get("PI4_HOST_IP").map(String::as_str))?,
             http_port: if linux_only {
                 8069
             } else {
@@ -1624,7 +1624,7 @@ mod tests {
             win_exe: r"D:\home\bench\bench-infra.exe".into(),
             win_python: r"C:\Python\python.exe".into(),
             host: "picousb".into(),
-            http_bind: "192.168.1.183".into(),
+            http_bind: "192.0.2.1".into(),
             http_port: 8069,
             serial_port: 8082,
             mode: "pico".into(),
@@ -1694,7 +1694,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let c = config(d.path());
         let good = process(
-            r#""D:\home\bench\bench-infra.exe" "http" "D:\home\bench\payload" "192.168.1.183" "8069""#,
+            r#""D:\home\bench\bench-infra.exe" "http" "D:\home\bench\payload" "192.0.2.1" "8069""#,
             &c.win_exe,
         );
         assert!(recognized(&c, &good, Kind::Http));
