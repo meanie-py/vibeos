@@ -510,11 +510,13 @@ unsafe extern "C" fn enum_gac_assemblies(
                         if lstrlenW(&raw mut ffd.cFileName as *mut WCHAR as LPCWSTR)
                             as ::core::ffi::c_uint
                             >= prefix_len
+                            // C: `!wcsnicmp(ffd.cFileName, prefix, prefix_len)`: skip the prefix only
+                            // when the name STARTS with it. The translation had `!= 0`.
                             && wcsnicmp(
                                 &raw mut ffd.cFileName as *mut WCHAR,
                                 prefix as *const WCHAR,
                                 prefix_len as usize,
-                            ) != 0
+                            ) == 0
                         {
                             version = version.offset(prefix_len as isize);
                         }
