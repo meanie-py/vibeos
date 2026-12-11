@@ -6,6 +6,7 @@ mod admission_controls;
 pub mod backend;
 pub mod batch;
 pub mod callback;
+pub mod firmware;
 pub mod characterize;
 pub mod checkpoint;
 pub mod config;

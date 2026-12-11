@@ -774,7 +774,7 @@ unsafe fn InitializeMessageWaiterQueue(
     return STATUS_SUCCESS;
 }
 
-const FM_TAG_CCB: u32 = 0x62434d46; // 'FMCb'
+const FM_TAG_CCB: u32 = 0x62634D46; // was 0x62434D46; drivers/filters/fltmgr/Messaging.c compiles 0x62634D46 (scan_const_vs_clang)
 unsafe fn CreatePortCCB(mut PortObject: PFLT_PORT_OBJECT) -> PPORT_CCB {
     let mut PortCCB: PPORT_CCB;
 

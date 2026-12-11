@@ -19,6 +19,35 @@ backlog. Registry redirection was the third item here until E24 landed it. See
 
 Owner: `wow64-amd64` lane.
 
+**RESUME HERE, Wine-DLL side work in this worktree (2026-12-10 park, until 12-11 evening).**
+This worktree (`vibeos-fex`) spent 12-09/10 on Wine DLL ports, not FEX. The FEX state below is
+unchanged. Branch `vfw-followup`:
+- Queue: the integrator accepted `dd8e1450e14` (origin/master 3a06be442c5 merged in) for the
+  slot after winedlls6. msi action.rs/registry.rs and wininet http.rs conflict with
+  winedlls4/6 on comments only, and the integrator resolves that at assembly. The tip carries:
+  - fusion_common as an INTERFACE library, plus the rust-port-status rows;
+  - all 20 winetest pairs generated from `tools/payloads/winetest-pairs.toml`, held by the
+    `winetest_pairs_fresh` check;
+  - `scan_strcmp_polarity_vs_c` classing `!(f() ==/!= 0)`, plus the fusion get_assembly_directory
+    fix. The format/msi/wininet flips themselves landed first via research's 401508ab1db.
+  - One more commit after it, the msiwinetest build.sh fix (next item), still to be sent.
+- Suite results (amd64): wininetwinetest vs wininetwinetestc (Rust vs pre-flip C) are
+  identical except three urlcache lines. Those are the same failing asserts (urlcache.c:405,
+  409, 433) with different values on each side (type 0x19 vs 0x08, ExemptDelta 20 vs 3),
+  which reads like uninitialised entry data on both sides. Not verified: rerun the C half to
+  see whether its values move. http stalls at the same network test on both sides
+  (test.winehq.org, no network). Runs: /tmp/vibeos-cli/20261210-182322-MlK6zh-smoke-amd64
+  and 20261210-183407-lj1n4y-smoke-amd64 (in /tmp, so the numbers here are the record).
+- NOT RUN: msiwinetest. Its hand-written build.sh never built msi_winetest.exe, so a freshly
+  configured build dir failed (PAYLOAD_BUILD_FAIL "msi not built"). Fixed in this park
+  commit; the run was stopped mid-build for the park. Resume:
+  `VIBEOS_PAYLOAD=msiwinetest ./vibeos-cli build --arch amd64 --winetests msi`, then
+  `smoke --payload msiwinetest`, then compare against the C totals in 18a214afb19 (package
+  2721/89, db 4348/25, format 1005/60, automation 164/28, suminfo 140/6). msi has no
+  c_oracle.cmake, so there is no C half.
+- Owed (mine): integrate/resolve should refuse an arm naming a SELF_GUARDED ident; release
+  the build dirs of landed lanes; the urlcache value question above.
+
 **RESUME HERE (2026-12-04, overnight).** Branch `wow64-amd64`, submitted to the integrator.
 Landing with it:
 - Caches built with the image (design doc item 7) work end to end on arm64 smp2. A training

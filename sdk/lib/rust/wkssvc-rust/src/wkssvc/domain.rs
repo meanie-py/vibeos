@@ -52,13 +52,14 @@ pub unsafe extern "C" fn NetpGetJoinInformation(
     name_buffer: *mut LPWSTR,
     buffer_type: *mut u32,
 ) -> u32 {
+    // Upstream 71ee75477e2: compute into locals and write the outputs only on success; an
+    // allocation failure is an error now, not a "joined" answer with a NULL name.
     let mut object_attributes: LSA_OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut primary_domain_info: PPOLICY_PRIMARY_DOMAIN_INFO = core::ptr::null_mut();
     let mut policy_handle: LSA_HANDLE = core::ptr::null_mut();
+    let mut name: LPWSTR = core::ptr::null_mut();
+    let mut join_type: u32 = NetSetupUnknownStatus;
     let mut status: NTSTATUS;
-
-    *buffer_type = NetSetupUnknownStatus;
-    *name_buffer = core::ptr::null_mut();
 
     object_attributes.Length = (core::mem::size_of::<LSA_OBJECT_ATTRIBUTES>() as u16) as u32;
 
@@ -78,22 +79,32 @@ pub unsafe extern "C" fn NetpGetJoinInformation(
         &mut primary_domain_info as *mut *mut _ as *mut PVOID,
     );
     if LSA_SUCCESS(status) {
-        if (*primary_domain_info).Name.Length > 0 {
-            if !(*primary_domain_info).Sid.is_null() {
-                *buffer_type = NetSetupDomainName;
-            } else {
-                *buffer_type = NetSetupWorkgroupName;
-            }
-            *name_buffer = midl_user_allocate(
-                ((*primary_domain_info).Name.Length as usize + core::mem::size_of::<WCHAR>()) as SIZE_T,
-            ) as LPWSTR;
-            if !(*name_buffer).is_null() {
-                wcscpy(*name_buffer, (*primary_domain_info).Name.Buffer);
-            }
+        let name_len = (*primary_domain_info).Name.Length as usize;
+        join_type = if name_len == 0 {
+            NetSetupUnjoined
+        } else if !(*primary_domain_info).Sid.is_null() {
+            NetSetupDomainName
         } else {
-            *buffer_type = NetSetupUnjoined;
-        }
+            NetSetupWorkgroupName
+        };
 
+        if join_type != NetSetupUnjoined {
+            name = midl_user_allocate((name_len + core::mem::size_of::<WCHAR>()) as SIZE_T) as LPWSTR;
+            if name.is_null() {
+                status = STATUS_INSUFFICIENT_RESOURCES as NTSTATUS;
+            } else {
+                // The C wcscpy()s a UNICODE_STRING, which promises Length bytes, not a NUL.
+                core::ptr::copy_nonoverlapping(
+                    (*primary_domain_info).Name.Buffer as *const u8,
+                    name as *mut u8,
+                    name_len,
+                );
+                *name.add(name_len / core::mem::size_of::<WCHAR>()) = 0;
+            }
+        }
+    }
+
+    if !primary_domain_info.is_null() {
         if !(*primary_domain_info).Sid.is_null() {
             LsaFreeMemory((*primary_domain_info).Sid);
         }
@@ -101,6 +112,11 @@ pub unsafe extern "C" fn NetpGetJoinInformation(
     }
 
     LsaClose(policy_handle);
+
+    if LSA_SUCCESS(status) {
+        *name_buffer = name;
+        *buffer_type = join_type;
+    }
 
     LsaNtStatusToWinError(status)
 }

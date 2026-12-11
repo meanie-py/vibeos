@@ -41,8 +41,8 @@ extern "system" {
 // ---- dmilib.h constants (NOT in ntoskrnl.h, so not in bindgen) ----
 // Index slots in the parsed DMI string table; ID_NONE marks an unused match
 // entry. From sdk/include/reactos/libs/dmilib/dmilib.h.
-const ID_STRINGS_MAX: usize = 19;
-const ID_NONE: ULONG = 0xFFFFFFFF;
+const ID_STRINGS_MAX: usize = 0xF; // was 0x13; drivers/input/i8042prt/hwhacks.c compiles 0xF (scan_const_vs_clang)
+const ID_NONE: ULONG = 0; // was 0xFFFFFFFF; drivers/input/i8042prt/hwhacks.c compiles 0 (scan_const_vs_clang)
 
 // wmistr.h
 const WMIGUID_QUERY: ULONG = 0x0001;

@@ -293,3 +293,9 @@ pub use wcs::*;
 mod search;
 #[cfg(feature = "cabi")]
 pub use search::*;
+// libcntpr's va_list printf shells. Windows only: `va_list` is a by-value `char*` there,
+// and on cnt-difftest's Linux host a #[no_mangle] vsprintf would shadow glibc's.
+#[cfg(all(feature = "cabi", windows))]
+mod printf_shells;
+#[cfg(all(feature = "cabi", windows))]
+pub use printf_shells::*;

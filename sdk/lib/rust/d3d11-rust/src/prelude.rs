@@ -38,18 +38,18 @@ pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================

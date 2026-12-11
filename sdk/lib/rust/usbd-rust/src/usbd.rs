@@ -65,7 +65,7 @@ pub unsafe extern "system" fn USBD_Debug_LogEntry(
 #[no_mangle]
 pub unsafe extern "system" fn USBD_AllocateDeviceName(_Unknown: u32) -> *mut core::ffi::c_void {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
         b"USBD_AllocateDeviceName\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/usb/usbd/usbd.c\0".as_ptr()
             as *const core::ffi::c_char,
@@ -104,7 +104,7 @@ pub unsafe extern "system" fn USBD_Dispatch(
     _Unknown4: u32,
 ) -> u32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"USBD_Dispatch\0" as *const u8 as *const i8,
         b"drivers/usb/usbd/usbd.c\0" as *const u8 as *const i8,
         142i32,
@@ -115,7 +115,7 @@ pub unsafe extern "system" fn USBD_Dispatch(
 #[no_mangle]
 pub unsafe extern "system" fn USBD_FreeDeviceMutex(_Unknown: *mut core::ffi::c_void) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const core::ffi::c_char,
         b"USBD_FreeDeviceMutex\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/usb/usbd/usbd.c\0" as *const u8 as *const core::ffi::c_char,
         152 as core::ffi::c_int,
@@ -125,7 +125,7 @@ pub unsafe extern "system" fn USBD_FreeDeviceMutex(_Unknown: *mut core::ffi::c_v
 #[no_mangle]
 pub unsafe extern "system" fn USBD_FreeDeviceName(_Unknown: PVOID) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
         b"USBD_FreeDeviceName\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbd/usbd.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -136,7 +136,7 @@ pub unsafe extern "system" fn USBD_FreeDeviceName(_Unknown: PVOID) {
 #[no_mangle]
 pub unsafe extern "system" fn USBD_WaitDeviceMutex(_Unknown: *mut core::ffi::c_void) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_WaitDeviceMutex\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         170 as i32,
@@ -146,7 +146,7 @@ pub unsafe extern "system" fn USBD_WaitDeviceMutex(_Unknown: *mut core::ffi::c_v
 #[no_mangle]
 pub unsafe extern "system" fn USBD_GetSuspendPowerState(_Unknown1: ULONG) -> ULONG {
     DbgPrint(
-        c"WARNING:  %s at %s:%d is unimplemented!()\n".as_ptr(),
+        c"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n".as_ptr(),
         c"USBD_GetSuspendPowerState".as_ptr(),
         c"drivers/usb/usbd/usbd.c".as_ptr(),
         179i32,
@@ -163,7 +163,7 @@ pub unsafe extern "system" fn USBD_InitializeDevice(
     _Unknown6: u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_InitializeDevice\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         190i32,
@@ -186,7 +186,7 @@ pub unsafe extern "system" fn USBD_RegisterHostController(
 ) -> i32 {
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"USBD_RegisterHostController\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/usb/usbd/usbd.c\0" as *const u8
             as *const ::core::ffi::c_char,
@@ -202,7 +202,7 @@ pub unsafe extern "system" fn USBD_GetDeviceInformation(
     _Unknown3: u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_GetDeviceInformation\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         212i32,
@@ -218,7 +218,7 @@ pub unsafe extern "system" fn USBD_CreateDevice(
     _Unknown5: ULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_CreateDevice\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         223i32,
@@ -233,7 +233,7 @@ pub unsafe extern "system" fn USBD_RemoveDevice(
     _Unknown3: u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_RemoveDevice\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         233i32,
@@ -246,7 +246,7 @@ pub unsafe extern "system" fn USBD_CompleteRequest(_Unknown1: ULONG, _Unknown2: 
 
     unsafe {
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"USBD_CompleteRequest\0".as_ptr() as *const i8,
             b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
             243i32,
@@ -260,7 +260,7 @@ pub unsafe extern "system" fn USBD_RegisterHcFilter(
     _FilterDeviceObject: PDEVICE_OBJECT,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"USBD_RegisterHcFilter\0" as *const u8 as *const i8,
         b"drivers/usb/usbd/usbd.c\0" as *const u8
             as *const i8,
@@ -270,7 +270,7 @@ pub unsafe extern "system" fn USBD_RegisterHcFilter(
 
 #[no_mangle]
 pub unsafe extern "system" fn USBD_SetSuspendPowerState(_Unknown1: ULONG, _Unknown2: ULONG) {
-    let format_str = b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8;
+    let format_str = b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8;
     let func_name = b"USBD_SetSuspendPowerState\0".as_ptr() as *const i8;
     let file_name = b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8;
     DbgPrint(format_str, func_name, file_name, 264 as core::ffi::c_int);
@@ -279,7 +279,7 @@ pub unsafe extern "system" fn USBD_SetSuspendPowerState(_Unknown1: ULONG, _Unkno
 #[no_mangle]
 pub unsafe extern "system" fn USBD_MakePdoName(_Unknown1: u32, _Unknown2: u32) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_MakePdoName\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr() as *const i8,
         273i32,
@@ -293,7 +293,7 @@ pub unsafe extern "system" fn USBD_QueryBusTime(
     _CurrentFrame: PULONG,
 ) -> NTSTATUS {
 
-    let fmt = b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8;
+    let fmt = b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8;
     let funcname = b"USBD_QueryBusTime\0".as_ptr() as *const i8;
     let filename = b"drivers/usb/usbd/usbd.c\0".as_ptr()
         as *const i8;
@@ -320,7 +320,7 @@ pub unsafe extern "system" fn USBD_RestoreDevice(
     _Unknown3: u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_RestoreDevice\0".as_ptr() as *const i8,
         b"usbd.c\0".as_ptr() as *const i8,
         311,
@@ -335,7 +335,7 @@ pub unsafe extern "system" fn USBD_RegisterHcDeviceCapabilities(
     _Unknown3: u32,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBD_RegisterHcDeviceCapabilities\0".as_ptr() as *const i8,
         b"drivers/usb/usbd/usbd.c\0".as_ptr()
             as *const i8,

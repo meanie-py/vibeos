@@ -671,6 +671,8 @@ unsafe extern "C" fn PortScheduleComingRequestsOnCompletion(
 ) {
     let mut Entry: PLIST_ENTRY = core::ptr::null_mut();
     let mut RequestReference: PQUEUED_REQUEST_REFERENCE = core::ptr::null_mut();
+    // nolint: unlocked-list-pop FdoBlockedRequestsListHead: the only caller, PortCompleteRequest, holds FdoExtension->FlowControl.Lock (in-stack queued) across this call, and the producer takes that same HBA-global lock first
+    // nolint: unlocked-list-pop AwaitingRequestsListHead: same lock -- the producer takes FdoExtension->FlowControl.Lock before touching the PDO's list, and the only caller holds it here
 
     /* Sanity check again whether FDO has resource to handle the request */
     NT_ASSERT!(

@@ -300,9 +300,23 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
 
     defined = _defined_targets(cml)
 
+    own = {t.lower() for t in oracle}
+
+    def foreign_rust(word: str) -> bool:
+        """Another crate's Rust the C itself linked: rshell's pre-flip C took CMenuBand from
+        `${MENUBAND_RUST_LIB}` (after `add_dependencies(rshell rust_menuband)`), and without it
+        rshell_c cannot link RSHELL_CStartMenu_CreateInstance. Only the two spellings of a
+        crate's library are judged; the module's own (`${x_rust_LIB}`, `rust_x_rust`) names
+        one of its targets and still goes."""
+        m = re.fullmatch(r"\$\{(\w+?)_RUST_LIB\}|rust_(\w+)", word, re.I)
+        if not m:
+            return False
+        name = (m.group(1) or m.group(2)).lower()
+        return not own & set(re.split(r"[_-]", name))
+
     def rewrite(word: str) -> str | None:
         if _RUST_WORD.search(word):
-            return None
+            return word if foreign_rust(word) else None
         for v in lists:
             word = word.replace(f"${{{v}}}", f"${{{v}_C_ORACLE}}")
         # `$<TARGET_OBJECTS:x>` / `$<TARGET_PROPERTY:x,..>` of an oracled target name its _c.

@@ -2059,6 +2059,12 @@ def _scan_live(
             live,
         )
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=False, _text=live)
+    # "Drops none" counts only REAL definitions. cdrom's shim declares
+    # `CdromRustScratchBufferAllocate(#if _M_IX86 ..) __asm__("..@4"); #else ..); #endif` --
+    # both arms live, no module pins the arch -- and the plain scan glues the doubled
+    # parameter list onto the NEXT function, reporting its body under the prototype's name.
+    # Requiring that phantom in the retry refused the scan that recovers the real
+    # CdromRustScratchAllocatePartialMdl, and translate refused the TU.
     # Only REAL definitions must survive: the broken scan's phantom (vartype's "RETTYP",
     # a macro name read as a function) is exactly what the retry exists to drop.
     from .c_defs import c_functions

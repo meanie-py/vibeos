@@ -43,10 +43,10 @@ extern "system" {
 // (i386: both 4B, no overflow.) Helpers take *EXFORMOBJ; cast to *XFORMOBJ only
 // when forwarding to the exported EXFORMOBJ_* symbols.
 use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInverse, EXFORMOBJ_iGetXform};
-#[inline(always)] unsafe fn XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { (*pxo).pmx = pmx; }
-#[inline(always)] unsafe fn XFORMOBJ_iSetXform(pxo: *mut EXFORMOBJ, pxform: *const XFORML) -> ULONG { EXFORMOBJ_iSetXform(pxo as *mut XFORMOBJ, pxform) }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { (*pxo).pmx = pmx; }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_iSetXform(pxo: *mut EXFORMOBJ, pxform: *const XFORML) -> ULONG { EXFORMOBJ_iSetXform(pxo as *mut XFORMOBJ, pxform) }
 #[inline(always)] unsafe fn XFORMOBJ_iCombine(pxo: *mut EXFORMOBJ, pxo1: *mut EXFORMOBJ, pxo2: *mut EXFORMOBJ) -> core::ffi::c_ulong { EXFORMOBJ_iCombine(pxo as *mut XFORMOBJ, pxo1 as *mut XFORMOBJ, pxo2 as *mut XFORMOBJ) }
-#[inline(always)] unsafe fn XFORMOBJ_iGetXform(pxo: *const EXFORMOBJ, pxform: *mut XFORML) -> u32 { EXFORMOBJ_iGetXform(pxo as *mut XFORMOBJ, pxform) }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_iGetXform(pxo: *const EXFORMOBJ, pxform: *mut XFORML) -> u32 { EXFORMOBJ_iGetXform(pxo as *mut XFORMOBJ, pxform) }
 #[inline(always)] unsafe fn XFORMOBJ_iInverse(pxo: *mut EXFORMOBJ, pxo1: *mut EXFORMOBJ) -> ULONG { EXFORMOBJ_iInverse(pxo as *mut XFORMOBJ, pxo1 as *mut XFORMOBJ) }
 // SetLastNtError + MX_Set0 are FASTCALL (@Name@N on i386), cdecl elsewhere.
 #[cfg(target_arch = "x86")] extern "fastcall" {
@@ -59,9 +59,10 @@ use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInvers
 }
 
 // ── coord.h FORCEINLINE helpers (no exported symbol → local Rust impls) ──────
-// INTERNAL_APPLY_MATRIX mirrors dcutil.rs/line.rs verbatim (validated).
+// INTERNAL_APPLY_MATRIX: apply `matrix` to `count` points in place, FALSE as soon as a
+// coordinate does not fit a LONG. The crate's one copy (line.rs's now forwards here).
 #[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
         count -= 1;
@@ -93,7 +94,7 @@ unsafe fn DC_pmxWorldToPage(pdc: PDC) -> PMATRIX {
 }
 
 #[inline(always)]
-unsafe fn DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX {
+pub(crate) unsafe fn DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX {
     let m = (PAGE_XLATE_CHANGED | PAGE_EXTENTS_CHANGED | WORLD_XFORM_CHANGED) as core::ffi::c_ulong;
     if (*(*pdc).pdcattr).flXform & m != 0 {
         DC_vUpdateWorldToDevice(pdc);
@@ -110,7 +111,7 @@ unsafe fn DC_pmxDeviceToWorld(pdc: PDC) -> PMATRIX {
 }
 
 #[inline(always)]
-unsafe fn DC_pszlViewportExt(pdc: PDC) -> PSIZEL {
+pub(crate) unsafe fn DC_pszlViewportExt(pdc: PDC) -> PSIZEL {
     let pdcattr = (*pdc).pdcattr;
     if (*pdcattr).flXform & PAGE_EXTENTS_CHANGED as core::ffi::c_ulong != 0
         && (*pdcattr).iMapMode == MM_ISOTROPIC as i32
@@ -3459,3 +3460,68 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// ── coord.h's remaining inlines, ported once for the whole crate (2026-12-10) ──
+// They were path_rust_shims.c's cdecl `w32r_*` exports before; line.rs had its own copy.
+// XFORMOBJ here is win32k's EXFORMOBJ (xformobj.h `#define XFORMOBJ EXFORMOBJ`), a MATRIX*:
+// 8 bytes on 64-bit, so a local handed to XFORMOBJ_vInit must be an EXFORMOBJ.
+
+/// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
+#[inline(always)]
+pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
+}
+
+/// coord.h `INTERNAL_DPTOLP`.
+#[inline(always)]
+pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
+}
+
+/// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.
+#[inline(always)]
+pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+    DC_vUpdateWorldToDevice(pdc);
+    INTERNAL_LPTODP(pdc, ppt, count)
+}
+
+/// coord.h `IntDPtoLP`.
+#[inline(always)]
+pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+    DC_vUpdateDeviceToWorld(pdc);
+    INTERNAL_DPTOLP(pdc, ppt, count)
+}
+
+/// coord.h `#define CoordLPtoDP(pdc, ppt) INTERNAL_LPTODP(pdc, ppt, 1)`.
+#[inline(always)]
+pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> u8 {
+    INTERNAL_LPTODP(pdc, ppt, 1)
+}
+
+/// coord.h `XFormToMatrix` (and `XForm2MatrixS`).
+#[inline(always)]
+pub(crate) unsafe fn XFormToMatrix(pmx: *mut MATRIX, pxform: *const XFORML) {
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    XFORMOBJ_vInit(&mut xo, pmx);
+    XFORMOBJ_iSetXform(&mut xo, pxform);
+}
+
+/// coord.h `MatrixToXForm` (and `MatrixS2XForm`).
+#[inline(always)]
+pub(crate) unsafe fn MatrixToXForm(pxform: *mut XFORML, pmx: *const MATRIX) {
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    XFORMOBJ_vInit(&mut xo, pmx as *mut MATRIX);
+    XFORMOBJ_iGetXform(&xo, pxform);
+}
+
+/// xformobj.h `#define XFORMOBJ_bApplyXform EXFORMOBJ_bApplyXform`, over an EXFORMOBJ.
+#[inline(always)]
+pub(crate) unsafe fn XFORMOBJ_bApplyXform(
+    pxo: *mut EXFORMOBJ,
+    iMode: u32,
+    cPoints: u32,
+    pvIn: *mut c_void,
+    pvOut: *mut c_void,
+) -> i32 {
+    crate::xformobj::EXFORMOBJ_bApplyXform(pxo as *mut XFORMOBJ, iMode, cPoints, pvIn, pvOut)
+}

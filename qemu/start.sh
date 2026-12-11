@@ -167,7 +167,7 @@ case "$ARCH" in
         ISO="$(arch_build_dir i386)/livecd.iso"
         [ -f "$ISO" ] || die "missing $ISO — run: ninja -C $(arch_build_dir i386) livecd"
         OVMF_CODE="$QEMU_DIR/OVMF32_CODE.fd"
-        [ -f "$OVMF_CODE" ] || die "missing $OVMF_CODE (i386 UEFI firmware) — copy qemu/OVMF32_{CODE,VARS}.fd from another worktree"
+        if ! { ensure_firmware OVMF32_CODE.fd && ensure_firmware OVMF32_VARS.fd; }; then die "i386 UEFI firmware unavailable (see above)"; fi
         OVMF_VARS="$RUN_DIR/ovmf32_vars.fd"   # per-run writable copy
         cp "$QEMU_DIR/OVMF32_VARS.fd" "$OVMF_VARS"
         # GDB software breakpoints DO NOT trigger under -accel kvm on this host
@@ -232,6 +232,7 @@ case "$ARCH" in
         ;;
     arm64)
         UEFI_FW="$QEMU_DIR/QEMU_EFI.fd"
+        if ! { ensure_firmware QEMU_EFI.fd && ensure_firmware efivars.fd; }; then die "arm64 UEFI firmware unavailable (see above)"; fi
         # Per-run writable copy, exactly like the x86 branches do with OVMF_VARS.
         # Pointing pflash at $QEMU_DIR/efivars.fd directly made every arm64 debug
         # boot WRITE to a tracked file: `git status` came back dirty after a

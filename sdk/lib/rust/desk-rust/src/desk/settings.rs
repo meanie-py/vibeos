@@ -355,7 +355,7 @@ unsafe extern "C" fn SettingsOnInitDialog(hwndDlg: HWND) {
         return;
     }
 
-    SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+    SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
 
     (*pData).DisplayDeviceList = core::ptr::null_mut();
     displayDevice.cb = core::mem::size_of::<DISPLAY_DEVICE>() as u32;

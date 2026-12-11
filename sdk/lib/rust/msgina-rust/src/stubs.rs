@@ -31,7 +31,7 @@ pub unsafe extern "system" fn WlxIsLockOk(pWlxContext: PVOID) -> BOOL {
                 .as_ptr() as *const core::ffi::c_char,
             b"WlxIsLockOk\0".as_ptr() as *const core::ffi::c_char,
             23i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"WlxIsLockOk\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -57,7 +57,7 @@ pub unsafe extern "system" fn WlxGetStatusMessage(
             b"dll/win32/msgina/stubs.c\0".as_ptr() as *const i8,
             b"WlxGetStatusMessage\0".as_ptr() as *const i8,
             43,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"WlxGetStatusMessage\0".as_ptr() as *const i8,
         );
     }
@@ -81,7 +81,7 @@ pub unsafe extern "system" fn WlxNetworkProviderLoad(
                 .as_ptr() as *const core::ffi::c_char,
             b"WlxNetworkProviderLoad\0".as_ptr() as *const core::ffi::c_char,
             59i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"WlxNetworkProviderLoad\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -97,7 +97,7 @@ pub unsafe extern "system" fn WlxDisconnectNotify(pWlxContext: PVOID) {
                 .as_ptr() as *const core::ffi::c_char,
             b"WlxDisconnectNotify\0".as_ptr() as *const core::ffi::c_char,
             73i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"WlxDisconnectNotify\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -115,7 +115,7 @@ pub unsafe extern "system" fn WlxGetConsoleSwitchCredentials(
                 .as_ptr() as *const i8,
             b"WlxGetConsoleSwitchCredentials\0".as_ptr() as *const i8,
             88i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"WlxGetConsoleSwitchCredentials\0".as_ptr() as *const i8,
         );
     }

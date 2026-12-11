@@ -883,6 +883,22 @@ def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     assert crate_exports_nothing(rust / "lib-rust") is False
 
 
+def test_a_cargo_cell_s_engine_libs_are_its_static_links_but_never_its_own_c(tmp_path):
+    # fusion: CMake links only `oldnames`; the cell's build.rs links `engine:wine`, which
+    # defines ros_dbg_log (every WINE_TRACE!'s callee).
+    from rustconv.prelude_resolve import _cargo_cell_static_libs
+
+    cell = tmp_path / "sdk" / "lib" / "rust" / "fusion-cargo"
+    cell.mkdir(parents=True)
+    (cell / "build.rs").write_text(
+        '"x86" => &["engine:c:fusion_common", "engine:uuid", "engine:wine", "import:ntdll",'
+        ' "engine:oldnames", "body"],\n'
+    )
+    cmake = "add_cargo_module(fusion fusion-cargo fusion.dll\n    KIND win32dll)\n"
+    assert _cargo_cell_static_libs(cmake, tmp_path) == ["oldnames", "uuid", "wine"]
+    assert _cargo_cell_static_libs("add_library(x STATIC a.c)\n", tmp_path) == []
+
+
 def test_static_lib_symbols_read_the_cohab_rust_half_and_undecorate_i386(tmp_path):
     # qcap links strmbase, which is cohab-flipped: libstrmbase.a is only the stub, and the
     # API lives in libstrmbase_rust.a beside it. On i386 a stdcall export is `_Name@N`.

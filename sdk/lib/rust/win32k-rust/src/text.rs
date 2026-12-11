@@ -66,7 +66,17 @@ pub const NDEBUG: () = ();
 // TEXTOBJ_UnlockText is FORCEINLINE (text.h); Ex/KeReleasePushLock + KeLeaveCriticalRegion
 // are themselves DDK inlines (no exported symbol) — use the ntkrnl_sys inline impls
 // directly (they call the exported FASTCALL ExfReleasePushLockExclusive only when contended).
-#[inline(always)] unsafe fn TEXTOBJ_UnlockText(plfnt: PTEXTOBJ) {
+/// text.h `TEXTOBJ_LockText`: share-lock the LFONT (`LFONT_ShareLockFont`), then take its push
+/// lock exclusively inside a critical region. NULL when the handle is not a font.
+#[inline(always)] pub(crate) unsafe fn TEXTOBJ_LockText(hfont: HFONT) -> PTEXTOBJ {
+    let plfnt = GDIOBJ_ReferenceObjectByHandle(hfont as HGDIOBJ, GDIObjType_LFONT_TYPE as u8) as PLFONT;
+    if !plfnt.is_null() {
+        ntkrnl_sys::inline::ke::KeEnterCriticalRegion();
+        ntkrnl_sys::inline::ex::ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*plfnt).lock) as *mut _);
+    }
+    plfnt as PTEXTOBJ
+}
+#[inline(always)] pub(crate) unsafe fn TEXTOBJ_UnlockText(plfnt: PTEXTOBJ) {
     let pl = plfnt as PLFONT;
     ntkrnl_sys::inline::ex::ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*pl).lock) as *mut _);
     ntkrnl_sys::inline::ke::KeLeaveCriticalRegion();

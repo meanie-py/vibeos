@@ -172,6 +172,46 @@ def _named_cast_spans(masked: str) -> list[tuple[int, int]]:
     return [(match.start(), match.end()) for match in _NAMED_CAST_RE.finditer(masked)]
 
 
+#: Container-of and entry-iterator macros. Each ends `..., TYPE, field)`: the record type
+#: and the name of the link field inside it.
+_CONTAINER_MACRO_RE = re.compile(
+    r"\b(?:CONTAINING_RECORD|LIST_ENTRY|(?:WINE_)?RB_ENTRY_VALUE"
+    r"|(?:LIST|RB)_FOR_EACH_ENTRY(?:_SAFE|_REV|_DESTRUCTOR)?)\s*\("
+)
+
+
+def _container_macro_type_spans(masked: str) -> list[tuple[int, int]]:
+    """The TYPE argument of a container-of macro: `CONTAINING_RECORD(p, TYPE, field)`,
+    `RB_ENTRY_VALUE(e, TYPE, field)`, `LIST_FOR_EACH_ENTRY(e, list, TYPE, field)` and kin.
+
+    An ALL_CAPS record type (`DPWS_CONNECTION_REF`) looks like a constant to the symbol
+    scanner, and sealed it hands the model a token it then put in the wrong slot. dpwsockx
+    came back with `offset_of!(DPWS_CONNECTION_REF, DPWS_CONNECTION_REF)` (the token
+    written as the FIELD), `RB_ENTRY_VALUE(e, size_of::<T>(), e)`, and fifteen
+    `RB_FOR_EACH_ENTRY` walks that stepped back `size_of::<T>()` instead of the field's
+    offset: every element pointer landed one record early, and the first send faulted.
+    A type can hold no value, so this only ever seals LESS (a banked entry sealed more
+    tightly stays sound). The field, the LAST argument, is a name and was never sealed.
+    """
+    spans: list[tuple[int, int]] = []
+    for match in _CONTAINER_MACRO_RE.finditer(masked):
+        depth, args, start = 0, [], match.end()
+        for index in range(match.end(), len(masked)):
+            char = masked[index]
+            if char in "([{":
+                depth += 1
+            elif char in ")]}" and depth:
+                depth -= 1
+            elif char == ")" or (char == "," and not depth):
+                args.append((start, index))
+                start = index + 1
+                if char == ")":
+                    break
+        if len(args) >= 3:
+            spans.append(args[-2])
+    return spans
+
+
 def _block_scope_prototype_spans(masked: str) -> list[tuple[int, int]]:
     """Spans of a body-local `extern RET Callee(TYPE, TYPE);` forward declaration.
 
@@ -391,7 +431,12 @@ def seal_facts(
     # Applied to the INTEGER scanner as well as the symbol one — an array bound is very nearly
     # always a literal, so filtering only symbols would have missed every real case.
     signature_bounds = _signature_array_bound_spans(masked)
-    type_spans = _block_scope_prototype_spans(masked) + _named_cast_spans(masked) + signature_bounds
+    type_spans = (
+        _block_scope_prototype_spans(masked)
+        + _named_cast_spans(masked)
+        + _container_macro_type_spans(masked)
+        + signature_bounds
+    )
     # Nothing inside a `#define`/`#undef`/`#if` can be sealed — see lex_mask.directive_spans.
     directive = directive_spans(text)
 
@@ -537,6 +582,9 @@ def drop_token_use_items(rust: str) -> str:
     return _USE_OF_TOKEN_RE.sub("", rust)
 
 
+_FACT_AS_RETURN_TYPE_RE = re.compile(r"->\s*(__RUSTCONV_FACT_\d+__)")
+
+
 def unseal_facts(
     rust: str,
     sealed: SealedSource,
@@ -557,6 +605,16 @@ def unseal_facts(
     it never relaxes quietly. See the RESCUE_FLOOR block for what is being given up.
     """
     rust = drop_token_use_items(rust)
+    # A sealed fact is a VALUE; a token where a TYPE belongs is a misplacement no closed-set
+    # check sees. qmgr's EnumBackgroundCopyJobs_QueryInterface came back
+    # `-> __RUSTCONV_FACT_0000__ {` and unsealed to `-> S_OK {`: every token present, the
+    # signature's HRESULT gone, and resolve then classified S_OK as a type.
+    as_type = _FACT_AS_RETURN_TYPE_RE.search(_code_mask(rust))
+    if as_type:
+        raise FactSealError(
+            f"model used sealed fact {as_type.group(1)} as a return TYPE; facts are values "
+            f"(the C's return type is not sealed -- keep it)"
+        )
     expected = {fact.placeholder for fact in sealed.facts}
     present = _PLACEHOLDER_RE.findall(rust)
     unknown = sorted(set(present) - expected)
@@ -623,6 +681,18 @@ def unseal_facts(
             else:
                 pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(original)}(?![A-Za-z0-9_])")
             spans = [(match.start(), match.end()) for match in pattern.finditer(masked)]
+            if kind == "symbol" and all(f.in_sizeof for f in facts):
+                # A `sizeof(T)` operand recovers only where the model MEASURED it. Taken in
+                # plain source order, rsaenh's `sizeof(CRYPTKEY)` landed on the type of
+                # `let pSrcKey: *mut CRYPTKEY`, the earlier spelling, and the sizeof restore
+                # turned that into `*mut core::mem::size_of::<CRYPTKEY>()`: a correct body
+                # (it had `size_of::<CRYPTKEY>()` where the C has the sizeof) rejected as
+                # unparseable, six times across rsaenh and cryptui.
+                spans = [
+                    (s, e)
+                    for s, e in spans
+                    if _SIZEOF_OPERAND_BEFORE.search(masked[max(0, s - 64) : s])
+                ]
             if len(spans) < len(facts):
                 continue
             replacements.extend(
@@ -664,15 +734,18 @@ def unseal_facts(
     return rust
 
 
+# Text that ends where a measured operand begins: `size_of::<`, `size_of_val(&`, ...
+_SIZEOF_OPERAND_BEFORE = re.compile(
+    r"size_of(?:_val)?\s*(?:::\s*<\s*|\(\s*&?\s*(?:raw\s+(?:const|mut)\s+)?)$"
+)
+
+
 def _restore_dropped_sizeof(rust: str, placeholder: str) -> str:
     """`TOKEN` where the C had `sizeof(TOKEN)` -> `core::mem::size_of::<TOKEN>()`, unless the
     model already measured it (`size_of::<TOKEN>`, `size_of_val(&TOKEN)`)."""
 
     def repl(m: re.Match[str]) -> str:
-        before = rust[: m.start()]
-        if re.search(
-            r"size_of(?:_val)?\s*(?:::\s*<\s*|\(\s*&?\s*(?:raw\s+(?:const|mut)\s+)?)$", before
-        ):
+        if _SIZEOF_OPERAND_BEFORE.search(rust[: m.start()]):
             return m.group(0)
         return f"core::mem::size_of::<{placeholder}>()"
 

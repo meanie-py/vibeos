@@ -32,6 +32,24 @@
 //!   check-tooling cargo tree), each going whole once nothing in it was touched inside the
 //!   idle window. The facts cache bounds itself while in use (binary.rs `sweep_cache`); this
 //!   is for the lane that stopped using it. Both regenerate on demand.
+//!   check-tooling's other `cargo test` trees go the same way: `.cache/vibeos-codegen/
+//!   test-target`, and `.cache/vibeos-build/target/debug` (vibeos-test and vibeos-build
+//!   test there; build-infra builds only `release/` in that target and execs a copy).
+//!   Across 35 worktrees on 2026-12-09, test-targets came to 168G apparent and the tool
+//!   targets' debug/ profiles to 424G. NOT `.cache/vibeos-bench/target`: bench-infra
+//!   provisions a live tool from it.
+//!
+//! * TOOL TARGETS: the native tools' own cargo trees, `.cache/<tool>/target` and
+//!   `.cache/<tool>/test-target` (vibeos-lint, -codegen, -build, -test, -bench, ...), while
+//!   IN USE. Only two classes apply there. Superseded units, by the same identity and
+//!   transitive-reference rules as above. And incremental dirs idle past the window: rustc
+//!   names them `<crate>-<base36 stable crate id>`, never the unit hash, so the superseded
+//!   rule cannot see them, and every edit-test cycle leaves one behind (vibeos-research's
+//!   lint test-target held 23 for vibeos_lint, 7.4 of its 9.3G outside the newest per
+//!   crate, 2026-12-09). An idle incremental dir of a still-live unit costs that unit one
+//!   non-incremental rebuild, never correctness. Not the ad-hoc class: `debug/` and the
+//!   triple dirs ARE these trees' live profiles. The 2026-12-09 fleet trim of the idle tool
+//!   caches freed 75G real of 84G apparent, so these bytes are not shared by extent dedup.
 //!
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
@@ -51,8 +69,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Cargo target roots inside a worktree (the non-build-* half of prune's reldirs).
 pub const TARGET_RELDIRS: [&str; 2] = ["sdk/lib/rust/target", "ntoskrnl/rust-kernel-target"];
 /// Per-worktree caches that go whole when idle (see IDLE LANE CACHES above).
-pub const IDLE_CACHE_RELDIRS: [&str; 2] =
-    [".cache/binary-facts-rust", ".cache/vibeos-lint/test-target"];
+pub const IDLE_CACHE_RELDIRS: [&str; 4] = [
+    ".cache/binary-facts-rust",
+    ".cache/vibeos-lint/test-target",
+    ".cache/vibeos-codegen/test-target",
+    ".cache/vibeos-build/target/debug",
+];
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // The fingerprint fields that make two units DIFFERENT things rather than versions of one.
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
@@ -85,6 +107,8 @@ pub struct TrimPlan {
     pub dead_targets: usize,
     pub retired_dirs: usize,
     pub idle_caches: usize,
+    /// Tool-target incremental dirs idle past the window (TOOL TARGETS above).
+    pub stale_incremental: usize,
     /// Superseded-by-identity candidates kept anyway, because a surviving unit still links
     /// them (or a torn fingerprint json made links unknowable). Reported so a trim that
     /// deletes nothing still says why: "kept 57" and "found nothing" are different news.
@@ -102,6 +126,7 @@ impl TrimPlan {
             "dead_targets": self.dead_targets,
             "retired_dirs": self.retired_dirs,
             "idle_caches": self.idle_caches,
+            "stale_incremental": self.stale_incremental,
             "kept_units": self.kept_units,
             "total": self.total(),
         })
@@ -127,6 +152,7 @@ impl TrimPlan {
             dead_targets: n("dead_targets"),
             retired_dirs: n("retired_dirs"),
             idle_caches: n("idle_caches"),
+            stale_incremental: n("stale_incremental"),
         })
     }
 }
@@ -466,14 +492,62 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .into_iter()
         .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
         .collect();
-    let mut superseded = BTreeMap::new();
+    plan_superseded(&profiles, now, idle, &mut plan)?;
+    Ok(plan)
+}
+
+/// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
+pub fn tool_target_roots(worktree: &Path) -> Result<Vec<PathBuf>> {
+    let cache = worktree.join(".cache");
+    if !real_dir(&cache) {
+        return Ok(vec![]);
+    }
+    let mut out = vec![];
+    for tool in sorted_entries(&cache)? {
+        for sub in ["target", "test-target"] {
+            let t = tool.join(sub);
+            if real_dir(&tool) && real_dir(&t) {
+                out.push(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A live tool target: superseded units and idle incremental dirs only (TOOL TARGETS).
+pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
+    let mut plan = TrimPlan::default();
+    if !real_dir(target_root) {
+        return Ok(plan);
+    }
+    let idle = idle_hours * 3600.0;
+    let profiles = profile_dirs(target_root);
+    plan_superseded(&profiles, now, idle, &mut plan)?;
     for prof in &profiles {
+        let inc = prof.join("incremental");
+        if !real_dir(&inc) {
+            continue;
+        }
+        for d in sorted_entries(&inc)? {
+            if real_dir(&d) && idle_for(&d, now, idle)? {
+                plan.paths.push((d.clone(), size(&d)?));
+                plan.stale_incremental += 1;
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// The superseded units of `profiles` (identity groups, minus whatever a survivor links).
+fn plan_superseded(profiles: &[PathBuf], now: f64, idle: f64, plan: &mut TrimPlan) -> Result<()> {
+    let mut superseded = BTreeMap::new();
+    for prof in profiles {
         let dead = superseded_hashes(prof, now, idle)?;
         if !dead.is_empty() {
             superseded.insert(prof.clone(), dead);
         }
     }
-    plan.kept_units = keep_referenced(&profiles, &mut superseded);
+    plan.kept_units += keep_referenced(profiles, &mut superseded);
     for (prof, dead) in superseded {
         plan.superseded_units += dead.len();
         for sub in HASHED_SUBDIRS {
@@ -491,7 +565,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
             }
         }
     }
-    Ok(plan)
+    Ok(())
 }
 
 /// Custom-target subdirs of per-module dirs whose cell no longer has the target's json.
@@ -693,6 +767,22 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             plan.paths.push((d, sz));
             plan.idle_caches += 1;
         }
+    }
+    // Tool targets still in use: whatever is not already going whole as an idle cache.
+    let whole: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+    for root in tool_target_roots(worktree)? {
+        if whole.iter().any(|g| *g == root || under(&root, g)) {
+            continue;
+        }
+        let sub = plan_tool_target(&root, now, idle_hours)?;
+        for (p, sz) in sub.paths {
+            if !whole.iter().any(|g| under(&p, g)) {
+                plan.paths.push((p, sz));
+            }
+        }
+        plan.superseded_units += sub.superseded_units;
+        plan.stale_incremental += sub.stale_incremental;
+        plan.kept_units += sub.kept_units;
     }
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
@@ -953,6 +1043,51 @@ mod tests {
     const DIR_C: &str = "cccccccccccccccc";
 
     #[test]
+    fn a_live_tool_target_loses_only_superseded_units_and_idle_incremental_dirs() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let root = wt.join(".cache/vibeos-codegen/target");
+        let prof = root.join("debug");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 0.0); // the live unit
+        unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY); // superseded by it
+        let old_inc = prof.join("incremental/vibeos_codegen-0bguj1u5ue6o9");
+        let new_inc = prof.join("incremental/vibeos_codegen-3rrtooxtjjatc");
+        for (d, age) in [(&old_inc, 3.0 * DAY), (&new_inc, 0.0)] {
+            fs::create_dir_all(d.join("s-x")).unwrap();
+            let f = d.join("s-x/dep-graph.bin");
+            fs::write(&f, b"abc").unwrap();
+            let at = SystemTime::now() - std::time::Duration::from_secs_f64(age);
+            fs::File::options().write(true).open(&f).unwrap().set_modified(at).unwrap();
+            fs::File::open(d.join("s-x")).unwrap().set_modified(at).unwrap();
+            fs::File::open(d).unwrap().set_modified(at).unwrap();
+        }
+        // An idle release/ build in the same tree is still that tool's live profile: the
+        // ad-hoc class (which would take `debug/` or a triple dir whole) never applies.
+        unit(&root.join("release"), "r", DIR_C, 0x33, "lib", &[], 5.0 * DAY);
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let mut got: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                prof.join(format!(".fingerprint/l-{DIR_B}")),
+                prof.join(format!("deps/libl-{DIR_B}.rlib")),
+                old_inc.clone(),
+            ]
+        );
+        assert_eq!((plan.superseded_units, plan.stale_incremental, plan.adhoc_dirs), (1, 1, 0));
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().stale_incremental, 1);
+        // A tool target already going whole as an idle cache is not planned twice.
+        let lint = wt.join(".cache/vibeos-lint/test-target/debug");
+        unit(&lint, "q", DIR_A, 0x44, "lib", &[], 3.0 * DAY);
+        unit(&lint, "q", DIR_B, 0x55, "lib", &[], 4.0 * DAY);
+        let plan = plan_worktree(wt, now() + 3.0 * DAY, 24.0).unwrap();
+        let lint_root = wt.join(".cache/vibeos-lint/test-target");
+        assert!(plan.paths.iter().any(|(p, _)| *p == lint_root));
+        assert!(!plan.paths.iter().any(|(p, _)| under(p, &lint_root)));
+    }
+
+    #[test]
     fn a_twin_another_cell_still_links_is_kept_and_an_orphan_twin_goes() {
         // The 2026-12-03 flake: cells a and b share a shard; b's `l` differs from a's only in
         // deps, so it shares a's identity, and b went unrebuilt for three days.
@@ -1048,19 +1183,33 @@ mod tests {
         let wt = t.path();
         let facts = wt.join(".cache/binary-facts-rust");
         let tests = wt.join(".cache/vibeos-lint/test-target/debug");
+        let codegen_tests = wt.join(".cache/vibeos-codegen/test-target/debug");
+        let build_debug = wt.join(".cache/vibeos-build/target/debug");
+        let build_release = wt.join(".cache/vibeos-build/target/release");
+        let bench = wt.join(".cache/vibeos-bench/target/debug");
         fs::create_dir_all(&facts).unwrap();
         fs::create_dir_all(&tests).unwrap();
+        for d in [&codegen_tests, &build_debug, &build_release, &bench] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("x"), b"abc").unwrap();
+        }
         fs::write(facts.join("k.json.zst"), b"0123456789").unwrap();
         fs::write(tests.join("x"), b"abc").unwrap();
         fs::write(wt.join(".cache/vibeos-lint/scan.sqlite3"), b"db").unwrap();
         let now = now() + 3.0 * 86400.0; // everything is three days old
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 2);
+        assert_eq!(plan.idle_caches, 4);
         let mut paths: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
         paths.sort();
+        // build-infra's release/ (the live tool's build) and bench-infra's target stay.
         assert_eq!(
             paths,
-            vec![facts.clone(), wt.join(".cache/vibeos-lint/test-target")]
+            vec![
+                facts.clone(),
+                build_debug.clone(),
+                wt.join(".cache/vibeos-codegen/test-target"),
+                wt.join(".cache/vibeos-lint/test-target"),
+            ]
         );
         // a record used just now (a cache hit refreshes it) keeps the whole cache
         let f = fs::File::options()
@@ -1070,8 +1219,8 @@ mod tests {
         f.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(now))
             .unwrap();
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 1, "the facts cache is in use");
-        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 1);
+        assert_eq!(plan.idle_caches, 3, "the facts cache is in use");
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 3);
     }
 
     #[test]

@@ -1,0 +1,23 @@
+# dwrite (dll/directx/wine/dwrite -> dwrite-rust). Smoke never draws DirectWrite text, and
+# headless Chrome lays out none, so the flip's first real caller was windowed Chrome (ladder
+# rung 3), whose browser died on its first UI string: _wcsicmp read address 0x10 under
+# IDWriteFontFallback::MapCharacters -> create_matching_font.
+# This grades the factory, the system font collection (count and FindFamilyName) and the
+# system font fallback (MapCharacters over six scripts x five base families).
+# NOT graded here: text layout, analysis (bidi, line breaking, shaping), glyph runs and
+# rendering. Owed.
+# One probe (probes/dwrite.c), staged twice: as dwrite_c.exe it loads the pre-flip C
+# (dwrite_c.dll, from c_oracle.cmake) beside it, under any other name the system dwrite.dll.
+module: dwrite
+variants:
+  c: '%SystemRoot%\bin\modrun\dw_c\dwrite_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dwrite_probe.exe'
+ninja: [dwrite_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dwrite-{arch}.exe', dest: bin/modrun/dw_c/dwrite_c.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dwrite/dwrite_c.dll', dest: bin/modrun/dw_c/dwrite_c.dll}
+  - {src: 'tools/payloads/modrun/probes/dwrite-{arch}.exe', dest: bin/modrun/dwrite_probe.exe}
+cases:
+  - id: fallback
+    expect: ['create factory hr=00000000', 'system fallback hr=00000000', 'probe done']
+    timeout: 300

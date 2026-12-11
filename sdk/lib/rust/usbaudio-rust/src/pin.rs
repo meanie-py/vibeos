@@ -1340,7 +1340,7 @@ pub unsafe extern "system" fn USBAudioPinReset(
     Pin: PKSPIN,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPinReset\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbaudio/pin.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

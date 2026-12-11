@@ -34,70 +34,32 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (fleet park, 2026-12-06)
+## RESUME HERE (overnight drain 2026-12-10/11 done; fleet resumes 2026-12-11 evening)
 
-Parked on control-plane's word, relaying the user: weekly plan usage hit 94% (resets 2026-12-07 02:00),
-and the fleet pauses until the user resumes it. Batches 276b–283 landed this weekend, all through
-`land --direct` from the integration tree. **Master is `553bfc49fc6`.**
+The user un-parked only the integrator overnight (control-plane relaying). Batches 336–347
+landed: dispatch-sort, 289 msvcrt-homebrew, the winedlls3 riders, housekeep-public,
+winedlls4, guards-four, winedlls6, fex vfw, docs-cleanup, upstream-sync-d3dx9, plus
+docs-only riders. **Master is `6689fb6aba7`.** The queue is EMPTY except:
 
-**284 is RED, parked unlanded. Don't debug it from this note; re-check it first.**
-- Gate: `/tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64` (/tmp may not survive).
-- Builds ×3 and every smoke (i386/amd64/arm64/amd64-bios WARN, net OK) and check-tooling passed.
-  The only red stage was `difftest` (`difftest/20261206-114459-3D37IF-difftest-host`).
-- `msvcrt-difftest` fails to COMPILE (exit 101, E0308 mismatched types ×6+).
-- `msvcrt-seh-difftest` fails to COMPILE: const size asserts on `ntdll-sys` types
-  (`MOVE_FILE_DATA`, `_BASE_API_MESSAGE`, …) evaluate false on the host target.
-- Classification: COMPILE_FAIL in the host msvcrt harnesses.
-- Suspect, INFERRED and not verified: CRT's `e45b787b39c`/`68c691a9d48`. crt-shared gained
-  `ntdll_sys::seh::page_fault_try` behind its `cpp` feature, and its commit says host harnesses
-  don't see that feature. The ntdll-sys layout asserts in the seh harness say one does. CRT
-  should run `./vibeos-cli difftest` on their tip; `check` and `check-tooling` don't cover it.
-- The assembled 284 tree is saved as branch `park-284-red` (`ecad0c3cb79`), with its three
-  resolutions (rerere also has them). Re-assemble 284 = `206c0ed2b2e 2f8742fddfa 101ef6397ca`
-  + CRT's fixed tip. The three lint-rs tips can land without CRT if CRT's fix lags.
+- **Held:** conformance `winedlls3 @ cd5c8d4e4c3`, bounced 339 on `scan_flex_array_panic`
+  (dbghelp `pdb_process_internal`/`pdb_virtual_unwind`, gdiplus `GdipPlayMetafileRecord`;
+  gate `20261210-232543-T7hPt9`). conformance re-tips with the
+  raw-pointer fixes plus the prelude forward pinned at `refs/wip/winedlls3-unimplemented-fix`.
+- **Out, not queued:** smp `usb-starve` (i386 conformance 0x19/0x1E, gate
+  `20261210-171212-RIVGpb`); smp re-tips only with a fix and an i386 A/B.
 
-Since 281, every gate door and `land --direct` run NATIVE (`VIBEOS_LAND_DOOR=python` /
-`VIBEOS_BUILD_DOOR=python` are the fallbacks). Soak count toward retiring them
-(tooling-rust-plan.md's criterion, 5 batches): 280 python, then 281, 282, 283 (284 red on difftest; not a door failure: it refused to push, correctly) native.
+Recurring integrator fixes tonight, both now owed as mechanisms by lint-rs (its RESUME HERE):
+- Branches generated before the prelude generator fix carry silent `UNIMPLEMENTED`/`_ONCE`.
+  `scan_silent_unimplemented` reds them; the fix is the generator's form
+  (`~/vibeos-rust-staging/integrator/fix_silent_unimpl.py <root> <prelude.rs>...`, the
+  oracle for lint-rs's coming `--fix`).
+- `guid_libs_fresh` judges against `build-*`'s `libdx10guid_c.a`, which `check` does not
+  rebuild: when a batch adds DEFINE_GUIDs, build `dx10guid_c` in each build dir before
+  believing a "stale" verdict, and never run its `--write` fix line on a stale archive (it
+  would have deleted 7 IIDs in 347).
 
-**Queue, in order (each was pre-checked clean against master and every tip ahead of it):**
-
-| Slot | Request | Note |
-|---|---|---|
-| 284 | lint-rs `codegen-exec-copy @ 206c0ed2b2e`, `facts-gated-remove @ 2f8742fddfa`, `lint-registry-one-file @ 101ef6397ca`; CRT `msvcrt-homebrew @ e45b787b39c` | RED, see above; re-gate after CRT's difftest fix. |
-| 285 | lint-rs `host-jobs-weighted @ 79c563eba78` | SOLO: weighted CPU leases change broker admission for every lane. Watch check-tooling wall time (511–653 s band) and `lint cpus=8` rows in host-status. |
-| 286 | upstream-sync `upstream-sync-2 @ b30c8a220db` | wine-11.19 amstream/devenum/qcap; amstream/qedit crates built, NOT flipped; `wine/debug.h` (rebuilds every wine TU); `tools/flipped_upstream_drift.py` + `flipped-drift-queue.md`. The drift script is accepted as a REPORTING tool; if it ever gates, it moves to vibeos-lint. |
-| 287 | smp-bringup `dx-translate @ d6b11367420` | SOLO: d3d10 + d3d11 flipped on all three arches + rustconv pipeline (c_pod.py, port flip). Re-tipped onto 553bfc49fc6, so no re-tip is pending. Two scan_place_over_nullable lines are justified in its merge commit (COM receivers). |
-
-**Branch tips that exist but whose merge request never reached me** (named by control-plane; shas
-read from the refs at park time, none landed). Ask the owner for the `merge` line before slotting:
-- `tooling-batch-a @ 96fa6187ee5`: 13 commits ahead of master, worktree vibeos-timing (lint-rs).
-- `freeldr-drift @ e116c9ea658`: 2 commits ahead.
-- `graviton-version @ b1354ad11b1`: 1 commit ahead, kernel32 file version = reported Windows version.
-
-Not owed separately: msvcrt-homebrew (e45b787b39c, it IS the suspect in red 284), research fsaudit-2
-(fb22e16b7cf, in 282), upstream-sync-2's drift queue (it IS slot 286).
-
-**Fixes I made as integrator this weekend:**
-- `b91e66438e1`: registered scan_unlocked_list_pop. lint-rs's lint-registry-one-file (284, unlanded)
-  makes that automatic: `check` now fails a rule with no scanner-control entry.
-- 284's resolutions (saved in `park-284-red`):
-  - tooling-rust-plan.md: lint-rs's NATIVE/soak text + master's 16-scenario parity evidence.
-  - rustlints.PORTED: deleted, per lint-rs.
-  - scan_dead_seh_handlers baseline: rpcrt4's 119 minus CRT's 14 retired entries = 105.
-
-**Open, not mine:**
-- smp-bringup holds the usbport MapTransferList unlocked-pop fix (9bcec2014d8) until its A/B farm
-  proves it. Its landing drops that scan_unlocked_list_pop baseline line.
-- The codegen ENOENT race: the fix is in red 284 (codegen-exec-copy), argued from the mechanism, never reproduced. Watch
-  check-tooling for "could not execute process … vibeos-codegen".
-- Gate 282's builds took 4056–4335 s against 1485–1693 s in 281, same cold mode. I attributed it to
-  host load (9 build dirs active at 07:29), but that was not measured.
-- control-plane asked for a lease-free "landing: <stage>" host-status entry (lint-rs); not built yet.
-  Until then a running integrator chain is invisible for its first ~25 min.
-
-**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` is used only for
-build-free pre-checks (`git merge-tree`). It has no build dirs.
+Also: `tools/git-hooks/reference-transaction` now refuses HEAD moves in a worktree whose
+build dir holds a builddir flock, once control-plane re-runs `tools/install-git-hooks.sh`.
 
 ## A merge request
 
@@ -115,6 +77,11 @@ oversized blobs anywhere in the range's history (the pre-commit hook's limits, r
 because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
+
+When a request says the user approved something simple (deleting a verified-duplicate
+`.rs`, say), trust it: do the cheap content check (is it really a duplicate or orphan?)
+and merge, without asking the user to confirm again. Ask only about big or irreversible
+things: force-push, rewinding master, deleting paid artifacts that can't be recovered.
 
 ## The cycle
 

@@ -155,7 +155,13 @@ const IO_WARNING_SOFT_THRESHOLD_REACHED_EX_LUN_POOL: NTSTATUS = 0x80040093u32 as
 const IO_WARNING_SOFT_THRESHOLD_REACHED_EX_POOL_LUN: NTSTATUS = 0x80040094u32 as i32;
 const IO_WARNING_SOFT_THRESHOLD_REACHED_EX_POOL_POOL: NTSTATUS = 0x80040095u32 as i32;
 const IO_ERROR_DISK_RESOURCES_EXHAUSTED: NTSTATUS = 0xC0040096u32 as i32;
-const ERROR_LOG_MAXIMUM_SIZE: u32 = 240; // iotypes.h: min(PORT_MAXIMUM_MESSAGE_LENGTH, ERROR_LOG_LIMIT_SIZE(240) + H) - H = 240 (clang agrees on all 3 arches)
+// iotypes.h: ERROR_LOG_MAXIMUM_SIZE = min(PORT_MAXIMUM_MESSAGE_LENGTH, 240 + H) - H. On 64-bit the
+// port limit (512) is the larger, giving 240. On i386 it is 256, which is smaller, so the result
+// is 256 - H = 152. An earlier note here claimed 240 "on all 3 arches"; clang says 0x98 on i386.
+#[cfg(target_arch = "x86")]
+const ERROR_LOG_MAXIMUM_SIZE: u32 = 0x98;
+#[cfg(not(target_arch = "x86"))]
+const ERROR_LOG_MAXIMUM_SIZE: u32 = 240;
 const CLASSPNP_POOL_TAG_SRB: u32 = 0x72536353; // 'rScS'
 const CLASSPNP_POOL_TAG_VPD: u32 = 0x70566353; // 'pVcS'
 

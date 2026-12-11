@@ -1358,6 +1358,12 @@ unsafe extern "system" fn ShutdownDialogProc(
                 | IDC_BUTTON_HIBERNATE => {
                     return DrawIconOnOwnerDrawnButtons(pdis, pContext) as INT_PTR;
                 }
+                IDC_ROSLOGO => {
+                    return crate::gui::DrawBrandingBitmap(pdis, &raw mut crate::gui::hBanner) as INT_PTR;
+                }
+                IDC_BAR => {
+                    return crate::gui::DrawBrandingBitmap(pdis, &raw mut crate::gui::hBannerLine) as INT_PTR;
+                }
                 _ => {}
             }
             return 1 as INT_PTR;

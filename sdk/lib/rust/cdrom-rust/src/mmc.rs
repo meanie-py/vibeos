@@ -166,7 +166,7 @@ pub unsafe extern "C" fn DeviceAllocateMmcResources(Device: WDFDEVICE) -> NTSTAT
     // Init WDF object attributes for the request context
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(
         &raw mut attributes,
-        (&raw const _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO as *const core::ffi::c_void).cast(),
+        (&raw const crate::ddk_shims::_WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO as *const core::ffi::c_void).cast(),
     );
 
     status = WdfRequestCreateFromIrp(

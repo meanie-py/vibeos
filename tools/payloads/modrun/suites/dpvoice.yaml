@@ -1,0 +1,21 @@
+# dpvoice (dll/directx/wine/dpvoice -> dpvoice-rust). Wine's DirectPlay Voice is a class
+# factory over three objects whose methods are nearly all stubs; this grades what has logic --
+# the factory table (the three CLSIDs and a foreign one), the static factory's refcount,
+# CreateInstance, each object's QueryInterface and refcount, and GetCompressionTypes'
+# buffer-size protocol through both the client and the server -- and every stub by its HRESULT.
+# One probe (probes/dpvoice.c), staged twice: as dpvoice_c.exe it loads the pre-flip C
+# (dpvoice_c.dll, from c_oracle.cmake) beside it, under any other name the system dpvoice.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dpvoice
+variants:
+  c: '%SystemRoot%\bin\modrun\dpvoice_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dpvoice_probe.exe'
+ninja: [dpvoice_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dpvoice-{arch}.exe', dest: bin/modrun/dpvoice_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dpvoice-{arch}.exe', dest: bin/modrun/dpvoice_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dpvoice/dpvoice_c.dll', dest: bin/modrun/dpvoice_c.dll}
+cases:
+  - id: logic
+    expect: ['client factory hr=00000000', 'server factory hr=00000000', 'test factory hr=00000000', 'probe done']
+    timeout: 180

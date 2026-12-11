@@ -767,6 +767,16 @@ pub fn cli(argv: &[String]) -> u8 {
 mod tests {
     use super::*;
 
+    /// The retired Python facade's control: an empty tree scans clean through the CLI.
+    #[test]
+    fn an_empty_tree_scans_clean_through_the_cli() {
+        let tmp = std::env::temp_dir().join(format!("sibling-drift-empty-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("sdk/lib/rust/x/src")).unwrap();
+        assert!(scan(&tmp, 6).unwrap().is_empty());
+        assert_eq!(cli(&["--root".into(), tmp.display().to_string()]), 0);
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
     fn chars(s: &str) -> Vec<char> {
         s.chars().collect()
     }

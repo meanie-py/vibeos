@@ -40,9 +40,7 @@ extern "C" {
 type UINT32 = u32;
 type PUINT32 = *mut u32;
 
-// vidfb.c's `UNIMPLEMENTED` macro is a debug-only abort path; under the
-// freeldr no_std build we just ignore the unreachable arms.
-macro_rules! UNIMPLEMENTED { () => { () }; }
+// UNIMPLEMENTED: freeldr's debug.h notice, defined in lib.rs (it PRINTS under DBG=1).
 
 // ---- file-scope preamble (translated) ----
 const TOP_BOTTOM_LINES: u32 = 0;

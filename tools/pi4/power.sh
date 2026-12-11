@@ -15,11 +15,12 @@ set -u
 
 # The Pi 4 has no plug of its own since 2026-12-08: acebe6f18e28, its plug from 2026-10-18,
 # feeds the Pi 5 again (tools/pi5/env.sh), and e8f60a7df904 feeds the OptiPlex
-# (tools/optiplex/env.sh). Unset, this names a host that cannot resolve, so a Pi 4 cycle
-# fails instead of cutting power to another board. Set PI4_PLUG when the Pi 4 has one.
-PLUG=${PI4_PLUG:-none.invalid}
-if [ "$PLUG" = none.invalid ]; then
-    echo "pi4-power: the Pi 4 has no plug named; set PI4_PLUG (pi4-bench.md's header)" >&2
+# (tools/optiplex/env.sh). tools/pi4/env.sh (or the pi5/optiplex profile that exec'd us)
+# names the plug; unset, a Pi 4 cycle fails instead of cutting power to another board.
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+PLUG=$PI4_PLUG
+if [ "$PLUG" = "$PI4_NO_BENCH" ] || [ -z "$PLUG" ]; then
+    echo "pi4-power: no plug is wired to this board (set PI4_PLUG; pi4-bench.md's header)" >&2
     exit 2
 fi
 # Digest auth, when the plug has a password set (Shelly's user is always admin).

@@ -517,6 +517,9 @@ pub struct Linker {
     /// `-C target-feature=-sse,-sse2`. Only consulted in the `kernel=false`
     /// (user-target) build path; `None` → no override.
     rust_build_rustflags: Option<String>,
+    /// Flags APPENDED to each `rust_lib` sibling's own RUSTFLAGS (after the per-crate
+    /// defaults, so cnt-rust-lib keeps `-C no-prepopulate-passes`). `None` → defaults only.
+    rust_lib_extra_rustflags: Option<String>,
     /// Extra source dirs (repo-relative) to `rerun-if-changed`, beyond each
     /// rust crate's own dir (which build_rust_crate tracks). For path-DEPS of
     /// the body crate living in OTHER workspace crates — e.g. freeldr-rust
@@ -558,11 +561,6 @@ pub struct Linker {
     /// relative) rather than a checked-in consumer-crate file. Used by the
     /// spine binaries whose `.rc` is compiled by cmake (e.g. lsass.rc.res).
     resource_built: Option<String>,
-    /// Compile the `.rc` IN-cargo by replaying cmake's flag-exact `windres`
-    /// invocation from `compile_commands.json` (vs `resource_built`, which
-    /// reuses a cmake-built `.res`). (rc-rel-path, cmake `_res` target name).
-    /// Drops the `ninja <m>_res` prereq — see `resource_from_rc`.
-    resource_from_rc: Option<(String, String)>,
     /// The `.rc` compiled by the engine from cmake's rule rebuilt out of the committed
     /// per-arch template (`cflags/rc.<arch>.flags`) and the module's own includes,
     /// extra flags and defines (see `rc`). No cmake target behind it.
@@ -665,6 +663,7 @@ impl Linker {
             rust_features: Vec::new(),
             rust_user_target: false,
             rust_build_rustflags: None,
+            rust_lib_extra_rustflags: None,
             rust_watch_dirs: Vec::new(),
             rust_libs: Vec::new(),
             c_shims: Vec::new(),
@@ -675,7 +674,6 @@ impl Linker {
             asm_include_dirs: Vec::new(),
             resource: None,
             resource_built: None,
-            resource_from_rc: None,
             rc: Vec::new(),
             c_compiled: Vec::new(),
             spec: None,
@@ -882,6 +880,15 @@ impl Linker {
         self
     }
 
+    /// `RUSTFLAGS` appended to every `.rust_lib()` sibling build, after that crate's own
+    /// defaults (i386 no-SSE, cnt-rust-lib's `-C no-prepopulate-passes`), which it never
+    /// replaces. For a size-capped image whose siblings would otherwise build at the
+    /// workspace opt-level, e.g. the BIOS freeldr's `-C opt-level=z`. Chainable.
+    pub fn rust_lib_rustflags(mut self, flags: &str) -> Self {
+        self.rust_lib_extra_rustflags = Some(flags.to_string());
+        self
+    }
+
     /// Emit `rerun-if-changed` for extra repo-relative source dirs (path-deps
     /// of the body crate that live in other workspace crates, e.g.
     /// `cmboot-rust/src`). See `rust_watch_dirs`. Chainable.
@@ -1044,20 +1051,6 @@ impl Linker {
     /// (or a configure+rc build) to have produced it.
     pub fn resource_built(mut self, build_rel: &str) -> Self {
         self.resource_built = Some(build_rel.to_string());
-        self
-    }
-
-    /// Compile the `.rc` IN-cargo by replaying cmake's exact `windres`
-    /// invocation from `build-<arch>/compile_commands.json` (flag-exact: the
-    /// full RC_INVOKED / LANGUAGE_* / per-arch define set + `-I` chain), instead
-    /// of reusing a cmake-built `.res` (`resource_built`). Drops the
-    /// `ninja <m>_res` prereq. `rc_rel` is the repo-relative `.rc`; `res_target`
-    /// is the cmake `_res` OBJECT-lib target name (its `CMakeFiles/<res_target>.dir`
-    /// is the disambiguating marker, like `c_from_compile_db`). The `_res` cmake
-    /// target must still exist (to populate compile_commands.json) but its `.res`
-    /// is no longer linked. Mutually exclusive with `resource`/`resource_built`.
-    pub fn resource_from_rc(mut self, rc_rel: &str, res_target: &str) -> Self {
-        self.resource_from_rc = Some((rc_rel.to_string(), res_target.to_string()));
         self
     }
 
@@ -1547,68 +1540,6 @@ impl Linker {
             b.flag("-x").flag("assembler-with-cpp");
             self.emit_objs(&b, &abs);
             println!("cargo:rerun-if-changed={}", abs.display());
-        }
-
-        // ---- Resource (.res) compiled IN-cargo from the .rc -----------
-        // Replay cmake's flag-exact `windres` command (positional in/out, no
-        // `-o`) with the output redirected into OUT_DIR, then link the COFF
-        // `.res` object. Drops the `ninja <m>_res` prereq.
-        if let Some((rc_rel, res_target)) = &self.resource_from_rc {
-            let db_path = self.build_dir.join("compile_commands.json");
-            let dst = self.obj_dir().join("module.rc.res");
-            if !cmake_off_forced() && db_path.exists() {
-                // cmake build present: replay cmake's flag-exact windres.
-                let entries = ccdb_entries(&db_path);
-                let abs = self.repo_root.join(rc_rel);
-                let marker = format!("CMakeFiles/{res_target}.dir");
-                let (dir, cmd) = lookup_cc(&entries, &abs, &marker).unwrap_or_else(|| {
-                    panic!(
-                        "no compile_commands.json windres entry for {} in target {res_target} \
-                         (marker {marker}) — is {res_target} a cmake OBJECT lib over that .rc?",
-                        abs.display()
-                    )
-                });
-                // windres: `... <input.rc> <output.res>` — the output is the LAST
-                // positional token; replace it with our OUT_DIR path, keep all else.
-                let mut args: Vec<String> = shell_words(&cmd);
-                *args.last_mut().expect("empty windres command") =
-                    dst.to_str().expect("utf8 res path").to_string();
-                let status = Command::new(&args[0])
-                    .args(&args[1..])
-                    .current_dir(&dir)
-                    .traced_status()
-                    .unwrap_or_else(|e| panic!("replay windres for {rc_rel}: {e}"));
-                if !status.success() {
-                    panic!("resource_from_rc: windres failed for {rc_rel} (target {res_target})");
-                }
-                println!("cargo:rerun-if-changed={}", abs.display());
-                println!("cargo:rerun-if-changed={}", db_path.display());
-            } else {
-                // cmake-off (WS3): no build dir → use the committed byte-stable .res
-                // (generated by replaying this exact windres command; see
-                // tools/gen_committed_res.py). Convention:
-                // <consumer crate>/data/<rc-stem>-<arch>.rc.res. The cmake path
-                // above is preferred whenever a build dir exists, so the committed
-                // copy can never make a configured build go stale.
-                let stem = Path::new(rc_rel)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_else(|| panic!("bad rc path {rc_rel}"));
-                let committed = self
-                    .manifest_dir
-                    .join(format!("data/{stem}-{}.rc.res", self.arch.name));
-                if !committed.exists() {
-                    panic!(
-                        "cmake-off: resource_from_rc({rc_rel}) needs committed {} \
-                         (regenerate via tools/gen_committed_res.py) or a configured build dir",
-                        committed.display()
-                    );
-                }
-                std::fs::copy(&committed, &dst)
-                    .unwrap_or_else(|e| panic!("stage committed .res {}: {e}", committed.display()));
-                println!("cargo:rerun-if-changed={}", committed.display());
-            }
-            link_arg!(self, "{}", dst.display());
         }
 
         // One windres object per .rc, as cmake links them (wined3d: resource.rc + version.rc).
@@ -2441,6 +2372,11 @@ impl Linker {
                 if crate_name == "cnt-rust-lib" {
                     parts.push("-C no-prepopulate-passes");
                 }
+                if let Some(extra) = self.rust_lib_extra_rustflags.as_deref() {
+                    if self.rust_libs.iter().any(|(name, _, _)| name == crate_name) {
+                        parts.push(extra);
+                    }
+                }
                 if !parts.is_empty() {
                     cmd.env("RUSTFLAGS", parts.join(" "));
                 }
@@ -2771,6 +2707,9 @@ impl Linker {
             // shell32's menuband and recyclebin, wdf01000's usbdex.
             "cardlib_rust" => self.engine_crate("cardlib-rust", &[], true),
             "menuband_rust" => self.engine_crate("menuband-rust", &[], true),
+            // browseui's shellbars object library in Rust, for rshell (browseui's own object
+            // map still instantiates the C++ classes, so browseui keeps compiling those).
+            "shellbars_rust" => self.engine_crate("shellbars-rust", &[], true),
             "recyclebin_rust" => self.engine_crate("recyclebin-rust", &[], true),
             "usbdex_rust" => self.engine_crate("usbdex-rust", &[], true),
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),

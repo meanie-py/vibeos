@@ -69,6 +69,14 @@ def test_sizeof_wants_the_array_not_the_pointer():
     )
 
 
+def test_a_token_in_a_turbofish_restores_as_the_array_type():
+    """inetcomm MimeOleObjectFromMoniker: `sizeof(L"mhtml:")` came back as
+    `size_of::<TOKEN>()`; the value there does not parse, and the body was bought twice."""
+    sealed = seal_wide_literals('n = sizeof(L"ab");')
+    got = unseal_wide_literals("let n = core::mem::size_of::<__RUSTCONV_WIDE_0000__>();", sealed)
+    assert got == "let n = core::mem::size_of::<[u16; 3]>();"
+
+
 def test_a_wide_character_restores_as_one_code_unit():
     sealed = seal_wide_literals("if (c == L'\\\\') return;")
     assert sealed.wides[0].kind == KIND_CHAR

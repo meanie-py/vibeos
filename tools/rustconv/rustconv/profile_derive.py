@@ -418,6 +418,10 @@ class SwitchConst:
     ident: str
     tu: str
     line: int
+    # Inside `#ifdef IDENT` / `#if defined(IDENT)` naming the label itself (msacm32's
+    # `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:`). If nothing defines it, the
+    # compiler never sees the arm -- that is the guard's whole purpose.
+    self_guarded: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -524,6 +528,17 @@ class DerivedProfile:
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+
+
+# reactos/debug.h's `UNIMPLEMENTED_ONCE`: the crate's own UNIMPLEMENTED (whichever debug.h form
+# it has), the first time each call site runs. One generated line in every prelude.
+UNIMPLEMENTED_ONCE_LINE = (
+    "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ "
+    "static __WARNED: ::core::sync::atomic::AtomicBool = "
+    "::core::sync::atomic::AtomicBool::new(false); "
+    "if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) "
+    "{ $crate::UNIMPLEMENTED!() } }}; }"
+)
 
 
 def _is_within(path: Path, root: Path) -> bool:
@@ -2640,7 +2655,14 @@ def find_switch_constants(
                     ):
                         continue
                     text = src[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    found.append(SwitchConst(text, key, v.start_point[0] + 1))
+                    found.append(
+                        SwitchConst(
+                            text,
+                            key,
+                            v.start_point[0] + 1,
+                            self_guarded=_guarded_by_own_definition(node, src, text),
+                        )
+                    )
         tu_found = [c for c in found if c.tu == key]
         tu_found.extend(_macro_switch_constants(src, key, parser))
         found = [c for c in found if c.tu != key]
@@ -3011,6 +3033,25 @@ def _external_prototype_survey(tus: list[Path], closure: Closure) -> PrototypeSu
         tuple(sorted(prototypes)),
         tuple(sorted(external - prototypes - macro_or_enum)),
     )
+
+
+def _guarded_by_own_definition(node, src: bytes, ident: str) -> bool:
+    """True if *node* sits in the TRUE arm of `#ifdef IDENT` / `#if defined(IDENT)`."""
+    pat = re.compile(
+        rf"^\s*#\s*(?:ifdef\s+{re.escape(ident)}\b|if\s+defined\s*\(?\s*{re.escape(ident)}\s*\)?\s*$)"
+    )
+    child, parent = node, node.parent
+    while parent is not None:
+        if parent.type in ("preproc_ifdef", "preproc_if") and child.type not in (
+            "preproc_else",
+            "preproc_elif",
+            "preproc_elifdef",
+        ):
+            head = src[parent.start_byte : parent.end_byte].decode("utf-8", "replace")
+            if pat.match(head.split("\n", 1)[0]):
+                return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def _in_dead_preproc_branch(node, src: bytes) -> bool:
@@ -4484,8 +4525,27 @@ def derive(
                         "alias the result in the prelude.",
                     )
                 )
+    self_guarded = {c.ident for c in switch_consts if c.self_guarded} - {
+        c.ident for c in switch_consts if not c.self_guarded
+    }
     for o in owners:
-        if o.owner_kind == "UNOWNED":
+        if (
+            o.owner_kind == "UNOWNED"
+            and o.ident in self_guarded
+            and o.ident
+            not in {d.split("=", 1)[0] for d in getattr(module, "definitions", []) or []}
+        ):
+            findings.append(
+                Finding(
+                    "warn",
+                    "SWITCH_CONST_SELF_GUARDED",
+                    f"`{o.ident}` is defined nowhere, and every case label naming it sits "
+                    f"inside `#ifdef {o.ident}`/`#if defined({o.ident})`, so the C compiler "
+                    "never sees that arm. The Rust must not have it either: an arm naming "
+                    "an unresolved constant binds everything (§9.112) -- check the output.",
+                )
+            )
+        elif o.owner_kind == "UNOWNED":
             # Per using TU, like SWITCH_CONST_IN_BASE_HEADER: the catch-all arm is in THAT
             # file's match, so it blocks buying that file and nothing else.
             for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
@@ -5790,7 +5850,9 @@ def scaffold_crate(
         # ...and any module that declares a CComModule: cpp_app renders that global as
         # `atl_rust::dll::CComModule` with or without an object map (devmgr's
         # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
-        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
+        # ...and a `_CreatorClass` called directly (shellbars' RSHELL_CBandSite_CreateInstance),
+        # which lowers to atl_rust::dll::creator (cpp_app.lower_creator_class).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule|_CreatorClass)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.
@@ -5958,19 +6020,28 @@ pub extern "C" fn rust_eh_personality() {{}}
             "\npub use kmdf_sys::*;"
         )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
-    reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+    # UNIMPLEMENTED PRINTS under DBG=1, in the form of whichever debug.h the module includes:
+    # reactos/debug.h's `WARNING:  %s at %s:%d is UNIMPLEMENTED!` or wine/debug.h's
+    # `FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`. It was a no-op here until 2026-12-09,
+    # which silenced every scaffolded module's warnings; scan_dropped_prints now refuses that.
+    unimplemented = (
+        "::win32macros_rust::WINE_UNIMPLEMENTED!()"
+        if uses_wine
+        else "::win32macros_rust::UNIMPLEMENTED!()"
+    )
+    reactos_debug = f"""// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
-// win32macros-rust with the other macros. DPRINT is off, but its arguments still
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: they come
+// from win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
-#[macro_export] macro_rules! DPRINT {
-    ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
-}
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
-pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};"""
+#[macro_export] macro_rules! DPRINT {{
+    ($($arg:tt)*) => {{ ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }};
+}}
+#[macro_export] macro_rules! UNIMPLEMENTED {{ () => {{ {unimplemented} }}; }}
+{UNIMPLEMENTED_ONCE_LINE}
+pub use crate::{{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}};"""
     debug_block = (
         """// The wine/debug.h channel (TRACE/ERR/WARN/FIXME): wine's own flag test on the default
 // channel, then ros_dbg_log -- win32macros-rust's WINE_*! macros, which expand HERE (the
@@ -5983,7 +6054,7 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};"""
 #[macro_export] macro_rules! FIXME { ($($arg:tt)*) => { win32macros_rust::WINE_FIXME!($($arg)*) }; }
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
-// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
+// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS debug macros as well.
 """
         + reactos_debug
         if uses_wine

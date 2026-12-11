@@ -631,7 +631,21 @@ def _emit(node: Node) -> tuple[str, str | None]:
             # `Some(ApplyProc)` there, while the bare argument coerces (console's DialogBoxW).
             text = _emit(a)[0]
             callback = i < len(params) and params[i] in _OPTION_TYPES
-            rendered.append(text if a.kind == "cast" or callback else f"(({text}) as _)")
+            # A `void *` slot takes ANY object pointer in C, and macro callers pass a REFERENCE
+            # (`IsEqualIID(riid, &IID_IUnknown)` -> memcmp): `&GUID as _` to `*const c_void`
+            # is E0606, a reference casts only to a pointer to its own type first. A literal
+            # (NULL as `0`) keeps the one-step cast, which infers.
+            void_slot = (
+                i < len(params)
+                and a.kind != "num"
+                and _VOID_PTR.fullmatch(params[i].strip()) is not None
+            )
+            if a.kind == "cast" or callback:
+                rendered.append(text)
+            elif void_slot:
+                rendered.append(f"((({text}) as *const _) as _)")
+            else:
+                rendered.append(f"(({text}) as _)")
         # A call through a struct member (`(*Block->StatusHandler)(..)`, ndis.h's
         # NdisMIndicateStatus; a WIDL `This->lpVtbl->Release(This)`): bindgen types every
         # function-pointer field Option<fn>, and C calling a NULL one is undefined, so
@@ -725,10 +739,16 @@ def _emit(node: Node) -> tuple[str, str | None]:
                 # 64-bit operand on i386 would be wider than size_t, and macros pass counts.
                 # `usize`, the type size_of RETURNS: bindgen's SIZE_T is `c_ulonglong` on
                 # amd64, a different Rust type, and casting to it was `usize * u64`.
+                # But a SIZE_T that came from an explicit `(SIZE_T)` cast IS bindgen's SIZE_T:
+                # symcrypt's SYMCRYPT_ASYM_ALIGN_UP is `((SIZE_T)(p) + 16 - 1) & ~(16 - 1)`,
+                # and casting the mask to usize was `u32 & usize` / `u64 & usize` (E0277) on
+                # every arch. Match the typed side's own Rust type.
+                typed = ta if pa else tb
+                rust_ty = "usize" if "size_of" in typed else "SIZE_T"
                 if pa is None and not _is_integer_literal(a):
-                    ta = _cast_to(ta, None, "usize")
+                    ta = _cast_to(ta, None, rust_ty)
                 if pb is None and not _is_integer_literal(b):
-                    tb = _cast_to(tb, None, "usize")
+                    tb = _cast_to(tb, None, rust_ty)
             return f"({ta} {op} {tb})", known
         return f"({ta} {op} {tb})", None
     if k == "ternary":
@@ -765,6 +785,8 @@ _TYPE_DECL = re.compile(r"^pub type (\w+) = ([^;]+);", re.M)
 
 
 _TREE_SIGS: dict[str, list[str]] = {}
+#: A `void *` parameter as the islands spell it (`*const ::core::ffi::c_void`, `*mut c_void`).
+_VOID_PTR = re.compile(r"\*(?:const|mut)\s+(?:(?:::)?core::ffi::)?c_void")
 _CRATE_SRC: list[Path] = []
 
 

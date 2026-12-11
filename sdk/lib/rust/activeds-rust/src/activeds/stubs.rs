@@ -9,7 +9,7 @@ pub unsafe extern "system" fn PropVariantToAdsType(
     ppAdsValues: *mut PADSVALUE,
     pdwNumValues: PDWORD,
 ) -> HRESULT {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"PropVariantToAdsType".as_ptr());
     E_NOTIMPL
 }
 
@@ -19,13 +19,13 @@ pub unsafe extern "system" fn AdsTypeToPropVariant(
     dwNumValues: DWORD,
     pVariant: *mut VARIANT,
 ) -> HRESULT {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"AdsTypeToPropVariant".as_ptr());
     E_NOTIMPL
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn AdsFreeAdsValues(pAdsValues: PADSVALUE, dwNumValues: DWORD) {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"AdsFreeAdsValues".as_ptr());
 }
 
 #[no_mangle]
@@ -34,7 +34,7 @@ pub unsafe extern "system" fn ADsDecodeBinaryData(
     ppbDestData: *mut PBYTE,
     pdwDestLen: *mut ULONG,
 ) -> HRESULT {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"ADsDecodeBinaryData".as_ptr());
     E_NOTIMPL
 }
 
@@ -85,7 +85,7 @@ pub unsafe extern "system" fn BinarySDToSecurityDescriptor(
     passWord: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"BinarySDToSecurityDescriptor".as_ptr());
     E_NOTIMPL
 }
 
@@ -99,6 +99,6 @@ pub unsafe extern "system" fn SecurityDescriptorToBinarySD(
     passWord: LPCWSTR,
     dwFlags: DWORD,
 ) -> HRESULT {
-    // DbgPrint("ACTIVEDS: %s is unimplemented, please try again later.\n", __FUNCTION__);
+    DbgPrint(c"ACTIVEDS: %s is unimplemented, please try again later.\n".as_ptr(), c"SecurityDescriptorToBinarySD".as_ptr());
     E_NOTIMPL
 }

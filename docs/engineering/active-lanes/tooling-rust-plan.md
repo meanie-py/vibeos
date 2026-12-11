@@ -8,7 +8,52 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-08, overnight 4a run)
+## RESUME HERE (parked 2026-12-10 evening; fleet resumes Friday 12-11 evening)
+
+Nothing uncommitted, nothing only in /tmp, no loops running. Branches, and where each stood
+when parked (confirm with `./vibeos-cli land-status --tip <sha>`, not this list):
+- In the integrator's queue: `noop-check` c16b7c7c401 (gating as 335), then `dispatch-sort`
+  d545c2654c6 (solo; host-jobs total-order sort panic), then `interop-handoff` fabd25e2a07
+  (winedlls3 batch; the bench Windows-launcher handoff now uses retry_interop). If one
+  bounced, fix it and resend.
+- Landed today: 330 (cvc-memory, lint-mem-timings), 331 (oversize-stale + cache-observation),
+  332 (owed-small: `--takeover-from` removed, CRT's call), 333 (kept-only: job-metrics-kept
+  keeps material moves plus compiled cache misses).
+- Parked, KEEP: `memory-scopes` / `memory-scopes-merge` (see the PARKED entry below).
+
+**Next: the 4 GiB rust-floor proposal.** The cache-observation data has been accumulating
+in `/tmp/vibeos-qemu-locks/host/job-metrics-kept.jsonl` (+ `.previous`) since 333 landed
+(~17:00 on 12-10), so Thursday-to-Friday gives the day control-plane asked for. Each
+worktree writes with its own host-jobs, so only lanes that merged master after 333 keep the
+compiled-miss records. Read the per-unit rustc records whose `cache_observation` is
+worker/exited/none_long, take their sampled peaks (server-side rustc included) against
+the 4 GiB floor in admission.rs `estimate_with`, and bring the floor change to
+control-plane as a separate step with that data. Don't touch the floor before then.
+
+**Also next (integrator's mechanism request, 2026-12-11):** give `scan_silent_unimplemented`
+a `--fix` (or a `tools/codegen` command) that rewrites a stale prelude's silent
+`UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }` pair into the form profile_derive emits since
+c680425cb6c: `WINE_UNIMPLEMENTED` for wine/debug.h modules, else `UNIMPLEMENTED`, plus the
+once-guarded `_ONCE` line. Choose Wine vs ReactOS the way profile_derive does. Lanes
+branched before c680425cb6c are red on it (winedlls3/4/6, fex vfw, d3dx9), and the
+integrator is hand-fixing each batch (c0a5b0deb7a, 4c8b1c37b0d) with a one-off script
+(/tmp/claude-1000/s/240783192009/scratchpad/fix_silent_unimpl.py; ask for it if /tmp lost it).
+
+**Also next (integrator bug report, 2026-12-11): `guid_libs_fresh` judges against a
+STALE archive.** In 347 (upstream-sync-d3dx9) `check` called dx10guid-rust/src/defs.rs
+stale against build-*/sdk/lib/dxguid/libdx10guid_c.a built at the PREVIOUS master (check
+only reconfigures). Its fix line (`tools/codegen guid-lib --all --write`) would have
+regenerated 447 → 440 and dropped 7 IIDs the branch's own headers define
+(/tmp/vibeos-cli/20261211-040145-9lmp5h-check-all; fresh after `ninja dx10guid_c`:
+20261211-041337-VsMz4j). Fix: the rule and `guid-lib --write` must REFUSE when the
+reference archive is older than its headers/sources (hard fail "build <lib>_c first",
+or build it), the same class as smoke's stale-media guard. A stale reference must never
+produce a fix instruction.
+
+Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
+upstream-sync-2 landing (the file is not on master).
+
+## Earlier RESUME (2026-12-08, overnight 4a run)
 
 Quest order (user, via control-plane): **4a** = finish the homegrown Python (tests/qemu/cli +
 tools/*.py, not rustconv; pi4/pi5 deferred). Then **4b** = sdk/tools one at a time, each
@@ -136,10 +181,9 @@ against the Python on a real corpus before the Python was deleted.
   outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
   lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
   at 18:00, until merged.
-- **(a) NEXT:** fix_cc_mismatch.py's fixer, then ucrt_tier2_refset.py (it imports
-  export_census.parse_spec). verify_offsets.py and rust_storage_report.py are wired into
-  the gate and the artifact store; survey their callers before choosing. widl_to_rust.py
-  is the widl-to-rust-native lane's.
+- **(a) done, both items of the 12-08 NEXT:** fix_cc_mismatch.py's fixer is
+  `vibeos-lint --fix-cc-mismatch` (13a3e0af168), and ucrt_tier2_refset.py is
+  `tools/codegen ucrt-refset` (below). widl_to_rust.py is the widl-to-rust-native lane's.
 - **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
   an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
   difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
@@ -147,8 +191,67 @@ against the Python on a real corpus before the Python was deleted.
   the gap.
 - **Pre-existing flake, unowned:** vibeos-build `trim::tests::apply_leaves_a_profile_a_cargo_build_holds`
   failed once under host load, 3/3 alone.
-- **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
-  is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
+- **(a) done (2026-12-08):** ucrt_tier2_refset.py -> `tools/codegen ucrt-refset`, and
+  RE-TARGETED at the same time (CRT's decision (b)): the Python could not run since
+  sdk/lib/ucrt was deleted. The reference is now Microsoft's C at Tier 1's REFERENCE_REV,
+  compiled in `.cache/ucrt-ref/<rev>/` with that rev's own CMake flags. The two Rust sides
+  are cargo-built from the cells' crate and RUSTFLAGS, because nothing had produced them
+  since the cargo-cell cutover, so every Tier 2 run since 12-04 graded 11-21 bodies.
+  ucrt-cases reads the refset's `.exports` manifest, not the (now empty) burn-down, under
+  a per-arch floor (`tools/payloads/ucrtdiff/graded-floor`). Proof: the Python run over the
+  SAME reference objects, through a scratch root, gives sha256-identical libucrt_ref.a on
+  all three arches, and libucrt_rust.a / libucrt_ours.a / .refalias / the rerouted ref on
+  i386. export_census.py lost `parse_spec` (its last importer) and is a pure facade.
+  Graded end to end on arm64 (2026-12-09, after 7534da34b18 fixed the LdrShutdownThread
+  FLS walk that had crashed every shard at thread exit): 8 shards, 711 exports, 674 MATCH /
+  31 DIFF / 2 FAULT (the same two _ismbclegal rows as before) / 4 NORUST, 0 NOCASES.
+- **(a) DONE:** rust_storage_report.py is retired. The native `inventory` already had the
+  CLI (`--arch` build scope, bounded summary, exit 2 on incomplete) and disk-optimization.md
+  already pointed at it. The facade's 11 tests, test_rust_storage.py's inventory test and all
+  9 of test_artifact_economics.py now run in Rust (cli_inventory.rs, with economics over a
+  real inventory). The `inventory_measure` op went with its last caller, and the Python
+  door's `inventory` refuses (native-only). scan_sibling_drift.py (an exec facade over
+  `tools/codegen scan-sibling-drift`) is retired with it; its one control is a Rust test.
+- **(a) DONE: ntoskrnl-rust/verify_offsets.py retired, its blocks gated again.** It had
+  not worked for months: the manifest named pre-crate-split paths (every one missing) and it
+  read `build-<arch>` from outside the worktree. `tools/codegen layout-checks` now renders
+  the 15 generated `BEGIN OFFSET CHECKS` blocks from this tree's C too
+  (vibeos_codegen::module_offsets, manifest tools/vibeos-codegen/src/module_offsets.toml).
+  The drift check has a `layout module_offsets` row. Oracle: 14 of 15 committed blocks
+  matched byte for byte. The 15th, fsrtl filelock.rs, had been hand-edited for
+  LOCK_SHARED_RANGE's deliberate `FileObject` extension; that is now `rust_only` in the
+  manifest, with its two asserts hand-written after the block. The Python's silent paths
+  now fail loudly: a manifest struct the file lost, an arm64/amd64 disagreement, and a
+  marker block nobody generates. mm/section.rs's block is `hand_written` (its C type is
+  gone).
+- **(a) NEXT:** widl_to_rust.py is the widl-to-rust-native lane's; nothing else is queued here.
+- **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
+  not 4.
+- **Owed: host-jobs cannot see the rustc that sccache runs (measured 2026-12-10).**
+  Every rustc job in job-metrics had a cache worker the sampler only reached after it
+  exited (EACCES on /proc/<pid>/environ for a zombie, not a permission problem), so the
+  recorded peaks are the CLIENT: <=45 MiB compile, ~200 MiB link. Real wait4 maxrss for the
+  same production compiles without sccache: shell32_rust 1439 MiB, ntkrnl_sys 1222 MiB,
+  ntoskrnl_rust 408, wininet_rust 387. So admission.rs is right to keep the 4 GiB rust
+  floor over a learned profile. Learned crate-class profiles (simulated: ~20x less rust
+  reservation) need exact server-side accounting first: a compiler shim that waits on
+  rustc and records RUSAGE_CHILDREN maxrss by request marker, proven not to perturb
+  sccache's cache key. The profile store itself is fine (bounded, pruned at 7 days), and
+  argv near-duplicates only cost ~0.3 points of hit rate.
+- **PARKED 2026-12-10: per-job MemoryMax scopes** (conformance's idea; control-plane's
+  call). Built on branch `memory-scopes` (e6c45913f24; KEEP it, do not delete), which
+  uses `sudo -n systemd-run --scope` + `setpriv --init-groups`, with a fail-loud preflight.
+  It works outside builds. It cannot reach the jobs it exists for: every build runs
+  under `tools/canon-run.sh`'s `unshare --map-root-user` user namespace (uid_map
+  `0 1000 1`; root files show as uid 65534), where sudo cannot run, so every build job
+  was refused. Options: (a) a helper OUTSIDE the namespace, started by vibeos-cli before
+  canon-run, that scopes a job's pid over a unix socket via `sudo busctl …
+  StartTransientUnit PIDs=[pid]` (canon-run does not unshare PIDs, so the pid is the
+  same). Per-job, no host change, but a privileged daemon on the hot path. (b) one scope
+  around the whole canon-run per build: easy, but a runaway kills the build unattributed.
+  Neither bounds the sccache server's rustc. **Reopen when** earlyoom's journal shows
+  kills of innocent jobs; control-plane is putting (a) to the user.
+- Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
   flipped-drift-queue.md.
 
@@ -208,8 +311,8 @@ Validation evidence:
   final smoke variants. The gate stamp records tree
   `b9fc5dcb2baad142099235f1206cb2322471e548`.
 
-Details: [QEMU/testing ownership and evidence](../qemu-testing-rust-port.md),
-[build migration](../build-infra-rust-plan.md),
+Details: [QEMU/testing ownership and evidence](../qemu-execution-layer.md#native-test-infrastructure-mechanisms),
+[build migration](../build-infra-native.md),
 [native build library](../../../tools/vibeos-build/README.md).
 
 ## Outstanding work, in proposed order

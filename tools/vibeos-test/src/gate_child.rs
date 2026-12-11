@@ -556,6 +556,10 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_ROOT"] = json!(root);
+    let unbuilt = text_lines(&a["extra"]["unbuilt"]);
+    if kind == "lint" && !unbuilt.is_empty() {
+        env["VIBEOS_GATE_UNBUILT"] = json!(unbuilt.join(","));
+    }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
     let console = console(&cp);

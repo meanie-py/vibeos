@@ -181,8 +181,6 @@ DEBUG_STATEMENT_MACROS = frozenset(
         "WINE_FIXME",
         "DPRINT",
         "DPRINT1",
-        "DbgPrint",
-        "DbgPrintEx",
         "UNIMPLEMENTED",
         "UNIMPLEMENTED_ONCE",
     }
@@ -205,6 +203,92 @@ def _kept_rendering(statement: str) -> str | None:
     if match is None:
         return None
     return f"{match.group(1)}!({match.group(2)});"
+
+
+def _statement_rendering(text: str, keep_diagnostics: bool, fn_name: str | None) -> str | None:
+    """What a removed statement becomes in the Rust: the call, a kept macro, or None."""
+    return _call_rendering(text, fn_name) or (_kept_rendering(text) if keep_diagnostics else None)
+
+
+# Exported functions that print in EVERY build -- not DBG macros. They used to sit in
+# DEBUG_STATEMENT_MACROS and were deleted as debug noise: verifier.dll lost both of its
+# unconditional DbgPrints, activeds its six "%s is unimplemented" lines, bmfd three. They
+# are kept as CALLS whatever `keep_diagnostics` says. Value: the format argument's index.
+# KdPrint/OutputDebugString were never droppable, so a body with one already pays.
+ALWAYS_PRINTING_CALLS = {"DbgPrint": 0, "DbgPrintEx": 2}
+
+_RE_CALL_STATEMENT = re.compile(
+    rf"^\s*({'|'.join(sorted(ALWAYS_PRINTING_CALLS, key=len, reverse=True))})\s*\((.*)\)\s*;\s*$",
+    re.S,
+)
+# A C literal whose bytes a Rust c-string spells identically: no `\x` (C reads hex digits
+# greedily, Rust takes exactly two) and no octal escape.
+_RE_PLAIN_C_LITERAL = re.compile(r'^"(?:[^"\\]|\\[nrt"\\\'])*"$')
+_RE_PLAIN_ARG = re.compile(r"^\(*\s*(?:[A-Za-z_]\w*|\d+)\s*\)*$")
+
+
+def _split_call_args(args: str) -> list[str]:
+    """Split a C call's argument list on depth-0 commas, ignoring commas inside string
+    and char literals (a DbgPrint format often has one). Not the same as
+    `_split_top_level` below, which ignores quotes."""
+    parts, depth, cur, quote = [], 0, "", None
+    i = 0
+    while i < len(args):
+        ch = args[i]
+        if quote:
+            cur += ch
+            if ch == "\\" and i + 1 < len(args):
+                cur += args[i + 1]
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote, cur = ch, cur + ch
+        elif ch in "([{":
+            depth, cur = depth + 1, cur + ch
+        elif ch in ")]}":
+            depth, cur = depth - 1, cur + ch
+        elif ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    parts.append(cur.strip())
+    return parts
+
+
+def _call_rendering(statement: str, fn_name: str | None) -> str | None:
+    """`DbgPrint("x %s\\n", Name);` -> `DbgPrint(c"x %s\\n".as_ptr(), Name);`, or None.
+
+    None means "not an always-printing call" OR "one this lowering cannot spell exactly"
+    (a format built from adjacent literals or a macro, an argument with a call or a member
+    access); the caller sends such a body to the model rather than dropping the call.
+    """
+    match = _RE_CALL_STATEMENT.match(statement)
+    if match is None:
+        return None
+    name, fmt_at = match.group(1), ALWAYS_PRINTING_CALLS[match.group(1)]
+    args = _split_call_args(match.group(2))
+    if len(args) <= fmt_at or not _RE_PLAIN_C_LITERAL.match(args[fmt_at]):
+        return None
+    out = []
+    for i, arg in enumerate(args):
+        if i == fmt_at:
+            out.append(f"c{arg}.as_ptr()")
+        elif arg in ("__FUNCTION__", "__func__"):
+            if fn_name is None:
+                return None
+            out.append(f'c"{fn_name}".as_ptr()')
+        elif _RE_PLAIN_ARG.match(arg):
+            out.append(arg)
+        else:
+            return None
+    return f"{name}({', '.join(out)});"
+
+
+def _is_call_statement(statement: str) -> bool:
+    return _RE_CALL_STATEMENT.match(statement) is not None
 
 
 # The only calls allowed *inside* a dropped debug statement's arguments. Wine's
@@ -421,7 +505,10 @@ def _debug_statement_spans(masked: str) -> list[tuple[int, int, str | None]]:
     ``UNIMPLEMENTED;`` form and wine's channel form ``TRACE_(chan)("..")``.
     """
     names = "|".join(
-        re.escape(name) for name in sorted(DEBUG_STATEMENT_MACROS, key=len, reverse=True)
+        re.escape(name)
+        for name in sorted(
+            DEBUG_STATEMENT_MACROS | set(ALWAYS_PRINTING_CALLS), key=len, reverse=True
+        )
     )
     spans: list[tuple[int, int, str | None]] = []
     for match in re.finditer(rf"\b(?:{names})(?![A-Za-z0-9])", masked):
@@ -470,7 +557,7 @@ def _debug_arguments_are_pure(args: str | None) -> bool:
 
 
 def _residual_body(
-    c_body: str, keep_diagnostics: bool = False
+    c_body: str, keep_diagnostics: bool = False, fn_name: str | None = None
 ) -> tuple[str, tuple[str, ...]] | None:
     """Reduce a whole C function definition to its residual statement text.
 
@@ -504,7 +591,12 @@ def _residual_body(
         if not _debug_arguments_are_pure(args):
             return None
         text = " ".join(body[start:end].split())
-        if keep_diagnostics and masked_name_is_kept(body_masked[start:end]):
+        if _is_call_statement(body_masked[start:end]):
+            # Never dropped: rendered as the call, raw (the format string is verbatim).
+            text = body[start:end]
+            if _call_rendering(text, fn_name) is None:
+                return None
+        elif keep_diagnostics and masked_name_is_kept(body_masked[start:end]):
             # Re-emitted verbatim -- raw, since collapsing whitespace would edit the format
             # string -- so it must be a plain `NAME(args);` calling nothing.
             text = body[start:end]
@@ -862,8 +954,7 @@ def _render_item(
     keep_diagnostics: bool = False,
 ) -> str:
     lines = [
-        (_kept_rendering(text) if keep_diagnostics else None) or f"// {text}"
-        for text in dropped_debug
+        _statement_rendering(text, keep_diagnostics, name) or f"// {text}" for text in dropped_debug
     ]
     if statements:
         lines.append(statements)
@@ -910,7 +1001,7 @@ def lower_trivial_c_function(
         # `abi_enforce._find_defs` (it greps `fn <name>`), so the downstream ABI
         # enforcement would silently skip the function. Not worth the shape.
         return None
-    residual_pair = _residual_body(dep.body_text, keep_diagnostics)
+    residual_pair = _residual_body(dep.body_text, keep_diagnostics, dep.name)
     if residual_pair is None:
         return None
     residual, dropped = residual_pair
@@ -1092,7 +1183,7 @@ def verify_trivial_lowering(
     Returns a list of findings; empty means proven.
     """
     findings: list[str] = []
-    residual_pair = _residual_body(dep.body_text, keep_diagnostics)
+    residual_pair = _residual_body(dep.body_text, keep_diagnostics, dep.name)
     if residual_pair is None:
         return ["residual C body is no longer recoverable"]
     residual, dropped = residual_pair
@@ -1106,7 +1197,7 @@ def verify_trivial_lowering(
     # A kept diagnostic is the C statement re-spelled as a macro, not part of the residual
     # the checks below compare: it must be present exactly as rendered, and is then removed.
     for text in dropped:
-        kept = _kept_rendering(text) if keep_diagnostics else None
+        kept = _statement_rendering(text, keep_diagnostics, dep.name)
         if kept is None:
             continue
         if kept not in rust_inner_raw:

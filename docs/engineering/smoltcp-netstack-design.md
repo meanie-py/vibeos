@@ -554,7 +554,7 @@ and AT entity per slot, an address and a default route per lease, the primary's 
   listeners are in the shared set), and only one NIC of netstack's own is driven.
 - Test: `tests/qemu/test_multinic.py` (amd64; netstack's e1000 on 10.0.3.0/24, the 82544GC
   through NDIS on 10.0.2.0/24, the wired link cut and restored over QMP `set_link`). Pi 5:
-  run `20261018-190323-d_9udrc7`, GEM 192.168.1.248 and Wi-Fi 192.168.1.150 leased on one
+  run `20261018-190323-d_9udrc7`, GEM <pi5-lease> and Wi-Fi <pi-wifi-lease> leased on one
   boot, 30/30 and 29/30 host pings.
 
 Bugs the scaffold carried, found by running it: it registered as NDIS 5.0 with the 4.0

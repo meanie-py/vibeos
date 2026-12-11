@@ -4,8 +4,9 @@
 THIS FILE IS NOW A FACADE. The tool is `tools/codegen export-census`
 (vibeos_codegen::export_census), proven byte-identical against this file's last full
 version (902c68ec086) on 16 worktrees' real builds, every mode; running this file execs it
-with the same arguments. Kept here: `parse_spec`, which tools/ucrt_tier2_refset.py
-imports. One deliberate divergence: when two spellings of a backing symbol are both
+with the same arguments. Its last importer (`parse_spec`, for tools/ucrt_tier2_refset.py)
+went native with `tools/codegen ucrt-refset`, so nothing but the exec is left. One
+deliberate divergence: when two spellings of a backing symbol are both
 defined, the census now names the one the spec writes (the symbol the export binds)
 instead of whichever a hash-ordered set yielded first.
 
@@ -69,77 +70,11 @@ USAGE
 from __future__ import annotations
 
 import os
-import re
 import sys
 from pathlib import Path
 from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
-
-# The arches a `-arch=` spec filter can name, and which build each one belongs to. spec2def
-# resolves these; the list mirrors its own, and a name absent here is a spec typo rather than
-# something to pass through silently.
-ARCH_TAGS = {
-    "i386": {"i386", "win32"},
-    "amd64": {"x86_64", "win64"},
-    "arm64": {"arm64", "win64"},
-}
-
-# Tags that are real spec2def arches but no build here. `arm` is 32-bit ARM, which this tree
-# does not target; msvcrt.spec carries a full set of `-arch=arm` C++ ABI thunks for it.
-# Listed rather than tolerated silently, because the alternative to naming them is accepting
-# any tag at all — and a typo'd one would drop its export from every arch's census with
-# nothing to notice.
-UNBUILT_ARCH_TAGS = {"arm"}
-
-
-def parse_spec(path: Path, arch: str) -> dict[str, tuple[str, str]]:
-    """`export name -> (kind, backing symbol)` for one arch.
-
-    Three things here are easy to get wrong, and each one silently inflates or deflates the
-    census rather than failing:
-
-      * `extern` is the ONLY directive whose export name and backing symbol differ —
-        `@ extern _mbctype MSVCRT_mbctype`. For every other directive the trailing word, when
-        present, is the implementation name and the leading word is the export.
-      * the backing symbol comes AFTER the argument list: `@ cdecl time(ptr) MSVCRT_time`.
-        A regex that stops at the first word finds `time`, does not find it in any archive,
-        and files a real Rust export under "unresolved". That inflated one run by 22.
-      * `-arch=` restricts a line to some builds. Ignoring it counts i386's whole x87 and
-        port-IO surface against amd64, which inflated another run by 27.
-    """
-    exports: dict[str, tuple[str, str]] = {}
-    for raw in path.read_text().splitlines():
-        line = raw.split("#")[0].rstrip()
-        m = re.match(
-            r"^\s*(?:@|\d+)\s+(\S+)((?:\s+-\S+)*)\s+(\S+?)\s*(\(.*\))?(?:\s+(\S+))?\s*$", line
-        )
-        if not m:
-            continue
-        directive, flags, name, _args, second = m.groups()
-        am = re.search(r"-arch=(\S+)", flags or "")
-        if am:
-            want = ARCH_TAGS[arch]
-            tags = am.group(1).split(",")
-            # spec2def accepts NEGATED tags — `-arch=!i386` is "every arch but i386" — and
-            # msvcrt.spec uses them for the C++ ABI thunk families. Reading `!i386` as a
-            # positive tag inverts the answer for that whole group.
-            yes = {t for t in tags if not t.startswith("!")}
-            no = {t[1:] for t in tags if t.startswith("!")}
-            known = set().union(*ARCH_TAGS.values()) | UNBUILT_ARCH_TAGS
-            unknown = (yes | no) - known
-            if unknown:
-                sys.exit(f"export_census: {path.name}: unknown -arch= tag(s) {sorted(unknown)}")
-            if no & want:
-                continue
-            if yes and not (yes & want):
-                continue
-        backing = second or name
-        kind = directive
-        if "." in backing:
-            kind = "forward"  # `kernel32.GetLogicalDrives` — the export table names another DLL
-        exports[name] = (kind, backing)
-    return exports
 
 
 def main() -> NoReturn:

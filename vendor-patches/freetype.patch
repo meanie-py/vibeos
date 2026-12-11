@@ -9,7 +9,7 @@
 # FIFTEEN files, every change inside __REACTOS__ (with __REACTOS__ undefined each file is
 # byte-identical to pristine 2.14.3; ~/vibeos-rust-staging/ft-tools/unros.py checks that).
 # The 2.10.4 patch's files, re-derived for 2.14.3 rather than fuzz-applied
-# (docs/engineering/freetype-2.14-plan.md has the per-file account), with two changes:
+# (docs/engineering/archive/freetype-2.14-plan.md has the per-file account), with two changes:
 # - autofit/aflatin2.c left: 2.14 deleted the file (with AUTOFIT2).
 # - config/ftmodule.h joined: it keeps 2.14's three new renderers (sdf, bitmap-sdf, svg) out
 #   of the kernel. src/sdf and src/svg are not vendored at all.

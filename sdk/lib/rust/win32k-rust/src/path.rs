@@ -2,15 +2,45 @@
 // The FORCEINLINE / macro / arch-divergent eng helpers this file calls (FLOATOBJ_*,
 // XFORMOBJ_*, MatrixS2XForm/XFormToMatrix, Coord*/Int*toLP, RECTL_vSetRect/lGet*,
 // GDI_HANDLE_GET_TYPE, DC_pszlViewportExt, IntIsEffectiveWidePen,
-// KeSave/RestoreFloatingPointState, the gef0/1/2 constants) have no callable symbol
-// on one or more arches, so they are reached through plain-cdecl `w32r_*` wrappers in
-// gdi/ntgdi/path_rust_shims.c (reuses the C soft-float / matrix logic instead of
-// reimplementing it). Exported PATH_* keep their path.h ABI (FASTCALL dual-cfg vs
+// KeSave/RestoreFloatingPointState, the gef0/1/2 constants) are reached through the
+// `w32r_*` forwarders below, onto the crate's single Rust port of each (crate::floatobj,
+// crate::coord, ...). They were a C shim, gdi/ntgdi/path_rust_shims.c, until 2026-12-10. Exported PATH_* keep their path.h ABI (FASTCALL dual-cfg vs
 // cdecl). DbgPrint replaces the TRACE debug macro. ~117 mechanical POINT/POINTL +
 // int casts were auto-applied via a rustc-JSON-span fixer; transmute() bridges the
 // layout-identical POINT/POINTL struct-value assignments.
 use win32k_sys::win32k::*;
-extern "C" { fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS; fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void); }
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS { crate::float::KeSaveFloatingPointState(p as _) as _ }
+#[inline(always)] unsafe fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void) { crate::float::KeRestoreFloatingPointState(p as _); }
+#[inline(always)] unsafe fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG) { crate::dib_helpers::RECTL_vSetRect(prcl as _, left as _, top as _, right as _, bottom as _); }
+#[inline(always)] unsafe fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL { crate::coord::DC_pszlViewportExt(pdc as _) as _ }
+#[inline(always)] unsafe fn w32r_pgef(n: i32) -> *mut FLOATOBJ { (match n { 1 => core::ptr::addr_of!(crate::floatobj::gef1), 2 => core::ptr::addr_of!(crate::floatobj::gef2), 16 => core::ptr::addr_of!(crate::floatobj::gef16), _ => core::ptr::addr_of!(crate::floatobj::gef0) }) as *mut FLOATOBJ }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _); }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_bApplyXform(pxo: *mut EXFORMOBJ, iMode: ULONG, cPoints: ULONG, pvOut: PPOINTL, pvIn: PPOINTL) -> BOOL { crate::coord::XFORMOBJ_bApplyXform(pxo as _, iMode as _, cPoints as _, pvOut as _, pvIn as _) as _ }
+#[inline(always)] unsafe fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX) { crate::coord::MatrixToXForm(pxform as _, pmx as _); }
+#[inline(always)] unsafe fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML) { crate::coord::XFormToMatrix(pmx as _, pxform as _); }
+#[inline(always)] unsafe fn w32r_IntIsEffectiveWidePen(pbrLine: PBRUSH) -> BOOL { crate::line::IntIsEffectiveWidePen(pbrLine as _) as _ }
+#[inline(always)] unsafe fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN { crate::coord::IntDPtoLP(pdc as _, ppt as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_ftGdiGetGlyphOutline(pdc: PDC, wch: WCHAR, format: UINT, pgm: LPGLYPHMETRICS, cjBuf: ULONG, pvBuf: PVOID, pmat2: *const MAT2, bIgnoreRotation: BOOL) -> ULONG { crate::freetype::ftGdiGetGlyphOutline(pdc as _, wch as _, format as _, pgm as _, cjBuf as _, pvBuf as _, pmat2 as _, bIgnoreRotation as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Add(pf as _, pf1 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_AddLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Div(pf as _, pf1 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_MulLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL) { crate::floatobj::FLOATOBJ_SetFloat(pf as _, f as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN { crate::floatobj::FLOATOBJ_bConvertToLong(pf as _, pl as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_SetLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_DivLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ) { crate::floatobj::FLOATOBJ_Sub(pf as _, pf2 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL { crate::floatobj::FLOATOBJ_GetFloat(pf as _) as _ }
+#[inline(always)] unsafe fn w32r_SafeProbeForWrite(Address: *mut core::ffi::c_void, Length: u32, Alignment: u32) -> i32 { crate::safe_user_io::SafeProbeForWrite(Address as _, Length as _, Alignment as _) as _ }
+#[inline(always)] unsafe fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(dc as _, points as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT) { crate::coord::CoordLPtoDP(dc as _, pt as _); }
+#[inline(always)] unsafe fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetWidth(rect as _) as _ }
+#[inline(always)] unsafe fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetHeight(rect as _) as _ }
+#[inline(always)] unsafe fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT) { crate::coord::INTERNAL_LPTODP(dc as _, p as _, count as _); }
+#[inline(always)] unsafe fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD { (hobj as usize & GDI_HANDLE_TYPE_MASK as usize) as DWORD }
 use ntkrnl_sys::base::NT_SUCCESS;
 use core::ffi::{c_void, c_uint};
 use core::cmp::min;
@@ -69,46 +99,17 @@ unsafe fn memcpy(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
 }
 
 // Helper functions dropped by rustconv (correct ABI fixed at link if needed).
-extern "C" {
-    fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG);
-    fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL;
-    fn w32r_pgef(n: i32) -> *mut FLOATOBJ;
-    fn w32r_XFORMOBJ_vInit(pxo: *mut XFORMOBJ, pmx: *mut MATRIX);
-    fn w32r_XFORMOBJ_bApplyXform(pxo: *mut XFORMOBJ, iMode: ULONG, cPoints: ULONG, pvOut: PPOINTL, pvIn: PPOINTL) -> BOOL;
-    fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX);
-    fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML);
-    fn w32r_IntIsEffectiveWidePen(pbrLine: PBRUSH) -> BOOL;
-    fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN;
-    fn w32r_ftGdiGetGlyphOutline(pdc: PDC, wch: WCHAR, format: UINT, pgm: LPGLYPHMETRICS, cjBuf: ULONG, pvBuf: PVOID, pmat2: *const MAT2, bIgnoreRotation: BOOL) -> ULONG;
-}
 
 extern "C" {
-    fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ);
-    fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ);
-    fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL);
-    fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN;
-    fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32);
-    fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32);
-    fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ);
-    fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL;
-    fn w32r_SafeProbeForWrite(Address: *mut core::ffi::c_void, Length: u32, Alignment: u32) -> i32;
-    fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL;
     fn DbgPrint(fmt: *const i8, ...);
-    fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT);
     fn GDI_Bezier(Points: *const POINT, count: INT, nPtsOut: *mut INT) -> *mut POINT;
-    fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG;
-    fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG;
     fn cos(x: f64) -> f64;
     fn fabs(x: f64) -> f64;
     fn sin(x: f64) -> f64;
     fn atan2(y: f64, x: f64) -> f64;
     fn ceil(x: f64) -> f64;
     fn floor(x: f64) -> f64;
-    fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT);
     fn sqrt(x: f64) -> f64;
-    fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD;
 }
 // drop_gdiobj_macro_externs: dropped 2 bogus extern decl(s) for GDI-object macro(s): PATH_LockPath, PATH_UnlockPath — these are macros in gdi/eng/<type>.h or gdi/ntgdi/<type>.h, not real fns. Inline-expand via GDIOBJ_* primitives per win32k_translation_prompt.md §6.
 // ---- file-scope preamble (translated) ----
@@ -301,7 +302,9 @@ unsafe fn GdiPathDPtoLP_impl(
     ppt: PPOINT,
     count: INT,
 ) -> BOOL {
-    let mut xo: XFORMOBJ = core::mem::zeroed();
+    // win32k's XFORMOBJ is EXFORMOBJ (a MATRIX*, 8 bytes on 64-bit), not winddi's 4-byte one:
+    // vInit stores the pointer into this local, which overran a 4-byte slot on amd64/arm64.
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
 
     w32r_XFORMOBJ_vInit(
         core::ptr::addr_of_mut!(xo),
@@ -3973,7 +3976,6 @@ pub unsafe extern "system" fn NtGdiWidenPath(hDC: HDC) -> BOOL {
     Ret
 }
 
-
 // ============================================================================
 // ORIGINAL C SOURCE
 // ============================================================================
@@ -7098,7 +7100,6 @@ pub unsafe extern "system" fn NtGdiWidenPath(hDC: HDC) -> BOOL {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
-
 
 // ABI-corrected extern decls — i386 calling-convention must match the
 // definition; a flat extern "C" decl of a stdcall/fastcall fn is UB -> ud2.

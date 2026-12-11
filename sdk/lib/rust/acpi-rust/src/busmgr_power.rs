@@ -46,7 +46,7 @@ fn ACPI_FAILURE(s: ACPI_STATUS) -> bool {
 
 // ---- ACPI D-state #defines (actypes.h), same values bus.rs uses. ----
 const ACPI_STATE_D0: c_int = 0; // (UINT8) 0     actypes.h:633
-const ACPI_STATE_D3: c_int = 3; // (UINT8) 3     actypes.h:636
+const ACPI_STATE_D3_HOT: c_int = 3; // (UINT8) 3     actypes.h:636
 const ACPI_STATE_UNKNOWN: c_int = 0xFF; // (UINT8) 0xFF  actypes.h:622
 
 // ---- Power-resource state #defines (defined in busmgr/power.c itself, kept). ----
@@ -370,7 +370,7 @@ unsafe fn acpi_power_off_device(handle: ACPI_HANDLE, dev: *mut acpi_device) -> c
     }
 
     /* Update the power resource's _device_ power state */
-    (*(*resource).device).power.state = ACPI_STATE_D3;
+    (*(*resource).device).power.state = ACPI_STATE_D3_HOT;
 
     ACPI_DEBUG_PRINT!();
 
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn acpi_power_get_inferred_state(device: *mut acpi_device)
      * required for a given D-state are 'on'.
      */
     i = ACPI_STATE_D0;
-    while i < ACPI_STATE_D3 {
+    while i < ACPI_STATE_D3_HOT {
         list = &mut (*device).power.states[i as usize].resources;
         if (*list).count < 1 {
             i += 1;
@@ -575,7 +575,7 @@ pub unsafe extern "C" fn acpi_power_get_inferred_state(device: *mut acpi_device)
         i += 1;
     }
 
-    (*device).power.state = ACPI_STATE_D3;
+    (*device).power.state = ACPI_STATE_D3_HOT;
 
     0
 }
@@ -587,11 +587,11 @@ pub unsafe extern "C" fn acpi_power_transition(device: *mut acpi_device, state: 
     let mut tl: *mut acpi_handle_list = core::ptr::null_mut(); /* Target Resources */
     let mut i: u32 = 0;
 
-    if device.is_null() || (state < ACPI_STATE_D0) || (state > ACPI_STATE_D3) {
+    if device.is_null() || (state < ACPI_STATE_D0) || (state > ACPI_STATE_D3_HOT) {
         return -1;
     }
 
-    if ((*device).power.state < ACPI_STATE_D0) || ((*device).power.state > ACPI_STATE_D3) {
+    if ((*device).power.state < ACPI_STATE_D0) || ((*device).power.state > ACPI_STATE_D3_HOT) {
         return -15;
     }
 
@@ -711,7 +711,7 @@ pub unsafe extern "C" fn acpi_power_add(device: *mut acpi_device) -> c_int {
             (*device).power.state = ACPI_STATE_D0;
         }
         ACPI_POWER_RESOURCE_STATE_OFF => {
-            (*device).power.state = ACPI_STATE_D3;
+            (*device).power.state = ACPI_STATE_D3_HOT;
         }
         _ => {
             (*device).power.state = ACPI_STATE_UNKNOWN;
