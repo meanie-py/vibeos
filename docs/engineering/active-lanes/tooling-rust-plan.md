@@ -8,7 +8,32 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-08, overnight 4a run)
+## RESUME HERE (parked 2026-12-10 evening; fleet resumes Friday 12-11 evening)
+
+Nothing uncommitted, nothing only in /tmp, no loops running. Branches, and where each stood
+when parked (confirm with `./vibeos-cli land-status --tip <sha>`, not this list):
+- In the integrator's queue: `noop-check` c16b7c7c401 (gating as 335), then `dispatch-sort`
+  d545c2654c6 (solo; host-jobs total-order sort panic), then `interop-handoff` fabd25e2a07
+  (winedlls3 batch; the bench Windows-launcher handoff now uses retry_interop). If one
+  bounced, fix it and resend.
+- Landed today: 330 (cvc-memory, lint-mem-timings), 331 (oversize-stale + cache-observation),
+  332 (owed-small: `--takeover-from` removed, CRT's call), 333 (kept-only: job-metrics-kept
+  keeps material moves plus compiled cache misses).
+- Parked, KEEP: `memory-scopes` / `memory-scopes-merge` (see the PARKED entry below).
+
+**Next: the 4 GiB rust-floor proposal.** The cache-observation data has been accumulating
+in `/tmp/vibeos-qemu-locks/host/job-metrics-kept.jsonl` (+ `.previous`) since 333 landed
+(~17:00 on 12-10), so Thursday-to-Friday gives the day control-plane asked for. Each
+worktree writes with its own host-jobs, so only lanes that merged master after 333 keep the
+compiled-miss records. Read the per-unit rustc records whose `cache_observation` is
+worker/exited/none_long, take their sampled peaks (server-side rustc included) against
+the 4 GiB floor in admission.rs `estimate_with`, and bring the floor change to
+control-plane as a separate step with that data. Don't touch the floor before then.
+
+Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
+upstream-sync-2 landing (the file is not on master).
+
+## Earlier RESUME (2026-12-08, overnight 4a run)
 
 Quest order (user, via control-plane): **4a** = finish the homegrown Python (tests/qemu/cli +
 tools/*.py, not rustconv; pi4/pi5 deferred). Then **4b** = sdk/tools one at a time, each
