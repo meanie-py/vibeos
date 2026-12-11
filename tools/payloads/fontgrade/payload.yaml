@@ -2,7 +2,7 @@
 #
 # Font rendering regresses silently: the smoke marker proves explorer started, not that a
 # glyph came out right. This is the before/after grade for a FreeType bump
-# (docs/engineering/freetype-2.14-plan.md): gdi32 (CreateFontIndirect, GetGlyphOutline,
+# (docs/engineering/archive/freetype-2.14-plan.md): gdi32 (CreateFontIndirect, GetGlyphOutline,
 # GetTextExtentPoint, GetKerningPairs, AddFontResource), fontext and uxtheme apitests,
 # plus Wine's gdi32 (font.c lives there) and uxtheme suites. Run it on the tree before
 # the change and after, and diff the [APITEST:...] lines; a pass count that drops is a

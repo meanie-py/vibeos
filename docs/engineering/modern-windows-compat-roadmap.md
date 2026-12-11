@@ -581,7 +581,7 @@ runs it.
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources
   that branch on the version. Last, because a program that sees 10.0 stops taking its
-  XP fallback. The audit is done (`version-flip-audit.md`, 2026-10-17): we report 5.2 build
+  XP fallback. The audit is done (`archive/version-flip-audit.md`, 2026-10-17): we report 5.2 build
   3790 today; 11 checks break at 10.0, starting with three `& 0x3FFF` build masks that turn
   22000 into 5616, and ntdll records the LOWEST supportedOS GUID, which cannot answer the
   manifest rule. **Phases 1-2 done 2026-10-17** (inert at 5.2): the version-independent
@@ -869,7 +869,7 @@ ntoskrnl work, and it's mostly the sandbox.
 
 ### The sandbox: the contract, not Windows' internals
 
-Progress, step by step: [chrome-sandbox-quest.md](chrome-sandbox-quest.md).
+Progress, step by step: [chrome-sandbox-quest.md](active-lanes/chrome-sandbox-quest.md).
 
 Chrome's sandbox has the same shape on Windows and Linux: a privileged **broker** plus a
 restricted **target**, with blocked calls forwarded to the broker. **Chrome writes the

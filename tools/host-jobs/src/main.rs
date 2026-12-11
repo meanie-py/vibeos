@@ -585,10 +585,19 @@ impl Broker {
             .sum();
         let reserve = non_negative("VIBEOS_HOST_JOB_LAND_RESERVE", self.slots / 2)?;
         // Nested tickets first: their parents already hold grants and wait on them.
-        rows.sort_by_key(|r| {
+        //
+        // ONE clock reading, and each key computed ONCE. The key used to call `now()` per
+        // comparison, so a ticket crossing the 120 s aging line mid-sort (its rank drops
+        // to 0) had two different keys inside one sort. That is not a total order, and the
+        // std sort panics on it ("does not correctly implement a total order"): an
+        // upstream-sync arm64 build lost amstream's spec2def that way on 2026-12-10
+        // (/tmp/vibeos-cli/20261210-131625-pm6otG-build-arm64). Cached keys also make the
+        // order immune to any other live state a future key might read.
+        let sorted_at = now();
+        rows.sort_by_cached_key(|r| {
             (
                 !is_nested(&r.4),
-                effective_rank(r.2, r.1, now()),
+                effective_rank(r.2, r.1, sorted_at),
                 r.1,
                 r.0.clone(),
             )

@@ -140,14 +140,8 @@ pub fn provisioning_gaps(root: &Path, arch: &str) -> Vec<String> {
     if !p.exists() {
         gaps.push(format!("missing {} -> mkramdisk fails with \"payload 'kmtest': src missing\"\n    fix: bash tools/payloads/kmtest/build.sh {arch}",p.display()));
     }
-    if arch == "arm64" {
-        for name in ["QEMU_EFI.fd", "efivars.fd"] {
-            let p = root.join("qemu").join(name);
-            if !p.exists() {
-                gaps.push(format!("missing {} (gitignored firmware blob)\n    fix: cp <main-checkout>/qemu/{name} {}",p.display(),p.display()));
-            }
-        }
-    }
+    // Firmware is provisioned from the pinned store (crate::firmware), not hand-copied.
+    gaps.extend(crate::firmware::gaps_for(root, arch));
     gaps
 }
 /// Intentional tightening: even a payload-bearing image must prove current source.

@@ -75,7 +75,7 @@ static ULONG STDMETHODCALLTYPE d3d11_texture1d_AddRef(ID3D11Texture1D *iface)
 
     if (refcount == 1)
     {
-        ID3D11Device2_AddRef(texture->device);
+        ID3D11Device5_AddRef(texture->device);
         wined3d_texture_incref(texture->wined3d_texture);
     }
 
@@ -91,11 +91,11 @@ static ULONG STDMETHODCALLTYPE d3d11_texture1d_Release(ID3D11Texture1D *iface)
 
     if (!refcount)
     {
-        ID3D11Device2 *device = texture->device;
+        ID3D11Device5 *device = texture->device;
         wined3d_texture_decref(texture->wined3d_texture);
         /* Release the device last, it may cause the wined3d device to be
          * destroyed. */
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     return refcount;
@@ -272,7 +272,7 @@ static void STDMETHODCALLTYPE d3d10_texture1d_GetDevice(ID3D10Texture1D *iface, 
 
     TRACE("iface %p, device %p.\n", iface, device);
 
-    ID3D11Device2_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
+    ID3D11Device5_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d10_texture1d_GetPrivateData(ID3D10Texture1D *iface,
@@ -461,7 +461,7 @@ HRESULT d3d_texture1d_create(struct d3d_device *device, const D3D11_TEXTURE1D_DE
     wined3d_desc.format = wined3dformat_from_dxgi_format(desc->Format);
     wined3d_desc.multisample_type = WINED3D_MULTISAMPLE_NONE;
     wined3d_desc.multisample_quality = 0;
-    wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage);
+    wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage, desc->MiscFlags);
     wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11(desc->BindFlags, desc->MiscFlags);
     wined3d_desc.access = wined3d_access_from_d3d11(desc->Usage,
             desc->Usage == D3D11_USAGE_DEFAULT ? 0 : desc->CPUAccessFlags);
@@ -472,8 +472,6 @@ HRESULT d3d_texture1d_create(struct d3d_device *device, const D3D11_TEXTURE1D_DE
 
     if (desc->MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE)
         flags |= WINED3D_TEXTURE_CREATE_GET_DC;
-    if (desc->MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
-        flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
 
     wined3d_mutex_lock();
     if (FAILED(hr = wined3d_texture_create(device->wined3d_device, &wined3d_desc,
@@ -501,7 +499,7 @@ HRESULT d3d_texture1d_create(struct d3d_device *device, const D3D11_TEXTURE1D_DE
     }
     wined3d_mutex_unlock();
 
-    ID3D11Device2_AddRef(texture->device = &device->ID3D11Device2_iface);
+    ID3D11Device5_AddRef(texture->device = &device->ID3D11Device5_iface);
 
     TRACE("Created texture %p.\n", texture);
     *out = texture;
@@ -556,7 +554,7 @@ static ULONG STDMETHODCALLTYPE d3d11_texture2d_AddRef(ID3D11Texture2D *iface)
 
     if (refcount == 1)
     {
-        ID3D11Device2_AddRef(texture->device);
+        ID3D11Device5_AddRef(texture->device);
         wined3d_texture_incref(texture->wined3d_texture);
         if (texture->swapchain)
             wined3d_swapchain_incref(texture->swapchain);
@@ -574,7 +572,7 @@ static ULONG STDMETHODCALLTYPE d3d11_texture2d_Release(ID3D11Texture2D *iface)
 
     if (!refcount)
     {
-        ID3D11Device2 *device = texture->device;
+        ID3D11Device5 *device = texture->device;
         if (texture->swapchain)
             wined3d_swapchain_decref(texture->swapchain);
         /* Releasing the texture may free the d3d11 object, so do not access it
@@ -582,7 +580,7 @@ static ULONG STDMETHODCALLTYPE d3d11_texture2d_Release(ID3D11Texture2D *iface)
         wined3d_texture_decref(texture->wined3d_texture);
         /* Release the device last, it may cause the wined3d device to be
          * destroyed. */
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     return refcount;
@@ -773,7 +771,7 @@ static void STDMETHODCALLTYPE d3d10_texture2d_GetDevice(ID3D10Texture2D *iface, 
 
     TRACE("iface %p, device %p.\n", iface, device);
 
-    ID3D11Device2_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
+    ID3D11Device5_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d10_texture2d_GetPrivateData(ID3D10Texture2D *iface,
@@ -932,8 +930,8 @@ static BOOL is_gdi_compatible_texture(const D3D11_TEXTURE2D_DESC *desc)
 
 static BOOL validate_texture2d_desc(const D3D11_TEXTURE2D_DESC *desc, D3D_FEATURE_LEVEL feature_level)
 {
-    if (!validate_d3d11_resource_access_flags(D3D11_RESOURCE_DIMENSION_TEXTURE2D,
-            desc->Usage, desc->BindFlags, desc->CPUAccessFlags, feature_level))
+    if (!validate_d3d11_resource_flags(D3D11_RESOURCE_DIMENSION_TEXTURE2D,
+            desc->Usage, desc->BindFlags, desc->CPUAccessFlags, desc->MiscFlags, feature_level))
         return FALSE;
 
     if (desc->MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE
@@ -1003,7 +1001,7 @@ HRESULT d3d_texture2d_create(struct d3d_device *device, const D3D11_TEXTURE2D_DE
         wined3d_desc.format = wined3dformat_from_dxgi_format(desc->Format);
         wined3d_desc.multisample_type = desc->SampleDesc.Count > 1 ? desc->SampleDesc.Count : WINED3D_MULTISAMPLE_NONE;
         wined3d_desc.multisample_quality = desc->SampleDesc.Quality;
-        wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage);
+        wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage, desc->MiscFlags);
         wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11(desc->BindFlags, desc->MiscFlags);
         wined3d_desc.access = wined3d_access_from_d3d11(desc->Usage,
                 desc->Usage == D3D11_USAGE_DEFAULT ? 0 : desc->CPUAccessFlags);
@@ -1016,8 +1014,6 @@ HRESULT d3d_texture2d_create(struct d3d_device *device, const D3D11_TEXTURE2D_DE
 
         if (desc->MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE)
             flags |= WINED3D_TEXTURE_CREATE_GET_DC;
-        if (desc->MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
-            flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
 
         if (FAILED(hr = wined3d_texture_create(device->wined3d_device, &wined3d_desc,
                 desc->ArraySize, levels, flags, (struct wined3d_sub_resource_data *)data,
@@ -1046,7 +1042,7 @@ HRESULT d3d_texture2d_create(struct d3d_device *device, const D3D11_TEXTURE2D_DE
     }
     wined3d_mutex_unlock();
 
-    ID3D11Device2_AddRef(texture->device = &device->ID3D11Device2_iface);
+    ID3D11Device5_AddRef(texture->device = &device->ID3D11Device5_iface);
 
     TRACE("Created texture %p.\n", texture);
     *out = texture;
@@ -1106,7 +1102,7 @@ static ULONG STDMETHODCALLTYPE d3d11_texture3d_AddRef(ID3D11Texture3D *iface)
 
     if (refcount == 1)
     {
-        ID3D11Device2_AddRef(texture->device);
+        ID3D11Device5_AddRef(texture->device);
         wined3d_texture_incref(texture->wined3d_texture);
     }
 
@@ -1131,12 +1127,12 @@ static ULONG STDMETHODCALLTYPE d3d11_texture3d_Release(ID3D11Texture3D *iface)
 
     if (!refcount)
     {
-        ID3D11Device2 *device = texture->device;
+        ID3D11Device5 *device = texture->device;
 
         wined3d_texture_decref(texture->wined3d_texture);
         /* Release the device last, it may cause the wined3d device to be
          * destroyed. */
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     return refcount;
@@ -1294,7 +1290,7 @@ static void STDMETHODCALLTYPE d3d10_texture3d_GetDevice(ID3D10Texture3D *iface, 
 
     TRACE("iface %p, device %p.\n", iface, device);
 
-    ID3D11Device2_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
+    ID3D11Device5_QueryInterface(texture->device, &IID_ID3D10Device, (void **)device);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d10_texture3d_GetPrivateData(ID3D10Texture3D *iface,
@@ -1468,7 +1464,7 @@ static HRESULT d3d_texture3d_init(struct d3d_texture3d *texture, struct d3d_devi
     wined3d_desc.format = wined3dformat_from_dxgi_format(desc->Format);
     wined3d_desc.multisample_type = WINED3D_MULTISAMPLE_NONE;
     wined3d_desc.multisample_quality = 0;
-    wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage);
+    wined3d_desc.usage = wined3d_usage_from_d3d11(desc->Usage, desc->MiscFlags);
     wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11(desc->BindFlags, desc->MiscFlags);
     wined3d_desc.access = wined3d_access_from_d3d11(desc->Usage,
             desc->Usage == D3D11_USAGE_DEFAULT ? 0 : desc->CPUAccessFlags);
@@ -1478,9 +1474,6 @@ static HRESULT d3d_texture3d_init(struct d3d_texture3d *texture, struct d3d_devi
     wined3d_desc.size = 0;
 
     levels = desc->MipLevels ? desc->MipLevels : wined3d_log2i(max(max(desc->Width, desc->Height), desc->Depth)) + 1;
-
-    if (desc->MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
-        flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
 
     if (FAILED(hr = wined3d_texture_create(device->wined3d_device, &wined3d_desc,
             1, levels, flags, (struct wined3d_sub_resource_data *)data, texture,
@@ -1506,7 +1499,7 @@ static HRESULT d3d_texture3d_init(struct d3d_texture3d *texture, struct d3d_devi
     wined3d_mutex_unlock();
     texture->desc.MipLevels = levels;
 
-    ID3D11Device2_AddRef(texture->device = &device->ID3D11Device2_iface);
+    ID3D11Device5_AddRef(texture->device = &device->ID3D11Device5_iface);
 
     return S_OK;
 }

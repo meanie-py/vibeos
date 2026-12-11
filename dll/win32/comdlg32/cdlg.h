@@ -33,7 +33,6 @@ extern CRITICAL_SECTION COMDLG32_OpenFileLock DECLSPEC_HIDDEN;
 extern HANDLE COMDLG32_hActCtx;
 
 void	COMDLG32_SetCommDlgExtendedError(DWORD err);
-LPVOID	COMDLG32_AllocMem(int size) __WINE_ALLOC_SIZE(1);
 
 /* Find/Replace local definitions */
 

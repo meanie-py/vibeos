@@ -2384,7 +2384,9 @@ def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, mon
         '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
     )
     out = port._flip_cell_build_rs(build_rs, state, new)
-    assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    assert (
+        '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    )
     assert out.count('.rust_staticlib("js-rust")') == 1
     assert '&["x.o", "body", "engine:uuid"]' in out
     assert "body_rustflags" not in out
@@ -3319,6 +3321,27 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
 
 
+def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeypatch):
+    """crypt32's `port derive --layout-define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS`: the derive
+    that has to honour it runs before the stem is known (an un-renamed module), so the set is
+    looked up by module_dir -- keyed by stem alone it silently came back empty."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    mod = tmp_path / "dll" / "win32" / "m"
+    mod.mkdir(parents=True)
+    st = {"stem": "m", "module_dir": "dll/win32/m", "target": "m", "stages": [],
+          "layout_keep": ["X_HAS_EXTRA_FIELDS"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
+    assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "m", None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "other", None) == frozenset()
+    assert port._layout_keep(mod, None, "m") == {"X_HAS_EXTRA_FIELDS"}
+    other = tmp_path / "dll" / "win32" / "n"
+    other.mkdir()
+    assert port._layout_keep(other, None, None) == frozenset()
+
+
 def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     old = SCRIPT.replace(
         '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',
@@ -3334,3 +3357,37 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
     port.upsert_profile_arm(new, arm, "alpha")
     assert "WARNING" not in capsys.readouterr().err
+
+
+def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
+    # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
+    # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
+    from types import SimpleNamespace
+
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text(
+        'if (t == streamtypeVIDEO) f(); /* inCommentOnly */ s = "inStringOnly";\n'
+    )
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text("")
+    asked: list[list[str]] = []
+
+    def fake(repo, tu, names):
+        asked.append(sorted(names))
+        fact = SimpleNamespace(
+            name="streamtypeVIDEO", value=0x73646976, c_type="DWORD|unsigned long", literal=None
+        )
+        return SimpleNamespace(facts=[fact], unresolved={})
+
+    monkeypatch.setattr(sdk_facts, "resolve", fake)
+    monkeypatch.setattr(port, "_island_constants", lambda state: set())
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "usermode": True}
+    left = port._resolve_facts(state, prelude, ["streamtypeVIDEO", "inCommentOnly", "inStringOnly"])
+    assert asked == [["streamtypeVIDEO"]]
+    assert left == ["inCommentOnly", "inStringOnly"]
+    assert "streamtypeVIDEO" in prelude.read_text()

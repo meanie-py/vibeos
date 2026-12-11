@@ -486,7 +486,28 @@ _REACTOS_IF = re.compile(
 )
 
 
-def _resolve_reactos_conditionals(text: str) -> str:
+_INT_IF = re.compile(r"^\s*(\w+)\s*(==|!=|>=|<=|>|<)\s*(\d+)\s*$")
+
+
+def int_defines(definitions: list[str]) -> dict[str, int]:
+    """`-DNAME=<int>` / `NAME=<int>` compile definitions, as a name -> value map."""
+    out: dict[str, int] = {}
+    for d in definitions:
+        m = re.fullmatch(r"(?:-D)?(\w+)=(\d+)", d.strip())
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def _decide_int_if(rest: str, defines: dict[str, int]) -> bool | None:
+    m = _INT_IF.match(rest)
+    if not m or m.group(1) not in defines:
+        return None
+    a, op, b = defines[m.group(1)], m.group(2), int(m.group(3))
+    return {"==": a == b, "!=": a != b, ">=": a >= b, "<=": a <= b, ">": a > b, "<": a < b}[op]
+
+
+def _resolve_reactos_conditionals(text: str, defines: dict[str, int] | None = None) -> str:
     """Decide `__REACTOS__` conditionals, the one macro every compile in the tree defines.
 
     A Wine source keeps ReactOS's local changes under `#ifdef __REACTOS__`. Inside a vtbl
@@ -495,14 +516,34 @@ def _resolve_reactos_conditionals(text: str) -> str:
     which counted as an extra slot. Live arms keep their text; dead arms and the directives
     themselves become blank lines, so line numbers are unchanged. A conditional on anything
     else is left as it is (and refused below, if it sits inside a table).
+
+    `defines` adds the module's own integer compile definitions, decided as `#if NAME op N`:
+    d3dx9's ID3DXEffect table carries `#if D3DX_SDK_VERSION >= 26` slots, and the cell's
+    `-DD3DX_SDK_VERSION=36` settles them exactly as its compile does. Only that one shape;
+    anything compound stays undecided.
     """
     out: list[str] = []
     stack: list[bool | None] = []  # True: this arm is live; False: dead; None: undecided
+    # A directive's own comment, which may run onto later lines: devenum's mediacatenum.c has
+    # `#ifdef __REACTOS__ /* parent is used ... needs\n  KEY_CREATE_SUB_KEY ... */`. Compared
+    # with the comment attached, the arm stayed undecided, both `if (` heads reached
+    # tree-sitter, and every table after it was lost (three COM objects with no methods).
+    # While it runs, a continuation line follows its directive: blanked when that was decided.
+    in_comment = False
     for line in text.split("\n"):
+        if in_comment:
+            in_comment = "*/" not in line
+            out.append("" if out[-1] == "" else line)
+            continue
         m = _PP_LINE.match(line)
         dead = any(a is False for a in stack)
         if m:
-            kind, rest = m.group(1), m.group(2).strip()
+            kind, rest = m.group(1), m.group(2)
+            rest = re.sub(r"/\*.*?\*/", " ", rest)
+            if "/*" in rest:
+                rest = rest[: rest.index("/*")]
+                in_comment = True
+            rest = rest.split("//", 1)[0].strip()
             decided: bool | None = None
             if kind == "ifdef" and rest == "__REACTOS__":
                 decided = True
@@ -510,6 +551,8 @@ def _resolve_reactos_conditionals(text: str) -> str:
                 decided = False
             elif kind == "if" and (r := _REACTOS_IF.match(rest)):
                 decided = not r.group("neg")
+            elif kind == "if" and defines:
+                decided = _decide_int_if(rest, defines)
             if kind in ("if", "ifdef", "ifndef"):
                 stack.append(decided)
                 out.append("" if decided is not None else line)
@@ -590,6 +633,7 @@ def find_vtbl_tables(
     rust_sources: list[Path] | None = None,
     c_headers: list[Path] | None = None,
     resolver: FieldOrderResolver | None = None,
+    defines: dict[str, int] | None = None,
 ) -> list[VtblTable]:
     """Every file-scope `static const <X>Vtbl <Name> = { .. };` table in `c_path`.
 
@@ -612,7 +656,7 @@ def find_vtbl_tables(
         arch=arch, rust_sources=rust_sources, c_headers=c_headers
     )
 
-    text = _resolve_reactos_conditionals(_read(c_path))
+    text = _resolve_reactos_conditionals(_read(c_path), defines)
     aliases = vtbl_aliases(text)
     src = text.encode()
     tree = _ts_parse(src)

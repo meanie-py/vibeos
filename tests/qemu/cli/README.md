@@ -686,7 +686,7 @@ direct-land gates identify their children as integration work.
 submitting launcher. Detached integration work stays visible after its agent
 pauses. The old FIFO/shadow display applies only to legacy reservations, not the
 new enforced job priorities. See
-[host job scheduling](../../../docs/engineering/host-job-scheduling.md).
+[host job scheduling](../../../docs/engineering/build-system.md#host-job-scheduling).
 
 ### `boot --arch X --until M [--fail-on RE]`
 Raw fast boot, **no staleness gate**, but reuses smoke's *exact* arch-config so
@@ -825,7 +825,7 @@ pinned media and private writable attempt images. CPU topology is preserved.
 `run --gdb` restores stopped for one debugger session. Failed windows preserve
 logs, CPU state and a failure checkpoint when QEMU remains available. This is
 checkpoint retry, not deterministic replay. Capture requires TCG and isolates
-outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-checkpoint-debugging.md)
+outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-execution-layer.md#durable-checkpoints)
 for supported configurations, verification and debugger limitations.
 
 ### `host-clock [--seconds 65] [--fix-wsl]` — clock-step evidence
@@ -833,7 +833,7 @@ for supported configurations, verification and debugger limitations.
 Samples wall time against monotonic time and saves the raw readings. A step over
 50 ms fails. `--fix-wsl` disables competing Linux NTP only after proving Hyper-V
 implicit synchronization is active; it never changes a native host's time setup.
-This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-clock.md).
+This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-setup.md#host-clock-stability-on-wsl).
 
 ### `rr {record|replay|verify|list|info}` — deterministic re-execution of one boot
 
@@ -936,7 +936,7 @@ no full prune overlaps it): a closed lane can be pruned while the fleet works. I
 target's checked-out CLI predates `WORKTREE_LOCKS` it says so and locks the whole
 host instead; merging master there fixes it. Raw builds and QEMUs, which hold no
 lock, are rechecked before every directory either way.
-See [storage/retention rollout](../../../docs/engineering/rust-output-retention-plan.md).
+See [storage/retention rollout](../../../docs/engineering/disk-optimization.md#reducing-private-build-output-retention-plan).
 
 `--runs` drops CLI run dirs (`/tmp/vibeos-cli`, one per command, never deleted
 before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
@@ -1177,7 +1177,7 @@ timings; concurrent durations overlap and must not be summed as elapsed time.
 They include subprocess-internal waits, but not fleet acquisition outside the
 subprocess. Rust cache statistics also preserve `non_cacheable`,
 `non_cacheable_reasons`, `cache_errors`, and `compilations`; zero requests is not
-evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-reuse-plan.md)
+evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-system.md#build-reuse-and-invalidation-plan-2026-09)
 for the remaining measurement and invalidation work.
 
 ---

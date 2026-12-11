@@ -54,7 +54,7 @@ core::arch::asm!("", options(nostack));  // barrier
 
 **Why this works:** Rust's `asm!` without the `nomem` option (our case) defaults to "may read and write memory." This prevents LLVM from reordering the extern call past the barriers or proving it has no observable effects. The `nostack` option just says we don't push/pop the stack — it does NOT imply `nomem`.
 
-**Verification:** The emitted LLVM IR should show the asm barriers as `call void asm sideeffect ""` with memory clobbers. Check with `--emit=llvm-ir` on each architecture. A post-build verification script (`tools/verify_sacred_primitives.sh`) greps `objdump -d` output to confirm `KfRaiseIrql`/`KfLowerIrql`/`KeAcquireSpinLock` calls survive in the final binary.
+**Verification:** The emitted LLVM IR should show the asm barriers as `call void asm sideeffect ""` with memory clobbers. Check with `--emit=llvm-ir` on each architecture. The `sacred_primitives` binary lint greps `objdump -d` output to confirm `KfRaiseIrql`/`KfLowerIrql`/`KeAcquireSpinLock` calls survive in the final binary.
 
 ### Spinlock Acquire/Release
 
@@ -271,13 +271,16 @@ Priority targets for `captures(none)` protection:
 ### Phase 7: Remove Shims — NOT STARTED
 Depends on Phase 6 completion per subsystem.
 
-## Current State (as of 2026-03-28)
+## Current State (re-verified 2026-12-10)
 
-**Guard infrastructure reverted.** The write_volatile sweep, RAII guards, Result patterns, and ABI unification were all reverted because they destabilized CGU partitioning and caused boot-blocking ud2s. Zero translations lost — only the defensive hardening layer was removed. The guard types and migration tooling still exist in git history and can be re-applied after the `opaque_ptr` tool is built.
-
-**Current defense:** CGU=256 (near-function-isolation, prevents interprocedural cascade). i386 + amd64 6/6 smoke tests pass, 0 unexpected ud2.
-
-**Next step:** Build automated `opaque_ptr` tool → apply to all `#[no_mangle]` functions → re-enable guards/write_volatile/ABI fixes → lower CGU count.
+Guard infrastructure is **live**, not reverted: `ntkrnl-sys/src/guards.rs` exists and the
+workspace carries ~95 `PfnLockGuard`/`SpinLockGuard::acquire` call sites (Phases 1-4 above are DONE).
+The 2026-03-28 revert (write_volatile sweep / RAII guards / ABI unification destabilised CGU
+partitioning and caused boot-blocking ud2s) was a temporary state: the underlying `captures(none)`
+volatile-blind miscompile is **toolchain-fixed on LLVM >= 21** (section "RESOLVED AT THE TOOLCHAIN"
+below), which also made the planned Phase 5 `opaque_ptr` tool unnecessary (Phases 5-7 are historical).
+Defense that remains by choice: `codegen-units = 256` (near-function isolation; it still firewalls the
+toolchain-independent ABI-mismatch `noreturn`/ud2 cascade).
 
 ## Scheduler Split-Release — The Hard Problem
 
@@ -514,18 +517,19 @@ fn example() {
 
 ## Automated Verification Tooling
 
-The defenses above are only useful if we can verify they're applied. These tools catch miscompilation and coverage gaps automatically:
+The defenses above are only useful if we can verify they're applied. The checks are Rust rules in
+`tools/vibeos-lint/` run through `./vibeos-cli check` (see agent-reference.md "Static Analysis Tools"
+for the full list and commands); the old standalone scripts (ud2 scanner, kernel output-param linter, sacred-primitive shell check) no longer exist:
 
-### `tools/scan_ud2.py` — Binary miscompilation scanner
-Scans `ntoskrnl.exe` with objdump for `ud2` (illegal instruction) in named functions. LLVM replaces function bodies with ud2 when it proves undefined behavior exists — almost always from `captures(none)` or ABI mismatch. Expected ud2 in `unwrap_unchecked` panic stubs are excluded. Runs in ~30s, no boot needed.
-
-Integrated into smoke tests as `test_no_unexpected_ud2`. Also runs automatically as a post-build check before QEMU boot (via conftest `_run_post_build_checks`).
-
-### `tools/lint_kernel.py` — Source-level output pointer linter
-Scans Rust source for `*OutputParam = value` writes in `#[no_mangle]` functions that don't use `write_volatile`. Every such write is vulnerable to `captures(none)` elimination. Catches the bug before compilation — no binary analysis needed.
-
-### `tools/verify_sacred_primitives.sh` — IRQL/spinlock call verification
-Checks that `KfRaiseIrql`, `KfLowerIrql`, `KeAcquireSpinLock` calls survive in the final binary. Integrated into smoke tests as `test_sacred_primitives`.
+- `scan_ud2` (binary lint) - `ud2` (illegal instruction) in named functions of `ntoskrnl.exe`; LLVM replaces a
+  body with ud2 when it proves UB - almost always `captures(none)` or an ABI mismatch. Expected ud2 in
+  `unwrap_unchecked` paths etc. is allow-listed. Integrated into smoke as `test_no_unexpected_ud2`, and
+  runs as a post-build check before QEMU boot.
+- `lint_kernel` (source lint) - `*OutputParam = value` writes in `#[no_mangle]` fns that don't use
+  `write_volatile`; catches the `captures(none)` hazard before compilation.
+- `sacred_primitives` (binary lint) - `KfRaiseIrql`, `KfLowerIrql`, `KeAcquireSpinLock` calls survive in
+  the final binary. Integrated into smoke as `test_sacred_primitives`.
+- `scan_captures` (post-opt IR audit, `tools/audit-captures.sh <arch>`) - rerun after every rustc/LLVM bump.
 
 ### Smoke test infrastructure (`tests/qemu/conftest.py`)
 - **Clean Rust rebuild**: Nukes `rust-kernel-target/` before each test session to prevent stale cargo cache from masking regressions. Skip with `--skip-clean-build` for fast iteration.
@@ -761,10 +765,8 @@ The toolchain fix delivers the first two for free; CGU stays at 256 by choice.
 
 ## Relationship to Other Docs
 
-- `shim-elimination.md` — Guard migration enables shim removal (Category 1+4)
-- `arm64-debug.md` — Bug 1 would be prevented by Result pattern; Bug 2 is fixed by ASM dispatch
+- `archive/shim-elimination.md` — Guard migration enables shim removal (Category 1+4)
 - `AGENTS.md` — Translation rules updated to use guards for new translations
-- `~gemini-guard-migration-prompt.md` — Prompt template for LLM-assisted guard migration
 
 ## Key Principle
 

@@ -255,7 +255,7 @@ unsafe extern "system" fn dxgi_factory_CreateSoftwareAdapter(
     swrast: HMODULE,
     adapter: *mut *mut IDXGIAdapter,
 ) -> HRESULT {
-    // FIXME("iface %p, swrast %p, adapter %p stub!\n", iface, swrast, adapter);
+    FIXME!("iface %p, swrast %p, adapter %p stub!\n", iface, swrast, adapter);
     E_NOTIMPL
 }
 
@@ -275,28 +275,22 @@ unsafe extern "system" fn dxgi_factory_IsCurrent(iface: *mut IWineDXGIFactory) -
 unsafe extern "system" fn dxgi_factory_IsWindowedStereoEnabled(
     iface: *mut IWineDXGIFactory,
 ) -> BOOL {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     (FALSE as i32)
 }
-unsafe extern "system" fn dxgi_factory_CreateSwapChainForHwnd(
-    iface: *mut IWineDXGIFactory,
-    device: *mut IUnknown,
-    window: HWND,
-    desc: *const DXGI_SWAP_CHAIN_DESC1,
-    fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
-    output: *mut IDXGIOutput,
-    swapchain: *mut *mut IDXGISwapChain1,
-) -> HRESULT {
+pub unsafe extern "system" fn dxgi_factory_CreateSwapChainForHwnd(iface: *mut IWineDXGIFactory, device: *mut IUnknown, window: HWND, desc: *const DXGI_SWAP_CHAIN_DESC1, mut fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC, output: *mut IDXGIOutput, swapchain: *mut *mut IDXGISwapChain1) -> HRESULT {
+    let mut windowed_fullscreen_desc: DXGI_SWAP_CHAIN_FULLSCREEN_DESC = core::mem::zeroed();
     let mut swapchain_factory: *mut IWineDXGISwapChainFactory = core::ptr::null_mut();
     let mut command_queue: *mut ID3D12CommandQueue = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     if device.is_null() || window.is_null() || desc.is_null() || swapchain.is_null() {
-        WARN!("Invalid pointer.\n");
+        WARN!(b"Invalid pointer.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DXGI_ERROR_INVALID_CALL;
     }
 
     if (*desc).Stereo != 0 {
+        FIXME!(b"Stereo swapchains are not supported.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DXGI_ERROR_UNSUPPORTED;
     }
 
@@ -304,14 +298,22 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForHwnd(
         return DXGI_ERROR_INVALID_CALL;
     }
 
+    if fullscreen_desc.is_null() || dxgi_validate_swapchain_fullscreen_desc(fullscreen_desc) == 0 {
+        if !fullscreen_desc.is_null() {
+            windowed_fullscreen_desc = *fullscreen_desc;
+        }
+        windowed_fullscreen_desc.Windowed = (TRUE as i32);
+        fullscreen_desc = &raw const windowed_fullscreen_desc;
+    }
+
     if !output.is_null() {
-        FIXME!("Ignoring output %p.\n", output);
+        FIXME!(b"Ignoring output %p.\n\0".as_ptr() as *const ::core::ffi::c_char, output);
     }
 
     if IUnknown_QueryInterface(
         device,
         &raw const IID_IWineDXGISwapChainFactory,
-        &raw mut swapchain_factory as *mut *mut core::ffi::c_void,
+        &raw mut swapchain_factory as *mut *mut ::core::ffi::c_void,
     ) >= 0
     {
         hr = IWineDXGISwapChainFactory_create_swapchain(
@@ -330,22 +332,15 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForHwnd(
     if IUnknown_QueryInterface(
         device,
         &raw const IID_ID3D12CommandQueue,
-        &raw mut command_queue as *mut *mut core::ffi::c_void,
+        &raw mut command_queue as *mut *mut ::core::ffi::c_void,
     ) >= 0
     {
-        hr = d3d12_swapchain_create(
-            iface,
-            command_queue,
-            window,
-            desc,
-            fullscreen_desc,
-            swapchain,
-        );
+        hr = d3d12_swapchain_create(iface, command_queue, window, desc, fullscreen_desc, swapchain);
         ID3D12CommandQueue_Release(command_queue);
         return hr;
     }
 
-    ERR!("This is not the device we're looking for.\n");
+    ERR!(b"This is not the device we're looking for.\n\0".as_ptr() as *const ::core::ffi::c_char);
     return DXGI_ERROR_UNSUPPORTED;
 }
 unsafe extern "system" fn dxgi_factory_CreateSwapChainForCoreWindow(
@@ -356,7 +351,7 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForCoreWindow(
     output: *mut IDXGIOutput,
     swapchain: *mut *mut IDXGISwapChain1,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n", iface, device, window, desc, output, swapchain);
+    FIXME!("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n", iface, device, window, desc, output, swapchain);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_GetSharedResourceAdapterLuid(
@@ -364,7 +359,7 @@ unsafe extern "system" fn dxgi_factory_GetSharedResourceAdapterLuid(
     resource: HANDLE,
     luid: *mut LUID,
 ) -> HRESULT {
-    // FIXME("iface %p, resource %p, luid %p stub!\n", iface, resource, luid);
+    FIXME!("iface %p, resource %p, luid %p stub!\n", iface, resource, luid);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusWindow(
@@ -373,7 +368,7 @@ unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusWindow(
     message: UINT,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
+    FIXME!("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterStereoStatusEvent(
@@ -381,14 +376,14 @@ unsafe extern "system" fn dxgi_factory_RegisterStereoStatusEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterStereoStatus(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 unsafe extern "system" fn dxgi_factory_RegisterStereoStatusWindow(
     iface: *mut IWineDXGIFactory,
@@ -396,7 +391,7 @@ unsafe extern "system" fn dxgi_factory_RegisterStereoStatusWindow(
     message: UINT,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
+    FIXME!("iface %p, window %p, message %#x, cookie %p stub!\n", iface, window, message, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusEvent(
@@ -404,14 +399,14 @@ unsafe extern "system" fn dxgi_factory_RegisterOcclusionStatusEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterOcclusionStatus(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 unsafe extern "system" fn dxgi_factory_CreateSwapChainForComposition(
     iface: *mut IWineDXGIFactory,
@@ -420,11 +415,11 @@ unsafe extern "system" fn dxgi_factory_CreateSwapChainForComposition(
     output: *mut IDXGIOutput,
     swapchain: *mut *mut IDXGISwapChain1,
 ) -> HRESULT {
-    // FIXME("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n", iface, device, desc, output, swapchain);
+    FIXME!("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n", iface, device, desc, output, swapchain);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_GetCreationFlags(iface: *mut IWineDXGIFactory) -> UINT {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
     0
 }
 unsafe extern "system" fn dxgi_factory_EnumAdapterByLuid(iface: *mut IWineDXGIFactory, luid: LUID, iid: *const IID, adapter: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -470,13 +465,26 @@ unsafe extern "system" fn dxgi_factory_EnumAdapterByLuid(iface: *mut IWineDXGIFa
     WARN!("Adapter could not be found.\n");
     return DXGI_ERROR_NOT_FOUND;
 }
-unsafe extern "system" fn dxgi_factory_EnumWarpAdapter(
+pub unsafe extern "system" fn dxgi_factory_EnumWarpAdapter(
     iface: *mut IWineDXGIFactory,
-    iid: REFIID,
-    adapter: *mut *mut core::ffi::c_void,
+    iid: *const IID,
+    adapter: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    // FIXME("iface %p, iid %s, adapter %p stub!\n", iface, debugstr_guid(iid), adapter);
-    E_NOTIMPL
+    let mut adapter_object: *mut IDXGIAdapter1 = core::ptr::null_mut();
+    let mut hr: HRESULT;
+
+    if adapter.is_null() {
+        return DXGI_ERROR_INVALID_CALL;
+    }
+
+    hr = dxgi_factory_EnumAdapters1(iface, 0, &raw mut adapter_object);
+    if hr < 0 {
+        return hr;
+    }
+
+    hr = IDXGIAdapter1_QueryInterface(adapter_object, iid, adapter);
+    IDXGIAdapter1_Release(adapter_object);
+    hr
 }
 unsafe extern "system" fn dxgi_factory_CheckFeatureSupport(
     iface: *mut IWineDXGIFactory,
@@ -530,14 +538,14 @@ unsafe extern "system" fn dxgi_factory_RegisterAdaptersChangedEvent(
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_factory_UnregisterAdaptersChangedEvent(
     iface: *mut IWineDXGIFactory,
     cookie: DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
     E_NOTIMPL
 }
 #[no_mangle]
@@ -614,8 +622,8 @@ pub unsafe extern "C" fn dxgi_factory_get_device_window(factory: *mut dxgi_facto
 
     if (*factory).device_window.is_null() {
         (*factory).device_window = CreateWindowA!(
-            b"static\0".as_ptr() as *const i8,
-            b"DXGI device window\0".as_ptr() as *const i8,
+            b"static\0".as_ptr() as LPCSTR,
+            b"DXGI device window\0".as_ptr() as LPCSTR,
             WS_DISABLED,
             0,
             0,
@@ -628,9 +636,18 @@ pub unsafe extern "C" fn dxgi_factory_get_device_window(factory: *mut dxgi_facto
         );
         if (*factory).device_window.is_null() {
             wined3d_mutex_unlock();
-            ERR!("Failed to create a window.\n");
+            ERR!(b"Failed to create a window.\n\0".as_ptr() as *const core::ffi::c_char);
             return core::ptr::null_mut();
         }
+        SetWindowPos(
+            (*factory).device_window,
+            HWND_BOTTOM,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
     }
 
     wined3d_mutex_unlock();

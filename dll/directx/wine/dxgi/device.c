@@ -237,7 +237,7 @@ fail:
     wined3d_mutex_unlock();
     for (j = 0; j < i; ++j)
     {
-        IDXGISurface_Release(surface[i]);
+        IDXGISurface_Release(surface[j]);
     }
     IWineDXGIDeviceParent_Release(dxgi_device_parent);
     return hr;
@@ -347,7 +347,8 @@ static HRESULT STDMETHODCALLTYPE dxgi_device_create_resource(IWineDXGIDevice *if
         return E_OUTOFMEMORY;
     }
 
-    if (FAILED(hr = dxgi_resource_init(object, (IDXGIDevice *)iface, outer, needs_surface, wined3d_resource)))
+    if (FAILED(hr = dxgi_resource_init(object, (IDXGIDevice *)iface, outer, needs_surface,
+            wined3d_resource, NULL, 0)))
     {
         WARN("Failed to initialize resource, hr %#lx.\n", hr);
         free(object);
@@ -355,7 +356,7 @@ static HRESULT STDMETHODCALLTYPE dxgi_device_create_resource(IWineDXGIDevice *if
     }
 
     TRACE("Created resource %p.\n", object);
-    *resource = outer ? &object->IUnknown_iface : (IUnknown *)&object->IDXGIResource_iface;
+    *resource = outer ? &object->IUnknown_iface : (IUnknown *)&object->IDXGIResource1_iface;
 
     return S_OK;
 }
@@ -461,7 +462,7 @@ static HRESULT STDMETHODCALLTYPE dxgi_swapchain_factory_create_swapchain(IWineDX
         return E_OUTOFMEMORY;
     }
 
-    if (FAILED(hr = d3d11_swapchain_init(object, device, &wined3d_desc)))
+    if (FAILED(hr = d3d11_swapchain_init(object, device, &wined3d_desc, fullscreen_desc)))
     {
         WARN("Failed to initialise swapchain, hr %#lx.\n", hr);
         free(object);
@@ -484,7 +485,7 @@ static const struct IWineDXGISwapChainFactoryVtbl dxgi_swapchain_factory_vtbl =
 };
 
 HRESULT dxgi_device_init(struct dxgi_device *device, struct dxgi_device_layer *layer,
-        IDXGIFactory *factory, IDXGIAdapter *adapter,
+        IDXGIFactory *factory, IDXGIAdapter *adapter, unsigned int flags,
         const D3D_FEATURE_LEVEL *feature_levels, unsigned int level_count)
 {
     struct wined3d_device_parent *wined3d_device_parent;
@@ -508,6 +509,32 @@ HRESULT dxgi_device_init(struct dxgi_device *device, struct dxgi_device_layer *l
     {
         WARN("This is not the adapter we're looking for.\n");
         return E_FAIL;
+    }
+
+    /* Unlike other flags, this flag does not change device behaviour, but
+     * instead causes creation to fail if "video support" is not available.
+     *
+     * The name implies this means d3d11 video decode support. The documentation
+     * is less clear, and states that the display driver must support WDDM 1.2.
+     * WDDM 1.2 seems to include d3d11 video support, among other things.
+     *
+     * What muddies the issue is that it's not clear that WDDM 1.2 requires that
+     * the device is capable of actually decoding any specific codec. In
+     * practice, probably the only WDDM 1.2 driver which doesn't support any
+     * video codecs is WARP, which, confusingly, fails when D3D11CreateDevice()
+     * is called with the WARP adapter, but succeeds when called with a NULL
+     * adapter (assuming of course no hardware display driver is available.)
+     * Also, Media Foundation documents that this flag must be used on devices
+     * used with IMFDXGIDeviceManager, but Media Foundation as a whole does not
+     * depend on hardware decoding or video processing.
+     *
+     * Known applications using this flag seem to either directly use decode
+     * APIs, or IMFDXGIDeviceManager. */
+    if ((flags & D3D11_CREATE_DEVICE_VIDEO_SUPPORT)
+            && !wined3d_adapter_get_decode_profile_count(dxgi_adapter->wined3d_adapter))
+    {
+        WARN("Device does not support video decode; returning DXGI_ERROR_UNSUPPORTED.\n");
+        return DXGI_ERROR_UNSUPPORTED;
     }
 
     device->IWineDXGIDevice_iface.lpVtbl = &dxgi_device_vtbl;

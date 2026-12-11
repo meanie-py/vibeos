@@ -418,23 +418,10 @@ class SwitchConst:
     ident: str
     tu: str
     line: int
-
-
-def _switch_const_subject(
-    ident: str, switch_consts: list[SwitchConst], focus: Path | None, repo_root: Path
-) -> str | None:
-    """The TU a switch-constant finding is about, or None (module-wide).
-
-    Without a focus every finding stays module-wide, as a bare report wants. With one, a
-    constant the focused TU uses blocks it (None); otherwise the finding names the first
-    TU that does use it, so `blocking_errors(focus)` defers it instead of refusing."""
-    if focus is None:
-        return None
-    users = sorted({c.tu for c in switch_consts if c.ident == ident})
-    mine = _rel(focus, repo_root)
-    if not users or mine in users:
-        return None
-    return users[0]
+    # Inside `#ifdef IDENT` / `#if defined(IDENT)` naming the label itself (msacm32's
+    # `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:`). If nothing defines it, the
+    # compiler never sees the arm -- that is the guard's whole purpose.
+    self_guarded: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -588,6 +575,14 @@ _PROTOTYPE_RE = re.compile(
 )
 
 
+#: wine/ headers that are NOT platform: the interface of a static library the module links,
+#: which no -sys crate carries. The `wine/` exclusion assumes the -sys crate supplies the
+#: header; for these it does not. qedit names strmbase_sink/strmbase_pin_ops/... and its
+#: island had none of them (26 errors). quartz only got strmbase.h because it happens to name
+#: the header's `*_tid` enumerators, which promoted it.
+WINE_LIBRARY_HEADERS = frozenset({"wine/strmbase.h"})
+
+
 def _prototype_declarations(text: str) -> set[str]:
     """The functions a header DECLARES (not defines), in the house style that puts the
     convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
@@ -670,6 +665,51 @@ def _unroll_target_foreach(text: str) -> str:
         return "".join(body.replace("${" + var + "}", item) for item in items)
 
     return _FOREACH_RE.sub(unroll, text)
+
+
+_FUNCTION_RE = re.compile(
+    r"^[ \t]*function\s*\(\s*(\w+)([^)]*)\)(.*?)^[ \t]*endfunction\s*\([^)]*\)[ \t]*\n?",
+    re.M | re.S,
+)
+
+
+def _inline_target_functions(text: str) -> str:
+    """Inline a CMake `function()` whose body DEFINES TARGETS at each literal call site.
+
+    The 20 d3dx9 cells are built by `include(d3dx9.cmake)` + `add_d3dx9_target(36)`, the
+    function doing `add_library(d3dx9_${VERSION}_shims ...)` and
+    `D3DX_SDK_VERSION=${VERSION}`. Read as plain text that was one target literally
+    named `d3dx9_${VERSION}_shims`, whose island would have been generated with
+    `-DD3DX_SDK_VERSION=${VERSION}` -- a silently wrong answer for 11 version-gated sites.
+    Each call is replaced by the body with the parameters substituted, which is CMake's
+    own semantics apart from scope. Only calls whose arguments are all literal are
+    inlined; anything else is left as it was, so the old result is never replaced by a
+    guess. Like `_unroll_target_foreach`, it runs before the single-pass parser.
+    """
+    defs: dict[str, tuple[list[str], str]] = {}
+
+    def collect(m: re.Match) -> str:
+        body = m.group(3)
+        if not re.search(r"\badd_(?:library|executable)\s*\(", body):
+            return m.group(0)
+        defs[m.group(1).lower()] = (m.group(2).split(), body)
+        return ""
+
+    text = _FUNCTION_RE.sub(collect, text)
+    if not defs:
+        return text
+
+    def call(m: re.Match) -> str:
+        params, body = defs[m.group(1).lower()]
+        args = m.group(2).split()
+        if len(args) != len(params) or any("$" in a or '"' in a for a in args):
+            return m.group(0)
+        for p, a in zip(params, args, strict=True):
+            body = body.replace("${" + p + "}", a)
+        return body
+
+    names = "|".join(re.escape(n) for n in defs)
+    return re.sub(rf"^[ \t]*({names})\s*\(([^)]*)\)", call, text, flags=re.M | re.I)
 
 
 _ARCH_TEST = r'ARCH\s+STREQUAL\s+"?(\w+)"?'
@@ -1171,13 +1211,30 @@ def _target_names(cmake: Path) -> set[str]:
     kernel (`add_cargo_module(<name> ... KIND kernelexe)`, see parse_cmakelists)."""
     if not cmake.is_file():
         raise ProfileDeriveError(f"no CMakeLists.txt at {cmake}")
-    text = _strip_cmake_comments(_read_with_includes(cmake))
+    text = _inline_target_functions(_strip_cmake_comments(_read_with_includes(cmake)))
+    # A name built from a variable set to ONE literal word: d3dx9.cmake's
+    # `set(_target d3dx9_${VERSION})` + `add_library(${_target}_shims ...)`, which once
+    # inlined reads `set(_target d3dx9_36)`. parse_cmakelists expands these; without the
+    # same here the owner resolver saw no target and translate refused every d3dx9 file.
+    # Last literal `set()` before the add_library wins; any other kind stays unresolved.
+    sets = [
+        (m.start(), m.group(1), m.group(2))
+        for m in re.finditer(r"^[ \t]*set\s*\(\s*(\w+)\s+([A-Za-z0-9_.]+)\s*\)", text, re.M)
+    ]
+
+    def expand(name: str, at: int) -> str:
+        def var(v: re.Match) -> str:
+            vals = [val for pos, k, val in sets if k == v.group(1) and pos < at]
+            return vals[-1] if vals else v.group(0)
+
+        return re.sub(r"\$\{(\w+)\}", var, name)
+
     names = {
-        m.group(2)
+        name
         # `.` too: rapps_com's target is `rapps.com`, read as `rapps`, so translate found no
         # owner for its main.c and bought nothing.
         for m in re.finditer(r"\b(add_library|add_executable)\s*\(\s*([A-Za-z0-9_.${}]+)", text)
-        if not m.group(2).startswith("$")
+        if "$" not in (name := expand(m.group(2), m.start()))
     }
     names.update(_CARGO_KERNEL_RE.findall(text))
     names.update(m.group(1) for m in _CARGO_USER_RE.finditer(text))
@@ -1212,7 +1269,7 @@ def parse_cmakelists(
         raw_text, restored_sources = uncomment_flipped_source_lists(
             raw_text, module_dir, repo_root, arch
         )
-    text = _unroll_target_foreach(_strip_cmake_comments(raw_text))
+    text = _unroll_target_foreach(_inline_target_functions(_strip_cmake_comments(raw_text)))
     vars_: dict[str, list[str]] = {
         "CMAKE_CURRENT_SOURCE_DIR": [str(module_dir)],
         "REACTOS_SOURCE_DIR": [str(repo_root)],
@@ -2666,7 +2723,14 @@ def find_switch_constants(
                     ):
                         continue
                     text = src[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    found.append(SwitchConst(text, key, v.start_point[0] + 1))
+                    found.append(
+                        SwitchConst(
+                            text,
+                            key,
+                            v.start_point[0] + 1,
+                            self_guarded=_guarded_by_own_definition(node, src, text),
+                        )
+                    )
         tu_found = [c for c in found if c.tu == key]
         tu_found.extend(_macro_switch_constants(src, key, parser))
         found = [c for c in found if c.tu != key]
@@ -2701,7 +2765,9 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
     # definition is in force from its own line to the next `#define`/`#undef` of the same
     # name: dinput's device.c defines FE five times, once as `case x: TRACE(#x); break`, and
     # keying on the name alone reported its later `FE(GUID_XAxis)` TABLE as 26 case labels.
-    case_params: dict[tuple[str, int, int], list[int]] = {}
+    # Each hit carries the (prefix, suffix) token-pasted around the parameter, ("", "")
+    # for a plain `case x:`.
+    case_params: dict[tuple[str, int, int], dict[int, set[tuple[str, str]]]] = {}
     redefs: dict[str, list[int]] = {}
     for rm in re.finditer(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)", src_text, re.M):
         redefs.setdefault(rm.group(1), []).append(rm.start())
@@ -2722,10 +2788,15 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
         probe = body
         for i, p in enumerate(params):
             probe = re.sub(rf"\b{re.escape(p)}\b", f"__rcv_case_param_{i}__", probe)
+        # Token pasting: `case VT_ ## x:` names VT_I2 for CASE_COPY(I2), not I2. Collapse
+        # `##` so the pasted label parses as ONE identifier with the sentinel inside it, and
+        # remember what was pasted around it. oleaut32's recinfo.c reported its 20 VT_*
+        # arms as bare `I2`, `BSTR`, ... -- all UNOWNED, all blocking, none real.
+        probe = re.sub(r"\s*##\s*", "", probe)
         # A replacement list is a fragment; give it a switch to live in so `case` parses.
         probe_bytes = f"void __rcv_probe(void){{switch(0){{{probe}\n}}}}".encode()
         tree = parser.parse(probe_bytes)
-        hits: set[int] = set()
+        hits: dict[int, set[tuple[str, str]]] = {}
         stack = [tree.root_node]
         while stack:
             node = stack.pop()
@@ -2741,12 +2812,13 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
                 inner.extend(v.children)
                 if v.type == "identifier":
                     text = probe_bytes[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    if text in sentinels:
-                        hits.add(sentinels[text])
+                    pm = re.fullmatch(r"(\w*?)__rcv_case_param_(\d+)__(\w*)", text)
+                    if pm and f"__rcv_case_param_{pm.group(2)}__" in sentinels:
+                        hits.setdefault(int(pm.group(2)), set()).add((pm.group(1), pm.group(3)))
         if hits:
             later = [at for at in redefs.get(name, ()) if at > m.start()]
             until = min(later, default=len(src_text))
-            case_params[(name, m.start(), until)] = sorted(hits)
+            case_params[(name, m.start(), until)] = hits
     if not case_params:
         return []
 
@@ -2761,13 +2833,20 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
             if args is None:
                 continue  # unbalanced (truncated file / inside a string) — not an arm
             line = src_text.count("\n", 0, call.start()) + 1
-            for i in idxs:
+            for i, pastes in idxs.items():
                 if i >= len(args):
                     continue
-                # The argument may be `(x)` or a cast; take every identifier in it, the
-                # same rule the AST walk uses for a literal `case` value.
-                for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
-                    found.append(SwitchConst(ident, key, line))
+                for prefix, suffix in sorted(pastes):
+                    if prefix or suffix:
+                        # A pasted label is one token: the argument itself must be one.
+                        arg = args[i].strip()
+                        if re.fullmatch(r"\w+", arg):
+                            found.append(SwitchConst(f"{prefix}{arg}{suffix}", key, line))
+                        continue
+                    # The argument may be `(x)` or a cast; take every identifier in it,
+                    # the same rule the AST walk uses for a literal `case` value.
+                    for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
+                        found.append(SwitchConst(ident, key, line))
     return found
 
 
@@ -3022,6 +3101,25 @@ def _external_prototype_survey(tus: list[Path], closure: Closure) -> PrototypeSu
         tuple(sorted(prototypes)),
         tuple(sorted(external - prototypes - macro_or_enum)),
     )
+
+
+def _guarded_by_own_definition(node, src: bytes, ident: str) -> bool:
+    """True if *node* sits in the TRUE arm of `#ifdef IDENT` / `#if defined(IDENT)`."""
+    pat = re.compile(
+        rf"^\s*#\s*(?:ifdef\s+{re.escape(ident)}\b|if\s+defined\s*\(?\s*{re.escape(ident)}\s*\)?\s*$)"
+    )
+    child, parent = node, node.parent
+    while parent is not None:
+        if parent.type in ("preproc_ifdef", "preproc_if") and child.type not in (
+            "preproc_else",
+            "preproc_elif",
+            "preproc_elifdef",
+        ):
+            head = src[parent.start_byte : parent.end_byte].decode("utf-8", "replace")
+            if pat.match(head.split("\n", 1)[0]):
+                return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def _in_dead_preproc_branch(node, src: bytes) -> bool:
@@ -3532,13 +3630,17 @@ def _own_island_aliases(prelude: Path) -> set[str]:
     return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
 
 
-def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
+def prelude_provided_names(
+    prelude: Path | None, text: str | None = None, *, _seen: set[Path] | None = None
+) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
     if text is None:
         if prelude is None or not prelude.is_file():
             return set()
         text = _read(prelude)
+        if _seen is None:
+            _seen = {prelude}
     names = set(re.findall(r"^\s*pub const (\w+)", text, re.M))
     for body in re.findall(r"^\s*pub use [\w:]+::\{([^}]*)\}\s*;", text, re.M):
         for item in body.split(","):
@@ -3547,6 +3649,16 @@ def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set
                 names.add(words[-1])
     names.update(re.findall(r"^\s*pub use [\w:]+::(\w+)\s*;", text, re.M))
     names.update(re.findall(r"^\s*pub use [\w:]+ as (\w+)\s*;", text, re.M))
+    # `pub use crate::win_consts::*;` provides everything that module defines: ole32-rust
+    # transcribed its CF_*/WM_* constants into win_consts.rs and globbed it in, which is the
+    # fix SWITCH_CONST_IN_BASE_HEADER asks for, and the check went on blocking it.
+    if prelude is not None and _seen is not None:
+        src = prelude.parent
+        for module in re.findall(r"^\s*pub use crate::(\w+)::\*\s*;", text, re.M):
+            for path in (src / f"{module}.rs", src / module / "mod.rs"):
+                if path.is_file() and path not in _seen:
+                    _seen.add(path)
+                    names |= prelude_provided_names(path, _seen=_seen)
     return names
 
 
@@ -4043,8 +4155,13 @@ def derive(
     stem: str | None = None,
     focus: Path | None = None,
     sys_crate: str | None = None,
+    layout_keep: frozenset[str] = frozenset(),
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
+
+    *layout_keep* names PARTIAL_LAYOUT_DEFINEs the island takes anyway (``port derive
+    --layout-define``): the owner's assertion that no TU lacking the define lays the record
+    out itself.
 
     *focus* is the one TU a caller is about to translate: an unconditional unresolved include
     then hard-fails only when THAT TU's closure reaches it. One reached only through a sibling
@@ -4255,7 +4372,9 @@ def derive(
         if ref.kind in ("crt", "toolchain"):
             excluded[ref.name] = "CRT/toolchain header"
             continue
-        if base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/")):
+        if (base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/"))) and (
+            ref.name not in WINE_LIBRARY_HEADERS
+        ):
             excluded[ref.name] = "base platform / debug channel — supplied by the -sys crate"
             continue
         if ref.kind == "generated":
@@ -4390,22 +4509,24 @@ def derive(
             # Allowlisting a BASE header would re-emit the whole platform locally. The two
             # sane fixes are hand-transcribing the constant into the prelude, or teaching the
             # shared -sys bindgen about it. Say so instead of proposing a monster island.
-            findings.append(
-                Finding(
-                    "error",
-                    "SWITCH_CONST_IN_BASE_HEADER",
-                    f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the -sys "
-                    f"crate ({sys_crate}), so the "
-                    "island will not carry it and the match arm becomes a silent catch-all "
-                    "(§9.112). Fix by transcribing it into the crate prelude, or by adding its "
-                    f"owning enum/#define to the -sys bindgen — NOT by allowlisting {ref.name}, "
-                    "which would re-emit the whole platform.",
-                    # Under a focus, a constant the focused TU never switches on is ABOUT the
-                    # TUs that do: shell32's VT_BYREF (CFolderItems.cpp, prop.cpp) refused
-                    # `translate wine/shellpath.c`, which has no VT_* label at all.
-                    subject=_switch_const_subject(o.ident, switch_consts, focus, repo_root),
+            # One finding per TU whose `case` uses it: the hazard is in THAT file's match, so
+            # it blocks buying that file and nothing else (`blocking_errors(c_file)`). As a
+            # module-wide finding it stopped a 16-function ole32 stg_prop.c re-buy over
+            # clipboard.c's WM_* labels, which nothing in the purchase touched.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_IN_BASE_HEADER",
+                        f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the "
+                        f"-sys crate ({sys_crate}), so the "
+                        "island will not carry it and the match arm becomes a silent catch-all "
+                        "(§9.112). Fix by transcribing it into the crate prelude, or by adding "
+                        f"its owning enum/#define to the -sys bindgen — NOT by allowlisting "
+                        f"{ref.name}, which would re-emit the whole platform.",
+                        subject=tu,
+                    )
                 )
-            )
             continue
         if rx not in allow_reasons:
             allow_reasons[rx] = (
@@ -4475,17 +4596,40 @@ def derive(
                         "alias the result in the prelude.",
                     )
                 )
+    self_guarded = {c.ident for c in switch_consts if c.self_guarded} - {
+        c.ident for c in switch_consts if not c.self_guarded
+    }
     for o in owners:
-        if o.owner_kind == "UNOWNED":
+        if (
+            o.owner_kind == "UNOWNED"
+            and o.ident in self_guarded
+            and o.ident
+            not in {d.split("=", 1)[0] for d in getattr(module, "definitions", []) or []}
+        ):
             findings.append(
                 Finding(
-                    "error",
-                    "SWITCH_CONST_UNOWNED",
-                    f"`{o.ident}` is used in a case label but NO header in the include closure "
-                    "and no -sys crate defines it — the match arm WILL silently match "
-                    "everything (§9.112). Find its owner and add it to the wrapper.",
+                    "warn",
+                    "SWITCH_CONST_SELF_GUARDED",
+                    f"`{o.ident}` is defined nowhere, and every case label naming it sits "
+                    f"inside `#ifdef {o.ident}`/`#if defined({o.ident})`, so the C compiler "
+                    "never sees that arm. The Rust must not have it either: an arm naming "
+                    "an unresolved constant binds everything (§9.112) -- check the output.",
                 )
             )
+        elif o.owner_kind == "UNOWNED":
+            # Per using TU, like SWITCH_CONST_IN_BASE_HEADER: the catch-all arm is in THAT
+            # file's match, so it blocks buying that file and nothing else.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_UNOWNED",
+                        f"`{o.ident}` is used in a case label but NO header in the include "
+                        "closure and no -sys crate defines it — the match arm WILL silently "
+                        "match everything (§9.112). Find its owner and add it to the wrapper.",
+                        subject=tu,
+                    )
+                )
         elif o.macro_kind == "cxx-scoped-enum":
             findings.append(
                 Finding(
@@ -4584,6 +4728,19 @@ def derive(
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
     layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    kept_layout = layout_defs & layout_keep
+    if kept_layout:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE_KEPT",
+                f"{', '.join(sorted(kept_layout))}: defined by only some TUs' prologues and "
+                "tested inside a struct body, but KEPT in the island for every TU (port "
+                "derive --layout-define): the non-defining TUs must never size or walk that "
+                "record themselves",
+            )
+        )
+        layout_defs = layout_defs - kept_layout
     if layout_defs:
         findings.append(
             Finding(
@@ -4653,6 +4810,9 @@ def derive(
             continue
         merge_prologue(wrapper, lines)
     local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    # A quoted `"wine/strmbase.h"` resolves under sdk/include: qedit's nullrenderer.c includes
+    # it directly and the other TUs reach it through "qedit_private.h".
+    local_dirs.append(repo_root / "sdk" / "include")
     for name in drop_unguarded_reincludes(wrapper, local_dirs):
         findings.append(
             Finding(

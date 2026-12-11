@@ -7,7 +7,7 @@ machinery at this board (its own lease, `VIBEOS_BENCH_BOARD=optiplex`).
 
 | Part | What | How to reach it |
 |---|---|---|
-| Power | Shelly `shellyplugusg4-e8f60a7df904` (192.168.1.243; the Pi 4's first plug). On 2026-12-08, with the OptiPlex off, it read off and 0.0 W | `tools/optiplex/power.sh status / cycle` |
+| Power | Shelly `shellyplugusg4-e8f60a7df904` (<plug-ip>; the Pi 4's first plug). On 2026-12-08, with the OptiPlex off, it read off and 0.0 W | `tools/optiplex/power.sh status / cycle` |
 | Keyboard, mouse, disk | Pico `picousb5` | `tools/optiplex/pico.sh ...` |
 | Screen | Capture card `vid_345f` behind a VGA-to-HDMI converter (the 9020 has VGA and DisplayPort, no HDMI; the converter needs its USB power lead) | `tools/optiplex/hdmi.sh out.png` |
 | Serial | The 9020's COM1, RS-232 to a Prolific PL2303GT on the host: Windows **COM7**, 115200 8N1. coreboot logs every boot here (`debug_level = Debug`), and VibeOS's loader and kernel debug output follow (`/DEBUGPORT=COM1 /BAUDRATE=115200`) | `tools/optiplex/serial.sh up / status`; the live capture is named in `<bench>/serial-current.json`. `python3 tools/pi4/serial_times.py <capture dir> --gaps 10` (or `--lines`) puts arrival times on the latest boot. The board boots the MP pair (`ntkrnlmp.exe`, `halmp.dll`), which a bugcheck still prints as `ntoskrnl.exe+` and `hal.dll+`: symbolicate those frames as `./vibeos-cli sym --arch amd64 halmp.dll+0x...` |
@@ -60,7 +60,7 @@ bytes differ from the stock image (the option bit and the CMOS checksum).
 Hands-free from a plug cycle: SeaBIOS boots the NVMe, whose GRUB (`/boot/grub/grub.cfg`,
 first entry, 3 s timeout) chainloads `ipxe.lkrn` (iPXE v2.0.0, **i386** build; the
 x86_64 one reboot-loops here) with an embedded script that chains
-`http://192.168.1.183:8069/optiplex.ipxe`, which `sanboot`s `vibeos-amd64.iso` from the
+`http://<bench-host>:8069/optiplex.ipxe`, which `sanboot`s `vibeos-amd64.iso` from the
 bench HTTP server's payload directory.
 
 ```bash
@@ -125,7 +125,7 @@ tools/optiplex/netboot.sh stage && tools/optiplex/power.sh cycle 10
 ```
 
 PnP's installer reaches the device about four minutes into boot, after every other
-unmatched device. An `ndisprobe.txt` in that directory (`arp 192.168.1.1 0.0.0.0`) points
+unmatched device. An `ndisprobe.txt` in that directory (`arp <router> 0.0.0.0`) points
 ndisprobe at the LAN's router.
 
 **Realtek RTL8153B, XP x64 driver 5.23 (`rtux64xp.sys`, 2026-10-11):** installs from its own
@@ -149,13 +149,13 @@ the hub's port again, while the Wi-Fi stick needs none.
 **NDIS 6 (2026-10-14):** ndis.sys runs NDIS 6 miniports. On this board Realtek's stock
 **Windows 10** driver for the hub's RTL8153 (`rtux64w10.sys` 10.38, NDIS 6.40 on KMDF 1.15, from a
 Windows DriverStore) installs, reads the chip's MAC, links at 1000 Mb/s, and carries netstack's
-traffic: DHCP 192.168.1.19, gateway ping, DNS, host ping 1.5 ms (`VIBEOS_VENDOR_DRIVERS=<dir>
+traffic: DHCP <optiplex-lease>, gateway ping, DNS, host ping 1.5 ms (`VIBEOS_VENDOR_DRIVERS=<dir>
 VIBEOS_PAYLOAD=ndisprobe,vendordrv`, `OPTIPLEX_BOOT_OPTIONS=/NETSTACK=NDIS`). Getting a Windows 10
 driver that far took five fixes, in the field manual under "A Windows 10 vendor driver never
 starts". The RTL8821CU stick's driver (`rtwlanu.sys`, Windows 10's inbox copy) is a WDI
 miniport; ndis.sys's WDI upper edge (`wdi.rs`) brings it up, scans (24 networks, the hidden
 `Piconet` guest network among them by a directed probe), associates, runs the WPA2-Personal
-handshake (`wpa.rs`), and carries netstack's traffic (2026-10-15): DHCP 192.168.1.7 from the
+handshake (`wpa.rs`), and carries netstack's traffic (2026-10-15): DHCP <optiplex-wifi-lease> from the
 router through the guest network, gateway ping, DNS. Build with
 `VIBEOS_WIFI_CONFIG=<file> VIBEOS_VENDOR_DRIVERS=<rtwlanu dir> VIBEOS_PAYLOAD=ndisprobe,vendordrv`
 and boot with `OPTIPLEX_BOOT_OPTIONS=/NETSTACK=NDIS`. The file holds `ssid=`, `psk=` (the

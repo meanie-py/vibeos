@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Parse a kmtest sweep serial log into a per-test conformance results table.
 
-conformance-ratchet quest M3 (docs/engineering/conformance-ratchet-quest.md).
+conformance-ratchet quest M3 (docs/engineering/active-lanes/conformance-ratchet-quest.md).
 
 Input: a smoke live serial log (qemu/<arch>_smoke_live.log) from a boot with the
 kmtest payload. The markers it consumes (all emitted by tools/payloads/kmtest/sweep.c

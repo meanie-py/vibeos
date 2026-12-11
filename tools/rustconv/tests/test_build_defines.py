@@ -183,3 +183,28 @@ def test_a_module_header_no_tu_includes_has_only_dead_macros():
     assert _compiled_out(where, live, [fc_c]) == ["ConPuts", "OLD"]
     # A TU nobody preprocessed could be the one that includes it: undecidable, kept.
     assert _compiled_out(where, live, [fc_c, Path("/m/other.c")]) == ["OLD"]
+
+
+def test_a_comment_opened_on_a_resolved_directive_goes_with_it():
+    """devenum's `#ifdef __REACTOS__ /* parent is used ...` spans two lines; dropping only
+    the directive line left `... enforces access */` in the body the model was shown."""
+    text = (
+        "a;\n#ifdef __REACTOS__ /* one\n   two */\nlive;\n"
+        "#else /* x\n y */\ndead;\n#endif /* z\n w */\nafter;"
+    )
+    assert _resolve_known_preproc(text, {"__REACTOS__": "1"}) == "a;\nlive;\nafter;"
+    # a comment closed on its own line takes nothing else with it
+    assert (
+        _resolve_known_preproc("#ifdef __REACTOS__ /* ok */\nlive;\n#endif\nb;", {"__REACTOS__": "1"})
+        == "live;\nb;"
+    )
+
+
+def test_file_scope_definition_macros_do_not_swallow_the_next_definition():
+    """vartype.c: `SIMPLE(double, BYTE, VarR8FromUI1)` lines (no `;`, each a whole definition)
+    folded `RETTYP _VarR8FromCy(..) {..}` into a phantom function named RETTYP, and the
+    plan check refused every vartype.c purchase."""
+    root = Path(__file__).resolve().parents[3]
+    names = {f.name for f in scan_file(root / "dll/win32/oleaut32/vartype.c").functions}
+    assert "_VarR8FromCy" in names
+    assert "RETTYP" not in names

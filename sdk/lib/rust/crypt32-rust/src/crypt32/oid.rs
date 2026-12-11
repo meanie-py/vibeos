@@ -3969,12 +3969,30 @@ pub unsafe extern "system" fn CryptRegisterOIDInfo(info: PCCRYPT_OID_INFO, flags
     let mut key: HKEY = core::ptr::null_mut();
     let mut err: DWORD = 0;
 
-    if info.is_null()
-        || (*info).cbSize as usize != core::mem::size_of::<CRYPT_OID_INFO>()
-        || (*info).pszOID.is_null()
-    {
+    let mut info: PCCRYPT_OID_INFO = info;
+    let mut info_copy: CRYPT_OID_INFO = core::mem::zeroed();
+
+    if info.is_null() || (*info).pszOID.is_null() {
         SetLastError((E_INVALIDARG) as DWORD);
         return (FALSE) as BOOL;
+    }
+
+    if (*info).cbSize as usize != core::mem::size_of::<CRYPT_OID_INFO>() {
+        // wine-11.x (CRYPT_OID_INFO_HAS_EXTRA_FIELDS, which this island defines): a caller
+        // built without the two CNG name fields passes the shorter struct; widen a copy.
+        let short = core::mem::size_of::<CRYPT_OID_INFO>() - core::mem::size_of::<LPWSTR>() * 2;
+        if (*info).cbSize as usize == short {
+            memcpy(
+                core::ptr::addr_of_mut!(info_copy) as *mut core::ffi::c_void,
+                info as *const core::ffi::c_void,
+                short,
+            );
+            info_copy.cbSize = core::mem::size_of::<CRYPT_OID_INFO>() as DWORD;
+            info = core::ptr::addr_of!(info_copy);
+        } else {
+            SetLastError((E_INVALIDARG) as DWORD);
+            return (FALSE) as BOOL;
+        }
     }
 
     if (*info).dwGroupId == 0 {
@@ -4705,7 +4723,9 @@ unsafe extern "C" fn read_oid_info(
                 ::core::ptr::null_mut::<DWORD>(),
                 ::core::ptr::null_mut::<DWORD>(),
                 (*info).info.pwszCNGExtraAlgid as LPBYTE,
-                &raw mut cngalgid_len,
+                // wine-11.x fix: this value's own length (10.0 passed cngalgid_len, so the
+                // read was sized by, and overwrote, the CNGAlgid length)
+                &raw mut cngextra_len,
             );
         }
     }
@@ -4914,7 +4934,15 @@ pub unsafe extern "system" fn CryptFindOIDInfo(
     mut dwGroupId: DWORD,
 ) -> PCCRYPT_OID_INFO {
     let mut ret: PCCRYPT_OID_INFO = ::core::ptr::null::<CRYPT_OID_INFO>();
-    WINE_TRACE!("(%ld, %p, %ld)\n", dwKeyType, pvKey, dwGroupId);
+    WINE_TRACE!("(%#lx, %p, %lu)\n", dwKeyType, pvKey, dwGroupId);
+
+    // wine-11.x: the public-key search qualifiers are accepted (and ignored) rather than
+    // making every lookup that carries them miss.
+    let pubkey_flags = CRYPT_OID_INFO_PUBKEY_ENCRYPT_KEY_FLAG | CRYPT_OID_INFO_PUBKEY_SIGN_KEY_FLAG;
+    if dwKeyType & pubkey_flags != 0 {
+        WINE_FIXME!("flags %#lx not supported\n", dwKeyType & pubkey_flags);
+        dwKeyType &= !pubkey_flags;
+    }
     match dwKeyType {
         CRYPT_OID_INFO_ALGID_KEY => {
             let mut info: *mut OIDInfo = ::core::ptr::null_mut::<OIDInfo>();
@@ -4948,9 +4976,10 @@ pub unsafe extern "system" fn CryptFindOIDInfo(
                     as isize),
             ) as *mut OIDInfo;
             while &raw mut (*info_0).entry != &raw mut oidInfo {
-                if wcscmp(
-                    (*info_0).info.pwszName as *const wchar_t,
-                    pvKey as *const wchar_t,
+                // wine-11.x: OID names match case-insensitively, as on Windows
+                if wcsicmp(
+                    (*info_0).info.pwszName as *const u16,
+                    pvKey as *const u16,
                 ) == 0
                     && (dwGroupId == 0 || (*info_0).info.dwGroupId == dwGroupId)
                 {
