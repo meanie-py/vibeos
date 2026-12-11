@@ -34,70 +34,36 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (fleet park, 2026-12-06)
+## RESUME HERE (mini park, 2026-12-10 evening → 2026-12-11 evening)
 
-Parked on control-plane's word, relaying the user: weekly plan usage hit 94% (resets 2026-12-07 02:00),
-and the fleet pauses until the user resumes it. Batches 276b–283 landed this weekend, all through
-`land --direct` from the integration tree. **Master is `553bfc49fc6`.**
+Parked on control-plane's word, relaying the user (plan limits). Batches 320–335 landed on
+12-10 through `land --direct --cold --skip-lint` from the integration tree, each after
+`check-tooling` and `check`. **Master is `55b490dced4`** (335: lint-rs noop-check), plus
+the docs-only park notes that went in with this one.
 
-**284 is RED, parked unlanded. Don't debug it from this note; re-check it first.**
-- Gate: `/tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64` (/tmp may not survive).
-- Builds ×3 and every smoke (i386/amd64/arm64/amd64-bios WARN, net OK) and check-tooling passed.
-  The only red stage was `difftest` (`difftest/20261206-114459-3D37IF-difftest-host`).
-- `msvcrt-difftest` fails to COMPILE (exit 101, E0308 mismatched types ×6+).
-- `msvcrt-seh-difftest` fails to COMPILE: const size asserts on `ntdll-sys` types
-  (`MOVE_FILE_DATA`, `_BASE_API_MESSAGE`, …) evaluate false on the host target.
-- Classification: COMPILE_FAIL in the host msvcrt harnesses.
-- Suspect, INFERRED and not verified: CRT's `e45b787b39c`/`68c691a9d48`. crt-shared gained
-  `ntdll_sys::seh::page_fault_try` behind its `cpp` feature, and its commit says host harnesses
-  don't see that feature. The ntdll-sys layout asserts in the seh harness say one does. CRT
-  should run `./vibeos-cli difftest` on their tip; `check` and `check-tooling` don't cover it.
-- The assembled 284 tree is saved as branch `park-284-red` (`ecad0c3cb79`), with its three
-  resolutions (rerere also has them). Re-assemble 284 = `206c0ed2b2e 2f8742fddfa 101ef6397ca`
-  + CRT's fixed tip. The three lint-rs tips can land without CRT if CRT's fix lags.
+Batch order resumes with the queue below. It is published with
+`./vibeos-cli land-status --set-queue` (states: gating/queued/held only). Re-check every
+tip against master before assembling; nothing here was gated against `55b490dced4`.
 
-Since 281, every gate door and `land --direct` run NATIVE (`VIBEOS_LAND_DOOR=python` /
-`VIBEOS_BUILD_DOOR=python` are the fallbacks). Soak count toward retiring them
-(tooling-rust-plan.md's criterion, 5 batches): 280 python, then 281, 282, 283 (284 red on difftest; not a door failure: it refused to push, correctly) native.
-
-**Queue, in order (each was pre-checked clean against master and every tip ahead of it):**
-
-| Slot | Request | Note |
+| Next | Tips | Notes |
 |---|---|---|
-| 284 | lint-rs `codegen-exec-copy @ 206c0ed2b2e`, `facts-gated-remove @ 2f8742fddfa`, `lint-registry-one-file @ 101ef6397ca`; CRT `msvcrt-homebrew @ e45b787b39c` | RED, see above; re-gate after CRT's difftest fix. |
-| 285 | lint-rs `host-jobs-weighted @ 79c563eba78` | SOLO: weighted CPU leases change broker admission for every lane. Watch check-tooling wall time (511–653 s band) and `lint cpus=8` rows in host-status. |
-| 286 | upstream-sync `upstream-sync-2 @ b30c8a220db` | wine-11.19 amstream/devenum/qcap; amstream/qedit crates built, NOT flipped; `wine/debug.h` (rebuilds every wine TU); `tools/flipped_upstream_drift.py` + `flipped-drift-queue.md`. The drift script is accepted as a REPORTING tool; if it ever gates, it moves to vibeos-lint. |
-| 287 | smp-bringup `dx-translate @ d6b11367420` | SOLO: d3d10 + d3d11 flipped on all three arches + rustconv pipeline (c_pod.py, port flip). Re-tipped onto 553bfc49fc6, so no re-tip is pending. Two scan_place_over_nullable lines are justified in its merge commit (COM receivers). |
+| 1 | lint-rs `dispatch-sort @ d545c2654c6` | SOLO (host-jobs). One clock reading + sort_by_cached_key; fixes the "total order" panic. |
+| 2 | CRT `msvcrt-homebrew @ f46d49792eb` (the 289 re-tip) | SOLO, boot path. freeldr shrink (amd64 BIOS 0x7d200 < 0x7f000, `freeldr_size` now fails the build), printf shells and strsafe shims to Rust, win32k FORCEINLINE batch, dxdiagn UNIMPLEMENTED forward. Known conflicts: roadmap (union), `scan_const_vs_clang.txt` vs winedlls3 (union rows). First gate where noop-check judges its freeldr rustflags change. |
+| 3 | winedlls3 `cd5c8d4e4c3` + conformance `drop-mwq-waiver @ 81a77f8f2e8` + research `fsaudit-2 @ f3dea9c9efd` (wbemprox SMBIOS 2.8) + smp `listpop-waivers @ 817dc748366` + lint-rs `interop-handoff @ fabd25e2a07` | Roadmap conflicts: union. port.py vs winedlls4: union. |
+| 4 | winedlls4 `79152ef6c3a` | Its 921dabb1e4d drops the verify_lost_exports SHGetKnownFolderItem row (legit: spec `-stub`). |
+| 5 | conformance winedlls6 `138e3389c09` | vs dx: take dx's crypt32 chain.rs; union prelude_resolve.py and its tests. |
+| 6 | fex `vfw-followup @ d33a0bc9c6b` | msi action.rs/registry.rs + wininet http.rs vs winedlls4/6: take winedlls4/6's side (fex asked; code identical), keep fex's comments in fusion asmcache.rs and format.rs. vs dx: union profile_derive.py/prelude_resolve.py; if dx changed `_static_lib_symbols`/`module_exports`, take dx's and re-thread `extra`. |
+| 7 | upstream-sync `upstream-sync-d3dx9 @ 7bed765383a` (contains dx `0bc7723a7da`) | SOLO, last. scanner.py and test_scanner_lost_defs.py: keep both; extern_decl_drift.rs: take dx's (it derives the mlang line). crypt32 chain.rs vs winedlls4: winedlls4's `== 0` flips plus dx's new OID branch. 18 scan_dropped_prints rows are owed (upstream-sync-plan.md, Owed 3). Expected scan_flex_array_p WARN is a confirmed false positive. |
 
-**Branch tips that exist but whose merge request never reached me** (named by control-plane; shas
-read from the refs at park time, none landed). Ask the owner for the `merge` line before slotting:
-- `tooling-batch-a @ 96fa6187ee5`: 13 commits ahead of master, worktree vibeos-timing (lint-rs).
-- `freeldr-drift @ e116c9ea658`: 2 commits ahead.
-- `graviton-version @ b1354ad11b1`: 1 commit ahead, kernel32 file version = reported Windows version.
+**Held out, not queued:** smp `usb-starve` (KiIdleSchedule work stealing). Bounced from 334 on
+i386 conformance bugchecks: 0x19 P1=3 ×2 (nonpaged small-block free list) and 0x1E from afd,
+each attempt in a different test. Gate `20261210-171212-RIVGpb`. smp-bringup re-tips only with a
+fix plus an i386 conformance A/B.
 
-Not owed separately: msvcrt-homebrew (e45b787b39c, it IS the suspect in red 284), research fsaudit-2
-(fb22e16b7cf, in 282), upstream-sync-2's drift queue (it IS slot 286).
-
-**Fixes I made as integrator this weekend:**
-- `b91e66438e1`: registered scan_unlocked_list_pop. lint-rs's lint-registry-one-file (284, unlanded)
-  makes that automatic: `check` now fails a rule with no scanner-control entry.
-- 284's resolutions (saved in `park-284-red`):
-  - tooling-rust-plan.md: lint-rs's NATIVE/soak text + master's 16-scenario parity evidence.
-  - rustlints.PORTED: deleted, per lint-rs.
-  - scan_dead_seh_handlers baseline: rpcrt4's 119 minus CRT's 14 retired entries = 105.
-
-**Open, not mine:**
-- smp-bringup holds the usbport MapTransferList unlocked-pop fix (9bcec2014d8) until its A/B farm
-  proves it. Its landing drops that scan_unlocked_list_pop baseline line.
-- The codegen ENOENT race: the fix is in red 284 (codegen-exec-copy), argued from the mechanism, never reproduced. Watch
-  check-tooling for "could not execute process … vibeos-codegen".
-- Gate 282's builds took 4056–4335 s against 1485–1693 s in 281, same cold mode. I attributed it to
-  host load (9 build dirs active at 07:29), but that was not measured.
-- control-plane asked for a lease-free "landing: <stage>" host-status entry (lint-rs); not built yet.
-  Until then a running integrator chain is invisible for its first ~25 min.
-
-**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` is used only for
-build-free pre-checks (`git merge-tree`). It has no build dirs.
+Lessons from 12-10 that are mechanised or owed elsewhere: the full-lint memory profile was
+pre-fix and stalled admission (fixed by 330's cvc-memory + 331's oversize-stale);
+`generated_manifests_fresh` caught a missing `cell-manifest --write` (324); a gate's arm64 build
+can die in disk admission after 1800 s (327; re-run once space frees).
 
 ## A merge request
 
