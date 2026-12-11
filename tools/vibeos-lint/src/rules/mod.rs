@@ -198,6 +198,8 @@ pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod lint_rules_accounted;
+pub mod hidden_translation_module;
+pub mod smoke_markers_pinned;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
@@ -283,6 +285,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // dereferencing compiles for a list of pointers and reads list-node memory as the object
         // (mmc_new, 2026-10-17). Baseline is EMPTY.
         Box::new(atl_slot_cast::AtlSlotCast),
+        // A commented-out `mod X;` whose X.rs exists: a translation hidden from the build so a
+        // smoke goes green on the C. Baseline is EMPTY; a deliberate one carries a nolint reason.
+        Box::new(hidden_translation_module::HiddenTranslationModule),
+        // The smoke verdict's milestones and boot marker, pinned so a lowered marker cannot
+        // turn a regression green as a routine Rust edit. Baseline is EMPTY.
+        Box::new(smoke_markers_pinned::SmokeMarkersPinned),
         // MSVC is not a supported toolchain (roadmap section 11): every CMake `if()` that tests
         // for it was resolved by tools/strip_msvc_cmake.py on 2026-10-03. Baseline is EMPTY, so
         // an upstream merge that brings a new one fails here with the command that resolves it.
