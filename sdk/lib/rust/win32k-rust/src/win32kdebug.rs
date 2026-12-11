@@ -54,7 +54,7 @@ macro_rules! DPRINT {
 // with DEBUGCHANNEL set. Silence is the faithful boot behaviour here, not a
 // dropped diagnostic.
 /// Channel-gated in the C, and no boot-path process opens the channel.
-// nolint: scan_dropped_prints (channel-gated, ERR-only at boot — see above)
+// nolint: scan_dropped_prints (channel-gated, ERR-only at boot — see above); nolint: silent-debug-channel
 macro_rules! FIXME {
     ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) };
 }

@@ -78,7 +78,7 @@ impl CExplorerCommand {
     pub unsafe fn EnumSubCommands(&mut self, ppEnum: *mut *mut IEnumExplorerCommand,
     ) -> HRESULT {
         let this_: *mut Self = self;
-        // DbgPrint("%s\n", "EnumSubCommands");
+        DbgPrint(c"%s\n".as_ptr(), c"EnumSubCommands".as_ptr());
         E_NOTIMPL
     }
     pub unsafe fn __ctor_0(&mut self) {

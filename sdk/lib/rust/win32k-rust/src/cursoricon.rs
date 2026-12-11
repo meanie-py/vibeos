@@ -1,5 +1,9 @@
 #![allow(non_snake_case, non_upper_case_globals, unused_unsafe)]
 use win32k_sys::win32k::*;
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, PsGetCurrentProcessWin32Process, RtlAddAtomToAtomTable, RtlCompareUnicodeString, RtlDeleteAtomFromAtomTable, RtlLookupAtomInAtomTable, RtlQueryAtomInAtomTable};
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
@@ -22,8 +26,6 @@ const RT_ICON: usize = 3;
 
 extern "C" {
     fn GetW32ThreadInfo() -> *mut core::ffi::c_void;
-    // IntLPtoDP is `static` in coord.c; reach it via the path_rust_shims cdecl shim.
-    fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL;
 }
 
 // co_MsqInsertMouseMessage — FASTCALL (`@co_MsqInsertMouseMessage@16`) on i386.
@@ -121,7 +123,6 @@ unsafe fn ReleaseCapturedUnicodeString(CapturedString: PUNICODE_STRING, CurrentM
 unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HANDLE {
     *(obj as *const HANDLE)
 }
-
 
 // IS_INTRESOURCE(ptr) = ((ULONG_PTR)ptr >> 16) == 0. (winuser.h macro)
 #[inline(always)]
@@ -2321,7 +2322,6 @@ pub unsafe extern "system" fn NtUserSetSystemCursor(hcur: HCURSOR, id: DWORD) ->
     UserLeave();
     Ret
 }
-
 
 // ABI-corrected extern decls — i386 calling-convention must match the
 // definition; a flat extern "C" decl of a stdcall/fastcall fn is UB -> ud2.

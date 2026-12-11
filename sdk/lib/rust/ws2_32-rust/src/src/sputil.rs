@@ -114,7 +114,7 @@ pub unsafe extern "system" fn WPUCompleteOverlappedRequest(
     lpErrno: LPINT,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCompleteOverlappedRequest\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const i8,
         29i32,
@@ -128,7 +128,7 @@ pub unsafe extern "system" fn WPUCloseEvent(
     lpErrno: LPINT,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCloseEvent\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const i8,
         41 as i32,
@@ -142,7 +142,7 @@ pub unsafe extern "system" fn WPUCloseThread(
     lpErrno: LPINT,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCloseThread\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const i8,
         53i32,
@@ -153,7 +153,7 @@ pub unsafe extern "system" fn WPUCloseThread(
 #[no_mangle]
 pub unsafe extern "system" fn WPUCreateEvent(lpErrno: LPINT) -> HANDLE {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCreateEvent\0".as_ptr() as *const i8,
         b"reactos/dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const i8,
         64i32,
@@ -167,7 +167,7 @@ pub unsafe extern "system" fn WPUOpenCurrentThread(
     lpErrno: LPINT,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUOpenCurrentThread\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const i8,
         76 as INT,
@@ -244,7 +244,7 @@ pub unsafe extern "system" fn WPUQueueApc(
     lpErrno: LPINT,
 ) -> ::core::ffi::c_int {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUQueueApc\0".as_ptr() as *const ::core::ffi::c_char,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const ::core::ffi::c_char,
         178 as ::core::ffi::c_int,
@@ -258,7 +258,7 @@ pub unsafe extern "system" fn WPUResetEvent(
     lpErrno: LPINT,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUResetEvent\0".as_ptr() as *const ::core::ffi::c_char,
         b"reactos/dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const ::core::ffi::c_char,
         190 as ::core::ffi::c_int,
@@ -272,7 +272,7 @@ pub unsafe extern "system" fn WPUSetEvent(
     lpErrno: LPINT,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUSetEvent\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/ws2_32/src/sputil.c\0".as_ptr() as *const core::ffi::c_char,
         202 as core::ffi::c_int,

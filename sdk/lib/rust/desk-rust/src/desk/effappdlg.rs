@@ -6,6 +6,12 @@ use core::ffi::c_void;
 // File-scope preamble for effappdlg.c
 // No declarations to translate - the provided C code contains only macro definitions and macro invocations,
 // which are handled inline by the function translator.
+
+// "Use large icons" (upstream 56746c29df0): unchecked = 32, checked = 48, and any other
+// Shell Icon Size shows as indeterminate and is kept as it was.
+const NORMAL_ICON_SIZE: INT = 32;
+const LARGE_ICON_SIZE: INT = 48;
+static mut g_CustomIconSize: INT = 0;
 unsafe extern "C" fn EffAppearanceDlgUpdateControls(hwndDlg: HWND, g: *mut GLOBALS) {
     let mut state: WPARAM;
 
@@ -20,6 +26,15 @@ unsafe extern "C" fn EffAppearanceDlgUpdateControls(hwndDlg: HWND, g: *mut GLOBA
 
     SendDlgItemMessageW(hwndDlg, (IDC_EFFAPPEARANCE_SMOOTHINGTYPE) as i32, CB_SETCURSEL, ((*g).SchemeAdv.Effects.uiFontSmoothingType - 1) as WPARAM, 0);
     EnableWindow(GetDlgItem(hwndDlg, (IDC_EFFAPPEARANCE_SMOOTHINGTYPE) as i32), (*g).SchemeAdv.Effects.bFontSmoothing as i32);
+
+    state = SendDlgItemMessageW(hwndDlg, (IDC_EFFAPPEARANCE_LARGEICONS) as i32, BM_GETCHECK, 0, 0) as WPARAM;
+    (*g).SchemeAdv.iIconSize = if state == BST_UNCHECKED as WPARAM {
+        NORMAL_ICON_SIZE
+    } else if state == BST_CHECKED as WPARAM {
+        LARGE_ICON_SIZE
+    } else {
+        g_CustomIconSize
+    };
 
     state = ((SendDlgItemMessageW(hwndDlg, (IDC_EFFAPPEARANCE_SETDROPSHADOW) as i32, BM_GETCHECK, 0, 0)) as u32) as WPARAM;
     (*g).SchemeAdv.Effects.bDropShadow = (((state == (BST_CHECKED) as WPARAM) != (IDC_EFFAPPEARANCE_SETDROPSHADOW == IDC_EFFAPPEARANCE_KEYBOARDCUES)) as u8) as i32;
@@ -82,6 +97,17 @@ unsafe extern "C" fn EffAppearanceDlg_Init(hwndDlg: HWND, g: *mut GLOBALS) {
 
     AddToCombobox((IDC_EFFAPPEARANCE_SMOOTHINGTYPE) as INT, hwndDlg, (IDS_STANDARDEFFECT) as INT, (IDS_CLEARTYPEEFFECT) as INT);
 
+    if (*g).SchemeAdv.iIconSize == NORMAL_ICON_SIZE {
+        state = BST_UNCHECKED as WPARAM;
+    } else if (*g).SchemeAdv.iIconSize == LARGE_ICON_SIZE {
+        state = BST_CHECKED as WPARAM;
+    } else {
+        state = BST_INDETERMINATE as WPARAM;
+        g_CustomIconSize = (*g).SchemeAdv.iIconSize;
+        SendDlgItemMessageW(hwndDlg, (IDC_EFFAPPEARANCE_LARGEICONS) as i32, BM_SETSTYLE, BS_AUTO3STATE as WPARAM, TRUE as LPARAM);
+    }
+    SendDlgItemMessageW(hwndDlg, (IDC_EFFAPPEARANCE_LARGEICONS) as i32, BM_SETCHECK, state, 0);
+
     state = if (*g).SchemeAdv.Effects.bDropShadow != (((IDC_EFFAPPEARANCE_SETDROPSHADOW == IDC_EFFAPPEARANCE_KEYBOARDCUES)) as i32) {
         BST_CHECKED as WPARAM
     } else {
@@ -126,7 +152,9 @@ pub unsafe extern "system" fn EffAppearanceDlgProc(
     match uMsg {
         WM_INITDIALOG => {
             let g = lParam as *mut GLOBALS;
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((g as isize) as i32) as LPARAM);
+            // The translation stored ((g as isize) as i32): the pointer cut to 32 bits on
+            // amd64/arm64. The C stores the whole LONG_PTR.
+            SetWindowLongPtr(hwndDlg, DWLP_USER, g as LPARAM);
             EffAppearanceDlg_Init(hwndDlg, g);
         }
 
@@ -146,6 +174,7 @@ pub unsafe extern "system" fn EffAppearanceDlgProc(
 
                 IDC_EFFAPPEARANCE_ANIMATION
                 | IDC_EFFAPPEARANCE_SMOOTHING
+                | IDC_EFFAPPEARANCE_LARGEICONS
                 | IDC_EFFAPPEARANCE_SETDROPSHADOW
                 | IDC_EFFAPPEARANCE_DRAGFULLWINDOWS
                 | IDC_EFFAPPEARANCE_KEYBOARDCUES

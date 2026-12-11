@@ -49,6 +49,7 @@ pub mod byteptr_stride;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod silent_unimplemented;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;
 pub mod containing_record_null;
@@ -124,6 +125,9 @@ pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod build_event_on_custom_target;
 pub mod rawdylib_linkname;
+pub mod res_id_vs_c;
+pub mod ptr_long_narrowed;
+pub mod deref_out_address;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
 pub mod varargs_spec_arity;
@@ -818,6 +822,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // An off debug macro written `($($t:tt)*) => {{}}` compiles none of its arguments, so they
         // rot (65 stale calls behind one shared TRACE). Off forms forward to DBG_TYPECHECK.
         Box::new(swallowing_debug_macro::SwallowingDebugMacro),
+        // debug.h's UNIMPLEMENTED PRINTS under DBG=1 (and serialui's returns). 308 scaffolded
+        // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
+        // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
+        Box::new(silent_unimplemented::SilentUnimplemented),
         Box::new(variant_outptr::VariantOutptr),
         // `(*(x as *mut PFOO).read()).F` for the C's `((PFOO)x)->F`: the cast form of
         // scan_ptr_typedef_indirection. usetup's unattended language lookup used L"0000" as a
@@ -1157,6 +1165,17 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // such blobs, generated out of band, and a stale one hid every message table in the OS
         // (FormatMessage failed, notepad's error box read "5") behind green gates. Baseline EMPTY.
         Box::new(res_named_types::ResNamedTypes),
+        // A flipped crate's MAKEINTRESOURCE(ID*) naming an id its C module's .c/.cpp no longer
+        // name: upstream moved the resource (msgina/syssetup banners went to rosbrand.dll) and
+        // the Rust's LoadImage quietly returns NULL -- the logon dialog lost its banner with every
+        // gate green. Baseline EMPTY.
+        Box::new(res_id_vs_c::ResIdVsC),
+        // `SetWindowLongPtr(h, DWLP_USER, ((p as isize) as i32) as LPARAM)`: the C's (LONG_PTR)p
+        // read as LONG. Exact on i386, a truncated pointer on amd64/arm64 -- seven desk property
+        // pages stored their state that way. Baseline EMPTY.
+        Box::new(ptr_long_narrowed::PtrLongNarrowed),
+        // rshell's ResizeBorderDW: `(*p.GetAddressOf()) as *mut *mut _`, null as an out-pointer.
+        Box::new(deref_out_address::DerefOutAddress),
         // An index into a bindgen `__bindgen_padding_N` array to reach a member bindgen could
         // not name. Its element type is the generator's choice: a regeneration turned
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one

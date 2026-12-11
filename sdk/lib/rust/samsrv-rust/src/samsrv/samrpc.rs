@@ -1978,7 +1978,13 @@ pub unsafe extern "system" fn SamrCreateGroupInDomain(
             break 'done;
         }
 
-        Status = SampCheckAccountNameInDomain(DomainObject, (*Name).Buffer);
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
+        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
         if !NT_SUCCESS(Status) {
             break 'done;
         }
@@ -2036,7 +2042,7 @@ pub unsafe extern "system" fn SamrCreateGroupInDomain(
         Status = SampSetAccountNameInDomain(
             DomainObject,
             wstr!("Groups"),
-            (*Name).Buffer,
+            zname.as_ptr(),
             ulRid,
         );
         if !NT_SUCCESS(Status) {
@@ -2353,7 +2359,13 @@ pub unsafe extern "system" fn SamrCreateUserInDomain(
             break 'done;
         }
 
-        Status = SampCheckAccountNameInDomain(DomainObject, (*Name).Buffer);
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
+        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
         if !NT_SUCCESS(Status) {
             break 'done;
         }
@@ -2416,7 +2428,7 @@ pub unsafe extern "system" fn SamrCreateUserInDomain(
         Status = SampSetAccountNameInDomain(
             DomainObject,
             wstr!("Users"),
-            (*Name).Buffer,
+            zname.as_ptr(),
             ulRid,
         );
         if !NT_SUCCESS(Status) {
@@ -2895,7 +2907,13 @@ pub unsafe extern "system" fn SamrCreateAliasInDomain(
             break 'done;
         }
 
-        Status = SampCheckAccountNameInDomain(DomainObject, (*AccountName).Buffer);
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*AccountName).Length, (*AccountName).Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
+        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
         if !NT_SUCCESS(Status) {
             break 'done;
         }
@@ -2953,7 +2971,7 @@ pub unsafe extern "system" fn SamrCreateAliasInDomain(
         Status = SampSetAccountNameInDomain(
             DomainObject,
             w!("Aliases").as_ptr() as LPWSTR,
-            (*AccountName).Buffer,
+            zname.as_ptr(),
             ulRid,
         );
         if !NT_SUCCESS(Status) {
@@ -3426,6 +3444,12 @@ pub unsafe extern "system" fn SamrLookupNamesInDomain(
         i = 0;
         while i < Count {
             RelativeId = 0;
+            // The RPC name carries no terminator (see ZName).
+            let zname = crate::samsrv::utils::ZName::new((*Names.add(i as usize)).Length, (*Names.add(i as usize)).Buffer);
+            if zname.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break;
+            }
 
             Status = SampRegOpenKey(
                 (*DomainObject).KeyHandle,
@@ -3444,7 +3468,7 @@ pub unsafe extern "system" fn SamrLookupNamesInDomain(
                     DataLength = core::mem::size_of::<ULONG>() as ULONG;
                     Status = SampRegQueryValue(
                         NamesKeyHandle,
-                        (*Names.add(i as usize)).Buffer,
+                        zname.as_ptr(),
                         core::ptr::null_mut(),
                         &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
                         &mut DataLength,
@@ -3485,7 +3509,7 @@ pub unsafe extern "system" fn SamrLookupNamesInDomain(
                     DataLength = core::mem::size_of::<ULONG>() as ULONG;
                     Status = SampRegQueryValue(
                         NamesKeyHandle,
-                        (*Names.add(i as usize)).Buffer,
+                        zname.as_ptr(),
                         core::ptr::null_mut(),
                         &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
                         &mut DataLength,
@@ -3526,7 +3550,7 @@ pub unsafe extern "system" fn SamrLookupNamesInDomain(
                     DataLength = core::mem::size_of::<ULONG>() as ULONG;
                     Status = SampRegQueryValue(
                         NamesKeyHandle,
-                        (*Names.add(i as usize)).Buffer,
+                        zname.as_ptr(),
                         core::ptr::null_mut(),
                         &mut RelativeId as *mut ULONG as *mut core::ffi::c_void,
                         &mut DataLength,
@@ -4250,21 +4274,27 @@ unsafe fn SampSetGroupName(GroupObject: PSAM_DB_OBJECT,
         NewGroupName.Length = (*Buffer).Name.Name.Length;
         NewGroupName.MaximumLength = (*Buffer).Name.Name.MaximumLength;
         NewGroupName.Buffer = (*Buffer).Name.Name.Buffer;
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*Buffer).Name.Name.Length, (*Buffer).Name.Name.Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
 
         if RtlEqualUnicodeString(core::ptr::addr_of_mut!(OldGroupName),
                                  core::ptr::addr_of_mut!(NewGroupName), 1u8) == 0 {
             Status = SampCheckAccountNameInDomain((*GroupObject).ParentObject,
-                                                  NewGroupName.Buffer);
+                                                  zname.as_ptr());
             if !NT_SUCCESS(Status) {
                 TRACE!(b"Group name '%S' already exists in domain (Status 0x%08lx)\n\0".as_ptr() as *const i8,
-                      NewGroupName.Buffer, Status);
+                      zname.as_ptr(), Status);
                 break 'done;
             }
         }
 
         Status = SampSetAccountNameInDomain((*GroupObject).ParentObject,
                                             wchar_str!("Groups"),
-                                            NewGroupName.Buffer,
+                                            zname.as_ptr(),
                                             (*GroupObject).RelativeId);
         if !NT_SUCCESS(Status) {
             TRACE!(b"SampSetAccountNameInDomain failed (Status 0x%08lx)\n\0".as_ptr() as *const i8, Status);
@@ -5013,12 +5043,18 @@ unsafe fn SampSetAliasName(AliasObject: PSAM_DB_OBJECT,
         NewAliasName.Length = (*Buffer).Name.Name.Length;
         NewAliasName.MaximumLength = (*Buffer).Name.Name.MaximumLength;
         NewAliasName.Buffer = (*Buffer).Name.Name.Buffer;
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*Buffer).Name.Name.Length, (*Buffer).Name.Name.Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
 
         if RtlEqualUnicodeString(core::ptr::addr_of_mut!(OldAliasName),
                                  core::ptr::addr_of_mut!(NewAliasName),
                                  1u8) == 0 {
             Status = SampCheckAccountNameInDomain((*AliasObject).ParentObject,
-                                                  NewAliasName.Buffer);
+                                                  zname.as_ptr());
             if !NT_SUCCESS(Status) {
                 break 'done;
             }
@@ -5026,7 +5062,7 @@ unsafe fn SampSetAliasName(AliasObject: PSAM_DB_OBJECT,
 
         Status = SampSetAccountNameInDomain((*AliasObject).ParentObject,
                                             w!("Aliases").as_ptr() as LPWSTR,
-                                            NewAliasName.Buffer,
+                                            zname.as_ptr(),
                                             (*AliasObject).RelativeId);
         if !NT_SUCCESS(Status) {
             break 'done;
@@ -7126,6 +7162,12 @@ unsafe fn SampSetUserName(
     }
 
     'done: {
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*NewUserName).Length, (*NewUserName).Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
         if RtlEqualUnicodeString(
             core::ptr::addr_of_mut!(OldUserName),
             NewUserName as PCUNICODE_STRING,
@@ -7134,7 +7176,7 @@ unsafe fn SampSetUserName(
         {
             Status = SampCheckAccountNameInDomain(
                 (*UserObject).ParentObject,
-                (*NewUserName).Buffer,
+                zname.as_ptr(),
             );
             if !NT_SUCCESS(Status) {
                 break 'done;
@@ -7144,7 +7186,7 @@ unsafe fn SampSetUserName(
         Status = SampSetAccountNameInDomain(
             (*UserObject).ParentObject,
             widestr_users().as_ptr(),
-            (*NewUserName).Buffer,
+            zname.as_ptr(),
             (*UserObject).RelativeId,
         );
         if !NT_SUCCESS(Status) {
@@ -8715,7 +8757,13 @@ pub unsafe extern "system" fn SamrCreateUser2InDomain(
             break 'done;
         }
 
-        Status = SampCheckAccountNameInDomain(DomainObject, (*Name).Buffer);
+        // The RPC name carries no terminator (see ZName).
+        let zname = crate::samsrv::utils::ZName::new((*Name).Length, (*Name).Buffer);
+        if zname.is_null() {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            break 'done;
+        }
+        Status = SampCheckAccountNameInDomain(DomainObject, zname.as_ptr());
         if !NT_SUCCESS(Status) {
             break 'done;
         }
@@ -8771,7 +8819,7 @@ pub unsafe extern "system" fn SamrCreateUser2InDomain(
             break 'done;
         }
 
-        Status = SampSetAccountNameInDomain(DomainObject, wsz!("Users"), (*Name).Buffer, ulRid);
+        Status = SampSetAccountNameInDomain(DomainObject, wsz!("Users"), zname.as_ptr(), ulRid);
         if !NT_SUCCESS(Status) {
             break 'done;
         }

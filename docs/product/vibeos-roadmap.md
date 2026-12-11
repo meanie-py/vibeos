@@ -662,6 +662,27 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
+  amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
+  `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
+  giving 0x7d200, and `freeldr_size` fails the build. That leaves 7.5K of headroom. The
+  cause is structural: the builtin triple has no function sections, so the precompiled
+  `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
+  cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
+  "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
+- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
+  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
+  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
+  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
+  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
+  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
+  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
+  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
+  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
+  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
+  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
+  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
+  case is the xfail that flips.
 - **wbemprox's Win32_Processor is EMPTY under QEMU's SMBIOS 2.8 tables (OPEN, found 2026-12-10
   by fsaudit-2; observed on i386 and amd64. arm64's firmware does yield a row).** `fill_processor` skips any SMBIOS type-4 entry shorter than
   `sizeof(struct smbios_processor)`. That packed struct is 48 bytes because it ends in the
@@ -3972,7 +3993,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     msvcrt's 30 CRT shells;
   - the kernel drivers' debug-print shims (pcix, pciidex, uniata, scsiport, storport, usbhub,
     usbport, usbstor, acpi). These cannot call msvcrt, so they would be va-slots receivers;
-  - usersrv's `usersrv_rust_strsafe_shim.c`.
+  - ~~usersrv's `usersrv_rust_strsafe_shim.c`~~ DONE 2026-12-10, along with win32k's
+    `freetype_rust_shims.c`: both call strsafe-rust's ntstrsafe now.
 - **arm64 `test_start_menu_opens` on fresh media: bare wallpaper, no taskbar. FIXED
   2026-09-23 (`5e2fb0703c2`); re-verified 2026-09-24 on fresh arm64 media: the start menu
   opens over the desktop with the taskbar and tray drawn. Two bugs, both needed.**

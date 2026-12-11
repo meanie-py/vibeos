@@ -121,7 +121,10 @@ pub struct IMAGE_OS2_HEADER {
 }
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
+// Both are inside the C's `#include <pshpack1.h>`: the on-disk .ico layout, where idEntries
+// starts at byte 6. Plain repr(C) padded it to 8, and ICO_LoadIcon then read every entry's
+// size and offset two bytes late (24 vs 22 bytes, found by scan_struct_vs_clang).
+#[repr(C, packed)]
 pub struct icoICONDIRENTRY {
     pub bWidth: BYTE,
     pub bHeight: BYTE,
@@ -134,7 +137,7 @@ pub struct icoICONDIRENTRY {
 }
 pub type LPicoICONDIRENTRY = *mut icoICONDIRENTRY;
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct icoICONDIR {
     pub idReserved: WORD,
     pub idType: WORD,
@@ -142,6 +145,9 @@ pub struct icoICONDIR {
     pub idEntries: [icoICONDIRENTRY; 1],
 }
 pub type LPicoICONDIR = *mut icoICONDIR;
+const _: () = assert!(core::mem::size_of::<icoICONDIRENTRY>() == 16);
+const _: () = assert!(core::mem::size_of::<icoICONDIR>() == 22);
+const _: () = assert!(core::mem::offset_of!(icoICONDIR, idEntries) == 6);
 
 #[repr(C)]
 pub struct NE_NAMEINFO {
@@ -538,9 +544,7 @@ unsafe fn ICO_ExtractIconExW(
                         if !lpiID.is_null() {
                             pCIDir = ICO_LoadIcon(
                                 peimage,
-                                (*lpiID)
-                                    .idEntries
-                                    .as_mut_ptr()
+                                (core::ptr::addr_of_mut!((*lpiID).idEntries) as LPicoICONDIRENTRY)
                                     .add(*pIconId.add(icon as usize) as INT as usize),
                                 &mut uSize,
                             );

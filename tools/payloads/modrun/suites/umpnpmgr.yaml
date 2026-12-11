@@ -1,0 +1,24 @@
+# umpnpmgr (base/services/umpnpmgr -> umpnpmgr-rust), PNP_FreeLogConf through cfgmgr32's
+# CM_Free_Log_Conf, on a registry-only devnode the probe creates. No oracle: the PnP service is
+# the one the system runs, so probes/logconf.c builds the value the C leaves behind (the freed
+# IO_RESOURCE_LIST / CM_FULL_RESOURCE_DESCRIPTOR cut out, AlternativeLists/Count decremented,
+# ListSize rewritten; the last one deletes the value) and compares the registry bytes with it.
+# The middle boot descriptor ends in DeviceSpecific data, which the walk must step over.
+module: umpnpmgr
+variants:
+  rust: '%SystemRoot%\bin\modrun\logconf.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/logconf-{arch}.exe', dest: bin/modrun/logconf.exe}
+cases:
+  - id: freelogconf
+    expect:
+      - 'locate: cr 0'
+      - 'basic middle: type ok size ok bytes match'
+      - 'basic last: type ok size ok bytes match'
+      - 'basic only: value deleted'
+      - 'boot middle: type ok size ok bytes match'
+      - 'boot last: type ok size ok bytes match'
+      - 'boot only: value deleted'
+      - 'boot past devspecific: type ok size ok bytes match'
+      - 'probe done'
+    timeout: 120

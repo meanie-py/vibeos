@@ -528,6 +528,21 @@ pub mod dprint {
         pub fn DbgPrint(Format: *const core::ffi::c_char, ...) -> u32;
     }
 
+    /// The enclosing function's name from a `type_name_of_val` path ending in the probe
+    /// item (`a::b::Func::__here`, `a::Func::{{closure}}::__here`), copied NUL-terminated
+    /// and truncated into `buf`.
+    pub fn function_name(path: &str, buf: &mut [u8; 128]) -> *const core::ffi::c_char {
+        let mut segs = path.rsplit("::").skip(1);
+        let mut name = segs.next().unwrap_or("");
+        while name == "{{closure}}" {
+            name = segs.next().unwrap_or("");
+        }
+        let n = name.len().min(buf.len() - 1);
+        buf[..n].copy_from_slice(&name.as_bytes()[..n]);
+        buf[n] = 0;
+        buf.as_ptr() as *const core::ffi::c_char
+    }
+
     /// A DPRINT1 format, NUL-terminated: used in place if it already is, else copied
     /// (truncated) into the caller's stack buffer. Translations spell the format three ways
     /// (a str literal, a byte literal, a pointer).
@@ -590,6 +605,60 @@ macro_rules! DPRINT1 {
                 line!(),
             );
         }
+    }};
+}
+
+/// C's `__FUNCTION__` at the macro's call site, NUL-terminated in the caller's buffer
+/// (`&mut [u8; 128]`). A
+/// local `fn __here` names its enclosing item path (`crate::m::Func::__here`); the
+/// enclosing function is the last segment once `__here` and any `{{closure}}` are dropped.
+#[macro_export]
+macro_rules! __FUNCTION__ {
+    ($buf:expr) => {{
+        fn __here() {}
+        $crate::dprint::function_name(::core::any::type_name_of_val(&__here), $buf)
+    }};
+}
+
+/// reactos/debug.h's DBG=1 `UNIMPLEMENTED`:
+/// `__NOTICE(WARNING, "is UNIMPLEMENTED!\n")`, i.e.
+/// `DbgPrint("WARNING:  %s at %s:%d is UNIMPLEMENTED!\n", __FUNCTION__, __RELFILE__, __LINE__)`.
+/// It PRINTS in this DBG=1 tree. 308 scaffolded preludes had it as a no-op until 2026-12-09.
+/// The file is the Rust one, as in `DPRINT1!`. Wine modules use wine/debug.h's form instead
+/// (`FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`): see `WINE_UNIMPLEMENTED!`.
+#[macro_export]
+macro_rules! UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = $crate::__FUNCTION__!(&mut __unimpl_fn);
+        $crate::dprint::DbgPrint(
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
+            __unimpl_name,
+            concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
+            line!(),
+        );
+    }};
+}
+
+/// reactos/debug.h's `UNIMPLEMENTED_ONCE`: `UNIMPLEMENTED` the first time this call site runs.
+#[macro_export]
+macro_rules! UNIMPLEMENTED_ONCE {
+    () => {{
+        static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false);
+        if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) {
+            $crate::UNIMPLEMENTED!();
+        }
+    }};
+}
+
+/// wine/debug.h's `UNIMPLEMENTED`: `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`, on
+/// the expanding crate's default channel (as `WINE_FIXME!`).
+#[macro_export]
+macro_rules! WINE_UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = $crate::__FUNCTION__!(&mut __unimpl_fn);
+        $crate::WINE_FIXME!("%s is UNIMPLEMENTED!\n", __unimpl_name);
     }};
 }
 
@@ -1856,6 +1925,29 @@ mod tests {
     //! Known-answer tests. Every expected value is computed from the C macro in the header cited
     //! on the item, by hand, not by running the Rust — a test that re-derives the answer the same
     //! way the implementation does proves nothing.
+
+    #[test]
+    fn function_name_is_the_enclosing_fn_even_inside_a_closure() {
+        fn DrvGetDefaultCommConfigW(b: &mut [u8; 128]) -> &core::ffi::CStr {
+            let p = crate::__FUNCTION__!(b);
+            unsafe { core::ffi::CStr::from_ptr(p) }
+        }
+        let mut b = [0u8; 128];
+        assert_eq!(DrvGetDefaultCommConfigW(&mut b).to_bytes(), b"DrvGetDefaultCommConfigW");
+        let mut c = [0u8; 128];
+        let in_closure = |c: &mut [u8; 128]| {
+            let p = crate::__FUNCTION__!(c);
+            unsafe { core::ffi::CStr::from_ptr(p) }.to_bytes().len()
+        };
+        let want = b"function_name_is_the_enclosing_fn_even_inside_a_closure";
+        assert_eq!(in_closure(&mut c), want.len());
+        assert_eq!(&c[..want.len()], want);
+        // Truncated to the buffer, still NUL-terminated.
+        let mut small = [0u8; 128];
+        let long = concat!("a::", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "::__here");
+        let p = crate::dprint::function_name(long, &mut small);
+        assert_eq!(unsafe { core::ffi::CStr::from_ptr(p) }.to_bytes().len(), 127);
+    }
 
     use crate::{DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, INVALID_HANDLE_VALUE, UNICODE_NULL};
 

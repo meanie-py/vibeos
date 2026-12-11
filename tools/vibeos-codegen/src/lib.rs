@@ -9,6 +9,7 @@ pub mod cnt;
 pub mod cohab_census;
 pub mod cohab_registry;
 pub mod com;
+pub mod compiled_lines;
 pub mod constants;
 pub mod crt_probes;
 pub mod ctype;

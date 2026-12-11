@@ -2737,6 +2737,14 @@ pub unsafe extern "C" fn _vsnwprintf(b: *mut u16, n: usize, fmt: *const u16, ap:
 _SWALLOWING_DEBUG_MACRO_BAD = """\
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => {{}}; }
 """
+_SILENT_UNIMPLEMENTED_BAD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
+fn f() { unimplemented!(); }
+"""
+_SILENT_UNIMPLEMENTED_GOOD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+fn f() { UNIMPLEMENTED!(); }
+"""
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
@@ -3679,6 +3687,13 @@ CONTROLS: list[Control] = [
         good={"good.rs": _BYTE_STEP_ONE_GOOD},
     ),
     Control(
+        name="scan_silent_unimplemented",
+        script="tools/scan_silent_unimplemented.py",
+        argv=["--lint"],
+        bad={"bad.rs": _SILENT_UNIMPLEMENTED_BAD},
+        good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
+    ),
+    Control(
         name="scan_swallowing_debug_macro",
         script="tools/scan_swallowing_debug_macro.py",
         argv=["--lint"],
@@ -4497,6 +4512,28 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/res_named_types.rs with synthetic COFF objects: a "
         "string-typed "
         "MESSAGETABLE fires, the integer type 11 and a genuinely custom string type do not."
+    ),
+    "scan_res_id_vs_c": (
+        "needs the real tree on BOTH sides: a flipped crate's MAKEINTRESOURCE ids and the "
+        ".c/.cpp of the C module its CMakeLists.txt names, so a fixture dir would only restate "
+        "its unit tests. tools/vibeos-lint/src/rules/res_id_vs_c.rs drives scan with msgina's "
+        "IDI_ROSLOGO (dropped from the C: positive), a still-named id, a commented line, a "
+        "nolint, a NULL-instance system icon and an unmapped crate (negatives), plus a C file "
+        "in a module subdirectory."
+    ),
+    "scan_ptr_long_narrowed": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/ptr_long_narrowed.rs: desk's "
+        "((g as isize) as i32) and a usize->u32 SetClassLongPtrW (positives), an exact "
+        "LONG_PTR store, a 32-bit style value, a commented line and a narrowing outside any "
+        "*LongPtr call (negatives); a fixture dir would only restate it."
+    ),
+    "scan_deref_out_address": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/deref_out_address.rs: rshell's ResizeBorderDW "
+        "`(*pIDB.GetAddressOf()) as *mut *mut` and a field-path variant (positives), the "
+        "correct `x.GetAddressOf()`, a plain read of the slot and a commented line "
+        "(negatives); a fixture dir would only restate it."
     ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "

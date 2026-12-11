@@ -148,7 +148,7 @@ macro_rules! ASSERT {
 }
 
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 macro_rules! UNREFERENCED_PARAMETER {
@@ -925,7 +925,8 @@ pub unsafe extern "system" fn KeCapturePersistentThreadState(
 ) {
     let CurrentThread = opaque_ptr(CurrentThread);
     let ThreadState = opaque_ptr(ThreadState);
-    unimplemented!();
+    // thrdobj.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    UNIMPLEMENTED!();
 }
 
 #[no_mangle]

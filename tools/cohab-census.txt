@@ -586,7 +586,7 @@ base/shell/explorer/CMakeLists.txt	1	# TaskbarSettings::Save/Load method entry p
 base/shell/explorer/CMakeLists.txt	1	# appbar.cpp — replaced by Rust (folded into explorer-rust traywnd.rs);
 base/shell/explorer/CMakeLists.txt	1	# desktop.cpp — replaced by Rust (explorer-rust desktop.rs)
 base/shell/explorer/CMakeLists.txt	1	# explorer.cpp — replaced by Rust (explorer-rust explorer.rs); wWinMain (the
-base/shell/explorer/CMakeLists.txt	1	# mediabtns.cpp — new upstream file (media/mixer buttons backend), no Rust
+base/shell/explorer/CMakeLists.txt	1	# mediabtns.cpp — replaced by Rust (explorer-rust mediabtns.rs); its C oracle is
 base/shell/explorer/CMakeLists.txt	1	# notifyiconscust.cpp — replaced by Rust (explorer-rust notifyiconscust.rs)
 base/shell/explorer/CMakeLists.txt	1	# only the C-variadic FormatMenuString shell stays C++ (util_vararg.cpp).
 base/shell/explorer/CMakeLists.txt	1	# rshell.cpp — replaced by Rust (explorer-rust rshell.rs)
@@ -615,7 +615,9 @@ base/shell/progman/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/pr
 base/shell/progman/CMakeLists.txt	1	# program.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/program.rs)
 base/shell/progman/CMakeLists.txt	1	# string.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/string.rs)
 base/shell/rshell/CMakeLists.txt	1	# (misc.cpp) over rshell's COM module.
+base/shell/rshell/CMakeLists.txt	1	# CQuickLaunchBand.cpp # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/CQuickLaunchBand_cpp_h.rs)
 base/shell/rshell/CMakeLists.txt	1	# exactly as it already does for ShellDDEInit since dde.cpp flipped.
+base/shell/rshell/CMakeLists.txt	1	# misc.cpp # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/misc_cpp_h.rs)
 base/system/autochk/CMakeLists.txt	1	# autochk.c # replaced by Rust (sdk/lib/rust/autochk-rust/src/autochk/autochk.rs)
 base/system/bootok/CMakeLists.txt	1	# bootok.c # replaced by Rust (sdk/lib/rust/bootok-rust/src/bootok/bootok.rs)
 base/system/chkdsk/CMakeLists.txt	1	# chkdsk.c # replaced by Rust (sdk/lib/rust/chkdsk-rust/src/chkdsk/chkdsk.rs)
@@ -1346,6 +1348,8 @@ dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt.c — replaced by Rust (advapi3
 dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt_des.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# wine/crypt_lmhash.c — replaced by Rust (advapi32-rust)
 dll/win32/advapi32/CMakeLists.txt	1	# wine/security.c — replaced by Rust (advapi32-rust/src/wine/security.rs)
+dll/win32/advapi32_vista/CMakeLists.txt	1	# ../advapi32/reg/reg.c — replaced by Rust (advapi32_vista-rust, via advapi32-rust's reg_vista.rs)
+dll/win32/advapi32_vista/CMakeLists.txt	1	# DllMain.c — replaced by Rust (advapi32_vista-rust)
 dll/win32/authz/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only C left is the generated authz_stubs.c, which does
 dll/win32/authz/CMakeLists.txt	1	# authz.c
 dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust
@@ -1637,6 +1641,10 @@ dll/win32/kernelbase/CMakeLists.txt	1	# Import libs for the local C in dllmain.c
 dll/win32/kernelbase/CMakeLists.txt	1	# dllmain.c + docs/engineering/fex-bringup-plan.md rung 2.
 dll/win32/kernelbase/wine/CMakeLists.txt	1	# path.c
 dll/win32/kernelbase/wine/CMakeLists.txt	1	#console.c #looks like ReactOS console.c is nothing like wine.
+dll/win32/lpk/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/bidi.rs)
+dll/win32/lpk/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/direction.rs)
+dll/win32/lpk/CMakeLists.txt	1	# lpk.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/lpk.rs)
+dll/win32/lpk/CMakeLists.txt	1	# stub.c # replaced by Rust (sdk/lib/rust/lpk-rust/src/lpk/stub.rs)
 dll/win32/lsasrv/CMakeLists.txt	1	# Decoration-only OBJECT lib: compiles lsa_s.c (flag-exact, UNICODE like the
 dll/win32/lsasrv/CMakeLists.txt	1	# `lsarpc_v0_0_s_ifspec` (referenced by lsarpc.c:60). The server routines the
 dll/win32/lsasrv/CMakeLists.txt	1	# authpackage.c — replaced by Rust (lsasrv-rust/src/lsasrv/authpackage.rs)
@@ -1870,6 +1878,7 @@ dll/win32/newdev/CMakeLists.txt	1	# newdev.c # replaced by Rust (sdk/lib/rust/ne
 dll/win32/newdev/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/newdev-rust/src/newdev/stubs.rs)
 dll/win32/newdev/CMakeLists.txt	1	# wizard.c # replaced by Rust (sdk/lib/rust/newdev-rust/src/newdev/wizard.rs)
 dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/ntdsapi-rust/src/ntdsapi/ntdsapi.rs)
+dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
 dll/win32/ole32/CMakeLists.txt	1	# SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
@@ -1933,6 +1942,7 @@ dll/win32/oledlg/CMakeLists.txt	1	# insobjdlg.c # replaced by Rust (sdk/lib/rust
 dll/win32/oledlg/CMakeLists.txt	1	# oledlg_main.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/oledlg_main.rs)
 dll/win32/oledlg/CMakeLists.txt	1	# pastespl.c # replaced by Rust (sdk/lib/rust/oledlg-rust/src/oledlg/pastespl.rs)
 dll/win32/pdh/CMakeLists.txt	1	# pdh_main.c # replaced by Rust (sdk/lib/rust/pdh-rust/src/pdh/pdh_main.rs)
+dll/win32/profmap/CMakeLists.txt	1	# profmap.c # replaced by Rust (sdk/lib/rust/profmap-rust/src/profmap/profmap.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propstore.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propstore.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propsys_main.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propsys_main.rs)
 dll/win32/propsys/CMakeLists.txt	1	# propvar.c # replaced by Rust (sdk/lib/rust/propsys-rust/src/propsys/propvar.rs)
@@ -2327,6 +2337,7 @@ dll/win32/uxtheme/CMakeLists.txt	1	# stylemap.c # replaced by Rust (sdk/lib/rust
 dll/win32/uxtheme/CMakeLists.txt	1	# system.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/system.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# themehooks.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/themehooks.rs)
 dll/win32/uxtheme/CMakeLists.txt	1	# uxini.c # replaced by Rust (sdk/lib/rust/uxtheme-rust/src/uxtheme/uxini.rs)
+dll/win32/verifier/CMakeLists.txt	1	# verifier.c # replaced by Rust (sdk/lib/rust/verifier-rust/src/verifier/verifier.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/
@@ -3764,6 +3775,7 @@ win32ss/CMakeLists.txt	1	# gdi/eng/engwindow.c # replaced by Rust (cohabitation,
 win32ss/CMakeLists.txt	1	# gdi/eng/error.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/error.rs) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/float.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/float.rs) — cohabitation (EngSave still C, scanner gap)
 win32ss/CMakeLists.txt	1	# gdi/eng/gradient.c # replaced by Rust (cohabitation, bisect iter 12)
+win32ss/CMakeLists.txt	1	# gdi/eng/i386/floatobj.c # replaced by Rust (win32k-rust/src/floatobj.rs FLOATOBJ_GetLong) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/ldevobj.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/ldevobj.rs) — cohabitation [Phase 2c: LDEVOBJ driver-load layer]
 win32ss/CMakeLists.txt	1	# gdi/eng/lineto.c # replaced by Rust (lineto.rs) — cohabitation [wave 2 sweep]
 win32ss/CMakeLists.txt	1	# gdi/eng/mapping.c # replaced by Rust (cohabitation, bisect iter 7)

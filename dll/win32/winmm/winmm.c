@@ -279,7 +279,7 @@ static UINT MIXER_GetDev(HMIXEROBJ hmix, DWORD dwFlags, LPWINE_MIXER * lplpwm)
  */
 UINT WINAPI mixerGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_MIXER);
+    return MMDRV_GetNumRescan(MMDRV_MIXER);
 }
 
 /**************************************************************************
@@ -714,7 +714,7 @@ DWORD WINAPI mixerMessage(HMIXER hmix, UINT uMsg, DWORD_PTR dwParam1, DWORD_PTR 
  */
 UINT WINAPI auxGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_AUX);
+    return MMDRV_GetNumRescan(MMDRV_AUX);
 }
 
 /**************************************************************************
@@ -805,7 +805,7 @@ UINT WINAPI auxOutMessage(UINT uDeviceID, UINT uMessage, DWORD_PTR dw1, DWORD_PT
  */
 UINT WINAPI midiOutGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_MIDIOUT);
+    return MMDRV_GetNumRescan(MMDRV_MIDIOUT);
 }
 
 /**************************************************************************
@@ -1183,7 +1183,7 @@ UINT WINAPI midiOutMessage(HMIDIOUT hMidiOut, UINT uMessage,
  */
 UINT WINAPI midiInGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_MIDIIN);
+    return MMDRV_GetNumRescan(MMDRV_MIDIIN);
 }
 
 /**************************************************************************
@@ -2136,7 +2136,7 @@ static UINT WAVE_Open(HANDLE* lphndl, UINT uDeviceID, UINT uType,
  */
 UINT WINAPI waveOutGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_WAVEOUT);
+    return MMDRV_GetNumRescan(MMDRV_WAVEOUT);
 }
 
 /**************************************************************************
@@ -2564,7 +2564,7 @@ UINT WINAPI waveOutMessage(HWAVEOUT hWaveOut, UINT uMessage,
  */
 UINT WINAPI waveInGetNumDevs(void)
 {
-    return MMDRV_GetNum(MMDRV_WAVEIN);
+    return MMDRV_GetNumRescan(MMDRV_WAVEIN);
 }
 
 /**************************************************************************
