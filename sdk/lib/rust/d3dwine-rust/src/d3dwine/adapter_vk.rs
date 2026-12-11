@@ -1,39 +1,24 @@
-use crate::d3dwine::directx::adapter_adjust_mapped_memory;
-use crate::d3dwine::utils::debug_uvec4;
 use crate::d3dwine::device::device_context_add;
-use crate::d3dwine::device::device_context_remove;
 use crate::d3dwine::ffp_gl::state_nop;
 use crate::d3dwine::buffer::vk_buffer_usage_from_bind_flags;
 use crate::d3dwine::buffer::vk_memory_type_from_access_flags;
 use crate::d3dwine::directx::wined3d_adapter_cleanup;
 use crate::d3dwine::directx::wined3d_adapter_init;
 use crate::d3dwine::utils::wined3d_adapter_vk_init_format_info;
-use crate::d3dwine::utils::wined3d_allocator_chunk_cleanup;
-use crate::d3dwine::utils::wined3d_allocator_chunk_init;
 use crate::d3dwine::context_vk::wined3d_allocator_chunk_vk_map;
 use crate::d3dwine::context_vk::wined3d_allocator_chunk_vk_unmap;
-use crate::d3dwine::utils::wined3d_allocator_cleanup;
-use crate::d3dwine::utils::wined3d_allocator_init;
-use crate::d3dwine::utils::wined3d_array_reserve;
 use crate::d3dwine::buffer::wined3d_buffer_cleanup;
 use crate::d3dwine::buffer::wined3d_buffer_vk_init;
 use crate::d3dwine::context_vk::wined3d_context_vk_allocate_vram_chunk_memory;
 use crate::d3dwine::context_vk::wined3d_context_vk_apply_compute_state;
 use crate::d3dwine::context_vk::wined3d_context_vk_apply_draw_state;
 use crate::d3dwine::context_vk::wined3d_context_vk_cleanup;
-use crate::d3dwine::context_vk::wined3d_context_vk_create_bo;
-use crate::d3dwine::context_vk::wined3d_context_vk_destroy_bo;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_buffer_view;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_image_view;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_sampler;
-use crate::d3dwine::context_vk::wined3d_context_vk_end_current_render_pass;
-use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_init;
 use crate::d3dwine::context_vk::wined3d_context_vk_submit_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_wait_command_buffer;
-use crate::d3dwine::surface::wined3d_cpu_blitter_create;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
-use crate::d3dwine::utils::wined3d_debug_vkresult;
 use crate::d3dwine::device::wined3d_device_cleanup;
 use crate::d3dwine::device::wined3d_device_create_default_samplers;
 use crate::d3dwine::device::wined3d_device_decref;
@@ -65,11 +50,11 @@ use crate::d3dwine::swapchain::wined3d_swapchain_vk_cleanup;
 use crate::d3dwine::swapchain::wined3d_swapchain_vk_init;
 use crate::d3dwine::texture::wined3d_texture_cleanup;
 use crate::d3dwine::texture::wined3d_texture_sub_resources_destroyed;
-use crate::d3dwine::texture::wined3d_texture_vk_init;
+use crate::d3dwine::texture_vk::wined3d_texture_vk_init;
 use crate::d3dwine::view::wined3d_unordered_access_view_cleanup;
 use crate::d3dwine::view::wined3d_unordered_access_view_vk_clear;
 use crate::d3dwine::view::wined3d_unordered_access_view_vk_init;
-use crate::d3dwine::texture::wined3d_vk_blitter_create;
+use crate::d3dwine::texture_vk::wined3d_vk_blitter_create;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_80073828D8A0: [u16; 10] = [0x006Eu16, 0x0074, 0x0064, 0x006C, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
@@ -89,7 +74,7 @@ pub struct C2RustUnnamed_55 {
 pub static VK_KHR_SURFACE_EXTENSION_NAME: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"VK_KHR_surface\0") };
 
-pub const VK_KHR_SWAPCHAIN_EXTENSION_NAME: [::core::ffi::c_char; 17] = unsafe {
+pub static VK_KHR_SWAPCHAIN_EXTENSION_NAME: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"VK_KHR_swapchain\0")
 };
 
@@ -97,13 +82,13 @@ pub static VK_KHR_WIN32_SURFACE_EXTENSION_NAME: [::core::ffi::c_char; 21] = unsa
     ::core::mem::transmute::<[u8; 21], [::core::ffi::c_char; 21]>(*b"VK_KHR_win32_surface\0")
 };
 
-pub const VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME: [::core::ffi::c_char; 36] = unsafe {
+pub static VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME: [::core::ffi::c_char; 36] = unsafe {
     ::core::mem::transmute::<[u8; 36], [::core::ffi::c_char; 36]>(
         *b"VK_KHR_sampler_mirror_clamp_to_edge\0",
     )
 };
 
-pub const VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME: [::core::ffi::c_char; 26] = unsafe {
+pub static VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME: [::core::ffi::c_char; 26] = unsafe {
     ::core::mem::transmute::<[u8; 26], [::core::ffi::c_char; 26]>(*b"VK_EXT_transform_feedback\0")
 };
 
@@ -113,7 +98,7 @@ pub static VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME: [::core::ffi:
     )
 };
 
-pub const VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME: [::core::ffi::c_char; 30] = unsafe {
+pub static VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME: [::core::ffi::c_char; 30] = unsafe {
     ::core::mem::transmute::<[u8; 30], [::core::ffi::c_char; 30]>(
         *b"VK_KHR_shader_draw_parameters\0",
     )
@@ -125,35 +110,35 @@ pub static VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME: [::core::ffi::c_char; 23] = un
 };
 
 
-pub const VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME: [::core::ffi::c_char; 29] = unsafe {
+pub static VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME: [::core::ffi::c_char; 29] = unsafe {
     ::core::mem::transmute::<[u8; 29], [::core::ffi::c_char; 29]>(
         *b"VK_EXT_shader_stencil_export\0",
     )
 };
 
-pub const VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME: [::core::ffi::c_char; 32] = unsafe {
+pub static VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME: [::core::ffi::c_char; 32] = unsafe {
     ::core::mem::transmute::<[u8; 32], [::core::ffi::c_char; 32]>(
         *b"VK_EXT_vertex_attribute_divisor\0",
     )
 };
 
-pub const VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME: [::core::ffi::c_char; 24] = unsafe {
+pub static VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME: [::core::ffi::c_char; 24] = unsafe {
     ::core::mem::transmute::<[u8; 24], [::core::ffi::c_char; 24]>(*b"VK_EXT_host_query_reset\0")
 };
 
-pub const VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME: [::core::ffi::c_char; 30] = unsafe {
+pub static VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME: [::core::ffi::c_char; 30] = unsafe {
     ::core::mem::transmute::<[u8; 30], [::core::ffi::c_char; 30]>(
         *b"VK_EXT_extended_dynamic_state\0",
     )
 };
 
-pub const VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME: [::core::ffi::c_char; 31] = unsafe {
+pub static VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME: [::core::ffi::c_char; 31] = unsafe {
     ::core::mem::transmute::<[u8; 31], [::core::ffi::c_char; 31]>(
         *b"VK_EXT_extended_dynamic_state2\0",
     )
 };
 
-pub const VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME: [::core::ffi::c_char; 31] = unsafe {
+pub static VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME: [::core::ffi::c_char; 31] = unsafe {
     ::core::mem::transmute::<[u8; 31], [::core::ffi::c_char; 31]>(
         *b"VK_EXT_extended_dynamic_state3\0",
     )
@@ -2167,7 +2152,6 @@ static mut wined3d_allocator_vk_ops: wined3d_allocator_ops = unsafe {
         ),
     }
 };
-
 static mut wined3d_adapter_vk_ops: wined3d_adapter_ops = unsafe {
     wined3d_adapter_ops {
         adapter_destroy: Some(
@@ -2357,6 +2341,20 @@ static mut wined3d_adapter_vk_ops: wined3d_adapter_ops = unsafe {
             adapter_vk_destroy_unordered_access_view
                 as unsafe extern "C" fn(*mut wined3d_unordered_access_view) -> (),
         ),
+        adapter_create_video_decoder_output_view: Some(
+            adapter_vk_create_video_decoder_output_view
+                as unsafe extern "C" fn(
+                    *const wined3d_view_desc,
+                    *mut wined3d_texture,
+                    *mut ::core::ffi::c_void,
+                    *const wined3d_parent_ops,
+                    *mut *mut wined3d_decoder_output_view,
+                ) -> HRESULT,
+        ),
+        adapter_destroy_video_decoder_output_view: Some(
+            wined3d_decoder_output_view_cleanup
+                as unsafe extern "C" fn(*mut wined3d_decoder_output_view) -> (),
+        ),
         adapter_create_sampler: Some(
             adapter_vk_create_sampler
                 as unsafe extern "C" fn(
@@ -2428,7 +2426,7 @@ static mut vulkan_instance_extensions: [C2RustUnnamed_55; 4] = [
         required: (FALSE as i32),
     },
     C2RustUnnamed_55 {
-        name: VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME.as_ptr(),
+        name: (VK_KHR_EXTERNAL_FENCE_CAPABILITIES_EXTENSION_NAME.as_ptr()).cast(),
         core_since_version: VK_API_VERSION_1_1 as ::core::ffi::c_uint,
         required: (FALSE as i32),
     },
@@ -2443,7 +2441,6 @@ static mut vulkan_instance_extensions: [C2RustUnnamed_55; 4] = [
         required: (TRUE as i32),
     },
 ];
-
 #[repr(C)]
 pub struct wined3d_physical_device_info {
     pub dynamic_state_features: VkPhysicalDeviceExtendedDynamicStateFeaturesEXT,
@@ -2458,6 +2455,7 @@ pub struct wined3d_physical_device_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_view_vk_destroy_ctx {
     pub device_vk: *mut wined3d_device_vk,
     pub vk_buffer_view: *mut VkBufferView,
@@ -2474,13 +2472,14 @@ pub struct wined3d_view_vk_destroy_ctx {
 // (used by wined3d_adapter_vk_ops / vulkan_instance_extensions) unnamed.
 // Named here so the table type used by the translated functions exists.
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_adapter_vk_extension {
     pub name: *const i8,
     pub core_since_version: u32,
     pub required: i32,
 }
 
-unsafe extern "C" fn wined3d_adapter_vk_const(adapter: *const wined3d_adapter) -> *const wined3d_adapter_vk {
+pub unsafe extern "C" fn wined3d_adapter_vk_const(adapter: *const wined3d_adapter) -> *const wined3d_adapter_vk {
     return CONTAINING_RECORD!(adapter, wined3d_adapter_vk, a) as *const wined3d_adapter_vk;
 }
 
@@ -2565,14 +2564,14 @@ unsafe extern "C" fn adapter_vk_destroy(adapter: *mut wined3d_adapter) {
 
 unsafe extern "C" fn wined3d_select_vulkan_queue_family(
     adapter_vk: *const wined3d_adapter_vk,
-    queue_family_index: *mut uint32_t,
-    timestamp_bits: *mut uint32_t,
+    flags: VkQueueFlags,
+    queue: *mut wined3d_queue_vk,
 ) -> HRESULT {
     let physical_device: VkPhysicalDevice = (*adapter_vk).physical_device;
     let vk_info: *const wined3d_vk_info = core::ptr::addr_of!((*adapter_vk).vk_info);
     let mut queue_properties: *mut VkQueueFamilyProperties = core::ptr::null_mut();
     let mut count: uint32_t = 0;
-    let mut i: uint32_t = 0;
+    let mut i: uint32_t;
 
     ((*vk_info).vk_ops.vkGetPhysicalDeviceQueueFamilyProperties.unwrap_unchecked())(physical_device, core::ptr::addr_of_mut!(count), core::ptr::null_mut());
 
@@ -2580,7 +2579,6 @@ unsafe extern "C" fn wined3d_select_vulkan_queue_family(
         (count as size_t) as _,
         (core::mem::size_of::<VkQueueFamilyProperties>() as size_t) as _,
     ) as *mut VkQueueFamilyProperties;
-
     if queue_properties.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -2589,9 +2587,9 @@ unsafe extern "C" fn wined3d_select_vulkan_queue_family(
 
     i = 0;
     while i < count {
-        if (*queue_properties.offset(i as isize)).queueFlags & VK_QUEUE_GRAPHICS_BIT != 0 {
-            *queue_family_index = i;
-            *timestamp_bits = (*queue_properties.offset(i as isize)).timestampValidBits;
+        if ((*queue_properties.add(i as usize)).queueFlags & flags) == flags {
+            (*queue).vk_queue_family_index = i;
+            (*queue).timestamp_bits = (*queue_properties.add(i as usize)).timestampValidBits as int32_t;
             free(queue_properties as *mut core::ffi::c_void);
             return WINED3D_OK;
         }
@@ -2599,12 +2597,14 @@ unsafe extern "C" fn wined3d_select_vulkan_queue_family(
     }
     free(queue_properties as *mut core::ffi::c_void);
 
-    WARN!("Failed to find graphics queue.\n");
+    WARN!(b"Failed to find queue supporting %#x.\n\0".as_ptr() as PCHAR, flags);
+    let _ = vk_info;
     return E_FAIL;
 }
 
 unsafe extern "C" fn wined3d_disable_vulkan_features(info: *mut wined3d_physical_device_info) {
-    let dynamic_state3: *mut VkPhysicalDeviceExtendedDynamicState3FeaturesEXT = core::ptr::addr_of_mut!((*info).dynamic_state3_features);
+    let dynamic_state3: *mut VkPhysicalDeviceExtendedDynamicState3FeaturesEXT =
+        core::ptr::addr_of_mut!((*info).dynamic_state3_features);
     let features: *mut VkPhysicalDeviceFeatures = core::ptr::addr_of_mut!((*info).features2.features);
 
     (*features).depthBounds = VK_FALSE;
@@ -2648,7 +2648,6 @@ unsafe extern "C" fn wined3d_disable_vulkan_features(info: *mut wined3d_physical
     (*dynamic_state3).extendedDynamicState3LineRasterizationMode = VK_FALSE;
     (*dynamic_state3).extendedDynamicState3LineStippleEnable = VK_FALSE;
     (*dynamic_state3).extendedDynamicState3LogicOpEnable = VK_FALSE;
-    (*dynamic_state3).extendedDynamicState3PolygonMode = VK_FALSE;
     (*dynamic_state3).extendedDynamicState3ProvokingVertexMode = VK_FALSE;
     (*dynamic_state3).extendedDynamicState3RasterizationStream = VK_FALSE;
     (*dynamic_state3).extendedDynamicState3RepresentativeFragmentTestEnable = VK_FALSE;
@@ -2705,7 +2704,7 @@ unsafe extern "C" fn wined3d_allocator_vk_destroy_chunk(chunk: *mut wined3d_allo
     if !(*chunk_vk).c.map_ptr.is_null() {
         TRACE!("chunk %p.\n", chunk);
         ((*vk_info).vk_ops.vkUnmapMemory.unwrap_unchecked())((*device_vk).vk_device, (*chunk_vk).vk_memory);
-        adapter_adjust_mapped_memory((*device_vk).d.adapter, (-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as ssize_t);
+        adapter_adjust_mapped_memory((*device_vk).d.adapter, ((-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as ssize_t) as SSIZE_T);
     }
     ((*vk_info).vk_ops.vkFreeMemory.unwrap_unchecked())((*device_vk).vk_device, (*chunk_vk).vk_memory, core::ptr::null::<VkAllocationCallbacks>());
     TRACE!("Freed memory 0x%s.\n", wine_dbgstr_longlong((*chunk_vk).vk_memory as ULONGLONG));
@@ -2790,76 +2789,75 @@ unsafe extern "C" fn adapter_vk_create_device(
     adapter: *const wined3d_adapter,
     device_type: wined3d_device_type,
     focus_window: HWND,
-    flags: core::ffi::c_uint,
+    flags: ::core::ffi::c_uint,
     surface_alignment: BYTE,
     levels: *const wined3d_feature_level,
-    level_count: core::ffi::c_uint,
+    level_count: ::core::ffi::c_uint,
     device_parent: *mut wined3d_device_parent,
     device: *mut *mut wined3d_device,
 ) -> HRESULT {
     let adapter_vk: *const wined3d_adapter_vk = wined3d_adapter_vk_const(adapter);
-    let vk_info: *const wined3d_vk_info = core::ptr::addr_of!((*adapter_vk).vk_info);
+    let vk_info: *const wined3d_vk_info = &raw const (*adapter_vk).vk_info;
     let mut physical_device_info: wined3d_physical_device_info = core::mem::zeroed();
-    static PRIORITIES: [f32; 1] = [1.0f32];
+    let priorities: [f32; 1] = [1.0f32];
+    let mut queue_info: [VkDeviceQueueCreateInfo; 2] = core::mem::zeroed();
     let mut device_vk: *mut wined3d_device_vk = core::ptr::null_mut();
     let mut vk_device: VkDevice = core::ptr::null_mut();
-    let mut queue_info: VkDeviceQueueCreateInfo = core::mem::zeroed();
-    let mut physical_device: VkPhysicalDevice = core::ptr::null_mut();
+    let mut physical_device: VkPhysicalDevice;
     let mut device_info: VkDeviceCreateInfo = core::mem::zeroed();
-    let mut queue_family_index: uint32_t = 0;
-    let mut timestamp_bits: uint32_t = 0;
-    let mut vr: VkResult = core::mem::zeroed();
     let mut hr: HRESULT = 0;
+    let mut decode_hr: HRESULT;
+    let mut vr: VkResult;
 
-    device_vk = calloc(
-        1,
-        (core::mem::size_of::<wined3d_device_vk>() as size_t) as _,
-    ) as *mut wined3d_device_vk;
+    device_vk = calloc(1, (core::mem::size_of::<wined3d_device_vk>()) as _) as *mut wined3d_device_vk;
     if device_vk.is_null() {
         return E_OUTOFMEMORY;
     }
 
     'fail: {
-        hr = wined3d_select_vulkan_queue_family(
-            adapter_vk,
-            core::ptr::addr_of_mut!(queue_family_index),
-            core::ptr::addr_of_mut!(timestamp_bits),
-        );
+        hr = wined3d_select_vulkan_queue_family(adapter_vk, VK_QUEUE_GRAPHICS_BIT, &raw mut (*device_vk).graphics_queue);
         if hr < 0 {
             break 'fail;
         }
 
+        decode_hr = wined3d_select_vulkan_queue_family(adapter_vk, VK_QUEUE_VIDEO_DECODE_BIT_KHR, &raw mut (*device_vk).decode_queue);
+
         physical_device = (*adapter_vk).physical_device;
 
-        get_physical_device_info(adapter_vk, core::ptr::addr_of_mut!(physical_device_info));
-        wined3d_disable_vulkan_features(core::ptr::addr_of_mut!(physical_device_info));
+        get_physical_device_info(adapter_vk, &raw mut physical_device_info);
+        wined3d_disable_vulkan_features(&raw mut physical_device_info);
 
-        queue_info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-        queue_info.pNext = core::ptr::null();
-        queue_info.flags = 0;
-        queue_info.queueFamilyIndex = queue_family_index;
-        queue_info.queueCount = ARRAY_SIZE!(PRIORITIES) as uint32_t;
-        queue_info.pQueuePriorities = PRIORITIES.as_ptr();
+        queue_info[0].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+        queue_info[0].pNext = core::ptr::null();
+        queue_info[0].flags = 0;
+        queue_info[0].queueFamilyIndex = (*device_vk).graphics_queue.vk_queue_family_index;
+        queue_info[0].queueCount = ARRAY_SIZE!(priorities) as u32;
+        queue_info[0].pQueuePriorities = priorities.as_ptr();
+        device_info.queueCreateInfoCount = 1;
+
+        if decode_hr == S_OK {
+            queue_info[1].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+            queue_info[1].pNext = core::ptr::null();
+            queue_info[1].flags = 0;
+            queue_info[1].queueFamilyIndex = (*device_vk).decode_queue.vk_queue_family_index;
+            queue_info[1].queueCount = ARRAY_SIZE!(priorities) as u32;
+            queue_info[1].pQueuePriorities = priorities.as_ptr();
+            device_info.queueCreateInfoCount += 1;
+        }
 
         device_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         device_info.pNext = physical_device_info.features2.pNext;
         device_info.flags = 0;
-        device_info.queueCreateInfoCount = 1;
-        device_info.pQueueCreateInfos = core::ptr::addr_of!(queue_info);
+        device_info.pQueueCreateInfos = queue_info.as_ptr();
         device_info.enabledLayerCount = 0;
         device_info.ppEnabledLayerNames = core::ptr::null();
-        device_info.enabledExtensionCount = (*adapter_vk).device_extension_count as uint32_t;
+        device_info.enabledExtensionCount = (*adapter_vk).device_extension_count;
         device_info.ppEnabledExtensionNames = (*adapter_vk).device_extensions;
-        device_info.pEnabledFeatures = core::ptr::addr_of!(physical_device_info.features2.features);
+        device_info.pEnabledFeatures = &raw const physical_device_info.features2.features;
 
-        vr = ((*vk_info).vk_ops.vkCreateDevice.unwrap_unchecked())(
-            physical_device,
-            core::ptr::addr_of_mut!(device_info),
-            core::ptr::null(),
-            core::ptr::addr_of_mut!(vk_device),
-        );
+        vr = ((*vk_info).vk_ops.vkCreateDevice.unwrap_unchecked())(physical_device, &raw mut device_info, core::ptr::null(), &raw mut vk_device);
         if (vr as i32) < 0 {
-            WARN!("Failed to create Vulkan device, vr %s.\n", wined3d_debug_vkresult(vr));
+            WARN!(b"Failed to create Vulkan device, vr %s.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_debug_vkresult(vr));
             vk_device = core::ptr::null_mut();
             hr = hresult_from_vk_result(vr);
             break 'fail;
@@ -2868,16 +2866,22 @@ unsafe extern "C" fn adapter_vk_create_device(
         (*device_vk).vk_device = vk_device;
         ((*vk_info).vk_ops.vkGetDeviceQueue.unwrap_unchecked())(
             vk_device,
-            queue_family_index,
+            (*device_vk).graphics_queue.vk_queue_family_index,
             0,
-            core::ptr::addr_of_mut!((*device_vk).vk_queue),
+            &raw mut (*device_vk).graphics_queue.vk_queue,
         );
-        (*device_vk).vk_queue_family_index = queue_family_index;
-        (*device_vk).timestamp_bits = timestamp_bits;
+        if decode_hr == S_OK {
+            ((*vk_info).vk_ops.vkGetDeviceQueue.unwrap_unchecked())(
+                vk_device,
+                (*device_vk).decode_queue.vk_queue_family_index,
+                0,
+                &raw mut (*device_vk).decode_queue.vk_queue,
+            );
+        }
 
         (*device_vk).vk_info = *vk_info;
-
-        // VK_DEVICE_FUNCS(): expanded inline from VK_DEVICE_PFN / VK_DEVICE_EXT_PFN.
+        // The VK_DEVICE_FUNCS list with adapter_vk.c's local VK_DEVICE_PFN / VK_DEVICE_EXT_PFN, generated from
+        // wine-11.23 wined3d_vk.h (Rust cannot rebind a macro locally the way the C X-macro does).
         (*device_vk).vk_info.vk_ops.vkAllocateCommandBuffers = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkAllocateCommandBuffers>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkAllocateCommandBuffers\0".as_ptr() as *const core::ffi::c_char));
         if (*device_vk).vk_info.vk_ops.vkAllocateCommandBuffers.is_none() {
             WARN!("Could not get device proc addr for 'vkAllocateCommandBuffers'.\n");
@@ -3598,7 +3602,6 @@ unsafe extern "C" fn adapter_vk_create_device(
             hr = E_FAIL;
             break 'fail;
         }
-        // VK_DEVICE_EXT_PFN entries (unchecked)
         (*device_vk).vk_info.vk_ops.vkCmdSetDepthCompareOpEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthCompareOpEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetDepthCompareOpEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetDepthTestEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthTestEnableEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetDepthTestEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetDepthWriteEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthWriteEnableEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetDepthWriteEnableEXT\0".as_ptr() as *const core::ffi::c_char));
@@ -3615,6 +3618,7 @@ unsafe extern "C" fn adapter_vk_create_device(
         (*device_vk).vk_info.vk_ops.vkCmdSetDepthBiasEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthBiasEnableEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetDepthBiasEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetDepthClampEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthClampEnableEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetDepthClampEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetFrontFaceEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetFrontFaceEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetFrontFaceEXT\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCmdSetPolygonModeEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetPolygonModeEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetPolygonModeEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetRasterizationSamplesEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetRasterizationSamplesEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetRasterizationSamplesEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetRasterizerDiscardEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetRasterizerDiscardEnableEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetRasterizerDiscardEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdSetSampleMaskEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetSampleMaskEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdSetSampleMaskEXT\0".as_ptr() as *const core::ffi::c_char));
@@ -3623,7 +3627,6 @@ unsafe extern "C" fn adapter_vk_create_device(
         (*device_vk).vk_info.vk_ops.vkCmdBindTransformFeedbackBuffersEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdBindTransformFeedbackBuffersEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdBindTransformFeedbackBuffersEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdEndQueryIndexedEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdEndQueryIndexedEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdEndQueryIndexedEXT\0".as_ptr() as *const core::ffi::c_char));
         (*device_vk).vk_info.vk_ops.vkCmdEndTransformFeedbackEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdEndTransformFeedbackEXT>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdEndTransformFeedbackEXT\0".as_ptr() as *const core::ffi::c_char));
-        // VK_DEVICE_PFN KHR entries (checked)
         (*device_vk).vk_info.vk_ops.vkAcquireNextImageKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkAcquireNextImageKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkAcquireNextImageKHR\0".as_ptr() as *const core::ffi::c_char));
         if (*device_vk).vk_info.vk_ops.vkAcquireNextImageKHR.is_none() {
             WARN!("Could not get device proc addr for 'vkAcquireNextImageKHR'.\n");
@@ -3654,20 +3657,29 @@ unsafe extern "C" fn adapter_vk_create_device(
             hr = E_FAIL;
             break 'fail;
         }
+        (*device_vk).vk_info.vk_ops.vkCmdDecodeVideoKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdDecodeVideoKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdDecodeVideoKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkBindVideoSessionMemoryKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkBindVideoSessionMemoryKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkBindVideoSessionMemoryKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCmdBeginVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdBeginVideoCodingKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdBeginVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCmdControlVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdControlVideoCodingKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdControlVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCmdEndVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdEndVideoCodingKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCmdEndVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCreateVideoSessionKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateVideoSessionKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCreateVideoSessionKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkCreateVideoSessionParametersKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateVideoSessionParametersKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkCreateVideoSessionParametersKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkDestroyVideoSessionKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkDestroyVideoSessionKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkDestroyVideoSessionKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkDestroyVideoSessionParametersKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkDestroyVideoSessionParametersKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkDestroyVideoSessionParametersKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*device_vk).vk_info.vk_ops.vkGetVideoSessionMemoryRequirementsKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkGetVideoSessionMemoryRequirementsKHR>((*vk_info).vk_ops.vkGetDeviceProcAddr.unwrap_unchecked()(vk_device, b"vkGetVideoSessionMemoryRequirementsKHR\0".as_ptr() as *const core::ffi::c_char));
 
-        if wined3d_allocator_init(
-            core::ptr::addr_of_mut!((*device_vk).allocator),
-            (*adapter_vk).memory_properties.memoryTypeCount as size_t,
-            core::ptr::addr_of!(wined3d_allocator_vk_ops),
-        ) == false
-        {
-            WARN!("Failed to initialise allocator.\n");
+        if !wined3d_allocator_init(
+            &raw mut (*device_vk).allocator,
+            ((*adapter_vk).memory_properties.memoryTypeCount) as size_t,
+            &raw const wined3d_allocator_vk_ops,
+        ) {
+            WARN!(b"Failed to initialise allocator.\n\0".as_ptr() as *const core::ffi::c_char);
             hr = E_FAIL;
             break 'fail;
         }
 
         hr = wined3d_device_init(
-            core::ptr::addr_of_mut!((*device_vk).d),
+            &raw mut (*device_vk).d,
             wined3d,
             (*adapter).ordinal,
             device_type,
@@ -3676,47 +3688,44 @@ unsafe extern "C" fn adapter_vk_create_device(
             surface_alignment,
             levels,
             level_count,
-            core::ptr::addr_of!((*vk_info).supported) as *const BOOL,
+            ((*vk_info).supported).as_ptr(),
             device_parent,
         );
         if hr < 0 {
-            WARN!("Failed to initialize device, hr %#lx.\n", hr);
-            wined3d_allocator_cleanup(core::ptr::addr_of_mut!((*device_vk).allocator));
+            WARN!(b"Failed to initialize device, hr %#lx.\n\0".as_ptr() as *const core::ffi::c_char, hr);
+            wined3d_allocator_cleanup(&raw mut (*device_vk).allocator);
             break 'fail;
         }
 
         wined3d_lock_init!(
-            core::ptr::addr_of_mut!((*device_vk).allocator_cs),
+            &raw mut (*device_vk).allocator_cs,
             b"wined3d_device_vk.allocator_cs\0".as_ptr() as *const core::ffi::c_char,
         );
 
-        *device = core::ptr::addr_of_mut!((*device_vk).d) as *mut wined3d_device;
+        *device = &raw mut (*device_vk).d;
 
         return WINED3D_OK;
     }
 
-    // fail:
     ((*vk_info).vk_ops.vkDestroyDevice.unwrap_unchecked())(vk_device, core::ptr::null());
     free(device_vk as *mut core::ffi::c_void);
-    return hr;
+    hr
 }
 
 unsafe extern "C" fn adapter_vk_destroy_device(device: *mut wined3d_device) {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk(device);
     let vk_info: *const wined3d_vk_info = core::ptr::addr_of!((*device_vk).vk_info);
+    let wined3d: *mut wined3d = (*device).wined3d;
+
+    wined3d_incref(wined3d);
 
     wined3d_device_cleanup(core::ptr::addr_of_mut!((*device_vk).d));
     wined3d_allocator_cleanup(core::ptr::addr_of_mut!((*device_vk).allocator));
 
     wined3d_lock_cleanup(core::ptr::addr_of_mut!((*device_vk).allocator_cs));
 
-    (*vk_info)
-        .vk_ops
-        .vkDestroyDevice
-        .unwrap_unchecked()(
-        (*device_vk).vk_device,
-        core::ptr::null::<VkAllocationCallbacks>(),
-    );
+    ((*vk_info).vk_ops.vkDestroyDevice.unwrap_unchecked())((*device_vk).vk_device, core::ptr::null_mut());
+    wined3d_decref(wined3d);
     free(device_vk as *mut core::ffi::c_void);
 }
 
@@ -3735,7 +3744,7 @@ unsafe extern "C" fn adapter_vk_acquire_context(
 }
 
 unsafe extern "C" fn adapter_vk_release_context(context: *mut wined3d_context) {
-    // TRACE("context %p.\n", context);
+    TRACE!("context %p.\n", context);
 }
 
 unsafe extern "C" fn adapter_vk_get_wined3d_caps(adapter: *const wined3d_adapter, caps: *mut wined3d_caps) {
@@ -3996,7 +4005,7 @@ unsafe extern "C" fn wined3d_bo_vk_map(
             return core::ptr::null_mut();
         }
 
-        adapter_adjust_mapped_memory((*device_vk).d.adapter, (*bo).size as ssize_t);
+        adapter_adjust_mapped_memory((*device_vk).d.adapter, ((*bo).size as ssize_t) as SSIZE_T);
     }
 
     return (*bo).b.map_ptr;
@@ -4011,7 +4020,7 @@ unsafe extern "C" fn wined3d_bo_vk_unmap(
     let mut slab: *mut wined3d_bo_slab_vk = core::ptr::null_mut();
 
     /* This may race with the client thread, but it's not a hard limit anyway. */
-    if (*(*device_vk).d.adapter).mapped_size <= MAX_PERSISTENT_MAPPED_BYTES as ssize_t {
+    if (*(*device_vk).d.adapter).mapped_size <= (MAX_PERSISTENT_MAPPED_BYTES as ssize_t) as _ {
         return;
     }
 
@@ -4039,7 +4048,7 @@ unsafe extern "C" fn wined3d_bo_vk_unmap(
 
     vk_info = (*context_vk).vk_info;
     ((*vk_info).vk_ops.vkUnmapMemory.unwrap_unchecked())((*device_vk).vk_device, (*bo).vk_memory);
-    adapter_adjust_mapped_memory((*device_vk).d.adapter, (*bo).size.wrapping_neg() as ssize_t);
+    adapter_adjust_mapped_memory((*device_vk).d.adapter, ((*bo).size.wrapping_neg() as ssize_t) as SSIZE_T);
 }
 
 unsafe extern "C" fn wined3d_bo_slab_vk_lock(
@@ -4785,26 +4794,40 @@ unsafe extern "C" fn adapter_vk_create_rendertarget_view(
     view: *mut *mut wined3d_rendertarget_view,
 ) -> HRESULT {
     let mut view_vk: *mut wined3d_rendertarget_view_vk = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut view_count: core::ffi::c_uint = 1;
+    let mut hr: HRESULT;
+
+    if (*resource).type_ != WINED3D_RTYPE_BUFFER {
+        let texture_vk: *mut wined3d_texture_vk =
+            wined3d_texture_vk(texture_from_resource(resource));
+        if !(*texture_vk).t.swapchain.is_null() {
+            view_count = (*(*texture_vk).t.swapchain).state.desc.backbuffer_count;
+        }
+    }
 
     view_vk = calloc(
         1,
-        (core::mem::size_of::<wined3d_rendertarget_view_vk>()) as _,
+        ((FIELD_OFFSET!(wined3d_rendertarget_view_vk, vk_image_view[view_count as usize]) as usize) as size_t) as _,
     ) as *mut wined3d_rendertarget_view_vk;
     if view_vk.is_null() {
         return E_OUTOFMEMORY;
     }
 
+    (*view_vk).view_count = view_count;
+
     hr = wined3d_rendertarget_view_vk_init(view_vk, desc, resource, parent, parent_ops);
     if hr < 0 {
-        WARN!("Failed to initialise view, hr %#lx.\n", hr);
+        WARN!(
+            b"Failed to initialise view, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         free(view_vk as *mut core::ffi::c_void);
         return hr;
     }
 
     *view = core::ptr::addr_of_mut!((*view_vk).v);
 
-    return hr;
+    hr
 }
 
 unsafe extern "C" fn wined3d_view_vk_destroy_object(object: *mut core::ffi::c_void) {
@@ -4937,17 +4960,32 @@ unsafe extern "C" fn wined3d_view_vk_destroy(
 unsafe extern "C" fn adapter_vk_destroy_rendertarget_view(view: *mut wined3d_rendertarget_view) {
     let view_vk: *mut wined3d_rendertarget_view_vk = wined3d_rendertarget_view_vk(view);
     let resource: *mut wined3d_resource = (*view_vk).v.resource;
+    let mut i: ::core::ffi::c_uint;
 
     wined3d_rendertarget_view_cleanup(&raw mut (*view_vk).v);
+    i = (*view_vk).view_count.wrapping_sub(1);
+    while i != 0 {
+        wined3d_view_vk_destroy(
+            (*resource).device,
+            core::ptr::null_mut(),
+            (&raw mut (*view_vk).vk_image_view as *mut VkImageView).offset(i as isize) as *mut VkImageView,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            &raw mut (*view_vk).command_buffer_id,
+            view_vk as *mut ::core::ffi::c_void,
+        );
+        i = i.wrapping_sub(1);
+    }
     wined3d_view_vk_destroy(
         (*resource).device,
         core::ptr::null_mut(),
-        &raw mut (*view_vk).vk_image_view,
+        (&raw mut (*view_vk).vk_image_view as *mut VkImageView).offset(0 as isize) as *mut VkImageView,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
         core::ptr::null_mut(),
         &raw mut (*view_vk).command_buffer_id,
-        view_vk as *mut core::ffi::c_void,
+        view_vk as *mut ::core::ffi::c_void,
     );
 }
 
@@ -5121,7 +5159,7 @@ unsafe extern "C" fn adapter_vk_create_query(
     parent_ops: *const wined3d_parent_ops,
     query: *mut *mut wined3d_query,
 ) -> HRESULT {
-    // TRACE("device %p, type %#x, parent %p, parent_ops %p, query %p.\n", device, type, parent, parent_ops, query);
+    TRACE!("device %p, r#type %#x, parent %p, parent_ops %p, query %p.\n", device, r#type, parent, parent_ops, query);
     wined3d_query_vk_create(device, r#type, parent, parent_ops, query)
 }
 
@@ -5638,7 +5676,7 @@ unsafe extern "C" fn wined3d_init_vulkan(vk_info: *mut wined3d_vk_info) -> BOOL 
 
         TRACE!("Created Vulkan instance %p.\n", instance);
 
-        // VK_INSTANCE_FUNCS() then VK_DEVICE_FUNCS(), with VK_*_PFN bound to LOAD_INSTANCE_PFN
+        // The VK_INSTANCE_FUNCS then VK_DEVICE_FUNCS lists, with VK_*_PFN bound to LOAD_INSTANCE_PFN
         // and VK_*_EXT_PFN to LOAD_INSTANCE_OPT_PFN (adapter_vk.c), generated from wined3d_vk.h.
         (*vk_ops).vkCreateDevice = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateDevice>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCreateDevice\0".as_ptr() as *const core::ffi::c_char));
         if (*vk_ops).vkCreateDevice.is_none() {
@@ -5732,6 +5770,7 @@ unsafe extern "C" fn wined3d_init_vulkan(vk_info: *mut wined3d_vk_info) -> BOOL 
             WARN!("Could not get instance proc addr for 'vkGetPhysicalDeviceSurfaceSupportKHR'.\n");
             break 'fail;
         }
+        (*vk_ops).vkGetPhysicalDeviceVideoCapabilitiesKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkGetPhysicalDeviceVideoCapabilitiesKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkGetPhysicalDeviceVideoCapabilitiesKHR\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCreateWin32SurfaceKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateWin32SurfaceKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCreateWin32SurfaceKHR\0".as_ptr() as *const core::ffi::c_char));
         if (*vk_ops).vkCreateWin32SurfaceKHR.is_none() {
             WARN!("Could not get instance proc addr for 'vkCreateWin32SurfaceKHR'.\n");
@@ -6354,6 +6393,7 @@ unsafe extern "C" fn wined3d_init_vulkan(vk_info: *mut wined3d_vk_info) -> BOOL 
         (*vk_ops).vkCmdSetDepthBiasEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthBiasEnableEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetDepthBiasEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCmdSetDepthClampEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetDepthClampEnableEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetDepthClampEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCmdSetFrontFaceEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetFrontFaceEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetFrontFaceEXT\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCmdSetPolygonModeEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetPolygonModeEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetPolygonModeEXT\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCmdSetRasterizationSamplesEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetRasterizationSamplesEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetRasterizationSamplesEXT\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCmdSetRasterizerDiscardEnableEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetRasterizerDiscardEnableEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetRasterizerDiscardEnableEXT\0".as_ptr() as *const core::ffi::c_char));
         (*vk_ops).vkCmdSetSampleMaskEXT = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdSetSampleMaskEXT>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdSetSampleMaskEXT\0".as_ptr() as *const core::ffi::c_char));
@@ -6387,6 +6427,16 @@ unsafe extern "C" fn wined3d_init_vulkan(vk_info: *mut wined3d_vk_info) -> BOOL 
             WARN!("Could not get instance proc addr for 'vkQueuePresentKHR'.\n");
             break 'fail;
         }
+        (*vk_ops).vkCmdDecodeVideoKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdDecodeVideoKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdDecodeVideoKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkBindVideoSessionMemoryKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkBindVideoSessionMemoryKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkBindVideoSessionMemoryKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCmdBeginVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdBeginVideoCodingKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdBeginVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCmdControlVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdControlVideoCodingKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdControlVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCmdEndVideoCodingKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCmdEndVideoCodingKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCmdEndVideoCodingKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCreateVideoSessionKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateVideoSessionKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCreateVideoSessionKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkCreateVideoSessionParametersKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkCreateVideoSessionParametersKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkCreateVideoSessionParametersKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkDestroyVideoSessionKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkDestroyVideoSessionKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkDestroyVideoSessionKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkDestroyVideoSessionParametersKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkDestroyVideoSessionParametersKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkDestroyVideoSessionParametersKHR\0".as_ptr() as *const core::ffi::c_char));
+        (*vk_ops).vkGetVideoSessionMemoryRequirementsKHR = core::mem::transmute::<PFN_vkVoidFunction, PFN_vkGetVideoSessionMemoryRequirementsKHR>((*vk_info).vk_ops.vkGetInstanceProcAddr.unwrap_unchecked()(instance, b"vkGetVideoSessionMemoryRequirementsKHR\0".as_ptr() as *const core::ffi::c_char));
 
         if (*vk_ops).vkGetPhysicalDeviceProperties2.is_none() {
             (*vk_ops).vkGetPhysicalDeviceProperties2 = ::core::mem::transmute::<*mut ::core::ffi::c_void, PFN_vkGetPhysicalDeviceProperties2>(
@@ -6419,32 +6469,46 @@ unsafe extern "C" fn wined3d_init_vulkan(vk_info: *mut wined3d_vk_info) -> BOOL 
 }
 
 unsafe extern "C" fn get_vulkan_physical_device(vk_info: *mut wined3d_vk_info) -> VkPhysicalDevice {
-    let mut physical_devices: [VkPhysicalDevice; 1] = core::mem::zeroed();
-    let mut count: uint32_t = 0;
-    let mut vr: VkResult;
+    let mut physical_devices: [VkPhysicalDevice; 1] =
+        [core::ptr::null_mut(); 1];
+    let mut count: u32 = 0;
+    let mut vr: VkResult = VK_SUCCESS;
 
-    vr = ((*vk_info).vk_ops.vkEnumeratePhysicalDevices.unwrap_unchecked())((*vk_info).instance, core::ptr::addr_of_mut!(count), core::ptr::null_mut());
-    if vr < 0 {
-        WARN!("Failed to enumerate physical devices, vr %s.\n", wined3d_debug_vkresult(vr));
+    vr = ((*vk_info).vk_ops.vkEnumeratePhysicalDevices.unwrap_unchecked())(
+        (*vk_info).instance,
+        core::ptr::addr_of_mut!(count),
+        core::ptr::null_mut(),
+    );
+    if (vr as i32) < 0 {
+        WARN!(
+            b"Failed to enumerate physical devices, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
         return core::ptr::null_mut();
     }
     if count == 0 {
-        WARN!("No physical device.\n");
+        WARN!(b"No physical device.\n\0".as_ptr() as PCHAR);
         return core::ptr::null_mut();
     }
     if count > 1 {
-        /* TODO: Create wined3d_adapter for each device. */
-
+        WARN!(b"Multiple physical devices available.\n\0".as_ptr() as PCHAR);
         count = 1;
     }
 
-    vr = ((*vk_info).vk_ops.vkEnumeratePhysicalDevices.unwrap_unchecked())((*vk_info).instance, core::ptr::addr_of_mut!(count), core::ptr::addr_of_mut!(physical_devices) as *mut VkPhysicalDevice);
-    if vr < 0 {
-        WARN!("Failed to get physical devices, vr %s.\n", wined3d_debug_vkresult(vr));
+    vr = ((*vk_info).vk_ops.vkEnumeratePhysicalDevices.unwrap_unchecked())(
+        (*vk_info).instance,
+        core::ptr::addr_of_mut!(count),
+        physical_devices.as_mut_ptr(),
+    );
+    if (vr as i32) < 0 {
+        WARN!(
+            b"Failed to get physical devices, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
         return core::ptr::null_mut();
     }
 
-    return physical_devices[0];
+    physical_devices[0]
 }
 
 unsafe extern "C" fn guess_display_driver(mut vendor: wined3d_pci_vendor) -> wined3d_display_driver {
@@ -6622,30 +6686,31 @@ unsafe extern "C" fn feature_level_from_caps(info: *const wined3d_physical_devic
 }
 
 unsafe extern "C" fn wined3d_adapter_vk_init_d3d_info(
-    mut adapter_vk: *mut wined3d_adapter_vk,
-    mut wined3d_creation_flags: uint32_t,
+    adapter_vk: *mut wined3d_adapter_vk,
+    wined3d_creation_flags: uint32_t,
 ) {
-    let mut dynamic_state3: *const VkPhysicalDeviceExtendedDynamicState3FeaturesEXT =
-        ::core::ptr::null::<VkPhysicalDeviceExtendedDynamicState3FeaturesEXT>();
-    let mut d3d_info: *mut wined3d_d3d_info = &raw mut (*adapter_vk).a.d3d_info;
-    let mut vk_info: *mut wined3d_vk_info = &raw mut (*adapter_vk).vk_info;
+    let d3d_info: *mut wined3d_d3d_info = &raw mut (*adapter_vk).a.d3d_info;
+    let vk_info: *mut wined3d_vk_info = &raw mut (*adapter_vk).vk_info;
     let mut device_info: wined3d_physical_device_info = core::mem::zeroed();
     let mut vertex_caps: wined3d_vertex_caps = core::mem::zeroed();
-    let mut sample_counts_mask: ::core::ffi::c_uint = 0;
+    let mut sample_counts_mask: ::core::ffi::c_uint;
     let mut shader_caps: shader_caps = core::mem::zeroed();
 
     get_physical_device_info(adapter_vk, &raw mut device_info);
 
     if device_info.dynamic_state_features.extendedDynamicState == 0 {
-        (*adapter_vk).vk_info.supported[(WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE) as usize] = (FALSE as i32);
+        (*adapter_vk).vk_info.supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE as usize] =
+            FALSE as BOOL;
     }
 
     if device_info.host_query_reset_features.hostQueryReset == 0 {
-        (*adapter_vk).vk_info.supported[(WINED3D_VK_EXT_HOST_QUERY_RESET) as usize] = (FALSE as i32);
+        (*adapter_vk).vk_info.supported[WINED3D_VK_EXT_HOST_QUERY_RESET as usize] =
+            FALSE as BOOL;
     }
 
     if device_info.xfb_features.transformFeedback == 0 {
-        (*adapter_vk).vk_info.supported[(WINED3D_VK_EXT_TRANSFORM_FEEDBACK) as usize] = (FALSE as i32);
+        (*adapter_vk).vk_info.supported[WINED3D_VK_EXT_TRANSFORM_FEEDBACK as usize] =
+            FALSE as BOOL;
     }
 
     (*(*adapter_vk).a.shader_backend)
@@ -6686,45 +6751,50 @@ unsafe extern "C" fn wined3d_adapter_vk_init_d3d_info(
         | (*adapter_vk)
             .device_limits
             .framebufferNoAttachmentsSampleCounts) as ::core::ffi::c_uint;
-    (*d3d_info).limits.sample_count =
-        (1 as ::core::ffi::c_uint) << wined3d_log2i(sample_counts_mask);
+    (*d3d_info).limits.sample_count = (1 as ::core::ffi::c_uint)
+        << wined3d_log2i(sample_counts_mask);
 
     (*d3d_info).wined3d_creation_flags = wined3d_creation_flags;
 
     (*d3d_info).set_emulated_flatshading(vertex_caps.emulated_flatshading as uint32_t as uint32_t);
-    (*d3d_info).set_ffp_alpha_test(0);
+    (*d3d_info).set_ffp_alpha_test(false as uint32_t as uint32_t);
     (*d3d_info).set_shader_double_precision(
-        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_DOUBLE_PRECISION as ::core::ffi::c_uint != 0)
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_DOUBLE_PRECISION != 0)
             as ::core::ffi::c_int as uint32_t as uint32_t,
     );
     (*d3d_info).set_shader_output_interpolation(
-        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_OUTPUT_INTERPOLATION as ::core::ffi::c_uint
-            != 0) as ::core::ffi::c_int as uint32_t as uint32_t,
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_OUTPUT_INTERPOLATION != 0)
+            as ::core::ffi::c_int as uint32_t as uint32_t,
     );
-    (*d3d_info).set_viewport_array_index_any_shader(0);
+    (*d3d_info).set_viewport_array_index_any_shader(false as uint32_t as uint32_t);
     (*d3d_info).set_stencil_export(
-        (*vk_info).supported[(WINED3D_VK_EXT_SHADER_STENCIL_EXPORT) as usize] as uint32_t as uint32_t,
+        (*vk_info).supported[WINED3D_VK_EXT_SHADER_STENCIL_EXPORT as usize] as uint32_t as uint32_t,
     );
-    (*d3d_info).set_unconditional_npot(1);
-    (*d3d_info).set_draw_base_vertex_offset(1);
-    (*d3d_info).set_vertex_bgra(1);
-    (*d3d_info).set_texture_swizzle(1);
-    (*d3d_info).set_srgb_read_control(0);
-    (*d3d_info).set_srgb_write_control(0);
-    (*d3d_info).set_clip_control(1);
+    (*d3d_info).set_simple_instancing(true as uint32_t as uint32_t);
+    (*d3d_info).set_min_max_filtering(
+        ((*vk_info).supported[WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX as usize] != 0) as ::core::ffi::c_int
+            as uint32_t as uint32_t,
+    );
+    (*d3d_info).set_unconditional_npot(true as uint32_t as uint32_t);
+    (*d3d_info).set_draw_base_vertex_offset(true as uint32_t as uint32_t);
+    (*d3d_info).set_vertex_bgra(true as uint32_t as uint32_t);
+    (*d3d_info).set_texture_swizzle(true as uint32_t as uint32_t);
+    (*d3d_info).set_srgb_read_control(false as uint32_t as uint32_t);
+    (*d3d_info).set_srgb_write_control(false as uint32_t as uint32_t);
+    (*d3d_info).set_clip_control(true as uint32_t as uint32_t);
     (*d3d_info).set_full_ffp_varyings(
-        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_FULL_FFP_VARYINGS as ::core::ffi::c_uint
-            != 0) as ::core::ffi::c_int as uint32_t as uint32_t,
+        (shader_caps.wined3d_caps as ::core::ffi::c_uint & WINED3D_SHADER_CAP_FULL_FFP_VARYINGS != 0)
+            as ::core::ffi::c_int as uint32_t as uint32_t,
     );
-    (*d3d_info).set_scaled_resolve(0);
-    (*d3d_info).set_pbo(1);
+    (*d3d_info).set_scaled_resolve(false as uint32_t as uint32_t);
+    (*d3d_info).set_pbo(true as uint32_t as uint32_t);
     (*d3d_info).feature_level =
         feature_level_from_caps(&raw mut device_info, &raw mut shader_caps);
-    (*d3d_info).set_subpixel_viewport(1);
-    (*d3d_info).set_fences(1);
-    (*d3d_info).set_persistent_map(1);
-    (*d3d_info).set_gpu_push_constants(1);
-    (*d3d_info).set_ffp_hlsl(1);
+    (*d3d_info).set_subpixel_viewport(true as uint32_t as uint32_t);
+    (*d3d_info).set_fences(true as uint32_t as uint32_t);
+    (*d3d_info).set_persistent_map(true as uint32_t as uint32_t);
+    (*d3d_info).set_gpu_push_constants(true as uint32_t as uint32_t);
+    (*d3d_info).set_ffp_hlsl(true as uint32_t as uint32_t);
 
     /* Like GL, Vulkan doesn't explicitly specify a filling convention and only mandates that a
      * shared edge of two adjacent triangles generate a fragment for exactly one of the triangles.
@@ -6737,13 +6807,18 @@ unsafe extern "C" fn wined3d_adapter_vk_init_d3d_info(
     (*d3d_info).multisample_draw_location = WINED3D_LOCATION_TEXTURE_RGB as DWORD;
 
     (*vk_info).multiple_viewports = device_info.features2.features.multiViewport != 0;
+    (*vk_info).uav_read_without_format = device_info
+        .features2
+        .features
+        .shaderStorageImageReadWithoutFormat
+        != 0;
     (*vk_info).dynamic_state2 = device_info.dynamic_state2_features.extendedDynamicState2 != 0;
     (*vk_info).dynamic_patch_vertex_count = device_info
         .dynamic_state2_features
         .extendedDynamicState2PatchControlPoints
         != 0;
 
-    dynamic_state3 = &raw const device_info.dynamic_state3_features;
+    let dynamic_state3 = &raw const device_info.dynamic_state3_features;
     (*vk_info).dynamic_multisample_state =
         (*dynamic_state3).extendedDynamicState3RasterizationSamples != 0
             && (*dynamic_state3).extendedDynamicState3AlphaToCoverageEnable != 0
@@ -6754,25 +6829,14 @@ unsafe extern "C" fn wined3d_adapter_vk_init_d3d_info(
     /* Rasterizer state needs EDS2, for rasterizer discard, and EDS1, for cull mode and front face. */
     (*vk_info).dynamic_rasterizer_state = (*dynamic_state3).extendedDynamicState3DepthClampEnable
         != 0
+        && (*dynamic_state3).extendedDynamicState3PolygonMode != 0
         && (*vk_info).dynamic_state2 as ::core::ffi::c_int != 0
-        && (*adapter_vk).vk_info.supported[(WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE) as usize] != 0;
+        && (*adapter_vk).vk_info.supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE as usize] != 0;
 }
 
-unsafe extern "C" fn wined3d_adapter_vk_init_device_extensions(
-    adapter_vk: *mut wined3d_adapter_vk,
-) -> bool {
-    struct InfoEntry {
-        name: *const core::ffi::c_char,
-        core_since_version: core::ffi::c_uint,
-        required: bool,
-    }
-    struct MapEntry {
-        name: *const core::ffi::c_char,
-        extension: core::ffi::c_int,
-    }
-
+unsafe extern "C" fn wined3d_adapter_vk_init_device_extensions(adapter_vk: *mut wined3d_adapter_vk) -> bool {
     let physical_device: VkPhysicalDevice = (*adapter_vk).physical_device;
-    let vk_info: *mut wined3d_vk_info = core::ptr::addr_of_mut!((*adapter_vk).vk_info);
+    let vk_info = &raw mut (*adapter_vk).vk_info;
     let mut count: core::ffi::c_uint = 0;
     let mut enable_count: core::ffi::c_uint = 0;
     let mut i: core::ffi::c_uint = 0;
@@ -6782,65 +6846,224 @@ unsafe extern "C" fn wined3d_adapter_vk_init_device_extensions(
     let mut found: bool = false;
     let mut success: bool = false;
     let mut enable_size: SIZE_T = 0;
-    let mut vr: VkResult = VK_SUCCESS;
+    let mut vr: VkResult;
 
-    let info: [InfoEntry; 12] = [
-        InfoEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME).as_ptr(), core_since_version: VK_API_VERSION_1_3, required: false },
-        InfoEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME).as_ptr(), core_since_version: VK_API_VERSION_1_3, required: false },
-        InfoEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME).as_ptr(), core_since_version: !(0), required: false },
-        InfoEntry { name: (VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME).as_ptr(), core_since_version: VK_API_VERSION_1_2, required: false },
-        InfoEntry { name: (VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME).as_ptr(), core_since_version: !(0), required: false },
-        InfoEntry { name: (VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME).as_ptr(), core_since_version: !(0), required: false },
-        InfoEntry { name: (VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME).as_ptr(), core_since_version: !(0), required: false },
-        InfoEntry { name: ((VK_KHR_MAINTENANCE_1_EXTENSION_NAME).as_ptr()).cast(), core_since_version: VK_API_VERSION_1_1, required: true },
-        InfoEntry { name: ((VK_KHR_MAINTENANCE_2_EXTENSION_NAME).as_ptr()).cast(), core_since_version: VK_API_VERSION_1_1, required: false },
-        InfoEntry { name: (VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME).as_ptr(), core_since_version: VK_API_VERSION_1_2, required: false },
-        InfoEntry { name: (VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME).as_ptr(), core_since_version: VK_API_VERSION_1_1, required: false },
-        InfoEntry { name: (VK_KHR_SWAPCHAIN_EXTENSION_NAME).as_ptr(), core_since_version: !(0), required: true },
+    // adapter_vk.c's function-local `static const struct { const char *name; unsigned int
+    // core_since_version; bool required; } info[]` (hand-fixed: the buy named an anonymous
+    // c2rust type that is a different struct in this crate).
+    #[derive(Copy, Clone)]
+    struct InfoEntry {
+        name: *const core::ffi::c_char,
+        core_since_version: u32,
+        required: bool,
+    }
+    const INFO: [InfoEntry; 21] = [
+        InfoEntry {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_3,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_3,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_2,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_SAMPLER_FILTER_MINMAX_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_2,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_MAINTENANCE1_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_1,
+            required: true,
+        },
+        InfoEntry {
+            name: VK_KHR_MAINTENANCE2_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_1,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_2,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_SAMPLER_YCBCR_CONVERSION_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_1,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: VK_API_VERSION_1_1,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_SWAPCHAIN_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: true,
+        },
+        InfoEntry {
+            name: VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
+        InfoEntry {
+            name: VK_KHR_VIDEO_QUEUE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            core_since_version: !0,
+            required: false,
+        },
     ];
 
-    let map: [MapEntry; 10] = [
-        MapEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE) as i32 },
-        MapEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE2) as i32 },
-        MapEntry { name: (VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE3) as i32 },
-        MapEntry { name: (VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_HOST_QUERY_RESET) as i32 },
-        MapEntry { name: (VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_SHADER_STENCIL_EXPORT) as i32 },
-        MapEntry { name: (VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_TRANSFORM_FEEDBACK) as i32 },
-        MapEntry { name: (VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_EXT_VERTEX_ATTRIBUTE_DIVISOR) as i32 },
-        MapEntry { name: ((VK_KHR_MAINTENANCE_2_EXTENSION_NAME).as_ptr()).cast(), extension: (WINED3D_VK_KHR_MAINTENANCE2) as i32 },
-        MapEntry { name: (VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE) as i32 },
-        MapEntry { name: (VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME).as_ptr(), extension: (WINED3D_VK_KHR_SHADER_DRAW_PARAMETERS) as i32 },
+    // adapter_vk.c's function-local `static const struct { const char *name; enum
+    // wined3d_vk_extension extension; } map[]` (the buy named another crate-local anon type).
+    #[derive(Copy, Clone)]
+    struct ExtMap {
+        name: *const core::ffi::c_char,
+        extension: wined3d_vk_extension,
+    }
+    const MAP: [ExtMap; 14] = [
+        ExtMap {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE,
+        },
+        ExtMap {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE2,
+        },
+        ExtMap {
+            name: VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE3,
+        },
+        ExtMap {
+            name: VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_HOST_QUERY_RESET,
+        },
+        ExtMap {
+            name: VK_EXT_SAMPLER_FILTER_MINMAX_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX,
+        },
+        ExtMap {
+            name: VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_SHADER_STENCIL_EXPORT,
+        },
+        ExtMap {
+            name: VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_TRANSFORM_FEEDBACK,
+        },
+        ExtMap {
+            name: VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_EXT_VERTEX_ATTRIBUTE_DIVISOR,
+        },
+        ExtMap {
+            name: VK_KHR_MAINTENANCE2_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_MAINTENANCE2,
+        },
+        ExtMap {
+            name: VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE,
+        },
+        ExtMap {
+            name: VK_KHR_SAMPLER_YCBCR_CONVERSION_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_SAMPLER_YCBCR_CONVERSION,
+        },
+        ExtMap {
+            name: VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_SHADER_DRAW_PARAMETERS,
+        },
+        ExtMap {
+            name: VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_VIDEO_DECODE_H264,
+        },
+        ExtMap {
+            name: VK_KHR_VIDEO_QUEUE_EXTENSION_NAME.as_ptr() as *const core::ffi::c_char,
+            extension: WINED3D_VK_KHR_VIDEO_QUEUE,
+        },
     ];
+
+    vr = ((*vk_info).vk_ops.vkEnumerateDeviceExtensionProperties.unwrap_unchecked())(
+        physical_device,
+        core::ptr::null(),
+        &raw mut count,
+        core::ptr::null_mut(),
+    );
+    if (vr as core::ffi::c_int) < 0 {
+        ERR!(
+            b"Failed to enumerate device extensions, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
+        return false;
+    }
+
+    extensions = calloc(((count as SIZE_T) as u32) as _, ((core::mem::size_of::<VkExtensionProperties>() as SIZE_T) as u32) as _)
+        as *mut VkExtensionProperties;
+    if extensions.is_null() {
+        ERR!(b"Failed to allocate extension properties array.\n\0".as_ptr() as PCHAR);
+        return false;
+    }
 
     'done: {
         vr = ((*vk_info).vk_ops.vkEnumerateDeviceExtensionProperties.unwrap_unchecked())(
             physical_device,
-            core::ptr::null::<core::ffi::c_char>(),
-            core::ptr::addr_of_mut!(count),
-            core::ptr::null_mut::<VkExtensionProperties>(),
-        );
-        if (vr as core::ffi::c_int) < 0 {
-            ERR!("Failed to enumerate device extensions, vr %s.\n", wined3d_debug_vkresult(vr));
-            return false;
-        }
-
-        extensions = calloc(
-            (count as usize) as _,
-            (core::mem::size_of::<VkExtensionProperties>()) as _,
-        ) as *mut VkExtensionProperties;
-        if extensions.is_null() {
-            ERR!("Failed to allocate extension properties array.\n");
-            return false;
-        }
-
-        vr = ((*vk_info).vk_ops.vkEnumerateDeviceExtensionProperties.unwrap_unchecked())(
-            physical_device,
-            core::ptr::null::<core::ffi::c_char>(),
-            core::ptr::addr_of_mut!(count),
+            core::ptr::null(),
+            &raw mut count,
             extensions,
         );
         if (vr as core::ffi::c_int) < 0 {
-            ERR!("Failed to enumerate device extensions, vr %s.\n", wined3d_debug_vkresult(vr));
+            ERR!(
+                b"Failed to enumerate device extensions, vr %s.\n\0".as_ptr() as PCHAR,
+                wined3d_debug_vkresult(vr),
+            );
             break 'done;
         }
 
@@ -6851,65 +7074,63 @@ unsafe extern "C" fn wined3d_adapter_vk_init_device_extensions(
 
         i = 0;
         enable_count = 0;
-        while (i as usize) < ARRAY_SIZE!(info) as usize {
-            if !(info[i as usize].core_since_version <= (*vk_info).api_version) {
+        while (i as usize) < ARRAY_SIZE!(INFO) as usize {
+            'next: {
+                if INFO[i as usize].core_since_version <= (*vk_info).api_version {
+                    break 'next;
+                }
+
                 j = 0;
                 found = false;
                 while j < count {
                     if strcmp(
-                        core::ptr::addr_of_mut!((*extensions.offset(j as isize)).extensionName)
-                            as *mut core::ffi::c_char,
-                        info[i as usize].name,
+                        &raw mut (*extensions.offset(j as isize)).extensionName as *mut core::ffi::c_char,
+                        INFO[i as usize].name,
                     ) == 0
                     {
                         found = true;
                         break;
-                    } else {
-                        j = j.wrapping_add(1);
                     }
+                    j = j.wrapping_add(1);
                 }
 
                 if !found {
-                    if info[i as usize].required {
-                        WARN!("Required extension '%s' is not available.\n", info[i as usize].name);
-                        break 'done;
+                    if !INFO[i as usize].required {
+                        break 'next;
                     }
-                } else {
-                    if wined3d_array_reserve(
-                        core::ptr::addr_of_mut!(enabled_extensions) as *mut *mut core::ffi::c_void,
-                        core::ptr::addr_of_mut!(enable_size),
-                        (enable_count + 1) as SIZE_T,
-                        (core::mem::size_of::<*const core::ffi::c_char>()) as SIZE_T,
-                    ) == 0
-                    {
-                        ERR!("Failed to allocate enabled extensions array.\n");
-                        break 'done;
-                    } else {
-                        let fresh15 = enable_count;
-                        enable_count = enable_count.wrapping_add(1);
-                        *enabled_extensions.offset(fresh15 as isize) = info[i as usize].name;
-                    }
+                    WARN!(
+                        b"Required extension '%s' is not available.\n\0".as_ptr() as PCHAR,
+                        INFO[i as usize].name,
+                    );
+                    break 'done;
                 }
+
+                if wined3d_array_reserve(
+                    &raw mut enabled_extensions as *mut *mut core::ffi::c_void,
+                    &raw mut enable_size,
+                    enable_count.wrapping_add(1) as SIZE_T,
+                    core::mem::size_of::<*const core::ffi::c_char>() as SIZE_T,
+                ) == 0
+                {
+                    ERR!(b"Failed to allocate enabled extensions array.\n\0".as_ptr() as PCHAR);
+                    break 'done;
+                }
+                *enabled_extensions.offset(enable_count as isize) = INFO[i as usize].name;
+                enable_count = enable_count.wrapping_add(1);
             }
             i = i.wrapping_add(1);
         }
-
         success = true;
 
         i = 0;
-        while (i as usize) < ARRAY_SIZE!(map) as usize {
+        while (i as usize) < ARRAY_SIZE!(MAP) as usize {
             j = 0;
             while j < enable_count {
-                if strcmp(
-                    *enabled_extensions.offset(j as isize),
-                    map[i as usize].name,
-                ) == 0
-                {
-                    (*vk_info).supported[map[i as usize].extension as usize] = (TRUE as i32);
+                if strcmp(*enabled_extensions.offset(j as isize), MAP[i as usize].name) == 0 {
+                    (*vk_info).supported[MAP[i as usize].extension as usize] = (TRUE as i32);
                     break;
-                } else {
-                    j = j.wrapping_add(1);
                 }
+                j = j.wrapping_add(1);
             }
             i = i.wrapping_add(1);
         }
@@ -6922,116 +7143,174 @@ unsafe extern "C" fn wined3d_adapter_vk_init_device_extensions(
         free(enabled_extensions as *mut core::ffi::c_void);
     }
     free(extensions as *mut core::ffi::c_void);
-    return success;
+    success
 }
 
 unsafe extern "C" fn wined3d_adapter_vk_init(
-    mut adapter_vk: *mut wined3d_adapter_vk,
-    mut ordinal: u32,
-    mut wined3d_creation_flags: u32,
+    adapter_vk: *mut wined3d_adapter_vk,
+    ordinal: ::core::ffi::c_uint,
+    wined3d_creation_flags: ::core::ffi::c_uint,
 ) -> BOOL {
-    let vk_info: *mut wined3d_vk_info = core::ptr::addr_of_mut!((*adapter_vk).vk_info);
-    let adapter: *mut wined3d_adapter = core::ptr::addr_of_mut!((*adapter_vk).a);
+    let vk_info: *mut wined3d_vk_info = &raw mut (*adapter_vk).vk_info;
+    let mut minmax: *mut VkPhysicalDeviceSamplerFilterMinmaxProperties = core::ptr::null_mut();
+    let mut minmax_storage: VkPhysicalDeviceSamplerFilterMinmaxProperties = core::mem::zeroed();
+    let adapter: *mut wined3d_adapter = &raw mut (*adapter_vk).a;
     let mut id_properties: VkPhysicalDeviceIDProperties = core::mem::zeroed();
     let mut properties2: VkPhysicalDeviceProperties2 = core::mem::zeroed();
     let mut primary_luid: LUID = core::mem::zeroed();
     let mut luid: *mut LUID = core::ptr::null_mut();
 
-    if wined3d_init_vulkan(vk_info) == 0 {
-        WARN!("Failed to initialize Vulkan.\n");
-        return (FALSE) as BOOL;
-    }
-
     'fail_vulkan: {
+        if wined3d_init_vulkan(vk_info) == 0 {
+            WARN!(b"Failed to initialize Vulkan.\n\0".as_ptr() as PCHAR);
+            return (FALSE) as BOOL;
+        }
+
         (*adapter_vk).physical_device = get_vulkan_physical_device(vk_info);
         if (*adapter_vk).physical_device.is_null() {
             break 'fail_vulkan;
         }
 
-        if !wined3d_adapter_vk_init_device_extensions(adapter_vk) {
+        if wined3d_adapter_vk_init_device_extensions(adapter_vk) == false {
+            break 'fail_vulkan;
+        }
+
+        memset(
+            &raw mut id_properties as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            ::core::mem::size_of::<VkPhysicalDeviceIDProperties>() as size_t,
+        );
+        id_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
+        properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        properties2.pNext = &raw mut id_properties as *mut ::core::ffi::c_void;
+
+        minmax_storage = VkPhysicalDeviceSamplerFilterMinmaxProperties {
+            sType: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_FILTER_MINMAX_PROPERTIES,
+            pNext: properties2.pNext,
+            filterMinmaxSingleComponentFormats: 0,
+            filterMinmaxImageComponentMapping: 0,
+        };
+        minmax = &raw mut minmax_storage;
+        if (*vk_info).supported[WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX as usize] != 0 {
+            properties2.pNext = minmax as *mut ::core::ffi::c_void;
+        } else {
+            minmax = core::ptr::null_mut();
+        }
+
+        if (*vk_info).vk_ops.vkGetPhysicalDeviceProperties2.is_some() {
+            ((*vk_info).vk_ops.vkGetPhysicalDeviceProperties2.unwrap_unchecked())(
+                (*adapter_vk).physical_device,
+                &raw mut properties2,
+            );
+        } else {
+            ((*vk_info).vk_ops.vkGetPhysicalDeviceProperties.unwrap_unchecked())(
+                (*adapter_vk).physical_device,
+                &raw mut properties2.properties,
+            );
+        }
+        (*adapter_vk).device_limits = properties2.properties.limits;
+
+        ((*vk_info).vk_ops.vkGetPhysicalDeviceMemoryProperties.unwrap_unchecked())(
+            (*adapter_vk).physical_device,
+            &raw mut (*adapter_vk).memory_properties,
+        );
+
+        if id_properties.deviceLUIDValid != 0 {
+            luid = &raw mut id_properties.deviceLUID as *mut LUID;
+        } else if ordinal == 0 as ::core::ffi::c_uint
+            && wined3d_get_primary_adapter_luid(&raw mut primary_luid) != 0
+        {
+            luid = &raw mut primary_luid;
+        }
+
+        if !minmax.is_null() {
+            TRACE!(b"  VkPhysicalDeviceSamplerFilterMinmaxProperties:\n\0".as_ptr() as PCHAR);
+            TRACE!(
+                b"    filterMinmaxSingleComponentFormats: %#x.\n\0".as_ptr() as PCHAR,
+                (*minmax).filterMinmaxSingleComponentFormats,
+            );
+            TRACE!(
+                b"    filterMinmaxImageComponentMapping: %#x.\n\0".as_ptr() as PCHAR,
+                (*minmax).filterMinmaxImageComponentMapping,
+            );
+            if (*minmax).filterMinmaxSingleComponentFormats == 0
+                || (*minmax).filterMinmaxImageComponentMapping == 0
+            {
+                WARN!(
+                    b"Sampler min/max reduction filtering is only partially supported; disabling.\0"
+                        .as_ptr() as PCHAR,
+                );
+                (*vk_info).supported[WINED3D_VK_EXT_SAMPLER_FILTER_MINMAX as usize] = 0 as BOOL;
+            }
+        }
+
+        if wined3d_adapter_init(adapter, ordinal, luid, &raw const wined3d_adapter_vk_ops) == 0 {
+            free((*adapter_vk).device_extensions as *mut ::core::ffi::c_void);
             break 'fail_vulkan;
         }
 
         'fail: {
-            memset(
-                core::ptr::addr_of_mut!(id_properties) as *mut core::ffi::c_void,
-                0,
-                core::mem::size_of::<VkPhysicalDeviceIDProperties>() as usize,
-            );
-            id_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
-            properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-            properties2.pNext = core::ptr::addr_of_mut!(id_properties) as *mut core::ffi::c_void;
-
-            if (*vk_info).vk_ops.vkGetPhysicalDeviceProperties2.is_some() {
-                ((*vk_info).vk_ops.vkGetPhysicalDeviceProperties2.unwrap_unchecked())(
-                    (*adapter_vk).physical_device,
-                    core::ptr::addr_of_mut!(properties2),
-                );
-            } else {
-                ((*vk_info).vk_ops.vkGetPhysicalDeviceProperties.unwrap_unchecked())(
-                    (*adapter_vk).physical_device,
-                    core::ptr::addr_of_mut!(properties2.properties),
-                );
-            }
-            (*adapter_vk).device_limits = properties2.properties.limits;
-
-            ((*vk_info).vk_ops.vkGetPhysicalDeviceMemoryProperties.unwrap_unchecked())(
-                (*adapter_vk).physical_device,
-                core::ptr::addr_of_mut!((*adapter_vk).memory_properties),
-            );
-
-            if id_properties.deviceLUIDValid != 0 {
-                luid = core::ptr::addr_of_mut!(id_properties.deviceLUID) as *mut u8 as *mut LUID;
-            } else if ordinal == 0
-                && wined3d_get_primary_adapter_luid(core::ptr::addr_of_mut!(primary_luid)) != 0
-            {
-                luid = core::ptr::addr_of_mut!(primary_luid);
-            }
-
-            if wined3d_adapter_init(adapter, ordinal, luid, core::ptr::addr_of!(wined3d_adapter_vk_ops)) == 0 {
-                free((*adapter_vk).device_extensions as *mut core::ffi::c_void);
-                break 'fail_vulkan;
-            }
-
             (*adapter).vertex_pipe = wined3d_spirv_vertex_pipe_init_vk();
             (*adapter).fragment_pipe = wined3d_spirv_fragment_pipe_init_vk();
             (*adapter).misc_state_template =
-                core::ptr::addr_of!(misc_state_template_vk) as *const wined3d_state_entry_template;
+                &raw const misc_state_template_vk as *const wined3d_state_entry_template;
             (*adapter).shader_backend = wined3d_spirv_shader_backend_init_vk();
 
-            wined3d_adapter_vk_init_d3d_info(adapter_vk, wined3d_creation_flags);
+            if wined3d_settings.decoder_backend as ::core::ffi::c_uint
+                == WINED3D_DECODER_BACKEND_NONE as ::core::ffi::c_uint
+            {
+                (*adapter).decoder_ops =
+                    &raw const wined3d_null_decoder_ops as *const wined3d_decoder_ops;
+            } else if wined3d_settings.decoder_backend as ::core::ffi::c_uint
+                == WINED3D_DECODER_BACKEND_VA as ::core::ffi::c_uint
+                || (wined3d_settings.decoder_backend as ::core::ffi::c_uint
+                    == WINED3D_DECODER_BACKEND_AUTO as ::core::ffi::c_uint
+                    && (*vk_info).supported[WINED3D_VK_KHR_VIDEO_DECODE_H264 as usize] == 0)
+            {
+                (*adapter).decoder_ops =
+                    &raw const wined3d_decoder_va_vk_ops as *const wined3d_decoder_ops;
+            } else {
+                (*adapter).decoder_ops =
+                    &raw const wined3d_decoder_vk_ops as *const wined3d_decoder_ops;
+            }
 
-            if !adapter_vk_init_driver_info(adapter_vk, core::ptr::addr_of_mut!(properties2.properties)) {
+            wined3d_adapter_vk_init_d3d_info(adapter_vk, wined3d_creation_flags as uint32_t);
+
+            if adapter_vk_init_driver_info(adapter_vk, &raw mut properties2.properties) == false {
+                break 'fail;
+            }
+            (*adapter).vram_bytes_used = 0 as UINT64;
+
+            TRACE!(
+                b"Emulating 0x%s bytes of video ram.\n\0".as_ptr() as PCHAR,
+                wine_dbgstr_longlong((*adapter).driver_info.vram_bytes as ULONGLONG),
+            );
+
+            memcpy(
+                &raw mut (*adapter).driver_uuid as *mut ::core::ffi::c_void,
+                &raw mut id_properties.driverUUID as *mut uint8_t as *const ::core::ffi::c_void,
+                core::mem::size_of_val(&(*adapter).driver_uuid) as size_t,
+            );
+            memcpy(
+                &raw mut (*adapter).device_uuid as *mut ::core::ffi::c_void,
+                &raw mut id_properties.deviceUUID as *mut uint8_t as *const ::core::ffi::c_void,
+                core::mem::size_of_val(&(*adapter).device_uuid) as size_t,
+            );
+
+            if wined3d_adapter_vk_init_format_info(adapter_vk, vk_info) == 0 {
                 break 'fail;
             }
 
-            (*adapter).vram_bytes_used = 0;
-
-            memcpy(
-                core::ptr::addr_of_mut!((*adapter).driver_uuid) as *mut core::ffi::c_void,
-                core::ptr::addr_of_mut!(id_properties.driverUUID) as *mut u8 as *const core::ffi::c_void,
-                core::mem::size_of::<GUID>() as usize,
-            );
-            memcpy(
-                core::ptr::addr_of_mut!((*adapter).device_uuid) as *mut core::ffi::c_void,
-                core::ptr::addr_of_mut!(id_properties.deviceUUID) as *mut u8 as *const core::ffi::c_void,
-                core::mem::size_of::<GUID>() as usize,
-            );
-
-            if !(wined3d_adapter_vk_init_format_info(adapter_vk, vk_info) == 0) {
-                return (TRUE) as BOOL;
-            }
+            return (TRUE) as BOOL;
         }
 
-        // fail:
         wined3d_adapter_cleanup(adapter);
-        free((*adapter_vk).device_extensions as *mut core::ffi::c_void);
+        free((*adapter_vk).device_extensions as *mut ::core::ffi::c_void);
     }
 
-    // fail_vulkan:
     ((*vk_info).vk_ops.vkDestroyInstance.unwrap_unchecked())(
         (*vk_info).instance,
-        core::ptr::null_mut(),
+        core::ptr::null::<VkAllocationCallbacks>(),
     );
     wined3d_unload_vulkan(vk_info);
     return (FALSE) as BOOL;
@@ -7054,4 +7333,37 @@ pub unsafe extern "C" fn wined3d_adapter_vk_create(mut ordinal: ::core::ffi::c_u
     }
 
     return core::ptr::addr_of_mut!((*adapter_vk).a);
+}
+
+unsafe extern "C" fn adapter_vk_create_video_decoder_output_view(
+    desc: *const wined3d_view_desc,
+    texture: *mut wined3d_texture,
+    parent: *mut core::ffi::c_void,
+    parent_ops: *const wined3d_parent_ops,
+    view: *mut *mut wined3d_decoder_output_view,
+) -> HRESULT {
+    let mut view_vk: *mut wined3d_decoder_output_view_vk;
+    let hr: HRESULT;
+
+    view_vk = calloc(
+        1,
+        (core::mem::size_of::<wined3d_decoder_output_view_vk>()) as _,
+    ) as *mut wined3d_decoder_output_view_vk;
+    if view_vk.is_null() {
+        return E_OUTOFMEMORY;
+    }
+
+    hr = wined3d_decoder_output_view_vk_init(view_vk, desc, texture, parent, parent_ops);
+    if hr < 0 {
+        WARN!(
+            b"Failed to initialise view, hr %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
+            hr,
+        );
+        free(view_vk as *mut core::ffi::c_void);
+        return hr;
+    }
+
+    *view = core::ptr::addr_of_mut!((*view_vk).v);
+
+    hr
 }

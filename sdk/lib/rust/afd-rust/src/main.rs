@@ -555,6 +555,45 @@ unsafe fn AfdCleanupSocket(
     UnlockAndMaybeComplete(FCB, STATUS_SUCCESS, Irp, 0)
 }
 
+unsafe extern "system" {
+    // KPROCESSOR_MODE is CCHAR (signed char) on every target.
+    fn KeDelayExecutionThread(WaitMode: i8, Alertable: BOOLEAN, Interval: *mut LARGE_INTEGER) -> NTSTATUS;
+}
+
+/// See AfdCloseSocket: wait until no completion routine can still reach the FCB.
+unsafe fn afd_close_drain(FCB: PAFD_FCB, Slots: &[PAFD_IN_FLIGHT_REQUEST; 5]) {
+    let mut passes: u32 = 0;
+    loop {
+        if SocketAcquireStateLock(FCB) == 0 {
+            return;
+        }
+        let mut busy: u32 = 0;
+        for &slot in Slots.iter() {
+            let irp = (*slot).InFlightRequest;
+            if !irp.is_null() {
+                busy += 1;
+                IoCancelIrp(irp);
+            }
+        }
+        SocketStateUnlock(FCB);
+        if busy == 0 {
+            return;
+        }
+        passes += 1;
+        if passes % 500 == 0 {
+            DbgPrint(
+                b"AFD: close of FCB %p still waiting on %u in-flight TDI IRP(s) after %u ms\n\0".as_ptr() as PCHAR,
+                FCB,
+                busy,
+                passes * 10,
+            );
+        }
+        let mut delay: LARGE_INTEGER = core::mem::zeroed();
+        delay.QuadPart = -10 * 1000 * 10; // 10 ms, relative
+        KeDelayExecutionThread(0 /* KernelMode */, 0, &mut delay);
+    }
+}
+
 unsafe fn AfdCloseSocket(
     _DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
@@ -615,6 +654,16 @@ unsafe fn AfdCloseSocket(
     }
 
     SocketStateUnlock(FCB);
+
+    // Wait for every in-flight TDI IRP's completion routine before freeing the FCB. The C
+    // (and the code above) cancels and then frees at once, but a cancel does not complete
+    // an IRP whose transport worker already claimed it: that worker's completion routine
+    // is then blocked on the FCB mutex we just released, and would run on freed memory.
+    // Every completion routine clears its InFlightRequest slot after taking the mutex, so
+    // "all five slots null, seen under the mutex" means none of them still holds the FCB.
+    // Cancel again on each pass, in case a routine re-posted without checking CLOSED.
+    // Diverges from the C, which has the same use-after-free.
+    afd_close_drain(FCB, &InFlightRequest);
 
     if !(*FCB).EventSelect.is_null() {
         ObDereferenceObject((*FCB).EventSelect as PVOID);
@@ -1239,15 +1288,15 @@ unsafe extern "system" fn AfdDispatch(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -
                 }
 
                 IOCTL_AFD_DEFER_ACCEPT => {
-                    DbgPrint(b"IOCTL_AFD_DEFER_ACCEPT is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_DEFER_ACCEPT is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 IOCTL_AFD_GET_PENDING_CONNECT_DATA => {
-                    DbgPrint(b"IOCTL_AFD_GET_PENDING_CONNECT_DATA is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_GET_PENDING_CONNECT_DATA is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 IOCTL_AFD_VALIDATE_GROUP => {
-                    DbgPrint(b"IOCTL_AFD_VALIDATE_GROUP is unimplemented!()\n\0".as_ptr() as *const i8);
+                    DbgPrint(b"IOCTL_AFD_VALIDATE_GROUP is UNIMPLEMENTED!\n\0".as_ptr() as *const i8);
                 }
 
                 _ => {

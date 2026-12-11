@@ -340,10 +340,20 @@ static char *dep_path( const char *path )
 
 #ifdef _WIN32
     if (path[0] && (path[1] == ':' || path[0] == '\\' || path[0] == '/')) return xstrdup( path );
-    if (!_getcwd( cwd, sizeof(cwd) )) return xstrdup( path );
+    if (!_getcwd( cwd, sizeof(cwd) ))
+    {
+        /* No fallback: a relative entry is exactly the phony-depfile bug above. */
+        fprintf( stderr, "wpp: getcwd failed: cannot write an absolute depfile path for %s\n", path );
+        exit( 1 );
+    }
 #else
     if (path[0] == '/') return xstrdup( path );
-    if (!getcwd( cwd, sizeof(cwd) )) return xstrdup( path );
+    if (!getcwd( cwd, sizeof(cwd) ))
+    {
+        /* No fallback: a relative entry is exactly the phony-depfile bug above. */
+        fprintf( stderr, "wpp: getcwd failed: cannot write an absolute depfile path for %s\n", path );
+        exit( 1 );
+    }
 #endif
     while (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) path += 2;
     return strmake( "%s/%s", cwd, path );

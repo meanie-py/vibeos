@@ -1,0 +1,30 @@
+# advapi32_vista (dll/win32/advapi32_vista -> advapi32_vista-rust): reg.c's _ADVAPI32_VISTA_
+# slice, which the Rust compiles from advapi32-rust's reg/reg_vista.rs. Nothing at boot calls
+# these six exports, so smoke reaches none of them.
+# probes/regvista.c, staged twice: as regvista_c.exe it loads the pre-flip C
+# (advapi32_vista_c.dll, from c_oracle.cmake) beside it, as regvista.exe the system
+# advapi32_vista.dll. Each works under its own HKCU key and prints only return codes and the
+# data it reads back, so the outputs must match byte for byte. RegSetKeyValueW OPENS its
+# subkey in this C (NtOpenKey) where Windows creates it; the Rust keeps the C's behaviour.
+module: advapi32_vista
+variants:
+  c: '%SystemRoot%\bin\modrun\regvista_c.exe'
+  rust: '%SystemRoot%\bin\modrun\regvista.exe'
+ninja: [advapi32_vista_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/regvista-{arch}.exe', dest: bin/modrun/regvista_c.exe}
+  - {src: 'tools/payloads/modrun/probes/regvista-{arch}.exe', dest: bin/modrun/regvista.exe}
+  - {src: 'build-{arch}/dll/win32/advapi32_vista/advapi32_vista_c.dll', dest: bin/modrun/advapi32_vista_c.dll}
+cases:
+  - id: reg
+    expect: ['create src: 0', 'setkeyvalue missing subkey: 2', 'setkeyvalue nested sz: 0',
+             'setkeyvalue dword: 0', 'setkeyvalue deep binary: 0', 'setkeyvalue null subkey: 0',
+             "key 'a'", "key 'b'", "val 's' type 1 'hello'",
+             'copytree key: 0', 'copytree predefined+subkey: 0', 'copytree missing: 2',
+             'deletetree null: 0', 'deletetree subkey: 0', 'dst2 deleted: open 2',
+             'deletetree again: 2', "muiW plain: 0 'just text'", 'muiW malformed @: 1010',
+             "muiW res: 0 'Font file'", 'muiW missing id: 1010',
+             'muiW dword: 2', 'muiW missing value: 2', 'muiW basedir: 87',
+             'muiW null key: 87', 'muiW null buffer: 87', "muiA plain: 0 'just text' cb 10",
+             'deletetreeA root: 0', 'root after: 2', 'probe done']
+    timeout: 120

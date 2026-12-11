@@ -395,6 +395,8 @@ extern "system" {
     // --- windowscodecs (delay-imported; CMakeLists.txt:118) ---
     pub fn WICConvertBitmapSource(dstFormat: REFGUID, pISrc: *mut IWICBitmapSource,
                                   ppIDst: *mut *mut IWICBitmapSource) -> HRESULT;
+    pub fn WICCreateImagingFactory_Proxy(SDKVersion: UINT,
+                                         ppIImagingFactory: *mut *mut IWICImagingFactory) -> HRESULT;
 }
 
 // ---------------------------------------------------------------------------

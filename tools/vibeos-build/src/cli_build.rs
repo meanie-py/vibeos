@@ -243,7 +243,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .filter(|(_, k)| args[*k] != true)
         .map(|(k, _)| k)
         .collect::<Vec<_>>();
-    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":s(&args,"winetests","").split_whitespace().collect::<Vec<_>>().join(" ")});
+    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":winetest_suites(&s(&args,"winetests",""))});
     let wrapped = b.mechanism(
         "canonize",
         json!({"flags":flags,"sticky":sticky,"values":values,
@@ -530,6 +530,91 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         0,
         json!([]),
     )?;
+    // A build that has just finished must have nothing left to do. A target that is never up
+    // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
+    // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
+    // depfile relinked 182 targets per build, twice, for a day before anyone asked why.
+    // First the regenerate, for REAL: `-n` cannot run VerifyGlobs, so only an actual pass can
+    // say whether CMake would re-run. It is exactly what the next build would do first.
+    let regen = vec!["ninja".to_owned(), "-d".into(), "explain".into(), "build.ninja".into()];
+    let cp = b.command(regen, "noop-check", 900, true)?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja build.ninja over the built tree failed")?;
+        return b.finish();
+    }
+    if let Some(reasons) =
+        crate::build_policy::regen_reasons(s(&cp, "stdout", ""), s(&cp, "stderr", ""))
+    {
+        b.classify("NOT_CONVERGED")?;
+        let salient: Vec<String> =
+            reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "fail",
+            "CMake re-ran on an unchanged, just-built tree: a configure input is never up to \
+             date (ninja's reasons below)",
+            0,
+            json!(salient),
+        )?;
+        return b.finish();
+    }
+    // Then the targets, dry, through a copy of the manifest WITHOUT its regenerate edge.
+    // `-n` cannot run VerifyGlobs, so on the real manifest it always plans "Re-running
+    // CMake", and ninja stops at a planned manifest rebuild: it never got as far as the
+    // targets, and this check passed while rshell's POST_BUILD copy ran on every build.
+    let manifest = b.dir.join("build.ninja");
+    let text = std::fs::read_to_string(&manifest)
+        .map_err(|e| Error::new(format!("noop-check: {}: {e}", manifest.display())))?;
+    let stripped = crate::build_policy::without_regen_edge(&text).ok_or_else(|| {
+        Error::new("noop-check: build.ninja has no `build build.ninja` regenerate edge")
+    })?;
+    let copy = b.dir.join("CMakeFiles/noop-check.ninja");
+    std::fs::write(&copy, stripped)?;
+    let mut dry = vec![
+        "ninja".to_owned(),
+        "-f".into(),
+        "CMakeFiles/noop-check.ninja".into(),
+        "-n".into(),
+        "-d".into(),
+        "explain".into(),
+    ];
+    dry.extend(full_targets.iter().cloned());
+    let cp = b.command(dry, "noop-check", 900, true);
+    let _ = std::fs::remove_file(&copy);
+    let cp = cp?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja -n over the built tree failed")?;
+        return b.finish();
+    }
+    let (edges, reasons) =
+        crate::build_policy::dry_run_work(s(&cp, "stdout", ""), s(&cp, "stderr", ""));
+    if !edges.is_empty() && crate::build_policy::utility_only(&reasons) {
+        let salient: Vec<String> = reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "ok",
+            format!(
+                "a rebuild would run only {} always-run utility edge(s) (by design)",
+                edges.len()
+            ),
+            0,
+            json!(salient),
+        )?;
+    } else if !edges.is_empty() {
+        b.classify("NOT_CONVERGED")?;
+        let mut salient: Vec<String> =
+            edges.iter().take(20).map(|e| format!("would run: {e}")).collect();
+        salient.extend(reasons.iter().take(20).map(|r| format!("ninja explain: {r}")));
+        let detail = format!(
+            "an unchanged tree would rebuild {} edge(s) right after this build: something is \
+             never up to date (ninja's reasons below)",
+            edges.len()
+        );
+        b.stage("noop-check", "fail", detail, 0, json!(salient))?;
+        return b.finish();
+    } else {
+        b.stage("noop-check", "ok", "a rebuild would do nothing", 0, json!([]))?;
+    }
     let mut roots = vec!["build.ninja".to_owned()];
     roots.extend(PRIME.iter().map(|s| s.to_string()));
     roots.extend(full_targets);
@@ -873,5 +958,24 @@ mod native_facts_tests {
         assert_eq!(py.0.len(), 8, "{:?}", py.0);
         assert!(!py.0.iter().any(|c| c == "build_fact:cache_value" || c == "build_fact:canon_path"));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+/// `--winetests` as cmake's ROSTESTS_WINETESTS wants it: space separated. Commas are accepted
+/// too, as every other list flag spells it; `winhttp,winmm` once reached cmake whole and the
+/// configure failed on "no winetest suite 'winhttp,winmm'".
+fn winetest_suites(raw: &str) -> String {
+    raw.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod winetest_suites_tests {
+    #[test]
+    fn commas_and_spaces_both_separate_suites() {
+        assert_eq!(super::winetest_suites("winhttp,winmm  itss, msxml3"), "winhttp winmm itss msxml3");
+        assert_eq!(super::winetest_suites(""), "");
     }
 }

@@ -269,7 +269,7 @@ pub unsafe extern "system" fn PciSetPowerManagedDevicePowerState(
     if IrpSet != 0 {
         if (DeviceState as u32) < (*DeviceExtension).PowerState.CurrentDeviceState as u32 {
             DbgPrint(
-                b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+                b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
                 b"PciSetPowerManagedDevicePowerState\0".as_ptr() as *const i8,
                 b"drivers/bus/pcix/power.c\0".as_ptr() as *const i8,
                 195i32,
@@ -289,7 +289,7 @@ pub unsafe extern "system" fn PciFdoWaitWake(
     _DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8 as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8 as *const i8,
         b"PciFdoWaitWake\0".as_ptr() as *const u8 as *const i8,
         b"drivers/bus/pcix/power.c\0".as_ptr() as *const u8 as *const i8,
         214i32,
@@ -306,7 +306,7 @@ pub unsafe extern "system" fn PciFdoSetPowerState(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"PciFdoSetPowerState\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/power.c\0" as *const u8
             as *const ::core::ffi::c_char,
@@ -324,7 +324,7 @@ pub unsafe extern "system" fn PciFdoIrpQueryPower(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"PciFdoIrpQueryPower\0".as_ptr() as *const i8,
         b"power.c\0".as_ptr() as *const i8,
         244i32,

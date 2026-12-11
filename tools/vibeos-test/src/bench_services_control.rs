@@ -339,7 +339,7 @@ impl Config {
             )
             .into(),
             host: setting(&env, host_key, host_default).into(),
-            http_bind: setting(&env, "PI4_HOST_IP", "192.168.1.183").into(),
+            http_bind: crate::bench_readonly::bench_host_ip(env.get("PI4_HOST_IP").map(String::as_str))?,
             http_port: if linux_only {
                 8069
             } else {
@@ -1070,28 +1070,39 @@ if([IO.File]::Exists($receipt)) {{ [IO.File]::Replace($temp,$receipt,[NullString
     );
 
     let launch_log = c.bench.join(format!("{}-launch.err", kind.key()));
-    let mut launcher = WindowsLauncher::spawn(&script, &launch_log)?;
-    let handoff_deadline = Instant::now() + Duration::from_secs(15);
-    let value: Value = loop {
-        // An incomplete write is pending, never a valid ownership record.
-        if let Ok(bytes) = fs::read(&attempt) {
-            if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-                break v;
+    // Retried, like every other interop call (backend::retry_interop), only when interop
+    // never started PowerShell: then the non-idempotent script never ran, so nothing was
+    // launched and nothing is owned. This site used to be the one that was not wrapped,
+    // and the 333 gate lost its handoff test to a single `UtilAcceptVsock ... accept4
+    // failed 110` under load (2026-12-10).
+    let handoff = || -> Result<(WindowsLauncher, Value)> {
+        // The log is appended to across attempts; judge only this attempt's part of it.
+        let from = fs::metadata(&launch_log).map_or(0, |m| m.len() as usize);
+        let mut launcher = WindowsLauncher::spawn(&script, &launch_log)?;
+        let handoff_deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            // An incomplete write is pending, never a valid ownership record.
+            if let Ok(bytes) = fs::read(&attempt) {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+                    return Ok((launcher, v));
+                }
             }
+            if launcher.child.try_wait()?.is_some() || Instant::now() >= handoff_deadline {
+                let log = fs::read(&launch_log).unwrap_or_default();
+                let this = String::from_utf8_lossy(log.get(from..).unwrap_or_default());
+                return Err(Error::new(format!(
+                    "Windows launcher did not publish ownership; see {}: {}",
+                    launch_log.display(),
+                    this.chars().take(3000).collect::<String>()
+                )));
+            }
+            thread::sleep(Duration::from_millis(50));
         }
-        if launcher.child.try_wait()?.is_some() || Instant::now() >= handoff_deadline {
-            return Err(Error::new(format!(
-                "Windows launcher did not publish ownership; see {}: {}",
-                launch_log.display(),
-                fs::read_to_string(&launch_log)
-                    .unwrap_or_default()
-                    .chars()
-                    .take(3000)
-                    .collect::<String>()
-            )));
-        }
-        thread::sleep(Duration::from_millis(50));
     };
+    let (mut launcher, value) = crate::backend::retry_interop(handoff, |r| {
+        r.as_ref()
+            .is_err_and(|e| crate::backend::interop_launch_failed(&e.to_string()))
+    })?;
     let pid = value["pid"]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
@@ -1624,7 +1635,7 @@ mod tests {
             win_exe: r"D:\home\bench\bench-infra.exe".into(),
             win_python: r"C:\Python\python.exe".into(),
             host: "picousb".into(),
-            http_bind: "192.168.1.183".into(),
+            http_bind: "192.0.2.1".into(),
             http_port: 8069,
             serial_port: 8082,
             mode: "pico".into(),
@@ -1694,7 +1705,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let c = config(d.path());
         let good = process(
-            r#""D:\home\bench\bench-infra.exe" "http" "D:\home\bench\payload" "192.168.1.183" "8069""#,
+            r#""D:\home\bench\bench-infra.exe" "http" "D:\home\bench\payload" "192.0.2.1" "8069""#,
             &c.win_exe,
         );
         assert!(recognized(&c, &good, Kind::Http));

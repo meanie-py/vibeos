@@ -1,0 +1,30 @@
+# Wine's advpack conformance suite, run by the apitest sweep runner.
+#
+# advpack's C TUs are Rust (advpack-rust, 2026-12-09); smoke reaches none of
+# its INF install engine, cabinet extraction, file and registry helpers. Wine's own suite is the oracle.
+# Before/after: payload `advpackwinetestc` runs this same list on a boot whose system32\advpack.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at advpack (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: advpackwinetest
+description: Wine advpack conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests advpack && bash tools/payloads/advpackwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/advpackwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/advpackwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/advpackwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/advpack/advpack_winetest.exe
+    dest: bin/advpack_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

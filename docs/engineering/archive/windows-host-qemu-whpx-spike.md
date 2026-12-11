@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-12-10** — this 2026-06-26 "SHELVED, does NOT boot" note is stale. Both arches boot to desktop under WHPX since 2026-07-10; see `docs/engineering/qemu-execution-layer.md` ("WHPX bring-up status").
+
 # Windows-host QEMU: WHPX acceleration spike
 
 **Date: 2026-06-26.** Lane: `smoke-tests` (build-cache / windows-host backend).

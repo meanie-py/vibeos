@@ -429,7 +429,7 @@ pub unsafe extern "system" fn HidParser_MaxUsageListLength(
 ) -> ULONG {
     if UsagePage as i32 == HID_USAGE_PAGE_UNDEFINED as i32 {
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"HidParser_MaxUsageListLength\0".as_ptr() as *const ::core::ffi::c_char,
             b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const ::core::ffi::c_char,
             266 as ::core::ffi::c_int,
@@ -948,7 +948,7 @@ pub unsafe extern "system" fn HidParser_GetSpecificButtonCaps(
     _ButtonCapsLength: *mut u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetSpecificButtonCaps\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         827 as core::ffi::c_int,
@@ -975,7 +975,7 @@ pub unsafe extern "system" fn HidParser_GetData(
     _ReportLength: u32,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetData\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         844i32,
@@ -1002,7 +1002,7 @@ pub unsafe extern "system" fn HidParser_GetExtendedAttributes(
 ) -> NTSTATUS {
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetExtendedAttributes\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
             .as_ptr() as *const i8,
@@ -1028,7 +1028,7 @@ pub unsafe extern "system" fn HidParser_GetLinkCollectionNodes(
     _LinkCollectionNodesLength: *mut u32,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetLinkCollectionNodes\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         872i32,
@@ -1110,7 +1110,7 @@ pub unsafe extern "system" fn HidParser_SysPowerEvent(
     _OutputBuffer: *mut u32,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_SysPowerEvent\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
            .as_ptr() as *const i8,
@@ -1134,7 +1134,7 @@ pub unsafe extern "system" fn HidParser_SysPowerCaps(
     _OutputBuffer: PULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_SysPowerCaps\0" as *const u8 as *const ::core::ffi::c_char,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -1165,7 +1165,7 @@ pub unsafe extern "system" fn HidParser_GetUsageValueArray(
     _ReportLength: u32,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetUsageValueArray\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
             .as_ptr() as *const i8,
@@ -1195,7 +1195,7 @@ pub unsafe extern "system" fn HidParser_UnsetUsages(
     _ReportLength: ULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_UnsetUsages\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
            .as_ptr() as *const i8,
@@ -1222,7 +1222,7 @@ pub unsafe extern "system" fn HidParser_TranslateUsagesToI8042ScanCodes(
     _InsertCodesContext: PVOID,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_TranslateUsagesToI8042ScanCodes\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         1004_i32,
@@ -1289,7 +1289,7 @@ pub unsafe extern "system" fn HidParser_SetUsageValueArray(
     _ReportLength: u32,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_SetUsageValueArray\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         1041i32,
@@ -1317,7 +1317,7 @@ pub unsafe extern "system" fn HidParser_SetUsageValue(
     _ReportLength: ULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_SetUsageValue\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
             .as_ptr() as *const i8,
@@ -1349,7 +1349,7 @@ pub unsafe extern "system" fn HidParser_SetScaledUsageValue(
 ) -> NTSTATUS {
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_SetScaledUsageValue\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         1077i32,
@@ -1376,7 +1376,7 @@ pub unsafe extern "system" fn HidParser_SetData(
     _ReportLength: u32,
 ) -> i32 {
     DbgPrint(
-        c"WARNING:  %s at %s:%d is unimplemented!()\n".as_ptr() as *const i8,
+        c"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n".as_ptr() as *const i8,
         c"HidParser_SetData".as_ptr() as *const i8,
         c"sdk/lib/drivers/hidparser/hidparser.c".as_ptr()
             as *const core::ffi::c_void,
@@ -1400,7 +1400,7 @@ pub unsafe extern "system" fn HidParser_MaxDataListLength(
     _ReportType: i32,
 ) -> u32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_MaxDataListLength\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr()
             as *const core::ffi::c_void,
@@ -1427,7 +1427,7 @@ pub unsafe extern "system" fn HidParser_InitializeReportForID(
     _ReportLength: ULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_InitializeReportForID\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0"
            .as_ptr() as *const i8,
@@ -1454,7 +1454,7 @@ pub unsafe extern "system" fn HidParser_GetValueCaps(
     _ValueCapsLength: PULONG,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"HidParser_GetValueCaps\0".as_ptr() as *const i8,
         b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *const i8,
         1136i32,

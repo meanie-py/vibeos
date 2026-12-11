@@ -383,7 +383,7 @@ unsafe extern "system" fn PreviewWndProc(
                 return -1;
             }
 
-            SetWindowLongPtr(hwnd, GWLP_USERDATA, ((pPreviewData as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwnd, GWLP_USERDATA, pPreviewData as LPARAM);
             OnCreate(hwnd, pPreviewData);
         }
 

@@ -52,18 +52,10 @@ fn main() {
         .rust_lib("cnt-rust-lib", cnt_feats, true)
         // ZERO cmake .a: liblibcntpr.a DROPPED. kdgdb formats GDB packets with
         // sprintf/_snprintf, and its scanf path needs cnt_va_next_ptr — the three
-        // symbols it pulled from liblibcntpr. The printf FORMAT ENGINE
-        // (streamout) is already Rust in cnt-rust-lib; only the thin variadic
-        // `va_start; streamout(...)` shells (sprintf.c/_snprintf.c, each #include
-        // _sxprintf.c) + the scanf va_arg helper stay C — Rust can't DEFINE
-        // variadics on stable. WS1 cmake-off (2026-06-21): compile them as
-        // self-contained headerless c_shims (the shared _sxprintf.c engine behind
-        // -DCRT_PRINTF_HEADERLESS; scanf uses stdarg/stddef only) instead of a
-        // compile_commands.json replay. Verified disasm-identical (WS1 harness) —
-        // kdgdb now links free of cmake's compile_commands.json.
+        // symbols it pulled from liblibcntpr. sprintf/_snprintf are cnt-rust-lib's
+        // (cabi/printf_shells.rs va_entry! thunks over the Rust engine, 2026-12-10);
+        // only the scanf va_arg helper stays a C shim (stdarg/stddef only).
         .c_shims(&[
-            "sdk/lib/crt/printf/sprintf.c",
-            "sdk/lib/crt/printf/_snprintf.c",
             "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
         ])
         .c_shim_flags(&["-DCRT_PRINTF_HEADERLESS"])

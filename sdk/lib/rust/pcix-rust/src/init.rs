@@ -885,7 +885,7 @@ pub unsafe extern "system" fn PciBuildHackTable(KeyHandle: HANDLE) -> NTSTATUS {
 #[no_mangle]
 pub unsafe extern "system" fn PciGetDebugPorts(DebugKey: HANDLE) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
         b"PciGetDebugPorts\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/init.c\0".as_ptr() as *const core::ffi::c_char,
         683i32,

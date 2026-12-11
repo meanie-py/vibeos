@@ -32,6 +32,10 @@ pub static CPP_COM_WSTR_E999B61173C7: [WCHAR; 20] = [0x0044, 0x0065, 0x0066, 0x0
 
 use core::ffi::c_void;
 
+// Upstream 90895c3dfd0 (resource.h IDS_COLUMN0 = 5505; not in the bindgen island).
+const IDS_COLUMN0: u32 = 5505;
+const DEFAULT_COLUMN0_WIDTH: i32 = 200;
+
 impl CConsoleWnd {
     pub unsafe fn UpdateLayout(&mut self) {
         let this_: *mut Self = self;
@@ -252,6 +256,10 @@ impl CConsoleWnd {
             ATL__U_MENUorID { m_hMenu: core::ptr::null_mut() },
             core::ptr::null_mut(),
         );
+
+        // Upstream 90895c3dfd0: the list view gets a "Name" column (its width is saved per view).
+        let Column0Name = CStringW::from_resource(IDS_COLUMN0);
+        (*this_).m_ListView.InsertColumn__1(0, Column0Name.GetString() as LPWSTR, LVCFMT_LEFT as i32, DEFAULT_COLUMN0_WIDTH, -1, -1, -1);
 
         Rect.right = 0;
         Rect.left = 0;
@@ -725,7 +733,8 @@ impl CConsoleWnd {
             if hr < 0 { // FAILED(hr)
                 break 'CleanUp;
             }
-            hr = (*mscFile).CreateAndAddAttributeNode(CPP_COM_WSTR_E999B61173C7.as_ptr(), CPP_COM_WSTR_34D297E2847F.as_ptr(), pViewOptionsElement); /* FIXME */
+            _swprintf(szBuffer.as_mut_ptr(), CPP_COM_WSTR_A9EDBA2FC474.as_ptr(), (*this_).m_ListView.GetColumnWidth(0));
+            hr = (*mscFile).CreateAndAddAttributeNode(CPP_COM_WSTR_E999B61173C7.as_ptr(), szBuffer.as_ptr(), pViewOptionsElement);
             if hr < 0 { // FAILED(hr)
                 break 'CleanUp;
             }
@@ -760,6 +769,7 @@ impl CConsoleWnd {
         let mut bScopePaneVisible: BOOL = (FALSE as i32);
         let mut bActionsPaneVisible: BOOL = (FALSE as i32);
         let mut bDescriptionBarVisible: BOOL = (FALSE as i32);
+        let mut iColumn0Width: INT = DEFAULT_COLUMN0_WIDTH;
         let mut hr: HRESULT = S_OK;
 
         CConsoleWnd::ParseViewAttributes(mscFile, pViewElement, core::ptr::addr_of_mut!(uViewId), core::ptr::addr_of_mut!(iScopePanelWidth), core::ptr::addr_of_mut!(iActionsPanelWidth));
@@ -819,7 +829,9 @@ impl CConsoleWnd {
                                 let mut ScopePane: VARIANT = core::mem::zeroed();
                                 let mut ActionsPane: VARIANT = core::mem::zeroed();
                                 let mut DescriptionBar: VARIANT = core::mem::zeroed();
+                                let mut Column0Width: VARIANT = core::mem::zeroed();
 
+                                VariantInit(core::ptr::addr_of_mut!(Column0Width));
                                 VariantInit(core::ptr::addr_of_mut!(ViewMode));
                                 VariantInit(core::ptr::addr_of_mut!(ScopePane));
                                 VariantInit(core::ptr::addr_of_mut!(ActionsPane));
@@ -849,13 +861,19 @@ impl CConsoleWnd {
                                     bDescriptionBarVisible = StringToBool(V_BSTR!(core::ptr::addr_of_mut!(DescriptionBar)));
                                 }
 
-                                /* FIXME: Attribut DefaultColumn0Width="200" */
+                                /* Attribut DefaultColumn0Width="200" */
+                                hr = (*mscFile).GetAttribute(nextItem as *mut IXMLDOMElement, CPP_COM_WSTR_E999B61173C7.as_ptr() as LPWSTR, core::ptr::addr_of_mut!(Column0Width));
+                                if hr == S_OK {
+                                    iColumn0Width = _wtol(V_BSTR!(core::ptr::addr_of_mut!(Column0Width))); // _wtoi: int == long on Windows
+                                }
+
                                 /* FIXME: Attribut DefaultColumn1Width="0" */
 
                                 VariantClear(core::ptr::addr_of_mut!(ViewMode));
                                 VariantClear(core::ptr::addr_of_mut!(ScopePane));
                                 VariantClear(core::ptr::addr_of_mut!(ActionsPane));
                                 VariantClear(core::ptr::addr_of_mut!(DescriptionBar));
+                                VariantClear(core::ptr::addr_of_mut!(Column0Width));
                             }
                         }
 
@@ -902,6 +920,8 @@ impl CConsoleWnd {
             (*pConsoleWnd).SetTreeViewVisible(bScopePaneVisible);
             (*pConsoleWnd).SetActionsPaneVisible(bActionsPaneVisible);
             (*pConsoleWnd).SetDescriptionBarVisible(bDescriptionBarVisible);
+
+            (*pConsoleWnd).m_ListView.SetColumnWidth(0, iColumn0Width);
 
             (*pMainWnd).UpdateLayout();
             (*pMainWnd).UpdateTitle();

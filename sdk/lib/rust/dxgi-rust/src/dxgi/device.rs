@@ -126,7 +126,7 @@ unsafe extern "system" fn dxgi_device_GetAdapter(iface: *mut IWineDXGIDevice, ad
     return S_OK;
 }
 
-unsafe extern "system" fn dxgi_device_CreateSurface(
+pub unsafe extern "system" fn dxgi_device_CreateSurface(
     iface: *mut IWineDXGIDevice,
     desc: *const DXGI_SURFACE_DESC,
     surface_count: UINT,
@@ -134,30 +134,20 @@ unsafe extern "system" fn dxgi_device_CreateSurface(
     shared_resource: *const DXGI_SHARED_RESOURCE,
     surface: *mut *mut IDXGISurface,
 ) -> HRESULT {
-    let mut device: *mut dxgi_device = impl_from_IWineDXGIDevice(iface);
-    let mut surface_desc: wined3d_resource_desc = core::mem::zeroed::<wined3d_resource_desc>();
+    let device: *mut dxgi_device = impl_from_IWineDXGIDevice(iface);
+    let mut surface_desc: wined3d_resource_desc = core::mem::zeroed();
     let mut dxgi_device_parent: *mut IWineDXGIDeviceParent = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
     let mut i: UINT = 0;
     let mut j: UINT = 0;
 
-    TRACE!(
-        "iface %p, desc %p, surface_count %u, usage %#x, shared_resource %p, surface %p.\n",
-        iface,
-        desc,
-        surface_count,
-        usage,
-        shared_resource,
-        surface
-    );
-
     hr = IWineDXGIDevice_QueryInterface(
         iface,
-        core::ptr::addr_of!(IID_IWineDXGIDeviceParent),
-        core::ptr::addr_of_mut!(dxgi_device_parent) as *mut *mut core::ffi::c_void,
+        &raw const IID_IWineDXGIDeviceParent,
+        &raw mut dxgi_device_parent as *mut *mut core::ffi::c_void,
     );
     if hr < 0 {
-        ERR!("Device should implement IWineDXGIDeviceParent.\n");
+        ERR!(b"Device should implement IWineDXGIDeviceParent.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
@@ -179,28 +169,30 @@ unsafe extern "system" fn dxgi_device_CreateSurface(
     wined3d_mutex_lock();
     memset(
         surface as *mut core::ffi::c_void,
-        0 as core::ffi::c_int,
-        (surface_count as usize).wrapping_mul(core::mem::size_of::<*mut IDXGISurface>()),
+        0,
+        (surface_count as size_t).wrapping_mul(core::mem::size_of::<*mut IDXGISurface>() as size_t),
     );
-
+    i = 0;
     'fail: {
-        i = 0;
-        while i < surface_count {
+        loop {
+            if !(i < surface_count) {
+                break;
+            }
             let mut wined3d_texture: *mut wined3d_texture = core::ptr::null_mut();
 
             hr = wined3d_texture_create(
                 (*device).wined3d_device,
-                core::ptr::addr_of_mut!(surface_desc),
+                &raw mut surface_desc,
                 1,
                 1,
                 0,
-                core::ptr::null::<wined3d_sub_resource_data>(),
-                core::ptr::null_mut::<core::ffi::c_void>(),
-                core::ptr::addr_of!(dxgi_null_wined3d_parent_ops),
-                core::ptr::addr_of_mut!(wined3d_texture),
+                core::ptr::null(),
+                core::ptr::null_mut(),
+                &raw const dxgi_null_wined3d_parent_ops,
+                &raw mut wined3d_texture,
             );
             if hr < 0 {
-                ERR!("Failed to create wined3d texture, hr %#lx.\n", hr);
+                ERR!(b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
                 break 'fail;
             }
 
@@ -212,16 +204,11 @@ unsafe extern "system" fn dxgi_device_CreateSurface(
             );
             if hr < 0 {
                 wined3d_texture_decref(wined3d_texture);
-                ERR!("Failed to create parent swapchain texture, hr %#lx.\n", hr);
+                ERR!(b"Failed to create parent swapchain texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
                 break 'fail;
             }
             wined3d_texture_decref(wined3d_texture);
-            TRACE!(
-                "Created IDXGISurface %p (%u/%u).\n",
-                *surface.offset(i as isize),
-                i.wrapping_add(1),
-                surface_count
-            );
+
             i = i.wrapping_add(1);
         }
         wined3d_mutex_unlock();
@@ -233,7 +220,7 @@ unsafe extern "system" fn dxgi_device_CreateSurface(
     wined3d_mutex_unlock();
     j = 0;
     while j < i {
-        IDXGISurface_Release(*surface.offset(i as isize));
+        IDXGISurface_Release(*surface.offset(j as isize));
         j = j.wrapping_add(1);
     }
     IWineDXGIDeviceParent_Release(dxgi_device_parent);
@@ -245,21 +232,21 @@ unsafe extern "system" fn dxgi_device_QueryResourceResidency(
     residency: *mut DXGI_RESIDENCY,
     resource_count: UINT,
 ) -> HRESULT {
-    // FIXME("iface %p, resources %p, residency %p, resource_count %u stub!\n", iface, resources, residency, resource_count);
+    FIXME!("iface %p, resources %p, residency %p, resource_count %u stub!\n", iface, resources, residency, resource_count);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_SetGPUThreadPriority(
     iface: *mut IWineDXGIDevice,
     priority: INT,
 ) -> HRESULT {
-    // FIXME("iface %p, priority %d stub!\n", iface, priority);
+    FIXME!("iface %p, priority %d stub!\n", iface, priority);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_GetGPUThreadPriority(
     iface: *mut IWineDXGIDevice,
     priority: *mut INT,
 ) -> HRESULT {
-    // FIXME("iface %p, priority %p stub!\n", iface, priority);
+    FIXME!("iface %p, priority %p stub!\n", iface, priority);
     E_NOTIMPL
 }
 
@@ -296,7 +283,7 @@ unsafe extern "system" fn dxgi_device_OfferResources(
     resources: *const *mut IDXGIResource,
     priority: DXGI_OFFER_RESOURCE_PRIORITY,
 ) -> HRESULT {
-    // FIXME("iface %p, resource_count %u, resources %p, priority %u stub!\n", iface, resource_count, resources, priority);
+    FIXME!("iface %p, resource_count %u, resources %p, priority %u stub!\n", iface, resource_count, resources, priority);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_ReclaimResources(
@@ -305,50 +292,58 @@ unsafe extern "system" fn dxgi_device_ReclaimResources(
     resources: *const *mut IDXGIResource,
     discarded: *mut BOOL,
 ) -> HRESULT {
-    // FIXME("iface %p, resource_count %u, resources %p, discarded %p stub!\n", iface, resource_count, resources, discarded);
+    FIXME!("iface %p, resource_count %u, resources %p, discarded %p stub!\n", iface, resource_count, resources, discarded);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_EnqueueSetEvent(
     iface: *mut IWineDXGIDevice,
     event: HANDLE,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p stub!\n", iface, event);
+    FIXME!("iface %p, event %p stub!\n", iface, event);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_device_Trim(iface: *mut IWineDXGIDevice) {
-    // FIXME("iface %p stub!\n", iface);
+    FIXME!("iface %p stub!\n", iface);
 }
 
-unsafe extern "system" fn dxgi_device_create_resource(
+pub unsafe extern "system" fn dxgi_device_create_resource(
     iface: *mut IWineDXGIDevice,
     wined3d_resource: *mut wined3d_resource,
     usage: DXGI_USAGE,
     shared_resource: *const DXGI_SHARED_RESOURCE,
     outer: *mut IUnknown,
     needs_surface: BOOL,
-    resource: *mut *mut ::core::ffi::c_void,
+    resource: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     let mut object: *mut dxgi_resource = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, core::mem::size_of::<dxgi_resource>()) as *mut dxgi_resource;
+    object = calloc(1 as size_t, core::mem::size_of::<dxgi_resource>() as size_t) as *mut dxgi_resource;
     if object.is_null() {
         ERR!("Failed to allocate DXGI resource object memory.\n");
         return E_OUTOFMEMORY;
     }
 
-    hr = dxgi_resource_init(object, iface as *mut IDXGIDevice, outer, needs_surface, wined3d_resource);
+    hr = dxgi_resource_init(
+        object,
+        iface as *mut IDXGIDevice,
+        outer,
+        needs_surface,
+        wined3d_resource,
+        core::ptr::null_mut::<IDXGIResource1>(),
+        0,
+    );
     if hr < 0 {
         WARN!("Failed to initialize resource, hr %#lx.\n", hr);
-        free(object as *mut ::core::ffi::c_void);
+        free(object as *mut core::ffi::c_void);
         return hr;
     }
 
     *resource = (if !outer.is_null() {
-        &raw mut (*object).IUnknown_iface
+        core::ptr::addr_of_mut!((*object).IUnknown_iface)
     } else {
-        &raw mut (*object).IDXGIResource_iface as *mut IUnknown
-    }) as *mut ::core::ffi::c_void;
+        core::ptr::addr_of_mut!((*object).IDXGIResource1_iface) as *mut IUnknown
+    }) as *mut core::ffi::c_void;
 
     return S_OK;
 }
@@ -382,17 +377,28 @@ unsafe extern "system" fn dxgi_swapchain_factory_Release(iface: *mut IWineDXGISw
     return dxgi_device_Release(core::ptr::addr_of_mut!((*device).IWineDXGIDevice_iface));
 }
 
-unsafe extern "system" fn dxgi_swapchain_factory_create_swapchain(iface: *mut IWineDXGISwapChainFactory, factory: *mut IDXGIFactory, window: HWND, desc: *const DXGI_SWAP_CHAIN_DESC1, fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC, output: *mut IDXGIOutput, swapchain: *mut *mut IDXGISwapChain1) -> HRESULT {
+pub unsafe extern "system" fn dxgi_swapchain_factory_create_swapchain(
+    iface: *mut IWineDXGISwapChainFactory,
+    factory: *mut IDXGIFactory,
+    window: HWND,
+    desc: *const DXGI_SWAP_CHAIN_DESC1,
+    fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
+    output: *mut IDXGIOutput,
+    swapchain: *mut *mut IDXGISwapChain1,
+) -> HRESULT {
     let device: *mut dxgi_device = impl_from_IWineDXGISwapChainFactory(iface);
     let mut wined3d_desc: wined3d_swapchain_desc = core::mem::zeroed();
     let mut containing_output: *mut IDXGIOutput = core::ptr::null_mut();
-    let mut dxgi_factory: *mut dxgi_factory;
-    let mut object: *mut d3d11_swapchain;
-    let mut hr: HRESULT;
+    let mut dxgi_factory: *mut dxgi_factory = core::ptr::null_mut();
+    let mut object: *mut d3d11_swapchain = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
 
     dxgi_factory = unsafe_impl_from_IDXGIFactory(factory);
     if dxgi_factory.is_null() {
-        WARN!("Factory %p is not a valid dxgi factory.\n", factory);
+        WARN!(
+            b"Factory %p is not a valid dxgi factory.\n\0".as_ptr() as PCHAR,
+            factory,
+        );
         return E_FAIL;
     }
 
@@ -402,7 +408,11 @@ unsafe extern "system" fn dxgi_swapchain_factory_create_swapchain(iface: *mut IW
         core::ptr::addr_of_mut!(containing_output),
     );
     if hr < 0 {
-        WARN!("Failed to get output from window %p, hr %#lx.\n", window, hr);
+        WARN!(
+            b"Failed to get output from window %p, hr %#lx.\n\0".as_ptr() as PCHAR,
+            window,
+            hr,
+        );
         return hr;
     }
 
@@ -420,16 +430,24 @@ unsafe extern "system" fn dxgi_swapchain_factory_create_swapchain(iface: *mut IW
 
     object = calloc(
         1,
-        core::mem::size_of::<d3d11_swapchain>(),
+        core::mem::size_of::<d3d11_swapchain>() as size_t,
     ) as *mut d3d11_swapchain;
     if object.is_null() {
-        ERR!("Failed to allocate swapchain memory.\n");
+        ERR!(b"Failed to allocate swapchain memory.\n\0".as_ptr() as PCHAR);
         return E_OUTOFMEMORY;
     }
 
-    hr = d3d11_swapchain_init(object, device, core::ptr::addr_of_mut!(wined3d_desc));
+    hr = d3d11_swapchain_init(
+        object,
+        device,
+        core::ptr::addr_of_mut!(wined3d_desc),
+        fullscreen_desc,
+    );
     if hr < 0 {
-        WARN!("Failed to initialise swapchain, hr %#lx.\n", hr);
+        WARN!(
+            b"Failed to initialise swapchain, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         free(object as *mut core::ffi::c_void);
         return hr;
     }
@@ -439,34 +457,38 @@ unsafe extern "system" fn dxgi_swapchain_factory_create_swapchain(iface: *mut IW
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut dxgi_device_layer, factory: *mut IDXGIFactory, adapter: *mut IDXGIAdapter, feature_levels: *const D3D_FEATURE_LEVEL, level_count: ::core::ffi::c_uint) -> HRESULT {
-    let mut wined3d_device_parent: *mut wined3d_device_parent =
-        ::core::ptr::null_mut::<wined3d_device_parent>();
+pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut dxgi_device_layer, factory: *mut IDXGIFactory, adapter: *mut IDXGIAdapter, flags: ::core::ffi::c_uint, feature_levels: *const D3D_FEATURE_LEVEL, level_count: ::core::ffi::c_uint) -> HRESULT {
+    let mut wined3d_device_parent: *mut wined3d_device_parent = core::ptr::null_mut();
     let mut swapchain_desc: wined3d_swapchain_desc = core::mem::zeroed();
-    let mut dxgi_device_parent: *mut IWineDXGIDeviceParent =
-        ::core::ptr::null_mut::<IWineDXGIDeviceParent>();
-    let mut dxgi_adapter: *mut dxgi_adapter = ::core::ptr::null_mut::<dxgi_adapter>();
-    let mut dxgi_factory: *mut dxgi_factory = ::core::ptr::null_mut::<dxgi_factory>();
-    let mut dxgi_output: *mut dxgi_output = ::core::ptr::null_mut::<dxgi_output>();
-    let mut output: *mut IDXGIOutput = ::core::ptr::null_mut::<IDXGIOutput>();
-    let mut layer_base: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
-    let mut window: HWND = ::core::ptr::null_mut::<HWND__>();
+    let mut dxgi_device_parent: *mut IWineDXGIDeviceParent = core::ptr::null_mut();
+    let mut dxgi_adapter: *mut dxgi_adapter = core::ptr::null_mut();
+    let mut dxgi_factory: *mut dxgi_factory = core::ptr::null_mut();
+    let mut dxgi_output: *mut dxgi_output = core::ptr::null_mut();
+    let mut output: *mut IDXGIOutput = core::ptr::null_mut();
+    let mut layer_base: *mut ::core::ffi::c_void = core::ptr::null_mut();
+    let mut window: HWND = core::ptr::null_mut();
     let mut hr: HRESULT = 0;
 
     dxgi_factory = unsafe_impl_from_IDXGIFactory(factory);
     if dxgi_factory.is_null() {
-        WARN!("This is not the factory we're looking for.\n");
+        WARN!(b"This is not the factory we're looking for.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
     dxgi_adapter = unsafe_impl_from_IDXGIAdapter(adapter);
     if dxgi_adapter.is_null() {
-        WARN!("This is not the adapter we're looking for.\n");
+        WARN!(b"This is not the adapter we're looking for.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
-    (*device).IWineDXGIDevice_iface.lpVtbl =
-        &raw const dxgi_device_vtbl as *const IWineDXGIDeviceVtbl;
+    if (flags & (D3D11_CREATE_DEVICE_VIDEO_SUPPORT as ::core::ffi::c_uint)) != 0
+        && wined3d_adapter_get_decode_profile_count((*dxgi_adapter).wined3d_adapter) == 0
+    {
+        WARN!(b"Device does not support video decode; returning DXGI_ERROR_UNSUPPORTED.\n\0".as_ptr() as PCHAR);
+        return DXGI_ERROR_UNSUPPORTED;
+    }
+
+    (*device).IWineDXGIDevice_iface.lpVtbl = &raw const dxgi_device_vtbl as *const IWineDXGIDeviceVtbl;
     (*device).IWineDXGISwapChainFactory_iface.lpVtbl =
         &raw const dxgi_swapchain_factory_vtbl as *const IWineDXGISwapChainFactoryVtbl;
     (*device).refcount = 1 as LONG;
@@ -478,13 +500,13 @@ pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut 
     hr = (*layer).create.unwrap_unchecked()(
         (*layer).id,
         &raw mut layer_base,
-        0,
+        0 as DWORD,
         device as *mut ::core::ffi::c_void,
         &raw const IID_IUnknown,
         &raw mut (*device).child_layer as *mut *mut ::core::ffi::c_void,
     );
     if hr < 0 {
-        WARN!("Failed to create device, returning %#lx.\n", hr);
+        WARN!(b"Failed to create device, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_private_store_cleanup(&raw mut (*device).private_store);
         wined3d_mutex_unlock();
         return hr;
@@ -496,7 +518,7 @@ pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut 
         &raw mut dxgi_device_parent as *mut *mut ::core::ffi::c_void,
     );
     if hr < 0 {
-        ERR!("DXGI device should implement IWineDXGIDeviceParent.\n");
+        ERR!(b"DXGI device should implement IWineDXGIDeviceParent.\n\0".as_ptr() as PCHAR);
         IUnknown_Release((*device).child_layer);
         wined3d_private_store_cleanup(&raw mut (*device).private_store);
         wined3d_mutex_unlock();
@@ -509,16 +531,16 @@ pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut 
         (*dxgi_factory).wined3d,
         (*dxgi_adapter).wined3d_adapter,
         WINED3D_DEVICE_TYPE_HAL,
-        ::core::ptr::null_mut::<HWND__>(),
-        0,
-        4,
+        core::ptr::null_mut(),
+        0 as ::core::ffi::c_uint,
+        4 as BYTE,
         feature_levels as *const wined3d_feature_level,
         level_count,
         wined3d_device_parent,
         &raw mut (*device).wined3d_device,
     );
     if hr < 0 {
-        WARN!("Failed to create a wined3d device, returning %#lx.\n", hr);
+        WARN!(b"Failed to create a wined3d device, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
         IUnknown_Release((*device).child_layer);
         wined3d_private_store_cleanup(&raw mut (*device).private_store);
         wined3d_mutex_unlock();
@@ -526,43 +548,39 @@ pub unsafe extern "C" fn dxgi_device_init(device: *mut dxgi_device, layer: *mut 
     }
 
     window = dxgi_factory_get_device_window(dxgi_factory);
-    hr = dxgi_get_output_from_window(
-        &raw mut (*dxgi_factory).IWineDXGIFactory_iface,
-        window,
-        &raw mut output,
-    );
+    hr = dxgi_get_output_from_window(&raw mut (*dxgi_factory).IWineDXGIFactory_iface, window, &raw mut output);
     if hr < 0 {
-        ERR!("Failed to get output from window %p.\n", window);
+        ERR!(b"Failed to get output from window %p.\n\0".as_ptr() as PCHAR, window);
         wined3d_device_decref((*device).wined3d_device);
         IUnknown_Release((*device).child_layer);
         wined3d_private_store_cleanup(&raw mut (*device).private_store);
         wined3d_mutex_unlock();
         return hr;
     }
-    dxgi_output = unsafe_impl_from_IDXGIOutput(output as *mut IDXGIOutput);
+    dxgi_output = unsafe_impl_from_IDXGIOutput(output);
 
     memset(
         &raw mut swapchain_desc as *mut ::core::ffi::c_void,
-        0,
-        ::core::mem::size_of::<wined3d_swapchain_desc>() as size_t,
+        0 as ::core::ffi::c_int,
+        core::mem::size_of::<wined3d_swapchain_desc>(),
     );
     swapchain_desc.swap_effect = WINED3D_SWAP_EFFECT_DISCARD;
     swapchain_desc.device_window = window;
-    swapchain_desc.windowed = (TRUE as i32);
-    swapchain_desc.flags = WINED3D_SWAPCHAIN_IMPLICIT;
-    swapchain_desc.output = (*dxgi_output).wined3d_output as *mut wined3d_output;
-    IDXGIOutput_Release(output as *mut IDXGIOutput);
+    swapchain_desc.windowed = TRUE as BOOL;
+    swapchain_desc.flags = WINED3D_SWAPCHAIN_IMPLICIT as uint32_t;
+    swapchain_desc.output = (*dxgi_output).wined3d_output;
+    IDXGIOutput_Release(output);
 
     hr = wined3d_swapchain_create(
         (*device).wined3d_device,
         &raw mut swapchain_desc,
-        ::core::ptr::null_mut::<wined3d_swapchain_state_parent>(),
-        ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
         &raw const dxgi_null_wined3d_parent_ops,
         &raw mut (*device).implicit_swapchain,
     );
     if hr < 0 {
-        ERR!("Failed to create implicit swapchain, hr %#lx.\n", hr);
+        ERR!(b"Failed to create implicit swapchain, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_device_decref((*device).wined3d_device);
         IUnknown_Release((*device).child_layer);
         wined3d_private_store_cleanup(&raw mut (*device).private_store);

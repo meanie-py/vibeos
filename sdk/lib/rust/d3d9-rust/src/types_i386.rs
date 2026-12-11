@@ -1313,12 +1313,6 @@ pub const DCHC_DELETEDC: u32 = 2;
 pub const DCHF_INVALIDATEVISRGN: u32 = 1;
 pub const DCHF_VALIDATEVISRGN: u32 = 2;
 pub const DIRECT3D_VERSION: u32 = 2304;
-pub const D3DCLIPPLANE0: u32 = 1;
-pub const D3DCLIPPLANE1: u32 = 2;
-pub const D3DCLIPPLANE2: u32 = 4;
-pub const D3DCLIPPLANE3: u32 = 8;
-pub const D3DCLIPPLANE4: u32 = 16;
-pub const D3DCLIPPLANE5: u32 = 32;
 pub const D3DFVF_TEXTUREFORMAT1: u32 = 3;
 pub const D3DFVF_TEXTUREFORMAT2: u32 = 0;
 pub const D3DFVF_TEXTUREFORMAT3: u32 = 1;
@@ -1330,6 +1324,12 @@ pub const D3DLOCK_DISCARD: u32 = 8192;
 pub const D3DLOCK_DONOTWAIT: u32 = 16384;
 pub const D3DLOCK_NO_DIRTY_UPDATE: u32 = 32768;
 pub const D3DMAXUSERCLIPPLANES: u32 = 32;
+pub const D3DCLIPPLANE0: u32 = 1;
+pub const D3DCLIPPLANE1: u32 = 2;
+pub const D3DCLIPPLANE2: u32 = 4;
+pub const D3DCLIPPLANE3: u32 = 8;
+pub const D3DCLIPPLANE4: u32 = 16;
+pub const D3DCLIPPLANE5: u32 = 32;
 pub const D3DTSS_TCI_PASSTHRU: u32 = 0;
 pub const D3DTSS_TCI_CAMERASPACENORMAL: u32 = 65536;
 pub const D3DTSS_TCI_CAMERASPACEPOSITION: u32 = 131072;
@@ -1646,6 +1646,9 @@ pub const WINED3D_SWAPCHAIN_REGISTER_STATE: u32 = 131072;
 pub const WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES: u32 = 262144;
 pub const WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE: u32 = 524288;
 pub const WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER: u32 = 1048576;
+pub const WINED3D_SWAPCHAIN_ALLOW_MS_LOCKABLE_BACKBUFFER: u32 = 2097152;
+pub const WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT: u32 = 4194304;
+pub const WINED3D_SWAPCHAIN_REPORT_OCCLUSION: u32 = 8388608;
 pub const WINED3DDP_MAXTEXCOORD: u32 = 8;
 pub const WINED3D_BIND_VERTEX_BUFFER: u32 = 1;
 pub const WINED3D_BIND_INDEX_BUFFER: u32 = 2;
@@ -1656,6 +1659,8 @@ pub const WINED3D_BIND_RENDER_TARGET: u32 = 32;
 pub const WINED3D_BIND_DEPTH_STENCIL: u32 = 64;
 pub const WINED3D_BIND_UNORDERED_ACCESS: u32 = 128;
 pub const WINED3D_BIND_INDIRECT_BUFFER: u32 = 256;
+pub const WINED3D_BIND_DECODER_OUTPUT: u32 = 512;
+pub const WINED3D_BIND_DECODER_SRC: u32 = 2147483648;
 pub const WINED3DUSAGE_SOFTWAREPROCESSING: u32 = 16;
 pub const WINED3DUSAGE_DONOTCLIP: u32 = 32;
 pub const WINED3DUSAGE_POINTS: u32 = 64;
@@ -1668,6 +1673,10 @@ pub const WINED3DUSAGE_RESTRICT_SHARED_RESOURCE: u32 = 8192;
 pub const WINED3DUSAGE_DMAP: u32 = 16384;
 pub const WINED3DUSAGE_TEXTAPI: u32 = 268435456;
 pub const WINED3DUSAGE_MASK: u32 = 268467184;
+pub const WINED3DUSAGE_SHARED: u32 = 1;
+pub const WINED3DUSAGE_SHARED_NT_HANDLE: u32 = 2;
+pub const WINED3DUSAGE_SHARED_KEYED_MUTEX: u32 = 4;
+pub const WINED3DUSAGE_GENERATE_MIPMAPS: u32 = 8;
 pub const WINED3DUSAGE_SCRATCH: u32 = 4194304;
 pub const WINED3DUSAGE_CS: u32 = 8388608;
 pub const WINED3DUSAGE_LEGACY_CUBEMAP: u32 = 16777216;
@@ -2017,14 +2026,10 @@ pub const WINED3D_PRESENT_CONVERSION: u32 = 8;
 pub const WINED3D_RESTORE_MODE_ON_ACTIVATE: u32 = 16;
 pub const WINED3D_FOCUS_MESSAGES: u32 = 32;
 pub const WINED3D_HANDLE_RESTORE: u32 = 64;
-pub const WINED3D_PIXEL_CENTER_INTEGER: u32 = 128;
+pub const WINED3D_LEGACY: u32 = 128;
 pub const WINED3D_LEGACY_FFP_LIGHTING: u32 = 256;
 pub const WINED3D_SRGB_READ_WRITE_CONTROL: u32 = 512;
-pub const WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR: u32 = 1024;
-pub const WINED3D_NO_PRIMITIVE_RESTART: u32 = 2048;
-pub const WINED3D_LEGACY_CUBEMAP_FILTERING: u32 = 4096;
 pub const WINED3D_NORMALIZED_DEPTH_BIAS: u32 = 8192;
-pub const WINED3D_NO_DRAW_INDIRECT: u32 = 16384;
 pub const WINED3D_RESZ_CODE: u32 = 2141212672;
 pub const WINED3D_CKEY_DST_BLT: u32 = 2;
 pub const WINED3D_CKEY_DST_OVERLAY: u32 = 4;
@@ -2226,7 +2231,6 @@ pub const WINED3D_PALETTE_ALPHA: u32 = 4;
 pub const WINED3D_TEXTURE_CREATE_DISCARD: u32 = 2;
 pub const WINED3D_TEXTURE_CREATE_GET_DC_LENIENT: u32 = 4;
 pub const WINED3D_TEXTURE_CREATE_GET_DC: u32 = 8;
-pub const WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS: u32 = 16;
 pub const WINED3D_TEXTURE_CREATE_RECORD_DIRTY_REGIONS: u32 = 32;
 pub const WINED3D_STANDARD_MULTISAMPLE_PATTERN: u32 = 4294967295;
 pub const WINED3D_APPEND_ALIGNED_ELEMENT: u32 = 4294967295;
@@ -7589,10 +7593,10 @@ pub struct D3DRESOURCESTATS {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct _D3DDEVINFO_D3DRESOURCEMANAGER {
+pub struct _D3DDEVINFO_RESOURCEMANAGER {
     pub stats: [D3DRESOURCESTATS; 8usize],
 }
-pub type D3DDEVINFO_D3DRESOURCEMANAGER = _D3DDEVINFO_D3DRESOURCEMANAGER;
+pub type D3DDEVINFO_RESOURCEMANAGER = _D3DDEVINFO_RESOURCEMANAGER;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3DDEVINFO_D3DVERTEXSTATS {
@@ -9345,35 +9349,36 @@ pub const wined3d_format_id_WINED3DFMT_R1_UNORM: wined3d_format_id = 96;
 pub const wined3d_format_id_WINED3DFMT_R9G9B9E5_SHAREDEXP: wined3d_format_id = 97;
 pub const wined3d_format_id_WINED3DFMT_R8G8_B8G8_UNORM: wined3d_format_id = 98;
 pub const wined3d_format_id_WINED3DFMT_G8R8_G8B8_UNORM: wined3d_format_id = 99;
-pub const wined3d_format_id_WINED3DFMT_BC1_TYPELESS: wined3d_format_id = 100;
-pub const wined3d_format_id_WINED3DFMT_BC1_UNORM: wined3d_format_id = 101;
-pub const wined3d_format_id_WINED3DFMT_BC1_UNORM_SRGB: wined3d_format_id = 102;
-pub const wined3d_format_id_WINED3DFMT_BC2_TYPELESS: wined3d_format_id = 103;
-pub const wined3d_format_id_WINED3DFMT_BC2_UNORM: wined3d_format_id = 104;
-pub const wined3d_format_id_WINED3DFMT_BC2_UNORM_SRGB: wined3d_format_id = 105;
-pub const wined3d_format_id_WINED3DFMT_BC3_TYPELESS: wined3d_format_id = 106;
-pub const wined3d_format_id_WINED3DFMT_BC3_UNORM: wined3d_format_id = 107;
-pub const wined3d_format_id_WINED3DFMT_BC3_UNORM_SRGB: wined3d_format_id = 108;
-pub const wined3d_format_id_WINED3DFMT_BC4_TYPELESS: wined3d_format_id = 109;
-pub const wined3d_format_id_WINED3DFMT_BC4_UNORM: wined3d_format_id = 110;
-pub const wined3d_format_id_WINED3DFMT_BC4_SNORM: wined3d_format_id = 111;
-pub const wined3d_format_id_WINED3DFMT_BC5_TYPELESS: wined3d_format_id = 112;
-pub const wined3d_format_id_WINED3DFMT_BC5_UNORM: wined3d_format_id = 113;
-pub const wined3d_format_id_WINED3DFMT_BC5_SNORM: wined3d_format_id = 114;
-pub const wined3d_format_id_WINED3DFMT_B5G6R5_UNORM: wined3d_format_id = 115;
-pub const wined3d_format_id_WINED3DFMT_B5G5R5A1_UNORM: wined3d_format_id = 116;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM: wined3d_format_id = 117;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM: wined3d_format_id = 118;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_TYPELESS: wined3d_format_id = 119;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM_SRGB: wined3d_format_id = 120;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_TYPELESS: wined3d_format_id = 121;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM_SRGB: wined3d_format_id = 122;
-pub const wined3d_format_id_WINED3DFMT_BC6H_TYPELESS: wined3d_format_id = 123;
-pub const wined3d_format_id_WINED3DFMT_BC6H_UF16: wined3d_format_id = 124;
-pub const wined3d_format_id_WINED3DFMT_BC6H_SF16: wined3d_format_id = 125;
-pub const wined3d_format_id_WINED3DFMT_BC7_TYPELESS: wined3d_format_id = 126;
-pub const wined3d_format_id_WINED3DFMT_BC7_UNORM: wined3d_format_id = 127;
-pub const wined3d_format_id_WINED3DFMT_BC7_UNORM_SRGB: wined3d_format_id = 128;
+pub const wined3d_format_id_WINED3DFMT_NV12_PLANAR: wined3d_format_id = 100;
+pub const wined3d_format_id_WINED3DFMT_BC1_TYPELESS: wined3d_format_id = 101;
+pub const wined3d_format_id_WINED3DFMT_BC1_UNORM: wined3d_format_id = 102;
+pub const wined3d_format_id_WINED3DFMT_BC1_UNORM_SRGB: wined3d_format_id = 103;
+pub const wined3d_format_id_WINED3DFMT_BC2_TYPELESS: wined3d_format_id = 104;
+pub const wined3d_format_id_WINED3DFMT_BC2_UNORM: wined3d_format_id = 105;
+pub const wined3d_format_id_WINED3DFMT_BC2_UNORM_SRGB: wined3d_format_id = 106;
+pub const wined3d_format_id_WINED3DFMT_BC3_TYPELESS: wined3d_format_id = 107;
+pub const wined3d_format_id_WINED3DFMT_BC3_UNORM: wined3d_format_id = 108;
+pub const wined3d_format_id_WINED3DFMT_BC3_UNORM_SRGB: wined3d_format_id = 109;
+pub const wined3d_format_id_WINED3DFMT_BC4_TYPELESS: wined3d_format_id = 110;
+pub const wined3d_format_id_WINED3DFMT_BC4_UNORM: wined3d_format_id = 111;
+pub const wined3d_format_id_WINED3DFMT_BC4_SNORM: wined3d_format_id = 112;
+pub const wined3d_format_id_WINED3DFMT_BC5_TYPELESS: wined3d_format_id = 113;
+pub const wined3d_format_id_WINED3DFMT_BC5_UNORM: wined3d_format_id = 114;
+pub const wined3d_format_id_WINED3DFMT_BC5_SNORM: wined3d_format_id = 115;
+pub const wined3d_format_id_WINED3DFMT_B5G6R5_UNORM: wined3d_format_id = 116;
+pub const wined3d_format_id_WINED3DFMT_B5G5R5A1_UNORM: wined3d_format_id = 117;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM: wined3d_format_id = 118;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM: wined3d_format_id = 119;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_TYPELESS: wined3d_format_id = 120;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM_SRGB: wined3d_format_id = 121;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_TYPELESS: wined3d_format_id = 122;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM_SRGB: wined3d_format_id = 123;
+pub const wined3d_format_id_WINED3DFMT_BC6H_TYPELESS: wined3d_format_id = 124;
+pub const wined3d_format_id_WINED3DFMT_BC6H_UF16: wined3d_format_id = 125;
+pub const wined3d_format_id_WINED3DFMT_BC6H_SF16: wined3d_format_id = 126;
+pub const wined3d_format_id_WINED3DFMT_BC7_TYPELESS: wined3d_format_id = 127;
+pub const wined3d_format_id_WINED3DFMT_BC7_UNORM: wined3d_format_id = 128;
+pub const wined3d_format_id_WINED3DFMT_BC7_UNORM_SRGB: wined3d_format_id = 129;
 pub const wined3d_format_id_WINED3DFMT_UYVY: wined3d_format_id = 1498831189;
 pub const wined3d_format_id_WINED3DFMT_YUY2: wined3d_format_id = 844715353;
 pub const wined3d_format_id_WINED3DFMT_YV12: wined3d_format_id = 842094169;
@@ -9570,6 +9575,15 @@ pub const wined3d_cmp_func_WINED3D_CMP_NOTEQUAL: wined3d_cmp_func = 6;
 pub const wined3d_cmp_func_WINED3D_CMP_GREATEREQUAL: wined3d_cmp_func = 7;
 pub const wined3d_cmp_func_WINED3D_CMP_ALWAYS: wined3d_cmp_func = 8;
 pub type wined3d_cmp_func = ::core::ffi::c_uint;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE:
+    wined3d_filter_reduction_mode = 0;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_COMPARISON:
+    wined3d_filter_reduction_mode = 1;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MINIMUM:
+    wined3d_filter_reduction_mode = 2;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MAXIMUM:
+    wined3d_filter_reduction_mode = 3;
+pub type wined3d_filter_reduction_mode = ::core::ffi::c_uint;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_FALSE: wined3d_depth_buffer_type = 0;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_TRUE: wined3d_depth_buffer_type = 1;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_USEW: wined3d_depth_buffer_type = 2;
@@ -9868,6 +9882,15 @@ pub const wined3d_pipeline_WINED3D_PIPELINE_GRAPHICS: wined3d_pipeline = 0;
 pub const wined3d_pipeline_WINED3D_PIPELINE_COMPUTE: wined3d_pipeline = 1;
 pub const wined3d_pipeline_WINED3D_PIPELINE_COUNT: wined3d_pipeline = 2;
 pub type wined3d_pipeline = ::core::ffi::c_uint;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_PICTURE_PARAMETERS:
+    wined3d_decoder_buffer_type = 0;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_INVERSE_QUANTIZATION_MATRIX:
+    wined3d_decoder_buffer_type = 4;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_SLICE_CONTROL:
+    wined3d_decoder_buffer_type = 5;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_BITSTREAM:
+    wined3d_decoder_buffer_type = 6;
+pub type wined3d_decoder_buffer_type = ::core::ffi::c_uint;
 pub const wined3d_memory_segment_group_WINED3D_MEMORY_SEGMENT_GROUP_LOCAL:
     wined3d_memory_segment_group = 0;
 pub const wined3d_memory_segment_group_WINED3D_MEMORY_SEGMENT_GROUP_NON_LOCAL:
@@ -10260,9 +10283,11 @@ pub struct wined3d_caps {
     pub MaxVertexShader30InstructionSlots: DWORD,
     pub MaxPixelShader30InstructionSlots: DWORD,
     pub ddraw_caps: wined3d_ddraw_caps,
-    pub shader_double_precision: BOOL,
-    pub viewport_array_index_any_shader: BOOL,
-    pub stencil_export: BOOL,
+    pub shader_double_precision: bool,
+    pub viewport_array_index_any_shader: bool,
+    pub stencil_export: bool,
+    pub simple_instancing: bool,
+    pub min_max_filtering: bool,
     pub max_feature_level: wined3d_feature_level,
 }
 #[repr(C)]
@@ -10307,6 +10332,15 @@ pub struct wined3d_blend_state_desc_wined3d_rendertarget_blend_state_desc {
     pub dst_alpha: wined3d_blend,
     pub op_alpha: wined3d_blend_op,
     pub writemask: ::core::ffi::c_uint,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_decoder_desc {
+    pub codec: GUID,
+    pub width: ::core::ffi::c_uint,
+    pub height: ::core::ffi::c_uint,
+    pub output_format: wined3d_format_id,
+    pub long_slice_info: bool,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10356,7 +10390,7 @@ pub struct wined3d_sampler_desc {
     pub max_lod: f32,
     pub mip_base_level: ::core::ffi::c_uint,
     pub max_anisotropy: ::core::ffi::c_uint,
-    pub compare: BOOL,
+    pub reduction_mode: wined3d_filter_reduction_mode,
     pub comparison_func: wined3d_cmp_func,
     pub srgb_decode: BOOL,
 }
@@ -10499,6 +10533,16 @@ pub struct wined3d_buffer {
 #[repr(C)]
 #[derive(Debug)]
 pub struct wined3d_command_list {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct wined3d_decoder {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct wined3d_decoder_output_view {
     _unused: [u8; 0],
 }
 #[repr(C)]
@@ -10759,6 +10803,18 @@ unsafe extern "C" {
     pub fn wined3d_unregister_windows(wined3d: *mut wined3d);
 }
 unsafe extern "C" {
+    pub fn wined3d_adapter_get_decode_profile_count(
+        adapter: *mut wined3d_adapter,
+    ) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn wined3d_adapter_get_decode_profile(
+        adapter: *mut wined3d_adapter,
+        idx: ::core::ffi::c_uint,
+        profile: *mut GUID,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
     pub fn wined3d_adapter_get_identifier(
         adapter: *const wined3d_adapter,
         flags: u32,
@@ -10820,6 +10876,63 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn wined3d_command_list_incref(list: *mut wined3d_command_list) -> ULONG;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_begin_frame(
+        decoder: *mut wined3d_decoder,
+        view: *mut wined3d_decoder_output_view,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_decoder_desc,
+        decoder: *mut *mut wined3d_decoder,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_decode(
+        decoder: *mut wined3d_decoder,
+        bitstream_size: ::core::ffi::c_uint,
+        slice_control_size: ::core::ffi::c_uint,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_decref(decoder: *mut wined3d_decoder) -> ULONG;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_end_frame(decoder: *mut wined3d_decoder) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_extension(
+        decoder: *mut wined3d_decoder,
+        function: ::core::ffi::c_uint,
+        input: *const ::core::ffi::c_void,
+        input_size: ::core::ffi::c_uint,
+        output: *mut ::core::ffi::c_void,
+        output_size: ::core::ffi::c_uint,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_get_buffer(
+        decoder: *mut wined3d_decoder,
+        type_: wined3d_decoder_buffer_type,
+    ) -> *mut wined3d_resource;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_output_view_create(
+        desc: *const wined3d_view_desc,
+        texture: *mut wined3d_texture,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        view: *mut *mut wined3d_decoder_output_view,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_output_view_decref(view: *mut wined3d_decoder_output_view) -> ULONG;
+}
+unsafe extern "C" {
+    pub fn wined3d_decoder_output_view_incref(view: *mut wined3d_decoder_output_view) -> ULONG;
 }
 unsafe extern "C" {
     pub fn wined3d_deferred_context_create(
@@ -11165,6 +11278,13 @@ unsafe extern "C" {
     );
 }
 unsafe extern "C" {
+    pub fn wined3d_device_context_discard_resource(
+        context: *mut wined3d_device_context,
+        resource: *mut wined3d_resource,
+        desc: *const wined3d_view_desc,
+    );
+}
+unsafe extern "C" {
     pub fn wined3d_device_context_dispatch(
         context: *mut wined3d_device_context,
         group_count_x: ::core::ffi::c_uint,
@@ -11374,6 +11494,7 @@ unsafe extern "C" {
         dst_sub_resource_idx: ::core::ffi::c_uint,
         src_resource: *mut wined3d_resource,
         src_sub_resource_idx: ::core::ffi::c_uint,
+        flags: u32,
         format_id: wined3d_format_id,
     );
 }
@@ -11738,6 +11859,18 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn wined3d_resource_get_priority(resource: *const wined3d_resource) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn wined3d_resource_get_sub_resource_count(
+        resource: *mut wined3d_resource,
+    ) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn wined3d_resource_get_sub_resource_desc(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        desc: *mut wined3d_sub_resource_desc,
+    ) -> HRESULT;
 }
 unsafe extern "C" {
     pub fn wined3d_resource_map(
@@ -12288,6 +12421,11 @@ unsafe extern "C" {
     ) -> HRESULT;
 }
 unsafe extern "C" {
+    pub fn wined3d_swapchain_get_frame_latency_waitable_object(
+        swapchain: *mut wined3d_swapchain,
+    ) -> HANDLE;
+}
+unsafe extern "C" {
     pub fn wined3d_swapchain_get_front_buffer(
         swapchain: *const wined3d_swapchain,
     ) -> *mut wined3d_texture;
@@ -12315,6 +12453,12 @@ unsafe extern "C" {
         swapchain: *const wined3d_swapchain,
         desc: *mut wined3d_swapchain_desc,
     );
+}
+unsafe extern "C" {
+    pub fn wined3d_swapchain_get_max_frame_latency(
+        swapchain: *mut wined3d_swapchain,
+        latency: *mut ::core::ffi::c_uint,
+    ) -> HRESULT;
 }
 unsafe extern "C" {
     pub fn wined3d_swapchain_get_raster_status(
@@ -12349,6 +12493,7 @@ unsafe extern "C" {
         format_id: wined3d_format_id,
         multisample_type: wined3d_multisample_type,
         multisample_quality: ::core::ffi::c_uint,
+        flags: ::core::ffi::c_uint,
     ) -> HRESULT;
 }
 unsafe extern "C" {
@@ -12356,6 +12501,12 @@ unsafe extern "C" {
         swapchain: *const wined3d_swapchain,
         flags: u32,
         ramp: *const wined3d_gamma_ramp,
+    ) -> HRESULT;
+}
+unsafe extern "C" {
+    pub fn wined3d_swapchain_set_max_frame_latency(
+        swapchain: *mut wined3d_swapchain,
+        latency: ::core::ffi::c_uint,
     ) -> HRESULT;
 }
 unsafe extern "C" {
@@ -12573,6 +12724,7 @@ unsafe extern "C" {
         device: *mut wined3d_device,
         elements: *const wined3d_vertex_element,
         element_count: UINT,
+        shader: *const wined3d_shader,
         parent: *mut ::core::ffi::c_void,
         parent_ops: *const wined3d_parent_ops,
         declaration: *mut *mut wined3d_vertex_declaration,

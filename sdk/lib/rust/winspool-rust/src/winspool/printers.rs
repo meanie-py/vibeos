@@ -3435,7 +3435,7 @@ pub unsafe extern "system" fn StartDocDlgW(hPrinter: HANDLE, doc: *mut DOCINFOW)
         HeapFree(GetProcessHeap(), 0, pi5 as LPVOID);
     }
 
-    if (*doc).lpszOutput.is_null() || _wcsicmp((*doc).lpszOutput, FILE_Port.as_ptr()) != 0 {
+    if (*doc).lpszOutput.is_null() || _wcsicmp((*doc).lpszOutput, FILE_Port.as_ptr()) == 0 {
         let mut name: LPWSTR = core::ptr::null_mut();
 
         retDlg = DialogBoxParamW(

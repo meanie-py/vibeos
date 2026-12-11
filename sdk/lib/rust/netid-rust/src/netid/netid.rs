@@ -268,7 +268,7 @@ unsafe extern "system" fn DNSSuffixPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPA
             pNetIdData = lParam as *mut NETIDDATA;
             if pNetIdData != core::ptr::null_mut()
             {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
 
                 SetDlgItemTextW(hDlg, 1011, (*pNetIdData).szDomainName.as_ptr());
                 SendDlgItemMessage(hDlg, 115, BM_SETCHECK, (*pNetIdData).bSyncDomainWithMembership as WPARAM, 0);
@@ -352,7 +352,7 @@ unsafe extern "system" fn DNSSuffixPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPA
             pNetIdData = lParam as *mut NETIDDATA;
             if pNetIdData != core::ptr::null_mut()
             {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
 
                 SetDlgItemTextW(hDlg, 1011, (*pNetIdData).szDomainName.as_ptr());
                 SendDlgItemMessage(hDlg, 115, BM_SETCHECK, (*pNetIdData).bSyncDomainWithMembership as WPARAM, 0);
@@ -632,7 +632,7 @@ unsafe extern "system" fn NetworkPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPARA
         WM_INITDIALOG => {
             let pNetIdData = lParam as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 NetworkDlg_OnInitDialog(hDlg, pNetIdData);
                 EnableWindow(GetDlgItem(hDlg, (IDOK) as i32), (FALSE) as i32);
             }
@@ -699,7 +699,7 @@ unsafe extern "system" fn NetworkPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPARA
         WM_INITDIALOG => {
             let pNetIdData = lParam as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 NetworkDlg_OnInitDialog(hDlg, pNetIdData);
                 EnableWindow(GetDlgItem(hDlg, (IDOK) as i32), (FALSE) as i32);
             }
@@ -885,7 +885,7 @@ unsafe extern "system" fn NetIDPageProc(
                 (core::mem::size_of::<NETIDDATA>()) as u32,
             ) as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 GetComputerNames(pNetIdData);
                 SetFullComputerName(hwndDlg, IDC_COMPUTERNAME, pNetIdData);
                 NetIDPage_OnInitDialog(hwndDlg, pNetIdData);
@@ -936,7 +936,7 @@ unsafe extern "system" fn NetIDPageProc(
                 }
                 HeapFree(GetProcessHeap(), 0, pNetIdData as LPVOID);
                 pNetIdData = core::ptr::null_mut();
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (0 as isize) as i32);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, 0 as LONG_PTR);
             }
         }
 
@@ -965,7 +965,7 @@ unsafe extern "system" fn NetIDPageProc(
                 (core::mem::size_of::<NETIDDATA>()) as u64,
             ) as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 GetComputerNames(pNetIdData);
                 SetFullComputerName(hwndDlg, IDC_COMPUTERNAME, pNetIdData);
                 NetIDPage_OnInitDialog(hwndDlg, pNetIdData);
@@ -1016,7 +1016,7 @@ unsafe extern "system" fn NetIDPageProc(
                 }
                 HeapFree(GetProcessHeap(), 0, pNetIdData as LPVOID);
                 pNetIdData = core::ptr::null_mut();
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (0 as isize) as i64);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, 0 as LONG_PTR);
             }
         }
 

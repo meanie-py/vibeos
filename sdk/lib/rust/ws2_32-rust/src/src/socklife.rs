@@ -191,7 +191,7 @@ pub unsafe extern "system" fn WPUCloseSocketHandle(
     lpErrno: LPINT,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCloseSocketHandle\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/socklife.c\0".as_ptr() as *const i8,
         179 as INT,
@@ -206,7 +206,7 @@ pub unsafe extern "system" fn WPUCreateSocketHandle(
     lpErrno: LPINT,
 ) -> SOCKET {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUCreateSocketHandle\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/ws2_32/src/socklife.c\0".as_ptr() as *const core::ffi::c_char,
         192 as core::ffi::c_int,
@@ -277,7 +277,7 @@ pub unsafe extern "system" fn WPUQuerySocketHandleContext(
     lpErrno: LPINT,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUQuerySocketHandleContext\0".as_ptr() as *const i8,
         b"dll/win32/ws2_32/src/socklife.c\0".as_ptr() as *const i8,
         293 as INT,

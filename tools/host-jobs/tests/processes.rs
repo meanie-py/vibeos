@@ -1231,3 +1231,102 @@ fn a_lint_job_is_kept_long_term_with_its_profile_move_and_a_compile_is_not() {
         .unwrap();
     assert!(after >= 24 * 1024, "the learned profile covers the 24 MiB peak: {after}");
 }
+
+/// `profiles::tool_identity` for a bare program name, resolved the same way.
+fn identity_of(program: &str) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|d| d.join(program))
+        .find(|p| p.is_file())
+        .unwrap();
+    let m = fs::metadata(path).unwrap();
+    format!("{}:{}:{}:{}.{}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())
+}
+
+/// Batch 330 (2026-12-10) waited ~40 min to drain the fleet for a lint profile its own fix
+/// had made stale. An oversize head whose profile came from another build of its tool is
+/// re-estimated at the kind's default and starts beside running work; with the SAME build,
+/// the profile is trusted and it keeps waiting.
+fn oversize_head_with_tool(recorded: impl Fn() -> String) -> (bool, String) {
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: Option<&str>| {
+        let mut c = f.command();
+        c.env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "700")
+            .env("VIBEOS_HOST_JOB_REESTIMATE_MS", "50");
+        match mib {
+            Some(m) => c.env("VIBEOS_HOST_JOB_MEMORY_MIB", m),
+            None => c.env_remove("VIBEOS_HOST_JOB_MEMORY_MIB"),
+        };
+        c.args([
+            "--kind",
+            "compile",
+            "--",
+            "sh",
+            "-c",
+            &format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ),
+        ])
+        .spawn()
+        .unwrap()
+    };
+    // The key `queued` will have, learned from its first run (default estimate, fits).
+    let mut probe = spawn("queued", None);
+    f.wait("queued");
+    f.release("queued", &mut probe);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let key = log
+        .lines()
+        .find(|l| l.contains("release-queued"))
+        .and_then(|l| l.split_once("\"profile_key\":\"")?.1.split('"').next().map(str::to_owned))
+        .unwrap();
+    for name in ["queued", "release-queued"] {
+        fs::remove_file(f.0.join(name)).unwrap();
+    }
+    // Now a learned 640 MiB peak: 640 x 1.25 + 64 = 864 MiB, within the fixture's 1024 MiB
+    // budget (over it, submission refuses outright) but over the ~700 an idle host has, so
+    // an oversize head. The compile default (512) beside `held` (64) fits in 700.
+    let profiles = f.0.join("memory-profiles");
+    fs::write(profiles.join(&key), format!("{}\n", 640 * 1024)).unwrap();
+    fs::write(profiles.join(".tool").join(&key), recorded()).unwrap();
+    let mut held = spawn("held", Some("64"));
+    f.wait("held");
+    let mut queued = spawn("queued", None);
+    let started = {
+        let mut end = test_budget::fixed(Duration::from_secs(3));
+        loop {
+            if f.0.join("queued").exists() {
+                break true;
+            }
+            if !end.within() {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let held_running = !f.0.join("release-held").exists();
+    f.release("held", &mut held);
+    f.wait("queued");
+    f.release("queued", &mut queued);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = log.lines().filter(|l| l.contains("release-queued")).last().unwrap().to_owned();
+    (started && held_running, row)
+}
+
+#[test]
+fn an_oversize_head_whose_tool_changed_is_reestimated_and_does_not_drain() {
+    let (beside, row) = oversize_head_with_tool(|| "0:0:0:0.0".into());
+    assert!(beside, "a stale profile must not make it wait for `held` to finish");
+    assert!(row.contains("\"stale_profile_kib\":"), "{row}");
+    assert!(row.contains("\"memory_kib\":524288,"), "the compile default: {row}");
+}
+
+#[test]
+fn an_oversize_head_with_the_same_tool_keeps_its_profile_and_waits() {
+    let (beside, row) = oversize_head_with_tool(|| identity_of("sh"));
+    assert!(!beside, "a profile from this very build is trusted: it waits for the drain");
+    assert!(!row.contains("stale_profile_kib"), "{row}");
+}
