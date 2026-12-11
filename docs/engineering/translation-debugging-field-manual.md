@@ -17686,8 +17686,8 @@ Get-DnsClientServerAddress -AddressFamily IPv4 | ? { $_.ServerAddresses.Count } 
 Resolve-DnsName example.com -Server <each-address> -DnsOnly -QuickTimeout
 ```
 
-2026-08-09 that printed `AirVPN_… {10.128.0.1}` alongside `Ethernet {192.168.1.1}`, and
-`10.128.0.1` **timed out** while `192.168.1.1` answered — i.e. the tunnel was up but its resolver
+2026-08-09 that printed `AirVPN_… {10.128.0.1}` alongside `Ethernet {<router>}`, and
+`10.128.0.1` **timed out** while `<router>` answered — i.e. the tunnel was up but its resolver
 was not serving, so the guest's DNS was dead while every host-level tool looked fine. Note
 `Resolve-DnsName` with no `-Server` goes through the Windows resolver *service* and can succeed
 by falling back to another interface; only the per-server form tests what slirp actually uses.

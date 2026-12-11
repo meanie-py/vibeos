@@ -421,6 +421,29 @@ struct TcgTranslator;      // QEMU TCG — portable to any host
 
 ## 9. x86 (i386) Deprecation — Size: L
 
+**Direction set 2026-09-13; reconfirmed and made NEXT 2026-12-10 (user), ahead of the
+`unsafe` reduction work.** The plan of record is
+`docs/engineering/active-lanes/x64-primary-plan.md` (what retires: the i386 kernel, HAL and
+boot path; what stays: the i386 user-mode DLLs WoW64 runs). The blocker below is met: WoW64 has run stock i386 binaries on both
+hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things now
+make it urgent rather than tidy:
+- **It blocks every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
+  on the builtin `i686-pc-windows-gnu` triple ("target feature `sse2` must be enabled to
+  ensure that the ABI of the current target can be implemented correctly"). Our i386
+  kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
+  classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
+  traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches.
+  The bump is what retires the varargs C trampoline (C-variadic definitions are stable
+  in 1.100).
+- **It is the last nightly user.** The i386 kernel cells are the only `-Z build-std` /
+  `.rust-nightly` consumers; retiring them makes the toolchain stable-only.
+
+What we give up, accepted: native boot on 32-bit-only hardware (netbooks, P4-era retro
+boxes), and 32-bit kernel drivers (as on x64 Windows). Check before cutting: whether
+NTVDM (built i386-only today, but it carries its own Fast486 emulator rather than V86)
+runs under WoW64. i386 *user-mode* DLLs stay: WoW64 needs them, and they can drop
+`-sse,-sse2` once no kernel body shares their triple.
+
 After WoW64/WoWARM64 thunking is working:
 - Stop maintaining native i386 kernel builds
 - x86 apps run via WoW64 on amd64 or WoWARM64 on ARM64
