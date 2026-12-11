@@ -34,36 +34,32 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (mini park, 2026-12-10 evening → 2026-12-11 evening)
+## RESUME HERE (overnight drain 2026-12-10/11 done; fleet resumes 2026-12-11 evening)
 
-Parked on control-plane's word, relaying the user (plan limits). Batches 320–335 landed on
-12-10 through `land --direct --cold --skip-lint` from the integration tree, each after
-`check-tooling` and `check`. **Master is `55b490dced4`** (335: lint-rs noop-check), plus
-the docs-only park notes that went in with this one.
+The user un-parked only the integrator overnight (control-plane relaying). Batches 336–347
+landed: dispatch-sort, 289 msvcrt-homebrew, the winedlls3 riders, housekeep-public,
+winedlls4, guards-four, winedlls6, fex vfw, docs-cleanup, upstream-sync-d3dx9, plus
+docs-only riders. **Master is `6689fb6aba7`.** The queue is EMPTY except:
 
-Batch order resumes with the queue below. It is published with
-`./vibeos-cli land-status --set-queue` (states: gating/queued/held only). Re-check every
-tip against master before assembling; nothing here was gated against `55b490dced4`.
+- **Held:** conformance `winedlls3 @ cd5c8d4e4c3`, bounced 339 on `scan_flex_array_panic`
+  (dbghelp `pdb_process_internal`/`pdb_virtual_unwind`, gdiplus `GdipPlayMetafileRecord`;
+  gate `20261210-232543-T7hPt9`). conformance re-tips with the
+  raw-pointer fixes plus the prelude forward pinned at `refs/wip/winedlls3-unimplemented-fix`.
+- **Out, not queued:** smp `usb-starve` (i386 conformance 0x19/0x1E, gate
+  `20261210-171212-RIVGpb`); smp re-tips only with a fix and an i386 A/B.
 
-| Next | Tips | Notes |
-|---|---|---|
-| 1 | lint-rs `dispatch-sort @ d545c2654c6` | SOLO (host-jobs). One clock reading + sort_by_cached_key; fixes the "total order" panic. |
-| 2 | CRT `msvcrt-homebrew @ f46d49792eb` (the 289 re-tip) | SOLO, boot path. freeldr shrink (amd64 BIOS 0x7d200 < 0x7f000, `freeldr_size` now fails the build), printf shells and strsafe shims to Rust, win32k FORCEINLINE batch, dxdiagn UNIMPLEMENTED forward. Known conflicts: roadmap (union), `scan_const_vs_clang.txt` vs winedlls3 (union rows). First gate where noop-check judges its freeldr rustflags change. |
-| 3 | winedlls3 `cd5c8d4e4c3` + conformance `drop-mwq-waiver @ 81a77f8f2e8` + research `fsaudit-2 @ f3dea9c9efd` (wbemprox SMBIOS 2.8) + smp `listpop-waivers @ 817dc748366` + lint-rs `interop-handoff @ fabd25e2a07` | Roadmap conflicts: union. port.py vs winedlls4: union. |
-| 4 | winedlls4 `79152ef6c3a` | Its 921dabb1e4d drops the verify_lost_exports SHGetKnownFolderItem row (legit: spec `-stub`). |
-| 5 | conformance winedlls6 `138e3389c09` | vs dx: take dx's crypt32 chain.rs; union prelude_resolve.py and its tests. |
-| 6 | fex `vfw-followup @ d33a0bc9c6b` | msi action.rs/registry.rs + wininet http.rs vs winedlls4/6: take winedlls4/6's side (fex asked; code identical), keep fex's comments in fusion asmcache.rs and format.rs. vs dx: union profile_derive.py/prelude_resolve.py; if dx changed `_static_lib_symbols`/`module_exports`, take dx's and re-thread `extra`. |
-| 7 | upstream-sync `upstream-sync-d3dx9 @ 7bed765383a` (contains dx `0bc7723a7da`) | SOLO, last. scanner.py and test_scanner_lost_defs.py: keep both; extern_decl_drift.rs: take dx's (it derives the mlang line). crypt32 chain.rs vs winedlls4: winedlls4's `== 0` flips plus dx's new OID branch. 18 scan_dropped_prints rows are owed (upstream-sync-plan.md, Owed 3). Expected scan_flex_array_p WARN is a confirmed false positive. |
+Recurring integrator fixes tonight, both now owed as mechanisms by lint-rs (its RESUME HERE):
+- Branches generated before the prelude generator fix carry silent `UNIMPLEMENTED`/`_ONCE`.
+  `scan_silent_unimplemented` reds them; the fix is the generator's form
+  (`~/vibeos-rust-staging/integrator/fix_silent_unimpl.py <root> <prelude.rs>...`, the
+  oracle for lint-rs's coming `--fix`).
+- `guid_libs_fresh` judges against `build-*`'s `libdx10guid_c.a`, which `check` does not
+  rebuild: when a batch adds DEFINE_GUIDs, build `dx10guid_c` in each build dir before
+  believing a "stale" verdict, and never run its `--write` fix line on a stale archive (it
+  would have deleted 7 IIDs in 347).
 
-**Held out, not queued:** smp `usb-starve` (KiIdleSchedule work stealing). Bounced from 334 on
-i386 conformance bugchecks: 0x19 P1=3 ×2 (nonpaged small-block free list) and 0x1E from afd,
-each attempt in a different test. Gate `20261210-171212-RIVGpb`. smp-bringup re-tips only with a
-fix plus an i386 conformance A/B.
-
-Lessons from 12-10 that are mechanised or owed elsewhere: the full-lint memory profile was
-pre-fix and stalled admission (fixed by 330's cvc-memory + 331's oversize-stale);
-`generated_manifests_fresh` caught a missing `cell-manifest --write` (324); a gate's arm64 build
-can die in disk admission after 1800 s (327; re-run once space frees).
+Also: `tools/git-hooks/reference-transaction` now refuses HEAD moves in a worktree whose
+build dir holds a builddir flock, once control-plane re-runs `tools/install-git-hooks.sh`.
 
 ## A merge request
 
