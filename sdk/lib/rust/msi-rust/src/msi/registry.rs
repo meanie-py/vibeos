@@ -2487,6 +2487,8 @@ unsafe extern "C" fn fetch_user_component(
         {
             if (wcscmp(usersid, RUSTCONV_WSTR_32E57A026F28.as_ptr()) != 0
                 && wcscmp(usersid, user.as_mut_ptr()) != 0)
+                // C: `|| !wcscmp(L"S-1-5-18", user)`: skip the SYSTEM sid. The translation had
+                // `!= 0`, skipping every user BUT SYSTEM.
                 || wcscmp(RUSTCONV_WSTR_AB2E5497B5D9.as_ptr(), user.as_mut_ptr()) == 0
             {
                 i = i.wrapping_add(1);

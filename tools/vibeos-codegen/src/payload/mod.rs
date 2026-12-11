@@ -1,4 +1,5 @@
 pub mod apitest;
+pub mod pair;
 pub mod winetest;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Generated {

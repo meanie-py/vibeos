@@ -243,7 +243,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .filter(|(_, k)| args[*k] != true)
         .map(|(k, _)| k)
         .collect::<Vec<_>>();
-    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":s(&args,"winetests","").split_whitespace().collect::<Vec<_>>().join(" ")});
+    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":winetest_suites(&s(&args,"winetests",""))});
     let wrapped = b.mechanism(
         "canonize",
         json!({"flags":flags,"sticky":sticky,"values":values,
@@ -958,5 +958,24 @@ mod native_facts_tests {
         assert_eq!(py.0.len(), 8, "{:?}", py.0);
         assert!(!py.0.iter().any(|c| c == "build_fact:cache_value" || c == "build_fact:canon_path"));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+/// `--winetests` as cmake's ROSTESTS_WINETESTS wants it: space separated. Commas are accepted
+/// too, as every other list flag spells it; `winhttp,winmm` once reached cmake whole and the
+/// configure failed on "no winetest suite 'winhttp,winmm'".
+fn winetest_suites(raw: &str) -> String {
+    raw.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod winetest_suites_tests {
+    #[test]
+    fn commas_and_spaces_both_separate_suites() {
+        assert_eq!(super::winetest_suites("winhttp,winmm  itss, msxml3"), "winhttp winmm itss msxml3");
+        assert_eq!(super::winetest_suites(""), "");
     }
 }

@@ -59,6 +59,8 @@ WoW64: wow64-thunks --spec FILE --sysfuncs FILE --arch ARCH [--out-c FILE], or w
   --manual-list FILES forces manual stubs; --symbol-prefix selects the table name.
 
 Suite lists: apitest-suites, winetest-suites --arch ARCH.
+  winetest-pair (MODULE...|--all) [--check] writes a ported module's <m>winetest/<m>winetestc
+  payloads (Rust vs its pre-flip C) from its entry in tools/payloads/winetest-pairs.toml.
   apitest-suites --discover-json --build-dir DIR lists unquarantined binaries.
 
 Build commands: cflags --arch ARCH [--target NAME], baseaddress DIR [-64].

@@ -476,6 +476,22 @@ macro_rules! ARRAYSIZE {
     };
 }
 
+/// The element count of the array behind *p*, read from its TYPE: no reference is made, so
+/// it is sound on a field of a `#[repr(packed)]` struct, where `ARRAY_SIZE!`'s `.len()`
+/// auto-borrows the field and is rejected (E0793). msacm32's ACM structs are `pack(1)`:
+/// `ARRAY_SIZE(paftd->szFormatTag)` is `ARRAY_SIZE_PACKED!((*paftd).szFormatTag)`.
+pub const fn array_len_raw<T, const N: usize>(_p: *const [T; N]) -> usize {
+    N
+}
+
+/// [`ARRAY_SIZE`] for a PLACE of array type that may sit in a packed struct; `u32` like it.
+#[macro_export]
+macro_rules! ARRAY_SIZE_PACKED {
+    ($a:expr $(,)?) => {
+        $crate::array_len_raw(::core::ptr::addr_of!($a)) as u32
+    };
+}
+
 /// Wine's `#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))` — the Wine-derived DLLs'
 /// spelling of [`ARRAYSIZE`], `u32` for the same reason: comctl32's 63 sites feed `UINT`/`INT`.
 #[macro_export]

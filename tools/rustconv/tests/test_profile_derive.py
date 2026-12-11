@@ -2539,6 +2539,20 @@ def test_wrapper_lines_survive_bash_ansi_c_quoting():
     assert out.split("\n") == lines
 
 
+def test_a_case_label_guarded_by_its_own_definition_is_marked_self_guarded(tmp_path):
+    # msacm32's format.c: `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:` -- nothing
+    # defines it, so the arm is dead, not a silent catch-all.
+    tu = tmp_path / "f.c"
+    tu.write_text(
+        "int f(int m) {\n  switch (m) {\n"
+        "#if defined(A_HELP)\n  case A_HELP: return 1;\n#endif\n"
+        "#ifdef B_HELP\n  case B_HELP: return 2;\n#else\n  case C_LIVE: return 3;\n#endif\n"
+        "  case D_PLAIN: return 4;\n  }\n  return 0;\n}\n"
+    )
+    got = {c.ident: c.self_guarded for c in find_switch_constants([tu], tmp_path)}
+    assert got == {"A_HELP": True, "B_HELP": True, "C_LIVE": False, "D_PLAIN": False}
+
+
 def test_a_comment_opened_after_an_include_does_not_leak_into_the_prologue():
     # wintrust crypt.c: `#include <stdlib.h>   /* ...` continues for two more lines.
     text = (

@@ -46,6 +46,8 @@ pub mod byte_step_one;
 pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
+pub mod loop_const_exit;
+pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
@@ -190,6 +192,7 @@ pub mod verify_lost_exports;
 pub mod atl_slot_cast;
 pub mod clib_recipes_fresh;
 pub mod generated_manifests_fresh;
+pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
@@ -278,6 +281,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // build never reads them, so a conversion committed without them gates green (the CRT
         // five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
+        Box::new(winetest_pairs_fresh::WinetestPairsFresh),
         // The GUID data crates are generated from the C `<lib>_c` reference archives
         // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
         // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot
@@ -600,6 +604,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // turned into 8n on 64-bit. oleaut32's RecordCopy read every field past offset 0
         // from the wrong address; win32k's 16bpp transparent blit wrote 8x past its target.
         Box::new(byteptr_stride::ByteptrStride),
+        // A constant-true `if 0 == 0 { break; }` with statements after it: they are dead and
+        // rustc is silent. scrrun's delete_folder stopped at its first directory entry and
+        // DeleteFolder failed on every non-empty folder.
+        Box::new(loop_const_exit::LoopConstExit),
+        // An extern `swprintf(buf, count, fmt, ...)` without `#[link_name = "_snwprintf"]`:
+        // the DLL's `swprintf` is the legacy (buf, fmt, ...), so the count becomes the format
+        // pointer. fusion's GetCachePath faulted reading 0x104.
+        Box::new(swprintf_iso_import::SwprintfIsoImport),
         // A win32k/user32 flag word (ulDirty_, DCXFlags, state, style, ...) masked with a raw
         // hex literal: a recalled number, invisible to verify_constants. DC_vPrepareDCsForBlit
         // tested DIRTY_TEXT as 0x8 (DIRTY_BACKGROUND) and SetPixel painted black.

@@ -205,3 +205,5 @@ sdk/lib/rust/winsrv-rust/src/consrv/frontends/gui/helpers.rs: IDS_PROPERTIES = 0
 sdk/lib/rust/ws2_32-rust/src/src/dprovide.rs: NDEBUG = 0x1
 sdk/lib/rust/zipfldr-rust/src/zipfldr/cpp_classes.rs: COL_SIZE = 0x4
 sdk/lib/rust/zipfldr-rust/src/zipfldr/cpp_classes.rs: COL_TYPE = 0x1
+sdk/lib/rust/rtl-sync/src/waitaddr.rs: BUCKET_COUNT = 0x100
+sdk/lib/rust/scrrun-rust/src/scrrun/dictionary.rs: BUCKET_COUNT = 0x1FD

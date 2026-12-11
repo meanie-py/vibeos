@@ -9151,6 +9151,16 @@ def _prelude_named_imports(prelude: Path) -> set[str]:
     return names
 
 
+def _names_in_tus(state: dict, names: list[str]) -> set[str]:
+    """Which *names* the module's own TUs spell, outside comments and string literals."""
+    if not names:
+        return set()
+    noise = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+    text = "\n".join(noise.sub(" ", (REPO / t).read_text(errors="replace")) for t in state["tus"])
+    words = set(re.findall(r"\b[A-Za-z_]\w*\b", text))
+    return {n for n in names if n in words}
+
+
 def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str]:
     """Constants the module's C sees and no Rust in the tree defines: clang evaluates them.
 
@@ -9225,10 +9235,16 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
     # resource.h `#define IDS_UsageMessage 100` failed the UPPER_CASE test and stayed
     # "defined nowhere", eight E0425s.
     own = _own_object_macros(state)
+    # ...and an SDK constant whatever ITS case, when the module's C names it: vfw.h's FOURCC
+    # constants are camelCase (`streamtypeVIDEO`, `ckidAVIMAINHDR`, `formtypeAVI`). integrate
+    # had dropped the model's from-memory copies for clang to answer, and the UPPER_CASE test
+    # then never asked it -- msvfw32 and mciavi32 were left with 14 names defined nowhere. A
+    # name that is no constant (a function, a global) only comes back "not evaluated".
+    mentioned = _names_in_tus(state, [n for n in undefined if n not in own])
     wanted = sorted(
         n
         for n in undefined
-        if (prelude_resolve.looks_constant(n) or n in own)
+        if (prelude_resolve.looks_constant(n) or n in own or n in mentioned)
         and n not in facts
         and n not in _COMPILER_BUILTIN_MACROS
     )

@@ -3988,6 +3988,36 @@ CONTROLS: list[Control] = [
             "sdk/lib/rust/foo-rust/src/lib.rs": _STUBS_GOOD_RS,
         },
     ),
+    Control(
+        # scrrun delete_folder (2026-12-10): `if 0 == 0 { break; }` in front of the do-while's
+        # FindNextFileW test, so only `.` was ever seen and DeleteFolder failed on any
+        # non-empty folder. A trailing constant break is a do-while(0) exit, and is fine.
+        name="scan_loop_const_exit",
+        script="tools/vibeos-lint/src/rules/loop_const_exit.rs",
+        bad={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n        if 0 == 0 {\n"
+            "            break;\n        }\n        if FindNextFileW(f, p) == 0 {\n"
+            "            break;\n        }\n    }\n}\n"
+        },
+        good={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n"
+            "        if FindNextFileW(f, p) == 0 {\n            break;\n        }\n    }\n}\n"
+        },
+    ),
+    Control(
+        # fusion GetCachePath (2026-12-10): a local `fn swprintf(buf, n, fmt, ...)` import bound
+        # msvcrt's legacy (buf, fmt, ...) export, which read MAX_PATH as the format pointer.
+        name="scan_swprintf_iso_import",
+        script="tools/vibeos-lint/src/rules/swprintf_iso_import.rs",
+        bad={
+            "fusion.rs": 'extern "C" {\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+        good={
+            "fusion.rs": 'extern "C" {\n    #[link_name = "_snwprintf"]\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
@@ -4144,6 +4174,15 @@ UNCOVERED: dict[str, str] = {
         "which a fixture directory does not have. Driven on a real tree when it landed: the "
         "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
         "cell and media manifests stale, and 9b71f2c02ec reported none."
+    ),
+    "winetest_pairs_fresh": (
+        "its known-good input is the generator's own output, which a fixture would have to "
+        "freeze a copy of; the renderer's cases (import/com/replace reach, forwarders, skips, "
+        "C-only timeouts, refusals) are unit tests in tools/vibeos-codegen/src/payload/pair.rs, "
+        "and the committed manifest is rendered by its the_committed_manifest_loads_and_renders "
+        "test. Driven on a real tree when it landed: a hand edit to one generated build.sh is "
+        "reported `differs from its manifest entry`, a deleted one `missing`, and "
+        "`tools/codegen winetest-pair --all` restores both."
     ),
     "guid_libs_fresh": (
         "it regenerates the GUID data crates from the C `<lib>_c` archives of the configured "

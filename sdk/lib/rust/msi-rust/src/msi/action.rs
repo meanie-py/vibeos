@@ -4868,6 +4868,8 @@ unsafe extern "C" fn get_install_location(package: *mut MSIPACKAGE) -> *mut WCHA
 
 unsafe extern "C" fn is_admin_install(package: *mut MSIPACKAGE) -> BOOL {
     let action: *mut WCHAR = msi_dup_property((*package).db, RUSTCONV_WSTR_4E6156A8C01F.as_ptr() as *const WCHAR) as *mut WCHAR;
+    // C: `action && !wcscmp(action, L"ADMIN")`. The translation had `!= 0`: every install
+    // but an administrative one was taken for one.
     let ret: BOOL = (!action.is_null() && wcscmp(action, RUSTCONV_WSTR_A06822469B5D.as_ptr() as *const WCHAR) == 0) as i32;
     free(action as *mut core::ffi::c_void);
     return ret;
