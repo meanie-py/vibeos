@@ -201,6 +201,17 @@ month nobody reads per-cluster history. Validate cheaply as you go (`cargo check
 three targets). A real bug found during a cleanup gets fixed in-lane, not filed for later. A
 docs-only change rides along with the next substantive landing instead of taking a queue slot.
 
+**Probe an infrastructure blocker before parking on it.** "Needs a whole second harness" kept
+an i386 msvcrt grading task owed for weeks; its three blockers took ten minutes to disprove
+(`clang -m32` runs here, `rustup target add` is one command, `set_thread_area` gives a real
+`%fs` TEB), and the harness then found a shipping i386 panic on its first run.
+
+**Cast to the callee's declared type name, never to a width.** `LPARAM`/`WPARAM` are 32-bit
+on i386 and 64-bit elsewhere, so a cast written as a width is right on one target and wrong on
+the others, and cross-target agreement cannot settle it: the targets correctly want different
+widths. A target that reports nothing at a site already compiles there, and that silence
+vetoes the others' agreement. `crate-repair`'s `width_alias_cast` applies this.
+
 **Paid runs: calibrate, watch, stop.** Calibrate on one small TU before a big paid run, watch the
 spend live (the ledger's token counts, not only rustconv's running counter), cap below the budget
 to leave room for fix stages, and pause and report the moment a cost looks wrong. comctl32's
